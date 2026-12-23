@@ -1,0 +1,1966 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI agents in ordinary Kotlin.">
+      
+      
+      
+        <link rel="canonical" href="https://ryvn-dev.github.io/kait/guide/delegation/">
+      
+      
+      
+      
+        <link rel="prev" href="../models/">
+      
+      
+        <link rel="next" href="../sql-tools/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/favicon.svg">
+      <meta name="generator" content="zensical-0.1.7">
+    
+    
+      
+        <title>Delegating to another agent - Kait</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.eb881c21.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Kait" class="md-header__button md-logo" aria-label="Kait" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Kait
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Delegating to another agent
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        
+<a href="https://github.com/ryvn-dev/kait" title="ryvn-dev/kait" class="md-source">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryvn-dev/kait
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Kait" class="md-nav__button md-logo" aria-label="Kait" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    Kait
+  </label>
+  
+    <div class="md-nav__source">
+      
+<a href="https://github.com/ryvn-dev/kait" title="ryvn-dev/kait" class="md-source">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryvn-dev/kait
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Start
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Start
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Your first agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../why/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Why Kait, and when not to use it
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../structured-output/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Structured output
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation memory and per-request context
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streaming
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ktor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Models
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Delegating to another agent
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Delegating to another agent
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#when-to-use-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When to use it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-it-and-resume-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Run it, and resume it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-happens-when-it-stops" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What happens when it stops
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-the-child-needs-a-person" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When the child needs a person
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#streaming" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Streaming
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Limits
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sql-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  SQL tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answers from your documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees and limits
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guarantees and limits
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guarantees/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limitations
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Compatibility
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../threat-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../threat-model-details/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model details
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../coverage-ledger/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Coverage ledger
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../acceptance-scenarios/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acceptance scenarios
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Production
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production controls
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tracing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Errors
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ktor-errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor error mapping
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../approval-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval in the agent loop
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation and execution stores
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../durable-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Durable steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streamed events
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tool-operation-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tool call states
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API reference
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#when-to-use-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When to use it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-it-and-resume-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Run it, and resume it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-happens-when-it-stops" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What happens when it stops
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-the-child-needs-a-person" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When the child needs a person
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#streaming" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Streaming
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#limits" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Limits
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="delegating-to-another-agent">Delegating to another agent<a class="headerlink" href="#delegating-to-another-agent" title="Permanent link">&para;</a></h1>
+<p>Experimental. With <code>childAgent</code>, the model of one agent can hand a task to another agent, as one tool call. The other
+agent works on it as a run of its own, with its own instructions, model and tools, and its answer is the call's result:
+an agent as a tool. A turn that stops half way is resumed with both runs as they were, and a write the child already
+made is not made again.</p>
+<!-- snippet: examples/child-agent/src/main/kotlin/dev/ryvn/kait/examples/delegation/Delegation.kt#parent -->
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Agent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ChatModel</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.RunLeases</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolDecision</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.childAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
+
+<span class="kd">fun</span><span class="w"> </span><span class="nf">shopAgent</span><span class="p">(</span><span class="n">store</span><span class="p">:</span><span class="w"> </span><span class="n">RunLeases</span><span class="p">,</span><span class="w"> </span><span class="n">warehouse</span><span class="p">:</span><span class="w"> </span><span class="n">Agent</span><span class="o">&lt;</span><span class="n">Customer</span><span class="o">&gt;</span><span class="p">,</span><span class="w"> </span><span class="n">model</span><span class="p">:</span><span class="w"> </span><span class="n">ChatModel</span><span class="p">):</span><span class="w"> </span><span class="n">Agent</span><span class="o">&lt;</span><span class="n">Customer</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="o">&lt;</span><span class="n">Customer</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">this</span><span class="p">.</span><span class="na">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">model</span>
+<span class="w">    </span><span class="n">executionStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">store</span>
+<span class="w">    </span><span class="n">childAgent</span><span class="p">(</span><span class="s">"warehouse"</span><span class="p">,</span><span class="w"> </span><span class="n">warehouse</span><span class="p">,</span><span class="w"> </span><span class="s">"Reserves items in stock. Say which item."</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">message</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">message</span><span class="p">.</span><span class="na">length</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="m">500</span><span class="p">)</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Allow</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Deny</span><span class="p">(</span><span class="s">"Ask for one item in a sentence."</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>allow</code> sees each task before anything runs, as a write tool's check does, because the other agent may write. A <code>resume</code>
+asks <code>allow</code> and your <code>restrictTools</code> rules again while the other agent has work it has not started. It does not ask
+when every call of the step the other agent stopped at is started or has its result. It does not ask either when the
+other agent had started a write and stopped at a later model call. That is a limit: such an agent goes on and can start
+further writes, which only the checks of its own tools decide.
+<code>warehouse</code> is an ordinary agent from <code>createAgent { }</code>; both agents use the same execution store, such as one
+<code>JdbcExecutionStore</code>.</p>
+<p>The model calls the child as a tool with one field, <code>{"message": "&lt;the whole task&gt;"}</code>. The child gets that text as its
+user message and nothing else of the conversation, so the task has to say everything the child needs. Any other
+arguments are denied, and the model is told the shape. To script the call in a test, script a tool call with that
+field and give the child a model of its own:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/delegation/ScriptedDelegationTest.kt -->
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Message</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolDecision</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Turn</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.TurnOwner</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.InMemoryExecutionStore</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.childAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.start</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.FakeModel</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.FakeStep</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.coroutines.runBlocking</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.serialization.json.buildJsonObject</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.serialization.json.put</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.test.Test</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.test.assertEquals</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.test.assertIs</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">ScriptedDelegationTest</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nd">@Test</span>
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">`the shop hands the task to the warehouse`</span><span class="p">()</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">runBlocking</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">store</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">InMemoryExecutionStore</span><span class="p">()</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">warehouseModel</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">FakeModel</span><span class="p">.</span><span class="na">scripted</span><span class="p">(</span><span class="s">"There are 4 lamps."</span><span class="p">)</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">warehouse</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">warehouseModel</span>
+<span class="w">            </span><span class="n">executionStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">store</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">shop</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">FakeModel</span><span class="p">.</span><span class="na">ofSteps</span><span class="p">(</span>
+<span class="w">                </span><span class="n">FakeStep</span><span class="p">.</span><span class="na">toolCall</span><span class="p">(</span><span class="s">"warehouse"</span><span class="p">,</span><span class="w"> </span><span class="n">buildJsonObject</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">put</span><span class="p">(</span><span class="s">"message"</span><span class="p">,</span><span class="w"> </span><span class="s">"How many lamps are in stock?"</span><span class="p">)</span><span class="w"> </span><span class="p">}),</span>
+<span class="w">                </span><span class="n">FakeStep</span><span class="p">.</span><span class="na">reply</span><span class="p">(</span><span class="s">"We have 4 lamps."</span><span class="p">),</span>
+<span class="w">            </span><span class="p">)</span>
+<span class="w">            </span><span class="n">executionStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">store</span>
+<span class="w">            </span><span class="n">childAgent</span><span class="p">(</span><span class="s">"warehouse"</span><span class="p">,</span><span class="w"> </span><span class="n">warehouse</span><span class="p">,</span><span class="w"> </span><span class="s">"Knows what is in stock."</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Allow</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="p">}</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">turn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">shop</span><span class="p">.</span><span class="na">start</span><span class="p">(</span><span class="s">"Do you have lamps?"</span><span class="p">,</span><span class="w"> </span><span class="n">runId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"shop-1"</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TurnOwner</span><span class="p">(</span><span class="n">principal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"ann"</span><span class="p">,</span><span class="w"> </span><span class="n">tenant</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"acme"</span><span class="p">))</span>
+
+<span class="w">        </span><span class="n">assertEquals</span><span class="p">(</span><span class="s">"We have 4 lamps."</span><span class="p">,</span><span class="w"> </span><span class="n">assertIs</span><span class="o">&lt;</span><span class="n">Turn</span><span class="p">.</span><span class="na">Completed</span><span class="o">&gt;</span><span class="p">(</span><span class="n">turn</span><span class="p">).</span><span class="na">result</span><span class="p">.</span><span class="na">text</span><span class="p">)</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">task</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">warehouseModel</span><span class="p">.</span><span class="na">requests</span><span class="p">.</span><span class="na">single</span><span class="p">().</span><span class="na">messages</span><span class="p">.</span><span class="na">filterIsInstance</span><span class="o">&lt;</span><span class="n">Message</span><span class="p">.</span><span class="na">User</span><span class="o">&gt;</span><span class="p">().</span><span class="na">single</span><span class="p">().</span><span class="na">text</span>
+<span class="w">        </span><span class="n">assertEquals</span><span class="p">(</span><span class="s">"How many lamps are in stock?"</span><span class="p">,</span><span class="w"> </span><span class="n">task</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>A <code>checkpointer</code> keeps the conversation; an <code>executionStore</code> keeps a paused or recoverable run. Delegation and
+<a href="../tools/#approval-by-a-person-experimental">approval</a> need only the second. Add a checkpointer to the parent when a
+later turn should remember this one (<a href="../memory/">memory</a>).</p>
+<h2 id="when-to-use-it">When to use it<a class="headerlink" href="#when-to-use-it" title="Permanent link">&para;</a></h2>
+<p>Use a child agent when the model should decide whether and what to delegate, and the work has its own instructions,
+tools or model: a shop agent that asks a warehouse agent to reserve stock.</p>
+<ul>
+<li>If your code already knows the next step, call the other agent from your code. A run scope keeps such calls under one
+  time limit and one record (<a href="../../durable-steps/">durable steps</a>).</li>
+<li>If the work is one function, make it a <a href="../tools/">tool</a>.</li>
+</ul>
+<p><code>childAgent</code> and <code>childScope</code> are different things. <code>childAgent</code> gives the model a tool, and the child is a run of its
+own in the execution store, with its own steps, approvals and record. <code>childScope</code> is for your code: a block inside a
+run scope that you start and own, whose steps are recorded in the scope's own run and which no model sees.</p>
+<h2 id="run-it-and-resume-it">Run it, and resume it<a class="headerlink" href="#run-it-and-resume-it" title="Permanent link">&para;</a></h2>
+<p>A delegation runs in a turn, <code>start</code> or <code>streamTurn</code>, whose state the execution store keeps. Here the warehouse's
+provider refuses the API key after the reservation was made, and the turn goes on once the key was replaced:</p>
+<!-- snippet: examples/child-agent/src/main/kotlin/dev/ryvn/kait/examples/delegation/Delegation.kt#resume -->
+<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">owner</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TurnOwner</span><span class="p">(</span><span class="n">principal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">customer</span><span class="p">.</span><span class="na">id</span><span class="p">,</span><span class="w"> </span><span class="n">tenant</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"acme"</span><span class="p">)</span><span class="w"> </span><span class="c1">// from your authenticated session</span>
+<span class="kd">val</span><span class="w"> </span><span class="nv">turn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">shop</span><span class="p">().</span><span class="na">start</span><span class="p">(</span><span class="s">"Please reserve a lamp."</span><span class="p">,</span><span class="w"> </span><span class="n">customer</span><span class="p">,</span><span class="w"> </span><span class="n">runId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"order-42"</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">owner</span><span class="p">)</span>
+<span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="n">e</span><span class="p">:</span><span class="w"> </span><span class="n">ProviderException</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">say</span><span class="p">(</span><span class="s">"stopped: </span><span class="si">${</span><span class="n">e</span><span class="p">.</span><span class="na">code</span><span class="si">}</span><span class="s">, status </span><span class="si">${</span><span class="n">e</span><span class="p">.</span><span class="na">statusCode</span><span class="si">}</span><span class="s">; reserved so far: </span><span class="si">${</span><span class="n">stock</span><span class="p">.</span><span class="na">reservations</span><span class="si">}</span><span class="s">"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">keyWorks</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="w"> </span><span class="c1">// the key was replaced</span>
+<span class="w">    </span><span class="n">shop</span><span class="p">().</span><span class="na">resume</span><span class="p">(</span><span class="s">"order-42"</span><span class="p">,</span><span class="w"> </span><span class="n">customer</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">)</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>The runnable program is <a href="https://github.com/ryvn-dev/kait/tree/main/examples/child-agent"><code>examples/child-agent</code></a>. It prints:</p>
+<div class="highlight"><pre><span></span><code>stopped: KAIT-E301, status 401; reserved so far: [lamp (reserve:ann:lamp)]
+answer: The warehouse says: Done: lamp is reserved.
+reserved: [lamp (reserve:ann:lamp)]
+model requests: 5
+</code></pre></div>
+<h2 id="what-happens-when-it-stops">What happens when it stops<a class="headerlink" href="#what-happens-when-it-stops" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>What happened</th>
+<th>What the turn does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The process stopped, the caller cancelled, a time limit ended, or the provider was unavailable, limited the rate or refused the API key (401, 403)</td>
+<td>Both runs keep their state. <code>resume</code> with the parent's run id finds the same child and goes on from the last recorded point. A 401 or 403 is never retried by itself.</td>
+</tr>
+<tr>
+<td>The child had returned, and the parent stopped before it used the answer</td>
+<td><code>resume</code> reads the answer from the child's run. The child is not run again.</td>
+</tr>
+<tr>
+<td>A write of the child started and its end was not recorded</td>
+<td>It may have happened, so it is never run again. <code>resume</code> fails with KAIT-E126, <code>StepRunning</code> while that write's lease may be live and <code>StepOutcomeUnknown</code> after, until the write is <a href="../../durable-steps/#reconciling-a-started-step">reconciled</a> in the child's run. <code>store.runRecord</code> of the parent's run names the child's run and that write.</td>
+</tr>
+<tr>
+<td>The child failed for good, such as a request its provider rejects with 400</td>
+<td>The parent's model reads that the agent failed, with the error code and not the message, and can go on. When write tools of the child took effect, or may have, the text names them, says that the outcome of the task as a whole is unknown and asks not to give the task again; the delegation's outcome is then <code>Unknown</code>, not <code>Failed</code>.</td>
+</tr>
+<tr>
+<td>A <code>resume</code> asked your <code>allow</code> or <code>restrictTools</code> rules again and they refused, or a middleware answered the call without calling the child</td>
+<td>The parent's model reads the refusal or that answer, and the names of the writes of the child that took effect; the delegation's outcome is <code>Unknown</code> when there are any. With <code>throwOnToolError</code>, or when a middleware throws before it calls the child, the exception fails the turn instead, and the parent's run record has the call as <code>Rejected</code> for a refusal or a call limit and as <code>Failed</code> for any other exception that ends the turn; when there is such a write, KAIT-E123 is thrown and both runs stay open. Otherwise the child's run and every run below it are finished. Approvals they still waited for can no longer be decided. While the parent's turn is still open, as when the process stopped right after, a decision for one of them gets KAIT-E139 and changes nothing: <code>resume</code> without it. Once the turn is finished, it gets KAIT-E126 <code>RunFinished</code>.</td>
+</tr>
+<tr>
+<td>The end of such a call was recorded, and the parent stopped before its turn was finished</td>
+<td><code>resume</code> keeps that end: the parent's model reads it, or with <code>throwOnToolError</code> it fails the turn again. Your <code>allow</code> and <code>restrictTools</code> rules and your <code>wrapToolCall</code> middleware are not asked again for that call, and the child is not run. Lifting the refusal does not bring the call back: the task needs a new call, which is a new child run.</td>
+</tr>
+<tr>
+<td>Two processes resume the same turn</td>
+<td>One holds the run's lease and the other gets KAIT-E126 <code>StepRunning</code>. A process that lost the lease can no longer finish the child.</td>
+</tr>
+</tbody>
+</table>
+<p>A model request whose response was not recorded before a crash is sent again. Both requests count as provider
+attempts; the tokens of the lost response are not counted.</p>
+<h2 id="when-the-child-needs-a-person">When the child needs a person<a class="headerlink" href="#when-the-child-needs-a-person" title="Permanent link">&para;</a></h2>
+<p>If a tool of the child needs an approval, the whole turn pauses. <code>start</code> returns <code>Turn.AwaitingApproval</code> for the
+parent's run, and its <code>approvals</code> holds the child's call: the tool's name, its arguments and when the approval
+expires. The reviewer sees the call that will run, not the task that led to it. Decide it and resume with the parent's
+run id, as for an approval of the parent's own; the approver rule asked is the one of the child's tool. The approval's
+id stays the same while the turn waits, also in another process. The <a href="../../approval-in-the-loop/">turn routes</a> of
+<code>kait-ktor</code> need nothing else. The child's own run id is not accepted: <code>resume</code> and <code>decide</code> answer
+<code>RunNotFound</code> for it. The parent's <code>AgentListener.onToolCall</code> is called once, when the delegation ends and not at a
+pause, with the time it took in the last <code>resume</code> as its duration; <code>wrapToolCall</code> middleware runs again on each <code>resume</code>.</p>
+<h2 id="streaming">Streaming<a class="headerlink" href="#streaming" title="Permanent link">&para;</a></h2>
+<p><code>streamTurn</code> shows the child's events between the <code>ToolStarted</code> and <code>ToolFinished</code> of the call that delegated to it.
+They carry the child's <code>runId</code> and its own <code>sequence</code>, so group events by <code>runId</code>. The stream ends with one <code>Turn</code>, the
+parent's; the child has no <code>Turn</code> and no <code>Completed</code> of its own.</p>
+<h2 id="limits">Limits<a class="headerlink" href="#limits" title="Permanent link">&para;</a></h2>
+<ul>
+<li>One delegation per model step, alone. A step that calls a child agent beside another tool, or two of them, runs
+  none of its calls, and the model is told to call it alone. There are no parallel children.</li>
+<li>Agents nest at most 8 deep below the one you start (KAIT-E216).</li>
+<li>Only turns delegate. <code>invoke</code>, <code>stream</code> and a run scope's tool port refuse the step (KAIT-E135).</li>
+<li>Both agents come from <code>createAgent { }</code> (KAIT-E219) and share one execution store with run leases (KAIT-E216).</li>
+<li>The child sees the task, not the parent's conversation, and has no conversation memory. Each delegation is a new run.</li>
+<li>The parent's <code>timeout</code> and the child's both hold: the earlier one ends the turn, and it can be resumed.</li>
+<li>The parent's <code>maxProviderAttempts</code> and <code>budgetMiddleware</code> count what the child sends and uses as well. By default the
+  whole tree stops at 64 model requests, retries included; the parent's <code>maxProviderAttempts</code> changes that. An agent
+  you call with <code>invoke</code> inside a tool has its own count.
+  <code>modelCallLimitMiddleware</code> and <code>toolCallLimitMiddleware</code> count each agent's own calls only.</li>
+<li>The child's answer is stored as plain text in the child's run, and stays there until you remove that run from the
+  store, also after the parent finished. Treat it as you treat the conversation. See
+  <a href="../../approval-in-the-loop/#data-at-rest">what is stored</a>.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../models/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Models">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Models
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../sql-tools/" class="md-footer__link md-footer__link--next" aria-label="Next: SQL tools">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                SQL tools
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Kait 0.2.0-alpha.2, Apache License 2.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.code.copy","navigation.footer","navigation.sections","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+  
+  
+      <script src="../../assets/javascripts/bundle.40ef154a.min.js"></script>
+      
+      
+    
+
+  </body>
+</html>

@@ -1,0 +1,1 @@
+sourceset_dependencies = '{":kait-api/main":[],":kait-ktor/main":[],":kait-middleware/main":[],":kait-test/main":[],":kait-core/main":[],":kait-openai/main":[],":kait-store-jdbc/main":[]}'

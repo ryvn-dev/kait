@@ -1,0 +1,117 @@
+<!doctype html>
+<html class="no-js" lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" charset="UTF-8">
+    <title>summarizationMiddleware</title>
+<link href="../../images/logo-icon.svg" rel="icon" type="image/svg"><script>var pathToRoot = "../../";</script>
+    <script>document.documentElement.classList.replace("no-js", "js");</script>
+    <script>const storage = localStorage.getItem("dokka-dark-mode")
+      if (storage == null) {
+        const osDarkSchemePreferred = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        if (osDarkSchemePreferred === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      } else {
+        const savedDarkMode = JSON.parse(storage)
+        if (savedDarkMode === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      }
+    </script>
+<script type="text/javascript" src="../../scripts/sourceset_dependencies.js" async></script>
+<link href="../../styles/style.css" rel="Stylesheet">
+<link href="../../styles/main.css" rel="Stylesheet">
+<link href="../../styles/prism.css" rel="Stylesheet">
+<link href="../../styles/logo-styles.css" rel="Stylesheet">
+<link href="../../ui-kit/ui-kit.min.css" rel="Stylesheet">
+<script type="text/javascript" src="../../scripts/safe-local-storage_blocking.js"></script>
+<script type="text/javascript" src="../../scripts/navigation-loader.js" async></script>
+<script type="text/javascript" src="../../scripts/platform-content-handler.js" async></script>
+<script type="text/javascript" src="../../scripts/main.js" defer></script>
+<script type="text/javascript" src="../../scripts/prism.js" async></script>
+<script type="text/javascript" src="../../ui-kit/ui-kit.min.js" defer></script></head>
+<body>
+<div class="root">
+    <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
+<a class="library-name--link" href="../../index.html" tabindex="1">
+                    Kait
+            </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
+        </button>
+        <div class="navigation-controls--break ui-kit_mobile-only"></div>
+        <div class="library-version" id="library-version">0.2.0-alpha.2
+        </div>
+        <div class="navigation-controls">
+        <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
+                <button class="platform-tag platform-selector jvm-like" data-active="" aria-pressed="true" data-filter=":kait-middleware/main">jvm</button>
+            <div class="dropdown filter-section--dropdown" data-role="dropdown" id="filter-section-dropdown">
+                <button class="button button_dropdown filter-section--dropdown-toggle" role="combobox" data-role="dropdown-toggle" aria-controls="platform-tags-listbox" aria-haspopup="listbox" aria-expanded="false" aria-label="Toggle source sets"></button>
+                <ul role="listbox" id="platform-tags-listbox" class="dropdown--list" data-role="dropdown-listbox" aria-label="Target filter">
+                    <div class="dropdown--header"><span>Target filter</span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close target filter">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                        <li role="option" class="dropdown--option platform-selector-option jvm-like" tabindex="0">
+                            <label class="checkbox">
+                                <input type="checkbox" class="checkbox--input" id=":kait-middleware/main" data-filter=":kait-middleware/main">
+                                <span class="checkbox--icon"></span>
+                                jvm
+                            </label>
+                        </li>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </ul>
+            <button class="navigation-controls--btn navigation-controls--btn_theme" id="theme-toggle-button" type="button">Switch theme
+            </button>
+            <div class="navigation-controls--btn navigation-controls--btn_search" id="searchBar" role="button">Search in
+                API
+            </div>
+        </div>
+    </header>
+    <div id="container">
+        <nav id="leftColumn" class="sidebar" data-item-type="SECTION" data-item-config="{&quot;defaultSize&quot;: 280, &quot;minSize&quot;: 200, &quot;maxSize&quot;: 400}">
+            <a class="toc--skip-link" href="#main">Skip to content</a>
+            <div class="dropdown theme-dark_mobile" data-role="dropdown" id="toc-dropdown">
+                <ul role="listbox" id="toc-listbox" class="dropdown--list dropdown--list_toc-list" data-role="dropdown-listbox" aria-label="Table of contents">
+                    <div class="dropdown--header">
+                            <span>
+                                    Kait
+                            </span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close table of contents">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                    <div class="sidebar--inner" id="sideMenu"></div>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </nav>
+        <div id="resizer" class="resizer" data-item-type="BAR"></div>
+        <div id="main" data-item-type="SECTION" role="main">
+<div class="main-content" data-page-type="member" id="content" pageids="kait-middleware::dev.ryvn.kait.middleware//summarizationMiddleware/#dev.ryvn.kait.ChatModel#kotlin.Int#kotlin.Int#dev.ryvn.kait.TokenEstimator#kotlin.String/PointingToDeclaration//-417707252">
+  <div class="breadcrumbs"><a href="../index.html">kait-middleware</a><span class="delimiter">/</span><a href="index.html">dev.ryvn.kait.middleware</a><span class="delimiter">/</span><span class="current">summarizationMiddleware</span></div>
+  <div class="cover ">
+    <h1 class="cover"><span>summarization</span><wbr><span><span>Middleware</span></span></h1>
+  </div>
+  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-middleware/main"><div class="symbol monospace"><span class="token keyword">fun </span><span class="token operator">&lt;</span><a href="summarization-middleware.html">C</a><span class="token operator">&gt; </span><a href="summarization-middleware.html"><span class="token function">summarizationMiddleware</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">model<span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-chat-model/index.html">ChatModel</a><span class="token punctuation">, </span></span><span class="parameter ">triggerTokens<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter ">keepMessages<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">20</span><span class="token punctuation">, </span></span><span class="parameter ">estimator<span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-token-estimator/index.html">TokenEstimator</a><span class="token operator"> = </span>TokenEstimator.Approximate<span class="token punctuation">, </span></span><span class="parameter ">summaryPrompt<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator"> = </span>DEFAULT_SUMMARY_PROMPT</span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-agent-middleware/index.html">AgentMiddleware</a><span class="token operator">&lt;</span><a href="summarization-middleware.html">C</a><span class="token operator">&gt;</span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-middleware/src/main/kotlin/dev/ryvn/kait/middleware/SummarizationMiddleware.kt#L48">source</a>)</span></span></div><p class="paragraph">Compacts history before a model call once <a href="summarization-middleware.html">estimator</a> (default <code class="lang-kotlin">TokenEstimator.Approximate</code>) puts it at <a href="summarization-middleware.html">triggerTokens</a> or more: the messages before the last <a href="summarization-middleware.html">keepMessages</a> (default 20), cut at a user message, are replaced with one summary written by <a href="summarization-middleware.html">model</a> from <a href="summarization-middleware.html">summaryPrompt</a> (default: keep the user's goals, decisions, facts, tool results that still matter, and open questions). The summary is one <code class="lang-kotlin">Message.User</code> that starts with "Here is a summary of the conversation to date:", and the checkpointer saves it in place of the messages it replaced, so later turns load it as history. Inside a run the summary call is made through the experimental <a href="../../kait-api/dev.ryvn.kait/-kait-run/call-model.html">KaitRun.callModel</a>, so the run's usage, withBudget, provider attempts, modelCallTimeout and retries apply to it, and wrapModelCall middleware does not see it; the middleware itself is stable and needs no opt-in. Outside a run (no <a href="../../kait-api/dev.ryvn.kait/-kait-run/index.html">KaitRun</a> in the coroutine context, as when code calls <code class="lang-kotlin">beforeModel</code> itself) it calls <a href="summarization-middleware.html">model</a> directly and unmetered: no budget, provider attempt limit, timeout or retry applies, and the summary's usage is only added to the returned state. The summary request carries at most <a href="summarization-middleware.html">triggerTokens</a> estimated tokens of history: when the messages to replace hold more, the oldest are left out, an earlier summary last, and one WARN line says how many; the overload with <code class="lang-kotlin">maxSummaryInputTokens</code> sets another bound. A <a href="summarization-middleware.html">triggerTokens</a> or <a href="summarization-middleware.html">keepMessages</a> of 0 or less, or a blank <a href="summarization-middleware.html">summaryPrompt</a>, throws IllegalArgumentException; an empty summary, or one whose finish reason is <code class="lang-kotlin">Length</code> or <code class="lang-kotlin">ContentFilter</code>, throws <code class="lang-kotlin">ProviderException</code> (KAIT-E301) and replaces nothing. Only these two finish reasons are refused: a summary with <code class="lang-kotlin">Unknown</code> is used.</p><hr><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><span class="token operator">&lt;</span><a href="summarization-middleware.html">C</a><span class="token operator">&gt; </span><a href="summarization-middleware.html"><span class="token function">summarizationMiddleware</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">model<span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-chat-model/index.html">ChatModel</a><span class="token punctuation">, </span></span><span class="parameter ">triggerTokens<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter ">keepMessages<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">20</span><span class="token punctuation">, </span></span><span class="parameter ">estimator<span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-token-estimator/index.html">TokenEstimator</a><span class="token operator"> = </span>TokenEstimator.Approximate<span class="token punctuation">, </span></span><span class="parameter ">summaryPrompt<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator"> = </span>DEFAULT_SUMMARY_PROMPT<span class="token punctuation">, </span></span><span class="parameter ">maxSummaryInputTokens<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-agent-middleware/index.html">AgentMiddleware</a><span class="token operator">&lt;</span><a href="summarization-middleware.html">C</a><span class="token operator">&gt;</span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-middleware/src/main/kotlin/dev/ryvn/kait/middleware/SummarizationMiddleware.kt#L63">source</a>)</span></span></div><p class="paragraph">Experimental: <a href="summarization-middleware.html">summarizationMiddleware</a> whose summary request carries at most <a href="summarization-middleware.html">maxSummaryInputTokens</a> estimated tokens of history, for a summary <a href="summarization-middleware.html">model</a> with a smaller context window than the agent's; 0 or less throws IllegalArgumentException.</p></div></div>
+</div>
+    <div class="footer">
+        <div class="footer--container">
+            <a href="#content" id="go-to-top-link" class="footer--button footer--button_go-to-top"></a>
+            <div class="footer--content">
+                <div>
+                    <span>Generated by </span>
+                    <a class="footer--link footer--link_external" href="https://github.com/Kotlin/dokka">
+                        Dokka
+                    </a>
+                    <div>© 2026 Copyright</div>
+                </div>
+            </div>
+        </div>
+    </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

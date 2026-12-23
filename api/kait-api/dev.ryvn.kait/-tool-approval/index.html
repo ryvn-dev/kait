@@ -1,0 +1,265 @@
+<!doctype html>
+<html class="no-js" lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" charset="UTF-8">
+    <title>ToolApproval</title>
+<link href="../../../images/logo-icon.svg" rel="icon" type="image/svg"><script>var pathToRoot = "../../../";</script>
+    <script>document.documentElement.classList.replace("no-js", "js");</script>
+    <script>const storage = localStorage.getItem("dokka-dark-mode")
+      if (storage == null) {
+        const osDarkSchemePreferred = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        if (osDarkSchemePreferred === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      } else {
+        const savedDarkMode = JSON.parse(storage)
+        if (savedDarkMode === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      }
+    </script>
+<script type="text/javascript" src="../../../scripts/sourceset_dependencies.js" async></script>
+<link href="../../../styles/style.css" rel="Stylesheet">
+<link href="../../../styles/main.css" rel="Stylesheet">
+<link href="../../../styles/prism.css" rel="Stylesheet">
+<link href="../../../styles/logo-styles.css" rel="Stylesheet">
+<link href="../../../ui-kit/ui-kit.min.css" rel="Stylesheet">
+<script type="text/javascript" src="../../../scripts/safe-local-storage_blocking.js"></script>
+<script type="text/javascript" src="../../../scripts/navigation-loader.js" async></script>
+<script type="text/javascript" src="../../../scripts/platform-content-handler.js" async></script>
+<script type="text/javascript" src="../../../scripts/main.js" defer></script>
+<script type="text/javascript" src="../../../scripts/prism.js" async></script>
+<script type="text/javascript" src="../../../ui-kit/ui-kit.min.js" defer></script></head>
+<body>
+<div class="root">
+    <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
+<a class="library-name--link" href="../../../index.html" tabindex="1">
+                    Kait
+            </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
+        </button>
+        <div class="navigation-controls--break ui-kit_mobile-only"></div>
+        <div class="library-version" id="library-version">0.2.0-alpha.2
+        </div>
+        <div class="navigation-controls">
+        <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
+                <button class="platform-tag platform-selector jvm-like" data-active="" aria-pressed="true" data-filter=":kait-api/main">jvm</button>
+            <div class="dropdown filter-section--dropdown" data-role="dropdown" id="filter-section-dropdown">
+                <button class="button button_dropdown filter-section--dropdown-toggle" role="combobox" data-role="dropdown-toggle" aria-controls="platform-tags-listbox" aria-haspopup="listbox" aria-expanded="false" aria-label="Toggle source sets"></button>
+                <ul role="listbox" id="platform-tags-listbox" class="dropdown--list" data-role="dropdown-listbox" aria-label="Target filter">
+                    <div class="dropdown--header"><span>Target filter</span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close target filter">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                        <li role="option" class="dropdown--option platform-selector-option jvm-like" tabindex="0">
+                            <label class="checkbox">
+                                <input type="checkbox" class="checkbox--input" id=":kait-api/main" data-filter=":kait-api/main">
+                                <span class="checkbox--icon"></span>
+                                jvm
+                            </label>
+                        </li>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </ul>
+            <button class="navigation-controls--btn navigation-controls--btn_theme" id="theme-toggle-button" type="button">Switch theme
+            </button>
+            <div class="navigation-controls--btn navigation-controls--btn_search" id="searchBar" role="button">Search in
+                API
+            </div>
+        </div>
+    </header>
+    <div id="container">
+        <nav id="leftColumn" class="sidebar" data-item-type="SECTION" data-item-config="{&quot;defaultSize&quot;: 280, &quot;minSize&quot;: 200, &quot;maxSize&quot;: 400}">
+            <a class="toc--skip-link" href="#main">Skip to content</a>
+            <div class="dropdown theme-dark_mobile" data-role="dropdown" id="toc-dropdown">
+                <ul role="listbox" id="toc-listbox" class="dropdown--list dropdown--list_toc-list" data-role="dropdown-listbox" aria-label="Table of contents">
+                    <div class="dropdown--header">
+                            <span>
+                                    Kait
+                            </span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close table of contents">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                    <div class="sidebar--inner" id="sideMenu"></div>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </nav>
+        <div id="resizer" class="resizer" data-item-type="BAR"></div>
+        <div id="main" data-item-type="SECTION" role="main">
+<div class="main-content" data-page-type="classlike" id="content" pageids="kait-api::dev.ryvn.kait/ToolApproval///PointingToDeclaration//1250888910">
+  <div class="breadcrumbs"><a href="../../index.html">kait-api</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait</a><span class="delimiter">/</span><span class="current">ToolApproval</span></div>
+  <div class="cover ">
+    <h1 class="cover"><span>Tool</span><wbr><span><span>Approval</span></span></h1>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">class </span><a href="index.html">ToolApproval</a><span class="token operator">&lt;</span><a href="index.html">Input</a><span class="token punctuation">, </span><a href="index.html">C</a><span class="token operator">&gt;</span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/Tools.kt#L240">source</a>)</span></span></div><p class="paragraph">Experimental: how a write tool's calls are approved by a person, declared with <code class="lang-kotlin">requireApproval(...)</code> and passed to <code class="lang-kotlin">writeTool(..., approval = ...)</code> or <code class="lang-kotlin">externalTool(..., approval = ...)</code>. A call of such a tool runs only after an approval of exactly that call: the same run, tool call, tool, arguments, principal, tenant and domain version; with <code class="lang-kotlin">onlyWhen</code>, a turn asks only for the calls the condition is true for. Only Kait creates it.</p></div></div>
+  </div>
+  <div class="tabbedcontent">
+    <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
+    <div class="tabs-section-body">
+      <div data-togglable="PROPERTY">
+        <h2 class="tableheader">Properties</h2>
+        <div class="table"><a data-name="870323475%2FProperties%2F1250888910" anchor-label="conditional" id="870323475%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="conditional.html"><span><span>conditional</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="870323475%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="conditional.html">conditional</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></div><div class="brief "><p class="paragraph">True when <code class="lang-kotlin">onlyWhen</code> decides which calls of a turn need a person; false when every call does.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-57567683%2FProperties%2F1250888910" anchor-label="editable" id="-57567683%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="editable.html"><span><span>editable</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-57567683%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="editable.html">editable</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></div><div class="brief "><p class="paragraph">True when an approver may approve a call with other arguments than the model's (<code class="lang-kotlin">ApprovalDecision.approve(..., arguments)</code>); false, the default, when only the call as requested can be approved.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1781137024%2FProperties%2F1250888910" anchor-label="expiresIn" id="1781137024%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="expires-in.html"><span>expires</span><wbr><span><span>In</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1781137024%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="expires-in.html">expiresIn</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a></div><div class="brief "><p class="paragraph">How long a requested approval can be decided and used, from the execution store's time when it is requested.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-2096881473%2FProperties%2F1250888910" anchor-label="lease" id="-2096881473%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="lease.html"><span><span>lease</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-2096881473%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="lease.html">lease</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">The lease the call's start records: only the process that started the call runs its handler, and only while the lease is live; a handler still running when it ends is cancelled and the call's outcome is unknown. Null takes the agent's run timeout plus 30 seconds, or 10 minutes and 30 seconds without one.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div data-togglable="FUNCTION">
+        <h2 class="tableheader">Functions</h2>
+        <div class="table"><a data-name="-1378786584%2FFunctions%2F1250888910" anchor-label="accepts" id="-1378786584%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="accepts.html"><span><span>accepts</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1378786584%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="accepts.html"><span class="token function">accepts</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">approval<span class="token operator">: </span><a href="../-approval-record/index.html">ApprovalRecord</a><span class="token punctuation">, </span></span><span class="parameter ">decidedBy<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></div><div class="brief "><p class="paragraph">True when the tool's approver rule accepts <a href="accepts.html">decidedBy</a> as the one who decides <a href="accepts.html">approval</a>.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="882985781%2FFunctions%2F1250888910" anchor-label="toString" id="882985781%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="to-string.html"><span>to</span><wbr><span><span>String</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="882985781%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">override </span><span class="token keyword">fun </span><a href="to-string.html"><span class="token function">toString</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1993165028%2FFunctions%2F1250888910" anchor-label="withEditable" id="-1993165028%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="with-editable.html"><span>with</span><wbr><span><span>Editable</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1993165028%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">fun </span><a href="with-editable.html"><span class="token function">withEditable</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">editable<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="index.html">ToolApproval</a><span class="token operator">&lt;</span><a href="index.html">Input</a><span class="token punctuation">, </span><a href="index.html">C</a><span class="token operator">&gt;</span></div><div class="brief "><p class="paragraph">Returns a copy with <a href="with-editable.html">editable</a> replaced.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1328672990%2FFunctions%2F1250888910" anchor-label="withExpiresIn" id="1328672990%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="with-expires-in.html"><span>with</span><wbr><span>Expires</span><wbr><span><span>In</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1328672990%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">fun </span><a href="with-expires-in.html"><span class="token function">withExpiresIn</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">expiresIn<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="index.html">ToolApproval</a><span class="token operator">&lt;</span><a href="index.html">Input</a><span class="token punctuation">, </span><a href="index.html">C</a><span class="token operator">&gt;</span></div><div class="brief "><p class="paragraph">Returns a copy with <a href="with-expires-in.html">expiresIn</a> replaced; it must be positive and finite (KAIT-E216 otherwise).</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="75925990%2FFunctions%2F1250888910" anchor-label="withLease" id="75925990%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="with-lease.html"><span>with</span><wbr><span><span>Lease</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="75925990%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">fun </span><a href="with-lease.html"><span class="token function">withLease</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">lease<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a><span class="token operator">?</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="index.html">ToolApproval</a><span class="token operator">&lt;</span><a href="index.html">Input</a><span class="token punctuation">, </span><a href="index.html">C</a><span class="token operator">&gt;</span></div><div class="brief "><p class="paragraph">Returns a copy with <a href="with-lease.html">lease</a> replaced; it must be positive and finite, or null (KAIT-E216 otherwise).</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    <div class="footer">
+        <div class="footer--container">
+            <a href="#content" id="go-to-top-link" class="footer--button footer--button_go-to-top"></a>
+            <div class="footer--content">
+                <div>
+                    <span>Generated by </span>
+                    <a class="footer--link footer--link_external" href="https://github.com/Kotlin/dokka">
+                        Dokka
+                    </a>
+                    <div>© 2026 Copyright</div>
+                </div>
+            </div>
+        </div>
+    </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

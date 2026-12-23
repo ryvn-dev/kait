@@ -1,0 +1,3470 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI agents in ordinary Kotlin.">
+      
+      
+      
+        <link rel="canonical" href="https://ryvn-dev.github.io/kait/guarantees/">
+      
+      
+      
+      
+        <link rel="prev" href="../guide/retrieval/">
+      
+      
+        <link rel="next" href="../limitations/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/favicon.svg">
+      <meta name="generator" content="zensical-0.1.7">
+    
+    
+      
+        <title>Guarantees - Kait</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.eb881c21.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="./.." title="Kait" class="md-header__button md-logo" aria-label="Kait" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Kait
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Guarantees
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        
+<a href="https://github.com/ryvn-dev/kait" title="ryvn-dev/kait" class="md-source">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryvn-dev/kait
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="./.." title="Kait" class="md-nav__button md-logo" aria-label="Kait" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    Kait
+  </label>
+  
+    <div class="md-nav__source">
+      
+<a href="https://github.com/ryvn-dev/kait" title="ryvn-dev/kait" class="md-source">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryvn-dev/kait
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Start
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Start
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Your first agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/why/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Why Kait, and when not to use it
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/structured-output/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Structured output
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation memory and per-request context
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streaming
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/ktor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Models
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/delegation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Delegating to another agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/sql-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  SQL tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answers from your documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees and limits
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guarantees and limits
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#how-to-read-an-entry" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How to read an entry
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tool-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tool calls
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Tool calls">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#an-unauthorised-write-never-reaches-its-handler" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        An unauthorised write never reaches its handler
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-tool-that-needs-a-person-never-runs-from-invoke-or-stream" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A tool that needs a person never runs from invoke or stream
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#whether-a-call-needs-a-person-is-asked-once-and-kept" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Whether a call needs a person is asked once and kept
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-approval-authorises-one-operation-once-for-exact-arguments" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        An approval authorises one operation once, for exact arguments
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-approval-with-changed-arguments-permits-only-those-arguments" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        An approval with changed arguments permits only those arguments
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-expiry-sweep-finishes-only-turns-that-can-run-no-write" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The expiry sweep finishes only turns that can run no write
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-approval-reference-names-one-approval-and-reveals-nothing" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        An approval reference names one approval and reveals nothing
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#no-two-operations-share-an-operation-id-child-scopes-excepted" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        No two operations share an operation id, child scopes excepted
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-write-whose-step-was-recorded-as-completed-is-not-run-again" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A write whose step was recorded as completed is not run again
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-unknown-outcome-is-never-run-again-automatically" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        An unknown outcome is never run again automatically
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-turn-does-not-end-while-a-write-of-it-has-no-known-outcome" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A turn does not end while a write of it has no known outcome
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#at-most-one-process-starts-a-call" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        At most one process starts a call
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-leased-runs-started-step-is-never-entered-again" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A leased run's started step is never entered again
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-owner-holds-a-lease-while-it-runs-a-call" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The owner holds a lease while it runs a call
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-lease-is-the-handlers-deadline" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The lease is the handler's deadline
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-recorded-result-is-replayed-only-under-its-own-binding" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A recorded result is replayed only under its own binding
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-paused-turn-resumes-only-with-the-same-owner-tool-shape-and-call-binding" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A paused turn resumes only with the same owner, tool shape and call binding
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-resumed-turn-finds-its-child-run-and-never-repeats-the-childs-write" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A resumed turn finds its child run and never repeats the child's write
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#errors-and-http" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Errors and HTTP
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Errors and HTTP">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-json-and-sse-routes-never-say-retryable-after-a-write-ran" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The JSON and SSE routes never say retryable after a write ran
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-turn-routes-never-say-retryable-after-a-write-ran" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The turn routes never say retryable after a write ran
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-timeout-is-reported-by-the-bound-that-owns-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A timeout is reported by the bound that owns it
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#stores-and-history" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Stores and history
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Stores and history">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#in-memory-conversation-store-versions-are-never-reused" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        In-memory conversation store versions are never reused
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#jdbc-conversation-versions-survive-sql-deletion" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        JDBC conversation versions survive SQL deletion
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#direct-checkpointer-writers-cannot-overwrite-each-other" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Direct checkpointer writers cannot overwrite each other
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reask-keeps-history-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reask keeps history order
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#trusted-boundaries" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Trusted boundaries
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#seven-defects-found-in-010-alpha1-and-what-changed" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Seven defects found in 0.1.0-alpha.1 and what changed
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Seven defects found in 0.1.0-alpha.1 and what changed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#two-operations-shared-one-operation-id" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Two operations shared one operation id
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-approvals-result-reached-a-caller-with-another-binding" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        An approval's result reached a caller with another binding
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-stale-writer-overwrote-a-recreated-conversation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A stale writer overwrote a recreated conversation
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#http-said-retryable-after-a-write-ran" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        HTTP said retryable after a write ran
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reask-moved-a-rejected-answer-after-newer-tool-evidence" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reask moved a rejected answer after newer tool evidence
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-inner-timeout-was-reported-as-the-outer-deadline" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        An inner timeout was reported as the outer deadline
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#two-direct-checkpointer-writers-both-saved" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Two direct checkpointer writers both saved
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limitations
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Compatibility
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../threat-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../threat-model-details/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model details
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coverage-ledger/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Coverage ledger
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../acceptance-scenarios/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acceptance scenarios
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Production
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production controls
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tracing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Errors
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ktor-errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor error mapping
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../approval-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval in the agent loop
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation and execution stores
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../durable-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Durable steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streamed events
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-operation-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tool call states
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API reference
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#how-to-read-an-entry" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How to read an entry
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tool-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tool calls
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Tool calls">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#an-unauthorised-write-never-reaches-its-handler" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        An unauthorised write never reaches its handler
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-tool-that-needs-a-person-never-runs-from-invoke-or-stream" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A tool that needs a person never runs from invoke or stream
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#whether-a-call-needs-a-person-is-asked-once-and-kept" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Whether a call needs a person is asked once and kept
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-approval-authorises-one-operation-once-for-exact-arguments" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        An approval authorises one operation once, for exact arguments
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-approval-with-changed-arguments-permits-only-those-arguments" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        An approval with changed arguments permits only those arguments
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-expiry-sweep-finishes-only-turns-that-can-run-no-write" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The expiry sweep finishes only turns that can run no write
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-approval-reference-names-one-approval-and-reveals-nothing" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        An approval reference names one approval and reveals nothing
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#no-two-operations-share-an-operation-id-child-scopes-excepted" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        No two operations share an operation id, child scopes excepted
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-write-whose-step-was-recorded-as-completed-is-not-run-again" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A write whose step was recorded as completed is not run again
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-unknown-outcome-is-never-run-again-automatically" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        An unknown outcome is never run again automatically
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-turn-does-not-end-while-a-write-of-it-has-no-known-outcome" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A turn does not end while a write of it has no known outcome
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#at-most-one-process-starts-a-call" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        At most one process starts a call
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-leased-runs-started-step-is-never-entered-again" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A leased run's started step is never entered again
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-owner-holds-a-lease-while-it-runs-a-call" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The owner holds a lease while it runs a call
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-lease-is-the-handlers-deadline" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The lease is the handler's deadline
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-recorded-result-is-replayed-only-under-its-own-binding" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A recorded result is replayed only under its own binding
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-paused-turn-resumes-only-with-the-same-owner-tool-shape-and-call-binding" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A paused turn resumes only with the same owner, tool shape and call binding
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-resumed-turn-finds-its-child-run-and-never-repeats-the-childs-write" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A resumed turn finds its child run and never repeats the child's write
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#errors-and-http" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Errors and HTTP
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Errors and HTTP">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-json-and-sse-routes-never-say-retryable-after-a-write-ran" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The JSON and SSE routes never say retryable after a write ran
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-turn-routes-never-say-retryable-after-a-write-ran" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The turn routes never say retryable after a write ran
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-timeout-is-reported-by-the-bound-that-owns-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A timeout is reported by the bound that owns it
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#stores-and-history" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Stores and history
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Stores and history">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#in-memory-conversation-store-versions-are-never-reused" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        In-memory conversation store versions are never reused
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#jdbc-conversation-versions-survive-sql-deletion" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        JDBC conversation versions survive SQL deletion
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#direct-checkpointer-writers-cannot-overwrite-each-other" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Direct checkpointer writers cannot overwrite each other
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reask-keeps-history-order" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reask keeps history order
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#trusted-boundaries" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Trusted boundaries
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#seven-defects-found-in-010-alpha1-and-what-changed" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Seven defects found in 0.1.0-alpha.1 and what changed
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Seven defects found in 0.1.0-alpha.1 and what changed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#two-operations-shared-one-operation-id" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Two operations shared one operation id
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-approvals-result-reached-a-caller-with-another-binding" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        An approval's result reached a caller with another binding
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-stale-writer-overwrote-a-recreated-conversation" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A stale writer overwrote a recreated conversation
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#http-said-retryable-after-a-write-ran" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        HTTP said retryable after a write ran
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#reask-moved-a-rejected-answer-after-newer-tool-evidence" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Reask moved a rejected answer after newer tool evidence
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#an-inner-timeout-was-reported-as-the-outer-deadline" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        An inner timeout was reported as the outer deadline
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#two-direct-checkpointer-writers-both-saved" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Two direct checkpointer writers both saved
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="guarantees">Guarantees<a class="headerlink" href="#guarantees" title="Permanent link">&para;</a></h1>
+<p>What Kait promises about tool calls, approvals, stores and errors, where
+each promise is enforced in the code, which tests exercise it, and what
+it leaves out. Most of it is experimental API (<code>@ExperimentalKaitApi</code>):
+approval in the loop, the execution stores and the turn routes may
+change before 1.0, and this page changes with them.</p>
+<p>A test shows that the cases it runs behave as stated; it does not
+cover every interleaving, input or failure. When the code and this
+page disagree, the code is what runs: please open an issue.</p>
+<h2 id="how-to-read-an-entry">How to read an entry<a class="headerlink" href="#how-to-read-an-entry" title="Permanent link">&para;</a></h2>
+<p>Every entry has the same five parts:</p>
+<ul>
+<li><strong>Guarantee.</strong> The promise, in one sentence.</li>
+<li><strong>Enforcement boundary.</strong> The module, file and functions that keep
+  it. Code outside them is not trusted to keep it.</li>
+<li><strong>Verification boundary.</strong> The test classes that exercise it. Tests
+  whose name starts with <code>Postgres</code> run only when
+  <code>KAIT_TEST_POSTGRES_URL</code> is set.</li>
+<li><strong>Evidence level.</strong> One of three:<ul>
+<li><code>Tested</code>: the tests named exercise the promise in this repository;
+  <code>checkGuarantees</code>, below, confirms that those test classes ran and
+  passed, not what they assert.</li>
+<li><code>Trusted</code>: it holds only if something outside Kait behaves as
+  stated there.</li>
+<li><code>Unverified</code>: the code is written to keep it, and no test checks
+  it yet.</li>
+</ul>
+</li>
+<li><strong>Outside the guarantee.</strong> What the promise does not cover.</li>
+</ul>
+<p>A level can go on with <code>; rests on:</code> and one or more premises. The
+tests ran with those premises true; Kait does not check them, and where
+one is false the promise is not kept:</p>
+<ul>
+<li><strong>store compare-and-set</strong>: the store accepts a change only from the
+  version the writer read, and refuses every other one. The in-memory
+  and JDBC stores are tested for it; a store of your own must keep it.</li>
+<li><strong>store clock</strong>: the store's time moves forward, and every process
+  using the store reads the same one. On SQLite, and for a store given
+  a <code>clock</code>, it is each host's own.</li>
+<li><strong>authenticated principal</strong>: the principal and tenant the application
+  passes are the person's real ones.</li>
+<li><strong>cancellation stops the effect</strong>: cancelling a handler also stops
+  what it started outside the process.</li>
+<li><strong>idempotent downstream</strong>: the system a write calls drops a repeated
+  idempotency key.</li>
+<li><strong>MCP server honours the key</strong>: an MCP server does the same with the
+  key it is sent. No entry below rests on it, because no entry promises
+  anything about an MCP server's effects.</li>
+</ul>
+<p><code>./gradlew checkGuarantees</code> reads the last test results and fails when a
+test class named here did not run or skipped a test, or when an entry's
+text rests on a premise its level does not name.</p>
+<p><a href="#trusted-boundaries">Trusted boundaries</a> lists what Kait relies on
+and does not check; the <a href="../threat-model/">threat model</a> puts the two
+together. The last section lists the
+<a href="#seven-defects-found-in-010-alpha1-and-what-changed">seven defects found in 0.1.0-alpha.1</a>
+and the test that pins each fix.</p>
+<h2 id="tool-calls">Tool calls<a class="headerlink" href="#tool-calls" title="Permanent link">&para;</a></h2>
+<h3 id="an-unauthorised-write-never-reaches-its-handler">An unauthorised write never reaches its handler<a class="headerlink" href="#an-unauthorised-write-never-reaches-its-handler" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> A tool's handler runs only for a call that its own
+<code>allow</code> check admitted and every <code>restrictTools</code> restriction allowed,
+once per admission, from inside that call's <code>wrapToolCall</code> chain (a
+retry is admitted again and passes every restriction again first); a
+denied, hidden, truncated or malformed call never runs.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt"><code>ToolPipeline.kt</code></a>:
+<code>execute()</code> refuses a call the request did not offer or that came
+from a truncated reply, and a handler called before the gate, twice or
+after the call finished (KAIT-E120);
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt"><code>ToolGate.kt</code></a>:
+<code>enforcePolicyGate()</code> runs the tool's admission and then each
+restriction through <code>restrictionDenial()</code>, and a restriction that
+throws denies the call;
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt"><code>ToolAttempts.kt</code></a>:
+<code>executeWithRetry()</code> admits each retry again and asks every
+restriction again before it. <code>kait-api</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/Tools.kt"><code>Tools.kt</code></a>:
+<code>admit()</code> answers <code>Denied</code>, <code>Admitted</code> or <code>NeedsApproval</code>, and
+<code>execute()</code> of an admission runs the handler once (KAIT-E134).</p>
+<p><strong>Verification boundary.</strong> <code>ToolGateTest</code>, <code>PolicyGateTest</code>,
+<code>SingleUseAdmissionTest</code>, <code>RevokedAuthorityTest</code>, <code>ToolAdmissionTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested.</p>
+<p><strong>Outside the guarantee.</strong> Code in the same process that calls a
+tool's handler itself, subclasses <code>Agent</code>, or reaches Kotlin
+<code>internal</code> members from Java (see
+<a href="#trusted-boundaries">Trusted boundaries</a>). <code>Tool.admit</code> called
+directly: it runs the tool's own check and skips <code>restrictTools</code>.
+A reply counts as truncated only when its finish reason is <code>Length</code>,
+so a call a strategy of your own builds from a cut-off reply runs.
+What <code>allow</code> decides, and whether a tool that writes is declared as a
+write, is the application's: Kait enforces the answer, not its
+correctness.</p>
+<h3 id="a-tool-that-needs-a-person-never-runs-from-invoke-or-stream">A tool that needs a person never runs from invoke or stream<a class="headerlink" href="#a-tool-that-needs-a-person-never-runs-from-invoke-or-stream" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> <code>invoke</code>, <code>stream</code>, a run scope's tool port,
+<code>ManagedTool.call</code> and <code>asUnmanagedPort</code> refuse a call to a tool
+declared with <code>requireApproval</code> (KAIT-E135), whatever its <code>onlyWhen</code>
+says, and <code>invoke</code> and <code>stream</code> refuse the whole model step before any
+of its tools runs.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt"><code>ToolGate.kt</code></a>:
+<code>approvalNeededError()</code> and <code>admitWith()</code>, which admits a
+<code>NeedsApproval</code> only with an approval the runtime loaded from its
+execution store, or for a call of a turn that keeps it as one
+<code>onlyWhen</code> needed no person for. <code>kait-api</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt"><code>Agent.kt</code></a>: the
+protected <code>admitApproved()</code> and <code>admitUnasked()</code> are the only ways to
+turn a <code>NeedsApproval</code> into a runnable admission.</p>
+<p><strong>Verification boundary.</strong> <code>TurnApprovalTest</code>, <code>ToolAdmissionTest</code>,
+<code>ConditionalApprovalTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested.</p>
+<p><strong>Outside the guarantee.</strong> A tool declared without <code>requireApproval</code>:
+it runs from every entry point under its <code>allow</code> check alone.</p>
+<h3 id="whether-a-call-needs-a-person-is-asked-once-and-kept">Whether a call needs a person is asked once and kept<a class="headerlink" href="#whether-a-call-needs-a-person-is-asked-once-and-kept" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> For a tool declared with <code>requireApproval(...,
+onlyWhen = ...)</code>, a turn asks the condition at most once for each call,
+after the tool's <code>allow</code> let the call through, and saves the answer in
+the same save as the step's calls, before any tool of the step runs or
+any approval is requested. Every resume, in any process, follows the
+saved answer: a call saved as needing no person runs without an
+approval, and every other call of the tool runs only under one. A
+condition that throws, and a turn saved without an answer, need a
+person.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt"><code>TurnTools.kt</code></a>:
+<code>unasked()</code> asks the condition, and <code>execute()</code> reads only the kept
+answers;
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt"><code>Turns.kt</code></a>:
+the tools checkpoint keeps them in the turn's saved state, which
+<code>save()</code> writes with a compare-and-set on the run's version;
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt"><code>TurnChecks.kt</code></a>:
+<code>requireSameTools()</code> refuses a call that needed no person under an
+agent whose tool has no condition (KAIT-E221). <code>kait-api</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt"><code>Agent.kt</code></a>:
+<code>admitUnasked()</code> refuses a tool without a condition.</p>
+<p><strong>Verification boundary.</strong> <code>ConditionalApprovalTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set.</p>
+<p><strong>Outside the guarantee.</strong> What the condition answers: Kait follows
+it. A model step that stopped before its calls were saved is asked for
+again, and its new calls are asked about anew. A call that needed no
+person runs on a later resume even when the condition would ask by
+then; <code>allow</code> runs again there and can refuse it.</p>
+<h3 id="an-approval-authorises-one-operation-once-for-exact-arguments">An approval authorises one operation once, for exact arguments<a class="headerlink" href="#an-approval-authorises-one-operation-once-for-exact-arguments" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> An approval lets one call run, at most once: the call
+of the run, step, tool and canonical arguments it was given for, with
+the same principal, tenant and domain version, before its expiry on
+the execution store's time, and only when the approver rule accepts
+the person who decided it. A tool declared with <code>requireApproval</code>
+always has a rule; <code>callAfterApproval</code> without one accepts any decider
+but the requesting principal.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<code>decide()</code> reads the approval and asks for a new one when the binding
+differs, <code>start()</code> checks the approval again at the store's time and
+the approver rule through <code>accepts()</code>, then records the step's start
+from the version it loaded, where the tool's handler is called, after
+every <code>wrapToolCall</code> middleware. <code>kait-api</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
+<code>permits()</code> compares the whole binding and the expiry, <code>decideApproval()</code>
+asks the approver rule before it decides, and <code>startStep()</code> is a
+compare-and-set on the run's version.</p>
+<p><strong>Verification boundary.</strong> <code>ApprovalCallTest</code>,
+<code>ApprovalExecutingAtHandlerTest</code>, <code>ApprovalStoreClockTest</code>,
+<code>ApproverRuleTest</code>, <code>SelfApprovalTest</code>, <code>TurnApprovalTest</code>,
+<code>TurnApproverTest</code>, <code>ApprovalAndBudgetContractTest</code>, <code>ExecutionStoreContract</code>,
+<code>SqliteApprovalResumeTest</code>, <code>PostgresApprovalResumeTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set, store
+clock, authenticated principal.</p>
+<p><strong>Outside the guarantee.</strong> Who the approver is: the decider's name
+comes from the application, and so does the rule: one that accepts
+everyone lets the requester approve. A decision recorded with the
+store's <code>decideApproval</code> without a rule is checked only when the call
+starts. An approval that expires in the moment between the last check of
+its expiry and the start of the step: <code>start()</code> reads the store's time,
+asks the approver rule and then starts the step in a second store call,
+which does not look at the expiry, so the call still runs. Closing that
+window is planned. A step the model calls again with the same
+arguments under a new call is a new operation and needs its own
+approval. A tool's own transient retries of the one approved call run
+under that approval with the same key.</p>
+<h3 id="an-approval-with-changed-arguments-permits-only-those-arguments">An approval with changed arguments permits only those arguments<a class="headerlink" href="#an-approval-with-changed-arguments-permits-only-those-arguments" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> When an approver approves a call with changed
+arguments, the approval permits the call with exactly those arguments,
+never the model's, and only for a tool declared editable: the tool
+must be declared with <code>requireApproval(..., editable = true)</code> and the
+arguments must decode as its input before the decision is recorded;
+the call runs with them, under its idempotency key computed from them,
+only if they keep the principal, tenant and domain version the
+approval was requested for; and a resume after the changed call
+started runs neither it nor the model's call.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnApprovals.kt"><code>TurnApprovals.kt</code></a>:
+<code>decide()</code> refuses a tool not declared editable and arguments that do
+not decode (<code>requireEditable()</code>);
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt"><code>TurnTools.kt</code></a>:
+<code>approvalCall()</code> runs the changed call;
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<code>decide()</code> refuses an edit for a tool no longer editable or one whose
+derived binding differs. <code>kait-api</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt"><code>Agent.kt</code></a>:
+<code>Agent.inputError()</code> decodes the changed arguments;
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
+<code>ApprovalRecord.permits()</code> compares <code>approvedBinding</code>, the requested
+binding with the changed arguments' hash. The stores'
+<code>approveWithArguments()</code> record the arguments with the decision in one
+compare-and-set on the pending approval.</p>
+<p><strong>Verification boundary.</strong> <code>TurnApprovalEditTest</code>,
+<code>ApprovalAndBudgetContractTest</code>, <code>ExecutionStoreContract</code> (in-memory,
+SQLite and PostgreSQL), <code>TurnApproverRoutesTest</code>,
+<code>ToolOperationTransitionTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set,
+authenticated principal.</p>
+<p><strong>Outside the guarantee.</strong> Whether the change is what the approver
+meant: Kait checks the arguments' shape, not their sense, and the
+tool's <code>allow</code> check runs on them where the call runs. A tool whose
+principal, tenant or domain version does not depend on a field can
+have that field changed freely. The model reads a note with the changed
+arguments, which so reach the model provider; the note says that an
+approver changed them, not who. <code>callAfterApproval</code> never runs changed
+arguments.</p>
+<h3 id="the-expiry-sweep-finishes-only-turns-that-can-run-no-write">The expiry sweep finishes only turns that can run no write<a class="headerlink" href="#the-expiry-sweep-finishes-only-turns-that-can-run-no-write" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> <code>finishExpiredTurns(grace)</code> finishes a turn only when
+it waits for a person, none of its calls has a start without an
+outcome, and every approval of it expired more than <code>grace</code> before
+the store's time; it finishes it at the version it read, so a turn a
+resume moved meanwhile is left, and each turn is finished once
+however many processes sweep. A finished turn never starts a write.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ExpiredTurns.kt"><code>ExpiredTurns.kt</code></a>:
+<code>finishExpiredTurns()</code> and <code>finishIfExpired()</code>, which read candidates
+from the store's approval listing and save the run finished at the
+version they loaded. <code>kait-api</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
+<code>listApprovals()</code> and <code>saveRun()</code>, a compare-and-set on the run's
+version; the stores refuse every later step start, approval and
+decision on a finished run (<code>RunFinished</code>).</p>
+<p><strong>Verification boundary.</strong> <code>ExpiredTurnSweepTest</code>,
+<code>DefaultApprovalListingTest</code>, <code>ExecutionStoreContract</code> (listing, on
+in-memory, SQLite and PostgreSQL), <code>SqliteTurnResumeTest</code>,
+<code>PostgresTurnResumeTest</code> (two processes sweeping at once).</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set, store
+clock.</p>
+<p><strong>Outside the guarantee.</strong> Whether the application calls it: Kait
+runs no thread or timer. A turn being resumed, one with an unknown
+outcome and a run that is not a turn are never finished here, and a
+turn finished here gives the person no answer: a later <code>resume</code> gets
+<code>RunFinished</code>. The listing is ordered and paged by the store; a store
+that does not override <code>listApprovals</code> reads every unfinished run.</p>
+<h3 id="an-approval-reference-names-one-approval-and-reveals-nothing">An approval reference names one approval and reveals nothing<a class="headerlink" href="#an-approval-reference-names-one-approval-and-reveals-nothing" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> The reference the in-memory and JDBC stores issue for
+an approval is 32 random bytes from a secure source, base64url, that
+the store maps to that one approval: it contains no run id, step, tool
+name, principal, tenant, approval id or arguments. On the <code>kaitTurns</code>
+approver routes a reference the store did not issue, another store's,
+and one whose turn belongs to another tenant answer the same 404
+before the approver rule is asked, and a decision posted with it
+decides only the approval it names.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt"><code>InMemoryExecutionStore.kt</code></a>:
+<code>newReference()</code>, <code>approvalReference()</code>, <code>approvalByReference()</code>.
+<code>kait-store-jdbc</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt"><code>JdbcExecutionStore.kt</code></a>:
+<code>newReference()</code>, <code>requestApproval()</code> and <code>migrateSchema()</code>, which
+write it under a unique index, and <code>approvalByReference()</code>.
+<code>kait-ktor</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitTurnRoutes.kt"><code>KaitTurnRoutes.kt</code></a>:
+<code>approvalOf()</code>, which resolves it and checks the tenant.</p>
+<p><strong>Verification boundary.</strong> <code>ExecutionStoreContract</code> (in-memory, SQLite
+and PostgreSQL), <code>TurnApprovalReferenceTest</code>,
+<code>TurnApproverRoutesTest</code>, <code>JdbcExecutionStoreContract</code> (references
+filled by the migration).</p>
+<p><strong>Evidence level.</strong> Tested; rests on: authenticated principal.</p>
+<p><strong>Outside the guarantee.</strong> Who holds the reference: it is a handle,
+not a permission, and the approver rule decides what its holder may
+see and decide. A store that does not override <code>approvalReference</code>
+issues none, and its turns cannot be decided on the approver routes.
+The reference does not expire on its own; the approval it names does.</p>
+<h3 id="no-two-operations-share-an-operation-id-child-scopes-excepted">No two operations share an operation id, child scopes excepted<a class="headerlink" href="#no-two-operations-share-an-operation-id-child-scopes-excepted" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> Two different tool operations of one run scope (calls
+of different steps or indexes, approval steps, or calls without an
+operation id), and operations of runs with different run ids, never get
+the same operation id, and so never share the idempotency key a
+<code>WriteRepeat.NewWrite</code> write derives from it. Child scopes are the
+exception: they use the ids of the scope that opened them.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/OperationId.kt"><code>OperationId.kt</code></a>:
+<code>OperationId</code> joins fields with <code>:</code> and <code>@</code>, and <code>part()</code> writes <code>%</code>,
+<code>:</code> and <code>@</code> inside every run id, step id and call id as <code>%25</code>, <code>%3A</code>
+and <code>%40</code>.
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/OperationId.kt"><code>OperationId.kt</code></a>:
+<code>operationIdFor()</code> is the one place a loop call gets its id.</p>
+<p><strong>Verification boundary.</strong> <code>OperationIdEncodingTest</code>,
+<code>OperationIdentityTest</code>, <code>OperationIdCompatibilityTest</code>,
+<code>ResumedOperationIdTest</code>, <code>Alpha1AuditOperationIdentityTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested.</p>
+<p><strong>Outside the guarantee.</strong> Child scopes of one run scope share the
+run's ids, so two child scopes that name the same step and index get
+one key. So do two runs the application starts under one run id. A key
+function's key is passed on unchanged, and its
+uniqueness is the application's. A key built under 0.1.0-alpha.1 from
+an id that contains <code>%</code>, <code>:</code> or <code>@</code> differs from the key built now.</p>
+<h3 id="a-write-whose-step-was-recorded-as-completed-is-not-run-again">A write whose step was recorded as completed is not run again<a class="headerlink" href="#a-write-whose-step-was-recorded-as-completed-is-not-run-again" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> Once the store records a write of a turn, of
+<code>callAfterApproval</code> or of a <code>durableStep</code> as completed or failed, a
+resumed run in any process on the same store reads that result back and
+never runs the write again.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<code>recordedWrite()</code> and <code>settle()</code> read a step's record before anything
+runs, and <code>replay()</code> returns it.
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt"><code>LoopRunScope.kt</code></a>:
+<code>durableStep()</code> does the same for a block, and <code>loadOrCreate()</code>
+answers a run that disappeared after this scope read it (finished and
+evicted, or deleted) with <code>RunNotFound</code> instead of creating it again
+without its step records. <code>kait-api</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
+<code>startStep()</code> refuses a step that already has a record.</p>
+<p><strong>Verification boundary.</strong> <code>TurnApprovalTest</code>, <code>DurableStepTest</code>,
+<code>ApprovalCallTest</code>, <code>EvictedRunResumeTest</code>, <code>SqliteTurnResumeTest</code>,
+<code>PostgresTurnResumeTest</code>, <code>JdbcApprovalResumeTest</code>,
+<code>SqliteTwoProcessTest</code>, <code>PostgresTwoProcessTest</code>,
+<code>ExecutionStoreContract</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set. Two
+processes were tested for <code>durableStep</code>; turns and <code>callAfterApproval</code>
+were tested with fresh agents and stores in one process.</p>
+<p><strong>Outside the guarantee.</strong> <code>invoke</code> and <code>stream</code> keep no step
+records, and neither does a plain write tool called in a run scope: a
+process that dies after such a write and runs again runs it again
+(<code>SqliteTwoProcessTest</code> pins this as current behaviour). A run whose rows were deleted
+with SQL while no scope held it is a new run to the next <code>start</code>, and
+the JDBC store numbers it from 1 again (see
+<a href="#trusted-boundaries">Trusted boundaries</a>).</p>
+<h3 id="an-unknown-outcome-is-never-run-again-automatically">An unknown outcome is never run again automatically<a class="headerlink" href="#an-unknown-outcome-is-never-run-again-automatically" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> A write whose start was recorded and whose end was
+not, or whose handler may have taken effect before it failed, ends
+<code>Unknown</code> (<code>StepOutcomeUnknown</code>, KAIT-E123). So does a write whose
+handler was still running when a <code>wrapToolCall</code> middleware returned or
+threw, and one whose handler ran another write that ended <code>Unknown</code>, or
+that landed before the handler failed. A write whose handler ended, but
+whose end the store did not take, is <code>Unknown</code> as well: its
+<code>ToolFinished</code> event and the listener say so, the message of a run
+<code>timeout</code> that expired names it, and the call fails instead of
+returning its result. A <code>durableStep</code> whose block
+failed without saying that nothing took effect, or that ran an inner
+durable step with no recorded end, stays started. Once the outcome is
+<code>Unknown</code>, Kait never runs that operation again on its own: no resume,
+retry or second process runs it. A store failure while the start is
+recorded counts the same way: unless the store refused the start, the
+write is <code>Unknown</code>, although its handler never ran.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolOperation.kt"><code>ToolOperation.kt</code></a>:
+<code>thrownOutcome()</code> and <code>handlerThrewOutcome()</code> decide when a write's
+failure is unknown, and <code>transition()</code> has no move out of <code>Unknown</code>.
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<code>startedConflict()</code> answers a started step with no end.
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt"><code>ToolAttempts.kt</code></a>:
+<code>executeWithRetry()</code> stops at an unknown outcome the handler reports,
+and once a middleware left the handler running.
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt"><code>ToolPipeline.kt</code></a>:
+<code>leftRunning()</code> ends a call whose middleware left its handler running,
+and <code>dispatch()</code> records a call's end before anyone is told of it.
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/EffectWatch.kt"><code>EffectWatch.kt</code></a>:
+<code>EffectWatch</code> sees the writes and durable steps that run inside a
+handler or a block.
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt"><code>LoopRunScope.kt</code></a>:
+<code>blockFailed()</code> records a block's failure only when <code>definiteFailure()</code>
+finds an exception that says nothing took effect, and <code>leftStarted()</code>
+reads back an inner step whose start failed.
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/StoreRecording.kt"><code>StoreRecording.kt</code></a>:
+<code>recordOutcome()</code> repeats the record of an outcome, never the work,
+when the store throws <code>StoreConnectionException</code>, and says so when no
+try got through.
+<code>kait-api</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
+<code>startStep()</code> refuses a step that was already started.</p>
+<p><strong>Verification boundary.</strong> <code>UnknownWriteOutcomeTest</code>,
+<code>UnknownToolOutcomeTest</code>, <code>DurableStepUnknownWriteTest</code>,
+<code>DurableStepFailureTest</code>, <code>DurableStepRetryTest</code>, <code>DurableStepTest</code>,
+<code>ApprovalCallTest</code>, <code>ApprovalLeaseTest</code>, <code>ToolOperationTransitionTest</code>,
+<code>StoreChangeOnceTest</code>, <code>LeftBehindWriteTest</code>,
+<code>WriteThatRunsAnAgentTest</code>, <code>InnerStepLeftStartedTest</code>,
+<code>CancelledBeforeRecordTest</code>, <code>ListenerCutOffToolTest</code>,
+<code>SqliteConnectionLossTest</code>, <code>PostgresConnectionLossTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set, idempotent
+downstream.</p>
+<p><strong>Outside the guarantee.</strong> The attempts before the outcome is
+<code>Unknown</code>: a tool's declared transient retry policy
+retries a keyed write inside one call, with the same key, after an
+attempt that may have landed, and the call then ends <code>Unknown</code>; the
+key is what keeps that safe, if the system it calls drops a repeated
+one. A <code>durableStep</code> given <code>ToolRetryPolicy.Transient</code> runs its block
+again in the same way, inside one recorded start, and the block's own
+key is what keeps that safe. The model calling the tool again is a
+new operation. Reconciling an unknown outcome is the application's. A
+write of a run scope outside any step whose lost end is reported
+<code>Completed</code> (<a href="../limitations/#tools-and-concurrency">limitations</a>). A
+call after approval whose start the store took before it refused the
+run's status ends <code>Failed</code>, though its step stays started and is not run
+again (<a href="../limitations/#unknown-outcomes-and-owners">limitations</a>).</p>
+<h3 id="a-turn-does-not-end-while-a-write-of-it-has-no-known-outcome">A turn does not end while a write of it has no known outcome<a class="headerlink" href="#a-turn-does-not-end-while-a-write-of-it-has-no-known-outcome" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> While a step of a turn's own run is recorded as started
+without an end, <code>start</code> and <code>resume</code> do not return <code>Turn.Completed</code> and
+do not finish the run: they throw KAIT-E126 (<code>StepOutcomeUnknown</code>) naming
+the step, with the failure the turn would have ended with, if any, as
+suppressed. The run stays open, so <code>reconcileCompleted</code> or
+<code>reconcileFailed</code> can record what the write did. Until then a <code>resume</code>
+over such a step of an earlier model step is refused before a model or
+a tool is asked, and after it the model reads what was recorded in place
+of the unknown result. A child agent's run
+stays open the same way, and the turn that called it with it.
+The process that made the call gets this at once, not at the end of the
+call's lease: the call may still be in flight, so a "not found" from
+where it was sent is not yet an answer
+(<a href="../durable-steps/#when-the-other-system-has-no-record-of-it">durable steps</a>).
+The exception's <code>startedHere</code> is true then, and its <code>leaseUntil</code> is the
+end of that lease.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt"><code>Turns.kt</code></a>:
+<code>settledEnd()</code> reads the run's started steps before its history is saved
+or an <code>afterAgent</code> hook is told how it ended, and <code>finish()</code> is the only
+save that finishes a turn: a compare-and-set from the version this
+process last saw, refused once another process changed the run;
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt"><code>TurnChecks.kt</code></a>:
+<code>requireEarlierStepsEnded()</code> reads the steps before a resume goes on,
+and <code>withRecordedEnds()</code> gives the model the recorded end of a write;
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/FinishRun.kt"><code>FinishRun.kt</code></a>:
+<code>finishRun()</code> refuses a run with a started step.</p>
+<p><strong>Verification boundary.</strong> <code>UnsettledTurnTest</code>, <code>TurnStoreFailureTest</code>,
+<code>ResumeOverOpenStepTest</code>, <code>ChildAgentFailureTest</code>, <code>FinishRunTest</code>,
+<code>UnknownOutcomeSignalTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set.</p>
+<p><strong>Outside the guarantee.</strong> The answer the model gave over the unknown
+write: it is neither returned nor saved, and the resume after the write
+is reconciled asks the model again. An unknown result, or a history,
+that a hook changed, in the cases on
+<a href="../limitations/#tools-and-concurrency">limitations</a>. A run that
+<code>finishRun(runId, evenWithStartedSteps = true)</code> ended anyway: a turn
+that called such a child reads that its write's outcome is unknown, and
+can complete. A <code>runScope</code>, which never finishes its run itself.</p>
+<h3 id="at-most-one-process-starts-a-call">At most one process starts a call<a class="headerlink" href="#at-most-one-process-starts-a-call" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> Of two processes or agents that resume one run and both
+find a call ready to run, at most one records its start and runs it;
+the other gets a conflict or the recorded result.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-api</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
+<code>startStep()</code> succeeds only from the run's current version.
+<code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt"><code>InMemoryExecutionStore.kt</code></a>
+and <code>kait-store-jdbc</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt"><code>JdbcExecutionStore.kt</code></a>:
+<code>startStep()</code> implements that compare-and-set, and the in-memory
+<code>saveRun()</code> takes versions from one counter of the whole store, so a
+run created again under an evicted run's id never matches a version
+the evicted run had.
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<code>start()</code> and <code>recordedWrite()</code> record the start before the handler
+runs.</p>
+<p><strong>Verification boundary.</strong> <code>ApprovalCallTest</code>, <code>TurnApprovalTest</code>,
+<code>ApprovalLeaseTest</code>, <code>EvictedRunResumeTest</code>, <code>SqliteTwoProcessTest</code>,
+<code>PostgresTwoProcessTest</code>, <code>ExecutionStoreContract</code>,
+<code>InMemoryExecutionStoreContractTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set. It was
+tested on the built-in stores: <code>InMemoryExecutionStore</code>, and
+<code>JdbcExecutionStore</code> on SQLite and PostgreSQL.</p>
+<p><strong>Outside the guarantee.</strong> An execution store of your own must keep
+the compare-and-set; <code>ExecutionStoreContract</code> is the test kit for it.
+Writes of <code>invoke</code> and <code>stream</code>, which are not recorded. The JDBC
+execution store numbers a run whose rows were deleted with SQL from 1
+again, so a writer still holding a version of the deleted run can
+match the new one (<code>JdbcExecutionStoreContract</code> pins this as current
+behaviour); delete runs only when no process holds them.</p>
+<h3 id="a-leased-runs-started-step-is-never-entered-again">A leased run's started step is never entered again<a class="headerlink" href="#a-leased-runs-started-step-is-never-entered-again" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> Under a run lease one worker at a time holds the run,
+and no worker enters the block of a durable step that an earlier
+lease left started.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt"><code>InMemoryExecutionStore.kt</code></a>,
+and <code>kait-store-jdbc</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt"><code>JdbcExecutionStore.kt</code></a>:
+<code>withRunLease()</code> grants a lease only while no other is live and
+numbers it one higher, every change to a leased run checks the lease
+before anything else, a step records the number of the lease it was
+started under, and <code>startStep()</code> refuses a step that is already there.
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt"><code>LoopRunScope.kt</code></a>:
+<code>durableStep()</code> checks the lease after it records the start and before
+it enters the block or returns a recorded result, and <code>runStarted()</code>
+records no failure once the lease is lost.</p>
+<p><strong>Verification boundary.</strong> <code>InMemoryRunLeasesTest</code>,
+<code>SqliteRunLeasesTest</code>, <code>PostgresRunLeasesTest</code>, <code>DurableStepLeaseTest</code>,
+<code>SqliteTwoProcessTest</code>, <code>PostgresTwoProcessTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set, store
+clock. The design is also checked with TLC within
+stated bounds (<a href="https://github.com/ryvn-dev/kait/blob/main/verification/README.md">Verification</a>).</p>
+<p><strong>Outside the guarantee.</strong> Runs created outside any lease, which keep
+the behaviour above. An effect a block sent before its lease ended may
+still land after another worker took over; the later lease reports the
+step unknown instead of running it. An effect no store write guards,
+unless the block calls <code>checkRunLease()</code> first. The worker's watchdog
+assumes clocks that run at the same rate as the database's.</p>
+<h3 id="the-owner-holds-a-lease-while-it-runs-a-call">The owner holds a lease while it runs a call<a class="headerlink" href="#the-owner-holds-a-lease-while-it-runs-a-call" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> A started call names its owner and a lease end on the
+store's time; while the lease is live another process that resumes
+the run and reads the started call gets <code>StepRunning</code> and does not run
+the call, and only after the lease ended does it get
+<code>StepOutcomeUnknown</code>. A resumer that read the run before the start
+was recorded, and so raced it, gets <code>StaleVersion</code> instead, and does
+not run the call either. The process that made the call does not wait
+for the lease: its own turn throws <code>StepOutcomeUnknown</code> at once when it
+would end over the call
+(<a href="#a-turn-does-not-end-while-a-write-of-it-has-no-known-outcome">above</a>).</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<code>start()</code> and <code>recordedWrite()</code> write <code>owner</code> and <code>leaseUntil</code> into
+the step's intent, <code>leaseFrom()</code> refuses to call the handler when the
+lease is already over, and <code>startedConflict()</code> tells <code>StepRunning</code>
+from <code>StepOutcomeUnknown</code>.</p>
+<p><strong>Verification boundary.</strong> <code>ApprovalLeaseTest</code>, <code>TurnApprovalTest</code>,
+<code>ApprovalCallTest</code>, <code>SqliteLiveOwnerReconcileTest</code>,
+<code>PostgresLiveOwnerReconcileTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set, store
+clock.</p>
+<p><strong>Outside the guarantee.</strong> The lease bounds the owner, not the call it
+sent, which may still be in flight when <code>StepOutcomeUnknown</code> is
+thrown. The runtime enforces the lease, not the
+store: a reconciler that writes a step record by hand can end a step
+its live owner is still running. A step started by 0.1.0-alpha.1 has
+no lease and is unknown at once.</p>
+<h3 id="the-lease-is-the-handlers-deadline">The lease is the handler's deadline<a class="headerlink" href="#the-lease-is-the-handlers-deadline" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> The owner runs a recorded call's handler, retries
+included, under its lease: a handler that suspends is cancelled when
+the lease ends, and a handler still running at the lease end ends the
+call <code>Unknown</code> whatever it then returns or throws, never <code>Completed</code>,
+never <code>Failed</code> and never retried.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt"><code>ToolAttempts.kt</code></a>:
+<code>withinLease()</code> bounds the handler by the lease read when the call
+started and, after the handler returned or threw, answers unknown when
+the lease end has passed on this process's monotonic time or the
+lease's deadline cut the handler off;
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<code>leaseFrom()</code> marks that end before it reads the store's time; and
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<code>approvalLease()</code> gives the default lease (the run timeout plus 30
+seconds, 10 minutes and 30 seconds without one).</p>
+<p><strong>Verification boundary.</strong> <code>LeaseDeadlineTest</code>, <code>LeaseEndOutcomeTest</code>,
+<code>ToolTimeoutUnderLeaseTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store clock, cancellation stops
+the effect. The record holds without the second: it is the effect after
+the lease end that rests on it.</p>
+<p><strong>Outside the guarantee.</strong> Kait cannot stop a thread that blocks
+without suspending, or what the tool's remote side does after
+cancellation: such a handler runs on past the lease end, and its
+effect may land after another process reported the call unknown (see
+<a href="#trusted-boundaries">Trusted boundaries</a>). A <code>toolTimeoutMiddleware</code>
+shorter than the lease ends the call first, with its own outcome.</p>
+<h3 id="a-recorded-result-is-replayed-only-under-its-own-binding">A recorded result is replayed only under its own binding<a class="headerlink" href="#a-recorded-result-is-replayed-only-under-its-own-binding" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> <code>callAfterApproval</code> hands a step's recorded result back
+only to a call with the same binding as the approval that started it
+(principal, tenant, domain version, tool and arguments). A turn hands
+one back only to the call it was recorded for, with the same tool and
+arguments. Any other call gets <code>ApprovalBindingMismatch</code>, no result,
+and the tool does not run.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<code>requireBinding()</code> runs before <code>replay()</code>, <code>recorded()</code> compares a
+turn's call with the binding kept at the pause, and <code>recordedWrite()</code>
+compares the tool and arguments hash of a turn's plain write.</p>
+<p><strong>Verification boundary.</strong> <code>ApprovalReplayBindingTest</code>,
+<code>DurableStepBindingTest</code>, <code>TurnStepBindingsTest</code>,
+<code>TurnRecordedWriteTest</code>, <code>TurnResumeOrderTest</code>,
+<code>Alpha1AuditApprovalReplayTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: authenticated principal.</p>
+<p><strong>Outside the guarantee.</strong> A record without an approval id, such as a
+denial or one written by hand, is read by every call of the step. In a
+turn, the principal, tenant and domain version the context gives now
+are not compared with a recorded call's: the write already happened,
+and it may itself have moved the domain version. Who may resume the
+turn is its owner's check, so a turn started without an owner lets
+anyone who has its run id have a recorded result read to the model.</p>
+<h3 id="a-paused-turn-resumes-only-with-the-same-owner-tool-shape-and-call-binding">A paused turn resumes only with the same owner, tool shape and call binding<a class="headerlink" href="#a-paused-turn-resumes-only-with-the-same-owner-tool-shape-and-call-binding" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> A paused turn cannot be resumed by another owner, under
+a tool declaration that changed since the pause in its name, parameter
+schema, whether it writes or whether it needs a person (or that no
+longer has the <code>onlyWhen</code> that needed none for a call), under another
+kind of checkpointer, over a conversation that moved on, or with a
+call binding that changed while it waited; each is refused before any
+decision is recorded or any tool runs. The declaration and the binding
+are checked for the calls that have not started: a call with a result
+or a step record is read back as recorded.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnApprovals.kt"><code>TurnApprovals.kt</code></a>:
+<code>ownedRun()</code> answers another owner as a missing run (<code>RunNotFound</code>);
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt"><code>TurnChecks.kt</code></a>:
+<code>requireSameTools()</code> and <code>requireSameHistory()</code> refuse a changed setup
+(KAIT-E221) or a moved conversation (KAIT-E124), and
+<code>requireSettledBindings()</code> refuses a changed binding
+(<code>ApprovalBindingMismatch</code>);
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnCalls.kt"><code>TurnCalls.kt</code></a>:
+<code>resumeTurn()</code> runs all of them first.</p>
+<p><strong>Verification boundary.</strong> <code>TurnOwnerTest</code>, <code>TurnChangedAgentTest</code>,
+<code>TurnConversationTest</code>, <code>TurnStepBindingsTest</code>, <code>TurnDecisionsTest</code>,
+<code>TurnResumeOrderTest</code>, <code>TurnNumberSpellingTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set,
+authenticated principal.</p>
+<p><strong>Outside the guarantee.</strong> The owner value itself comes from the
+application, and a turn started without one has no owner check. A turn
+whose calls are all recorded goes on under the setup of the agent that
+resumes it: its next model call offers that agent's tools. A turn an
+earlier build paused after it had rewritten a number of a call, <code>19.90</code>
+as <code>19.9</code>, stays refused with <code>ApprovalBindingMismatch</code>, since the
+approval names the first spelling; end it with <code>finishRun</code>. A
+conversation kept by a checkpointer without
+compare-and-set cannot be checked for having moved on. A turn that
+stopped while it saved its conversation does resume when the
+conversation holds exactly the turn's messages: that is read as its own
+save, which had landed (<code>TurnRecoveryTest</code>). Other changes
+to a tool's declaration are not detected: its description, approver
+rule, lease, <code>allow</code> check, <code>onlyWhen</code> condition, expiry or handler can
+change between pause and resume, and the resumed turn uses the new
+ones, except that a call already asked about keeps its answer.</p>
+<h3 id="a-resumed-turn-finds-its-child-run-and-never-repeats-the-childs-write">A resumed turn finds its child run and never repeats the child's write<a class="headerlink" href="#a-resumed-turn-finds-its-child-run-and-never-repeats-the-childs-write" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> A call of a <a href="../guide/delegation/">child agent</a> has one
+child run. A resume after a stop between any two store writes finds that
+run by the link the parent recorded before it started: it goes on in it,
+or reads the answer it returned, and never runs again a write the child
+recorded as started. It asks the parent's <code>allow</code> and <code>restrictTools</code>
+rules again while the child has work it has not started. When they
+refuse, the child's run and the runs below it are finished, and an
+approval they waited for can no longer be decided. Once the end of the
+refused call is recorded, no later resume runs the child, although the
+rules would allow it by then. A process whose
+lease on any run above the child ended cannot settle the child, and an
+approval of the child is decided once, through the root run.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildRuns.kt"><code>ChildRuns.kt</code></a>:
+<code>childRunId()</code> derives the child's id from the parent's run, step and
+call, and <code>hasUnstartedWork()</code> says whether the gate is asked again;
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildCalls.kt"><code>ChildCalls.kt</code></a>:
+<code>ChildAncestry</code> checks the lease of every run above before the child
+saves its state, sends a model request or starts a tool's handler, and
+<code>giveUp()</code> and <code>finishBelow()</code> finish the runs a refused call leaves;
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt"><code>Turns.kt</code></a>:
+the parent's state keeps the link, and the child's finished state keeps
+its answer. Both states are saved with the store's compare-and-set,
+and a lease is live or ended by the store's time.</p>
+<p><strong>Verification boundary.</strong> <code>ChildAgentTest</code>, <code>ChildAgentFailureTest</code>,
+<code>ChildAgentApprovalTest</code>, <code>ChildAgentLimitsTest</code>,
+<code>RevokedDelegationTest</code>, <code>EndedDelegationTest</code>,
+<code>ChildUnsettledWritesTest</code>, and over SQLite and
+PostgreSQL <code>JdbcChildAgentTest</code>. The design has a TLA+ model
+(<a href="https://github.com/ryvn-dev/kait/blob/main/verification/tla/ChildRun.tla">ChildRun.tla</a>) checked within
+stated bounds; the model is not tied to this code.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set, store
+clock.</p>
+<p><strong>Outside the guarantee.</strong> The check of the runs above is not one step
+with the child's write: a parent that loses its lease right after it can
+still see that one write land, once, in the child's run. A child that
+had started a write and stopped at a later model call goes on without
+the parent's <code>allow</code> being asked again, and can start further writes. A
+refused child stays open, and its turn with it, in the cases on
+<a href="../limitations/#tools-and-concurrency">limitations</a>. A child whose
+run was deleted is not started again, and the turn cannot be resumed.
+What a child's tool does outside Kait is as for any write.</p>
+<h2 id="errors-and-http">Errors and HTTP<a class="headerlink" href="#errors-and-http" title="Permanent link">&para;</a></h2>
+<h3 id="the-json-and-sse-routes-never-say-retryable-after-a-write-ran">The JSON and SSE routes never say retryable after a write ran<a class="headerlink" href="#the-json-and-sse-routes-never-say-retryable-after-a-write-ran" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> A failure of a <code>kaitAgent</code> JSON or SSE request after
+a write tool's handler ran in that request, and the failure a
+<code>kaitRuns</code> observer gets of a run that called a write's handler, keeps
+its status, type and code, says a write already ran, and has
+<code>retryable: false</code>.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-api</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/Ports.kt"><code>Ports.kt</code></a>:
+<code>WriteCallRecorder</code> is told each time a write's handler is about to
+run;
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/RunRegistry.kt"><code>RunRegistry.kt</code></a>:
+each registered run records its writes and tells them to the
+<code>WriteCallRecorder</code> of an observer before that observer gets the
+run's failure. <code>kait-ktor</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitRoutes.kt"><code>KaitRoutes.kt</code></a>:
+<code>WritesInRequest</code> installs one per request and <code>kaitHttpError()</code> with
+<code>afterWrite</code> clears <code>retryable</code> and adds the note.</p>
+<p><strong>Verification boundary.</strong> <code>RetryableAfterWriteTest</code>,
+<code>Alpha1AuditRetryableAfterWriteTest</code>, <code>KtorErrorTableTest</code>,
+<code>RunObservationTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested.</p>
+<p><strong>Outside the guarantee.</strong> Routes of your own: call
+<code>kaitHttpError(error, afterWrite)</code> under a <code>WriteCallRecorder</code>. A
+failure before any write, or after only read tools, stays retryable
+when its error is. A run a <code>RunRegistry</code> forgot is not observable at
+all.</p>
+<h3 id="the-turn-routes-never-say-retryable-after-a-write-ran">The turn routes never say retryable after a write ran<a class="headerlink" href="#the-turn-routes-never-say-retryable-after-a-write-ran" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> A failure of a <code>kaitTurns</code> start or resume request
+after a write's handler ran in that request has <code>retryable: false</code>,
+and says a write ran. So does every failure of a start request, whose
+run then exists, and every failure that finished the turn; a failure
+that kept the turn says to resume it.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-ktor</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitTurnRoutes.kt"><code>KaitTurnRoutes.kt</code></a>:
+<code>turnHttpError()</code> with the <code>afterWrite</code> that a <code>WritesInRequest</code> of
+the request reports, the start route's <code>onStart</code>, and <code>keepsTurn()</code>.</p>
+<p><strong>Verification boundary.</strong> <code>TurnRoutesRetryableTest</code>, <code>TurnRoutesTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested.</p>
+<p><strong>Outside the guarantee.</strong> The same as for the JSON and SSE routes.
+<code>keepsTurn()</code> mirrors which failures the agent runtime keeps a turn
+for; an agent of your own that decides otherwise is outside it.</p>
+<h3 id="a-timeout-is-reported-by-the-bound-that-owns-it">A timeout is reported by the bound that owns it<a class="headerlink" href="#a-timeout-is-reported-by-the-bound-that-owns-it" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> KAIT-E103 is reported only by the timeout that
+expired: the run's own <code>timeout</code>, a run scope's deadline, or a
+<code>withDeadline</code> block. A caller's own <code>withTimeout</code> passes through
+unchanged, a tool's own is that tool's failure, and one inside a hook,
+a middleware, an <code>allow</code> check or a store call fails the run with an
+ordinary exception whose cause is the timeout; none is reported as the
+run's timeout. When the run's own <code>timeout</code> has expired as well by the
+time such a block ends, the caller gets KAIT-E103, whichever limit ended
+first.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/RunDeadline.kt"><code>RunDeadline.kt</code></a>:
+<code>RunTimeout</code> with <code>bound()</code> and <code>expired()</code>, and <code>RunDeadline</code> with
+<code>timedOut()</code> and <code>nestedRun()</code>. <code>kait-api</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/RunScope.kt"><code>RunScope.kt</code></a>:
+<code>withDeadline()</code> turns only its own expiry into KAIT-E103.</p>
+<p><strong>Verification boundary.</strong> <code>DeadlineOwnershipTest</code>, <code>RunDeadlineTest</code>,
+<code>CallbackTimeoutTest</code>, <code>WhoCancelledTest</code>, <code>ListenerTimeoutTest</code>,
+<code>Alpha1AuditDeadlineOwnershipTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested.</p>
+<p><strong>Outside the guarantee.</strong> A strategy or hook that catches a
+<code>TimeoutCancellationException</code> and throws something else.</p>
+<h2 id="stores-and-history">Stores and history<a class="headerlink" href="#stores-and-history" title="Permanent link">&para;</a></h2>
+<h3 id="in-memory-conversation-store-versions-are-never-reused">In-memory conversation store versions are never reused<a class="headerlink" href="#in-memory-conversation-store-versions-are-never-reused" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> <code>InMemoryConversationStore</code> and <code>InMemoryCheckpointer</code>
+never hand out a version twice, so a writer holding a version of a
+conversation that was evicted or cleared and then created again gets
+KAIT-E124 instead of overwriting it.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryHistory.kt"><code>InMemoryHistory.kt</code></a>:
+one counter per store in <code>put()</code>, used by <code>compareAndSet()</code>.</p>
+<p><strong>Verification boundary.</strong> <code>InMemoryConversationStoreTest</code>,
+<code>InMemoryCheckpointerEvictionTest</code>,
+<code>InMemoryConversationStoreContractTest</code>,
+<code>Alpha1AuditConversationStoreTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested.</p>
+<p><strong>Outside the guarantee.</strong> The JDBC conversation store has its own
+entry below; the JDBC execution store does not keep run versions after
+a SQL delete (see <a href="#trusted-boundaries">Trusted boundaries</a>). <code>InMemoryExecutionStore</code>
+also takes run versions from one counter of the whole store, so a run
+created again after its finished run was evicted gets none of the
+evicted run's versions (<code>EvictedRunResumeTest</code>).</p>
+<h3 id="jdbc-conversation-versions-survive-sql-deletion">JDBC conversation versions survive SQL deletion<a class="headerlink" href="#jdbc-conversation-versions-survive-sql-deletion" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> <code>JdbcConversationStore</code> never hands out a version twice
+for one conversation id, also after the conversation's row is deleted
+with SQL: a conversation created again continues from its last version,
+so a writer holding a version from before the delete gets KAIT-E124
+instead of overwriting the new conversation, and a save that fails or
+is cut before its commit leaves no version behind.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-store-jdbc</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcConversationStore.kt"><code>JdbcConversationStore.kt</code></a>:
+<code>allocate()</code> takes the conversation's row in the high-water table
+(<code>FOR UPDATE</code> on PostgreSQL, the write lock on SQLite), compares the
+stored version and raises the row in the transaction of <code>save()</code>;
+<code>createSchema()</code> and <code>migrateSchema()</code> refuse tables without it.</p>
+<p><strong>Verification boundary.</strong> <code>SqliteConversationVersionsTest</code> and
+<code>PostgresConversationVersionsTest</code>: a delete and a new creation, two
+creators after a delete, a delete committed inside a save and after
+it, a cut before every statement and the commit, the move from
+version 1 tables with a cut before each write, refused tables,
+cancellation and contention. <code>PostgresConversationStoreContractTest</code>,
+<code>PostgresRepeatableReadConversationStoreContractTest</code> and
+<code>PostgresSerializableConversationStoreContractTest</code> run the store
+contract on the same save at three isolation levels.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set.</p>
+<p><strong>Outside the guarantee.</strong> Changes to the high-water table outside the
+store (rows deleted or lowered, the conversation table restored without
+it), conversation rows inserted with SQL, and versions loaded from
+version 1 tables before <code>migrateSchema()</code> (see
+<a href="../stores/#moving-version-1-tables">Moving version 1 tables</a>).</p>
+<h3 id="direct-checkpointer-writers-cannot-overwrite-each-other">Direct checkpointer writers cannot overwrite each other<a class="headerlink" href="#direct-checkpointer-writers-cannot-overwrite-each-other" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> Two coroutines that loaded the same version of a
+conversation through <code>ConversationStoreCheckpointer</code>, outside a run,
+cannot both save: the second gets KAIT-E124, and a save from a
+coroutine that did not load expects no stored conversation.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ConversationStoreCheckpointer.kt"><code>ConversationStoreCheckpointer.kt</code></a>:
+<code>load()</code> and <code>save()</code> remember the version per writer through
+<code>writerKey()</code> and <code>remember()</code>, and the store's compare-and-set refuses
+the second save.</p>
+<p><strong>Verification boundary.</strong> <code>ConversationStoreCheckpointerTest</code>,
+<code>CheckpointerContractTest</code>, <code>Alpha1AuditCheckpointerWritersTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set.</p>
+<p><strong>Outside the guarantee.</strong> A load and save in different coroutines on
+purpose: pass the version through the <code>store</code> yourself.</p>
+<h3 id="reask-keeps-history-order">Reask keeps history order<a class="headerlink" href="#reask-keeps-history-order" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> A rejected answer and its <code>reask</code> feedback stay where
+they were given in what the model is sent, before every message that
+came after them, even when a <code>beforeModel</code> hook returns copies of the
+messages.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/AfterModelTurn.kt"><code>AfterModelTurn.kt</code></a>:
+<code>positionBefore()</code> and <code>visibleAfter()</code> find where the rejected turn
+goes back in the list the hook returned.</p>
+<p><strong>Verification boundary.</strong> <code>ReaskHistoryTest</code>, <code>ReaskTest</code>,
+<code>Alpha1AuditReaskOrderTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested.</p>
+<p><strong>Outside the guarantee.</strong> A hook that removes or reorders the
+messages it got: the rejected turn goes back relative to what is
+left.</p>
+<h2 id="trusted-boundaries">Trusted boundaries<a class="headerlink" href="#trusted-boundaries" title="Permanent link">&para;</a></h2>
+<p>Kait relies on these and does not check them.</p>
+<ul>
+<li><strong>Kait authenticates nobody.</strong> The turn's owner
+  (<code>TurnOwner(principal, tenant)</code>), a decision's <code>by</code>, the decider of
+  <code>decideAsApprover</code>, and the tenant of the turn routes all come from
+  the application: from its authenticated session, the Ktor plugin's
+  <code>principalId</code> and <code>tenantOf</code>. Whoever can set those values can act as
+  that person.</li>
+<li><strong>Same-process code can bypass the gate.</strong> A class that subclasses
+  <code>Agent</code> can call the protected <code>admitApproved</code> and <code>admitUnasked</code>,
+  and Java code can call Kotlin <code>internal</code> members, such as the runtime's admission of a
+  <code>NeedsApproval</code>, by their compiled names. Kait does not defend against
+  code that runs in its own process.</li>
+<li><strong>A tool's remote side may outlive cancellation.</strong> Kait cancels a
+  handler at its lease end and reports the outcome unknown, but cannot
+  stop what the tool started outside the process, or a handler that
+  blocks its thread without suspending. For such a tool, unknown means
+  "may still land": make cancellation stop the effect, or reconcile by
+  the idempotency key.</li>
+<li><strong>SQLite store time is the host clock.</strong> <code>JdbcExecutionStore</code> without
+  a <code>clock</code> reads PostgreSQL's <code>CURRENT_TIMESTAMP</code>, so processes over
+  one server agree on expiry and leases; on SQLite it reads the clock
+  of the host running the process, so approval expiry and leases there
+  are only as right as that clock.</li>
+<li><strong>The JDBC conversation store trusts its high-water table.</strong>
+  <code>JdbcConversationStore</code> keeps conversation versions after a SQL
+  delete through <code>&lt;tableName&gt;_hwm</code>. Deleting or lowering its rows,
+  restoring the conversation table without it, or inserting
+  conversation rows with SQL can bring an old version back; a row that
+  no longer matches its conversation is refused with KAIT-E227, but
+  one lowered together with its conversation is not noticed.</li>
+<li><strong>The JDBC execution store reuses run versions after a SQL delete.</strong>
+  <code>JdbcExecutionStore</code> numbers a run from 1 again when its rows were
+  deleted, with SQL or by <code>deleteFinishedRuns</code>, and the run is saved
+  again. A scope that already read the run gets <code>RunNotFound</code> instead of
+  creating it again, but a writer that never reads it again can match a
+  version of the new run
+  (<code>JdbcExecutionStoreContract</code> pins this as current behaviour); not
+  reusing them would need a schema change. Delete runs only when no
+  process holds them.</li>
+<li><strong>Cross-tenant approval is refused, not supported.</strong> On the
+  <code>kaitTurns</code> routes a decider whose tenant differs from the turn's
+  gets the same 404 as for a missing turn, before the approver rule is
+  asked (<code>TurnApproverRoutesTest</code>). Through <code>decideAsApprover</code> called
+  directly, the approver rule is the only check, so a rule of your own
+  must refuse other tenants.</li>
+<li><strong>An <code>approvalRef</code> is a handle, not a permission.</strong> It is the
+  store's random reference for one approval and reveals nothing about
+  the turn, but whoever holds it can ask for that approval: the
+  approver rule and the tenant check are what refuse them, so hand it
+  only to people who should decide, over a channel the application
+  trusts (<code>TurnApproverRoutesTest</code>, <code>TurnApprovalReferenceTest</code>,
+  <code>ExecutionStoreContract</code>).</li>
+</ul>
+<h2 id="seven-defects-found-in-010-alpha1-and-what-changed">Seven defects found in 0.1.0-alpha.1 and what changed<a class="headerlink" href="#seven-defects-found-in-010-alpha1-and-what-changed" title="Permanent link">&para;</a></h2>
+<p>Found in 0.1.0-alpha.1; 0.2.0-alpha.2 is the first version on Maven
+Central with the fixes. The first test named under each one reproduced
+the failing case before the fix and passes after it; the second pins
+the fixed behaviour.</p>
+<h3 id="two-operations-shared-one-operation-id">Two operations shared one operation id<a class="headerlink" href="#two-operations-shared-one-operation-id" title="Permanent link">&para;</a></h3>
+<p><strong>Failing case.</strong> Run <code>a:b</code> with approval step <code>c</code> and run <code>a</code> with
+step <code>b:c</code> both got <code>a:b:c@1</code>; a write in durable step <code>z</code> of run
+<code>x:y</code> and one in step <code>y:z</code> of run <code>x</code> got the same key, so a system
+that deduplicates on Kait's key could answer the second write with the
+first one's result.</p>
+<p><strong>Violated contract.</strong> No two operations share an operation id, child
+scopes excepted.</p>
+<p><strong>What changed.</strong> <code>OperationId</code> in <code>kait-core</code> percent-encodes <code>%</code>,
+<code>:</code> and <code>@</code> in every part.</p>
+<p><strong>Pinned by.</strong> <code>Alpha1AuditOperationIdentityTest</code>,
+<code>OperationIdEncodingTest</code>.</p>
+<h3 id="an-approvals-result-reached-a-caller-with-another-binding">An approval's result reached a caller with another binding<a class="headerlink" href="#an-approvals-result-reached-a-caller-with-another-binding" title="Permanent link">&para;</a></h3>
+<p><strong>Failing case.</strong> After alice's approved booking ran, a caller for
+another tenant with other arguments, resuming the same run and step,
+was handed alice's recorded result.</p>
+<p><strong>Violated contract.</strong> A recorded result is replayed only under its
+own binding.</p>
+<p><strong>What changed.</strong> <code>callAfterApproval</code> checks the record's approval
+binding before it returns a result, and answers any other binding with
+<code>ApprovalBindingMismatch</code>.</p>
+<p><strong>Pinned by.</strong> <code>Alpha1AuditApprovalReplayTest</code>,
+<code>ApprovalReplayBindingTest</code>.</p>
+<h3 id="a-stale-writer-overwrote-a-recreated-conversation">A stale writer overwrote a recreated conversation<a class="headerlink" href="#a-stale-writer-overwrote-a-recreated-conversation" title="Permanent link">&para;</a></h3>
+<p><strong>Failing case.</strong> <code>InMemoryConversationStore(maxConversations = 1)</code>
+evicted a conversation; when it was created again, a writer still
+holding its old version saved over the new one.</p>
+<p><strong>Violated contract.</strong> In-memory conversation store versions are never
+reused.</p>
+<p><strong>What changed.</strong> The store shares <code>InMemoryCheckpointer</code>'s version
+rule: one counter per store, never reused.</p>
+<p><strong>Pinned by.</strong> <code>Alpha1AuditConversationStoreTest</code>,
+<code>InMemoryConversationStoreContractTest</code>.</p>
+<h3 id="http-said-retryable-after-a-write-ran">HTTP said retryable after a write ran<a class="headerlink" href="#http-said-retryable-after-a-write-ran" title="Permanent link">&para;</a></h3>
+<p><strong>Failing case.</strong> A <code>WriteRepeat.NewWrite</code> write ran, then the model call
+hit a rate limit; the route answered <code>retryable: true</code>, so a client
+that repeats only retryable requests published the post twice.</p>
+<p><strong>Violated contract.</strong> The JSON and SSE routes never say retryable
+after a write ran.</p>
+<p><strong>What changed.</strong> The runtime tells a <code>WriteCallRecorder</code> when a
+write's handler is about to run, and the routes clear <code>retryable</code>
+after one did (<code>kaitHttpError(error, afterWrite)</code>).</p>
+<p><strong>Pinned by.</strong> <code>Alpha1AuditRetryableAfterWriteTest</code>,
+<code>RetryableAfterWriteTest</code>.</p>
+<h3 id="reask-moved-a-rejected-answer-after-newer-tool-evidence">Reask moved a rejected answer after newer tool evidence<a class="headerlink" href="#reask-moved-a-rejected-answer-after-newer-tool-evidence" title="Permanent link">&para;</a></h3>
+<p><strong>Failing case.</strong> With a <code>beforeModel</code> hook that returned copies of
+the messages, the rejected answer and its feedback were appended at
+the end, after the tool result that came later.</p>
+<p><strong>Violated contract.</strong> Reask keeps history order.</p>
+<p><strong>What changed.</strong> The runtime puts the rejected turn back before
+every message that came after it, in the list the hook returned.</p>
+<p><strong>Pinned by.</strong> <code>Alpha1AuditReaskOrderTest</code>, <code>ReaskHistoryTest</code>.</p>
+<h3 id="an-inner-timeout-was-reported-as-the-outer-deadline">An inner timeout was reported as the outer deadline<a class="headerlink" href="#an-inner-timeout-was-reported-as-the-outer-deadline" title="Permanent link">&para;</a></h3>
+<p><strong>Failing case.</strong> <code>withDeadline(30.seconds) { withTimeout(5.milliseconds) { ... } }</code>
+threw KAIT-E103 naming the 30-second deadline when the inner
+5-millisecond timeout expired.</p>
+<p><strong>Violated contract.</strong> A timeout is reported by the bound that owns
+it.</p>
+<p><strong>What changed.</strong> <code>withDeadline</code> reports only its own expiry, and the
+run's timeout tracking in <code>RunDeadline</code> does the same for <code>invoke</code>,
+<code>stream</code> and run scopes.</p>
+<p><strong>Pinned by.</strong> <code>Alpha1AuditDeadlineOwnershipTest</code>,
+<code>DeadlineOwnershipTest</code>.</p>
+<h3 id="two-direct-checkpointer-writers-both-saved">Two direct checkpointer writers both saved<a class="headerlink" href="#two-direct-checkpointer-writers-both-saved" title="Permanent link">&para;</a></h3>
+<p><strong>Failing case.</strong> Two coroutines loaded the same version through one
+<code>ConversationStoreCheckpointer</code> outside a run, and both saves
+succeeded, so the second erased the first.</p>
+<p><strong>Violated contract.</strong> Direct checkpointer writers cannot overwrite
+each other.</p>
+<p><strong>What changed.</strong> The checkpointer remembers the loaded version per
+calling coroutine.</p>
+<p><strong>Pinned by.</strong> <code>Alpha1AuditCheckpointerWritersTest</code>,
+<code>ConversationStoreCheckpointerTest</code>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../guide/retrieval/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Answers from your documents">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Answers from your documents
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../limitations/" class="md-footer__link md-footer__link--next" aria-label="Next: Limitations">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Limitations
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Kait 0.2.0-alpha.2, Apache License 2.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.code.copy","navigation.footer","navigation.sections","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+  
+  
+      <script src="../assets/javascripts/bundle.40ef154a.min.js"></script>
+      
+      
+    
+
+  </body>
+</html>

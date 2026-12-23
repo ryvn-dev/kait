@@ -1,0 +1,2836 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI agents in ordinary Kotlin.">
+      
+      
+      
+        <link rel="canonical" href="https://ryvn-dev.github.io/kait/approval-in-the-loop/">
+      
+      
+      
+      
+        <link rel="prev" href="../ktor-errors/">
+      
+      
+        <link rel="next" href="../stores/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/favicon.svg">
+      <meta name="generator" content="zensical-0.1.7">
+    
+    
+      
+        <title>Approval in the agent loop - Kait</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.eb881c21.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="./.." title="Kait" class="md-header__button md-logo" aria-label="Kait" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Kait
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Approval in the agent loop
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        
+<a href="https://github.com/ryvn-dev/kait" title="ryvn-dev/kait" class="md-source">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryvn-dev/kait
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="./.." title="Kait" class="md-nav__button md-logo" aria-label="Kait" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    Kait
+  </label>
+  
+    <div class="md-nav__source">
+      
+<a href="https://github.com/ryvn-dev/kait" title="ryvn-dev/kait" class="md-source">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryvn-dev/kait
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Start
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Start
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Your first agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/why/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Why Kait, and when not to use it
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/structured-output/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Structured output
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation memory and per-request context
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streaming
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/ktor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Models
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/delegation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Delegating to another agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/sql-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  SQL tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answers from your documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees and limits
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guarantees and limits
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guarantees/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limitations
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Compatibility
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../threat-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../threat-model-details/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model details
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coverage-ledger/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Coverage ledger
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../acceptance-scenarios/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acceptance scenarios
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Production
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production controls
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tracing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Errors
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ktor-errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor error mapping
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval in the agent loop
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval in the agent loop
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#declaring-a-tool-that-needs-a-person" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Declaring a tool that needs a person
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Declaring a tool that needs a person">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#asking-only-for-some-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Asking only for some calls
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#who-a-turn-belongs-to" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Who a turn belongs to
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-pauses" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What pauses
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-to-decide-and-resume" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How to decide and resume
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How to decide and resume">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#approving-with-changed-arguments" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Approving with changed arguments
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-new-message-while-a-call-waits" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A new message while a call waits
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#expired-and-abandoned-approvals" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Expired and abandoned approvals
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#over-http-with-kait-ktor" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Over HTTP with kait-ktor
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-is-stored" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What is stored
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="What is stored">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#data-at-rest" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Data at rest
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-is-enforced-where" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What is enforced where
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hooks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Hooks
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-is-not-supported" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What is not supported
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation and execution stores
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../durable-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Durable steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streamed events
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-operation-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tool call states
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API reference
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#declaring-a-tool-that-needs-a-person" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Declaring a tool that needs a person
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Declaring a tool that needs a person">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#asking-only-for-some-calls" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Asking only for some calls
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#who-a-turn-belongs-to" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Who a turn belongs to
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-pauses" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What pauses
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-to-decide-and-resume" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        How to decide and resume
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="How to decide and resume">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#approving-with-changed-arguments" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Approving with changed arguments
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-new-message-while-a-call-waits" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A new message while a call waits
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#expired-and-abandoned-approvals" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Expired and abandoned approvals
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#over-http-with-kait-ktor" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Over HTTP with kait-ktor
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-is-stored" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What is stored
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="What is stored">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#data-at-rest" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Data at rest
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-is-enforced-where" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What is enforced where
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#hooks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Hooks
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-is-not-supported" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What is not supported
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="approval-in-the-agent-loop-experimental">Approval in the agent loop (experimental)<a class="headerlink" href="#approval-in-the-agent-loop-experimental" title="Permanent link">&para;</a></h1>
+<p>A write tool can require a person's approval of each call before it
+runs. The agent loop then pauses the turn, keeps it in the execution
+store, and continues it when the approval is decided, in the same
+process or another one. Everything on this page is experimental
+(<code>@ExperimentalKaitApi</code>, opt-in); see
+<a href="../compatibility/#stable-and-experimental-api">API stability</a>. For approval inside your
+own code, without the agent loop, see <code>callAfterApproval</code> in
+<a href="../stores/">stores</a>.</p>
+<p>Kait does not authenticate anyone. A turn belongs to the owner it was
+started for (<code>TurnOwner(principal, tenant)</code>), and a decision names who
+made it (<code>by</code>); Kait compares them, it does not check who they are.
+Take both from your application's authenticated session, never from a
+request body: a <code>by</code> or owner a caller can type is a decision or a
+resume anyone can make.</p>
+<h2 id="declaring-a-tool-that-needs-a-person">Declaring a tool that needs a person<a class="headerlink" href="#declaring-a-tool-that-needs-a-person" title="Permanent link">&para;</a></h2>
+<p>Pass <code>approval = requireApproval(...)</code> to the <code>writeTool</code> overload
+that takes one, and give the agent an <code>executionStore</code>.
+<code>requireApproval</code>, like <code>writeTool</code>, is a member available inside
+<code>tools { }</code> and needs no import; <code>start</code>, <code>resume</code> and <code>decide</code> are
+extension functions and do. In this example <code>HotelBooking</code> is a
+<code>@Serializable</code> class with <code>hotel</code> and <code>nights</code>, <code>Staff</code> is the
+context with the signed-in <code>user</code>, and <code>chatModel</code> is any model:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/TurnApproval.kt#turn-approval -->
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ApprovalDecision</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolDecision</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Turn</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.TurnOwner</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.InMemoryExecutionStore</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.resume</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.start</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.time.Duration.Companion.minutes</span>
+
+<span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="o">&lt;</span><span class="n">Staff</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">chatModel</span>
+<span class="w">    </span><span class="n">executionStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">InMemoryExecutionStore</span><span class="p">()</span><span class="w"> </span><span class="c1">// a JdbcExecutionStore to resume in another process</span>
+<span class="w">    </span><span class="n">tools</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">writeTool</span><span class="o">&lt;</span><span class="n">HotelBooking</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">            </span><span class="s">"book_hotel"</span><span class="p">,</span>
+<span class="w">            </span><span class="s">"Books the hotel."</span><span class="p">,</span>
+<span class="w">            </span><span class="n">allow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Allow</span><span class="w"> </span><span class="p">},</span>
+<span class="w">            </span><span class="n">idempotencyKey</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">booking</span><span class="p">,</span><span class="w"> </span><span class="n">staff</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"book:</span><span class="si">${</span><span class="n">staff</span><span class="p">.</span><span class="na">user</span><span class="si">}</span><span class="s">:</span><span class="si">${</span><span class="n">booking</span><span class="p">.</span><span class="na">hotel</span><span class="si">}</span><span class="s">:</span><span class="si">${</span><span class="n">booking</span><span class="p">.</span><span class="na">nights</span><span class="si">}</span><span class="s">"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">            </span><span class="n">approval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">requireApproval</span><span class="p">(</span>
+<span class="w">                </span><span class="n">principal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">staff</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">staff</span><span class="p">.</span><span class="na">user</span><span class="w"> </span><span class="p">},</span>
+<span class="w">                </span><span class="n">tenant</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"acme"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">                </span><span class="n">domainVersion</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"rate-card@7"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">                </span><span class="n">approvers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">decidedBy</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">decidedBy</span><span class="p">.</span><span class="na">startsWith</span><span class="p">(</span><span class="s">"manager-"</span><span class="p">)</span><span class="w"> </span><span class="p">},</span>
+<span class="w">                </span><span class="n">expiresIn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">30.</span><span class="n">minutes</span><span class="p">,</span>
+<span class="w">            </span><span class="p">),</span>
+<span class="w">        </span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">booking</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"booked </span><span class="si">${</span><span class="n">booking</span><span class="p">.</span><span class="na">hotel</span><span class="si">}</span><span class="s"> for </span><span class="si">${</span><span class="n">booking</span><span class="p">.</span><span class="na">nights</span><span class="si">}</span><span class="s"> nights (</span><span class="si">$</span><span class="n">key</span><span class="s">)"</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="c1">// Kait authenticates no one: the owner and `by` come from your authenticated session, never a request body.</span>
+<span class="kd">val</span><span class="w"> </span><span class="nv">owner</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TurnOwner</span><span class="p">(</span><span class="n">principal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">staff</span><span class="p">.</span><span class="na">user</span><span class="p">,</span><span class="w"> </span><span class="n">tenant</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"acme"</span><span class="p">)</span>
+<span class="kd">var</span><span class="w"> </span><span class="nv">turn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">agent</span><span class="p">.</span><span class="na">start</span><span class="p">(</span><span class="s">"Book the Grand for two nights"</span><span class="p">,</span><span class="w"> </span><span class="n">context</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">staff</span><span class="p">,</span><span class="w"> </span><span class="n">runId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"order-42"</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">owner</span><span class="p">)</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">turn</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="n">Turn</span><span class="p">.</span><span class="na">AwaitingApproval</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="c1">// Show turn.approvals to a manager; later, in any process with the same store:</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">approval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">turn</span><span class="p">.</span><span class="na">approvals</span><span class="p">.</span><span class="na">single</span><span class="p">()</span>
+<span class="w">    </span><span class="n">turn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">agent</span><span class="p">.</span><span class="na">resume</span><span class="p">(</span><span class="s">"order-42"</span><span class="p">,</span><span class="w"> </span><span class="n">staff</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">,</span><span class="w"> </span><span class="n">ApprovalDecision</span><span class="p">.</span><span class="na">approve</span><span class="p">(</span><span class="n">approval</span><span class="p">.</span><span class="na">approvalId</span><span class="p">,</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"manager-ann"</span><span class="p">))</span>
+<span class="p">}</span>
+<span class="kd">val</span><span class="w"> </span><span class="nv">answer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">turn</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="n">Turn</span><span class="p">.</span><span class="na">Completed</span><span class="p">).</span><span class="na">result</span><span class="p">.</span><span class="na">text</span>
+</code></pre></div>
+<p>The idempotency key names every field that makes a request a
+different one, here the guest, the hotel and the nights. A field left
+out makes two different approved requests share one key, and the other
+system then answers the second with the first one's result.</p>
+<p><code>requireApproval</code> takes, from the call's input and the run context:
+<code>principal</code>, on whose behalf the call acts; <code>tenant</code>; and
+<code>domainVersion</code>, the version of the business object the person
+approves (a quote, an order revision). An approval is bound to these
+three and to the run, the model step and index of the call, the tool
+and the canonical hash of its arguments; an approval of any other
+binding is never used. <code>approvers</code> decides who may decide: it gets
+the pending approval and the decider's principal. <code>expiresIn</code> is how
+long a requested approval can be decided and used, from the execution
+store's time when it is requested. <code>lease</code>, optional, bounds how long
+the process that started the call may run it; without it the agent's
+run timeout plus 30 seconds, or 10 minutes and 30 seconds. The same
+default lease bounds every write of the turn that needs no person.
+The process runs the handler under a deadline at the lease end, read
+on the store's time when the call starts: a handler still running
+then is cancelled, retries included, and the call's outcome is
+unknown whatever the handler then returns or throws, never retried,
+never <code>Completed</code> and never <code>Failed</code>; a handler that catches the
+cancellation and throws, or blocks its thread and returns late, ends
+unknown too. From then on every resume reports it
+<code>StepOutcomeUnknown</code>. A
+<code>toolTimeoutMiddleware</code> shorter than the lease ends the call first,
+with its own outcome. Cancelling the handler cannot stop what the
+tool already started elsewhere: for a tool whose remote side keeps
+acting after cancellation, unknown means "may still land", so make
+cancellation stop the effect or reconcile by the idempotency key
+(<a href="../limitations/">limitations</a>).</p>
+<p>Building an agent with such a tool and no <code>executionStore</code> throws
+KAIT-E216, and so does an <code>expiresIn</code> or <code>lease</code> that is not positive
+and finite (<code>Duration.INFINITE</code> included): an approval always expires
+and a lease always ends. <code>start</code>, <code>resume</code>, <code>streamTurn</code> and
+<code>streamResume</code> of an agent without an execution store throw
+KAIT-E220.</p>
+<p>Tools you register from a JSON schema with <code>externalTool</code>, or import
+with <code>mcpTools</code> or <code>pinnedMcpTools</code>, take an <code>approval</code> as well; its
+functions read the call's arguments as a <code>JsonObject</code>, which is also
+what the approver sees (see
+<a href="../guide/tools/#let-a-person-approve-an-imported-write">the tools guide</a>).
+Arguments an approver changed on such a tool are not checked against
+its JSON schema.</p>
+<h3 id="asking-only-for-some-calls">Asking only for some calls<a class="headerlink" href="#asking-only-for-some-calls" title="Permanent link">&para;</a></h3>
+<p>Pass <code>onlyWhen</code> to ask a person only for the calls it is true for:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/OnlyWhen.kt#only-when -->
+<div class="highlight"><pre><span></span><code><span class="n">approval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">requireApproval</span><span class="p">(</span>
+<span class="w">    </span><span class="n">principal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">staff</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">staff</span><span class="p">.</span><span class="na">user</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="n">tenant</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"acme"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="n">domainVersion</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"rate-card@7"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="n">approvers</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">decidedBy</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">decidedBy</span><span class="p">.</span><span class="na">startsWith</span><span class="p">(</span><span class="s">"manager-"</span><span class="p">)</span><span class="w"> </span><span class="p">},</span>
+<span class="w">    </span><span class="n">expiresIn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">30.</span><span class="n">minutes</span><span class="p">,</span>
+<span class="w">    </span><span class="n">onlyWhen</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">booking</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">booking</span><span class="p">.</span><span class="na">nights</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">3</span><span class="w"> </span><span class="p">},</span>
+<span class="p">),</span>
+</code></pre></div>
+<ul>
+<li>A turn asks the condition once for each call, when the model's calls
+  become known: after the tool's <code>allow</code> let the call through, before
+  any tool of the step runs and before the turn pauses. The answer is
+  kept with the step. A resume, in this process or another, follows
+  the kept answer and never asks the condition again for that call,
+  even when it would answer otherwise by then.</li>
+<li>A call it is false for runs as a write of the turn that needs no
+  person: <code>allow</code> and <code>restrictTools</code> still decide where it runs, its
+  start is recorded, and it waits with the step's other writes while
+  one of them waits for a person. A step none of whose calls needs a
+  person runs in call order and does not pause.</li>
+<li>A condition that throws needs a person, and is logged as a warning. A
+  call <code>allow</code> denies is never asked about.</li>
+<li>The condition is read by <code>start</code>, <code>resume</code> and their streaming forms
+  only. <code>invoke</code>, <code>stream</code>, a run scope's tool port and
+  <code>ManagedTool.call</code> refuse the tool whatever it says (KAIT-E135), and
+  <code>callAfterApproval</code> always asks.</li>
+<li>An agent that resumes the turn must still declare a condition for a
+  tool one of whose calls needed no person, or the resume is refused
+  with KAIT-E221; what the condition says there does not matter.</li>
+</ul>
+<p>Decide from the call's arguments and the run context. A limit over
+several calls, such as a daily total, needs a check in <code>allow</code> or in
+the tool: two calls under the limit are each asked about alone.</p>
+<h2 id="who-a-turn-belongs-to">Who a turn belongs to<a class="headerlink" href="#who-a-turn-belongs-to" title="Permanent link">&para;</a></h2>
+<p><code>start</code> and <code>streamTurn</code> of an agent with such a tool need
+<code>owner = TurnOwner(principal, tenant)</code>, KAIT-E222 without one; the
+owner is kept with the run. <code>resume</code> and <code>streamResume</code> take the
+owner again and continue the run only when it is the same: a run the
+store does not have and a run started for another owner both throw
+<code>ExecutionConflictException</code> (KAIT-E126) with reason <code>RunNotFound</code>
+and the same message, before anything is read from the run, recorded
+or run.</p>
+<p>A turn of an agent without such a tool may start with no owner, and then
+has no owner check: anyone who can call <code>resume</code> with its run id goes on
+with it and gets the results it recorded. Pass an owner for every turn
+whose run id a user can name.</p>
+<p>The <code>context</code> of <code>resume</code> is the requester's, as <code>start</code> took it, also
+when an approver's request resumes the turn: the principal, tenant and
+domain version of each call are derived from it again, so the approver's
+own context changes the binding and is refused with
+<code>ApprovalBindingMismatch</code>. Who decided goes into the decision's <code>by</code>.</p>
+<h2 id="what-pauses">What pauses<a class="headerlink" href="#what-pauses" title="Permanent link">&para;</a></h2>
+<p><code>agent.start(message, context, runId, conversationId, owner)</code> runs the
+turn as <code>invoke</code> does and returns <code>Turn.Completed</code> with the result
+<code>invoke</code> would return. A turn runs a step's tool calls sequentially,
+never in parallel. When a model step calls a tool that needs a person,
+the step is settled before any of its writes runs, in two passes over
+its calls:</p>
+<ul>
+<li>First, in call order, its read tools run, and so do calls that
+  cannot run as a write (an unknown tool, arguments that do not
+  parse), which get their error; each call that needs a person goes
+  through its <code>allow</code> check and <code>restrictTools</code>, and one they deny
+  gets the denial as its result, as in <code>invoke</code>, with no approval
+  requested; for every other one an approval is requested, or an
+  earlier one of the same binding is found. Writes that need no person
+  are left for the second pass. So every read of the step runs before
+  any of its writes, a read the model called after a write included.</li>
+<li>While any approval of the step is pending, the turn pauses here: no
+  write of the step runs, writes that need no person included.</li>
+<li>Then, in call order, the writes run: each approved one under its
+  approval, the others as recorded writes. The tool results go into
+  the history in call order.</li>
+</ul>
+<p>A step that calls no tool that needs a person runs its calls in call
+order, as <code>invoke</code> does but one at a time. Below, a call that needs a person
+is one of a tool with an approval, except where its
+<a href="#asking-only-for-some-calls"><code>onlyWhen</code></a> said no.</p>
+<p>The binding of every call of the step that needs a person is derived
+at that point and kept with the paused turn. <code>resume</code> derives it again
+for each call that has not started, before it records any decision;
+when one differs (the domain version moved on while the turn waited),
+it throws <code>ExecutionConflictException</code> with reason
+<code>ApprovalBindingMismatch</code> and no write of the step runs. Once the
+step's writes start, the step never pauses again: a write whose binding
+changed after an earlier write of the same step ran is refused (its
+result names KAIT-E126), not asked about again. That holds in a resume
+after a stop between the two writes as well.</p>
+<p>A call of the step that has a record is told by that record, before its
+<code>allow</code> check, a restriction or its binding is asked again: what a write
+did stands whatever the resuming agent would say of the call now, also
+when the write moved the domain version its approval named. A write
+recorded as started without an end stops the resume before any other
+call of the step runs (<code>TurnRecordedWriteTest</code>, <code>TurnResumeOrderTest</code>).</p>
+<p>If an approval is pending, <code>start</code> returns <code>Turn.AwaitingApproval</code>
+with the run id and every pending approval of the step, in call order:
+its id, tool call id, tool name, arguments, binding and expiry. An
+approval a <a href="../guide/delegation/#when-the-child-needs-a-person">child agent</a>
+waits for is shown and decided through the root run in the same way,
+under an id of the root run that stands for it.</p>
+<p><code>streamTurn(message, context, runId, conversationId, owner)</code> is the
+streaming form: the run's events as <code>TurnEvent.Progress</code>, then the
+<code>Turn</code>, the last item, instead of <code>AgentEvent.Completed</code>. As in
+<code>stream</code>, a write's handler starts only after the collector took its
+<code>ToolStarted</code>. Events of a <a href="../guide/delegation/#streaming">child agent</a>
+carry the child's run id; the <code>Turn</code> is the root run's.</p>
+<p><code>invoke</code> and <code>stream</code> never pause: a step that calls a tool needing a
+person fails with KAIT-E135, whose message names <code>start</code>, before any
+tool of that step runs, and nothing is saved to the conversation. A
+run scope's tool port fails the same way; there, use
+<code>callAfterApproval</code>.</p>
+<h2 id="how-to-decide-and-resume">How to decide and resume<a class="headerlink" href="#how-to-decide-and-resume" title="Permanent link">&para;</a></h2>
+<p><code>agent.resume(runId, context, owner, decisions)</code> records each decision through
+the execution store's <code>decideApproval</code>, then continues the turn:</p>
+<ul>
+<li><code>ApprovalDecision.approve(approvalId, by)</code> approves;
+  <code>ApprovalDecision.reject(approvalId, by, message)</code> rejects, and the
+  model reads, as that call's result, that the approval was denied,
+  followed by <code>message</code>, and never who denied it.</li>
+<li><code>agent.streamResume(runId, context, owner, decisions)</code> is the streaming
+  form: it records the decisions when collected, then sends the
+  resumed run's events as <code>TurnEvent.Progress</code> and ends with the
+  <code>Turn</code>. Collect it once; collecting it again resumes again.</li>
+<li>The decisions of one call are checked together before any is
+  recorded: against the tool's <code>approvers</code> rule (a decider it refuses
+  gets <code>ExecutionConflictException</code>, KAIT-E126, with reason
+  <code>ApproverRefused</code>), against expiry (<code>ApprovalExpired</code>) and against
+  an earlier decision (<code>ApprovalDecided</code>, unless it is the same
+  decision by the same person, which counts as already applied). When
+  one is refused, none is recorded and the approvals stay as they
+  were. Then each is recorded through the store's <code>decideApproval</code>,
+  which checks the rule again. If another decider records a decision
+  between the check and the record, <code>resume</code> throws that conflict and
+  the decisions before it stay recorded; call <code>resume</code> again with the
+  rest.</li>
+<li>Recording a decision never writes the run's state or moves its
+  version, so a process running the turn's writes at that moment is
+  not disturbed. A rejection's message is kept in memory by the
+  <code>resume</code> call that got it and reaches the model through the call's
+  recorded denial; if that call stops before the denial is recorded,
+  a later <code>resume</code> gives the model the denial without the message.</li>
+<li>While an approval of the paused step is still pending, nothing runs
+  and <code>resume</code> returns <code>Turn.AwaitingApproval</code> again with the ones
+  still pending.</li>
+<li>Otherwise the writes run in call order: an approved one starts once
+  (the attempts of that start follow the tool's retry policy); a
+  rejected one returns its rejection; one whose approval expired
+  before it started returns that it expired and does not run; writes
+  that need no person run; and the turn goes on with the next model
+  step.</li>
+<li>An approval by someone the rule no longer accepts is not used, and a
+  new approval is requested. When the rule changes its answer after the
+  write's first attempt, the retry is refused instead: the model reads
+  that the rule does not accept whoever decided, and only the
+  <code>ToolDeniedException</code>'s <code>cause</code> names them.</li>
+</ul>
+<p><code>resume</code> with no decision continues a turn whose approvals were decided
+directly with <code>ExecutionStore.decideApproval</code>, or one whose process
+stopped. A run that finished fails with <code>RunFinished</code>.</p>
+<h3 id="approving-with-changed-arguments">Approving with changed arguments<a class="headerlink" href="#approving-with-changed-arguments" title="Permanent link">&para;</a></h3>
+<p>A tool declared with <code>requireApproval(..., editable = true)</code> lets the
+approver approve the call with other arguments than the model's, as
+other runtimes let a reviewer edit a tool call before it runs:
+<code>ApprovalDecision.approve(approvalId, by, arguments)</code>. A tool is not
+editable unless it says so.</p>
+<ul>
+<li>The arguments are checked before anything is recorded: a tool not
+  declared editable, or arguments that do not decode as the tool's
+  input (a missing or unknown field, a wrong type), is
+  <code>KaitConfigurationException</code> KAIT-E140, and none of the call's
+  decisions is recorded. Arguments equal to the model's are a plain
+  approval.</li>
+<li>The store records them with the decision, in one compare-and-set on
+  the pending approval (<code>ExecutionStore.approveWithArguments</code>). The
+  approval keeps the binding it was requested for, the model's
+  arguments hash, for audit, and <code>ApprovalRecord.editedArguments</code>;
+  it then permits only <code>ApprovalRecord.approvedBinding</code>, the same
+  binding with the hash of the changed arguments. It never permits
+  the model's arguments.</li>
+<li>Where the call runs, it runs with the changed arguments: the gate
+  (the tool's <code>allow</code> check, its idempotency key, the agent's tool
+  restrictions) runs on them, and when it refuses them the model reads
+  a note naming the changed arguments before the refusal; the call
+  must derive the principal,
+  tenant and domain version the approval was requested for. One that
+  derives another is refused and recorded as refused: a change of
+  arguments never moves a call to another principal, tenant or
+  version of the business data. An agent that no longer declares the
+  tool editable refuses the call too.</li>
+<li>The idempotency key comes from the changed arguments, since it
+  names the write that runs. The step's start records the changed
+  arguments' hash and the approval id, once: a resume after a crash
+  reads that start back (<code>StepRunning</code>, then <code>StepOutcomeUnknown</code>)
+  and runs neither the changed call again nor the model's. A step
+  record is read back only when the approval it names was requested
+  for the model's call and permits the arguments its intent records.</li>
+<li>An edit is a decision: it is refused after expiry
+  (<code>ApprovalExpired</code>) and once the approval is decided
+  (<code>ApprovalDecided</code>), like any other. The approval belongs to its
+  step: a later step that calls the tool again, even under the same
+  call id, asks a fresh approval for its own arguments.</li>
+<li>The model's own call stays in the history as it made it, and the
+  call's result begins with a note that an approver changed the
+  arguments, without naming who, and the arguments that ran, and asks the model not to
+  repeat its call. The note is part of the recorded result, so a
+  resume reads the same text. <code>ToolStarted</code> carries the arguments
+  that ran.</li>
+<li>On the <code>kaitTurns</code> routes, a decision body takes them as
+  <code>"arguments": {...}</code>; KAIT-E140 is 422 <code>arguments_rejected</code>.</li>
+<li><code>callAfterApproval</code> passes its own arguments: an approval with
+  changed arguments never permits them, and its call is refused.</li>
+</ul>
+<p>To decide in one request and resume in another, as an HTTP service
+does, use the experimental pair:</p>
+<ul>
+<li><code>agent.pendingApprovals(runId, owner)</code> returns the approvals the
+  paused turn still waits for, in call order, each with the call's
+  arguments: pending, not expired on the execution store's time. It
+  reads only.</li>
+<li><code>agent.decide(runId, owner, decisions)</code> records the decisions with
+  the checks <code>resume</code> makes, runs nothing, and returns the approvals
+  still pending. An approval moves only the approval's state. A
+  rejection also records the call's denial at once, with its message,
+  so the message reaches the model when the turn is resumed later, in
+  any process; that record moves the run's version, so a <code>resume</code>
+  running at that moment can get <code>StaleVersion</code>.</li>
+</ul>
+<p>Both answer a run the store does not have and one of another owner
+with the same <code>RunNotFound</code>, and a finished run with <code>RunFinished</code>.
+A <code>resume</code> whose run disappears from the store while it runs (another
+resume finished the turn and the in-memory store evicted it, or its
+rows were deleted) also gets <code>RunNotFound</code>, and never creates the run
+again: a run created again would have none of the turn's step records,
+so a write that already ran would run again.</p>
+<p>For a person who is not the owner, such as a manager,
+<code>agent.pendingApprovalsFor(runId, approvalId, approver)</code> and
+<code>agent.decideAsApprover(runId, decisions)</code> do the same with the tool's
+<code>approvers</code> rule as the only check. The turn is addressed by its run
+id and one of its approval ids; a missing run, a missing approval and
+a decider the rule refuses are the same <code>RunNotFound</code>, and nothing is
+recorded.</p>
+<h2 id="a-new-message-while-a-call-waits">A new message while a call waits<a class="headerlink" href="#a-new-message-while-a-call-waits" title="Permanent link">&para;</a></h2>
+<p>A paused turn has saved nothing to its conversation. A new message on
+the same conversation, with <code>invoke</code>, <code>stream</code> or another <code>start</code>, is
+answered as if the paused turn had not been asked, and moves the
+conversation on. The waiting turn cannot go on after that: <code>resume</code>
+throws <code>ConversationVersionConflictException</code> (KAIT-E124) before it
+records a decision or runs a tool, and does so each time. Its approval
+stays pending until it expires, so a person can still be asked about a
+call that will not run. With a <code>LastWriterWins</code> checkpointer nothing
+is refused, and the resumed turn's history replaces the newer
+messages.</p>
+<p>Kait does not check for this. Keep the run id of a turn that paused
+with its conversation, and ask <code>pendingApprovals</code> before you call
+<code>invoke</code> or <code>start</code> with the next message:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/NextMessage.kt#next-message -->
+<div class="highlight"><pre><span></span><code><span class="c1">// waitingRun is the run id your application kept when the conversation's last turn paused, or null.</span>
+<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">waitingRun</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">null</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">agent</span><span class="p">.</span><span class="na">pendingApprovals</span><span class="p">(</span><span class="n">waitingRun</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">).</span><span class="na">isNotEmpty</span><span class="p">())</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="kc">null</span><span class="w"> </span><span class="c1">// tell the user what still waits</span>
+<span class="w">    </span><span class="c1">// Every approval is decided or has expired: finish that turn first. It can pause again.</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">agent</span><span class="p">.</span><span class="na">resume</span><span class="p">(</span><span class="n">waitingRun</span><span class="p">,</span><span class="w"> </span><span class="n">staff</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">)</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="n">Turn</span><span class="p">.</span><span class="na">AwaitingApproval</span><span class="p">)</span><span class="w"> </span><span class="k">return</span><span class="w"> </span><span class="kc">null</span>
+<span class="p">}</span>
+<span class="k">return</span><span class="w"> </span><span class="n">agent</span><span class="p">.</span><span class="na">start</span><span class="p">(</span><span class="n">message</span><span class="p">,</span><span class="w"> </span><span class="n">staff</span><span class="p">,</span><span class="w"> </span><span class="n">runId</span><span class="p">,</span><span class="w"> </span><span class="n">conversationId</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">)</span>
+</code></pre></div>
+<p>Of two messages that pass the check at the same time, one still ends
+in KAIT-E124. When the new message matters more than the waiting call,
+reject the call and resume its turn first.</p>
+<h2 id="expired-and-abandoned-approvals">Expired and abandoned approvals<a class="headerlink" href="#expired-and-abandoned-approvals" title="Permanent link">&para;</a></h2>
+<p>A turn waits for a person until someone resumes it. To find what
+waits, <code>ExecutionStore.listApprovals(limit, after, runId, tenant,
+principal, expiresBefore)</code> lists the approvals of runs that are not
+finished, in every state, ordered by expiry, run id and approval id,
+a page at a time (pass the last record as <code>after</code>). Each filter given
+narrows the list: one run's approvals, those whose binding names a
+tenant or a principal (the principal and tenant the tool's
+<code>requireApproval</code> derived), and those that expire before an instant.
+A pending approval past its expiry reads as <code>Expired</code> on the store's
+time, as <code>loadApproval</code> reads it. The JDBC store answers from an index
+on the expiry; a store that does not override it reads every run
+<code>listResumableRuns</code> lists.</p>
+<p>An approval found expired does not let its call run, and neither does
+one whose turn nobody resumed before it expired. The expiry is checked
+on the store's time immediately before the call's step is started, and
+starting the step is a store call of its own. An approval that expires
+between the two, while the <code>approvers</code> rule is asked and the store
+takes the start, still lets its call run
+(<a href="../limitations/#paused-turns-and-approvals">limitations</a>).</p>
+<p>A turn whose approvals expired still holds its history, calls and
+arguments, and a later <code>resume</code> would end those calls as expired and
+ask the model again. To end the turns nobody will come back to, as
+other runtimes time out a task nobody completes, call
+<code>store.finishExpiredTurns(grace, limit)</code> from kait-core:</p>
+<ul>
+<li>It finishes each turn that waits (no <code>resume</code> holds it), none of
+  whose calls has a start without an outcome, and every approval of
+  which expired more than <code>grace</code> before the store's time, decided or
+  not. A turn with one approval still live, or one inside the grace,
+  is left.</li>
+<li>Each is saved finished in one compare-and-set at the version it
+  read, with its history, calls and arguments dropped as a completed
+  turn's are; a turn that a resume changed meanwhile is left for a
+  later call. It returns the run ids it finished, at most <code>limit</code>.</li>
+<li>A later <code>resume</code>, <code>decide</code>, <code>pendingApprovals</code> or decision on such a
+  turn gets <code>ExecutionConflictException</code> with reason <code>RunFinished</code>
+  (409 <code>run_finished</code> on the <code>kaitTurns</code> routes), as for any finished
+  turn. <code>listApprovals</code> no longer lists its approvals; <code>loadRun</code> still
+  reads them, so an audit sees what expired.</li>
+<li>Kait starts no thread or timer for it: call it from the
+  application's scheduler, as often as it needs, from one process or
+  several; each turn is finished once. Choose <code>grace</code> as how long a
+  person may still come back to an expired turn and resume it.</li>
+<li>A turn that waits for a <a href="../guide/delegation/">child agent's</a>
+  approval is finished with every run below it, under the same rule
+  over all their approvals, the root run first; the ids returned are
+  the root's. A run left waiting below a finished root is finished by
+  the next call.</li>
+<li>It never finishes a run that is not a turn, such as one
+  <code>callAfterApproval</code> waits in, a turn being resumed, or one with a
+  started call whose outcome is unknown: reconcile that one first
+  (<a href="../durable-steps/">durable steps</a>).</li>
+</ul>
+<h2 id="over-http-with-kait-ktor">Over HTTP with kait-ktor<a class="headerlink" href="#over-http-with-kait-ktor" title="Permanent link">&para;</a></h2>
+<p>The experimental <code>kaitTurns(agent, context = { call -&gt; ... }, path =
+"/turns", approvalsPath = "/approvals")</code> registers, inside your
+<code>authenticate { }</code> block:</p>
+<table>
+<thead>
+<tr>
+<th>Route</th>
+<th>Who may call it</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>POST /turns/{runId}</code></td>
+<td>any principal; it becomes the owner</td>
+<td><code>start</code> with a chat body <code>{"message", "conversationId"?}</code>; answers the turn as JSON</td>
+</tr>
+<tr>
+<td><code>POST /turns/{runId}/stream</code></td>
+<td>as above</td>
+<td><code>streamTurn</code>; the run's SSE events, then one <code>turn</code> event</td>
+</tr>
+<tr>
+<td><code>GET /turns/{runId}/approvals</code></td>
+<td>the owner</td>
+<td><code>pendingApprovals</code>: the approvals still waiting, with arguments when <code>exposeToolPayloads</code> is set</td>
+</tr>
+<tr>
+<td><code>POST /turns/{runId}/decisions</code></td>
+<td>the owner, if the approver rule accepts them</td>
+<td><code>decide</code> with <code>{"approvalId", "decision": "approve"}</code> or <code>{"approvalId", "decision": "reject", "message"}</code>; runs nothing</td>
+</tr>
+<tr>
+<td><code>POST /turns/{runId}/resume</code></td>
+<td>the owner</td>
+<td><code>resume</code>; answers the turn as JSON</td>
+</tr>
+<tr>
+<td><code>POST /turns/{runId}/resume/stream</code></td>
+<td>the owner</td>
+<td><code>streamResume</code>; SSE as above</td>
+</tr>
+<tr>
+<td><code>GET /approvals/{approvalRef}</code></td>
+<td>any principal of the turn's tenant the approver rule accepts</td>
+<td><code>pendingApprovalsFor</code>: the waiting approvals the rule accepts that principal for, with arguments</td>
+</tr>
+<tr>
+<td><code>POST /approvals/{approvalRef}/decisions</code></td>
+<td>as above</td>
+<td><code>decideAsApprover</code>, same body as the owner's, for the approval the reference names only (400 for another); runs nothing</td>
+</tr>
+</tbody>
+</table>
+<p>A turn answers <code>{"runId", "status": "awaiting_approval", "approvals":
+[{"approvalId", "toolCallId", "toolName", "arguments", "expiresAt",
+"approvalRef"}]}</code> or <code>{"runId", "status": "completed", "text",
+"finishReason", "usage"}</code>. On the owner's routes <code>arguments</code> is null
+unless the plugin's <code>exposeToolPayloads</code> is set, as for tool payloads
+over SSE; the approver routes always show an accepted approver the
+arguments, since deciding needs them. Their items carry two more
+fields, which no owner's answer has: <code>requestedBy</code>, the authenticated
+principal the turn belongs to (null for a turn your own code started
+under a run id that <code>runIdFor</code> or <code>turnRunIdFor</code> did not make), and
+<code>domainVersion</code>, the version the approval is bound to.</p>
+<p>Identity comes only from the plugin's <code>principalId</code>, and the tenant
+from its experimental <code>tenantOf</code>, never from the request body: the
+owner is <code>turnOwnerFor(principal, tenant)</code> and the decider of every
+decision is the principal itself (a <code>by</code> field in the body is
+ignored). Without <code>tenantOf</code> every turn has the tenant <code>kait-ktor</code>;
+with it, a request whose tenant resolves to nothing is 401. A request
+without a principal is 401, also when <code>allowAnonymous</code> is set. The run
+id and the conversation id are namespaced under the principal and,
+with <code>tenantOf</code>, under the tenant, every tenant one named <code>kait-ktor</code>
+included, as <code>runIdFor(principal, runId, tenant)</code> and
+<code>conversationIdFor(principal, conversationId, tenant)</code> do; the agent
+checks the owner again, so another principal's turn or conversation,
+or the same principal id's in another tenant, answers 404 <code>not_found</code>
+with the same body as a turn that does not exist.</p>
+<p>The person who decides need not be the owner. Each pending approval
+carries an <code>approvalRef</code>, the reference the execution store issued for
+it when it was requested (<code>PendingApproval.reference</code>,
+<code>ExecutionStore.approvalReference</code>), as other runtimes hand out a task
+token: 32 random bytes, base64url-encoded, that the store maps to the
+approval and that reveal nothing about it, its run, its tool, its
+arguments or its owner. The application hands it to whoever should
+decide, such as a manager, who calls the <code>/approvals</code> routes with it;
+the route resolves it through <code>agent.approvalByReference</code>, and a
+reference the store did not issue, one of another store, and one whose
+turn belongs to another tenant all get the same 404, before the
+approver rule is asked. A store that issues no reference (the
+interface's default) gives <code>"approvalRef": null</code>, and its turns cannot
+be decided on the approver routes. The JDBC store keeps the reference
+in the approvals table, under a unique index; the in-memory store
+forgets it with the evicted run. A decision posted with it decides exactly the approval it names: a
+body that names another approval of the turn is 400 <code>bad_request</code>
+and nothing is recorded. On those routes the tool's <code>approvers</code> rule is the only
+check: a principal it refuses gets the same 404 as for a reference
+that names no turn and never sees arguments, and a principal it
+accepts sees the pending approvals it may decide, with arguments, who
+requested them and their domain version.
+With a rule that accepts everyone, anyone of the turn's tenant who
+holds the reference may see and decide. The
+owner keeps the listing and the resume; whether the owner may decide
+is the rule's answer too, and an owner it refuses gets 403
+<code>approver_refused</code> on the owner's route. Cross-tenant approval is not
+supported: with <code>tenantOf</code>, a decider whose tenant differs from the
+turn's gets the same 404 as for a missing reference on both approver
+routes, before the rule is asked, and never sees arguments; the
+owner's routes never reach another tenant's turn at all. There is no
+option to open this in this release. Failures map as
+<a href="../ktor-errors/#turn-routes">Ktor errors</a> lists;
+<code>examples/approval-ktor-postgres</code> is a runnable service with a
+requester and an approver.</p>
+<h2 id="what-is-stored">What is stored<a class="headerlink" href="#what-is-stored" title="Permanent link">&para;</a></h2>
+<p>The turn's run is kept in the agent's execution store under the run
+id: <code>start</code> creates it (a run id used before fails with
+<code>ExecutionConflictException</code>), and the run's opaque state holds the
+turn's checkpoint, format 5, with the turn's owner:</p>
+<ul>
+<li>until the first model request, the message and conversation id;</li>
+<li>before each provider attempt, the request's messages as they are
+  sent, system messages included, with that attempt already counted;</li>
+<li>from the moment a step's tool calls are known, the history up to
+  that step (including a rejected answer and its <code>reask</code> feedback, which
+  stay out of saved history), the step's calls, the results of the
+  calls that already have one (the reads, the denied calls), which calls
+  an <a href="#asking-only-for-some-calls"><code>onlyWhen</code></a> needed no person for, the
+  step number, usage, provider attempts, the count of each
+  <code>modelCallLimitMiddleware</code> and <code>toolCallLimitMiddleware</code> (by its
+  position in the agent's middleware) and the conversation version it
+  was loaded at. A resumed turn counts on from them, so the step limit,
+  usage, provider attempts and those two limits apply to the whole
+  turn, not to each call of <code>start</code> and <code>resume</code>. Other counters a
+  middleware keeps with <code>KaitRun.counter(name)</code> start from zero on a
+  resume;</li>
+<li>while a step's call works through a <a href="../guide/delegation/">child
+  agent</a>, the link to the child's run: its run id,
+  the tool and call, how the approvals it waits for are named in this
+  run, and what of its usage is already charged here;</li>
+<li>for a turn with a conversation, once its answer was accepted, the
+  answer, and whether the conversation was saved.</li>
+</ul>
+<p>A turn that stopped goes on from the last of these. After a failed
+model request a resume sends the same messages again without another
+<code>beforeAgent</code> or <code>beforeModel</code>. While a write of the step before has an
+unknown outcome, the turn stays at that step instead: a resume fails with
+KAIT-E126 until the write is reconciled, and then reads that outcome. The
+write is found by the call's place in the turn, its tool and its
+arguments, so a hook that reworded the unknown result does not hide it. The
+model may have gone on to later steps after such a write. A resume of
+that turn fails with KAIT-E126 too, before anything is recorded and
+before a model or tool is asked: with reason <code>StepRunning</code> while the
+lease of the write's start is live, and <code>StepOutcomeUnknown</code> after it
+(<code>ResumeOverOpenStepTest</code>).
+Tools are not kept with the request: they are the resuming agent's own.
+State in format 2, 3 or 4, which earlier builds wrote, is still read;
+in format 2 and 3 every call of a tool with an approval needs a person.
+Its next save is in format 5, and a build that knows only an earlier
+format refuses format 5 with KAIT-E138, so finish the turns that are
+open, or move every process that resumes them, before you go back to an
+older build.</p>
+<p>A turn with a conversation that stopped while it saved it does not ask
+the model again. If the conversation is still at the version the turn
+loaded, the answer is saved, once. If it moved, the resume reads it back.
+When it holds exactly the messages this turn was saving, that save had
+landed before the stop, and the turn finishes without another save. Any
+other content is another writer's, or was changed since: the resume fails
+with KAIT-E124 and saves nothing. A checkpointer without compare-and-set
+has no version to compare, so there the resume fails with KAIT-E106 and
+saves nothing. A turn that stopped while its <code>afterAgent</code> hooks ran, with
+its conversation saved, also gives KAIT-E106 with the answer in
+<code>exception.result</code>: the hooks do not run twice.</p>
+<p>KAIT-E106 does not end the turn. After a save that failed under a
+compare-and-set checkpointer, a resume finishes the turn as above,
+without asking the model again. In the last two cases above every resume
+gives KAIT-E106 again: check the conversation and what the hooks did,
+then end the turn with <code>finishRun</code>. KAIT-E124 does not end the turn
+either: <code>finishRun(runId)</code> closes it.</p>
+<p>A turn without a conversation, the run of a child agent included, has no
+such step: its answer is recorded only when the run is finished. If it
+stops before that, a resume asks the model for the last answer again and
+runs its <code>afterAgent</code> hooks again.</p>
+<p>A turn whose answer came in time, and whose conversation, if it has one,
+was saved, is finished though its <code>timeout</code> expires or its caller is
+cancelled while the <code>afterAgent</code> hooks and the last store calls run. Each
+of those store calls then has at most <code>cleanupTimeout</code>. A conversation
+save that is cut off leaves the turn open for a resume.</p>
+<p>A turn does not end over a write without a known outcome. When the model
+has answered, or the turn has failed for good, while a write step of the
+run is still started, <code>start</code> and <code>resume</code> throw KAIT-E126 with reason
+<code>StepOutcomeUnknown</code>, which names that step (the failure, if there was
+one, is suppressed into it). They do so before the conversation is saved
+and before <code>afterAgent</code> runs with a completed answer, at once and not at
+the end of the call's lease. The other system may still be working on the
+call then, so its "not found" is not yet an answer
+(<a href="../durable-steps/#when-the-other-system-has-no-record-of-it">durable steps</a>).
+The turn keeps its state: reconcile the step
+(<a href="../durable-steps/#reconciling-a-started-step">durable steps</a>) and
+resume, and the model reads what you recorded (<code>UnsettledTurnTest</code>). So
+a <code>Turn.Completed</code> never stands over a write whose outcome Kait does not
+know.</p>
+<p>Each call's approval is an approval record of the run, and each write
+of the turn is a step record, <code>tool-call:&lt;step&gt;:&lt;index&gt;</code> version 0,
+whose intent holds the tool, the arguments hash, the idempotency key,
+the approval id for a call that needed one, the owner process and the
+lease. A write whose handler completed is recorded completed, and one
+whose handler said nothing took effect is recorded failed, also when the
+call then throws, as with <code>throwOnToolError</code> or a <code>wrapToolCall</code>
+middleware that fails after the handler returned. The run is <code>Waiting</code>
+while paused and <code>Finished</code> once the answer was returned and the
+conversation saved. The conversation is saved only when the turn
+completes, as <code>invoke</code> saves it.</p>
+<h3 id="data-at-rest">Data at rest<a class="headerlink" href="#data-at-rest" title="Permanent link">&para;</a></h3>
+<p>While a turn is paused, its run's state holds the turn's history (the
+user's message included), the step's calls with their arguments, the
+results the step already has and the owner, as plain JSON in the
+execution store. Between model requests, and after a failure that keeps
+the turn, the state holds the messages of the last request in the same
+way. The step records hold each write's result text, or
+its failure or denial text, which carries the rejection's message; the approval records hold each binding, with the
+arguments as a hash, and who decided. Kait encrypts none of it.</p>
+<p>When the turn completes or fails for good, its run is marked
+<code>Finished</code> and its state is replaced by <code>kaitTurn</code>, <code>phase</code> and the
+owner only, after <code>afterAgent</code> returned. The run of a <a href="../guide/delegation/">child
+agent</a> also keeps the answer it returned, as plain
+text, with its usage and attempts and, for each write under it that took
+effect or may have, the run id, tool name, step id and outcome, because
+the parent's resume reads them there. A child finished because a resume
+<a href="../guide/delegation/#what-happens-when-it-stops">refused its delegation</a>
+keeps its usage, attempts and writes, and no answer. The answer's text
+stays, also after the root run finished, until the application removes
+the child's run, so treat it as sensitive as the conversation.</p>
+<p>Failing for good is any failure but these, after which the run keeps its
+state for a resume, a reconciler or the application:</p>
+<ul>
+<li>a cancellation or timeout, and a time limit or cancelled job of a
+  callback's own that cut it off
+  (<a href="../limitations/">limitations</a>);</li>
+<li>a provider failure that can pass: a rate limit, KAIT-E302, or KAIT-E301
+  with no status, 408, 409, a 5xx, any the provider said to retry, or a
+  429 it said not to retry now;</li>
+<li>credentials the provider refused (KAIT-E301 with 401 or 403, never
+  retried by itself: fix them, then resume);</li>
+<li><code>ExecutionConflictException</code> (KAIT-E126), an unknown write outcome
+  (KAIT-E123), a conversation that moved on (KAIT-E124) or could not be
+  saved (KAIT-E106);</li>
+<li>a call of the execution store or of the conversation's checkpointer
+  that failed, whatever exception it threw (KAIT-E143 from
+  <code>JdbcExecutionStore</code>);</li>
+<li>any failure while a write step of the run is still started, or while a
+  child agent's run is still open.</li>
+</ul>
+<p>A resume goes on from the recorded state: a write that
+already ran answers from its record and does not run again. The approval and step records
+always stay, as the run's record of what was decided and done.</p>
+<p>A turn that is never resumed stays as it is until the application
+finishes it. To drop an abandoned turn's history and arguments, finish
+it: <code>finishRun</code> keeps only the turn's owner in its state, and a later
+<code>resume</code> gets <code>RunFinished</code>. A turn with a write whose outcome is
+unknown is refused, so that you reconcile it first:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/AbandonTurn.kt#abandon-turn -->
+<div class="highlight"><pre><span></span><code><span class="n">store</span><span class="p">.</span><span class="na">finishRun</span><span class="p">(</span><span class="n">runId</span><span class="p">)</span>
+</code></pre></div>
+<p>The step results, the approvals and the run record stay with the
+finished run. With a <code>JdbcExecutionStore</code>, a job of yours deletes them
+with <a href="../stores/#deleting-finished-runs"><code>deleteFinishedRuns</code></a> once the
+run is old enough. A child agent's run is a run of its own, whose id
+starts with <code>kait:child:</code> and whose state names the run above it as
+<code>child.parentId</code>: a finished one goes the same way once the run above it
+is finished, and one still waiting has to be finished first, or its
+history stays.</p>
+<p>Content parts of your own <code>ContentPart</code> types do not survive a pause:
+the history is stored as JSON, and a resumed turn reads such a part
+back as <code>UnknownContentPart</code> with its type and payload; only text
+parts come back as they were.</p>
+<p>Resuming a run no turn started throws KAIT-E137; a turn whose state
+this version cannot read, because it is damaged or was written in
+another format, throws KAIT-E138 and cannot be resumed; a decision for
+an approval the run does not have, or no longer waits for because the
+<a href="../guide/delegation/">child agent's</a> work that asked for it has ended,
+throws KAIT-E139 and changes nothing. None of them runs anything. After
+KAIT-E139 the turn is still open: resume it without that decision.</p>
+<h2 id="what-is-enforced-where">What is enforced where<a class="headerlink" href="#what-is-enforced-where" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Rule</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>An approval is used, and the call recorded as executing with the owner and lease, only where the tool's handler is called, after every <code>wrapToolCall</code> middleware</td>
+<td>the innermost tool handler</td>
+</tr>
+<tr>
+<td>The approver rule</td>
+<td>at <code>decideApproval</code> (through <code>resume</code>, <code>decide</code> or <code>decideAsApprover</code>), as the only check of <code>pendingApprovalsFor</code> and <code>decideAsApprover</code>, and again where the handler is called</td>
+</tr>
+<tr>
+<td>No decision across tenants on the <code>kaitTurns</code> routes: a decider of another tenant gets the 404 of a missing reference</td>
+<td>the approver routes, from the tenant in the run id of the approval the store resolved the reference to, before the rule is asked; the owner's routes, by the tenant in the run id</td>
+</tr>
+<tr>
+<td>An <code>approvalRef</code> reveals nothing and names one approval: an unknown reference, another store's and one of the old form are the same 404</td>
+<td>the execution store, which issues 32 random bytes per approval and maps them back (<code>approvalReference</code>, <code>approvalByReference</code>); the approver routes, which resolve it before anything else</td>
+</tr>
+<tr>
+<td>Expiry</td>
+<td>on the execution store's time, at the decision and where the handler is called</td>
+</tr>
+<tr>
+<td>A turn finished by <code>finishExpiredTurns</code> had no approval that could still let a call run, no resume holding it and no call with an unknown outcome</td>
+<td><code>finishExpiredTurns</code>, from <code>listApprovals</code> and <code>loadRun</code>, then one compare-and-set on the run's version</td>
+</tr>
+<tr>
+<td>A recorded result is returned only under a matching binding</td>
+<td>where a call's step record is read</td>
+</tr>
+<tr>
+<td>A write whose start was recorded but not its end is never run again: <code>StepRunning</code> while its owner's lease is live, <code>StepOutcomeUnknown</code> after; the <code>start</code> or <code>resume</code> that made the call gets <code>StepOutcomeUnknown</code> at once</td>
+<td>where a call's step record is read, and where a turn would end; never retried automatically</td>
+</tr>
+<tr>
+<td>A handler runs only until its lease ends, on the store's time read when the call starts; then it is cancelled, and a handler still running at the lease end ends the call unknown whatever it returns or throws</td>
+<td>the innermost tool handler, around the handler and its retries; not a thread that blocks without suspending, nor what the tool's remote side does after cancellation</td>
+</tr>
+<tr>
+<td>Of two resumers, at most one starts a call</td>
+<td>the store's version check on the step start</td>
+</tr>
+<tr>
+<td>A resumed step runs only under the agent setup it paused under: a call whose tool is missing or declared otherwise (name, schema, write flag, whether it needs approval), a tool without <code>onlyWhen</code> whose earlier one needed no person for a call of the step, or a decision for a tool not declared with <code>requireApproval</code>, is KAIT-E221 before any decision is recorded or tool runs; a call whose step has an approval record never runs as a plain write</td>
+<td><code>resume</code>, before it records decisions; again where a plain write of the turn starts; not a changed description, approver rule, lease, <code>allow</code> check, expiry or handler</td>
+</tr>
+<tr>
+<td>A turn with a conversation resumes only under the kind of checkpointer it loaded its history with (KAIT-E221), and under compare-and-set only while the conversation is at the version it loaded, or already holds exactly the messages the turn was saving when it stopped (otherwise <code>ConversationVersionConflictException</code>, KAIT-E124)</td>
+<td><code>resume</code>, before it records decisions or any tool runs; the history is saved against the same version when the turn completes</td>
+</tr>
+<tr>
+<td>Every approval of a step is settled before its first write runs; a binding that changed while the turn waited refuses the step, and one that changed after an earlier write of the step refuses that call</td>
+<td><code>resume</code>, before it records decisions; again for each call before its write, against the bindings kept with the paused turn</td>
+</tr>
+<tr>
+<td>An approval with changed arguments permits only them: the tool must be declared editable and the arguments decode as its input before the decision is recorded (KAIT-E140), and where the call runs they keep the call's principal, tenant and domain version, or the call is refused</td>
+<td><code>decide</code> and <code>resume</code>, before any decision is recorded; <code>ApprovalRecord.permits</code> and <code>Agent.admitApproved</code> compare <code>approvedBinding</code>; where the call's approval is read</td>
+</tr>
+<tr>
+<td>Whether a call needs a person is asked once and kept: a call <code>onlyWhen</code> was false for runs without an approval, and no later answer changes that; a missing answer or a condition that throws needs a person</td>
+<td>where the step's calls become known, in the same save as the calls and before any tool of the step runs; read back by every resume; <code>Agent.admitUnasked</code>, which refuses a tool without <code>onlyWhen</code></td>
+</tr>
+<tr>
+<td>Every other call of a tool with an approval runs only under an approval of exactly that call</td>
+<td><code>Tool.admit</code> returns <code>ToolAdmission.NeedsApproval</code>, which has no public way to run the tool. The runtime loads the approval of the call's run and step from its execution store, admits the call with it through the protected <code>Agent.admitApproved</code> where the handler is called (approved, the same binding, unexpired, a decider the rule accepts), then records the call's start in the store, checked again at the store's time and against the step's version, before the handler runs; a step started once is never started again</td>
+</tr>
+</tbody>
+</table>
+<p>Every call's state moves through the runtime's transition table
+(<a href="../tool-operation-states/">tool call states</a>); a paused call is
+<code>AwaitingApproval</code>, and a call rejected or expired ends <code>Rejected</code> or
+<code>Expired</code>.</p>
+<h2 id="hooks">Hooks<a class="headerlink" href="#hooks" title="Permanent link">&para;</a></h2>
+<p>A turn is one run for the middleware hooks, however many calls of
+<code>start</code> and <code>resume</code> it takes: <code>beforeAgent</code> runs once, when <code>start</code>
+begins it, and <code>afterAgent</code> once, when the turn completes or fails,
+with that <code>RunEnd</code>. A pause is not an end: no <code>afterAgent</code> runs, no
+history is saved and no <code>AgentEvent.Completed</code> is sent. It is seen
+only in what <code>start</code> and <code>resume</code> return, <code>Turn.AwaitingApproval</code>,
+and as the last item of <code>streamTurn</code> and <code>streamResume</code>. A resumed
+paused step does not run <code>beforeAgent</code> again; <code>beforeModel</code>,
+<code>afterModel</code> and <code>wrapToolCall</code> run for each model call and tool call
+as usual. So <code>beforeAgent</code> and <code>afterAgent</code> of one turn can run in
+different processes, hours apart, and a middleware that keeps state
+between them in memory loses it across a pause. The turn is marked
+finished in the execution store after <code>afterAgent</code> returned, as
+<code>invoke</code> sends <code>Completed</code> after it.</p>
+<h2 id="what-is-not-supported">What is not supported<a class="headerlink" href="#what-is-not-supported" title="Permanent link">&para;</a></h2>
+<ul>
+<li>An approval authorises one start of one call. A decision that
+  applies to later calls ("always allow") is not supported.</li>
+<li>The approver can change the arguments only of a tool declared
+  <code>editable</code>, and only within the call's principal, tenant and domain
+  version; otherwise reject with a message, and the model can call the
+  tool again, which needs a new approval.</li>
+<li>A turn runs a step's tool calls sequentially, reads before writes
+  when the step calls a tool that needs a person; <code>maxParallelTools</code>
+  and parallel writes apply to <code>invoke</code> and <code>stream</code> only.</li>
+<li>The model reads a rejection as the call's result: that the approval
+  was denied, then the rejection's message, never who denied it (<code>by</code>).
+  <code>ApprovalDecision.reject</code> takes a message of at most 1000 characters
+  (<code>MAX_MESSAGE_LENGTH</code>) with no control characters, line breaks
+  included; the <code>kaitTurns</code> decision routes answer 400 for any other
+  and record nothing.</li>
+<li>Not yet: a flag in the agent manifest for the tools that need
+  a person; and an agent your own tool calls with <code>invoke</code> pausing the
+  turn that called it: its <code>invoke</code> refuses a tool that needs a person
+  with KAIT-E135. A <a href="../guide/delegation/">child agent</a> does pause it.</li>
+<li><code>resume</code> alone does not complete a turn that stopped while a write
+  ran: the write is never run again, so reconcile it first.
+  <code>runRecord(runId)</code> lists it under <code>uncertain</code>
+  (<a href="../durable-steps/#what-happened-to-this-run">what happened to this run</a>).</li>
+<li>There is no structured-output form of <code>start</code>.</li>
+<li>Kait runs no background work: expired turns stay until the
+  application calls <code>finishExpiredTurns</code>.</li>
+<li>More in <a href="../limitations/">limitations</a>.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../ktor-errors/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Ktor error mapping">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Ktor error mapping
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../stores/" class="md-footer__link md-footer__link--next" aria-label="Next: Conversation and execution stores">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Conversation and execution stores
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Kait 0.2.0-alpha.2, Apache License 2.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.code.copy","navigation.footer","navigation.sections","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+  
+  
+      <script src="../assets/javascripts/bundle.40ef154a.min.js"></script>
+      
+      
+    
+
+  </body>
+</html>

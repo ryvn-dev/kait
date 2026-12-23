@@ -1,0 +1,2317 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI agents in ordinary Kotlin.">
+      
+      
+      
+        <link rel="canonical" href="https://ryvn-dev.github.io/kait/guide/ktor/">
+      
+      
+      
+      
+        <link rel="prev" href="../streaming/">
+      
+      
+        <link rel="next" href="../testing/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/favicon.svg">
+      <meta name="generator" content="zensical-0.1.7">
+    
+    
+      
+        <title>Ktor - Kait</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.eb881c21.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Kait" class="md-header__button md-logo" aria-label="Kait" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Kait
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Ktor
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        
+<a href="https://github.com/ryvn-dev/kait" title="ryvn-dev/kait" class="md-source">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryvn-dev/kait
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Kait" class="md-nav__button md-logo" aria-label="Kait" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    Kait
+  </label>
+  
+    <div class="md-nav__source">
+      
+<a href="https://github.com/ryvn-dev/kait" title="ryvn-dev/kait" class="md-source">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryvn-dev/kait
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Start
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Start
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Your first agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../why/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Why Kait, and when not to use it
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../structured-output/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Structured output
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation memory and per-request context
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streaming
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#dependencies" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Dependencies
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-it-locally-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Run it locally first
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#with-your-authentication" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        With your authentication
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-two-routes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The two routes
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#conversation-ids-are-not-identity" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Conversation ids are not identity
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Errors
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#test-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Test it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#typed-context-and-multiple-agents" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Typed context and multiple agents
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#one-typed-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One typed value
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#writing-your-own-route" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Writing your own route
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#in-short" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        In short
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Models
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../delegation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Delegating to another agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sql-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  SQL tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answers from your documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees and limits
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guarantees and limits
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guarantees/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limitations
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Compatibility
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../threat-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../threat-model-details/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model details
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../coverage-ledger/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Coverage ledger
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../acceptance-scenarios/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acceptance scenarios
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Production
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production controls
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tracing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Errors
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ktor-errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor error mapping
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../approval-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval in the agent loop
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation and execution stores
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../durable-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Durable steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streamed events
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tool-operation-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tool call states
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API reference
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#dependencies" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Dependencies
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-it-locally-first" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Run it locally first
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#with-your-authentication" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        With your authentication
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-two-routes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The two routes
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#conversation-ids-are-not-identity" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Conversation ids are not identity
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#errors" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Errors
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#test-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Test it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#typed-context-and-multiple-agents" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Typed context and multiple agents
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#one-typed-value" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One typed value
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#writing-your-own-route" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Writing your own route
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#in-short" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        In short
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="ktor">Ktor<a class="headerlink" href="#ktor" title="Permanent link">&para;</a></h1>
+<p><code>kait-ktor</code> serves an agent over HTTP: one route that answers with JSON and one that streams server-sent events.
+Every Kotlin snippet on this page compiles in the repository's build.</p>
+<h2 id="dependencies">Dependencies<a class="headerlink" href="#dependencies" title="Permanent link">&para;</a></h2>
+<p>The snippets below use the Ktor CIO engine and, for the second one, Ktor's authentication plugin:</p>
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
+<div class="highlight"><pre><span></span><code><span class="n">dependencies</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait:0.2.0-alpha.2"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait-ktor:0.2.0-alpha.2"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.ktor:ktor-server-cio:3.6.3"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">implementation</span><span class="p">(</span><span class="s">"io.ktor:ktor-server-auth:3.6.3"</span><span class="p">)</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>kait-ktor</code> depends on Ktor server core only; your application keeps
+its own engine (CIO, Netty, ...) and its own authentication. Kait is built with Ktor 3.6.3.</p>
+<h2 id="run-it-locally-first">Run it locally first<a class="headerlink" href="#run-it-locally-first" title="Permanent link">&para;</a></h2>
+<p>For a single-user server on your own machine, <code>allowAnonymous = true</code> skips authentication:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/ktorlocal/LocalChat.kt -->
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.InMemoryCheckpointer</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ktor.Kait</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ktor.kaitAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.openai.openAi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.application.install</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.cio.CIO</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.engine.embeddedServer</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.routing.routing</span>
+
+<span class="kd">fun</span><span class="w"> </span><span class="nf">main</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">embeddedServer</span><span class="p">(</span><span class="n">CIO</span><span class="p">,</span><span class="w"> </span><span class="n">port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">8080</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">install</span><span class="p">(</span><span class="n">Kait</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<span class="w">                </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">)</span>
+<span class="w">                </span><span class="n">checkpointer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">InMemoryCheckpointer</span><span class="p">()</span>
+<span class="w">            </span><span class="p">}</span>
+<span class="w">            </span><span class="n">allowAnonymous</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">        </span><span class="n">routing</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">kaitAgent</span><span class="p">(</span><span class="s">"/chat"</span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}.</span><span class="na">start</span><span class="p">(</span><span class="n">wait</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Then, from another terminal:</p>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-s<span class="w"> </span>http://localhost:8080/chat<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"message": "My name is Ryvn.", "conversationId": "c1"}'</span>
+curl<span class="w"> </span>-sN<span class="w"> </span>http://localhost:8080/chat/stream<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"message": "What is my name?", "conversationId": "c1"}'</span>
+</code></pre></div>
+<p><code>allowAnonymous = true</code> opts into one shared anonymous namespace for local single-user apps only: every caller
+shares the same conversations. Anything other people can reach needs authentication, as below.</p>
+<h2 id="with-your-authentication">With your authentication<a class="headerlink" href="#with-your-authentication" title="Permanent link">&para;</a></h2>
+<p>Without a checkpointer on the agent, omit <code>conversationId</code> for a
+stateless Ktor request. Supplying a <code>conversationId</code> without a
+checkpointer fails with <code>KAIT-E210</code> instead of silently losing history. Add
+<code>checkpointer = InMemoryCheckpointer()</code> (as below) for multi-turn
+history namespaced under the authenticated principal.</p>
+<p>Install your <code>Authentication</code> provider as usual, then Kait:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/ktor/KtorModule.kt -->
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.InMemoryCheckpointer</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ktor.Kait</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ktor.kaitAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.openai.openAi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.application.Application</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.application.install</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.auth.UserIdPrincipal</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.auth.authenticate</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.auth.principal</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.cio.CIO</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.engine.embeddedServer</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.routing.routing</span>
+
+<span class="kd">fun</span><span class="w"> </span><span class="n">Application</span><span class="p">.</span><span class="nf">module</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="c1">// install(Authentication) { ... } — your existing auth, unchanged</span>
+<span class="w">    </span><span class="n">install</span><span class="p">(</span><span class="n">Kait</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">systemPrompt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"You are a helpful assistant."</span>
+<span class="w">            </span><span class="n">checkpointer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">InMemoryCheckpointer</span><span class="p">()</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">        </span><span class="n">principalId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">call</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">call</span><span class="p">.</span><span class="na">principal</span><span class="o">&lt;</span><span class="n">UserIdPrincipal</span><span class="o">&gt;</span><span class="p">()</span><span class="o">?.</span><span class="na">name</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="n">routing</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">authenticate</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">kaitAgent</span><span class="p">(</span><span class="s">"/chat"</span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="kd">fun</span><span class="w"> </span><span class="nf">main</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">embeddedServer</span><span class="p">(</span><span class="n">CIO</span><span class="p">,</span><span class="w"> </span><span class="n">port</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">8080</span><span class="p">,</span><span class="w"> </span><span class="n">module</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Application</span><span class="o">::</span><span class="n">module</span><span class="p">).</span><span class="na">start</span><span class="p">(</span><span class="n">wait</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">true</span><span class="p">)</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><a href="https://github.com/ryvn-dev/kait/tree/main/examples/ktor-chat"><code>examples/ktor-chat</code></a> is a complete app with Basic authentication and a tool.</p>
+<h2 id="the-two-routes">The two routes<a class="headerlink" href="#the-two-routes" title="Permanent link">&para;</a></h2>
+<p>This registers two routes:</p>
+<ul>
+<li><code>POST /chat</code> — JSON in, JSON out:
+  <code>{"message": "...", "conversationId": "support-1"}</code> →
+  <code>{"text": "...", "finishReason": "STOP", "usage": {"inputTokens": 10, "outputTokens": 5}, "runId": "...", "eventId": "", "sequence": 0, "schemaVersion": 2}</code>.
+  Check <code>finishReason</code>: <code>"LENGTH"</code> means the answer was truncated.
+  <code>usage</code> is <code>null</code> when the run recorded no tokens (the provider
+  reported none and no budget estimated them), never zeros.
+  <code>runId</code> is the id of the run that answered; <code>eventId</code> and <code>sequence</code>
+  are for streamed events, so they are empty and 0 here.</li>
+<li><code>POST /chat/stream</code> — Server-Sent Events. The stream opens with a
+  <code>: connected</code> comment line, which SSE clients ignore. Event names are <code>token</code>
+  (<code>{"text": "..."}</code>), <code>tool_started</code> (<code>{"id": "call_1", "name": "get_weather", "arguments": null}</code>),
+  <code>tool_finished</code> (<code>{"id": "call_1", "name": "get_weather", "result": null, "isError": false, "outcome": "Completed"}</code>,
+  where <code>outcome</code> is <code>Completed</code>, <code>Failed</code>, <code>Rejected</code>, <code>Cancelled</code>, or <code>Unknown</code>),
+  <code>completed</code> (same shape as the JSON response), and a terminal
+  <code>error</code> event (below). The <code>token</code>, <code>tool_*</code> and <code>completed</code> bodies
+  also carry the envelope <code>runId</code>, <code>eventId</code> (<code>runId:sequence</code>), <code>sequence</code> (from 0 in the
+  run) and <code>schemaVersion</code> (2); see <a href="../../events/">Streamed events</a>.
+  Tool arguments and results stay on the
+  server (<code>null</code>) by default; set <code>exposeToolPayloads = true</code> in
+  <code>install(Kait)</code> to send them. <code>: heartbeat</code> comment lines are sent every
+  15 seconds while waiting (<code>heartbeatInterval</code> in <code>install(Kait)</code>;
+  set it to <code>null</code> to disable) so proxies do not kill idle streams.
+  Client disconnect cancels the model call and asks running tools to
+  stop; a handler that blocks, or a request it already sent, can still
+  take effect.</li>
+</ul>
+<h2 id="conversation-ids-are-not-identity">Conversation ids are not identity<a class="headerlink" href="#conversation-ids-are-not-identity" title="Permanent link">&para;</a></h2>
+<p>The thread that history is stored under is derived from the
+authenticated principal, never from the request body. The client's
+<code>conversationId</code> only selects a conversation <em>within</em> that
+principal. So when <code>principalId</code> comes from your authentication, two
+users sending the same <code>conversationId</code> get isolated histories, and
+guessing another user's <code>conversationId</code> reveals nothing. Kait
+authenticates nobody: whoever can set the principal reads that
+principal's history. Omitting <code>conversationId</code> is stateless; supplying one requires a
+checkpointer or the run fails with <code>KAIT-E210</code>. Do not key history by a
+client-supplied id alone, and do not derive <code>principalId</code> from a
+request header or body field — return your authenticated principal's
+stable id (user id, tenant + user, API-key id), or <code>null</code> when
+unauthenticated, which returns <code>401</code>. Registration fails fast if no
+<code>principalId</code> resolver is set (<code>KAIT-E226</code>); <code>allowAnonymous = true</code> opts into one
+shared anonymous namespace for local single-user apps only. When a
+principal id is unique only within a tenant, also set the experimental
+<code>tenantOf = { call -&gt; ... }</code> from the same authenticated session: every
+built-in route then namespaces conversation and run ids under the
+tenant too, and a request without a tenant is <code>401</code>.</p>
+<h2 id="errors">Errors<a class="headerlink" href="#errors" title="Permanent link">&para;</a></h2>
+<p>Failures return a structured body, with provider internals kept
+server-side:</p>
+<div class="highlight"><pre><span></span><code><span class="p">{</span><span class="nt">"error"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"provider_error"</span><span class="p">,</span><span class="w"> </span><span class="nt">"message"</span><span class="p">:</span><span class="w"> </span><span class="s2">"The model provider request failed. Retry later."</span><span class="p">,</span><span class="w"> </span><span class="nt">"retryable"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">"code"</span><span class="p">:</span><span class="w"> </span><span class="s2">"KAIT-E301"</span><span class="p">}}</span>
+</code></pre></div>
+<p>A tool call that is denied is not such a failure by default: the denial goes back to the model, which answers, and the
+route answers <code>200</code>. On the stream, its <code>tool_finished</code> event has the outcome <code>Rejected</code>. Only an agent built with
+<code>throwOnToolError = true</code> ends the run at the denial; the JSON route then answers <code>403</code> <code>tool_denied</code> (<code>KAIT-E114</code>).</p>
+<p>Kait failures are mapped by their <code>KAIT-E*</code> code, which the body
+carries in <code>code</code>. Chat route types: <code>bad_request</code> (400), <code>unauthorized</code> (401),
+<code>rate_limited</code> (429), <code>provider_error</code> (502), <code>structured_output</code>
+(502), <code>timeout</code> (504), <code>limit_exceeded</code> (422), <code>budget_exceeded</code>,
+<code>guardrail_tripwire</code>, <code>model_refusal</code>, <code>answer_rejected</code> (422),
+<code>tool_denied</code> (403), <code>unknown_outcome</code> and
+<code>conversation_version_conflict</code> (409, both not retryable: a write may
+already have happened, or another turn was saved first, so reconcile
+or reload before sending again),
+<code>tool_timeout</code> (504), <code>tool_error</code>, <code>checkpoint_failed</code>,
+<code>configuration_error</code>, <code>kait_error</code>, and <code>internal_error</code> (500). The
+experimental run routes add <code>execution_conflict</code>, <code>run_conflict</code> and
+<code>run_cancelled</code> (409), <code>event_gap</code> (410), <code>not_found</code> (404) and
+<code>run_capacity</code> (503, retryable). The full table, with which types are
+retryable, is in <a href="../../ktor-errors/">Ktor error mapping</a>; on the
+built-in routes, once a write tool ran in the request, no failure is
+marked retryable (a route of your own has to say so itself, see
+<a href="#writing-your-own-route">below</a>). A 429
+carries <code>Retry-After</code> when the provider gave a delay and a 503 always
+does; once a run exists, the body names it in <code>runId</code>. On the stream route every run failure,
+also one before any model call, arrives as the same body in the
+terminal <code>error</code> event of a <code>200</code> response, instead of <code>completed</code>. A
+request body over 1 MiB or a <code>message</code> over 100000 characters is
+refused with <code>413</code> <code>payload_too_large</code> (<code>KAIT-E141</code>) before anything
+runs; set <code>maxRequestBytes</code> and <code>maxMessageChars</code> in <code>install(Kait)</code>
+to change them (experimental). Every built-in POST route answers
+<code>415</code> unless the request's Content-Type is <code>application/json</code>. With
+cookie-based authentication, also install Ktor's CSRF plugin
+(<code>io.ktor:ktor-server-csrf</code>) around the routes. Rate limits stay with
+your application (Ktor plugins or your gateway), as do CORS and TLS.</p>
+<p>What each <code>KAIT-E</code> code means and what to do about it: the <a href="../../errors/">error reference</a>.</p>
+<h2 id="test-it">Test it<a class="headerlink" href="#test-it" title="Permanent link">&para;</a></h2>
+<p>Test a route without a server, a network or an API key, with Ktor's test host and the
+<a href="../testing/">fake model</a>. Add both to the test dependencies:</p>
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
+<div class="highlight"><pre><span></span><code><span class="n">dependencies</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">testImplementation</span><span class="p">(</span><span class="s">"io.github.ryvn-dev:kait-test:0.2.0-alpha.2"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">testImplementation</span><span class="p">(</span><span class="s">"io.ktor:ktor-server-test-host:3.6.3"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">testImplementation</span><span class="p">(</span><span class="n">kotlin</span><span class="p">(</span><span class="s">"test"</span><span class="p">))</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Give your application function the agent as a parameter, so a test can pass one with a fake model. The identity comes
+from your application's own login, here Basic authentication, and the test signs in as a user would:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/ktor/ChatRouteTest.kt -->
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.SimpleAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ktor.Kait</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ktor.kaitAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.test.FakeModel</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.client.request.basicAuth</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.client.request.post</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.client.request.setBody</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.client.statement.bodyAsText</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.http.ContentType</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.http.HttpStatusCode</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.http.contentType</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.application.Application</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.application.install</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.auth.Authentication</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.auth.UserIdPrincipal</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.auth.authenticate</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.auth.basic</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.auth.principal</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.routing.routing</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.testing.testApplication</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.serialization.json.Json</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.serialization.json.jsonObject</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.serialization.json.jsonPrimitive</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.test.Test</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlin.test.assertEquals</span>
+
+<span class="kd">fun</span><span class="w"> </span><span class="n">Application</span><span class="p">.</span><span class="nf">chat</span><span class="p">(</span><span class="n">chatAgent</span><span class="p">:</span><span class="w"> </span><span class="n">SimpleAgent</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">install</span><span class="p">(</span><span class="n">Authentication</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">basic</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">validate</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">login</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">login</span><span class="p">.</span><span class="na">password</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s">"secret"</span><span class="p">)</span><span class="w"> </span><span class="n">UserIdPrincipal</span><span class="p">(</span><span class="n">login</span><span class="p">.</span><span class="na">name</span><span class="p">)</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="kc">null</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="n">install</span><span class="p">(</span><span class="n">Kait</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">chatAgent</span>
+<span class="w">        </span><span class="n">principalId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">call</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">call</span><span class="p">.</span><span class="na">principal</span><span class="o">&lt;</span><span class="n">UserIdPrincipal</span><span class="o">&gt;</span><span class="p">()</span><span class="o">?.</span><span class="na">name</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="n">routing</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">authenticate</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">kaitAgent</span><span class="p">(</span><span class="s">"/chat"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">ChatRouteTest</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">fake</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">FakeModel</span><span class="p">.</span><span class="na">scripted</span><span class="p">(</span><span class="s">"Hello, Ann."</span><span class="p">)</span>
+<span class="w">    </span><span class="kd">private</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">chatAgent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">fake</span><span class="w"> </span><span class="p">}</span>
+
+<span class="w">    </span><span class="nd">@Test</span>
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">`a signed-in user gets the answer`</span><span class="p">()</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">testApplication</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">application</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">chat</span><span class="p">(</span><span class="n">chatAgent</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">response</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">client</span><span class="p">.</span><span class="na">post</span><span class="p">(</span><span class="s">"/chat"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">basicAuth</span><span class="p">(</span><span class="s">"ann"</span><span class="p">,</span><span class="w"> </span><span class="s">"secret"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">contentType</span><span class="p">(</span><span class="n">ContentType</span><span class="p">.</span><span class="na">Application</span><span class="p">.</span><span class="na">Json</span><span class="p">)</span>
+<span class="w">            </span><span class="n">setBody</span><span class="p">(</span><span class="s">"""{"message": "Hi"}"""</span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+
+<span class="w">        </span><span class="n">assertEquals</span><span class="p">(</span><span class="n">HttpStatusCode</span><span class="p">.</span><span class="na">OK</span><span class="p">,</span><span class="w"> </span><span class="n">response</span><span class="p">.</span><span class="na">status</span><span class="p">)</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">body</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Json</span><span class="p">.</span><span class="na">parseToJsonElement</span><span class="p">(</span><span class="n">response</span><span class="p">.</span><span class="na">bodyAsText</span><span class="p">()).</span><span class="na">jsonObject</span>
+<span class="w">        </span><span class="n">assertEquals</span><span class="p">(</span><span class="s">"Hello, Ann."</span><span class="p">,</span><span class="w"> </span><span class="n">body</span><span class="p">.</span><span class="na">getValue</span><span class="p">(</span><span class="s">"text"</span><span class="p">).</span><span class="na">jsonPrimitive</span><span class="p">.</span><span class="na">content</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="nd">@Test</span>
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">`without a login the model is not asked`</span><span class="p">()</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">testApplication</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">application</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">chat</span><span class="p">(</span><span class="n">chatAgent</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">response</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">client</span><span class="p">.</span><span class="na">post</span><span class="p">(</span><span class="s">"/chat"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">contentType</span><span class="p">(</span><span class="n">ContentType</span><span class="p">.</span><span class="na">Application</span><span class="p">.</span><span class="na">Json</span><span class="p">)</span>
+<span class="w">            </span><span class="n">setBody</span><span class="p">(</span><span class="s">"""{"message": "Hi"}"""</span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+
+<span class="w">        </span><span class="n">assertEquals</span><span class="p">(</span><span class="n">HttpStatusCode</span><span class="p">.</span><span class="na">Unauthorized</span><span class="p">,</span><span class="w"> </span><span class="n">response</span><span class="p">.</span><span class="na">status</span><span class="p">)</span>
+<span class="w">        </span><span class="n">assertEquals</span><span class="p">(</span><span class="m">0</span><span class="p">,</span><span class="w"> </span><span class="n">fake</span><span class="p">.</span><span class="na">requests</span><span class="p">.</span><span class="na">size</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<h2 id="typed-context-and-multiple-agents">Typed context and multiple agents<a class="headerlink" href="#typed-context-and-multiple-agents" title="Permanent link">&para;</a></h2>
+<p>For <code>Agent&lt;C&gt;</code>, resolve the per-request context from the call:</p>
+<!-- snippet: kait-ktor/src/test/kotlin/dev/ryvn/kait/ktor/ReadmeKtorExampleTest.kt#install-with-context -->
+<div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ktor.Kait</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.application.install</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.auth.UserIdPrincipal</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.auth.principal</span>
+
+<span class="n">install</span><span class="p">(</span><span class="n">Kait</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">agentWithContext</span><span class="p">(</span><span class="n">agent</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">call</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">        </span><span class="n">ChatContext</span><span class="p">(</span><span class="n">userId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">call</span><span class="p">.</span><span class="na">principal</span><span class="o">&lt;</span><span class="n">UserIdPrincipal</span><span class="o">&gt;</span><span class="p">()</span><span class="o">!!</span><span class="p">.</span><span class="na">name</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="n">principalId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">call</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">call</span><span class="p">.</span><span class="na">principal</span><span class="o">&lt;</span><span class="n">UserIdPrincipal</span><span class="o">&gt;</span><span class="p">()</span><span class="o">?.</span><span class="na">name</span><span class="w"> </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>To serve several agents from one application, pass the agent at the
+route instead: <code>kaitAgent(supportAgent, path = "/support")</code> or
+<code>kaitAgent(billingAgent, context = { call -&gt; context }, path = "/billing")</code>. The
+installed <code>principalId</code> and heartbeat settings apply to every route.
+For a typed answer instead of text, see the next section.</p>
+<h2 id="one-typed-value">One typed value<a class="headerlink" href="#one-typed-value" title="Permanent link">&para;</a></h2>
+<p>The experimental <code>kaitStructuredOutput</code> serves an agent at one <code>POST</code>
+route that answers with a value of the type the server registered:</p>
+<!-- snippet: kait-ktor/src/test/kotlin/dev/ryvn/kait/ktor/StructuredOutputRouteTest.kt#structured-output-route -->
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.SimpleAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.StructuredOutput</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ktor.kaitStructuredOutput</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.routing.Route</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.serialization.Serializable</span>
+
+<span class="nd">@Serializable</span>
+<span class="kd">data</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nc">Order</span><span class="p">(</span><span class="kd">val</span><span class="w"> </span><span class="nv">id</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">,</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">status</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">)</span>
+
+<span class="kd">fun</span><span class="w"> </span><span class="n">Route</span><span class="p">.</span><span class="nf">orderLookup</span><span class="p">(</span><span class="n">agent</span><span class="p">:</span><span class="w"> </span><span class="n">SimpleAgent</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">kaitStructuredOutput</span><span class="p">(</span><span class="n">agent</span><span class="p">,</span><span class="w"> </span><span class="n">StructuredOutput</span><span class="p">(</span><span class="n">Order</span><span class="p">.</span><span class="na">serializer</span><span class="p">()),</span><span class="w"> </span><span class="n">path</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"/orders/lookup"</span><span class="p">)</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>The request is the chat request; the answer carries the value, the
+run id and, when the run recorded tokens, its usage:</p>
+<div class="highlight"><pre><span></span><code>curl<span class="w"> </span>-s<span class="w"> </span>http://localhost:8080/orders/lookup<span class="w"> </span>-H<span class="w"> </span><span class="s1">'Content-Type: application/json'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"message": "Find order 7", "conversationId": "c1"}'</span>
+<span class="c1"># {"value":{"id":7,"status":"shipped"},"runId":"...","usage":{"inputTokens":12,"outputTokens":3}}</span>
+</code></pre></div>
+<ul>
+<li>Register it inside your <code>authenticate { }</code> block, after
+  <code>install(Kait)</code>. The path defaults to <code>/structured-output</code>; for an
+  <code>Agent&lt;C&gt;</code>, pass <code>context = { call -&gt; ... }</code>, resolved once per
+  accepted request.</li>
+<li>The server alone picks the type: a client cannot send a schema or a
+  serializer, and unknown request fields are ignored. Repairs of an
+  invalid reply happen inside the run (<code>structuredRepairAttempts</code>).</li>
+<li>A reply still invalid after them is <code>502</code> <code>structured_output</code>
+  (<code>KAIT-E105</code>, not retryable), and no failure body carries model
+  text. The other failures answer as <code>POST /chat</code> does, never retryable
+  once a write tool ran; every answer is <code>Cache-Control: no-store</code>.</li>
+<li>The route does not stream, resume approvals or deduplicate requests:
+  a repeated <code>POST</code> is a new run, so give writes a business key.</li>
+</ul>
+<h2 id="writing-your-own-route">Writing your own route<a class="headerlink" href="#writing-your-own-route" title="Permanent link">&para;</a></h2>
+<p>Three public helpers (experimental, opt-in; see
+<a href="../../compatibility/#stable-and-experimental-api">API stability</a>) give a route you write yourself the
+same behaviour as <code>kaitAgent</code>, without <code>install(Kait)</code>:</p>
+<ul>
+<li><code>conversationIdFor(principalId, conversationId)</code> namespaces the
+  client's conversation id under the authenticated principal, exactly
+  as the built-in routes do. A null or blank id returns null, a
+  stateless turn with no saved history, never a shared default
+  conversation; a blank <code>principalId</code> is rejected. With the plugin's
+  <code>tenantOf</code> set, the routes also namespace it under the tenant, as
+  <code>conversationIdFor(principalId, conversationId, tenant)</code> does.</li>
+<li><code>writeAgentSse(flow, heartbeatInterval = 15.seconds, exposeToolPayloads = false) { chunk -&gt; }</code>
+  writes an <code>AgentEvent</code> flow as the same SSE events, <code>: heartbeat</code>
+  comments, and terminal <code>error</code> event; you supply the write.</li>
+<li><code>kaitHttpError(error)</code> returns the status and <code>KaitErrorResponse</code>
+  the built-in routes send for a failure; unknown failures become a
+  <code>500</code> with no internal detail.</li>
+</ul>
+<!-- snippet: kait-ktor/src/test/kotlin/dev/ryvn/kait/ktor/ReadmeKtorExampleTest.kt#support-routes -->
+<div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.KaitException</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.SimpleAgent</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ktor.ChatRequest</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ktor.conversationIdFor</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ktor.kaitHttpError</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ktor.writeAgentSse</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.http.ContentType</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.http.HttpHeaders</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.http.HttpStatusCode</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.auth.UserIdPrincipal</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.auth.principal</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.request.receiveText</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.response.header</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.response.respond</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.response.respondBytesWriter</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.response.respondText</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.routing.Route</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.server.routing.post</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">io.ktor.utils.io.writeStringUtf8</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.serialization.Serializable</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.serialization.json.Json</span>
+
+<span class="nd">@Serializable</span>
+<span class="kd">data</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nc">Ticket</span><span class="p">(</span><span class="kd">val</span><span class="w"> </span><span class="nv">category</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">urgent</span><span class="p">:</span><span class="w"> </span><span class="kt">Boolean</span><span class="p">)</span>
+
+<span class="kd">fun</span><span class="w"> </span><span class="n">Route</span><span class="p">.</span><span class="nf">supportRoutes</span><span class="p">(</span><span class="n">agent</span><span class="p">:</span><span class="w"> </span><span class="n">SimpleAgent</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">post</span><span class="p">(</span><span class="s">"/support/classify"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">user</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">call</span><span class="p">.</span><span class="na">principal</span><span class="o">&lt;</span><span class="n">UserIdPrincipal</span><span class="o">&gt;</span><span class="p">()</span><span class="o">?.</span><span class="na">name</span>
+<span class="w">            </span><span class="o">?:</span><span class="w"> </span><span class="k">return</span><span class="nd">@post</span><span class="w"> </span><span class="n">call</span><span class="p">.</span><span class="na">respond</span><span class="p">(</span><span class="n">HttpStatusCode</span><span class="p">.</span><span class="na">Unauthorized</span><span class="p">)</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">request</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Json</span><span class="p">.</span><span class="na">decodeFromString</span><span class="o">&lt;</span><span class="n">ChatRequest</span><span class="o">&gt;</span><span class="p">(</span><span class="n">call</span><span class="p">.</span><span class="na">receiveText</span><span class="p">())</span>
+<span class="w">        </span><span class="k">try</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="nv">ticket</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">agent</span><span class="p">.</span><span class="na">invoke</span><span class="o">&lt;</span><span class="n">Ticket</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">                </span><span class="n">request</span><span class="p">.</span><span class="na">message</span><span class="p">,</span>
+<span class="w">                </span><span class="n">conversationIdFor</span><span class="p">(</span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="n">request</span><span class="p">.</span><span class="na">conversationId</span><span class="p">),</span>
+<span class="w">            </span><span class="p">)</span>
+<span class="w">            </span><span class="n">call</span><span class="p">.</span><span class="na">respondText</span><span class="p">(</span><span class="n">Json</span><span class="p">.</span><span class="na">encodeToString</span><span class="p">(</span><span class="n">ticket</span><span class="p">),</span><span class="w"> </span><span class="n">ContentType</span><span class="p">.</span><span class="na">Application</span><span class="p">.</span><span class="na">Json</span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span><span class="w"> </span><span class="k">catch</span><span class="w"> </span><span class="p">(</span><span class="n">e</span><span class="p">:</span><span class="w"> </span><span class="n">KaitException</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="kd">val</span><span class="w"> </span><span class="p">(</span><span class="nv">status</span><span class="p">,</span><span class="w"> </span><span class="nv">body</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">kaitHttpError</span><span class="p">(</span><span class="n">e</span><span class="p">)</span>
+<span class="w">            </span><span class="n">call</span><span class="p">.</span><span class="na">respondText</span><span class="p">(</span><span class="n">Json</span><span class="p">.</span><span class="na">encodeToString</span><span class="p">(</span><span class="n">body</span><span class="p">),</span><span class="w"> </span><span class="n">ContentType</span><span class="p">.</span><span class="na">Application</span><span class="p">.</span><span class="na">Json</span><span class="p">,</span><span class="w"> </span><span class="n">status</span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="n">post</span><span class="p">(</span><span class="s">"/support/stream"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">user</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">call</span><span class="p">.</span><span class="na">principal</span><span class="o">&lt;</span><span class="n">UserIdPrincipal</span><span class="o">&gt;</span><span class="p">()</span><span class="o">?.</span><span class="na">name</span>
+<span class="w">            </span><span class="o">?:</span><span class="w"> </span><span class="k">return</span><span class="nd">@post</span><span class="w"> </span><span class="n">call</span><span class="p">.</span><span class="na">respond</span><span class="p">(</span><span class="n">HttpStatusCode</span><span class="p">.</span><span class="na">Unauthorized</span><span class="p">)</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">request</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">Json</span><span class="p">.</span><span class="na">decodeFromString</span><span class="o">&lt;</span><span class="n">ChatRequest</span><span class="o">&gt;</span><span class="p">(</span><span class="n">call</span><span class="p">.</span><span class="na">receiveText</span><span class="p">())</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">events</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">agent</span><span class="p">.</span><span class="na">stream</span><span class="p">(</span><span class="n">request</span><span class="p">.</span><span class="na">message</span><span class="p">,</span><span class="w"> </span><span class="n">conversationIdFor</span><span class="p">(</span><span class="n">user</span><span class="p">,</span><span class="w"> </span><span class="n">request</span><span class="p">.</span><span class="na">conversationId</span><span class="p">))</span>
+<span class="w">        </span><span class="n">call</span><span class="p">.</span><span class="na">response</span><span class="p">.</span><span class="na">header</span><span class="p">(</span><span class="n">HttpHeaders</span><span class="p">.</span><span class="na">CacheControl</span><span class="p">,</span><span class="w"> </span><span class="s">"no-cache"</span><span class="p">)</span>
+<span class="w">        </span><span class="n">call</span><span class="p">.</span><span class="na">respondBytesWriter</span><span class="p">(</span><span class="n">ContentType</span><span class="p">.</span><span class="na">Text</span><span class="p">.</span><span class="na">EventStream</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">writeAgentSse</span><span class="p">(</span><span class="n">events</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">chunk</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">                </span><span class="n">writeStringUtf8</span><span class="p">(</span><span class="n">chunk</span><span class="p">)</span>
+<span class="w">                </span><span class="n">flush</span><span class="p">()</span>
+<span class="w">            </span><span class="p">}</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Register it inside <code>authenticate { supportRoutes(agent) }</code>. On the
+stream, a failure after the <code>200</code> arrives as the terminal <code>error</code>
+event, so only the JSON route needs <code>kaitHttpError</code>. Neither route
+knows whether a write tool ran, so a rate limit after one is still
+marked retryable: for an agent with write tools, run the agent under a
+<code>WriteCallRecorder</code> and answer with <code>kaitHttpError(error, afterWrite)</code>.
+Request validation is yours: the built-in routes also reject a blank
+<code>message</code> and a <code>conversationId</code> over 128 characters.</p>
+<h2 id="in-short">In short<a class="headerlink" href="#in-short" title="Permanent link">&para;</a></h2>
+<p>Install the
+<code>kait-ktor</code> plugin (<code>install(Kait) { agent = ...; principalId = ... }</code>)
+and register <code>kaitAgent("/chat")</code> inside your <code>authenticate</code> block.
+You get a JSON endpoint and an SSE streaming endpoint; conversation
+history is namespaced under the authenticated principal, heartbeats
+keep proxies from killing idle streams, and client disconnect
+cancels the model call and asks running tools to stop.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../streaming/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Streaming">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Streaming
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../testing/" class="md-footer__link md-footer__link--next" aria-label="Next: Testing">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Testing
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Kait 0.2.0-alpha.2, Apache License 2.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.code.copy","navigation.footer","navigation.sections","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+  
+  
+      <script src="../../assets/javascripts/bundle.40ef154a.min.js"></script>
+      
+      
+    
+
+  </body>
+</html>

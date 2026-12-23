@@ -1,0 +1,336 @@
+<!doctype html>
+<html class="no-js" lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" charset="UTF-8">
+    <title>ExecutionStore</title>
+<link href="../../../images/logo-icon.svg" rel="icon" type="image/svg"><script>var pathToRoot = "../../../";</script>
+    <script>document.documentElement.classList.replace("no-js", "js");</script>
+    <script>const storage = localStorage.getItem("dokka-dark-mode")
+      if (storage == null) {
+        const osDarkSchemePreferred = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        if (osDarkSchemePreferred === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      } else {
+        const savedDarkMode = JSON.parse(storage)
+        if (savedDarkMode === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      }
+    </script>
+<script type="text/javascript" src="../../../scripts/sourceset_dependencies.js" async></script>
+<link href="../../../styles/style.css" rel="Stylesheet">
+<link href="../../../styles/main.css" rel="Stylesheet">
+<link href="../../../styles/prism.css" rel="Stylesheet">
+<link href="../../../styles/logo-styles.css" rel="Stylesheet">
+<link href="../../../ui-kit/ui-kit.min.css" rel="Stylesheet">
+<script type="text/javascript" src="../../../scripts/safe-local-storage_blocking.js"></script>
+<script type="text/javascript" src="../../../scripts/navigation-loader.js" async></script>
+<script type="text/javascript" src="../../../scripts/platform-content-handler.js" async></script>
+<script type="text/javascript" src="../../../scripts/main.js" defer></script>
+<script type="text/javascript" src="../../../scripts/prism.js" async></script>
+<script type="text/javascript" src="../../../ui-kit/ui-kit.min.js" defer></script></head>
+<body>
+<div class="root">
+    <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
+<a class="library-name--link" href="../../../index.html" tabindex="1">
+                    Kait
+            </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
+        </button>
+        <div class="navigation-controls--break ui-kit_mobile-only"></div>
+        <div class="library-version" id="library-version">0.2.0-alpha.2
+        </div>
+        <div class="navigation-controls">
+        <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
+                <button class="platform-tag platform-selector jvm-like" data-active="" aria-pressed="true" data-filter=":kait-api/main">jvm</button>
+            <div class="dropdown filter-section--dropdown" data-role="dropdown" id="filter-section-dropdown">
+                <button class="button button_dropdown filter-section--dropdown-toggle" role="combobox" data-role="dropdown-toggle" aria-controls="platform-tags-listbox" aria-haspopup="listbox" aria-expanded="false" aria-label="Toggle source sets"></button>
+                <ul role="listbox" id="platform-tags-listbox" class="dropdown--list" data-role="dropdown-listbox" aria-label="Target filter">
+                    <div class="dropdown--header"><span>Target filter</span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close target filter">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                        <li role="option" class="dropdown--option platform-selector-option jvm-like" tabindex="0">
+                            <label class="checkbox">
+                                <input type="checkbox" class="checkbox--input" id=":kait-api/main" data-filter=":kait-api/main">
+                                <span class="checkbox--icon"></span>
+                                jvm
+                            </label>
+                        </li>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </ul>
+            <button class="navigation-controls--btn navigation-controls--btn_theme" id="theme-toggle-button" type="button">Switch theme
+            </button>
+            <div class="navigation-controls--btn navigation-controls--btn_search" id="searchBar" role="button">Search in
+                API
+            </div>
+        </div>
+    </header>
+    <div id="container">
+        <nav id="leftColumn" class="sidebar" data-item-type="SECTION" data-item-config="{&quot;defaultSize&quot;: 280, &quot;minSize&quot;: 200, &quot;maxSize&quot;: 400}">
+            <a class="toc--skip-link" href="#main">Skip to content</a>
+            <div class="dropdown theme-dark_mobile" data-role="dropdown" id="toc-dropdown">
+                <ul role="listbox" id="toc-listbox" class="dropdown--list dropdown--list_toc-list" data-role="dropdown-listbox" aria-label="Table of contents">
+                    <div class="dropdown--header">
+                            <span>
+                                    Kait
+                            </span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close table of contents">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                    <div class="sidebar--inner" id="sideMenu"></div>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </nav>
+        <div id="resizer" class="resizer" data-item-type="BAR"></div>
+        <div id="main" data-item-type="SECTION" role="main">
+<div class="main-content" data-page-type="classlike" id="content" pageids="kait-api::dev.ryvn.kait/ExecutionStore///PointingToDeclaration//1250888910">
+  <div class="breadcrumbs"><a href="../../index.html">kait-api</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait</a><span class="delimiter">/</span><span class="current">ExecutionStore</span></div>
+  <div class="cover ">
+    <h1 class="cover"><span>Execution</span><wbr><span><span>Store</span></span></h1>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">interface </span><a href="index.html">ExecutionStore</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt#L56">source</a>)</span></span></div><p class="paragraph">Durable record of a run, so a new process can resume it without re-running completed steps and without re-running a write whose outcome is unknown.</p><ul><li><p class="paragraph">Every change to a run (snapshot, step, approval request) is a compare-and-set on the run's one version and returns the next version, so a process holding a stale view records nothing after another process moved the run on (<a href="../-execution-conflict-exception/index.html">ExecutionConflictException</a>, KAIT-E126). Parallel steps in one process share that version and serialize their writes. Rejected: a version per step, which lets a stale process keep recording steps.</p></li><li><p class="paragraph"><a href="start-step.html">startStep</a> persists the intent before the external call and is never idempotent, because a successful start allows the call: a step that already has a record conflicts. A <a href="../-step-record/-started/index.html">StepRecord.Started</a> step has an unknown outcome until <a href="complete-step.html">completeStep</a> or <a href="fail-step.html">failStep</a> records what the application confirmed. Rejected: accepting a repeated identical start, which would let a resumed process make the call twice.</p></li><li><p class="paragraph">A run has no owner or heartbeat: a <a href="../-step-record/-started/index.html">StepRecord.Started</a> step may belong to a process that is still running it, and the store does not tell that apart from one whose process stopped. Whoever records the step's outcome first wins and the other writer gets KAIT-E126, the owner included. A step <code class="lang-kotlin">callAfterApproval</code> started carries an owner and a lease end (<code class="lang-kotlin">owner</code>, <code class="lang-kotlin">leaseUntil</code>, on the store's time) in its intent, written in the same <a href="start-step.html">startStep</a>; the runtime calls the tool only while that lease is live, cancels a handler still running when it ends, and reports such a step to any other resumer as <a href="../-execution-conflict-reason/-step-running/index.html">ExecutionConflictReason.StepRunning</a> until it ends and as <a href="../-execution-conflict-reason/-step-outcome-unknown/index.html">ExecutionConflictReason.StepOutcomeUnknown</a> after. The store itself does not read the lease, so a reconciler writing <a href="complete-step.html">completeStep</a> or <a href="fail-step.html">failStep</a> directly must wait for it. Reconcile a started step only when you know its owner is gone, after its lease ended, or after a time bound you choose that exceeds your longest step, measured from <a href="../-step-record/-started/started-at.html">StepRecord.Started.startedAt</a> (docs/durable-steps.md, "Reconciling a started step").</p></li><li><p class="paragraph"><a href="complete-step.html">completeStep</a> and <a href="fail-step.html">failStep</a> with the identical payload succeed again and return the version that recorded it, whatever version is passed, because repeating them causes no effect; a different payload conflicts.</p></li><li><p class="paragraph">Approval decisions are a compare-and-set on the approval's own state, not on the run version, because approvers act outside the run and never hold its version. Rejected: a decision that bumps the run version, which would fail the run's own next write for no reason.</p></li><li><p class="paragraph">Payloads are opaque JSON the store never interprets. A store persists them in its own versioned envelope and refuses a format it cannot read; no public Kait class is serialized, so changing one never changes stored data. Version your own payloads inside them.</p></li><li><p class="paragraph">A finished run is never changed again, its approvals included.</p></li><li><p class="paragraph">Approvals load in the order they were requested, and <a href="save-run.html">saveRun</a> never changes them: <code class="lang-kotlin">callAfterApproval</code> takes the last approval requested for a step as that step's approval and keeps none of its bookkeeping in the run's state.</p></li><li><p class="paragraph">A change cancelled while the store is writing may or may not have been committed, and the caller cannot tell: load the run to find out. Repeating an identical <a href="complete-step.html">completeStep</a> or <a href="fail-step.html">failStep</a> is safe. A cancelled <a href="start-step.html">startStep</a> that was committed shows as <a href="../-step-record/-started/index.html">StepRecord.Started</a> although no call was made; the store cannot tell that apart from a crash after the call, so reconcile it like any unknown outcome.</p></li></ul><p class="paragraph">A store may also implement <a href="../-run-leases/index.html">RunLeases</a> and <a href="../-run-records/index.html">RunRecords</a>, which the runtime finds with an <code class="lang-kotlin">is</code> check. A store that wraps another must therefore itself implement each of them that the wrapped store has, and forward it: delegation with <code class="lang-kotlin">ExecutionStore by inner</code> hides both, without an error (docs/stores.md, "Wrapping a store").</p><p class="paragraph">kait-test's <code class="lang-kotlin">ExecutionStoreContract</code> checks every operation, <a href="fail-step.html">failStep</a> included, and every <a href="../-execution-conflict-reason/index.html">ExecutionConflictReason</a>; the in-memory and JDBC stores run it, and a new store should too.</p><h4 class="tableheader">Inheritors</h4><div class="table"><div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main"><div class="main-subrow keyValue "><div class=""><span class="inline-flex"><div><a href="../-run-leases/index.html">RunLeases</a></div></span></div><div></div></div></div><div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main"><div class="main-subrow keyValue "><div class=""><span class="inline-flex"><div><a href="../-run-records/index.html">RunRecords</a></div></span></div><div></div></div></div></div></div></div>
+  </div>
+  <div class="tabbedcontent">
+    <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
+    <div class="tabs-section-body">
+      <div data-togglable="FUNCTION">
+        <h2 class="tableheader">Functions</h2>
+        <div class="table"><a data-name="-2111745110%2FFunctions%2F1250888910" anchor-label="approvalByReference" id="-2111745110%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="approval-by-reference.html"><span>approval</span><wbr><span>By</span><wbr><span><span>Reference</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-2111745110%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">open </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="approval-by-reference.html"><span class="token function">approvalByReference</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">reference<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../-approval-record/index.html">ApprovalRecord</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Experimental: the approval <a href="approval-by-reference.html">reference</a> names, as <a href="load-approval.html">loadApproval</a> reads it; null for a reference this store did not issue, or whose run it no longer keeps. The default returns null.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1374566374%2FFunctions%2F1250888910" anchor-label="approvalReference" id="1374566374%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="approval-reference.html"><span>approval</span><wbr><span><span>Reference</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1374566374%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">open </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="approval-reference.html"><span class="token function">approvalReference</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approvalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Experimental: the reference this store issued for approval <a href="approval-reference.html">approvalId</a> of <a href="approval-reference.html">runId</a> when it was requested, a random token that names the approval and reveals nothing about it, its run or who requested it, as a task token does; null for an approval the store does not have, and for every approval of a store that issues none, which is the default. The application hands it to the person who should decide; <a href="approval-by-reference.html">approvalByReference</a> resolves it. The kaitTurns routes take it in a path, so a store that issues its own should use 16 to 256 base64url characters, as the in-memory and JDBC stores do (32 random bytes).</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="396631565%2FFunctions%2F1250888910" anchor-label="approveWithArguments" id="396631565%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="approve-with-arguments.html"><span>approve</span><wbr><span>With</span><wbr><span><span>Arguments</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="396631565%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="approve-with-arguments.html"><span class="token function">approveWithArguments</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approvalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">arguments<span class="token operator">: </span><span data-unresolved-link="kotlinx.serialization.json/JsonObject///PointingToDeclaration/">JsonObject</span><span class="token punctuation">, </span></span><span class="parameter ">decidedBy<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../-approval-record/index.html">ApprovalRecord</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Approves pending, unexpired approval <a href="approve-with-arguments.html">approvalId</a> of a run that is not finished as <a href="approve-with-arguments.html">decidedBy</a> with <a href="approve-with-arguments.html">arguments</a> in place of the requested call's, once, and returns it; null when the run has no such approval. The record keeps its requested binding and records <a href="approve-with-arguments.html">arguments</a> as <a href="../-approval-record/edited-arguments.html">ApprovalRecord.editedArguments</a>, so it permits only <a href="../-approval-record/approved-binding.html">ApprovalRecord.approvedBinding</a>. It refuses as <a href="decide-approval.html">decideApproval</a> does, and records no change on a refusal. The runtime checks the arguments against the tool's schema and the approver rule before it calls this. The default throws KaitConfigurationException KAIT-E223 for a store that does not record changed arguments.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1118308949%2FFunctions%2F1250888910" anchor-label="completeStep" id="1118308949%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="complete-step.html"><span>complete</span><wbr><span><span>Step</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1118308949%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">abstract </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="complete-step.html"><span class="token function">completeStep</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">step<span class="token operator">: </span><a href="../-step-key/index.html">StepKey</a><span class="token punctuation">, </span></span><span class="parameter ">result<span class="token operator">: </span><span data-unresolved-link="kotlinx.serialization.json/JsonElement///PointingToDeclaration/">JsonElement</span><span class="token punctuation">, </span></span><span class="parameter ">expectedVersion<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a></div><div class="brief "><p class="paragraph">Records the confirmed <a href="complete-step.html">result</a> of <a href="complete-step.html">step</a>, keeping its intent, and returns the new version; an identical result already recorded returns the version that recorded it. <code class="lang-kotlin">durableStep</code> calls it when its block returned. An application reconciling a started step calls it too, which the step's owner may still be about to do: the second writer gets KAIT-E126, so reconcile only a step whose owner is gone (see <a href="list-resumable-runs.html">listResumableRuns</a>).</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1276210059%2FFunctions%2F1250888910" anchor-label="decideApproval" id="-1276210059%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="decide-approval.html"><span>decide</span><wbr><span><span>Approval</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1276210059%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">abstract </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="decide-approval.html"><span class="token function">decideApproval</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approvalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approved<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a><span class="token punctuation">, </span></span><span class="parameter ">decidedBy<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../-approval-record/index.html">ApprovalRecord</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Approves or denies a pending, unexpired approval of a run that is not finished, once, and returns it; null when the run has no such approval. An approval of a finished run conflicts with <a href="../-execution-conflict-reason/-run-finished/index.html">ExecutionConflictReason.RunFinished</a>. Anyone may decide, the requester included, though <code class="lang-kotlin">callAfterApproval</code> without a rule does not use an approval the requester approved; the overload with an approver rule refuses deciders the application does not accept.</p></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="decide-approval.html"><span class="token function">decideApproval</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approvalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approved<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a><span class="token punctuation">, </span></span><span class="parameter ">decidedBy<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approvers<span class="token operator">: </span><span class="token keyword">suspend </span><span class="token punctuation">(</span>approval<span class="token operator">: </span><a href="../-approval-record/index.html">ApprovalRecord</a><span class="token punctuation">, </span>decidedBy<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../-approval-record/index.html">ApprovalRecord</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph"><a href="decide-approval.html">decideApproval</a> that first asks the application's <a href="decide-approval.html">approvers</a> rule whether <a href="decide-approval.html">decidedBy</a> may decide the pending approval: a decider the rule refuses gets <a href="../-execution-conflict-exception/index.html">ExecutionConflictException</a> (<a href="../-execution-conflict-reason/-approver-refused/index.html">ExecutionConflictReason.ApproverRefused</a>) and the approval stays pending. The rule sees the pending record, its binding included, so it can refuse the requesting principal or anyone outside the tenant. An approval that is not pending, or a run without it, is passed to <a href="decide-approval.html">decideApproval</a> unasked, which reports it as that call does. Without a rule anyone may decide; pass the same rule to <code class="lang-kotlin">callAfterApproval</code>, which checks it again before it uses the approval.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="804740432%2FFunctions%2F1250888910" anchor-label="failStep" id="804740432%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="fail-step.html"><span>fail</span><wbr><span><span>Step</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="804740432%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">abstract </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="fail-step.html"><span class="token function">failStep</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">step<span class="token operator">: </span><a href="../-step-key/index.html">StepKey</a><span class="token punctuation">, </span></span><span class="parameter ">error<span class="token operator">: </span><span data-unresolved-link="kotlinx.serialization.json/JsonElement///PointingToDeclaration/">JsonElement</span><span class="token punctuation">, </span></span><span class="parameter ">expectedVersion<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a></div><div class="brief "><p class="paragraph">Records that <a href="fail-step.html">step</a> failed and returns the new version; an identical error already recorded returns the version that recorded it. <code class="lang-kotlin">durableStep</code> calls it when its block threw an exception that says nothing took effect, such as <a href="../-tool-exception/index.html">ToolException</a>; an application reconciling a started step calls it when the other system reports no effect. Either way the record holds what the caller said, which Kait cannot check: a live owner can still cause the effect after a reconciler recorded the failure (its own record then fails with KAIT-E126), so reconcile only a step whose owner is gone (see <a href="list-resumable-runs.html">listResumableRuns</a>) and ask by the idempotency key before running the work again.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1933800236%2FFunctions%2F1250888910" anchor-label="listApprovals" id="-1933800236%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="list-approvals.html"><span>list</span><wbr><span><span>Approvals</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1933800236%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">open </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="list-approvals.html"><span class="token function">listApprovals</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">limit<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter ">after<span class="token operator">: </span><a href="../-approval-record/index.html">ApprovalRecord</a><span class="token operator">?</span><span class="token operator"> = </span>null<span class="token punctuation">, </span></span><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span><span class="token operator"> = </span>null<span class="token punctuation">, </span></span><span class="parameter ">tenant<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span><span class="token operator"> = </span>null<span class="token punctuation">, </span></span><span class="parameter ">principal<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span><span class="token operator"> = </span>null<span class="token punctuation">, </span></span><span class="parameter ">expiresBefore<span class="token operator">: </span><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/time/Instant.html">Instant</a><span class="token operator">?</span><span class="token operator"> = </span>null</span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="../-approval-record/index.html">ApprovalRecord</a><span class="token operator">&gt;</span></div><div class="brief "><p class="paragraph">Experimental: at most <a href="list-approvals.html">limit</a> approvals of runs that are not finished, in every state, ordered by expiry (to the millisecond), run id and approval id, after <a href="list-approvals.html">after</a> when given: pass the last record of a page to get the next. Each filter given narrows the list: the approvals of run <a href="list-approvals.html">runId</a>, those whose binding names <a href="list-approvals.html">tenant</a> or <a href="list-approvals.html">principal</a>, and those that expire before <a href="list-approvals.html">expiresBefore</a>. A pending approval past its expiry reads as <a href="../-approval-state/-expired/index.html">ApprovalState.Expired</a> on the store's time, as <a href="load-approval.html">loadApproval</a> reads it. An application lists an owner's or a tenant's approvals for a person to decide with it, and <code class="lang-kotlin">finishExpiredTurns</code> finds the turns nobody continued. The default implementation reads every run <a href="list-resumable-runs.html">listResumableRuns</a> lists, or the one run <a href="list-approvals.html">runId</a> names; a store with an index on expiry overrides it.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-983010511%2FFunctions%2F1250888910" anchor-label="listResumableRuns" id="-983010511%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="list-resumable-runs.html"><span>list</span><wbr><span>Resumable</span><wbr><span><span>Runs</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-983010511%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">abstract </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="list-resumable-runs.html"><span class="token function">listResumableRuns</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">limit<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter ">afterRunId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span><span class="token operator"> = </span>null</span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="../-run-snapshot/index.html">RunSnapshot</a><span class="token operator">&gt;</span></div><div class="brief "><p class="paragraph">Returns at most <a href="list-resumable-runs.html">limit</a> runs that are not <a href="../-run-status/-finished/index.html">RunStatus.Finished</a>, ordered by run id, after <a href="list-resumable-runs.html">afterRunId</a> when given; pass the last id of a page to get the next. A listed run may still be running in another process: the store records no owner, so a run whose process stopped and a run in progress look the same. Before you reconcile its started steps, know that the owner is gone or that <a href="../-step-record/-started/started-at.html">StepRecord.Started.startedAt</a> is older than your longest step.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1758178819%2FFunctions%2F1250888910" anchor-label="loadApproval" id="1758178819%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="load-approval.html"><span>load</span><wbr><span><span>Approval</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1758178819%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">abstract </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="load-approval.html"><span class="token function">loadApproval</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approvalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../-approval-record/index.html">ApprovalRecord</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Returns the approval <a href="load-approval.html">approvalId</a> of <a href="load-approval.html">runId</a>, or null; a pending approval past its expiry reads as <a href="../-approval-state/-expired/index.html">ApprovalState.Expired</a>.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="590511358%2FFunctions%2F1250888910" anchor-label="loadRun" id="590511358%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="load-run.html"><span>load</span><wbr><span><span>Run</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="590511358%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">abstract </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="load-run.html"><span class="token function">loadRun</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../-stored-run/index.html">StoredRun</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Returns the run with all its steps and approvals as one consistent read, or null when <a href="load-run.html">runId</a> was never saved.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1661717803%2FFunctions%2F1250888910" anchor-label="now" id="-1661717803%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="now.html"><span><span>now</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1661717803%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">abstract </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="now.html"><span class="token function">now</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/time/Instant.html">Instant</a></div><div class="brief "><p class="paragraph">The store's time, from the clock it records <a href="../-step-record/-started/started-at.html">StepRecord.Started.startedAt</a> and checks approval expiry with. <code class="lang-kotlin">callAfterApproval</code> checks an approval's expiry at this time, both when it reads the approval and when the tool's handler is about to run; no other clock is consulted. Every process over one storage must read the same time: give each store instance the same clock, or let the JDBC store read PostgreSQL's time, which every process over one server shares (on SQLite it is the clock of the host running the process).</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1906624647%2FFunctions%2F1250888910" anchor-label="requestApproval" id="-1906624647%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="request-approval.html"><span>request</span><wbr><span><span>Approval</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1906624647%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">abstract </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="request-approval.html"><span class="token function">requestApproval</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approvalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">binding<span class="token operator">: </span><a href="../-approval-binding/index.html">ApprovalBinding</a><span class="token punctuation">, </span></span><span class="parameter ">expiresAt<span class="token operator">: </span><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/time/Instant.html">Instant</a><span class="token punctuation">, </span></span><span class="parameter ">expectedVersion<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a></div><div class="brief "><p class="paragraph">Records a pending approval <a href="request-approval.html">approvalId</a> on run <a href="request-approval.html">runId</a> for <a href="request-approval.html">binding</a> that expires at <a href="request-approval.html">expiresAt</a> and returns the new run version; a <a href="request-approval.html">binding</a> for another run throws IllegalArgumentException.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-594734190%2FFunctions%2F1250888910" anchor-label="saveRun" id="-594734190%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="save-run.html"><span>save</span><wbr><span><span>Run</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-594734190%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">abstract </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="save-run.html"><span class="token function">saveRun</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">status<span class="token operator">: </span><a href="../-run-status/index.html">RunStatus</a><span class="token punctuation">, </span></span><span class="parameter ">state<span class="token operator">: </span><span data-unresolved-link="kotlinx.serialization.json/JsonElement///PointingToDeclaration/">JsonElement</span><span class="token punctuation">, </span></span><span class="parameter ">expectedVersion<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a></div><div class="brief "><p class="paragraph">Creates the run when <a href="save-run.html">expectedVersion</a> is <a href="../-run-snapshot/-companion/-n-o_-v-e-r-s-i-o-n.html">RunSnapshot.NO_VERSION</a>, otherwise replaces its status and state, and returns the new version.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-332077144%2FFunctions%2F1250888910" anchor-label="startStep" id="-332077144%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="start-step.html"><span>start</span><wbr><span><span>Step</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-332077144%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">abstract </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="start-step.html"><span class="token function">startStep</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">step<span class="token operator">: </span><a href="../-step-key/index.html">StepKey</a><span class="token punctuation">, </span></span><span class="parameter ">intent<span class="token operator">: </span><span data-unresolved-link="kotlinx.serialization.json/JsonElement///PointingToDeclaration/">JsonElement</span><span class="token punctuation">, </span></span><span class="parameter ">expectedVersion<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a></div><div class="brief "><p class="paragraph">Records <a href="start-step.html">intent</a> for <a href="start-step.html">step</a> before its external call and returns the new version; a step that already has a record conflicts.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    <div class="footer">
+        <div class="footer--container">
+            <a href="#content" id="go-to-top-link" class="footer--button footer--button_go-to-top"></a>
+            <div class="footer--content">
+                <div>
+                    <span>Generated by </span>
+                    <a class="footer--link footer--link_external" href="https://github.com/Kotlin/dokka">
+                        Dokka
+                    </a>
+                    <div>© 2026 Copyright</div>
+                </div>
+            </div>
+        </div>
+    </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

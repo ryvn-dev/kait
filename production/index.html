@@ -1,0 +1,2845 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI agents in ordinary Kotlin.">
+      
+      
+      
+        <link rel="canonical" href="https://ryvn-dev.github.io/kait/production/">
+      
+      
+      
+      
+        <link rel="prev" href="../guide/production/">
+      
+      
+        <link rel="next" href="../guide/tracing/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/favicon.svg">
+      <meta name="generator" content="zensical-0.1.7">
+    
+    
+      
+        <title>Production controls - Kait</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.eb881c21.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="./.." title="Kait" class="md-header__button md-logo" aria-label="Kait" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Kait
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Production controls
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        
+<a href="https://github.com/ryvn-dev/kait" title="ryvn-dev/kait" class="md-source">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryvn-dev/kait
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="./.." title="Kait" class="md-nav__button md-logo" aria-label="Kait" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    Kait
+  </label>
+  
+    <div class="md-nav__source">
+      
+<a href="https://github.com/ryvn-dev/kait" title="ryvn-dev/kait" class="md-source">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryvn-dev/kait
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Start
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Start
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Your first agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/why/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Why Kait, and when not to use it
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/structured-output/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Structured output
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation memory and per-request context
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streaming
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/ktor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Models
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/delegation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Delegating to another agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/sql-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  SQL tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answers from your documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees and limits
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guarantees and limits
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guarantees/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limitations
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Compatibility
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../threat-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../threat-model-details/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model details
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coverage-ledger/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Coverage ledger
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../acceptance-scenarios/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acceptance scenarios
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Production
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production controls
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production controls
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#time-limits-and-retries" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Time limits and retries
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#advanced-middleware-hooks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Advanced: middleware hooks
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#production-middleware" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Production middleware
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Production middleware">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cost-and-content-guardrails" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Cost and content guardrails
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tool-timeouts-output-limits-and-write-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tool timeouts, output limits, and write checks
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tool-retry" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tool retry
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run-observability" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Run observability
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#long-conversations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Long conversations
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-a-write-can-run-twice" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When a write can run twice
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tracing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Errors
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ktor-errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor error mapping
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../approval-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval in the agent loop
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation and execution stores
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../durable-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Durable steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streamed events
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-operation-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tool call states
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API reference
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#time-limits-and-retries" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Time limits and retries
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#advanced-middleware-hooks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Advanced: middleware hooks
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#production-middleware" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Production middleware
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Production middleware">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cost-and-content-guardrails" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Cost and content guardrails
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tool-timeouts-output-limits-and-write-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tool timeouts, output limits, and write checks
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tool-retry" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tool retry
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run-observability" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Run observability
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#long-conversations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Long conversations
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-a-write-can-run-twice" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When a write can run twice
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="production-controls">Production controls<a class="headerlink" href="#production-controls" title="Permanent link">&para;</a></h1>
+<p>What a running agent needs beyond a first working one: the full retry
+and timeout contract, custom middleware hooks, and the built-in
+budgets, guardrails, tool limits, listeners, and summarization. The
+<a href="../">README</a> and the <a href="../documentation/#guides">guides</a> cover getting started.</p>
+<h2 id="time-limits-and-retries">Time limits and retries<a class="headerlink" href="#time-limits-and-retries" title="Permanent link">&para;</a></h2>
+<p>The <a href="../guide/production/#time-limits-and-retries">production guide</a> shows how to set
+<code>timeout</code>, <code>modelCallTimeout</code>, and <code>maxRetries</code>; this is what each one does.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Behaviour</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>timeout</code></td>
+<td>One deadline for the whole run, from waiting for a busy <code>conversationId</code> to saving history: every model call, retry, tool, and structured repair. On expiry the run throws <code>KaitTimeoutException</code>; <code>afterAgent</code> cleanup still runs first, so the call can return up to <code>cleanupTimeout</code> later.</td>
+</tr>
+<tr>
+<td>Retried errors</td>
+<td><code>RateLimitException</code> (429) and <code>ProviderException</code> with status 408, 409 or 5xx, or none (no response, a dropped stream, a reply without an answer). Never other 4xx, an OpenAI 429 for an exhausted quota (<code>insufficient_quota</code>, a <code>ProviderException</code> with status 429), cancellation, a stream after its first <code>Token</code> (held text under the experimental <code>streamOnlyAcceptedText</code> can still retry), or a failure caused, anywhere in its cause chain, by an HTTP protocol error (<code>ProtocolException</code>), a refused certificate (<code>CertificateException</code>, <code>SSLPeerUnverifiedException</code>), or an interrupted read or write other than a socket timeout (<code>InterruptedIOException</code>): sending the same request again fails the same way. A provider that sends <code>x-should-retry</code> decides for a refused call, as in the official OpenAI clients: <code>true</code> retries any status, still at most <code>maxRetries</code> times, and <code>false</code> retries none, a 429 included, which then is a <code>ProviderException</code> with status 429 (experimental <code>ProviderException.shouldRetry</code>). <code>openAi(...)</code> reports a 2xx reply it cannot read (another format, or over its size limit) with a <code>ProtocolException</code> cause, so it is asked once. The error thrown in the end carries the failures of the earlier attempts as <code>suppressed</code>.</td>
+</tr>
+<tr>
+<td>Waits</td>
+<td>Before retry n (from 1) the wait is drawn evenly from the upper half of a window that starts at 200 ms and doubles, at most 5 s: 100 to 200 ms, then 200 to 400 ms, up to 2.5 to 5 s. When the provider sent a readable <code>retry-after-ms</code> or <code>Retry-After</code> on a failure that is retried anyway, the retry waits exactly that long instead; <code>0</code> retries at once. A wait over 60 s (<code>maxRetryAfter</code>), or one that would end after the run's <code>timeout</code>, is not started: the call fails at once with the provider's error, whose <code>retryAfter</code> names the wait. Neither wait header makes another failure retryable.</td>
+</tr>
+<tr>
+<td>Count</td>
+<td><code>maxRetries = 3</code> means up to 4 provider requests per model call. <code>maxProviderAttempts</code> caps requests per run, including requests made through the experimental <code>KaitRun.callModel</code> such as the summary call.</td>
+</tr>
+<tr>
+<td>Position</td>
+<td>The built-in retry is the innermost <code>wrapModelCall</code>: your hooks, <code>modelCallLimitMiddleware</code>, and <code>listenerMiddleware</code> (one record) see one model call however many requests it took. <code>use(retryMiddleware(...))</code> replaces it, at the position you register it. Only a retry middleware registered directly replaces it: one wrapped inside your own middleware adds a second retry around the built-in one, so set <code>maxRetries = 0</code> then.</td>
+</tr>
+<tr>
+<td>Your own retry loop</td>
+<td>Set <code>maxRetries = 0</code>, or each attempt of your loop makes up to <code>maxRetries + 1</code> provider requests.</td>
+</tr>
+</tbody>
+</table>
+<p><code>modelCallTimeout</code> bounds each provider request. On a stream it
+bounds the wait for the provider's next chunk, not the time your
+collector spends on each event, so a slow client cannot fail a fast
+provider. A request that runs over is retried like a network failure;
+when the retries run out the run throws <code>KaitTimeoutException</code> with
+<code>perModelCall = true</code>. <code>timeout</code> still bounds the whole run. If you
+bound a call yourself, inside <code>wrapModelCall</code> or inside your own
+<code>ChatModel</code> implementation, use <code>withTimeoutOrNull</code> and throw your own
+exception, not <code>withTimeout</code>: its <code>TimeoutCancellationException</code> is a
+<code>CancellationException</code>, so the call is not retried, and the run fails
+with an <code>IllegalStateException</code> that says where it was cut off and has
+the timeout as its cause (<code>CallbackTimeoutTest</code>), which the Ktor routes
+answer with a plain 500. The same holds for a time limit of your own in
+any hook, in a tool's <code>allow</code> check and in a <code>wrapToolCall</code> middleware.
+When the run's <code>timeout</code> has expired as well by then, the run fails with
+its <code>KaitTimeoutException</code> instead.
+A <code>withTimeout</code> inside a tool's handler is that tool's failure: the
+model reads a read's as an error result, and a write's outcome is
+unknown (KAIT-E123).</p>
+<p><code>toolCallTimeout</code> (experimental, default none) bounds each run of a
+tool's handler, each retry with its own bound; a tool declared with its
+own <code>timeout</code> uses that instead, under the same rules. The policy gate, a
+person's approval, the wait for a slot and the waits between retries do
+not count. A run that goes over is cancelled and fails with
+<code>ToolTimeoutException</code> (KAIT-E113), and whatever the handler returns or
+throws after that is dropped, even from a handler that blocked without
+suspending. A read retries it under its <code>ToolRetryPolicy.Transient</code> like
+any other failure, and otherwise ends with KAIT-E113. A write retries
+with the same idempotency key, arguments and operation only under
+<code>Transient</code>; any other write that runs over ends as
+<code>UnknownToolOutcomeException</code> (KAIT-E123) with the timeout as its cause,
+is never run again, and in a durable turn leaves its step started,
+because it may have landed. The run's <code>timeout</code>, cancelling the caller
+and a lost lease end the call as they would without the bound, even
+when they come at the same instant, and a timeout the handler runs into
+itself stays the tool's own failure. One case differs: a write whose
+handler returns at the instant its caller is cancelled is reported as
+completed without the bound, and with the bound its result is dropped
+and its outcome is unknown. It must be from 1 millisecond to
+24 hours (KAIT-E216). <code>toolTimeoutMiddleware</code> bounds the whole call,
+retries and waits included.</p>
+<p>A model call made by middleware or a tool during a run, such as a
+judge model asked by a guardrail, goes through
+<code>currentCoroutineContext()[KaitRun]!!.callModel(request)</code> (experimental).
+It may use any model instance. The agent's <code>modelCallTimeout</code>,
+<code>maxRetries</code>, <code>maxProviderAttempts</code> and <code>withBudget</code> apply to it,
+<code>providerAttempts</code> counts it, and its usage is added to the run usage
+that <code>budgetMiddleware</code> checks. Your <code>wrapModelCall</code> middleware does
+not run on it, so an output guardrail that asks a judge does not
+re-enter itself. <code>summarizationMiddleware</code> sends its summary request
+this way. A model you call directly with <code>ChatModel.complete</code> is not
+metered. Calling <code>callModel</code> after the run ended throws
+<code>KaitConfigurationException</code> KAIT-E125.</p>
+<h2 id="advanced-middleware-hooks">Advanced: middleware hooks<a class="headerlink" href="#advanced-middleware-hooks" title="Permanent link">&para;</a></h2>
+<p>Most applications never need this chapter. When cross-cutting
+behaviour does not fit in ordinary Kotlin around the agent,
+middleware hooks into every step of the agent loop as plain
+suspend lambdas:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/hooks/Hooks.kt#hooks -->
+<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">systemPrompt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"You are a helpful assistant."</span>
+<span class="w">    </span><span class="n">tools</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="cm">/* ... */</span><span class="w"> </span><span class="p">}</span>
+
+<span class="w">    </span><span class="n">middleware</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="c1">// Once per run, before the loop starts.</span>
+<span class="w">        </span><span class="n">beforeAgent</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">state</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">            </span><span class="n">state</span><span class="p">.</span><span class="na">withMessages</span><span class="p">(</span><span class="n">state</span><span class="p">.</span><span class="na">messages</span><span class="p">.</span><span class="na">takeLast</span><span class="p">(</span><span class="m">20</span><span class="p">)</span>
+<span class="w">                </span><span class="p">.</span><span class="na">dropWhile</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="n">Message</span><span class="p">.</span><span class="na">ToolOutput</span><span class="w"> </span><span class="p">})</span>
+<span class="w">        </span><span class="p">}</span>
+
+<span class="w">        </span><span class="c1">// Before every model call. Return the (possibly updated) state.</span>
+<span class="w">        </span><span class="n">beforeModel</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">state</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">            </span><span class="n">logger</span><span class="p">.</span><span class="na">info</span><span class="p">(</span><span class="s">"step </span><span class="si">${</span><span class="n">state</span><span class="p">.</span><span class="na">step</span><span class="si">}</span><span class="s">, </span><span class="si">${</span><span class="n">state</span><span class="p">.</span><span class="na">messages</span><span class="p">.</span><span class="na">size</span><span class="si">}</span><span class="s"> messages"</span><span class="p">)</span>
+<span class="w">            </span><span class="n">state</span>
+<span class="w">        </span><span class="p">}</span>
+
+<span class="w">        </span><span class="c1">// Around every model call. Swap models, retry, fall back, cache.</span>
+<span class="w">        </span><span class="n">wrapModelCall</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">request</span><span class="p">,</span><span class="w"> </span><span class="n">handler</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">            </span><span class="n">handler</span><span class="p">(</span><span class="n">request</span><span class="p">.</span><span class="na">withModel</span><span class="p">(</span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">request</span><span class="p">.</span><span class="na">step</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="m">0</span><span class="p">)</span><span class="w"> </span><span class="n">strongModel</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="n">cheapModel</span><span class="p">))</span>
+<span class="w">        </span><span class="p">}</span>
+
+<span class="w">        </span><span class="c1">// Around every tool execution. Audit, time out, redact.</span>
+<span class="w">        </span><span class="n">wrapToolCall</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">request</span><span class="p">,</span><span class="w"> </span><span class="n">handler</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">            </span><span class="n">auditLog</span><span class="p">.</span><span class="na">record</span><span class="p">(</span><span class="n">request</span><span class="p">.</span><span class="na">name</span><span class="p">,</span><span class="w"> </span><span class="n">request</span><span class="p">.</span><span class="na">arguments</span><span class="p">)</span>
+<span class="w">            </span><span class="n">handler</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+
+<span class="w">        </span><span class="c1">// After every model response.</span>
+<span class="w">        </span><span class="n">afterModel</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">state</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">state</span><span class="w"> </span><span class="p">}</span>
+
+<span class="w">        </span><span class="c1">// Once per run, after the loop ends.</span>
+<span class="w">        </span><span class="n">afterAgent</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">state</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">            </span><span class="n">metrics</span><span class="p">.</span><span class="na">record</span><span class="p">(</span><span class="n">state</span><span class="p">.</span><span class="na">usage</span><span class="p">)</span>
+<span class="w">            </span><span class="n">state</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Ordering follows the convention you would expect: <code>before*</code> hooks run in
+registration order, <code>after*</code> hooks in reverse, and <code>wrap*</code> hooks nest with
+the first registered outermost.</p>
+<p>Tool retries happen inside the tool call, inside every <code>wrapToolCall</code>
+layer, so <code>toolTimeoutMiddleware</code> is an overall bound on the whole call
+including its retry attempts and backoff, wherever it is listed. The
+experimental <code>toolCallTimeout</code>, or the tool's own <code>timeout</code>, bounds each attempt
+(<a href="#time-limits-and-retries">above</a>). A timed-out read
+ends as an error result and is not retried; a timed-out write ends
+<code>Unknown</code> (<code>ReadToolTimeoutRetryTest</code>).</p>
+<p>Usage accounting follows what the run actually spent. Every provider
+response behind a <code>wrapModelCall</code> counts, however many times the wrapper
+calls its handler, and usage a wrapper adds to the response it returns
+(for its own side call, say) counts too: per field, the run is charged
+the provider total plus whatever the returned usage adds on top of the
+last provider response, so a wrapper cannot hide provider tokens by
+returning less. A cached response returned
+without calling the handler is charged exactly the usage it carries, so
+return <code>usage = null</code> (or <code>Usage()</code>) for a cache hit that should cost
+nothing.</p>
+<p>What a call signalled belongs to the runtime too. A <code>wrapModelCall</code>
+may rewrite the message, but a <code>Length</code> finish reason or a refusal on
+the last provider response it got stands, so a response rebuilt with
+<code>ModelResponse(message, usage)</code> cannot run a truncated tool call or
+turn a refusal into an empty answer (<code>WrapModelCallGuaranteeTest</code>).
+A <code>wrapToolCall</code> may rewrite a result's text, but once its handler
+ran, an <code>Unknown</code> outcome stays <code>Unknown</code>, a write keeps the outcome
+it ran with and an error flag that follows it, and the result answers
+the call it wrapped; only a read's error flag and outcome are the
+middleware's to change. Every layer gets that settled result back
+from its handler, so a listener registered outside a rewriting
+middleware records the write's own outcome. Returning without
+calling the handler runs nothing, and that result stands
+(<code>WrapToolCallOutcomeTest</code>). Return only after the handler returned: a
+write whose handler is still running when the middleware returns or
+throws ends <code>Unknown</code> (KAIT-E123), whatever the handler does later, and a
+handler that has not started by then never starts (<code>LeftBehindWriteTest</code>).
+A middleware may call its handler from a coroutine scope of its own: the
+model or tool still runs under this run's budgets, limits, lease checks
+and record (<code>OffloadedHandlerTest</code>).</p>
+<p>A tool call from a reply cut off at the output-token limit
+(<code>finishReason = Length</code>) never runs, since its arguments may be cut
+off too. The loop answers it with an error result asking the model to
+call again with complete arguments (<code>ToolException</code> under
+<code>throwOnToolError</code>), and an experimental run scope's tool port refuses a call that
+a truncated reply of that model step carried, as a <code>Rejected</code> result
+(KAIT-E114) (<code>TruncatedToolCallTest</code>). Arguments a strategy copies
+out of a truncated reply into a call of its own are not recognised:
+check <code>finishReason</code> before using them.</p>
+<p>For reusable middleware, implement the <code>AgentMiddleware</code> interface instead —
+every hook has a no-op default, so you override only what you need:</p>
+<!-- snippet: kait-test/src/test/kotlin/dev/ryvn/kait/test/ReadmeExamplesTest.kt#audit-middleware -->
+<div class="highlight"><pre><span></span><code><span class="kd">class</span><span class="w"> </span><span class="nc">AuditMiddleware</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">AgentMiddleware</span><span class="o">&lt;</span><span class="kt">Unit</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">wrapModelCall</span><span class="p">(</span>
+<span class="w">        </span><span class="n">request</span><span class="p">:</span><span class="w"> </span><span class="n">ModelRequest</span><span class="p">,</span>
+<span class="w">        </span><span class="n">context</span><span class="p">:</span><span class="w"> </span><span class="kt">Unit</span><span class="p">,</span>
+<span class="w">        </span><span class="n">handler</span><span class="p">:</span><span class="w"> </span><span class="n">suspend</span><span class="w"> </span><span class="p">(</span><span class="n">ModelRequest</span><span class="p">)</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">ModelResponse</span><span class="p">,</span>
+<span class="w">    </span><span class="p">):</span><span class="w"> </span><span class="n">ModelResponse</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">started</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">System</span><span class="p">.</span><span class="na">nanoTime</span><span class="p">()</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">response</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">handler</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+<span class="w">        </span><span class="n">metrics</span><span class="p">.</span><span class="na">recordModelCall</span><span class="p">(</span><span class="n">System</span><span class="p">.</span><span class="na">nanoTime</span><span class="p">()</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="n">started</span><span class="p">,</span><span class="w"> </span><span class="n">response</span><span class="p">.</span><span class="na">usage</span><span class="p">)</span>
+<span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="n">response</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Lower-level types a reusable middleware may meet:</p>
+<ul>
+<li>A middleware contributes tools by overriding <code>tools</code>; build the
+  list with <code>ToolsBuilder&lt;C&gt;().apply { readTool&lt;...&gt;(...) }.build()</code>,
+  or <code>add(tool)</code> an already built <code>Tool</code>.</li>
+<li><code>ToolCallRequest</code> (<code>call</code>, <code>tool</code>, <code>runId</code>, <code>name</code>, <code>arguments</code>,
+  <code>declaredIdempotencyKey</code>, <code>operationId</code>, <code>idempotencyKey</code>) is what
+  <code>wrapToolCall</code> receives. <code>operationId</code> is Kait-assigned
+  (<code>runId:step:index</code>, with <code>%</code>, <code>:</code> and <code>@</code> in the run id written
+  <code>%25</code>, <code>%3A</code> and <code>%40</code>) and is the <code>idempotencyKey</code> when the tool is
+  declared with <code>WriteRepeat.NewWrite</code>. It is the same on a later attempt only when the
+  run id is: in an experimental run scope opened with your run id, or
+  an experimental <code>stream(..., runId)</code> given one. <code>invoke</code> and <code>stream</code> without a run id mint a new run id
+  on every call, so there it changes on every retry (see
+  <a href="#when-a-write-can-run-twice">When a write can run twice</a>). In a child run scope,
+  <code>runId</code> is the child's own id while <code>operationId</code> keeps the root
+  scope's run id. Pass it to
+  <code>handler</code> unchanged: a changed copy fails the run with <code>KAIT-E119</code>,
+  because the gate approved the original.</li>
+<li><code>currentCoroutineContext()[KaitRun]</code> is the per-run scope: <code>runId</code>, a
+  mutable <code>attributes</code> map shared by every middleware in the run, and
+  <code>counter(name)</code>, both experimental. Prefix your keys so they cannot collide with
+  another middleware's.</li>
+<li><code>ToolSpec</code> (<code>name</code>, <code>description</code>, <code>parameters</code> JSON schema) is how
+  a tool appears in <code>ModelRequest.tools</code>; <code>GuardrailStage</code> (<code>Input</code>,
+  <code>Output</code>) is <code>GuardrailTripwireException.stage</code>;
+  <code>CleanupTimeoutException</code> (<code>KAIT-E107</code>) is thrown when <code>afterAgent</code>
+  cleanup runs past <code>cleanupTimeout</code>.</li>
+<li><code>RetryMiddleware</code>, <code>ModelCallLimitMiddleware</code>, and
+  <code>ToolCallLimitMiddleware</code> are the classes behind the factories
+  below; use the factories.</li>
+</ul>
+<p>Built-in middleware ships as factory functions, each tied to a
+production need: <code>retryMiddleware()</code> (429/5xx/network retries with
+jittered backoff — already on by default via <code>maxRetries</code>; never
+replays a stream after its first <code>Token</code>),
+<code>modelCallLimitMiddleware(maxModelCalls)</code> (cost guardrail; counts every
+logical model call per run; built-in retries repeat
+only the provider call inside it, capped by <code>maxProviderAttempts</code>), and
+<code>toolCallLimitMiddleware(maxToolCalls)</code> (runaway-loop guardrail; counted
+per run, so one shared instance is safe across concurrent
+requests). Register them with <code>middleware { use(retryMiddleware()) }</code>.
+Budgets, guardrails, tool limits, write checks, listeners, and
+summarization are covered in <a href="#production-middleware">Production middleware</a>.</p>
+<p>State returned by hooks is honored: an <code>afterModel</code> hook that
+rewrites the assistant message controls the result text and which
+tool calls execute (removing tool calls blocks them, with no orphan
+tool results), and an <code>afterAgent</code> replacement is what <code>invoke</code>
+returns and <code>Completed</code> carries. History is committed before
+<code>afterAgent</code> hooks run, so their rewrites never change saved
+history, and hooks see <code>RunEnd.Completed</code> only after the commit
+succeeds (a failed commit reaches them as <code>RunEnd.Failed</code>).</p>
+<p>To reject an answer and ask the model again, call <code>reask</code> inside
+<code>afterModel</code> (experimental, opt-in; see <a href="../compatibility/#stable-and-experimental-api">API stability</a>). The rejected answer never becomes part of the
+conversation: it is not returned or saved, and its tool calls never
+run. Each re-ask costs a step and counts in usage; after
+<code>maxReasks</code> (default 2) rejections the run fails with
+<code>AnswerRejectedException</code> (<code>KAIT-E121</code>). Until the run ends, the
+model still sees the rejected answer and the feedback where they
+were given: before every message that came after them, such as a
+later tool call and its result, also when a <code>beforeModel</code> hook
+replaces the messages with copies (<code>beforeModel</code> itself does not see
+them).</p>
+<!-- snippet: kait-test/src/test/kotlin/dev/ryvn/kait/test/ReadmeExamplesTest.kt#reask -->
+<div class="highlight"><pre><span></span><code><span class="n">middleware</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">afterModel</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">state</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">answer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">state</span><span class="p">.</span><span class="na">messages</span><span class="p">.</span><span class="na">lastOrNull</span><span class="p">()</span><span class="w"> </span><span class="k">as?</span><span class="w"> </span><span class="n">Message</span><span class="p">.</span><span class="na">Assistant</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">answer</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">null</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">answer</span><span class="p">.</span><span class="na">text</span><span class="p">.</span><span class="na">length</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="m">600</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">            </span><span class="n">reask</span><span class="p">(</span><span class="s">"Answer in at most three sentences."</span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">        </span><span class="n">state</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>One caveat: by default streamed <code>Token</code> events are delivered
+before <code>afterModel</code> runs, so a hook cannot retract them, and a
+<code>reask</code> on a stream fails (<code>KAIT-E122</code>). Set the experimental
+<code>streamOnlyAcceptedText = true</code> and each answer's text is sent
+only after <code>afterModel</code> accepted it, as the hooks left it; tool
+events stay live. An <code>afterAgent</code> rewrite is never streamed:
+<code>Completed</code> carries it, but tokens already sent and the history
+committed before the hooks do not, so redact in <code>afterModel</code>, not
+<code>afterAgent</code>. The trade is latency: text arrives when the
+answer is complete instead of word by word.</p>
+<p>Things that surprise:</p>
+<ul>
+<li>Tokens reach the client before <code>wrapModelCall</code> and <code>afterModel</code> see
+  the response, unless the experimental <code>streamOnlyAcceptedText = true</code> is set (above).</li>
+<li>Appending a user message in <code>afterModel</code> without the experimental <code>reask</code> fails
+  (<code>KAIT-E122</code>): it would never be answered. Removing or blanking
+  the answer in <code>afterModel</code> or <code>afterAgent</code> also fails with
+  <code>KAIT-E122</code> instead of returning an empty success; an
+  <code>afterAgent</code> blanking fails the invoke, but the original answer
+  was already committed to saved history.</li>
+<li>A middleware wrapping another must forward its <code>tools</code>, read once at
+  build time; a tool not forwarded is silently missing.</li>
+<li>A <code>Deny</code> from <code>allow</code> or <code>restrictTools</code> does not pause the run: the
+  model gets an error result and continues (<code>ToolDeniedException</code> with
+  <code>throwOnToolError = true</code>).</li>
+<li>On <code>Agent&lt;C&gt;</code> the second positional <code>invoke</code> and <code>stream</code> argument is
+  always the context, which has no default, and the third the
+  conversation id: <code>invoke(message, ctx, conversationId)</code>. With
+  <code>C = String</code>, <code>invoke(message, "conv-1")</code> passes <code>"conv-1"</code> as the
+  context, so name the conversation id there.</li>
+<li>A route you write yourself must namespace the client's
+  <code>conversationId</code> under the authenticated principal, with a key no
+  other principal can produce, as <code>kaitAgent</code> does, and pass null for
+  a null or blank id. The experimental
+  <code>conversationIdFor(principalId, conversationId)</code> is one way
+  (<a href="../guide/ktor/#writing-your-own-route">Writing your own route</a>).</li>
+<li>Typed context does not isolate tenants by itself. Passing a tenant in
+  <code>Agent&lt;C&gt;</code> context scopes your <code>allow</code> checks and tool queries, but
+  history is keyed by <code>conversationId</code> alone: two tenants that both use
+  <code>"chat"</code> share one history. Namespace the id with the tenant (and the
+  principal) yourself, with the experimental
+  <code>conversationIdFor(principalId, conversationId, tenant)</code> for
+  example, or set the Ktor plugin's experimental <code>tenantOf</code>, so every
+  built-in route namespaces ids under the tenant and the principal. The same applies to
+  durable work: an approval only permits the exact tenant it was bound
+  to (<code>ApprovalBinding.tenant</code>), and idempotency keys should carry the
+  tenant, as in <code>idempotencyKey = { input, context -&gt; "${context.tenantId}:${input.orderId}" }</code>.</li>
+</ul>
+<h2 id="production-middleware">Production middleware<a class="headerlink" href="#production-middleware" title="Permanent link">&para;</a></h2>
+<p>The guardrails a production chatbot needs ship as more factory
+functions. Each one is ordinary middleware: register it with
+<code>use(...)</code>, combine as many as you need, and share one instance
+across requests — per-run state lives in the run, never on the
+instance.</p>
+<p><code>budgetMiddleware</code> is in <code>kait-core</code>. The
+others live in the <code>kait-middleware</code> artifact (package
+<code>dev.ryvn.kait.middleware</code>), which the default <code>kait</code>
+artifact already includes; depend on
+<code>io.github.ryvn-dev:kait-middleware:0.2.0-alpha.2</code> directly only if
+you assemble the modules yourself. Their exceptions, <code>GuardrailTripwireException</code> and
+<code>ToolTimeoutException</code>, stay in <code>kait-api</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Factory</th>
+<th>Module</th>
+<th>Default</th>
+<th>On a hit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>budgetMiddleware(maxTokens, maxCost, pricing)</code></td>
+<td><code>kait-core</code></td>
+<td>no default; pass a limit</td>
+<td><code>BudgetExceededException</code></td>
+</tr>
+<tr>
+<td><code>inputGuardrailMiddleware(name) { text -&gt; }</code></td>
+<td><code>kait-middleware</code></td>
+<td>—</td>
+<td><code>GuardrailTripwireException</code> before any model call</td>
+</tr>
+<tr>
+<td><code>outputGuardrailMiddleware(name) { text -&gt; }</code></td>
+<td><code>kait-middleware</code></td>
+<td>—</td>
+<td><code>GuardrailTripwireException</code></td>
+</tr>
+<tr>
+<td><code>toolTimeoutMiddleware(timeout, perTool)</code></td>
+<td><code>kait-middleware</code></td>
+<td><code>onTimeout = ErrorResult</code></td>
+<td>error result the model sees, or <code>ToolTimeoutException</code></td>
+</tr>
+<tr>
+<td><code>toolOutputLimitMiddleware(maxChars, perTool)</code></td>
+<td><code>kait-middleware</code></td>
+<td><code>onOverflow = Truncate</code></td>
+<td>truncated text with a notice, or an error result; a completed write stays successful</td>
+</tr>
+<tr>
+<td><code>listenerMiddleware(listener)</code></td>
+<td><code>kait-middleware</code></td>
+<td>—</td>
+<td>observes only</td>
+</tr>
+<tr>
+<td><code>summarizationMiddleware(model, triggerTokens)</code></td>
+<td><code>kait-middleware</code></td>
+<td><code>keepMessages = 20</code>; at most <code>triggerTokens</code> of history in the summary request; the run's <code>maxRetries</code> and <code>modelCallTimeout</code></td>
+<td>older history replaced by one summary</td>
+</tr>
+</tbody>
+</table>
+<h3 id="cost-and-content-guardrails">Cost and content guardrails<a class="headerlink" href="#cost-and-content-guardrails" title="Permanent link">&para;</a></h3>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/guardrails/Guardrails.kt#guardrails -->
+<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">systemPrompt</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"You are a helpful assistant."</span>
+
+<span class="w">    </span><span class="n">middleware</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">use</span><span class="p">(</span><span class="n">budgetMiddleware</span><span class="p">(</span>
+<span class="w">            </span><span class="n">maxTokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">50</span><span class="n">_000</span><span class="p">,</span>
+<span class="w">            </span><span class="n">maxCost</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0.25</span><span class="p">,</span>
+<span class="w">            </span><span class="n">pricing</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TokenPricing</span><span class="p">(</span><span class="n">inputPerMillionTokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0.15</span><span class="p">,</span><span class="w"> </span><span class="n">outputPerMillionTokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0.60</span><span class="p">),</span>
+<span class="w">        </span><span class="p">))</span>
+<span class="w">        </span><span class="n">use</span><span class="p">(</span><span class="n">inputGuardrailMiddleware</span><span class="p">(</span><span class="s">"no-credentials"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">text</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="s">"password"</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="n">text</span><span class="p">.</span><span class="na">lowercase</span><span class="p">())</span><span class="w"> </span><span class="n">GuardrailResult</span><span class="p">.</span><span class="na">Tripwire</span><span class="p">(</span><span class="s">"message contains a credential"</span><span class="p">)</span>
+<span class="w">            </span><span class="k">else</span><span class="w"> </span><span class="n">GuardrailResult</span><span class="p">.</span><span class="na">Pass</span>
+<span class="w">        </span><span class="p">})</span>
+<span class="w">        </span><span class="n">use</span><span class="p">(</span><span class="n">outputGuardrailMiddleware</span><span class="p">(</span><span class="s">"no-internal-hosts"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">text</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="s">"corp.internal"</span><span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="n">text</span><span class="p">)</span><span class="w"> </span><span class="n">GuardrailResult</span><span class="p">.</span><span class="na">Tripwire</span><span class="p">(</span><span class="s">"answer names an internal host"</span><span class="p">)</span>
+<span class="w">            </span><span class="k">else</span><span class="w"> </span><span class="n">GuardrailResult</span><span class="p">.</span><span class="na">Pass</span>
+<span class="w">        </span><span class="p">})</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>budgetMiddleware</code> counts the run's usage against <code>maxTokens</code>,
+<code>maxCost</code> (priced by <code>TokenPricing</code>), or both. The budget is a soft
+ceiling: it is checked before each model call and before tools run,
+and charged after a call, so every call already in flight when the
+limit is crossed completes. The overshoot is bounded by the calls in
+flight: one model call when calls are sequential, as in the agent
+loop, and every parallel call on an experimental run scope's model port that
+passed its check (<code>ParallelCallBoundsTest</code>). A final answer that
+crosses the limit is still returned. When a provider reports no usage, the call is estimated
+with <code>TokenEstimator.Approximate</code> (about four characters per token). The OpenAI provider
+reports no usage when a count is missing, negative or not an integer (<code>12.0</code> and <code>"12"</code>
+read as 12), never zeros. A call reported with 0 output tokens whose reply has text or
+tool calls keeps its reported input and has its output estimated, here and in <code>withBudget</code>.
+In an experimental run scope the same two checks run on the scope's
+managed model port, through the same <code>beforeModel</code> and <code>afterModel</code>
+hooks, against the scope's usage: before each <code>model.complete</code> or
+<code>model.stream</code> call and after one whose response asks for tools. The
+usage is kept in memory, so a run resumed in another process starts
+again from zero.</p>
+<p>An experimental run scope is one run for the agent's middleware. <code>beforeAgent</code> runs
+once before the block and <code>afterAgent</code> once after it, with how it
+ended: <code>Completed</code>, <code>Failed</code>, <code>Cancelled</code>, or <code>Failed</code> with
+<code>KaitTimeoutException</code> when the scope's deadline expired. So a
+listener sees the scope's run start and end, under the scope's run
+id. Each model port call, <code>complete</code> or <code>stream</code>, runs between
+<code>beforeModel</code> and <code>afterModel</code> around the <code>wrapModelCall</code> chain, so
+the input guardrail (on the latest user message of each call, each
+distinct text once per scope), the output guardrail, summarization
+and your own policies run there; a reask asks again within the same
+call and step, up to <code>maxReasks</code>. A child scope runs its own
+<code>beforeAgent</code> and <code>afterAgent</code> under its own run id and shares the
+root scope's usage, step counter, deadline and attempt cap.</p>
+<p>What a scope does not have: conversation history and a checkpointer.
+<code>beforeAgent</code> and <code>afterAgent</code> see no messages, the scope's step
+counter and its usage, and a state they return is not used; the
+<code>Completed</code> result they see has empty text. <code>afterModel</code>'s last new
+assistant message is what the port call returns, and its other
+message edits are dropped. A reask on a streamed call is KAIT-E122
+unless <code>streamOnlyAcceptedText</code> is set, as on <code>stream</code>.</p>
+<p><code>model.stream(request)</code> streams one model call as a cold flow: each
+collection is a new call at the next step, it is retried only before
+its first chunk, and cancelling the collector cancels the call. Pass
+<code>runScope(context, events = { event -&gt; ... })</code> to receive the scope's
+<code>ToolStarted</code> and <code>ToolFinished</code> events for tool port calls and
+<code>Token</code> events for streamed model calls, with child scopes, in one
+gapless sequence under the root scope's run id. No terminal event is
+sent: the scope's return or throw ends it. The collector runs inline,
+one event at a time, and an exception it throws fails the port call
+that sent the event. Nested <code>invoke</code> runs, <code>callAfterApproval</code> and
+<code>KaitRun.callModel</code> send nothing to it.</p>
+<p>To cap a strategy that composes several invokes, wrap it in
+<code>withBudget(maxTokens = ..., maxCost = ..., pricing = ...) { ... }</code>:
+every invoke inside, including parallel children and nested scopes,
+charges one shared meter (nested limits both apply). A run started
+inside with the suspending, experimental <code>RunRegistry.start</code>, or through the experimental <code>kaitRuns</code> routes
+under a <code>withBudget</code> around the request, charges it too, also after
+the block returned (<code>RunRegistryTest</code>, <code>RunObservationTest</code>). It is the same
+soft ceiling — checked before each provider call and charged after,
+so every call already in flight when the limit is crossed completes
+and the overshoot is bounded by the calls in flight, one call when
+they are sequential — and it composes with per-invoke
+<code>budgetMiddleware</code> limits; either can stop the work. The other bounds
+are not overshot by parallel calls: <code>modelCallLimitMiddleware</code>, the
+tool-call limit and <code>maxProviderAttempts</code> count a call before it
+starts, and the run deadline cancels the calls in flight
+(<code>ParallelCallBoundsTest</code>).</p>
+<p>The input guardrail checks the latest user message once, before the
+first model call; a tripwire throws and saves nothing to history. In
+an experimental run scope, which starts with no user message, it checks the latest
+user message of each model port call instead, each distinct text
+once per scope.
+The output guardrail checks every final answer (responses that call
+tools are skipped) and is never retried. Under <code>invoke</code> a blocked
+answer is never returned. Under <code>stream()</code> the check runs after the
+response is complete, so its tokens were already delivered: the
+flow then throws instead of emitting <code>Completed</code>. If a client must
+never see blocked text, set the experimental <code>streamOnlyAcceptedText = true</code>: text is
+held until the check passes, so a blocked answer sends no <code>Token</code>.
+Exception messages name the
+guardrail and your reason, never the checked text.
+A model call that a tool or middleware makes with the experimental <code>KaitRun.callModel</code>
+skips every <code>wrapModelCall</code> middleware, so the guardrails, listeners
+and <code>budgetMiddleware</code>'s pre-call check never see it.</p>
+<h3 id="tool-timeouts-output-limits-and-write-checks">Tool timeouts, output limits, and write checks<a class="headerlink" href="#tool-timeouts-output-limits-and-write-checks" title="Permanent link">&para;</a></h3>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/ToolLimits.kt#tool-limits -->
+<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">,</span><span class="w"> </span><span class="n">reasoningEffort</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"none"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">tools</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">readTool</span><span class="o">&lt;</span><span class="n">OrderQuery</span><span class="o">&gt;</span><span class="p">(</span><span class="s">"search_orders"</span><span class="p">,</span><span class="w"> </span><span class="s">"Search a customer's orders"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">input</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">            </span><span class="n">orders</span><span class="p">.</span><span class="na">search</span><span class="p">(</span><span class="n">input</span><span class="p">.</span><span class="na">customerId</span><span class="p">)</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">        </span><span class="n">writeTool</span><span class="o">&lt;</span><span class="n">RefundInput</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">            </span><span class="s">"issue_refund"</span><span class="p">,</span>
+<span class="w">            </span><span class="s">"Refund an order"</span><span class="p">,</span>
+<span class="w">            </span><span class="n">allow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">input</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">                </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">refundPolicy</span><span class="p">.</span><span class="na">allows</span><span class="p">(</span><span class="n">input</span><span class="p">))</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Allow</span>
+<span class="w">                </span><span class="k">else</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Deny</span><span class="p">(</span><span class="s">"refunds over the limit need a human"</span><span class="p">)</span>
+<span class="w">            </span><span class="p">},</span>
+<span class="w">            </span><span class="n">idempotencyKey</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">input</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"refund:</span><span class="si">${</span><span class="n">input</span><span class="p">.</span><span class="na">orderId</span><span class="si">}</span><span class="s">"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">        </span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">input</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">payments</span><span class="p">.</span><span class="na">refund</span><span class="p">(</span><span class="n">input</span><span class="p">.</span><span class="na">orderId</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="n">middleware</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">use</span><span class="p">(</span><span class="n">toolTimeoutMiddleware</span><span class="p">(</span><span class="m">10.</span><span class="n">seconds</span><span class="p">,</span><span class="w"> </span><span class="n">perTool</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mapOf</span><span class="p">(</span><span class="s">"search_orders"</span><span class="w"> </span><span class="n">to</span><span class="w"> </span><span class="m">30.</span><span class="n">seconds</span><span class="p">)))</span>
+<span class="w">        </span><span class="n">use</span><span class="p">(</span><span class="n">toolOutputLimitMiddleware</span><span class="p">(</span><span class="n">maxChars</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">8</span><span class="n">_000</span><span class="p">))</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>These limits act at the tool boundary. A timed-out tool is
+cancelled and the model receives an error result it can react to
+(<code>onTimeout = ToolTimeoutBehavior.Throw</code> fails the run with
+<code>ToolTimeoutException</code> instead). A result the handler returned just as
+the limit ended is kept. For a write tool that had not returned, the
+outcome is unknown either way: <code>Throw</code> surfaces
+<code>UnknownToolOutcomeException</code> (KAIT-E123) and the error result
+carries <code>outcome = Unknown</code>, telling the model not to retry under
+a new identity. Cancellation is cooperative, so
+blocking code must be interruptible, and side effects that already
+happened are not undone. The run <code>timeout</code> still bounds the whole
+invoke and surfaces as <code>KaitTimeoutException</code>. Name the tools in
+<code>perTool</code> as they are registered: middleware cannot see an agent's
+tools when it is built, so an entry that matches no tool is not refused
+there. The first call of a tool without an entry logs one WARN naming
+the entries that match no tool offered to the model or called so far.
+The output limit
+trims the result the model sees after the tool returns, with a
+notice asking for a narrower request; it does not bound what the
+tool fetches, and <code>onOverflow = ToolOutputOverflow.ErrorResult</code>
+replaces oversized output with an error result. Error results are
+always truncated, in both modes, and the truncation notice itself
+can push the text past <code>maxChars</code>. A write tool whose call completed
+is never turned into an error: in both modes its result stays
+successful (<code>outcome = Completed</code>), truncated (<code>Truncate</code>) or replaced
+(<code>ErrorResult</code>) by a notice that the write completed and its output
+was too large, and neither notice nor a truncated write error asks
+the model to call the tool again (<code>ToolOutputLimitMiddlewareTest</code>).</p>
+<p>The gate, not middleware, is the authorization boundary: a
+<code>wrapToolCall</code> can short-circuit a call it was allowed to see, but
+it can never approve a call the gate denied. The full gate runs where
+the agent runs the call: in the loop and on an experimental run scope's ports. A
+tool called outside them, through the experimental <code>List&lt;Tool&gt;.asUnmanagedPort(...)</code>
+or a <code>ManagedTool</code> from <code>buildManaged</code> (both experimental; kait-mcp's export uses them),
+gets its own <code>allow</code> check and idempotency key but no
+<code>restrictTools</code> rule, and no middleware.
+Argument decoding is lenient about scalar types: a JSON number or
+boolean sent for a string field reaches the handler as its text form,
+and a numeric string sent for a number field is parsed, so validate
+values that matter in the write check. A <code>writeTool</code> must pass <code>allow</code>, which receives the decoded input
+and the run context and returns <code>ToolDecision.Allow</code> or
+<code>ToolDecision.Deny(reason)</code>. A rule for every tool goes on the
+agent: <code>restrictTools("name") { request, context -&gt; ToolDecision.Allow }</code>.
+Both run in the core gate before any <code>wrapToolCall</code> middleware: the
+tool's own <code>allow</code> first, then each <code>restrictTools</code> rule in
+registration order, and the first <code>Deny</code> stops the call. A denied
+call never runs and never reaches <code>wrapToolCall</code> (a caching
+middleware cannot answer it, and <code>toolCallLimitMiddleware</code> does not
+count it; <code>onToolRejected</code> hooks still observe it), and the model sees <code>Error: tool call denied: &lt;reason&gt;</code>;
+with <code>throwOnToolError = true</code> the run fails with
+<code>ToolDeniedException</code> instead. An <code>allow</code> or rule that throws
+denies the call. <code>allow</code> is a <code>suspend</code> function, so it can ask a
+person and wait for the answer; the wait counts against the run
+<code>timeout</code> (120 seconds by default), and <code>toolTimeoutMiddleware</code>
+does not bound that wait. <code>invoke</code> and <code>stream</code> cannot be paused,
+stored, and continued later; the experimental turns of <code>start</code> and
+<code>resume</code> can, for a write tool declared with <code>requireApproval</code>
+(<a href="../approval-in-the-loop/">approval in the loop</a>), and in a run scope
+the experimental durable step (docs/durable-steps.md) is the
+resumable boundary. Side-effecting
+tools can dedupe retried runs on a key derived from the call
+(<code>ToolCallRequest.idempotencyKey</code>); under <code>WriteRepeat.NewWrite</code> the key is the
+operation id, which changes with every <code>invoke</code> or <code>stream</code> call and
+repeats whenever a run id is reused (see
+<a href="#when-a-write-can-run-twice">When a write can run twice</a>).</p>
+<h3 id="tool-retry">Tool retry<a class="headerlink" href="#tool-retry" title="Permanent link">&para;</a></h3>
+<p><code>retry = ToolRetryPolicy.Transient(maxAttempts, initialBackoff)</code> on
+<code>readTool</code> or <code>writeTool</code> retries a failed call within the same tool
+call: up to <code>maxAttempts</code> attempts including the first (default 3).
+Before retry n (from 1) it waits a time drawn evenly from the upper
+half of a window that starts at <code>initialBackoff</code> (default 200 ms) and
+doubles, at most 5 s or <code>initialBackoff</code> when that is longer: by
+default 100 to 200 ms, then 200 to 400 ms, up to 2.5 to 5 s. Without
+it a tool runs once (<code>ToolRetryPolicy.Never</code>).</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/ToolRetry.kt#tool-retry -->
+<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">retryingAgent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">,</span><span class="w"> </span><span class="n">reasoningEffort</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"none"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">tools</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">readTool</span><span class="o">&lt;</span><span class="n">StockQuery</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">            </span><span class="s">"check_stock"</span><span class="p">,</span>
+<span class="w">            </span><span class="s">"Check stock for a product"</span><span class="p">,</span>
+<span class="w">            </span><span class="n">retry</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ToolRetryPolicy</span><span class="p">.</span><span class="na">Transient</span><span class="p">(</span><span class="n">maxAttempts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">3</span><span class="p">),</span>
+<span class="w">        </span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">input</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">warehouse</span><span class="p">.</span><span class="na">stock</span><span class="p">(</span><span class="n">input</span><span class="p">.</span><span class="na">sku</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="n">writeTool</span><span class="o">&lt;</span><span class="n">ChargeInput</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">            </span><span class="s">"charge_card"</span><span class="p">,</span>
+<span class="w">            </span><span class="s">"Charge the customer's card for an order"</span><span class="p">,</span>
+<span class="w">            </span><span class="n">allow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">input</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">                </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">input</span><span class="p">.</span><span class="na">cents</span><span class="w"> </span><span class="o">&lt;=</span><span class="w"> </span><span class="m">5</span><span class="n">_000</span><span class="p">)</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Allow</span>
+<span class="w">                </span><span class="k">else</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Deny</span><span class="p">(</span><span class="s">"charges over 50.00 need a human"</span><span class="p">)</span>
+<span class="w">            </span><span class="p">},</span>
+<span class="w">            </span><span class="n">idempotencyKey</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">input</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"charge-</span><span class="si">${</span><span class="n">input</span><span class="p">.</span><span class="na">orderId</span><span class="si">}</span><span class="s">"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">            </span><span class="n">retry</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ToolRetryPolicy</span><span class="p">.</span><span class="na">Transient</span><span class="p">(</span><span class="n">maxAttempts</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">3</span><span class="p">,</span><span class="w"> </span><span class="n">initialBackoff</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">500.</span><span class="n">milliseconds</span><span class="p">),</span>
+<span class="w">        </span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">input</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">cards</span><span class="p">.</span><span class="na">charge</span><span class="p">(</span><span class="n">input</span><span class="p">.</span><span class="na">orderId</span><span class="p">,</span><span class="w"> </span><span class="n">input</span><span class="p">.</span><span class="na">cents</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<ul>
+<li>Every attempt sends the same idempotency key, the one the tool
+  derives, so the other system can tell a retry from a new write.
+  A write tool with a retry policy needs a key function: registering
+  one with <code>repeat = WriteRepeat.NewWrite</code> fails with
+  <code>KaitConfigurationException</code> KAIT-E209, because any attempt may have
+  taken effect.</li>
+<li>A handler exception is retried, including a <code>ToolException</code>, which
+  says the attempt had no effect, and an attempt that ran past
+  its <code>toolCallTimeout</code> or the tool's own <code>timeout</code> (KAIT-E113). A denial, a configuration error,
+  invalid arguments, an <code>UnknownToolOutcomeException</code> the handler
+  throws, cancellation (a timeout the handler ran into itself
+  included), fatal JVM errors and a failure the provider retry also
+  never repeats (protocol, certificate, interrupted I/O other than a
+  socket timeout) are never retried.</li>
+<li>When the last attempt of a write fails with anything but a
+  <code>ToolException</code>, the call ends <code>Unknown</code> (KAIT-E123): reconcile by
+  the key before trying again. So does a write whose last attempt
+  threw <code>ToolException</code> after an earlier attempt failed some other
+  way: the <code>ToolException</code> says only that its own attempt did
+  nothing, and the earlier one may have landed. A write ends <code>Failed</code>
+  only when every attempt threw <code>ToolException</code>.</li>
+<li>A write that a <code>wrapToolCall</code> middleware left running, because it
+  returned or threw before the handler did, has ended <code>Unknown</code>: no
+  further attempt is scheduled, and one that was waiting, or whose start
+  was being recorded, does not run (<code>LeftBehindWriteTest</code>).</li>
+<li>The retries happen inside the tool call, so <code>wrapToolCall</code>
+  middleware, <code>toolCallLimitMiddleware</code> and listeners see one call
+  however many attempts it took. They are separate from the
+  provider retries (<code>maxRetries</code>) above.</li>
+</ul>
+<h3 id="run-observability">Run observability<a class="headerlink" href="#run-observability" title="Permanent link">&para;</a></h3>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/observability/Metrics.kt#metrics-listener -->
+<div class="highlight"><pre><span></span><code><span class="kd">class</span><span class="w"> </span><span class="nc">MetricsListener</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">AgentListener</span><span class="o">&lt;</span><span class="kt">Unit</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onModelCall</span><span class="p">(</span><span class="n">call</span><span class="p">:</span><span class="w"> </span><span class="n">ModelCallRecord</span><span class="p">,</span><span class="w"> </span><span class="n">context</span><span class="p">:</span><span class="w"> </span><span class="kt">Unit</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">metrics</span><span class="p">.</span><span class="na">recordModelCall</span><span class="p">(</span><span class="n">call</span><span class="p">.</span><span class="na">duration</span><span class="p">,</span><span class="w"> </span><span class="n">call</span><span class="p">.</span><span class="na">usage</span><span class="p">,</span><span class="w"> </span><span class="n">failed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">call</span><span class="p">.</span><span class="na">error</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">null</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onToolCall</span><span class="p">(</span><span class="n">call</span><span class="p">:</span><span class="w"> </span><span class="n">ToolCallRecord</span><span class="p">,</span><span class="w"> </span><span class="n">context</span><span class="p">:</span><span class="w"> </span><span class="kt">Unit</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">metrics</span><span class="p">.</span><span class="na">recordToolCall</span><span class="p">(</span><span class="n">call</span><span class="p">.</span><span class="na">name</span><span class="p">,</span><span class="w"> </span><span class="n">call</span><span class="p">.</span><span class="na">duration</span><span class="p">,</span><span class="w"> </span><span class="n">call</span><span class="p">.</span><span class="na">isError</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+
+<span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">onRunEnd</span><span class="p">(</span><span class="n">run</span><span class="p">:</span><span class="w"> </span><span class="n">RunSummary</span><span class="p">,</span><span class="w"> </span><span class="n">context</span><span class="p">:</span><span class="w"> </span><span class="kt">Unit</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">metrics</span><span class="p">.</span><span class="na">recordRun</span><span class="p">(</span><span class="n">run</span><span class="p">.</span><span class="na">steps</span><span class="p">,</span><span class="w"> </span><span class="n">run</span><span class="p">.</span><span class="na">usage</span><span class="p">)</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">middleware</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">use</span><span class="p">(</span><span class="n">listenerMiddleware</span><span class="p">(</span><span class="n">MetricsListener</span><span class="p">()))</span><span class="w"> </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>AgentListener</code> has four no-op callbacks: <code>onRunStart</code>,
+<code>onModelCall</code>, <code>onToolCall</code>, and <code>onRunEnd</code>, which also runs when the
+run fails; <code>RunSummary.end</code> is <code>RunEnd.Completed</code>, <code>Failed(error)</code>,
+or <code>Cancelled</code>. Every record carries the <code>runId</code>, so records of
+concurrent runs can be told apart, and <code>ToolCallRecord.outcome</code> says
+how a tool call ended (<code>Completed</code>, <code>Failed</code>, <code>Rejected</code>, <code>Cancelled</code>
+or <code>Unknown</code>). Middleware <code>afterAgent { state, end, context -&gt; ... }</code> sees
+the same <code>RunEnd</code>; state replacements are adopted only on completion. Each model call is recorded once, with its duration, usage,
+and error. The built-in retries run inside that call: an attempt that
+fails and is retried successfully is not recorded on its own;
+<code>call.attempts</code> counts the provider attempts behind the call
+(retries and the final attempt included), and the duration covers
+every attempt. Listeners observe
+only. Callbacks run inline, so keep them fast; a listener failure
+never changes the run (it goes to <code>onListenerError</code>, and on a failed
+call it is also attached to the original error as suppressed) unless
+you pass <code>onListenerFailure = ListenerFailureBehavior.Throw</code> for a
+mandatory audit sink. Cancellation always propagates and is not
+recorded as a failed model call or a failed read; <code>onRunEnd</code> still
+reports <code>RunEnd.Cancelled</code>. The run <code>timeout</code> is a failure, not a
+cancellation: a model call it cuts off is recorded as failed, with
+the <code>TimeoutCancellationException</code> as its error, a read it cuts off is
+recorded as <code>Cancelled</code>, and <code>onRunEnd</code> and <code>afterAgent</code> see
+<code>RunEnd.Failed</code> with a <code>KaitTimeoutException</code>. A write that either of
+them cuts off is recorded as <code>Unknown</code>, because it may have taken
+effect. A write with a step of its own, as in a turn, keeps its known
+outcome when its handler had already ended and that end was recorded.
+For a write whose end an execution store keeps, in its step or in the
+run's record, <code>onToolCall</code> is called once that end is recorded, and the
+outcome is <code>Unknown</code> when the store did not take it; <code>duration</code> does not
+include the recording. It is <code>Unknown</code> too for a write, or a call after
+approval, whose start may be stored although recording it failed. When a
+middleware inside the listener throws after it called a write's handler,
+the record has the outcome that the write's <code>ToolFinished</code> event has:
+<code>Completed</code> once the handler returned, with the exception in <code>error</code>. A
+read whose middleware fails that way is <code>Failed</code>
+(<code>ListenerCutOffToolTest</code>).</p>
+<p>To see afterwards what one run did, a turn or a run scope that an
+execution store keeps, print its run record,
+<code>store.runRecord(runId)</code>: what may have landed, and what to do next
+(<a href="../durable-steps/#what-happened-to-this-run">what happened to this run</a>).</p>
+<p>To send runs, model calls and tool calls to OpenTelemetry as spans
+without content, pass <code>openTelemetryListener</code> (experimental,
+unpublished <code>kait-otel</code>) to <code>listenerMiddleware</code>: see
+<a href="../guide/tracing/">Tracing with OpenTelemetry</a>.</p>
+<p>Kait also logs through the SLF4J API, with no binding of its own, so
+the lines go wherever the application's logging sends them. Each line
+names the run id when it is known and the KAIT code when there is
+one. Kait writes no message text, tool arguments or results, headers,
+API keys or idempotency keys into the line itself. Most WARN and ERROR
+lines also attach the exception, which is logged with its own message:</p>
+<ul>
+<li>The message of KAIT-E123 contains the write's idempotency key, since
+  that is what you ask the other system about. If your key function
+  builds keys from customer data, such as a customer number or an email
+  address, that data reaches your logs. Build the key from an opaque id
+  instead, or from a keyed hash (HMAC) of that data, which stays the same
+  when the request is repeated; otherwise protect these logs as customer
+  data.</li>
+<li>An exception of your own code, of the database driver or with a
+  provider's error text in it says what its author wrote, which can
+  quote an argument. <code>openAi(...)</code> removes its API key from a provider's
+  error text.</li>
+</ul>
+<p>The lines are:</p>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Logger</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>ERROR</td>
+<td><code>dev.ryvn.kait.ktor.KaitRoutes</code></td>
+<td>A built-in route answers a failure with a 500; the cause is attached</td>
+</tr>
+<tr>
+<td>WARN</td>
+<td><code>dev.ryvn.kait.core.RetryMiddleware</code></td>
+<td>A model call failed on every retry attempt</td>
+</tr>
+<tr>
+<td>WARN</td>
+<td><code>dev.ryvn.kait.core.ToolCalls</code></td>
+<td>A tool call failed on every attempt of its retry policy</td>
+</tr>
+<tr>
+<td>WARN</td>
+<td><code>dev.ryvn.kait.core.ToolCalls</code></td>
+<td>A tool call failed and the model reads an error result (it threw, timed out, was cancelled while its run was active, or a write's outcome is unknown), once per call, unless the line above was logged for it or the experimental <code>onToolError</code> hook is set; the cause is attached unless it is a <code>ToolException</code></td>
+</tr>
+<tr>
+<td>WARN</td>
+<td><code>dev.ryvn.kait.core.DurableSteps</code></td>
+<td>The block of a durable step with a <code>retry</code> policy failed on every attempt, so the step stays started; the cause is attached</td>
+</tr>
+<tr>
+<td>WARN</td>
+<td><code>dev.ryvn.kait.core.DurableSteps</code></td>
+<td>The store failed while a step's outcome or a run event was recorded, before each new try; the cause is attached</td>
+</tr>
+<tr>
+<td>WARN</td>
+<td><code>dev.ryvn.kait.store.jdbc.JdbcTransactions</code></td>
+<td>The database aborted a store transaction because of another one, each time</td>
+</tr>
+<tr>
+<td>WARN</td>
+<td><code>dev.ryvn.kait.middleware.ListenerMiddleware</code></td>
+<td>The first failure of a listener given no <code>onListenerError</code></td>
+</tr>
+<tr>
+<td>WARN</td>
+<td><code>dev.ryvn.kait.middleware.ToolTimeoutMiddleware</code></td>
+<td>A <code>perTool</code> entry matches no tool offered or called so far, once per middleware, at the first call of a tool without an entry</td>
+</tr>
+<tr>
+<td>DEBUG</td>
+<td>the retry loggers above, <code>dev.ryvn.kait.openai.OpenAiChatModel</code></td>
+<td>Each retry, with its attempt and wait</td>
+</tr>
+</tbody>
+</table>
+<h3 id="long-conversations">Long conversations<a class="headerlink" href="#long-conversations" title="Permanent link">&para;</a></h3>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/summary/Summarization.kt#summarizer -->
+<div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">summarizer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">)</span>
+
+<span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">)</span>
+<span class="w">    </span><span class="n">checkpointer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">InMemoryCheckpointer</span><span class="p">()</span>
+<span class="w">    </span><span class="n">middleware</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">use</span><span class="p">(</span><span class="n">summarizationMiddleware</span><span class="p">(</span><span class="n">summarizer</span><span class="p">,</span><span class="w"> </span><span class="n">triggerTokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">60</span><span class="n">_000</span><span class="p">))</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>Before each model call, if the estimated history reaches
+<code>triggerTokens</code>, older messages are replaced by one summary and at
+least the last <code>keepMessages</code> (default 20) are kept, starting at a user
+message so tool calls stay paired with their results. The summary
+comes from the model you pass explicitly; it is never streamed as
+tokens, its usage is added to the run, and the compacted history is
+what the checkpointer saves. The summary request holds at most
+<code>triggerTokens</code> estimated tokens of history, so a history that is far
+over the trigger does not overflow the summary model: the oldest
+messages over that are left out, an earlier summary last, and one WARN
+line says how many. The experimental overload with
+<code>maxSummaryInputTokens</code> sets another bound, for a summary model with a
+smaller context window. A summary call that fails fails the run
+and leaves stored history untouched. So does a summary that is empty, was
+cut off at the output limit or was stopped by a content filter
+(KAIT-E301): raise the summary model's output limit, lower
+<code>maxSummaryInputTokens</code>, or pass another model. A summary whose finish
+reason is <code>Unknown</code> is used. The summary call goes through
+the experimental <code>KaitRun.callModel</code>, so the agent's <code>maxRetries</code>, <code>modelCallTimeout</code>,
+<code>maxProviderAttempts</code> and <code>withBudget</code> apply and <code>providerAttempts</code>
+counts it; an attempt over <code>modelCallTimeout</code> is retried, then the
+run throws <code>KaitTimeoutException</code> with <code>perModelCall = true</code>. If the kept messages alone are
+still over the trigger, the run does not compact again while it
+stays over; it compacts again once history drops under and grows
+back. Token counts are estimates (<code>TokenEstimator.Approximate</code> by
+default); pass your own <code>estimator</code> for an exact tokenizer.</p>
+<h2 id="when-a-write-can-run-twice">When a write can run twice<a class="headerlink" href="#when-a-write-can-run-twice" title="Permanent link">&para;</a></h2>
+<p>Kait does not guarantee that a write tool runs at most once. It hands the handler an
+idempotency key (<code>writeTool(...) { input, context, key -&gt; }</code>) so the
+other system can tell a repeat from a new write; only that system can
+make the effect happen once.</p>
+<p>Every write tool chooses its key. <code>idempotencyKey = { input, context
+-&gt; ... }</code> derives it from the call, so it depends only on what you
+derive it from. <code>repeat = WriteRepeat.NewWrite</code> says a repeated
+call is a new write, and Kait keys the call itself: by the operation
+id, <code>&lt;run id&gt;:&lt;step&gt;:&lt;index&gt;</code>, the run id, the model step (from 0) and
+the call's place in that step (from 0), or
+<code>&lt;run id&gt;:&lt;step id&gt;@&lt;version&gt;:&lt;step&gt;:&lt;index&gt;</code> for a call on an
+experimental run scope inside <code>durableStep</code>. A tool called outside a
+run through an experimental <code>ManagedTool</code> from <code>buildManaged</code> under
+<code>WriteRepeat.NewWrite</code> gets <code>external:&lt;name&gt;:&lt;random UUID&gt;</code>, new on every
+call. A tool exported with kait-mcp's <code>kaitTools</code> gets such a key too,
+unless the request carries a key of the form an imported write sends;
+then its key is <code>&lt;name&gt;:&lt;that key&gt;</code>, the same when the caller repeats the
+call. Tools imported with kait-mcp's <code>mcpTools</code> are registered with
+<code>WriteRepeat.NewWrite</code>: an imported write sends a SHA-256 of the
+key Kait hands it, in a run the operation id, as <code>sha256:&lt;hex&gt;</code> in the
+<code>tools/call</code> request's <code>_meta</code> under <code>dev.ryvn.kait/idempotencyKey</code>
+(<code>McpPeerTest</code>), so the run id, which can name the user and tenant,
+never reaches the server.
+That is a Kait convention, not part of MCP, so the server tells a
+repeated call from a new one only if it reads that key, as a tool
+exported with <code>kaitTools</code> does.</p>
+<p>A write tool runs more than once in these cases:</p>
+<table>
+<thead>
+<tr>
+<th>Case</th>
+<th>What runs again</th>
+<th><code>WriteRepeat.NewWrite</code> key on the repeat</th>
+<th>Key function's key on the repeat</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The write ends <code>Unknown</code> (it timed out, or threw something other than <code>ToolException</code>), and the model calls the tool again</td>
+<td>the handler, at a later model step</td>
+<td>new: the step changed, <code>&lt;run&gt;:0:0</code> then <code>&lt;run&gt;:1:0</code></td>
+<td>the same, when derived from the same input</td>
+</tr>
+<tr>
+<td>The tool has <code>retry = ToolRetryPolicy.Transient(...)</code></td>
+<td>the handler, up to <code>maxAttempts</code> times within one call (<code>UnknownWriteOutcomeTest</code>)</td>
+<td>none: a write tool with a retry policy needs a key function (KAIT-E209)</td>
+<td>the same on every attempt</td>
+</tr>
+<tr>
+<td>A client retries a turn that failed after the write: a provider error, a timeout, or a crash before the turn's history was saved (history is saved at turn end)</td>
+<td>the whole turn</td>
+<td>new: <code>invoke</code>, and <code>stream</code> without a run id, mint a new run id on every call</td>
+<td>the same, when derived from the same input</td>
+</tr>
+<tr>
+<td>Two turns on one conversation run at once</td>
+<td>both turns, and both writes take effect; one history save fails with KAIT-E124 and that turn's messages are not saved (<code>SqliteConcurrentConversationTurnsTest</code>)</td>
+<td>different: two run ids</td>
+<td>the same, when the inputs match</td>
+</tr>
+<tr>
+<td>A plain <code>tools.call(...)</code> in an experimental run scope, after a restart or from two processes running the same store run id (<code>TwoProcessTest</code>); also calling it again with the same step and index in one scope</td>
+<td>the call: nothing about it is recorded</td>
+<td>refused before it runs (KAIT-E218) when the scope has an execution store and the call is outside <code>durableStep</code>; otherwise the same, since the run id is yours and <code>&lt;run id&gt;:&lt;step&gt;:&lt;index&gt;</code> repeats</td>
+<td>the same</td>
+</tr>
+<tr>
+<td>A reconciler records a result for a Started (experimental) durable step whose owner is still running it, and the work is run again after that record (<code>SqliteLiveOwnerReconcileTest</code>)</td>
+<td>the owner's block still runs to its effect, and its own record fails with KAIT-E126; whoever runs the work again (a new step version, a person) repeats it</td>
+<td>new: a new step version gets a new operation id</td>
+<td>the same, when derived from the same input: the other system deduplicates</td>
+</tr>
+</tbody>
+</table>
+<p>A write that completed is not reported as failed, so the model is
+not invited to repeat it: <code>toolOutputLimitMiddleware</code> keeps a
+completed write successful whatever the size of its output, with a
+notice that says the write happened (<code>ToolOutputLimitMiddlewareTest</code>).
+No <code>wrapToolCall</code> middleware can change a write's outcome after it
+ran: an unknown write stays <code>Unknown</code> and a completed one <code>Completed</code>
+in its <code>ToolFinished</code> event, the result the model and the caller
+get, and the experimental durable steps and approval calls; a middleware may change only
+the text (<code>WrapToolCallOutcomeTest</code>). One that ends while the write still
+runs leaves it <code>Unknown</code> (<code>LeftBehindWriteTest</code>).</p>
+<p>When the key changes, a system that drops repeated keys cannot tell
+the repeat from a new write. Give a write tool a key derived from the
+business intent (an order id, a confirmed request id), not from the
+run.</p>
+<p>When the key collides, two different writes share one key. The
+<code>WriteRepeat.NewWrite</code> key repeats whenever a run id is reused: two different turns
+streamed with the experimental <code>stream(message, context, runId, conversationId)</code> under
+one run id give their first writes the same key, <code>&lt;run id&gt;:0:0</code>, and a
+system that drops repeated keys then drops the second, legitimate
+write or returns the first one's result. Pass a new run id for each
+turn. Two child scopes of one experimental run scope that name the same step and
+index also share one key, because a child keeps the root scope's
+operation ids.</p>
+<p>A resumed experimental run scope can name a different write at a step and index an
+earlier process already used, because the strategy, or the model
+behind it, decides again. Under <code>WriteRepeat.NewWrite</code> the new write gets
+the old write's <code>&lt;run id&gt;:&lt;step&gt;:&lt;index&gt;</code>, a system that drops
+repeated keys answers it with the old write's result, and the run
+reports success for a write that never happened. Within one process
+Kait refuses that reuse (KAIT-E215), but it keeps nothing about it in
+the store. So a run scope opened with an execution store refuses a
+<code>WriteRepeat.NewWrite</code> write tool, called through its tool port outside
+<code>durableStep</code>, before the tool runs: <code>KaitConfigurationException</code>
+KAIT-E218. Pass a key function or call the write inside
+<code>durableStep</code>. Inside <code>durableStep</code> the operation id is
+<code>&lt;run id&gt;:&lt;step id&gt;@&lt;version&gt;:&lt;step&gt;:&lt;index&gt;</code>, so a step rerun under a
+new version, or another step at the same step and index, gets its own
+key. That key does not stop a repeat: the step's record in the
+execution store does, since a completed step never runs its block
+again. One collision remains (<code>ResumedOperationIdTest</code>): a key
+function's key is passed on as it is, so one not derived from the
+write's arguments can name two writes. A scope without a store keeps
+<code>&lt;run id&gt;:&lt;step&gt;:&lt;index&gt;</code>.</p>
+<p>Only the experimental <code>durableStep</code> and <code>callAfterApproval</code> refuse to run work again.
+They record the intent in the execution store before the effect, and
+an attempt that finds it Started, with no recorded outcome, throws
+KAIT-E126 instead of running it; a recorded result is returned
+without running it, and a durable step bound to other input than the
+call's <code>boundTo</code> throws KAIT-E133 instead of returning it. A Failed
+durable step does not run again either,
+but a Failed record does not show that the effect did not happen
+(<a href="../durable-steps/">Durable steps</a>). Everything else above
+runs again, and the key is the only defence: reconcile an <code>Unknown</code>
+by its key before you try again.</p>
+<p>A Started step may belong to a process that is still running it:
+outside a run lease an execution store records no owner, lease or
+heartbeat, so a run listed by <code>listResumableRuns</code> may be in progress
+elsewhere. A run created inside <code>withRunLease</code> (experimental,
+see <a href="../durable-steps/#run-leases">Run leases</a>) is held by one
+worker at a time, and a later lease never enters a step an earlier
+one left started. A
+recovery job that reconciles such a step (asks the other system,
+finds nothing yet, records it as failed) wins the record, the owner's
+effect happens anyway, and the owner's <code>completeStep</code> fails with
+KAIT-E126. Run recovery only by the numbered procedure in
+<a href="../durable-steps/#reconciling-a-started-step">Reconciling a started step</a>:
+reconcile only runs whose owner you know is gone, or steps whose
+<code>StepRecord.Started.startedAt</code> is older than a bound you choose that
+exceeds your longest step, and send the same idempotency key on any
+retry. A turn whose own write got no answer throws KAIT-E126 at once,
+while the other system may still be working on the call, so a job that
+then finds nothing
+<a href="../durable-steps/#when-the-other-system-has-no-record-of-it">records nothing and asks again later</a>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../guide/production/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Production">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Production
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../guide/tracing/" class="md-footer__link md-footer__link--next" aria-label="Next: Tracing with OpenTelemetry">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Tracing with OpenTelemetry
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Kait 0.2.0-alpha.2, Apache License 2.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.code.copy","navigation.footer","navigation.sections","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+  
+  
+      <script src="../assets/javascripts/bundle.40ef154a.min.js"></script>
+      
+      
+    
+
+  </body>
+</html>

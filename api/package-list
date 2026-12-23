@@ -1,0 +1,17 @@
+$dokka.format:html-v1
+$dokka.linkExtension:html
+
+module:kait-api
+dev.ryvn.kait
+module:kait-core
+dev.ryvn.kait.core
+module:kait-ktor
+dev.ryvn.kait.ktor
+module:kait-middleware
+dev.ryvn.kait.middleware
+module:kait-openai
+dev.ryvn.kait.openai
+module:kait-store-jdbc
+dev.ryvn.kait.store.jdbc
+module:kait-test
+dev.ryvn.kait.test

@@ -1,0 +1,1198 @@
+# Kait
+
+> AI agents in ordinary Kotlin. Kait is the Kotlin AI Toolkit,
+> pronounced "kite".
+> Build agents that humans and coding agents can reason about. Kait
+> is a pragmatic, verification-native agent runtime for Kotlin:
+> ordinary Kotlin on top, and underneath a runtime that keeps
+> execution predictable, guarantees explicit and correctness
+> checkable. Verification-native is a design condition, not a claim
+> of formal verification: there is no proof, three models of the design
+> are checked within stated bounds in `verification/`, and each entry
+> of docs/guarantees.md names an enforcement boundary
+> and a verification boundary (for the code: tests).
+> docs/threat-model.md says what those entries rest on.
+> It is a lightweight, Kotlin-native agent
+> toolkit for JVM backends, designed for developers and coding
+> agents: correctness by construction, simplicity by default,
+> quiet by default and explicit at risk. Ordinary Kotlin on top,
+> agent runtime underneath: use intelligence where uncertainty
+> exists, software everywhere else. Orchestration stays in
+> coroutines, Flow, DSLs, and @Serializable data classes. No
+> annotation-driven wiring, no reflection, no code generation, no
+> graph runtime. Framework independence is experimental: shown
+> once by an unpublished proof of concept (proofs/koog-host) where an agent of
+> another framework runs a capability written on kait-api only; the
+> allow check, declared idempotency keys, typed context,
+> cancellation and unknown-outcome reporting survive, the host
+> replaces model retries, the attempt cap and model-call events,
+> and restrictions, middleware, Kait events and streaming, the
+> run deadline, operation-id reuse detection, tool retries and
+> refusal mapping are lost (budget partly). Adding kait-api
+> forces kotlin-stdlib 2.3.20, kotlinx-coroutines 1.11.0 and
+> kotlinx-serialization-json 1.11.0 on the host app. The only
+> annotation you need
+> is @Serializable on your own data classes (@Description on a
+> property is optional). Core depends only on
+> kotlinx-coroutines, kotlinx-serialization and the SLF4J API.
+>
+> Status: alpha (December 2026). 0.2.0-alpha.2 is on Maven
+> Central; API may change before 1.0. Independent project.
+
+## When to choose Kait
+
+- Kotlin backend (Ktor or any JVM service) needing an agent loop:
+  tools, middleware hooks, streaming, structured output.
+- Chatbots with per-request user/tenant context (typed `Agent<C>`).
+- Structured extraction: `agent.invoke<MyDataClass>(prompt)`.
+- OpenAI-compatible endpoints; live-checked: OpenAI, Ollama.
+- Minimal dependency footprint; reflection-free, native-image
+  friendly core.
+
+## When not to choose Kait (yet)
+
+- You need a large integration catalog (vector stores, loaders,
+  chains): Kait has none.
+- You need deep Spring integration: Kait has none.
+- You need graph multi-agent orchestration (a non-goal before 1.0).
+  A built-in loop that pauses for a person and resumes later is
+  experimental: `start`, `resume` and `streamTurn` with a write tool
+  declared `approval = requireApproval(...)`.
+- You need a stable 1.0 API today.
+
+## Install
+
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
+```kotlin
+dependencies {
+    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")
+    testImplementation("io.github.ryvn-dev:kait-test:0.2.0-alpha.2")
+}
+```
+
+The one-argument form below and `ApiKey` need 0.2.0-alpha.2; on 0.1.0-alpha.1 the model is
+`openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")`.
+
+Requires JDK 17+ (the release gates run on JDK 21 and JDK 17) and Kotlin 2.2.0 or newer in your build. Oldest consumer Kotlin tested: 2.2.0. Apply the Kotlin serialization plugin (`kotlin("plugin.serialization")`) for `@Serializable` tool inputs and structured output. Package: `dev.ryvn.kait`.
+
+## Minimal example
+
+`src/main/kotlin/Main.kt` (README.md has the whole `build.gradle.kts`, with the `application` plugin and
+`mainClass.set("MainKt")`, and the output of `./gradlew run`):
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/MinimalExample.kt -->
+```kotlin
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.openAi
+
+suspend fun main() {
+    val agent = createAgent {
+        model = openAi("gpt-6-luna")
+        systemPrompt = "You are a helpful assistant."
+    }
+    println(agent.invoke("Explain coroutines in one sentence.").text)
+}
+```
+
+Without apiKey, openAi reads OPENAI_API_KEY and sends that key to https://api.openai.com only; a key you pass,
+openAi("gpt-6-luna", ApiKey(secret)), goes to whatever baseUrl names. With no key, openAi throws
+KaitConfigurationException KAIT-E225 before anything is sent; a wrong key
+fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md has every code and what to do.
+
+## Modules
+
+- `kait`: default dependency; one artifact that brings in `kait-core`,
+  `kait-middleware`, and `kait-openai`. No code of its own; add
+  `kait-ktor` for Ktor routes and `kait-test` for tests.
+- `kait-api`: contracts (agent, model, tool, middleware, store and
+  error types); `kait-core` brings it in. Depend on `kait-api` alone
+  only to write a provider, middleware, store or runtime.
+- `kait-core`: createAgent DSL, six middleware hooks, tools with
+  generated JSON schema, structured output, in-memory checkpointer,
+  typed per-run context `Agent<C>`, retry, call limits,
+  `budgetMiddleware`, `writeTool` checks and `restrictTools`.
+- `kait-middleware` (optional): `inputGuardrailMiddleware`,
+  `outputGuardrailMiddleware`, `toolTimeoutMiddleware`,
+  `toolOutputLimitMiddleware`, `listenerMiddleware`,
+  `summarizationMiddleware`. Package `dev.ryvn.kait.middleware`;
+  their exceptions stay in kait-api.
+- `kait-openai`: OpenAI provider (complete + SSE streaming, tool
+  calls, native structured output with prompt fallback, provider
+  escape hatches: `reasoningEffort`, `extraBody`, injected
+  HttpClient). Two API modes: Chat Completions (default, for
+  OpenAI-compatible servers) and `api = OpenAiApi.Responses` for
+  Responses-only keys; Responses sends `store = false` by default.
+- `kait-mcp` (experimental, opt-in, unpublished for the alpha, not in
+  the default artifact; do not generate a `kait-mcp` dependency for
+  the alpha): `mcpTools(client, expose, readOnly, allow)` imports MCP
+  tools (read-only only when declared in code; others write-gated,
+  deny by default), `pinnedMcpTools(client, pins, readOnly, allow)`
+  imports only the tools whose description still matches the SHA-256
+  a person reviewed (KAIT-E229), `tools { addAll(imported) }`; both
+  take `approval = { toolName -> requireApproval(...) or null }`, whose
+  functions read the arguments as a JsonObject, for the writes a person
+  approves (null asks no one; a read with one is refused, KAIT-E211);
+  a result's image, audio and resource blocks reach the model only as
+  one line for each kind, such as `[image/png content not shown]`;
+  `callTimeout = 90.seconds` on either bounds each call (default: the
+  SDK's 60 s; a write over it ends unknown, KAIT-E123); an error result
+  of an imported write is Failed on the server's word, or unknown
+  (KAIT-E123, intentId = the key sent) when its `_meta` has
+  `dev.ryvn.kait/outcome` = `unknown`, as a Kait server sends it for a
+  write that may have taken effect;
+  `Server.kaitTools(context) { ... }` exports gated Kait tools to an
+  MCP server (a `requireApproval` tool is refused at setup,
+  KAIT-E135; a NewWrite write takes the key an importing Kait sends in
+  `_meta`, as `<name>:<key>`, else a new one on every call; a declared
+  idempotencyKey wins). Official MCP Kotlin SDK underneath; transport/OAuth are
+  the application's.
+- `kait-otel` (experimental, opt-in, unpublished for the alpha, not in
+  the default artifact; do not generate a `kait-otel` dependency for
+  the alpha): `openTelemetryListener(tracer, provider, agentName,
+  model)` (`model` optional: the id your chat model is built with, for
+  `chat {model}` spans), passed to `listenerMiddleware`, reports runs (`invoke_agent`), model
+  calls (`chat`) and tool calls (`execute_tool`) as OpenTelemetry spans
+  without prompts, arguments, results, ids or error messages.
+  OpenTelemetry API only; the SDK and exporter are the application's.
+- `kait-rag` (experimental, opt-in, unpublished for the alpha, not in default artifact; do not generate a `kait-rag` dependency for the alpha): `tools { searchTools(index, about = "the user's contracts") { user -> SearchScope("tenant" to user.tenant) } }` adds the read tools `search` and `read_passage` over a `PassageSearch`. The scope comes from the run context, never from the model; an empty page means nothing found, a failure throws. `InMemoryDocumentIndex` (words, small data) has `put(documentId, parts, scope)`; for your own index extend `PassageSearchContract` in a test. `result.sources()`, or `history.load(conversationId).sources(answer.runId)` after `invokeStructured`, is what the tools returned; `citationsWithoutSource(citations, sources)` is what the answer made up. No embeddings, vector store or file reader (docs/guide/retrieval.md).
+- `kait-test`: `FakeModel` scripted model for offline tests.
+- `kait-store-jdbc` (experimental, opt-in, not in default artifact; on Maven Central from 0.2.0-alpha.2, so do not generate a `kait-store-jdbc` dependency on 0.1.0-alpha.1; the JDBC driver is the application's own dependency): `JdbcConversationStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` behind the experimental versioned `ConversationStore` port in kait-api (`ConversationStoreCheckpointer(store)` plugs it into `checkpointer`); stale saves fail with typed `ConversationVersionConflictException` KAIT-E124 and are never re-run; `JdbcExecutionStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` stores runs, durable steps and approvals behind the experimental `ExecutionStore` port. Call `createSchema()` on either store at start-up: it refuses tables of another shape with KAIT-E217. The execution tables are schema version 6 and `JdbcExecutionStore.migrateSchema()` moves version 3, 4 and 5 tables to it; the conversation tables are version 2 and `JdbcConversationStore.migrateSchema()` moves version 1 tables to it. Stop every process that writes the tables before you call it (docs/stores.md). Its `runRecord(runId)` returns what happened to one run, ending in what to do next, as JSON (docs/durable-steps.md, "What happened to this run?").
+- `kait-tools-sql` (experimental, opt-in, unpublished for the alpha, not in default artifact; do not generate a `kait-tools-sql` dependency for the alpha): `tools { sqlTools(maxRows = 100, maxCharacters = 20_000, timeout = 10.seconds, sampleRows = 3, namePrefix = "sql_") { context -> ReadOnlyDatabase.sqlite(path) } }` registers `sql_list_tables`, `sql_describe_table` and `sql_query` over a SQLite file the application picks from the run's context. The connection cannot write; a failed query is an error result, an empty one says `0 rows`, and a longer one names the `fromRow` of its next page. Which rows a user may see is the application's rule. A file that cannot be opened read-only is KAIT-E230. Add `org.xerial:sqlite-jdbc` yourself.
+- `kait-ktor`: Ktor plugin and chat routes (JSON + SSE), auth-namespaced
+  conversation history. Package `dev.ryvn.kait.ktor`.
+
+## Key API
+
+Where the most used names are imported from. Experimental names need `@file:OptIn(ExperimentalKaitApi::class)`.
+
+| Import from | Names |
+|---|---|
+| `dev.ryvn.kait` | `Agent`, `SimpleAgent`, `AgentEvent`, `ChatModel`, `Message`, `ToolDecision`, `ToolCallOutcome`, `ToolRetryPolicy`, `WriteRepeat`, `KaitException`, `ProviderException`, `ExperimentalKaitApi` |
+| `dev.ryvn.kait` (experimental) | `Turn`, `TurnOwner`, `ApprovalDecision`, `RunLeases`; extension functions, which need their import too: `start`, `resume`, `decide`, `streamTurn`, `runScope` |
+| `dev.ryvn.kait.core` | `createAgent`, `InMemoryCheckpointer`, `budgetMiddleware`, `retryMiddleware` |
+| `dev.ryvn.kait.core` (experimental) | `InMemoryExecutionStore`; the extension function `childAgent` |
+| `dev.ryvn.kait.openai` | `openAi`, `ApiKey` |
+| `dev.ryvn.kait.middleware` | `toolTimeoutMiddleware`, `inputGuardrailMiddleware`, `GuardrailResult`, `listenerMiddleware` |
+| `dev.ryvn.kait.ktor` | `Kait`, `kaitAgent` |
+| `dev.ryvn.kait.test` | `FakeModel`, `FakeStep` |
+| no import (members) | on an agent `invoke`, `stream`, `invokeStructured`; inside `createAgent { }` `tools`, `middleware`, `restrictTools`; inside `tools { }` `readTool`, `writeTool`, `requireApproval` |
+
+- `createAgent { model; systemPrompt; tools { }; middleware { };
+  checkpointer; maxSteps = 8; timeout = 120.seconds; modelCallTimeout = null; maxRetries = 3; maxProviderAttempts = 64;
+  maxParallelTools = 8 }`
+- `createAgent(model) { ... }` and `createAgent<Ctx>(model) { ... }` take
+  the model as an argument; a `model` set in the block wins.
+- `createAgent<Ctx> { ... }` → `Agent<Ctx>`; tools and hooks receive
+  the per-run context; `agent.invoke(message, context, conversationId)`.
+- `agent.invoke(message, conversationId?)` returns `AgentResult` (`text`,
+  `messages`, `usage`, `finishReason`, `runId`, `providerAttempts`);
+  `agent.invoke<T>(message, conversationId?, validator)` returns `T`
+  (see Structured output); `agent.stream(message): Flow<AgentEvent>`
+  (Token, ToolStarted, ToolFinished, Completed).
+- Middleware hooks: beforeAgent, beforeModel, wrapModelCall,
+  wrapToolCall, afterModel, afterAgent. Built-in factories:
+  `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
+  `toolCallLimitMiddleware(n)`.
+- Production middleware factories: `budgetMiddleware(maxTokens,
+  maxCost, pricing)` (soft ceiling: calls in flight when it is
+  crossed complete, so the overshoot is bounded by the calls in
+  flight, one call when they are sequential),
+  `inputGuardrailMiddleware` / `outputGuardrailMiddleware` (under
+  stream() the output check fires after tokens were delivered),
+  `toolTimeoutMiddleware(timeout)`, `toolOutputLimitMiddleware(maxChars)`,
+  `listenerMiddleware(AgentListener)`,
+  `summarizationMiddleware(model, triggerTokens)` (explicit model; no
+  second compaction in a run while still over the trigger; its
+  request goes through the experimental `KaitRun.callModel`). Tool
+  limits act at the tool boundary. Budget is in kait-core; the
+  others need the `kait-middleware` artifact.
+- Whether a tool call may run is decided in the core gate, never by
+  middleware: `writeTool<Input>(name, description, allow = { input,
+  context -> ToolDecision.Allow | ToolDecision.Deny(reason) },
+  idempotencyKey = { input, context -> key } | repeat = WriteRepeat.NewWrite) {
+  input, context, key -> }` (both are required; the handler always
+  gets the key; allow may suspend, e.g. to
+  ask a person inside the run timeout), and agent-wide
+  `restrictTools(name) { request, context -> ToolDecision }`. The
+  tool's own allow runs first, then each restriction in order; the
+  first Deny stops the call; a throwing check denies. A denied call
+  never runs, never reaches `wrapToolCall`, and the model sees
+  `Error: tool call denied: <reason>`; with `throwOnToolError = true`
+  it throws `ToolDeniedException` (KAIT-E114). To pause for a person, use
+  the experimental `writeTool(..., approval = requireApproval(...))` with
+  `agent.start`/`resume` (`invoke` and `stream` refuse such a step with
+  KAIT-E135), or callAfterApproval in a run scope.
+  Observers get `onToolRejected(request, error, context)`, or
+  `middleware { onToolRejected { request, error -> } }`, for gate
+  rejections.
+- Every `KaitException` has a stable `code` (`KAIT-E*`) and an
+  `outcome` (`RunOutcome`, e.g. `Rejected`, `ModelRefusal`);
+  `ToolResult.outcome` and `ToolFinished.outcome` are
+  `ToolCallOutcome` (`Completed`, `Failed`, `Rejected`,
+  `Cancelled`, `Unknown`: a write that may have taken effect,
+  KAIT-E123). A gate-rejected call never counts toward
+  `toolCallLimitMiddleware`.
+- Model refusals arrive as `ModelResponse.refusal`, never as answer
+  text: the run throws `ModelRefusalException` (KAIT-E117,
+  `RunOutcome.ModelRefusal`, text on `exception.refusal`), with no
+  structured repair. A typed answer cut by a content filter
+  (`FinishReason.ContentFilter`) ends the same way. A wrapModelCall cannot hide a refusal or a Length
+  finish reason of the last provider response it got. Tool calls of a
+  Length (truncated) reply never run: the loop returns an error result
+  to the model, an experimental run scope's tool port refuses them (KAIT-E114).
+- Idempotency: every write tool chooses its key, and leaving it out
+  does not compile: a function (`idempotencyKey = { input, context ->
+  ... }`), computed once at the gate, is the
+  `ToolCallRequest.idempotencyKey` middleware sees, and is passed to
+  the handler `{ input, context, key -> ... }`; a blank key fails the
+  call with KAIT-E118. `repeat = WriteRepeat.NewWrite` says a
+  repeated call is a new write. Core does not dedupe; under
+  `WriteRepeat.NewWrite` the key is the
+  operation id `runId:step:index` (model step and position in it,
+  from 0; `runId:<step id>@<version>:step:index` inside the
+  experimental `durableStep`; `%`, `:` and `@` in an id are written
+  `%25`, `%3A` and `%40`) and changes on a rerun under a new run id. `invoke` and
+  `stream` mint a new run id on every call, so a client retry gets a
+  new key; a run id reused for another turn
+  (the experimental `stream(..., runId)`) gives two different writes one key. An
+  experimental store-backed run scope refuses a `WriteRepeat.NewWrite` write outside
+  `durableStep` (KAIT-E218). Derive the
+  key from the business intent. See docs/production.md, "When a write
+  can run twice".
+- Tool retry: `retry = ToolRetryPolicy.Transient(maxAttempts)` on
+  `readTool`/`writeTool` retries a failed call with the same key, waiting
+  a jittered time from the upper half of a window that starts at
+  `initialBackoff` and doubles, at most 5 s; a write tool with
+  retry under `WriteRepeat.NewWrite` fails registration
+  (KAIT-E209). A keyed write is retried on any non-fatal failure; when
+  its last attempt failed with anything but `ToolException`, or any
+  attempt before it did, it ends Unknown (KAIT-E123): a
+  `ToolException` speaks only for its own attempt. A `WriteRepeat.NewWrite` write runs once, and a
+  failure other than `ToolException` is Unknown. Denials,
+  configuration errors, argument decode errors, cancellation, fatal
+  JVM errors and protocol, certificate or interrupted-I/O failures are
+  never retried. The experimental
+  `toolCallTimeout` bounds each run of a handler: one that runs over
+  fails with KAIT-E113 and its late answer is dropped; a read retries
+  under `Transient`, a write only under `Transient` with its key,
+  otherwise it is Unknown (KAIT-E123). `timeout = 30.seconds` on
+  `readTool`/`writeTool` replaces it for that tool (1 ms to 24 h, else
+  KAIT-E216). The run's `timeout` bounds everything.
+- Dynamic system prompt: `systemPrompt { context, state -> }` adds a
+  per-request system message after the static `systemPrompt`; it is
+  never saved to history, and a blank result adds nothing.
+- Defaults are production-shaped and overridable in one line:
+  bounded steps, 120 s whole-run timeout, 3 retries on
+  408/409/429/5xx/network with jittered backoff, parallel tool calls
+  with order preserved. See Time limits and retries below.
+
+## Roadmap status
+
+Shipped in v0.1 line: createAgent, six hooks, typed tools/output,
+typed context, run scope with idempotency keys, provider attempt
+cap, production middleware (budget, guardrails, tool timeout and
+output limit, listener, summarization), OpenAI Chat
+Completions + Responses, kait-ktor, FakeModel.
+Shipped in Q1 foundations slice: write tools
+(writeTool with a required allow check),
+standardized KAIT-E* error codes, versioned agent manifest
+(agent.manifestJson()).
+Experimental opt-in (@OptIn(ExperimentalKaitApi::class), may change
+before 1.0): the runtime seam (AgentSpec/AgentRuntime/KaitRuntime/
+AgentCalls, subclassing Agent), maxReasks/streamOnlyAcceptedText/clock, reask,
+subclassing KaitRun, KaitRun.attributes/callModel, manifest,
+invokeStructuredOutput, stream(..., runId), runScope/KaitRunScope
+(childScope/durableStep/callAfterApproval/withDeadline/ApprovalCall),
+StructuredOutput/StructuredCheck/RunBudget, the content part JSON
+helpers (ContentPart.toJson/contentPartFromJson) and event envelopes,
+ports and gated tools (ModelPort/ToolPort/
+ExecutionGuarantees/asUnmanagedPort/ToolRestriction/Tool.admit/
+ToolAdmission/ManagedTool/buildManaged/externalTool/addAll), childAgent
+(in a turn, a model hands a task to another agent), Description, Tool.timeout, the
+conversation/execution stores and their types and implementations,
+the run registry, Ktor helpers conversationIdFor/writeAgentSse/
+kaitHttpError/kaitRuns/runIdFor/kaitTurns/turnOwnerFor/turnRunIdFor/tenantOf, the MCP adapter, and openTelemetryListener. Library modules
+compile with explicitApi(); everything else is the stable surface. Roadmap proposals (not shipped): Q1
+middleware roles (Observer/Transformer/Interceptor) and kait
+doctor; Q2 feature system and four-state persistence; Q3 Nursery
+coroutine-native interaction; Q4 AX Bench; recipes. Also roadmap:
+ready-made strategies beyond the built-in loop, recipe registry,
+task-oriented coding-agent skills, capability manifest of absent
+features, labs research implementations. Do not generate code
+using doctor, Nursery, recipes, strategy, skill, or middleware-role
+APIs; they do not exist yet. Positioning: a pragmatic,
+verification-native agent runtime for Kotlin. Product metric: Time to First Correct
+Agent — a hypothesis being measured (booking-agent AX benchmark,
+five cumulative stages, competitors with full official tooling),
+not a comparative claim. The three philosophies stand — Calm
+Technology, Agent Experience, thinking-order writing; speed of
+thought and TTFC express and measure them, not replace them.
+Three levels over one capability set:
+the agent loop and its components, composition in plain Kotlin, and
+the experimental run-scope ports (hooks, budget checks, streaming
+model calls and an optional event collector run there; a scope has
+no conversation history or checkpointer, and beforeAgent/afterAgent
+see no messages there). The only maturity labels in the code are stable
+and experimental (@ExperimentalKaitApi); recipes and labs are
+roadmap. Discovery shipped: README and guides with
+compiling examples, AGENTS.md, llms files, experimental manifest.
+
+## Links
+
+- README.md — first program with its build file, first tool, streaming, testing without a key
+- docs/README.md — index of the guides and reference pages
+- docs/guide/tools.md — read tools (no-argument, one-argument, value-returning), seeing a failing tool, checking a result before the model reads it, write tools, the allow check, idempotency keys, a booking agent, approval by a person, MCP tools
+- docs/guide/structured-output.md — invoke<T>(), how the reply is checked, validators, StructuredOutputException
+- docs/guide/memory.md — conversation memory, concurrent calls on one conversation, typed per-request context
+- docs/guide/streaming.md — AgentEvent types, failures from the flow, cancellation
+- docs/guide/ktor.md — dependencies with an engine and auth, a local embeddedServer first, then with authentication; routes, errors, typed context, own routes
+- docs/guide/testing.md — FakeModel tests: scripted replies, tool calls, streams, errors
+- docs/guide/models.md — OpenAI, the Responses API, Ollama and other compatible servers, reasoningEffort, extraBody, live endpoint check
+- docs/guide/production.md — defaults table, time limits and retries, what a call returns, production controls
+- docs/guide/delegation.md — an agent as a tool with the experimental childAgent: when to use it, resuming, limits
+- docs/guide/sql-tools.md — experimental sqlTools: what the model can read, limits and paging, a database for each tenant, what is refused
+- docs/guide/tracing.md — experimental openTelemetryListener: the spans, their attributes, what is never exported
+- docs/guide/why.md — design, when to use Kait and when not to, status, roadmap
+- docs/errors.md — every KAIT-E code, its meaning (from DESIGN.md) and what to do
+- docs/production.md — reference: retry and timeout contract, middleware hooks, budgets, guardrails, tool limits, listeners, summarization
+- docs/durable-steps.md — experimental durableStep: completed steps never re-run, started steps are unknown outcome, cancellation leaves Started
+- docs/events.md — streamed event envelope (runId, eventId, sequence, schemaVersion), ordering, de-duplication, v2 reader reads v1 payloads
+- docs/stores.md — experimental conversation and execution stores, versioned compare-and-set
+- docs/approval-in-the-loop.md — experimental turns that pause for a person: requireApproval, start/resume/streamTurn, Turn.AwaitingApproval, approve/reject, what is stored and enforced where
+- docs/ktor-errors.md — KAIT code to HTTP status, error type, and retryable table
+- docs/guarantees.md — each guarantee (tool gate, approval, operation ids, resume, unknown outcomes, leases, replay binding, retryable after write, store versions, timeouts, reask order): enforcement boundary, test classes, evidence level (Tested, Trusted, Unverified), what it leaves out; trusted boundaries; the seven defects fixed since 0.1.0-alpha.1
+- docs/threat-model.md — what Kait defends against and does not, what it trusts, what the host must do, known holes and known bugs
+- docs/threat-model-details.md — the long form: tools, retries, approvals, stores, run leases, run records, HTTP routes, MCP
+- docs/architecture.md — module graph from the build, and the path of one approved write
+- CHANGELOG.md — what each release adds and changes, with upgrade notes and known limitations
+- DESIGN.md — positioning, principles, milestones, the KAIT-E error table
+- docs/compatibility.md — tested JDK and Kotlin versions, stable and experimental API
+- docs/limitations.md — what Kait does not do in this release
+- examples/live-test — real-endpoint smoke test
+- examples/hello — the README's first program, one file
+- examples/ktor-chat — Ktor chat endpoint with a tool and per-user history
+- examples/structured-output — invoke<T>() and handling StructuredOutputException
+- examples/fake-model-testing — offline agent tests with FakeModel
+- examples/ktor-streaming-middleware — SSE endpoint with budget, tool timeout, admin-only cancel writeTool
+- examples/plan-and-execute — plain-Kotlin plan-and-execute: typed plan via structured output, executor with an allow-gated writeTool, bounded replan, one withBudget
+- examples/react-chat — local demo only (no login, not for deployment): ReAct chat API + frontend: streaming answer, visible steps, run snapshot, human approval before a write tool
+- examples/approval-ktor-postgres — demo only (two header principals, no auth): kaitTurns routes, a read tool and a requireApproval write tool, JdbcExecutionStore on SQLite or PostgreSQL, requester pauses, restart, approver approves, requester resumes
+- benchmarks/README.md — overhead benchmark methodology
+- AGENTS.md — guidance for coding agents working in this repo
+- llms-full.txt — extended machine-readable reference
+
+## Extended reference
+
+### Tools
+
+Tool input is a @Serializable data class; JSON schema is generated
+from it (String/Int/Long/Double/Boolean/enum/List/nested/nullable;
+unsupported types fail fast at registration with a clear error).
+Experimental: @Description("Local date, YYYY-MM-DD.") on a property
+is written as that property's description in the schema, for tool
+arguments and typed answers, nested classes included; it does not
+change encoding or check the value. On an enum entry it does nothing.
+A call to a tool that does not exist never runs: the model reads
+"Unknown tool 'x'. Tools you can call: a, b.", the names offered in
+that request (at most 50), never one hidden from the model.
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/ExtendedReference.kt#weather-input+weather-agent -->
+```kotlin
+@Serializable
+data class WeatherInput(val city: String)
+
+val agent = createAgent {
+    model = openAi("gpt-6-luna")
+    tools {
+        readTool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
+            weatherService.current(input.city)
+        }
+    }
+}
+```
+
+There is no bare `tool<...>`: use readTool for read-only tools and
+writeTool (required allow check) for tools that modify state.
+Experimental: readTool<In, Out>(name, description) { input -> value }
+sends a @Serializable result as its JSON (a String as it is), and
+readTool(name, description) { -> text } takes no arguments (an object
+schema with no properties).
+Tool calls within one step run in model order: consecutive reads
+form one parallel group (maxParallelTools, default 8), each write
+runs alone unless declared parallel = true, results keep call order. Tool exceptions are fed back
+to the model as error results by default; set
+throwOnToolError = true to fail the invoke instead.
+
+### Middleware
+
+Six suspend hooks: beforeAgent, beforeModel, wrapModelCall,
+wrapToolCall, afterModel, afterAgent. before* run in registration
+order, after* in reverse, wrap* nest outermost-first. State is
+immutable: node hooks return a new AgentState. DSL lambdas for
+one-off hooks; implement AgentMiddleware<C> for reusable ones
+(no-op defaults). Middleware can contribute tools.
+
+afterAgent hooks always run, even on failure, timeout,
+cancellation, or history-load failure (in NonCancellable), for
+cleanup. Their failures are attached via addSuppressed to the
+primary failure. Hook state is honored: afterModel rewrites
+control result text and tool dispatch (removed tool calls do not
+run, no orphan tool results); afterAgent replacements reach the
+returned text and Completed only. History commits before
+afterAgent hooks, which see Completed only after that commit
+succeeds. Hooks cannot lower
+usage; the runtime keeps the larger count. Per model call, usage is
+charged per field as the summed provider usage (every handler call
+counts) plus whatever the usage on the response wrapModelCall
+returns adds on top of the last provider response, so wrapper-added
+usage counts and provider usage cannot be hidden. A cached response returned without calling handler is charged
+exactly the usage it carries; return usage = null for a free hit.
+
+ModelResponse (what handler returns in wrapModelCall): message
+(Message.Assistant: text, toolCalls: List<ToolCall(id, name,
+arguments, argumentsError)>), usage: Usage?, finishReason (Stop,
+ToolCalls, Length, ContentFilter, Unknown), refusal: String?.
+
+Surprises: Token events are delivered before wrapModelCall and
+afterModel see the response, so neither can retract them, unless the
+experimental streamOnlyAcceptedText = true holds each answer's text until
+afterModel accepts it (tool events stay live); an afterAgent
+rewrite is never streamed, so redact in afterModel. The experimental
+reask(feedback) inside afterModel rejects the answer and asks the model again:
+the rejected answer is not returned, saved, or executed, each
+re-ask costs a step and counts in usage, and after maxReasks
+(default 2) the run fails with AnswerRejectedException
+(KAIT-E121). A reask on a stream without streamOnlyAcceptedText,
+blank feedback, a stale ModelTurn, or an appended user message
+without reask fails with KAIT-E122. A middleware that wraps
+another must forward tools, which are read once at
+build time. wrapToolCall may call its handler once (KAIT-E120 on a
+second call); tool retries belong in the tool retry policy. A
+wrapToolCall that returns without calling the handler short-circuits:
+nothing runs and its result stands. Once the handler ran, the runtime
+owns the outcome: middleware may change the text, but Unknown stays
+Unknown and a write keeps the outcome it ran with (error flag
+following it) in ToolFinished, durable steps, approval calls and the
+result; only a read's error flag and outcome may change. Return only
+after the handler returned: a write still running when wrapToolCall
+returns or throws ends Unknown (KAIT-E123), whatever it does later, and
+is not retried; a handler that has not started by then never starts, nor
+does an attempt whose start is being recorded. A handler called from
+another coroutine scope keeps the run's budgets, limits, lease checks and
+record. A write whose handler runs another agent or a durable step is
+Unknown too when a write in there is unknown, or took effect before the
+handler failed, one in a stream the handler cut off included. To check a
+read's result before the model reads it, call the handler and return
+ToolResult(result.toolCallId, "Error: ...", isError = true) in its
+place; check a write's input in allow instead. On
+Agent<C>, the second positional invoke argument is the context, which
+has no default, and the third the conversation id:
+invoke(message, ctx, conversationId).
+
+### Production middleware
+
+All are factories registered with use(...); one instance is safe to
+share across concurrent runs (per-run state lives in the KaitRun
+scope). budgetMiddleware ships in kait-core;
+the guardrail, tool timeout, tool output limit, listener, and
+summarization factories need the optional kait-middleware artifact
+(import them from dev.ryvn.kait.middleware).
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/ExtendedReference.kt#middleware -->
+```kotlin
+middleware {
+    use(budgetMiddleware(maxTokens = 50_000))
+    use(inputGuardrailMiddleware("no-credentials") { text ->
+        if ("password" in text.lowercase()) GuardrailResult.Tripwire("message contains a credential")
+        else GuardrailResult.Pass
+    })
+    use(toolTimeoutMiddleware(10.seconds))
+    use(toolOutputLimitMiddleware(maxChars = 8_000))
+}
+```
+
+budgetMiddleware(maxTokens?, maxCost?, pricing?, estimator):
+at least one limit; maxCost needs TokenPricing. Checked before each
+model call and before tools run and charged after a call, so it is
+a soft ceiling: every call already in flight when the limit is
+crossed completes, the overshoot is bounded by the calls in flight
+(one model call when they are sequential, as in the agent loop), and
+a final answer over the limit is still returned. Throws
+BudgetExceededException. Missing provider usage is estimated with
+TokenEstimator.Approximate (about 4 characters per token); the
+OpenAI provider reports usage with a missing, negative or
+non-integral count as missing, and a reported 0 output for a reply
+with text or tool calls has its output estimated (also in withBudget).
+withBudget(maxTokens?, maxCost?, pricing?) { ... } caps the total
+across every invoke in the block (parallel children and nested
+scopes share the meter, nested limits both apply), and every run
+started in it with the suspending, experimental RunRegistry.start (kaitRuns starts
+inside the request), also after the block returned; same soft
+ceiling, composes with budgetMiddleware. Call limits,
+maxProviderAttempts and the run deadline are not overshot by parallel
+calls: a call counts before it starts, and the deadline cancels the
+calls in flight.
+
+inputGuardrailMiddleware(name) { text -> GuardrailResult }: checks
+the latest user message once before the first model call (in an
+experimental run scope, the latest user message of each model port call, each
+distinct text once).
+outputGuardrailMiddleware(name) { text -> }: checks each final
+answer (tool-call responses skipped), never retried. Tripwire throws
+GuardrailTripwireException(guardrail, stage, reason); the message
+never contains the checked text. Under stream() the output check
+runs after the response completes, so its tokens were already
+delivered; the flow throws instead of emitting Completed. With the
+experimental streamOnlyAcceptedText = true the text is held until the check
+passes, so a blocked answer sends no Token. Context overloads take
+{ text, context -> }.
+
+toolTimeoutMiddleware(timeout, perTool, onTimeout =
+ToolTimeoutBehavior.ErrorResult): cancels a slow tool and feeds the
+model an error result; ToolTimeoutBehavior.Throw raises
+ToolTimeoutException. A result the handler returned just as the limit
+ended is kept. Cancellation is cooperative; effects
+already done are not undone. The run timeout still surfaces as
+KaitTimeoutException. A perTool name that matches no tool is not
+refused: the first call of a tool without an entry logs one WARN. To
+bound one tool's handler use timeout = ... on readTool/writeTool.
+toolOutputLimitMiddleware(maxChars, perTool,
+onOverflow = ToolOutputOverflow.Truncate): trims the result the
+model sees, with a notice; ToolOutputOverflow.ErrorResult replaces
+it with an error result. A completed write's over-limit output stays
+successful in both modes, with a notice that the write completed and
+no request to call it again. Both act at
+the tool boundary, not on model output.
+
+There is no approval middleware. A check on one write tool is its
+required allow: writeTool<Input>(name, description, allow = { input,
+context -> ToolDecision.Allow | ToolDecision.Deny(reason) },
+idempotencyKey = { input, context -> key } | repeat = WriteRepeat.NewWrite) { input,
+context, key -> }. A rule for every tool is restrictTools(name) { request,
+context -> ToolDecision } on the agent builder. Both run in the core
+gate before the wrapToolCall chain: allow first, then restrictions in
+order, first Deny wins, a throwing check denies. A denied tool never
+runs and the model sees "Error: tool call denied: <reason>";
+throwOnToolError = true raises ToolDeniedException instead. allow may
+suspend to ask a person; the wait counts against the invoke timeout.
+To pause for a person instead, declare the write tool with the
+experimental approval = requireApproval(principal, tenant,
+domainVersion, approvers, expiresIn, lease) and run the turn with
+agent.start(message, context, runId, conversationId, owner =
+TurnOwner(principal, tenant)) (owner required, KAIT-E222, and taken
+from the authenticated session: Kait authenticates no one): it returns
+Turn.Completed, or Turn.AwaitingApproval with every approval the step
+waits for (reads of the step ran, no write did); agent.resume(runId,
+context, owner, ApprovalDecision.approve(id, by) or ApprovalDecision.reject(id,
+by, message)) records the
+decisions in the execution store and starts each approved write once,
+in call order after the step's reads (attempts follow the tool's retry
+policy), a rejection reaching the model as the call's result; context
+is the requester's, as start took it, never the approver's. A turn
+never completes over a write whose outcome is unknown: start and
+resume throw ExecutionConflictException (KAIT-E126,
+StepOutcomeUnknown) naming the step, at once, while the other system may
+still be working on the call (startedHere is true on the exception,
+leaseUntil is the end of the call's lease); the model's answer after it is
+not returned or saved, a resume before the step is reconciled asks no
+model or tool, and once it is reconciled (below) a resume asks the model
+again, which reads the recorded outcome in place of the unknown one;
+agent.streamResume is its streaming form. A tool declared with
+requireApproval(..., editable = true) also takes
+ApprovalDecision.approve(id, by, arguments): the arguments must decode
+as the tool's input (else KAIT-E140, nothing recorded) and keep the
+call's principal, tenant and domain version; the approval keeps the
+model's arguments for audit, permits only the changed ones, and the
+call runs with them, keyed by them, its result prefixed by a note that
+the approver changed them. requireApproval(..., onlyWhen = { input,
+context -> Boolean }) asks a person only for the calls it is true for:
+a turn asks it once per call, after allow, and keeps the answer with
+the step, so a resume never asks it again; a call it is false for runs
+as an ordinary write of the turn, a condition that throws needs a
+person, and invoke, stream and callAfterApproval never read it.
+ExecutionStore.listApprovals(limit, after,
+runId, tenant, principal, expiresBefore) lists approvals of unfinished
+runs by expiry, in every state (pending past expiry reads Expired);
+store.finishExpiredTurns(grace, limit) (kait-core) finishes waiting
+turns whose approvals all expired more than grace ago, once each, and
+later resume/decide get RunFinished; Kait runs no thread, the
+application calls it from its scheduler. To decide in one request
+and resume in another, agent.pendingApprovals(runId, owner) lists the
+approvals still waiting (with arguments; reads only) and
+agent.decide(runId, owner, decisions) records decisions without
+running anything (a rejection's message is recorded with its denial
+at once); both answer another owner's run as RunNotFound. Over HTTP,
+the experimental kaitTurns(agent, context) routes serve them: POST
+/turns/{runId} (+ /stream), GET /turns/{runId}/approvals, POST
+/turns/{runId}/decisions, POST /turns/{runId}/resume (+ /stream) for
+the owner, and GET /approvals/{approvalRef} and POST
+/approvals/{approvalRef}/decisions for an approver who is not the
+owner (agent.pendingApprovalsFor / agent.decideAsApprover): a decider
+whose tenant differs from the turn's gets the same 404 as a missing
+turn before the tool's approver rule is asked (cross-tenant approval
+is not supported), and so does a principal the rule refuses; neither
+sees arguments. A decision there decides only the approval its
+approvalRef names (400 for a body naming another). An accepted
+approver's items also carry requestedBy, the turn's principal (null for
+a run id runIdFor or turnRunIdFor did not make), and domainVersion; the
+owner's do not. A finished turn is 409 run_finished: read the
+conversation before sending the message again. The approvalRef is
+PendingApproval.reference, a random token the execution store issued
+(ExecutionStore.approvalReference / approvalByReference,
+agent.approvalByReference), revealing no run, tool, arguments or
+owner; an unknown or another store's reference is the same 404, and a
+store that issues none gives approvalRef null. The owner
+(turnOwnerFor(principal, tenant)) and the decider come from
+principalId and experimental tenantOf only; a request without them is
+401 even with allowAnonymous, and another principal's or tenant's turn
+is 404 like a missing one.
+A new message on the conversation of a turn that still waits moves the
+conversation on, so that turn's resume fails with KAIT-E124 before it
+records or runs anything and its approval stays pending until it
+expires. Before invoke or start with the next message, call
+agent.pendingApprovals(waitingRunId, owner): not empty, hold the
+message back; empty, resume the waiting turn first.
+A started write runs only until its lease ends (requireApproval lease,
+default the run timeout plus 30 seconds), on the store's time read
+when it starts: then its handler is cancelled, retries included, and
+its outcome is unknown whatever the handler then returns or throws,
+never retried, never Completed and never Failed; a tool whose
+remote side keeps acting after cancellation may still land, so make
+cancellation stop the effect or reconcile by the idempotency key.
+invoke and stream refuse such a step with KAIT-E135 before any of its
+tools runs. See docs/approval-in-the-loop.md.
+
+listenerMiddleware(AgentListener<C>): onRunStart, onModelCall
+(ModelCallRecord: runId, step, duration, usage, finishReason,
+toolCallCount, error, attempts incl. retries), onToolCall (ToolCallRecord:
+runId, name, toolCallId, duration, isError, outcome, error), onRunEnd
+(RunSummary: runId, steps, usage, RunEnd Completed/Failed/Cancelled, also on failure). Every record carries the
+runId, so concurrent runs can be told apart. Observes only; callbacks run inline.
+One record per model call; built-in retries run inside it. A
+listener failure goes to onListenerError and never changes the run
+(on a failed call it is also added as suppressed) unless
+onListenerFailure = ListenerFailureBehavior.Throw. A model call or a
+read cancelled mid-flight is not recorded, the cancellation
+propagates, and onRunEnd reports Cancelled. A model call cut off by
+the run timeout is recorded as failed (error is the
+TimeoutCancellationException), a read as Cancelled, and onRunEnd and
+afterAgent see RunEnd.Failed(KaitTimeoutException). A write cut off by
+a cancellation or the timeout is recorded as Unknown: it may have
+taken effect. A write with a step of its own, as in a turn, keeps its
+known outcome when its handler had already ended and that end was
+recorded. For a write whose end an execution store records, onToolCall
+is called and ToolFinished is sent once that end is recorded, and both
+say Unknown when the store did not take it, or when the call's start may
+be stored although recording it failed. When a middleware inside the
+listener throws after it called a write's handler, the record has the
+outcome of the write's ToolFinished, with the exception in error.
+
+summarizationMiddleware(model, triggerTokens, keepMessages = 20,
+estimator, summaryPrompt): before a model call at or over
+triggerTokens, older history becomes
+one summary from the explicit model, asked with at most triggerTokens
+of history, oldest left out first (experimental overload:
+maxSummaryInputTokens); at least keepMessages recent messages are kept,
+starting at a user message. Summary usage is added to the run; the
+summary is never streamed; compacted history is what is saved. No
+second compaction in a run while still over the trigger. An empty
+summary, or one with finish reason Length or ContentFilter, fails the run
+with KAIT-E301 and replaces nothing. The summary
+request goes through the experimental KaitRun.callModel: the agent's modelCallTimeout,
+maxRetries, maxProviderAttempts and withBudget apply and
+providerAttempts counts it; an attempt over modelCallTimeout is
+retried, then the run throws KaitTimeoutException with
+perModelCall = true.
+
+KaitRun.callModel(request) (experimental): a model call made by
+middleware or a tool during a run, any model instance, read from
+currentCoroutineContext()[KaitRun]. It takes the agent's own metered
+path: usage is added to the run usage (budgetMiddleware sees it at its
+next check), withBudget is charged, maxProviderAttempts and
+providerAttempts count it, modelCallTimeout and maxRetries apply. Other
+wrapModelCall middleware does not run on it, so an output guardrail
+asking a judge does not re-enter itself. A direct ChatModel.complete
+call is not metered. After the run ends it throws
+KaitConfigurationException KAIT-E125 and the model is not called.
+
+### Typed context (Ktor chatbot pattern)
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/ExtendedReference.kt#request-context+context-agent -->
+```kotlin
+data class RequestContext(val userId: String, val tenantId: String)
+
+val agent = createAgent<RequestContext> {
+    model = openAi("gpt-6-luna")
+    checkpointer = InMemoryCheckpointer()
+    tools {
+        readTool<AccountInput>("lookup_account", "Look up an account") { input, context ->
+            accounts.find(input.accountId, tenantId = context.tenantId)
+        }
+    }
+}
+
+val result = agent.invoke(message, RequestContext(userId, tenantId), conversationId = sessionId)
+```
+
+One shared agent instance; context per call; never persisted.
+The snippet passes a raw sessionId as the conversationId; in a real
+handler namespace that client-supplied id under the authenticated
+user first, with a key no other user can produce, so stored history
+is keyed by principal plus session and two users sending the same id
+cannot join each other's history. The experimental
+conversationIdFor(userId, sessionId) from kait-ktor is one way.
+createAgent { } without a type argument yields SimpleAgent
+(Agent<Unit>) with invoke(message, conversationId) — no context ceremony.
+
+### Structured output
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/ExtendedReference.kt#sentiment-type+sentiment-invoke -->
+```kotlin
+@Serializable
+data class Sentiment(val label: String, val score: Double)
+
+val sentiment = agent.invoke<Sentiment>("Classify: 'Kotlin makes me happy'")
+```
+
+Schema sent natively (response_format on Chat Completions,
+text.format on Responses) and described in the prompt; a 400
+rejecting the native format retries once with the prompt schema
+only, in OpenAiChatModel.complete only (stream has no such fallback:
+the 400 is a ProviderException, KAIT-E301). The JSON object may sit inside prose or a code fence; it is
+decoded strictly (unquoted keys, trailing commas, and unknown
+keys fail). Brace groups are tried in order and the first that
+decodes is the answer, so a leading prose group or an object of
+another shape is skipped; a JSON object after the decoded one is a
+Parse failure (several JSON objects), never a guess. A failed reply gets a correction turn
+inside the same run (structuredRepairAttempts, default 1) that
+offers no tools, so tools never run again; it shares the invoke
+timeout and same-thread lock, and the failed reply and correction
+are stripped from saved history. Truncated output
+(finishReason=Length) also takes a correction turn.
+
+Overloads: on createAgent { }, invoke<T>(message: String,
+conversationId: String? = null, validator: (T) -> String? =
+{ null }): T. On Agent<C>, invoke<T>(message, context: C,
+conversationId: String? = null, validator): the context second, the
+conversation id third. The validator is not suspend: null accepts, a string
+feeds the correction turn, a throw counts as a schema failure.
+When the turns run out it throws StructuredOutputException
+(KAIT-E105, RunOutcome.InvalidOutput): kind = RepairsExhausted,
+attempts = replies checked, causeKind = Parse | Schema | Domain |
+Truncated for the last reply (a Domain message includes the
+validator's string); field = failing field or path when known;
+rawReply = the model's last reply, not in the message. invoke<T> returns only T;
+invokeStructured<T>(same arguments) returns StructuredResult (value, usage, runId).
+
+### Streaming
+
+agent.stream(message, conversationId?), or on Agent<C>
+agent.stream(message, context, conversationId?), returns
+Flow<AgentEvent>: Token(text), ToolStarted(id, name, arguments),
+ToolFinished(id, name, result, isError, outcome), Completed(text,
+usage, finishReason); every event carries the experimental (opt-in)
+runId, eventId, sequence, schemaVersion=2, and SSE payloads emit the same envelope fields. De-duplicate on eventId (runId + sequence) within one stream (a resumed turn, its child runs and a run scope opened again count from 0 again); a plain stream has no replay: a sequence gap means loss, and re-collecting starts a new run, never a resume, whose tools may run again (the experimental in-process RunRegistry lets an observer reconnect with Last-Event-ID). The experimental encodeAgentEvent/decodeAgentEvent pair writes schema version 2 and reads version 1 payloads (no envelope fields) with empty ids and sequence 0; unknown types decode as AgentEvent.Custom. See docs/events.md. Cold flow; cancelling collection cancels the model
+stream and asks running tools to stop (a blocking handler runs on, and
+a request already sent can still take effect). Failure contract: the flow throws a
+typed KaitException on provider failure, including mid-stream, an
+in-stream error event, and a stream cut before its terminal
+marker; Completed is emitted only on success and may carry
+finishReason=Length for truncated output. Retries never replay a
+streaming call after its first chunk, and collector exceptions
+propagate as-is without retry. Tool errors are ToolFinished
+events with isError=true unless throwOnToolError. Cancelling the
+collection delivers no further event: a tool call still running has
+ToolStarted without ToolFinished; treat such a write as Unknown. A
+write tool starts only after the collector took its ToolStarted, so
+a write with no ToolStarted never started (read tools not waited for).
+
+### Durable steps (experimental)
+
+agent.runScope(store, runId) { durableStep<T>("book-room", 1,
+boundTo = Json.encodeToJsonElement(request)) { ... } } binds the step to
+its input: boundTo (a JsonElement, or a String bound as JsonPrimitive)
+is required and its canonicalArgumentsHash of {"boundTo":<value>} is
+stored in the intent; a record bound to other input, or to none (an
+earlier alpha's or a hand-written one, which no schema migration
+changes), throws KaitConfigurationException KAIT-E133 before the block runs or a
+recorded result is returned. Bind a step with no input to a constant
+naming its work. It
+records intent in the execution store before the block runs, then its
+confirmed result (through the caller's serializer) or failure. A
+completed step returns the stored result without running the block,
+across scopes and processes sharing the store; a failed step rethrows
+DurableStepFailedException (KAIT-E127) with the recorded message (a
+Failed record means the block said nothing took effect, by throwing
+ToolException, ToolDeniedException or KaitConfigurationException, or
+someone recorded a failure; Kait cannot check either). A block that
+throws anything else (an IOException, its own timeout, a failed model
+call) leaves the step started and the call throws
+UnknownToolOutcomeException (KAIT-E123) with that exception as its
+cause: throw ToolException where you know nothing took effect. With
+retry = ToolRetryPolicy.Transient() (default: one attempt) such a
+failure runs the block again inside the one recorded start, with a
+tool's attempts and waits: pass it only for a block that is safe to
+repeat, sending one idempotency key on every attempt. A
+step left started has an unknown outcome and throws
+ExecutionConflictException (KAIT-E126, StepOutcomeUnknown) instead of
+running again — reconcile with the other system, then record the
+outcome with store.reconcileCompleted(runId, StepKey(id, version),
+result) or store.reconcileFailed(runId, step, reason) (kait-core),
+which write the runtime's own record, read the run's version
+themselves, refuse a step that is not started and run inside
+withRunLease for a leased run; never
+retry it under a new step id or version. A Started step may belong to
+a process that is still running it: unless the run is leased
+(withRunLease), there is no owner, lease or heartbeat. Read
+store.runRecord(runId) first: it lists the writes that may have landed
+and what to do next. Reconcile by this procedure: 1. know the owner is gone, or
+see that StepRecord.Started.startedAt (the store's clock; null from a
+store that does not record it) is older than a bound you choose that
+exceeds your longest step; 2. ask the other system by your idempotency
+key, and treat "not found" as not yet known until the call can no longer
+land (its own timeout, or the time the other system keeps the key), so
+never record a failure on a first "not found"; 3. record
+reconcileCompleted or reconcileFailed
+(KAIT-E126 there: reload and start again); 4. if the owner was alive
+after all, its effect can still happen after your record, its own
+record fails with KAIT-E126 and yours stays, so only the idempotency
+key lets the other system deduplicate a retry. A recorded result that is
+not {"v":1,"result":<value>} or does not decode is KaitConfigurationException
+KAIT-E132, and the block is not run again. Cancellation or timeout
+mid-block, or an unknown-outcome exception (KAIT-E123) from it, leaves
+the step started (one that comes after the block returned does not: the
+end is still recorded, for at most 5 seconds); so does an inner durable
+step without a recorded end, one whose start was stored although
+recording it failed included, and so does any write Kait runs in the block's coroutines
+whose outcome is Unknown, through the scope's tools port or a nested
+invoke, stream, structured call, run scope or durable step, whatever
+throwOnToolError says: when the block returns, the step is not
+recorded completed and the call throws UnknownToolOutcomeException
+(KAIT-E123) with that write's key, to reconcile by. A write in a
+coroutine that does not inherit the block's context (another
+CoroutineScope, GlobalScope, a RunRegistry run) is not seen. Without a store, durableStep fails with KAIT-E210.
+Store writes are version-checked; a stale write is KAIT-E126 and the
+block is never re-run (the JDBC store re-runs only its own SQL when
+the database aborts a transaction for contention). A store that fails
+while a step's result or failure or a run event is recorded is tried
+again, 3 tries in all; then StoreConnectionException (KAIT-E143): the
+step stays started and what it did is recorded nowhere unless loadRun
+shows it, so reconcile it. A run scope never finishes its run: call
+store.finishRun(runId) (kait-core) once no scope of it follows, inside
+withRunLease for a leased run; a finished run is left as it is, and a
+run with a started step is refused with KAIT-E126 unless
+evenWithStartedSteps = true. JdbcExecutionStore.deleteFinishedRuns(
+before, limit) deletes finished runs last changed before an instant
+with all their rows, at most limit per call, and returns how many went;
+a deleted run id is a new run to the next start or runScope.
+StepKey(id, version) is the identity: bump
+the version when the step means something new, knowing a bumped
+version has no record and runs again. It does not make the external
+call idempotent, resume arbitrary Kotlin code, or finish the run.
+Only durable steps and approval calls are recorded: after a restart a
+plain tools.call runs again with the same key, model calls run and are
+billed again, and the budget starts from zero; a store-backed scope's
+tool port refuses a write tool declared with repeat =
+WriteRepeat.NewWrite outside durableStep (KAIT-E218), because a resumed
+run could give a different write the old runId:step:index key: pass a
+key function or call it inside durableStep, where a call's operation
+id is runId:<step id>@<version>:step:index, so no other step or
+version shares its key, and the step record, not the key, keeps a
+completed step from running again; a WriteRepeat.NewWrite write in a
+nested invoke or stream inside the step is keyed by the nested run's
+random id, which no record keeps (only the step's KAIT-E123 names it),
+so give writes that may run inside a step a key function; a recorded
+or started step never runs its block again, so its nested model calls
+are not made or billed again; a result field equal to
+its default is not stored, so a changed default changes a replayed
+value (use @EncodeDefault or bump the version). A run scope is one
+run for the agent's middleware: beforeAgent and afterAgent run once
+around its block, with how it ended (Completed, Failed, Cancelled, or
+Failed with KaitTimeoutException when its deadline expired), and each
+ModelPort complete or stream call runs between beforeModel and
+afterModel, so the input guardrail (on the latest user message of
+each call, each distinct text once), summarization, the output
+guardrail and a listener's run start and end apply there. A reask
+asks again within the same call and step. A child scope runs its own
+beforeAgent and afterAgent under its run id and shares usage, steps,
+deadline and attempt cap. A scope has no conversation history or
+checkpointer: beforeAgent and afterAgent see no messages, their
+returned state is unused, and afterModel edits other than the last
+assistant message are not returned. ModelPort.stream is a cold flow:
+each collection is a new model call at the next step, retried only
+before its first chunk, cancelled with its collector; the default for
+a third-party port calls complete and emits one chunk.
+runScope(context, events = { ... }) receives ToolStarted and
+ToolFinished for tool port calls and Token for stream calls, child
+scopes included, in one gapless sequence under the root scope's run
+id; there is no terminal event, and nested runs, callAfterApproval and
+KaitRun.callModel send nothing to it. A write tool can run
+more than once: see docs/production.md, "When a write can run twice".
+A step whose block only reads or asks a model has no effect to ask
+about: once its owner is gone, store.reconcileFailed(runId, step, "no
+outside effect"), then call durableStep with the version raised.
+See docs/durable-steps.md and docs/stores.md.
+
+### Time limits and retries
+
+timeout (default 120 s) is one deadline for the whole run: waiting
+for a busy conversationId, history load and save, every model call,
+retry, tool, and structured repair; KaitTimeoutException on expiry,
+after afterAgent cleanup (bounded by cleanupTimeout) has run. modelCallTimeout
+(default null) bounds each provider request; on a stream it bounds
+the wait for the provider's next chunk, not collector time, so a
+slow consumer cannot trip it. A request over the bound is retried
+like a network failure, then the run throws KaitTimeoutException
+with perModelCall = true. Do not use
+withTimeout inside wrapModelCall or a ChatModel implementation:
+TimeoutCancellationException is a CancellationException, so the call
+is not retried and the run fails with an IllegalStateException that
+says where it was cut off, or with the run's KaitTimeoutException when the
+run's timeout has expired as well. Use withTimeoutOrNull and throw your own
+exception. A run ends cancelled only when somebody cancelled it.
+
+Retries (maxRetries = 3): RateLimitException (429) and
+ProviderException with status 408, 409 or 5xx, or none (no response, a
+dropped stream, a reply without an answer); never other 4xx, an OpenAI 429 for an exhausted
+quota (insufficient_quota, a ProviderException with status 429),
+cancellation, a stream after its first chunk, or a failure caused by
+a protocol, certificate or interrupted-I/O failure, which includes a
+2xx reply openAi(...) cannot read. A provider's x-should-retry
+header overrides the status rule both ways. Up to maxRetries + 1
+provider requests per model call; each retry waits the provider's
+retry-after-ms or Retry-After (RateLimitException.retryAfter, or the
+experimental ProviderException.retryAfter), 0 included, or else a
+jittered time from the upper half of a window doubling from 200 ms to
+at most 5 s; a wait over 60 s (maxRetryAfter) or past the run's end is
+not started, and the provider's error is thrown at once with the earlier
+failures suppressed; maxProviderAttempts caps requests per run
+(including experimental KaitRun.callModel requests such as the summary call). The
+built-in retry is the innermost wrapModelCall, so user hooks,
+modelCallLimitMiddleware and listenerMiddleware see one call (one
+listener record). use(retryMiddleware(...)) replaces it at the
+position you register it; a retry middleware wrapped inside your own
+middleware does not, and adds a second retry around the built-in
+one (set maxRetries = 0 then). When you own a retry loop, set
+maxRetries = 0, or each of your attempts makes up to maxRetries + 1
+requests.
+
+### Errors
+
+Sealed KaitException hierarchy; every exception carries a stable
+diagnostic `code` (KAIT-E1xx runtime, KAIT-E2xx
+configuration/registration, KAIT-E3xx provider; table in
+DESIGN.md, with what to do in docs/errors.md). Write tools: writeTool<Input>(name, description, allow = { ... },
+idempotencyKey = { ... }) takes the allow check and the idempotency key
+choice (a key function or repeat = WriteRepeat.NewWrite) as required parameters; denials are
+ToolDeniedException (KAIT-E114, RunOutcome.Rejected) and never
+execute. The experimental agent.manifestJson() returns the schemaVersion 1 agent
+manifest (kind kait.agent-manifest; per tool writes/allow/
+idempotencyKey/retryMaxAttempts, and timeoutSeconds when set; top-level restrictions).
+Exceptions: ProviderException(statusCode),
+RateLimitException(retryAfter: Duration?), ToolException,
+MaxStepsExceededException, LimitExceededException,
+StructuredOutputException, KaitTimeoutException(timeout),
+CheckpointException (carries the completed AgentResult when saving
+history fails). Production middleware adds BudgetExceededException,
+GuardrailTripwireException, and ToolTimeoutException; the gate adds
+ToolDeniedException (KAIT-E114); a model refusal is
+ModelRefusalException (KAIT-E117, exception.refusal).
+CancellationException always propagates. Provider error messages name the
+endpoint; a configured API key echoed by the provider is redacted.
+Malformed or blank tool-argument JSON never executes
+the tool with invented input: ToolCall.argumentsError is set and
+the model receives tool-error feedback to correct itself. The OpenAI
+adapter refuses the same way arguments over 1048576 characters or
+nested deeper than 64 levels (KAIT-E142), before parsing them. Plain
+invoke returns truncated text with result.finishReason=Length;
+check it before treating text as complete.
+
+### Memory
+
+Checkpointer interface: load/save message history by conversationId.
+InMemoryCheckpointer trims to maxMessages (default 100) and never
+starts history with an orphaned tool result. Message/ToolCall are
+@Serializable for persistent implementations. Concurrent runs on
+the same conversationId are serialized per agent instance (waiting
+counts toward the invoke timeout); different threads run in
+parallel. Memory is history-only: the interface is
+load(conversationId), save(conversationId, messages) and versioning.
+versioning has no default: CheckpointVersioning.CompareAndSet(store)
+(experimental) makes the agent load and save through that versioned
+store, so a stale save throws ConversationVersionConflictException
+(KAIT-E124); a wrapper forwards it (override val versioning get() =
+inner.versioning, or Checkpointer by inner); LastWriterWins says the
+checkpointer cannot compare-and-set, and a concurrent turn can be
+lost. Run-state
+resume is separate: the experimental execution store with durableStep
+and callAfterApproval (docs/stores.md).
+
+### Ktor integration (kait-ktor)
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/ExtendedReference.kt#ktor -->
+```kotlin
+install(Kait) {
+    agent = createAgent {
+        model = openAi("gpt-6-luna")
+        systemPrompt = "You are a helpful assistant."
+        checkpointer = InMemoryCheckpointer()
+    }
+    principalId = { call -> call.principal<UserIdPrincipal>()?.name }
+}
+routing {
+    authenticate {
+        kaitAgent("/chat")
+    }
+}
+```
+
+Registers POST /chat (JSON {"message", "conversationId"?} ->
+{"text", "finishReason", "usage", "runId", "eventId", "sequence",
+"schemaVersion"}; finishReason "LENGTH" means truncated, usage is null
+when the run recorded no tokens, eventId is empty and sequence 0 because
+the answer is no streamed event) and POST /chat/stream (SSE). SSE events: token
+{"text"}, tool_started {"id","name","arguments"}, tool_finished
+{"id","name","result","isError","outcome"}, completed (JSON
+response shape), terminal error
+{"error":{"type","message","retryable","code"}} instead of completed
+on failure. arguments and result are null unless
+exposeToolPayloads = true in install(Kait), so tool inputs and
+outputs stay on the server by default. `: connected` and `: heartbeat` comment lines
+(heartbeatInterval default 15 s, null disables) keep proxies from
+killing idle streams. Client disconnect cancels the model call and
+asks running tools to stop. Errors on the JSON route use the same structured
+body with HTTP status: bad_request 400, unauthorized 401,
+rate_limited 429, provider_error 502, structured_output 502,
+timeout 504, limit_exceeded 422, budget_exceeded 422,
+guardrail_tripwire 422, model_refusal 422, answer_rejected 422,
+tool_denied 403,
+tool_timeout 504, tool_error / checkpoint_failed /
+configuration_error / kait_error / internal_error 500. Provider
+internals are not leaked to clients.
+
+Identity rule: the history thread is derived from the authenticated
+principal via the principalId resolver (return null when
+unauthenticated -> 401). The client-supplied conversationId only
+selects a conversation within that principal's namespace; two
+principals using the same conversationId are isolated as long as the
+resolver reads your authentication (Kait authenticates nobody), and omitting
+it (or sending a blank one) runs a stateless turn with no saved
+history. Never derive
+principalId from a request header/body. Registration fails fast
+(KAIT-E226) when no resolver is set; allowAnonymous = true opts into one shared
+anonymous namespace for local single-user apps. Typed context:
+agentWithContext(agent) { call -> context } in install(Kait), or
+route overloads kaitAgent(agent, path) and
+kaitAgent(agent, context = { call -> context }, path) for multiple agents; the
+installed principal resolver and heartbeat apply to all routes. The
+module depends on Ktor server core only; engine, authentication
+provider, request-size/rate limits, CORS, and TLS stay with the host
+application. 0.1.0-alpha.1 has no structured-output HTTP endpoint; from
+0.2.0-alpha.2, the experimental kaitStructuredOutput(agent,
+StructuredOutput(serializer), path) serves one typed value, and the
+server alone picks the type. Or call
+agent.invoke<T>(message, conversationId) in your own route, with the
+client's id namespaced under the principal (for example by the
+experimental conversationIdFor(principal, conversationId)).
+
+Own routes (no install(Kait) needed) reuse three public helpers
+(experimental, opt-in):
+conversationIdFor(principalId, conversationId) namespaces the client
+id under the principal exactly as the built-in routes do (null or
+blank -> null: a stateless turn with no saved history, never a shared
+default conversation). writeAgentSse(flow, heartbeatInterval =
+15.seconds, exposeToolPayloads = false) { chunk -> } writes an
+AgentEvent flow as the same SSE events, heartbeat comments, and
+terminal error event; you supply the write (writeStringUtf8 + flush
+inside respondBytesWriter(ContentType.Text.EventStream)).
+kaitHttpError(error) returns Pair<HttpStatusCode, KaitErrorResponse>
+as the built-in routes map it; unknown failures -> 500
+internal_error without detail. It does not know whether a write tool
+ran, so with write tools run the agent under a WriteCallRecorder and
+call kaitHttpError(error, afterWrite), which then marks nothing
+retryable. Validation (blank message,
+conversationId over 128 chars) is the route's own job.
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/ExtendedReference.kt#own-route -->
+```kotlin
+post("/support/classify") {
+    val user = call.principal<UserIdPrincipal>()?.name
+        ?: return@post call.respond(HttpStatusCode.Unauthorized)
+    val request = Json.decodeFromString<ChatRequest>(call.receiveText())
+    try {
+        val ticket = agent.invoke<Ticket>(
+            request.message,
+            conversationIdFor(user, request.conversationId),
+        )
+        call.respondText(Json.encodeToString(ticket), ContentType.Application.Json)
+    } catch (e: KaitException) {
+        val (status, body) = kaitHttpError(e)
+        call.respondText(Json.encodeToString(body), ContentType.Application.Json, status)
+    }
+}
+```
+
+### Testing
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/llms/ExtendedReference.kt#testing -->
+```kotlin
+val agent = createAgent {
+    model = FakeModel.ofSteps(
+        FakeStep.toolCall("get_weather", """{"city":"Taipei"}"""),
+        FakeStep.reply("It is sunny in Taipei."),
+    )
+    tools { readTool<WeatherInput>("get_weather", "Get weather") { "Sunny" } }
+}
+assertEquals("It is sunny in Taipei.", agent.invoke("Weather?").text)
+```
+
+FakeModel.scripted("...") for plain replies; handler constructor
+for stateful fakes; requests are recorded for assertions.
+FakeStep.toolCall(name, argumentsJson) takes the arguments as JSON
+text (an object, or it throws while the script is built) or as a
+JsonObject; model.remainingSteps counts the scripted steps no call
+has taken.
+
+### Provider escape hatches
+
+openAi(model, apiKey, baseUrl, api, reasoningEffort,
+structuredOutputStrict, extraBody, httpClient, configureClient).
+baseUrl is the API root including its version path (default
+https://api.openai.com/v1; http://localhost:11434/v1 for Ollama);
+Kait appends /chat/completions or /responses. apiKey is an ApiKey, by
+default the one in OPENAI_API_KEY, which goes to https://api.openai.com
+only; a key you pass (ApiKey(secret), or ApiKey.fromEnv(name), null
+when that variable is unset or blank) goes to whatever baseUrl names.
+No key for api.openai.com throws KAIT-E225 when the model is built,
+and so does a blank ApiKey; other servers may need no key and then get
+no Authorization header. The experimental overload with
+reasoningEffort: ReasoningEffort (None, Minimal, Low, Medium, High,
+XHigh, Max, or ReasoningEffort("...")) sends the same string. reasoningEffort =
+"none" is required
+for tool calling on some reasoning models (for example
+gpt-6-luna). Each top-level extraBody field replaces the whole
+field Kait sets by default (temperature, tool_choice, reasoning,
+store, stream_options); model, stream and messages/input are always
+Kait's, and tools and the structured-output format are Kait's
+whenever the request has them. Inject an HttpClient for proxies or custom engines.
+openAi returns OpenAiChatModel: call close() when done if you passed
+no httpClient. Provider options never appear in core types.
+
+### Performance posture
+
+Framework overhead is designed to be negligible next to provider
+latency: tools/schemas bound once at construction, append-internal
+message handling with snapshots at hook boundaries, no reflection,
+no graph runtime. Benchmarks with
+fake models live in benchmarks/ with documented methodology;
+numbers are published only after reproduction on a quiet machine.
+Executable budget targets (targets, not yet enforced): cold start
+<=500 ms JVM fat jar / <=50 ms native p50; simple-invoke overhead
+<=25 us p50; idle RSS <=160 MB JVM / <=48 MB native;
+chatbot fat jar <=20 MB; native binary <=50 MB. The earlier
+core-jar <=250 KB target is not met (compiled classes jar about
+366 KB, 2026-12-19) and is removed until a measured budget replaces it. What runs
+today: the Gradle check and preflight tasks fail on a new runtime
+dependency of kait-core or kait-middleware and on a public API change
+not in the committed dumps; scorecard reports jar sizes; CI runs the
+tests only.

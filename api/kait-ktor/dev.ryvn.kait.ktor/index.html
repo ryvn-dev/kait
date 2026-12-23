@@ -1,0 +1,433 @@
+<!doctype html>
+<html class="no-js" lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" charset="UTF-8">
+    <title>dev.ryvn.kait.ktor</title>
+<link href="../../images/logo-icon.svg" rel="icon" type="image/svg"><script>var pathToRoot = "../../";</script>
+    <script>document.documentElement.classList.replace("no-js", "js");</script>
+    <script>const storage = localStorage.getItem("dokka-dark-mode")
+      if (storage == null) {
+        const osDarkSchemePreferred = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        if (osDarkSchemePreferred === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      } else {
+        const savedDarkMode = JSON.parse(storage)
+        if (savedDarkMode === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      }
+    </script>
+<script type="text/javascript" src="../../scripts/sourceset_dependencies.js" async></script>
+<link href="../../styles/style.css" rel="Stylesheet">
+<link href="../../styles/main.css" rel="Stylesheet">
+<link href="../../styles/prism.css" rel="Stylesheet">
+<link href="../../styles/logo-styles.css" rel="Stylesheet">
+<link href="../../ui-kit/ui-kit.min.css" rel="Stylesheet">
+<script type="text/javascript" src="../../scripts/safe-local-storage_blocking.js"></script>
+<script type="text/javascript" src="../../scripts/navigation-loader.js" async></script>
+<script type="text/javascript" src="../../scripts/platform-content-handler.js" async></script>
+<script type="text/javascript" src="../../scripts/main.js" defer></script>
+<script type="text/javascript" src="../../scripts/prism.js" async></script>
+<script type="text/javascript" src="../../ui-kit/ui-kit.min.js" defer></script></head>
+<body>
+<div class="root">
+    <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
+<a class="library-name--link" href="../../index.html" tabindex="1">
+                    Kait
+            </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
+        </button>
+        <div class="navigation-controls--break ui-kit_mobile-only"></div>
+        <div class="library-version" id="library-version">0.2.0-alpha.2
+        </div>
+        <div class="navigation-controls">
+        <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
+                <button class="platform-tag platform-selector jvm-like" data-active="" aria-pressed="true" data-filter=":kait-ktor/main">jvm</button>
+            <div class="dropdown filter-section--dropdown" data-role="dropdown" id="filter-section-dropdown">
+                <button class="button button_dropdown filter-section--dropdown-toggle" role="combobox" data-role="dropdown-toggle" aria-controls="platform-tags-listbox" aria-haspopup="listbox" aria-expanded="false" aria-label="Toggle source sets"></button>
+                <ul role="listbox" id="platform-tags-listbox" class="dropdown--list" data-role="dropdown-listbox" aria-label="Target filter">
+                    <div class="dropdown--header"><span>Target filter</span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close target filter">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                        <li role="option" class="dropdown--option platform-selector-option jvm-like" tabindex="0">
+                            <label class="checkbox">
+                                <input type="checkbox" class="checkbox--input" id=":kait-ktor/main" data-filter=":kait-ktor/main">
+                                <span class="checkbox--icon"></span>
+                                jvm
+                            </label>
+                        </li>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </ul>
+            <button class="navigation-controls--btn navigation-controls--btn_theme" id="theme-toggle-button" type="button">Switch theme
+            </button>
+            <div class="navigation-controls--btn navigation-controls--btn_search" id="searchBar" role="button">Search in
+                API
+            </div>
+        </div>
+    </header>
+    <div id="container">
+        <nav id="leftColumn" class="sidebar" data-item-type="SECTION" data-item-config="{&quot;defaultSize&quot;: 280, &quot;minSize&quot;: 200, &quot;maxSize&quot;: 400}">
+            <a class="toc--skip-link" href="#main">Skip to content</a>
+            <div class="dropdown theme-dark_mobile" data-role="dropdown" id="toc-dropdown">
+                <ul role="listbox" id="toc-listbox" class="dropdown--list dropdown--list_toc-list" data-role="dropdown-listbox" aria-label="Table of contents">
+                    <div class="dropdown--header">
+                            <span>
+                                    Kait
+                            </span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close table of contents">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                    <div class="sidebar--inner" id="sideMenu"></div>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </nav>
+        <div id="resizer" class="resizer" data-item-type="BAR"></div>
+        <div id="main" data-item-type="SECTION" role="main">
+<div class="main-content" data-page-type="package" id="content" pageids="kait-ktor::dev.ryvn.kait.ktor////PointingToDeclaration//1884829894">
+  <div class="breadcrumbs"><a href="../index.html">kait-ktor</a><span class="delimiter">/</span><span class="current">dev.ryvn.kait.ktor</span></div>
+  <div class="cover ">
+    <h1 class="cover"><span><span>Package-level</span></span> <span><span>declarations</span></span></h1>
+  </div>
+  <div class="tabbedcontent">
+    <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="TYPE">Types</button><button class="section-tab" data-togglable="FUNCTION,EXTENSION_FUNCTION">Functions</button><button class="section-tab" data-togglable="PROPERTY,EXTENSION_PROPERTY">Properties</button></div>
+    <div class="tabs-section-body">
+      <div data-togglable="TYPE">
+        <h2 class="tableheader">Types</h2>
+        <div class="table"><a data-name="-1455424570%2FClasslikes%2F1884829894" anchor-label="ChatRequest" id="-1455424570%2FClasslikes%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="-chat-request/index.html"><span>Chat</span><wbr><span><span>Request</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1455424570%2FClasslikes%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="kotlinx.serialization/Serializable///PointingToDeclaration/"><span class="token annotation builtin">Serializable</span></span></div></div><span class="token keyword">class </span><a href="-chat-request/index.html">ChatRequest</a><span class="token punctuation">(</span><span class="parameters "><span class="parameter "><span class="token keyword">val </span>message<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter "><span class="token keyword">val </span>conversationId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span><span class="token operator"> = </span>null</span></span><span class="token punctuation">)</span></div><div class="brief "><p class="paragraph">Request body for the chat routes; <a href="-chat-request/conversation-id.html">conversationId</a> is namespaced under the authenticated principal. Unlike the response bodies, which the routes build and clients only decode, it has a public constructor because clients build it; its fields are the JSON request schema, and a field added later will be optional, set with a <code class="lang-kotlin">with</code> function.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="909253708%2FClasslikes%2F1884829894" anchor-label="ChatResponse" id="909253708%2FClasslikes%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="-chat-response/index.html"><span>Chat</span><wbr><span><span>Response</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="909253708%2FClasslikes%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="kotlinx.serialization/Serializable///PointingToDeclaration/"><span class="token annotation builtin">Serializable</span></span></div></div><span class="token keyword">class </span><a href="-chat-response/index.html">ChatResponse</a></div><div class="brief "><p class="paragraph">Response body for <code class="lang-kotlin">POST</code> chat and the SSE <code class="lang-kotlin">completed</code> event.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1847972204%2FClasslikes%2F1884829894" anchor-label="ChatTokenEvent" id="1847972204%2FClasslikes%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="-chat-token-event/index.html"><span>Chat</span><wbr><span>Token</span><wbr><span><span>Event</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1847972204%2FClasslikes%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="kotlinx.serialization/Serializable///PointingToDeclaration/"><span class="token annotation builtin">Serializable</span></span></div></div><span class="token keyword">class </span><a href="-chat-token-event/index.html">ChatTokenEvent</a></div><div class="brief "><p class="paragraph">Payload of the SSE <code class="lang-kotlin">token</code> event: one streamed text chunk.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="922396133%2FClasslikes%2F1884829894" anchor-label="ChatToolFinishedEvent" id="922396133%2FClasslikes%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="-chat-tool-finished-event/index.html"><span>Chat</span><wbr><span>Tool</span><wbr><span>Finished</span><wbr><span><span>Event</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="922396133%2FClasslikes%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="kotlinx.serialization/Serializable///PointingToDeclaration/"><span class="token annotation builtin">Serializable</span></span></div></div><span class="token keyword">class </span><a href="-chat-tool-finished-event/index.html">ChatToolFinishedEvent</a></div><div class="brief "><p class="paragraph">Payload of the SSE <code class="lang-kotlin">tool_finished</code> event.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="2025710140%2FClasslikes%2F1884829894" anchor-label="ChatToolStartedEvent" id="2025710140%2FClasslikes%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="-chat-tool-started-event/index.html"><span>Chat</span><wbr><span>Tool</span><wbr><span>Started</span><wbr><span><span>Event</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="2025710140%2FClasslikes%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="kotlinx.serialization/Serializable///PointingToDeclaration/"><span class="token annotation builtin">Serializable</span></span></div></div><span class="token keyword">class </span><a href="-chat-tool-started-event/index.html">ChatToolStartedEvent</a></div><div class="brief "><p class="paragraph">Payload of the SSE <code class="lang-kotlin">tool_started</code> event.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="2062680226%2FClasslikes%2F1884829894" anchor-label="KaitConfig" id="2062680226%2FClasslikes%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="-kait-config/index.html"><span>Kait</span><wbr><span><span>Config</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="2062680226%2FClasslikes%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="-kait-config/index.html">KaitConfig</a></div><div class="brief "><p class="paragraph">Configuration for <code class="lang-kotlin">install(Kait) { ... }</code>, the block's receiver; values are captured at install, so configure it only inside the install block. Build it there, not with its constructor.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="815186774%2FClasslikes%2F1884829894" anchor-label="KaitError" id="815186774%2FClasslikes%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="-kait-error/index.html"><span>Kait</span><wbr><span><span>Error</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="815186774%2FClasslikes%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="kotlinx.serialization/Serializable///PointingToDeclaration/"><span class="token annotation builtin">Serializable</span></span></div></div><span class="token keyword">class </span><a href="-kait-error/index.html">KaitError</a></div><div class="brief "><p class="paragraph">Structured error detail inside <a href="-kait-error-response/index.html">KaitErrorResponse</a>.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-308554475%2FClasslikes%2F1884829894" anchor-label="KaitErrorResponse" id="-308554475%2FClasslikes%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="-kait-error-response/index.html"><span>Kait</span><wbr><span>Error</span><wbr><span><span>Response</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-308554475%2FClasslikes%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="kotlinx.serialization/Serializable///PointingToDeclaration/"><span class="token annotation builtin">Serializable</span></span></div></div><span class="token keyword">class </span><a href="-kait-error-response/index.html">KaitErrorResponse</a></div><div class="brief "><p class="paragraph">Structured error body: <code class="lang-kotlin">{"error":{"type":...,"message":...,"retryable":...}}</code>.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div data-togglable="PROPERTY">
+        <h2 class="tableheader">Properties</h2>
+        <div class="table"><a data-name="1829362329%2FProperties%2F1884829894" anchor-label="Kait" id="1829362329%2FProperties%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="-kait.html"><span><span>Kait</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1829362329%2FProperties%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="-kait.html">Kait</a><span class="token operator">: </span><span data-unresolved-link="io.ktor.server.application/ApplicationPlugin///PointingToDeclaration/">ApplicationPlugin</span><span class="token operator">&lt;</span><a href="-kait-config/index.html">KaitConfig</a><span class="token operator">&gt;</span></div><div class="brief "><p class="paragraph">Ktor plugin holding the agent, principal resolver, and SSE settings for <a href="kait-agent.html">kaitAgent</a> and <a href="kait-runs.html">kaitRuns</a> routes; install throws KaitConfigurationException (KAIT-E226) when heartbeatInterval is non-positive or a request limit is below 1.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div data-togglable="FUNCTION">
+        <h2 class="tableheader">Functions</h2>
+        <div class="table"><a data-name="-830769036%2FFunctions%2F1884829894" anchor-label="anonymousRunIdFor" id="-830769036%2FFunctions%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="anonymous-run-id-for.html"><span>anonymous</span><wbr><span>Run</span><wbr><span>Id</span><wbr><span><span>For</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-830769036%2FFunctions%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><a href="anonymous-run-id-for.html"><span class="token function">anonymousRunIdFor</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></div><div class="brief "><p class="paragraph">Experimental: the registry run id the run routes use for <a href="anonymous-run-id-for.html">runId</a> of a request with no principal, which they accept only when the plugin's <code class="lang-kotlin">allowAnonymous</code> is true. All anonymous callers share this namespace, so use it only in a route that applies the same rule: no principal and anonymous access allowed. Throws IllegalArgumentException for a blank <a href="anonymous-run-id-for.html">runId</a>.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1228888887%2FFunctions%2F1884829894" anchor-label="conversationIdFor" id="1228888887%2FFunctions%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="conversation-id-for.html"><span>conversation</span><wbr><span>Id</span><wbr><span><span>For</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1228888887%2FFunctions%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><a href="conversation-id-for.html"><span class="token function">conversationIdFor</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">principalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">conversationId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Namespaces a client <a href="conversation-id-for.html">conversationId</a> under an authenticated <a href="conversation-id-for.html">principalId</a>, as the built-in routes do without the plugin's <code class="lang-kotlin">tenantOf</code>. A null or blank <a href="conversation-id-for.html">conversationId</a> returns null, a stateless turn with no saved history, never a shared default conversation; throws IllegalArgumentException for a blank <a href="conversation-id-for.html">principalId</a>.</p></div><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><a href="conversation-id-for.html"><span class="token function">conversationIdFor</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">principalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">conversationId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span><span class="token punctuation">, </span></span><span class="parameter ">tenant<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Experimental: <a href="conversation-id-for.html">conversationIdFor</a> in <a href="conversation-id-for.html">tenant</a>, as the built-in routes namespace a conversation when the plugin's <code class="lang-kotlin">tenantOf</code> resolves <a href="conversation-id-for.html">tenant</a>: the same principal id in two tenants never shares a conversation. Throws IllegalArgumentException for a blank <a href="conversation-id-for.html">principalId</a> or <a href="conversation-id-for.html">tenant</a>.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="803035657%2FFunctions%2F1884829894" anchor-label="kaitAgent" id="803035657%2FFunctions%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-togglable="EXTENSION_FUNCTION" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="kait-agent.html"><span>kait</span><wbr><span><span>Agent</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="803035657%2FFunctions%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><span class="token keyword">fun </span><span data-unresolved-link="io.ktor.server.routing/Route///PointingToDeclaration/">Route</span><span class="token punctuation">.</span><a href="kait-agent.html"><span class="token function">kaitAgent</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">path<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator"> = </span><span class="token string">"/chat"</span></span></span><span class="token punctuation">)</span></div><div class="brief "><p class="paragraph">Serves the agent set in <code class="lang-kotlin">install(Kait) { ... }</code> at <code class="lang-kotlin">POST [path]</code>, which answers with one JSON body, and at <code class="lang-kotlin">POST [path]/stream</code>, which sends server-sent events; <a href="kait-agent.html">path</a> defaults to <code class="lang-kotlin">/chat</code>. Call it inside your <code class="lang-kotlin">authenticate { }</code> block. Both routes answer 415 unless the request's Content-Type is <code class="lang-kotlin">application/json</code>, the stream sends a heartbeat comment every <a href="-kait-config/heartbeat-interval.html">KaitConfig.heartbeatInterval</a> (15 seconds by default), and a client that disconnects cancels the run. Throws KaitConfigurationException (KAIT-E226) at registration when the plugin, agent, or principal resolver is missing or <a href="kait-agent.html">path</a> is invalid.</p></div><div class="symbol monospace"><span class="token keyword">fun </span><span data-unresolved-link="io.ktor.server.routing/Route///PointingToDeclaration/">Route</span><span class="token punctuation">.</span><a href="kait-agent.html"><span class="token function">kaitAgent</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">agent<span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-simple-agent/index.html">SimpleAgent</a><span class="token punctuation">, </span></span><span class="parameter ">path<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator"> = </span><span class="token string">"/chat"</span></span></span><span class="token punctuation">)</span></div><div class="brief "><p class="paragraph">Serves <a href="kait-agent.html">agent</a> at <code class="lang-kotlin">POST [path]</code> (one JSON answer) and <code class="lang-kotlin">POST [path]/stream</code> (server-sent events) with the installed principal resolver and SSE settings; <a href="kait-agent.html">path</a> defaults to <code class="lang-kotlin">/chat</code>. Call it inside your <code class="lang-kotlin">authenticate { }</code> block. Both routes answer 415 unless the request's Content-Type is <code class="lang-kotlin">application/json</code>, and a client that disconnects cancels the run. Throws KaitConfigurationException (KAIT-E226) at registration when the plugin or principal resolver is missing or <a href="kait-agent.html">path</a> is invalid.</p></div><div class="symbol monospace"><span class="token keyword">fun </span><span class="token operator">&lt;</span><a href="kait-agent.html">C</a><span class="token operator">&gt; </span><span data-unresolved-link="io.ktor.server.routing/Route///PointingToDeclaration/">Route</span><span class="token punctuation">.</span><a href="kait-agent.html"><span class="token function">kaitAgent</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">agent<span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-agent/index.html">Agent</a><span class="token operator">&lt;</span><a href="kait-agent.html">C</a><span class="token operator">&gt;</span><span class="token punctuation">, </span></span><span class="parameter ">context<span class="token operator">: </span><span class="token keyword">suspend </span><span class="token punctuation">(</span><span data-unresolved-link="io.ktor.server.application/ApplicationCall///PointingToDeclaration/">ApplicationCall</span><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="kait-agent.html">C</a><span class="token punctuation">, </span></span><span class="parameter ">path<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator"> = </span><span class="token string">"/chat"</span></span></span><span class="token punctuation">)</span></div><div class="brief "><p class="paragraph">Serves a typed-context <a href="kait-agent.html">agent</a> at <code class="lang-kotlin">POST [path]</code> (one JSON answer) and <code class="lang-kotlin">POST [path]/stream</code> (server-sent events), resolving its <a href="kait-agent.html">context</a> from each request; <a href="kait-agent.html">path</a> defaults to <code class="lang-kotlin">/chat</code>. Call it inside your <code class="lang-kotlin">authenticate { }</code> block. A <a href="kait-agent.html">context</a> that throws answers with a 500 error response, and a client that disconnects cancels the run. Throws KaitConfigurationException (KAIT-E226) at registration when the plugin or principal resolver is missing or <a href="kait-agent.html">path</a> is invalid.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1348941112%2FFunctions%2F1884829894" anchor-label="kaitHttpError" id="1348941112%2FFunctions%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="kait-http-error.html"><span>kait</span><wbr><span>Http</span><wbr><span><span>Error</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1348941112%2FFunctions%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><a href="kait-http-error.html"><span class="token function">kaitHttpError</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">error<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-throwable/index.html">Throwable</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-pair/index.html">Pair</a><span class="token operator">&lt;</span><span data-unresolved-link="io.ktor.http/HttpStatusCode///PointingToDeclaration/">HttpStatusCode</span><span class="token punctuation">, </span><a href="-kait-error-response/index.html">KaitErrorResponse</a><span class="token operator">&gt;</span></div><div class="brief "><p class="paragraph">Maps a run failure to the HTTP status and structured error body the built-in routes return, keyed by the exception's KAIT code; unknown failures become a generic 500 without internal detail. Returns the pair in that order, status first: <code class="lang-kotlin">val (status, body) = kaitHttpError(e)</code>. Never throws; rethrow CancellationException before calling, as it would map to a generic 500.</p></div><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><a href="kait-http-error.html"><span class="token function">kaitHttpError</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">error<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-throwable/index.html">Throwable</a><span class="token punctuation">, </span></span><span class="parameter ">afterWrite<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-pair/index.html">Pair</a><span class="token operator">&lt;</span><span data-unresolved-link="io.ktor.http/HttpStatusCode///PointingToDeclaration/">HttpStatusCode</span><span class="token punctuation">, </span><a href="-kait-error-response/index.html">KaitErrorResponse</a><span class="token operator">&gt;</span></div><div class="brief "><p class="paragraph"><a href="kait-http-error.html">kaitHttpError</a> for a request in which the handler of a write tool may already have run (<a href="kait-http-error.html">afterWrite</a>): such a failure is never marked retryable, because repeating the request could repeat the write, and its message says so, whether or not the failure was retryable; status, type and code are unchanged. Learn <a href="kait-http-error.html">afterWrite</a> by running the agent under a <a href="../../kait-api/dev.ryvn.kait/-write-call-recorder/index.html">WriteCallRecorder</a>, as the built-in routes do. A false <a href="kait-http-error.html">afterWrite</a> maps as <a href="kait-http-error.html">kaitHttpError</a> does.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1031573880%2FFunctions%2F1884829894" anchor-label="kaitRuns" id="1031573880%2FFunctions%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-togglable="EXTENSION_FUNCTION" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="kait-runs.html"><span>kait</span><wbr><span><span>Runs</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1031573880%2FFunctions%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><span class="token operator">&lt;</span><a href="kait-runs.html">C</a><span class="token operator">&gt; </span><span data-unresolved-link="io.ktor.server.routing/Route///PointingToDeclaration/">Route</span><span class="token punctuation">.</span><a href="kait-runs.html"><span class="token function">kaitRuns</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runs<span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-run-registry/index.html">RunRegistry</a><span class="token operator">&lt;</span><a href="kait-runs.html">C</a><span class="token operator">&gt;</span><span class="token punctuation">, </span></span><span class="parameter ">context<span class="token operator">: </span><span class="token keyword">suspend </span><span class="token punctuation">(</span><span data-unresolved-link="io.ktor.server.application/ApplicationCall///PointingToDeclaration/">ApplicationCall</span><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="kait-runs.html">C</a><span class="token punctuation">, </span></span><span class="parameter ">path<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator"> = </span><span class="token string">"/runs"</span></span></span><span class="token punctuation">)</span></div><div class="brief "><p class="paragraph">Experimental: registers <code class="lang-kotlin">POST [path]/{runId}</code>, which starts the run once in <a href="kait-runs.html">runs</a> (202; 200 when the same request attaches to it; 409 for a different one), and <code class="lang-kotlin">GET [path]/{runId}/events</code>, which observes it as SSE from <code class="lang-kotlin">Last-Event-ID</code> or <code class="lang-kotlin">?from=</code> without running anything. Run ids are namespaced under the principal like conversation ids, so another principal's run is 404. <a href="kait-runs.html">context</a> is resolved per start request; a disconnecting observer never cancels the run. Registration throws KaitConfigurationException (KAIT-E226) when the plugin or principal resolver is missing or <a href="kait-runs.html">path</a> is invalid.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="2120479405%2FFunctions%2F1884829894" anchor-label="kaitStructuredOutput" id="2120479405%2FFunctions%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-togglable="EXTENSION_FUNCTION" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="kait-structured-output.html"><span>kait</span><wbr><span>Structured</span><wbr><span><span>Output</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="2120479405%2FFunctions%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><span class="token operator">&lt;</span><a href="kait-structured-output.html">T</a><span class="token operator">&gt; </span><span data-unresolved-link="io.ktor.server.routing/Route///PointingToDeclaration/">Route</span><span class="token punctuation">.</span><a href="kait-structured-output.html"><span class="token function">kaitStructuredOutput</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">agent<span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-simple-agent/index.html">SimpleAgent</a><span class="token punctuation">, </span></span><span class="parameter ">output<span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-structured-output/index.html">StructuredOutput</a><span class="token operator">&lt;</span><a href="kait-structured-output.html">T</a><span class="token operator">&gt;</span><span class="token punctuation">, </span></span><span class="parameter ">path<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator"> = </span><span class="token string">"/structured-output"</span></span></span><span class="token punctuation">)</span></div><div class="brief "><p class="paragraph">Experimental: serves <a href="kait-structured-output.html">agent</a> at <code class="lang-kotlin">POST [path]</code>, which answers with one value of the type <a href="kait-structured-output.html">output</a> describes, checked by its validator, in <code class="lang-kotlin">{"value": ..., "runId": "...", "usage": {...}}</code>; <code class="lang-kotlin">usage</code> is absent when the run recorded no tokens. The request is the chat request, <code class="lang-kotlin">{"message": "...", "conversationId": "..."}</code>, and the server alone picks <a href="kait-structured-output.html">output</a>. A reply that stays invalid after the agent's repairs is 502 <code class="lang-kotlin">structured_output</code> (KAIT-E105) with no model text in the body; other failures answer as the chat route does, and every answer is <code class="lang-kotlin">Cache-Control: no-store</code>. Throws KaitConfigurationException (KAIT-E226) at registration when the plugin or principal resolver is missing or <a href="kait-structured-output.html">path</a> is invalid.</p></div><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><span class="token operator">&lt;</span><a href="kait-structured-output.html">C</a><span class="token punctuation">, </span><a href="kait-structured-output.html">T</a><span class="token operator">&gt; </span><span data-unresolved-link="io.ktor.server.routing/Route///PointingToDeclaration/">Route</span><span class="token punctuation">.</span><a href="kait-structured-output.html"><span class="token function">kaitStructuredOutput</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">agent<span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-agent/index.html">Agent</a><span class="token operator">&lt;</span><a href="kait-structured-output.html">C</a><span class="token operator">&gt;</span><span class="token punctuation">, </span></span><span class="parameter ">output<span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-structured-output/index.html">StructuredOutput</a><span class="token operator">&lt;</span><a href="kait-structured-output.html">T</a><span class="token operator">&gt;</span><span class="token punctuation">, </span></span><span class="parameter ">context<span class="token operator">: </span><span class="token keyword">suspend </span><span class="token punctuation">(</span><span data-unresolved-link="io.ktor.server.application/ApplicationCall///PointingToDeclaration/">ApplicationCall</span><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="kait-structured-output.html">C</a><span class="token punctuation">, </span></span><span class="parameter ">path<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator"> = </span><span class="token string">"/structured-output"</span></span></span><span class="token punctuation">)</span></div><div class="brief "><p class="paragraph">Experimental: <a href="kait-structured-output.html">kaitStructuredOutput</a> for a typed-context <a href="kait-structured-output.html">agent</a>, resolving its <a href="kait-structured-output.html">context</a> once per accepted request; a <a href="kait-structured-output.html">context</a> that throws answers 500 <code class="lang-kotlin">internal_error</code> and the agent does not run.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="374317030%2FFunctions%2F1884829894" anchor-label="kaitTurns" id="374317030%2FFunctions%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-togglable="EXTENSION_FUNCTION" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="kait-turns.html"><span>kait</span><wbr><span><span>Turns</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="374317030%2FFunctions%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><span class="token operator">&lt;</span><a href="kait-turns.html">C</a><span class="token operator">&gt; </span><span data-unresolved-link="io.ktor.server.routing/Route///PointingToDeclaration/">Route</span><span class="token punctuation">.</span><a href="kait-turns.html"><span class="token function">kaitTurns</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">agent<span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-agent/index.html">Agent</a><span class="token operator">&lt;</span><a href="kait-turns.html">C</a><span class="token operator">&gt;</span><span class="token punctuation">, </span></span><span class="parameter ">context<span class="token operator">: </span><span class="token keyword">suspend </span><span class="token punctuation">(</span><span data-unresolved-link="io.ktor.server.application/ApplicationCall///PointingToDeclaration/">ApplicationCall</span><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="kait-turns.html">C</a><span class="token punctuation">, </span></span><span class="parameter ">path<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator"> = </span><span class="token string">"/turns"</span><span class="token punctuation">, </span></span><span class="parameter ">approvalsPath<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator"> = </span><span class="token string">"/approvals"</span></span></span><span class="token punctuation">)</span></div><div class="brief "><p class="paragraph">Experimental: registers the routes of turns that can pause for a person, inside your authenticate block. For the turn's owner:</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1249694973%2FFunctions%2F1884829894" anchor-label="runIdFor" id="1249694973%2FFunctions%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="run-id-for.html"><span>run</span><wbr><span>Id</span><wbr><span><span>For</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1249694973%2FFunctions%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><a href="run-id-for.html"><span class="token function">runIdFor</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">principalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></div><div class="brief "><p class="paragraph">Experimental: the registry run id the run routes use for <a href="run-id-for.html">runId</a> of the authenticated <a href="run-id-for.html">principalId</a>, for your own routes such as one that cancels a run; throws IllegalArgumentException for a blank argument.</p></div><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><a href="run-id-for.html"><span class="token function">runIdFor</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">principalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">tenant<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></div><div class="brief "><p class="paragraph">Experimental: <a href="run-id-for.html">runIdFor</a> in <a href="run-id-for.html">tenant</a>, the run id the run and turn routes use for <a href="run-id-for.html">runId</a> of <a href="run-id-for.html">principalId</a> when the plugin's <code class="lang-kotlin">tenantOf</code> resolves <a href="run-id-for.html">tenant</a>, a tenant named <code class="lang-kotlin">kait-ktor</code> included: the same principal id in two tenants never shares a run. Throws IllegalArgumentException for a blank argument.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="276133954%2FFunctions%2F1884829894" anchor-label="turnOwnerFor" id="276133954%2FFunctions%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="turn-owner-for.html"><span>turn</span><wbr><span>Owner</span><wbr><span><span>For</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="276133954%2FFunctions%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><a href="turn-owner-for.html"><span class="token function">turnOwnerFor</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">principalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">tenant<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator"> = </span>ScopedIds.NO_TENANT_OWNER</span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-turn-owner/index.html">TurnOwner</a></div><div class="brief "><p class="paragraph">Experimental: the owner the turn routes start and resume turns of the authenticated <a href="turn-owner-for.html">principalId</a> in <a href="turn-owner-for.html">tenant</a> for, for your own route over the same turns, with <a href="turn-run-id-for.html">turnRunIdFor</a> for the run id. <a href="turn-owner-for.html">tenant</a> is what the plugin's <code class="lang-kotlin">tenantOf</code> resolves, <code class="lang-kotlin">kait-ktor</code> without it. Throws IllegalArgumentException for a blank argument.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="18380596%2FFunctions%2F1884829894" anchor-label="turnRunIdFor" id="18380596%2FFunctions%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="turn-run-id-for.html"><span>turn</span><wbr><span>Run</span><wbr><span>Id</span><wbr><span><span>For</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="18380596%2FFunctions%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><a href="turn-run-id-for.html"><span class="token function">turnRunIdFor</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">principalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">tenant<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator"> = </span>ScopedIds.NO_TENANT_OWNER</span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></div><div class="brief "><p class="paragraph">Experimental: the execution store's run id the turn routes use for <a href="turn-run-id-for.html">runId</a> of <a href="turn-run-id-for.html">principalId</a> in <a href="turn-run-id-for.html">tenant</a>: for the default <code class="lang-kotlin">kait-ktor</code>, the routes' tenant without the plugin's <code class="lang-kotlin">tenantOf</code>, the same as <a href="run-id-for.html">runIdFor</a>, otherwise also namespaced under the tenant, so the same principal id in two tenants never shares a turn. With <code class="lang-kotlin">tenantOf</code> set the routes prefix every tenant, one named <code class="lang-kotlin">kait-ktor</code> too; use <a href="run-id-for.html">runIdFor</a> with a tenant then. Throws IllegalArgumentException for a blank argument.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-10987568%2FFunctions%2F1884829894" anchor-label="writeAgentSse" id="-10987568%2FFunctions%2F1884829894" data-filterable-set=":kait-ktor/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-ktor/main" data-filterable-set=":kait-ktor/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="write-agent-sse.html"><span>write</span><wbr><span>Agent</span><wbr><span><span>Sse</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-10987568%2FFunctions%2F1884829894"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-ktor/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="write-agent-sse.html"><span class="token function">writeAgentSse</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">flow<span class="token operator">: </span><span data-unresolved-link="kotlinx.coroutines.flow/Flow///PointingToDeclaration/">Flow</span><span class="token operator">&lt;</span><a href="../../kait-api/dev.ryvn.kait/-agent-event/index.html">AgentEvent</a><span class="token operator">&gt;</span><span class="token punctuation">, </span></span><span class="parameter ">heartbeatInterval<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a><span class="token operator">?</span><span class="token operator"> = </span>15.seconds<span class="token punctuation">, </span></span><span class="parameter ">exposeToolPayloads<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a><span class="token operator"> = </span><span class="token boolean">false</span><span class="token punctuation">, </span></span><span class="parameter ">write<span class="token operator">: </span><span class="token keyword">suspend </span><span class="token punctuation">(</span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-unit/index.html">Unit</a></span></span><span class="token punctuation">)</span></div><div class="brief "><p class="paragraph">Writes <a href="write-agent-sse.html">flow</a> as SSE (<code class="lang-kotlin">token</code>, <code class="lang-kotlin">tool_started</code>, <code class="lang-kotlin">tool_finished</code>, <code class="lang-kotlin">custom</code>, <code class="lang-kotlin">completed</code>, a terminal <code class="lang-kotlin">error</code> event on flow failure, heartbeats when <a href="write-agent-sse.html">heartbeatInterval</a> is positive, null disables them); <a href="write-agent-sse.html">write</a> is called serially, whatever it throws and cancellation propagate, and tool payloads stay hidden unless <a href="write-agent-sse.html">exposeToolPayloads</a>.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    <div class="footer">
+        <div class="footer--container">
+            <a href="#content" id="go-to-top-link" class="footer--button footer--button_go-to-top"></a>
+            <div class="footer--content">
+                <div>
+                    <span>Generated by </span>
+                    <a class="footer--link footer--link_external" href="https://github.com/Kotlin/dokka">
+                        Dokka
+                    </a>
+                    <div>© 2026 Copyright</div>
+                </div>
+            </div>
+        </div>
+    </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

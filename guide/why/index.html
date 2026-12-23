@@ -1,0 +1,2088 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI agents in ordinary Kotlin.">
+      
+      
+      
+        <link rel="canonical" href="https://ryvn-dev.github.io/kait/guide/why/">
+      
+      
+      
+      
+        <link rel="prev" href="../..">
+      
+      
+        <link rel="next" href="../tools/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/favicon.svg">
+      <meta name="generator" content="zensical-0.1.7">
+    
+    
+      
+        <title>Why Kait, and when not to use it - Kait</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.eb881c21.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="Kait" class="md-header__button md-logo" aria-label="Kait" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Kait
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Why Kait, and when not to use it
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        
+<a href="https://github.com/ryvn-dev/kait" title="ryvn-dev/kait" class="md-source">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryvn-dev/kait
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="Kait" class="md-nav__button md-logo" aria-label="Kait" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    Kait
+  </label>
+  
+    <div class="md-nav__source">
+      
+<a href="https://github.com/ryvn-dev/kait" title="ryvn-dev/kait" class="md-source">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryvn-dev/kait
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Start
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Start
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Your first agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Why Kait, and when not to use it
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Why Kait, and when not to use it
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#what-verification-native-means" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What verification-native means
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#three-ideas-shape-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Three ideas shape it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why-kait" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Why Kait?
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#three-levels-one-capability-set" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Three levels, one capability set
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-to-use-kait--and-when-not-to" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When to use Kait — and when not to
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#status" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Status
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#roadmap" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Roadmap
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../structured-output/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Structured output
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation memory and per-request context
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streaming
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ktor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Models
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../delegation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Delegating to another agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../sql-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  SQL tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answers from your documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees and limits
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guarantees and limits
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guarantees/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limitations
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Compatibility
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../threat-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../threat-model-details/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model details
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../coverage-ledger/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Coverage ledger
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../acceptance-scenarios/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acceptance scenarios
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Production
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production controls
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tracing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Errors
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ktor-errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor error mapping
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../approval-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval in the agent loop
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation and execution stores
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../durable-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Durable steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streamed events
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tool-operation-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tool call states
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API reference
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#what-verification-native-means" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What verification-native means
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#three-ideas-shape-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Three ideas shape it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#why-kait" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Why Kait?
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#three-levels-one-capability-set" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Three levels, one capability set
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-to-use-kait--and-when-not-to" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When to use Kait — and when not to
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#status" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Status
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#roadmap" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Roadmap
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="why-kait-and-when-not-to-use-it">Why Kait, and when not to use it<a class="headerlink" href="#why-kait-and-when-not-to-use-it" title="Permanent link">&para;</a></h1>
+<p><em>Kait is the Kotlin AI Toolkit. Pronounced "kite".</em></p>
+<p>This page explains the design behind Kait, when to use it and when not to, and what is shipped and what is
+planned. To build something first, start with the <a href="../../">README</a>.</p>
+<p><strong>Build agents that humans and coding agents can reason about.</strong></p>
+<p>Kait is a Kotlin-native toolkit built on coroutines, <code>Flow</code>, and DSLs: a pragmatic, verification-native agent
+runtime for Kotlin.
+You write ordinary Kotlin — coroutines, <code>Flow</code>, DSLs, data classes —
+and the runtime underneath keeps execution predictable, guarantees
+explicit, and correctness checkable. The programming model is
+Kotlin, and Kait runs the loop under it; what that loop relies on
+from you is in the <a href="../../threat-model/">threat model</a>.</p>
+<p><strong>Build freely. Verify by design.</strong></p>
+<blockquote>
+<p>Use intelligence where uncertainty exists. Use software
+everywhere else.</p>
+</blockquote>
+<h2 id="what-verification-native-means">What verification-native means<a class="headerlink" href="#what-verification-native-means" title="Permanent link">&para;</a></h2>
+<p>It does not mean Kait is formally verified. There is no proof of any
+of it, and the Kotlin code is not checked against a model. What exists
+is narrower: three TLA+ models of the design, of one tool operation,
+of durable steps under a run lease and of a child run under two leases,
+checked with TLC within stated
+bounds. <a href="https://github.com/ryvn-dev/kait/blob/main/verification/README.md">Verification</a>
+names the properties, the bounds, the assumptions and how to rerun
+them. No trace of the implementation has been replayed into any
+model yet, so for the code the verification boundary is still tests.</p>
+<p>It means verifiability is a design condition, not an add-on:</p>
+<ul>
+<li><strong>Execution state is precise.</strong> A tool call the model proposes,
+  the check that allows it, the moment it starts, and whether its
+  outcome is confirmed or unknown are distinct states with defined
+  meaning, not booleans scattered through middleware.</li>
+<li><strong>State transitions can be analysed.</strong> Retry, cancellation,
+  budgets, approval and recovery follow stated rules, without
+  turning your agent into a graph. The three models above cover
+  part of those rules, as a design; no check compares the code
+  with a model yet.</li>
+<li><strong>Verification constrains real execution.</strong> A guarantee counts
+  only where neither the model nor a request can get past the
+  runtime boundary that enforces it. Code in the same process can:
+  if a host bypasses the tool gate, Kait stops claiming the
+  guarantee for that path.</li>
+</ul>
+<p>One rule decides what Kait may claim:</p>
+<blockquote>
+<p>Each guarantee must have an enforcement boundary and a
+verification boundary.</p>
+</blockquote>
+<p>The enforcement boundary is the code that makes the guarantee hold; the verification boundary is what checks it.
+<a href="../../guarantees/">Guarantees</a> lists the guarantees with both: the
+module, file and functions that enforce each one, and the
+test classes that exercise it, with an evidence level (<code>Tested</code>,
+<code>Trusted</code> or <code>Unverified</code>), the premises it rests on and what it
+leaves out. A sentence elsewhere that promises more than its entry
+there is a mistake. Today every
+verification boundary is tests, and a guarantee no test backs yet is
+marked <code>Unverified</code> (see also the
+<a href="../../coverage-ledger/">coverage ledger</a>). Strategies stay ordinary
+Kotlin: ReAct, search and multi-agent code are yours to write;
+what Kait manages is that, whatever strategy you choose, its
+execution can be constrained, observed and checked.</p>
+<h2 id="three-ideas-shape-it">Three ideas shape it<a class="headerlink" href="#three-ideas-shape-it" title="Permanent link">&para;</a></h2>
+<p>Kait is designed for developers and the coding agents who
+increasingly write their code:</p>
+<ul>
+<li><strong>Calm Technology — quiet by default, explicit at risk.</strong> A read
+  tool is one lambda. Nothing asks for your attention until a call
+  can move money, delete data, or retry a side effect — then the
+  tool is a <code>writeTool</code> whose <code>allow</code> check is a required
+  parameter and whose <code>idempotencyKey</code> is a required choice, so a
+  <code>writeTool</code> without a check, or without a decision about repeats,
+  does not compile. A tool that writes but is declared with
+  <code>readTool</code> is not caught. Decisions, not knowledge-base articles.</li>
+<li><strong>Agent Experience (AX) — correctness by construction.</strong> The
+  design target is that even the weakest coding agent can build a
+  highly customised agent: one obvious way per
+  task, constrained and validated building blocks, standardized
+  <code>KAIT-E*</code> error codes, a machine-readable agent manifest,
+  and examples that compile verbatim. Whether they do is being
+  measured, not claimed (<a href="#roadmap">Roadmap</a>). Don't make the agent
+  remember what the system can enforce.</li>
+<li><strong>Thinking-order writing.</strong> You express intent in the order you
+  think it — model, tools, prompt, middleware — not in the order a
+  graph runtime demands. Execution Model is not Programming Model:
+  no nodes, no edges, no state reducers to wire before the first
+  answer. Orchestration stays in your Kotlin: <code>coroutineScope</code>,
+  <code>async</code>, <code>Flow</code>, and ordinary functions.</li>
+</ul>
+<p>No annotation-driven wiring, no reflection, no code generation, no
+graph runtime. The only annotation you need
+is <code>@Serializable</code> on your own data classes (the experimental
+<code>@Description</code> on a property is optional). Running a Kait
+capability inside another framework is experimental, shown once
+so far (see <a href="#why-kait">Why Kait?</a>).</p>
+<h2 id="why-kait">Why Kait?<a class="headerlink" href="#why-kait" title="Permanent link">&para;</a></h2>
+<p>Kait is for Kotlin developers who want AI ability inside their
+backend without adopting a whole new programming model:</p>
+<ul>
+<li><strong>Kotlin-native.</strong> <code>suspend</code> hooks (one async form, not sync/async
+  twins), <code>Flow</code> streaming, immutable state, <code>@Serializable</code> data
+  classes for tool inputs and structured outputs.</li>
+<li><strong>Lightweight.</strong> The core depends only on coroutines,
+  kotlinx.serialization and the SLF4J API. Providers and integrations are separate
+  modules — you only pull in what you use.</li>
+<li><strong>Ktor-first integration; framework independence is experimental.</strong>
+  Install the <code>kait-ktor</code> plugin for ready-made JSON and SSE agent
+  endpoints with auth-namespaced conversation history, or call Kait
+  from any JVM backend through its own runtime. Hosting a Kait
+  capability inside another agent framework is not a shipped
+  feature: it was shown once, by an unpublished proof of concept, where an agent
+  of another framework runs a capability written against <code>kait-api</code>
+  only, with no Kait runtime on the classpath. What survives there:
+  the allow check, declared idempotency keys, typed context,
+  cancellation, and unknown-outcome reporting. What the host
+  replaces: model retries, the attempt cap, and events for model
+  calls. What is lost: restrictions, middleware hooks, Kait events
+  and streaming, the run deadline, operation-id reuse detection,
+  tool retries, and refusal mapping; budget survives only in part.
+  Adding <code>kait-api</code> also forces dependency upgrades on the host
+  application. The proof's
+  <a href="https://github.com/ryvn-dev/kait/blob/main/proofs/koog-host/README.md">README</a> names the host and its
+  version, the test behind each row, and each forced upgrade.
+  No compatibility promise; bring your own host, keep your
+  expectations experimental.</li>
+<li><strong>Testable.</strong> A fake model ships with the toolkit, so your tests
+  never need a network connection or an API key. Your CI stays
+  blissfully offline.</li>
+</ul>
+<h2 id="three-levels-one-capability-set">Three levels, one capability set<a class="headerlink" href="#three-levels-one-capability-set" title="Permanent link">&para;</a></h2>
+<p>Simple things in one line. Complex things composed freely. New
+agent architectures without reinventing the bottom layer. The same
+capabilities at three depths — not three runtimes:</p>
+<ol>
+<li><strong>Ready-to-use strategies and components.</strong> <code>createAgent { }</code> with typed tools, structured
+   output, streaming, middleware, and production-shaped defaults.
+   A booking agent is read tools for search and availability plus a
+   <code>writeTool</code> for the booking itself; the code is in <a href="../tools/#a-booking-agent">Tools</a>.</li>
+<li><strong>Composable recipes and building blocks.</strong> Replace one part, keep the rest: parallel
+   searches across sources are ordinary <code>coroutineScope</code> + <code>async</code>,
+   a planner is a structured-output invoke, an evaluator is a
+   function. No parallel-agent node to learn; the framework runs and
+   observes the calls, and asks them to stop when the run is
+   cancelled.</li>
+<li><strong>Kotlin execution primitives.</strong> Research-grade architectures are plain
+   <code>suspend</code> functions over the same model, tool, budget, and
+   streaming contracts: no new graph node, no core change. The
+   experimental run scope is this level's home: it runs the agent's
+   middleware hooks (<code>beforeAgent</code>/<code>afterAgent</code> once around the
+   block, <code>beforeModel</code>/<code>afterModel</code> around each model port call),
+   the budget checks, streaming model calls, and an optional event
+   collector for tool and token events. What it still lacks:
+   conversation history and a checkpointer, so <code>beforeAgent</code> and
+   <code>afterAgent</code> see no messages there and their returned state is
+   unused. A tested composition can be packaged back up as a
+   ready-to-use strategy for the next developer.</li>
+</ol>
+<p>Features exist at different maturity levels, and the level is
+always labelled: <strong>stable</strong> (the shipped surface above) or
+<strong>experimental</strong>, marked <code>@ExperimentalKaitApi</code> in code and listed
+under <a href="../../compatibility/#stable-and-experimental-api">API stability</a>. Complete copy-and-modify
+examples such as <code>examples/booking</code> and <code>examples/react-chat</code> ship
+today; a recipe registry with versioned, compiling entries and
+research labs are roadmap, not shipped labels. Rich features and
+low abstraction burden are separate axes: a missing capability forces a coding agent to
+reinvent it inconsistently, so breadth itself is an AX feature —
+as long as each feature states its maturity.</p>
+<p>Discovery is part of the product, because an API a coding agent
+cannot find might as well not exist. Shipped today: the README and guides
+with compiling examples, <code>AGENTS.md</code>, <code>llms.txt</code> / <code>llms-full.txt</code>,
+the experimental agent manifest (<code>agent.manifestJson()</code>), typed
+contracts that fail at compile or registration time, and
+diagnostics that name the fix. Roadmap, not shipped: task-oriented
+skills for coding agents, a recipe registry, and a capability
+manifest covering what Kait does <em>not</em> have yet, so agents stop
+inventing APIs. Correct usage should come from discoverable APIs,
+strong types, executable examples, and contract tests — not from
+remembering a long best-practices document.</p>
+<h2 id="when-to-use-kait--and-when-not-to">When to use Kait — and when not to<a class="headerlink" href="#when-to-use-kait--and-when-not-to" title="Permanent link">&para;</a></h2>
+<p>Use Kait when you are building a Kotlin backend (Ktor or any JVM
+service) and want an agent loop with tools, middleware, streaming,
+and structured output, with minimal dependencies. It fits chatbots,
+internal copilots, and structured extraction from LLM replies.
+Hosting Kait inside another framework is experimental (one
+unpublished proof, above), so do not pick it today for that.</p>
+<p>Do not use Kait (yet) when you need: a large catalog of prebuilt
+integrations (vector stores, document loaders, chains); deep Spring
+integration; graph-based multi-agent orchestration, which this release does not have; a stable
+human-in-the-loop pause and resume inside the agent loop — it exists
+but is experimental (<code>start</code> and <code>resume</code>; a plain Kotlin run scope
+can wait for approval with the experimental <code>callAfterApproval</code>); or a
+stable 1.0 API — Kait is pre-release and the API may still change.</p>
+<p><strong>Is it production-ready?</strong> Not yet: pre-release, API may change
+before 1.0. The defaults are production-shaped (bounded steps,
+timeout, retries with jittered backoff, parallel tool calls,
+<code>afterAgent</code> hooks that still run after a cancellation, for at most
+<code>cleanupTimeout</code>), and the core is reflection-free, but treat
+this alpha as software for early adopters.</p>
+<p><strong>Is Kait designed for coding agents?</strong> Yes — agent experience (AX)
+is a design target alongside developer experience: typed context,
+typed tools/outputs, middleware contracts with documented authority
+tiers, bounded retries and budgets, idempotency keys on tool calls,
+offline <code>FakeModel</code> tests, diagnostics that name the fix, write
+tools that do not compile without an <code>allow</code> check, standardized
+<code>KAIT-E*</code> error codes, and an
+experimental agent manifest (<code>agent.manifestJson()</code>, opt-in).
+Whether weaker coding agents succeed more often with this surface
+— Time to First Correct Agent, including follow-up changes — is
+being measured, not claimed; see <a href="#roadmap">Roadmap</a>.</p>
+<p><strong>How fast is it?</strong> Framework overhead is measured with fake models (no API calls) in
+<code>benchmarks/</code>; the methodology is documented there. Numbers will be
+published once they are reproduced on a quiet machine — with a real
+model call, provider latency dominates end-to-end time regardless of
+framework.</p>
+<h2 id="status">Status<a class="headerlink" href="#status" title="Permanent link">&para;</a></h2>
+<p>Status: alpha. <code>0.2.0-alpha.2</code> is on Maven Central; Kait is
+under active development and the API may change before 1.0.
+Feedback is very
+welcome. Shipped in <code>0.1.0-alpha.1</code>: typed read and write tools, the
+tool-call gate, structured output, streaming, middleware hooks,
+dynamic system prompts, tool retry in the tool contract, typed
+model refusals, error codes, and the agent manifest.
+New in <code>0.2.0-alpha.2</code>, all experimental: approval by a person
+in the main agent loop (<code>start</code>, <code>decide</code>, <code>resume</code>: the turn
+pauses, is saved in an execution store and resumes after a
+restart), Ktor routes for it, a <a href="../delegation/">child agent</a> a turn
+can hand a task to, and the JDBC store as a published
+module. A model of the tool operation design is checked in
+the <a href="https://github.com/ryvn-dev/kait/blob/main/verification/README.md">verification folder</a>; it is not yet tied to the
+code. See <a href="../tools/#approval-by-a-person-experimental">Approval by a person</a>,
+<a href="../../guarantees/">Guarantees</a> and <a href="#roadmap">Roadmap</a>.
+<code>0.2.0-alpha.2</code> also changes some stable calls of <code>0.1.0-alpha.1</code>; the <a href="https://github.com/ryvn-dev/kait/blob/main/CHANGELOG.md">changelog</a> lists each
+change with the call before and after.</p>
+<p>Kait is an independent project.</p>
+<h2 id="roadmap">Roadmap<a class="headerlink" href="#roadmap" title="Permanent link">&para;</a></h2>
+<p>Shipped: <code>createAgent</code>, six middleware hooks, typed read and
+write tools, the tool-call gate, structured output, streaming,
+dynamic system prompts, tool retry in the tool contract, typed
+model refusals, standardized error codes, an experimental
+agent manifest, in-memory checkpointer, OpenAI provider
+(Chat Completions and Responses), Ktor integration, production
+middleware, and a fake model for tests. Alpha, on Maven Central since
+<code>0.1.0-alpha.1</code>.</p>
+<p>Added in <code>0.2.0-alpha.2</code>, all experimental: approval by a person in
+the main agent loop (<code>start</code>, <code>decide</code>, <code>resume</code> and their streaming
+forms; the turn pauses, is saved in the execution store and resumes
+after a restart), with each approval bound to one call, one principal
+the application names, and an expiry; <code>kaitTurns</code> routes for it in <code>kait-ktor</code>; one
+transition table for every tool call
+(<a href="../../tool-operation-states/">tool call states</a>); a
+<a href="../delegation/">child agent</a> as one tool call of a turn; and
+<code>kait-store-jdbc</code> as a published module. What each of these
+guarantees, and the tests behind it, is in
+<a href="../../guarantees/">Guarantees</a>.</p>
+<p>Checked in, as a model of the design: the tool call state machine,
+with the properties that an unauthorised write never reaches its
+handler, an approval never authorises a different call, arguments
+other than the ones its approver approved, or the same call twice,
+the expiry sweep finishes only runs whose approvals expired, a confirmed write is not run again on resume, and an
+unknown outcome is never retried automatically. See
+<a href="https://github.com/ryvn-dev/kait/blob/main/verification/README.md">Verification</a> for bounds and assumptions.
+Next, not shipped: tying those results to the Kotlin code by
+conformance tests that replay traces of the runtime into the model.</p>
+<p>Also being measured: Time to First
+Correct Agent — a booking-agent benchmark in five stages (mock
+search agent; parallel multi-source search with bounded
+concurrency; multi-turn date changes; confirmed, idempotent
+booking creation; Ktor SSE with error recovery and redaction),
+run with coding agents on Kait and on other frameworks with their
+full official docs, skills, and templates, scoring compile and
+first-test success, repair rounds, framework boilerplate, and
+tool-contract violations at each stage. Also measured: whether
+plain Kotlin coroutines already express multi-agent orchestration
+(<code>experiments/no-dsl-orchestration</code>) and how many decisions the
+common Ktor scenario requires. New public concepts wait for those
+results; runtime correctness fixes and labelled recipes/labs work
+proceed in parallel, and anything touching real writes must pass
+the core safety contracts first.</p>
+<p>Roadmap, not shipped: ready-made strategies beyond the built-in
+loop (plan-and-execute, reflection, supervisor), memory components,
+retrieval beyond the experimental, unpublished <code>kait-rag</code>, a recipe
+registry, task-oriented coding-agent skills,
+a capability manifest of absent features, and labs research
+implementations. Do not generate code using them yet.</p>
+<p>Explicit non-goals for core: RAG catalogs, dozens of providers or
+integrations, vector stores, graph designers, hosted UI.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../.." class="md-footer__link md-footer__link--prev" aria-label="Previous: Your first agent">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Your first agent
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../tools/" class="md-footer__link md-footer__link--next" aria-label="Next: Tools">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Tools
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Kait 0.2.0-alpha.2, Apache License 2.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.code.copy","navigation.footer","navigation.sections","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+  
+  
+      <script src="../../assets/javascripts/bundle.40ef154a.min.js"></script>
+      
+      
+    
+
+  </body>
+</html>

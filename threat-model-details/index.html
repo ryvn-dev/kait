@@ -1,0 +1,2209 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="AI agents in ordinary Kotlin.">
+      
+      
+      
+        <link rel="canonical" href="https://ryvn-dev.github.io/kait/threat-model-details/">
+      
+      
+      
+      
+        <link rel="prev" href="../threat-model/">
+      
+      
+        <link rel="next" href="../coverage-ledger/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/favicon.svg">
+      <meta name="generator" content="zensical-0.1.7">
+    
+    
+      
+        <title>Threat model details - Kait</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../assets/stylesheets/modern/main.eb881c21.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+    
+    
+    <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="./.." title="Kait" class="md-header__button md-logo" aria-label="Kait" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Kait
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Threat model details
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        
+<a href="https://github.com/ryvn-dev/kait" title="ryvn-dev/kait" class="md-source">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryvn-dev/kait
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="./.." title="Kait" class="md-nav__button md-logo" aria-label="Kait" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+
+    </a>
+    Kait
+  </label>
+  
+    <div class="md-nav__source">
+      
+<a href="https://github.com/ryvn-dev/kait" title="ryvn-dev/kait" class="md-source">
+  <div class="md-source__icon md-icon">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M216.5 362.5c-66-8-112.5-55.5-112.5-117 0-25 9-52 24-70-6.5-16.5-5.5-51.5 2-66 20-2.5 47 8 63 22.5 19-6 39-9 63.5-9s44.5 3 62.5 8.5c15.5-14 43-24.5 63-22 7 13.5 8 48.5 1.5 65.5 16 19 24.5 44.5 24.5 70.5 0 61.5-46.5 108-113.5 116.5 17 11 28.5 35 28.5 62.5v52c0 15 12.5 23.5 27.5 17.5C441 459.5 512 369 512 257 512 115.5 397 0 255.5 0S0 115.5 0 257c0 111 70.5 203 165.5 237.5 13.5 5 26.5-4 26.5-17.5v-40c-7 3-16 5-24 5-33 0-52.5-18-66.5-51.5-5.5-13.5-11.5-21.5-23-23-6-.5-8-3-8-6 0-6 10-10.5 20-10.5 14.5 0 27 9 40 27.5 10 14.5 20.5 21 33 21s20.5-4.5 32-16c8.5-8.5 15-16 21-21"/></svg>
+  </div>
+  <div class="md-source__repository">
+    ryvn-dev/kait
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Start
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Start
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="./.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Your first agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/why/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Why Kait, and when not to use it
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guides
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/structured-output/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Structured output
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation memory and per-request context
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/streaming/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streaming
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/ktor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Models
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/delegation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Delegating to another agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/sql-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  SQL tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answers from your documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees and limits
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guarantees and limits
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guarantees/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limitations
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Compatibility
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../threat-model/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model details
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Threat model details
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-model-and-what-it-reads" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The model and what it reads
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tools-and-the-gate" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tools and the gate
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#retries-and-toolcalltimeout" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Retries and toolCallTimeout
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#approvals-by-a-person" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Approvals by a person
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#stores-versions-and-clocks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Stores, versions and clocks
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-leases" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Run leases
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Run records
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-at-rest-and-in-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Data at rest and in logs
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#http-routes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        HTTP routes
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-structured-output-route" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The structured output route
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mcp-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MCP tools
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tests-that-are-skipped" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tests that are skipped
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-yet-covered-here" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Not yet covered here
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coverage-ledger/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Coverage ledger
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../acceptance-scenarios/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Acceptance scenarios
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Production
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Production controls
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tracing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Errors
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ktor-errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor error mapping
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../approval-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval in the agent loop
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation and execution stores
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../durable-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Durable steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streamed events
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-operation-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tool call states
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API reference
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#the-model-and-what-it-reads" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The model and what it reads
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tools-and-the-gate" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tools and the gate
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#retries-and-toolcalltimeout" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Retries and toolCallTimeout
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#approvals-by-a-person" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Approvals by a person
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#stores-versions-and-clocks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Stores, versions and clocks
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-leases" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Run leases
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#run-records" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Run records
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#data-at-rest-and-in-logs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Data at rest and in logs
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#http-routes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        HTTP routes
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-structured-output-route" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The structured output route
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mcp-tools" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MCP tools
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#tests-that-are-skipped" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tests that are skipped
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#not-yet-covered-here" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Not yet covered here
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+<h1 id="threat-model-details">Threat model details<a class="headerlink" href="#threat-model-details" title="Permanent link">&para;</a></h1>
+<p>The long form of the <a href="../threat-model/">threat model</a>: for each part of
+Kait, what can go wrong there, what the code does about it, and what is
+left to you. Where this page and <a href="../guarantees/">Guarantees</a> differ,
+the guarantees page is the promise.</p>
+<p>Contents: <a href="#the-model-and-what-it-reads">the model</a> ·
+<a href="#tools-and-the-gate">tools and the gate</a> ·
+<a href="#retries-and-toolcalltimeout">retries and timeouts</a> ·
+<a href="#approvals-by-a-person">approvals</a> ·
+<a href="#stores-versions-and-clocks">stores and clocks</a> ·
+<a href="#run-leases">run leases</a> · <a href="#run-records">run records</a> ·
+<a href="#data-at-rest-and-in-logs">data at rest and in logs</a> ·
+<a href="#http-routes">HTTP routes</a> ·
+<a href="#the-structured-output-route">structured output</a> ·
+<a href="#mcp-tools">MCP</a> ·
+<a href="#tests-that-are-skipped">skipped tests</a> ·
+<a href="#not-yet-covered-here">not yet covered here</a></p>
+<h2 id="the-model-and-what-it-reads">The model and what it reads<a class="headerlink" href="#the-model-and-what-it-reads" title="Permanent link">&para;</a></h2>
+<p>Whoever writes text the model reads can steer it: a user, a web page, a
+document, the result of a tool, the answer of an MCP server. Kait does
+not try to detect that. It treats every tool call as a request that may
+be hostile, and decides on the call, not on the text that led to it.</p>
+<ul>
+<li>A call to a tool the request did not offer, with arguments that are
+  not valid JSON, or that do not decode as the tool's input, never
+  reaches a handler; the model gets an error result.</li>
+<li>Scalars are read leniently: a number sent for a string field arrives
+  as its text, and a numeric string sent for a number field is parsed.
+  Check the values that matter in <code>allow</code>.</li>
+<li>What a read tool returns goes to the model provider and can be put
+  into the answer or into another tool's arguments. A read that not
+  every user may see needs its own <code>allow</code> check, which is optional for
+  reads.</li>
+</ul>
+<h2 id="tools-and-the-gate">Tools and the gate<a class="headerlink" href="#tools-and-the-gate" title="Permanent link">&para;</a></h2>
+<p>The order for one call: the tool's own <code>allow</code> check, each
+<code>restrictTools</code> rule, the approval when the tool needs a person, your
+<code>wrapToolCall</code> middleware, then the handler. A restriction that throws
+denies the call.</p>
+<ul>
+<li>Whether a tool writes is your word. A write declared with <code>readTool</code>
+  gets no required check, no idempotency key, and no unknown outcome
+  when it fails.</li>
+<li>Middleware can answer in place of the handler, but it cannot run the
+  handler twice, before the gate, or after the call ended (KAIT-E120),
+  and it cannot change the outcome of a write that ran.</li>
+<li><code>Tool.admit</code> is an experimental way to run one tool without an agent.
+  It asks the tool's own check only.</li>
+<li>Code in the same process is trusted. It can call the handler itself,
+  subclass <code>Agent</code> and use its protected members, or reach Kotlin
+  <code>internal</code> members from Java.</li>
+</ul>
+<h2 id="retries-and-toolcalltimeout">Retries and toolCallTimeout<a class="headerlink" href="#retries-and-toolcalltimeout" title="Permanent link">&para;</a></h2>
+<p>A tool runs once unless you declare
+<code>retry = ToolRetryPolicy.Transient(...)</code>. Each retry is admitted again
+and passes every restriction again. A write with a retry policy needs a
+key function, and all attempts send the same key.</p>
+<p>The experimental <code>toolCallTimeout</code>, off by default, bounds each run of a
+handler, each retry with its own bound; a tool declared with its own
+<code>timeout</code> uses that instead. Kait cancels a handler that runs
+over and drops whatever it returns later. What it cannot do is take back
+the effect:</p>
+<ul>
+<li>a read that ran over ends with KAIT-E113, or is retried under
+  <code>Transient</code>;</li>
+<li>a write that ran over is retried with the same key only under
+  <code>Transient</code>. Otherwise it ends unknown (KAIT-E123), because it may
+  have landed, and Kait never runs it again.</li>
+</ul>
+<p>A handler that blocks its thread instead of suspending cannot be
+cancelled at all: the call waits for it.</p>
+<p>So a timeout on a write is safe only as far as the system behind it
+drops a repeated key. The model may also ask for the write again after
+an unknown outcome: that is a new operation, and it has the same key only
+when your key function derives it from the request. The cases are listed
+in <a href="../production/#when-a-write-can-run-twice">when a write can run twice</a>.</p>
+<h2 id="approvals-by-a-person">Approvals by a person<a class="headerlink" href="#approvals-by-a-person" title="Permanent link">&para;</a></h2>
+<p>An approval binds one call: its run, step, tool, exact arguments,
+principal, tenant and domain version, until it expires on the store's
+time. It is checked when it is decided and again where the handler is
+called.</p>
+<ul>
+<li><code>requireApproval</code> always takes an <code>approvers</code> rule, and Kait asks it
+  both times. The rule is yours: one that returns true for everyone lets
+  people approve their own requests. <code>callAfterApproval</code> takes the rule
+  as an option, and without it refuses only the requesting principal.</li>
+<li>The approver's name is what your application passes. On the
+  <code>kaitTurns</code> routes it is the authenticated principal; a name in the
+  request body is ignored.</li>
+<li>An approver sees the arguments the model proposed. Whether they
+  understand them is outside Kait: show the business meaning, and use
+  <code>domainVersion</code> so that an approval of an old price does not permit a
+  new one.</li>
+<li>With <code>editable = true</code> the approver can change the arguments. The
+  model then reads the changed ones, so they reach the provider.</li>
+<li>An <code>approvalRef</code> is a random handle, not a permission. Its holder
+  still has to pass the tenant check and the rule.</li>
+<li>A run is addressed by an id your application chooses. The turn's owner
+  is checked on every resume, and another owner is told that the run
+  does not exist.</li>
+</ul>
+<h2 id="stores-versions-and-clocks">Stores, versions and clocks<a class="headerlink" href="#stores-versions-and-clocks" title="Permanent link">&para;</a></h2>
+<p>Everything Kait promises across processes rests on the store refusing a
+change made from a version that is no longer current. The in-memory and
+JDBC execution stores are tested for that by one contract,
+<code>ExecutionStoreContract</code> in <code>kait-test</code>; run it against a store of your
+own.</p>
+<ul>
+<li>A checkpointer that declares <code>LastWriterWins</code> cannot refuse anything:
+  of two turns on one conversation, one is lost without an error.</li>
+<li>On PostgreSQL, expiry and leases use the server's clock. On SQLite,
+  and for a store given a <code>clock</code>, they use the clock of each process's
+  host, and a wrong clock there makes approvals live longer or leases
+  end early.</li>
+<li><code>JdbcExecutionStore</code> numbers a run created again under a deleted run's
+  id from 1, so a writer that still holds an old version can match it.
+  Delete runs only when no process holds them.</li>
+<li>Whoever can write to the database can approve a call, finish a run or
+  forge a result. Kait does not sign or check the rows.</li>
+</ul>
+<h2 id="run-leases">Run leases<a class="headerlink" href="#run-leases" title="Permanent link">&para;</a></h2>
+<p><code>withRunLease</code> lets one worker at a time hold a run. A lease lasts 30
+seconds on the store's time and is renewed every 10 seconds.</p>
+<ul>
+<li>Every change to a leased run is accepted only under a live lease, and
+  the step a worker started carries its lease's number. A later worker
+  never enters a step an earlier lease left started; it gets
+  <code>StepOutcomeUnknown</code>.</li>
+<li>When a renewal is refused, or none succeeded for 29 seconds, the
+  worker's block is cancelled. That stops Kotlin code at its next
+  suspension point, not a request already sent, which may land after
+  another worker took over.</li>
+<li>An effect with no store write before it is not guarded. Call
+  <code>checkRunLease(runId)</code> right before it.</li>
+<li>A run created outside a lease cannot be leased, so a mixed fleet of
+  old and new workers does not get these rules for old runs.</li>
+<li>The lease's random value never leaves the store and its holder, and no
+  message or log names it.</li>
+</ul>
+<p>The approval lease is a different thing: it covers one approved call,
+and Kait's runtime enforces it, not the store. Code of yours that
+records a step's outcome by hand has to wait for <code>leaseUntil</code> itself.</p>
+<h2 id="run-records">Run records<a class="headerlink" href="#run-records" title="Permanent link">&para;</a></h2>
+<p>The built-in stores keep a record of each run, for the question "what
+happened to this run?". You can hand it to someone who may not see the
+conversation.</p>
+<table>
+<thead>
+<tr>
+<th>A record holds</th>
+<th>It never holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>kinds of events, their order and times</td>
+<td>model text, prompts</td>
+</tr>
+<tr>
+<td>versions, lease numbers, attempt counts, durations</td>
+<td>tool names, arguments, results</td>
+</tr>
+<tr>
+<td>token counts, <code>KAIT-E</code> codes, HTTP status codes</td>
+<td>users, principals, exception messages</td>
+</tr>
+<tr>
+<td>aliases such as <code>o1</code> for a call and <code>a1</code> for an approval</td>
+<td>run, conversation, step or approval ids; the lease's random value</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The map from aliases to real ids stays in the store, in
+  <code>&lt;prefix&gt;run_record_aliases</code>. Reading that table gives the ids back.</li>
+<li>The record says whether each call was a write, and when and how often
+  it ran. That can say something about a business even without names.</li>
+<li>A change and the store's own events about it commit together. The
+  runtime's events are writes of their own, so a crash can leave a
+  change without its event. A started write is read from the store's own
+  step events for that reason.</li>
+<li>Records are not a tamper-proof audit log: whoever can write to the
+  database can change them.</li>
+<li>Nothing deletes them. A record is full at 100,000 events: it then takes
+  the end of a started step and the finish of the run, and refuses every
+  other change that would record an event
+  (<a href="../limitations/#storage">storage</a>).</li>
+</ul>
+<h2 id="data-at-rest-and-in-logs">Data at rest and in logs<a class="headerlink" href="#data-at-rest-and-in-logs" title="Permanent link">&para;</a></h2>
+<ul>
+<li>A paused turn is stored as plain JSON: the user's message, the
+  history, the step's calls with their arguments, and results it already
+  has. Kait encrypts none of it. It is dropped when the turn completes or
+  fails for good; a turn nobody resumes stays until you delete it.</li>
+<li>Step records keep each write's result or failure text, and approval
+  records keep who decided. Both stay with the run.</li>
+<li>Conversation history is stored as the checkpointer you chose stores
+  it, unencrypted in the ones Kait ships.</li>
+<li>Kait logs through SLF4J. A failed tool call is logged with the tool's
+  name and run id and, unless the handler threw <code>ToolException</code>, with
+  the exception your code threw. If your exceptions quote customer data,
+  so does the log; <code>onToolError</code> replaces the default report.</li>
+</ul>
+<h2 id="http-routes">HTTP routes<a class="headerlink" href="#http-routes" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Kait authenticates nobody. <code>principalId</code> has to come from your
+  session, and <code>tenantOf</code> from the same place. Whoever can set either
+  can act as that person.</li>
+<li>The client's <code>conversationId</code> selects a conversation within the
+  principal's namespace and never names one outside it.
+  <code>allowAnonymous = true</code> puts every caller into one shared namespace.</li>
+<li>Error bodies carry a type, a safe message and a code. Provider
+  answers, exception messages and stack traces stay on the server.</li>
+<li>Tool arguments and results are not sent over SSE unless you set
+  <code>exposeToolPayloads</code>.</li>
+<li>After a write ran in a request, no failure of a built-in route is
+  marked retryable. A route of your own has to do that itself, with
+  <code>kaitHttpError(error, afterWrite)</code>.</li>
+<li>A client that disconnects cancels the run on the chat routes. A write
+  in flight can still land.</li>
+<li>On the turn routes, a turn of another person or tenant, and a
+  reference that does not exist, give the same 404.</li>
+</ul>
+<h2 id="the-structured-output-route">The structured output route<a class="headerlink" href="#the-structured-output-route" title="Permanent link">&para;</a></h2>
+<p><code>kaitStructuredOutput</code> answers one <code>POST</code> with a value of the type the
+server registered.</p>
+<ul>
+<li>The server alone picks the type. A client cannot send a schema, and
+  unknown request fields are ignored.</li>
+<li>The value is the model's. It has the right shape; whether it is true
+  is yours to check before you act on it.</li>
+<li>When the reply stays invalid after the repairs, the body says so
+  (<code>502</code>, KAIT-E105) without the model's text.</li>
+<li>The route does not pause for an approval, stream or drop a repeated
+  request: a client that posts twice starts two runs, so give the
+  agent's writes a business key.</li>
+</ul>
+<h2 id="mcp-tools">MCP tools<a class="headerlink" href="#mcp-tools" title="Permanent link">&para;</a></h2>
+<p>An imported tool is a write unless your code lists it in <code>readOnly</code>, and
+the default check denies it. What a server says about its own tools
+grants nothing.</p>
+<ul>
+<li>The server's results are text the model reads, so a hostile server can
+  steer the model. Import by name with <code>expose</code>.</li>
+<li>An imported write carries a hash of Kait's idempotency key in <code>_meta</code>.
+  This is a Kait convention, not part of MCP. A server that does not
+  read it runs a repeated call again.</li>
+<li>When a server answers a write with an error, Kait records the write as
+  failed on the server's word, or as unknown when the result carries the
+  mark a tool exported with <code>kaitTools</code> sends for a write that may have
+  taken effect.</li>
+<li>A write you export with <code>kaitTools</code> under <code>WriteRepeat.NewWrite</code> takes
+  the key a request carries. The caller chooses it, Kait does not check
+  it, and all clients of a server share one key space, so a client that
+  sends another's key names the other's write. An <code>idempotencyKey</code>
+  function you declare always wins over it.</li>
+</ul>
+<h2 id="tests-that-are-skipped">Tests that are skipped<a class="headerlink" href="#tests-that-are-skipped" title="Permanent link">&para;</a></h2>
+<p>Three tests in the tree are marked <code>@Ignore</code>, each with its reason:</p>
+<ul>
+<li>two in <code>ChatProviderShapeTest</code>: Mistral's finish reason
+  <code>model_length</code> is read as <code>Unknown</code>, not <code>Length</code>, so calls of a reply
+  cut off that way can run when their arguments parse;</li>
+<li>one in <code>ChildRunCancellationTest</code>: runs owned by the runtime do not
+  exist yet, so there is no ownership rule to test.</li>
+</ul>
+<p>Tests whose class name starts with <code>Postgres</code> run only when
+<code>KAIT_TEST_POSTGRES_URL</code> is set.</p>
+<h2 id="not-yet-covered-here">Not yet covered here<a class="headerlink" href="#not-yet-covered-here" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Child agents:</strong> the guarantee is listed in
+  the <a href="../threat-model/#what-the-runtime-guarantees">threat model</a>; this
+  page has no section on them yet.</li>
+<li><strong>Pinned MCP tools:</strong> not covered by this page yet.</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../threat-model/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Threat model">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Threat model
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../coverage-ledger/" class="md-footer__link md-footer__link--next" aria-label="Next: Coverage ledger">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                Coverage ledger
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Kait 0.2.0-alpha.2, Apache License 2.0
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.code.copy","navigation.footer","navigation.sections","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+    
+    
+  
+  
+      <script src="../assets/javascripts/bundle.40ef154a.min.js"></script>
+      
+      
+    
+
+  </body>
+</html>
