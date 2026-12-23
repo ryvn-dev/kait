@@ -1435,7 +1435,7 @@ private fun checkToolTimeout(name: String, timeout: Duration?) {
     )
 }
 
-private val toolNamePattern = Regex("^[a-zA-Z0-9_-]{1,64}$")
+internal val toolNamePattern = Regex("^[a-zA-Z0-9_-]{1,64}$")
 
 /** KAIT-E135: tool [toolName] needs a person's approval and [path] cannot pause for one, so it did not run. */
 internal fun approvalNeeded(toolName: String, path: String): KaitConfigurationException =

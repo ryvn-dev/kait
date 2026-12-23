@@ -117,6 +117,11 @@ pre-release: the API may change in any 0.x version.
   earlier stream had sent them. After a crash between the store taking
   the end and the stream sending it, no stream sends it: the store
   holds it.
+- The message of KAIT-E101 no longer starts from raising `maxSteps`. It
+  names the tools the last rounds asked for and which of those calls got
+  an error, says how to tell a failing tool, a repeating model and a
+  larger task apart, and counts the calls that "ran", not "completed".
+  Codes and exception properties are unchanged.
 
 ### Fixed
 

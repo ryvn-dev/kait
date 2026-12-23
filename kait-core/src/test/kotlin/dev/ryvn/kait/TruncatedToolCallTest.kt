@@ -120,7 +120,10 @@ class TruncatedToolCallTest {
         assertEquals("KAIT-E101", error.code)
         assertEquals(emptyList(), refunds.toList())
         assertEquals(emptyList(), error.completedToolCalls)
-        assertTrue("(0 tool call(s) completed" in error.message!!, error.message)
+        assertTrue(
+            "asked for: refund (error); refund (error); refund (error). 0 tool call(s) ran, " in error.message!!,
+            error.message,
+        )
     }
 
     @Test
@@ -148,6 +151,9 @@ class TruncatedToolCallTest {
         }
         assertEquals(listOf(10), refunds.toList())
         assertEquals(listOf("refund"), error.completedToolCalls)
-        assertTrue("(1 tool call(s) completed" in error.message!!, error.message)
+        assertTrue(
+            "asked for: refund; missing (error); refund (no result). 1 tool call(s) ran, " in error.message!!,
+            error.message,
+        )
     }
 }
