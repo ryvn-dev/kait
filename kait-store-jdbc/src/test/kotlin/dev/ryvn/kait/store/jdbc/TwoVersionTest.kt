@@ -1,0 +1,252 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.store.jdbc
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.released.Errand
+import dev.ryvn.kait.released.WorkerProcess
+import dev.ryvn.kait.store.jdbc.Build.Current
+import dev.ryvn.kait.store.jdbc.Build.Released
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.DynamicTest
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestFactory
+import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.Timeout
+import java.util.concurrent.TimeUnit
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+
+/**
+ * A process on the released version and one on this build work on one database, as they do while an application is
+ * upgraded one process at a time. Whoever pauses, answers, dies or goes on, every write reaches the outside once and the
+ * turn ends the same. A build that is too old for what the other stored refuses and changes nothing ([Turn.does]).
+ */
+@Timeout(value = 300, unit = TimeUnit.SECONDS)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+abstract class TwoVersionTest {
+
+    protected abstract val dialect: JdbcDialect
+
+    protected open fun prepareStorage() {}
+
+    private lateinit var storage: WorkerDatabase
+    private lateinit var workers: Map<Build, WorkerProcess>
+    private var turns = 0
+
+    @BeforeAll
+    fun startAProcessOnEachVersion() {
+        prepareStorage()
+        storage = WorkerDatabase(dialect)
+        workers = Build.entries.associateWith { storage.process(it, it.name.lowercase()) }
+        assertDone(worker(Released).ask("createSchema"))
+        assertDone(worker(Released).ask("createOutside"))
+        assertDone(worker(Current).ask("migrateSchema"))
+        assertDone(worker(Current).ask("createSchema"))
+    }
+
+    @AfterAll
+    fun endTheProcesses() {
+        if (::storage.isInitialized) storage.close()
+    }
+
+    @TestFactory
+    fun oneBuildGoesOnWithWhatTheOtherPaused() = forEveryPair({ pauses, goesOn -> "$pauses pauses, $goesOn approves and goes on" }) { pauses, goesOn ->
+        for (errand in listOf(Errand.Payment, Errand.DelegatedPayment)) {
+            val turn = Turn(errand)
+            val asked = turn.pausedBy(pauses)
+            assertEquals(asked, turn.does(goesOn, "pending").approvalIds())
+            turn.does(goesOn, "resume", "approve" to asked)
+            turn.assertFinished(if (errand.delegated) "done: done: paid a" else "done: paid a", "pay:${turn.run}:a")
+        }
+    }
+
+    @TestFactory
+    fun eachApprovalIsAnsweredByEitherBuild() = Build.entries.flatMap { pauses ->
+        forEveryPair({ answers, goesOn -> "$pauses pauses, $answers answers one approval, $goesOn the other" }) { answers, goesOn ->
+            for (firstAnswer in listOf("approve", "reject")) {
+                val turn = Turn(Errand.Payments)
+                val (first, second) = turn.pausedBy(pauses)
+                assertEquals(listOf(second), turn.does(answers, "decide", firstAnswer to listOf(first)).approvalIds())
+                turn.does(goesOn, "resume", "approve" to listOf(second))
+                val paidFirst = if (firstAnswer == "approve") "paid a" else "Error: tool call denied: approval 'ID' was denied: Too expensive."
+                turn.assertFinished(
+                    "done: quote a 900; paid small; $paidFirst; paid b",
+                    *listOfNotNull("pay:${turn.run}:a".takeIf { firstAnswer == "approve" }, "pay:${turn.run}:b", "pay:${turn.run}:small").toTypedArray(),
+                )
+            }
+        }
+    }
+
+    @TestFactory
+    fun oneBuildRejectsWhatTheOtherPaused() = forEveryPair({ pauses, rejects -> "$pauses pauses, $rejects rejects" }) { pauses, rejects ->
+        for (errand in listOf(Errand.Payment, Errand.DelegatedPayment)) {
+            val turn = Turn(errand)
+            val asked = turn.pausedBy(pauses)
+            turn.does(rejects, "resume", "reject" to asked)
+            val denied = "done: Error: tool call denied: approval 'ID' was denied: Too expensive."
+            turn.assertFinished(if (errand.delegated) "done: $denied" else denied)
+        }
+    }
+
+    @TestFactory
+    fun oneBuildGoesOnWhereTheOtherWasKilled() = forBothUnlikePairs({ killed, goesOn -> "$killed is killed, $goesOn goes on" }) { killed, goesOn ->
+        val places = mapOf(
+            Errand.Note to listOf("saved started", "model 1", "saved tools", "step ended 1", "model 2", "conversation unsaved", "conversation saved"),
+            Errand.DelegatedNote to listOf("model 2", "step ended 1", "model 3", "model 4"),
+        )
+        for ((errand, stops) in places) for (place in stops) {
+            val turn = Turn(errand)
+            turn.killedIn(killed, place, "start")
+            turn.does(goesOn, "resume")
+            turn.assertFinished(if (errand.delegated) "done: done: noted a" else "done: noted a", "note:${turn.run}:a")
+        }
+    }
+
+    @TestFactory
+    fun aWriteTheOtherBuildWasKilledInIsNeverSentAgain() = forEveryPair({ killed, goesOn -> "$killed is killed in a write, $goesOn goes on" }) { killed, goesOn ->
+        for (errand in listOf(Errand.Payment, Errand.DelegatedPayment)) {
+            val turn = Turn(errand)
+            val asked = turn.pausedBy(killed)
+            turn.killedIn(killed, "after a", "resume", "approve" to asked)
+            assertEquals("StepOutcomeUnknown", turn.does(goesOn, "resume").text("reason"))
+            worker(goesOn).ask("reconcile", turn.run)
+            turn.does(goesOn, "resume")
+            turn.assertFinished(if (errand.delegated) "done: done: found" else "done: found", "pay:${turn.run}:a")
+        }
+    }
+
+    @Test
+    fun bothBuildsGoOnAtOnceAndOneOfThemWrites() {
+        for (errand in listOf(Errand.Payment, Errand.DelegatedPayment)) {
+            val turn = Turn(errand)
+            val asked = turn.pausedBy(Released)
+            workers.values.forEach { it.send("resume", turn.run, "errand" to errand, "approve" to asked) }
+            val completed = workers.values.map { it.answer() }.count { it.text("turn") == "completed" }
+            assertTrue(completed <= 1, "Both builds completed ${turn.run}.")
+            if (completed == 0) turn.does(Current, "resume")
+            turn.assertFinished(if (errand.delegated) "done: done: paid a" else "done: paid a", "pay:${turn.run}:a")
+        }
+    }
+
+    @TestFactory
+    fun oneBuildDeletesOnlyWhatTheOtherFinished() = forEveryPair({ works, cleansUp -> "$works works, $cleansUp cleans up" }) { works, cleansUp ->
+        worker(cleansUp).ask("deleteFinished")
+        val finished = Turn(Errand.DelegatedNote)
+        worker(works).ask("start", finished.run, "errand" to finished.errand)
+        val paused = Turn(Errand.Payment)
+        val asked = paused.pausedBy(works)
+        val childReturned = Turn(Errand.DelegatedNote)
+        childReturned.killedIn(works, "model 4", "start")
+
+        assertEquals(2, worker(cleansUp).ask("deleteFinished").getValue("deleted").jsonPrimitive.int, "one run and its child's")
+
+        assertEquals("null", finished.view(cleansUp).getValue("run").toString())
+        paused.does(works, "resume", "approve" to asked)
+        paused.assertFinished("done: paid a", "pay:${paused.run}:a")
+        childReturned.does(works, "resume")
+        childReturned.assertFinished("done: done: noted a", "note:${childReturned.run}:a")
+    }
+
+    @Test
+    fun theReleasedVersionRefusesATurnOfALaterFormatAndChangesNothing() {
+        val turn = Turn(Errand.Payment)
+        val asked = turn.pausedBy(Released)
+        fun storedFormat(from: Int, to: Int) = assertEquals(
+            1,
+            storage.database.update(
+                "UPDATE ${storage.database.prefix}runs SET payload = REPLACE(payload, ?, ?) WHERE run_id = ?",
+                "\"kaitTurn\":$from", "\"kaitTurn\":$to", turn.run,
+            ),
+        )
+        storedFormat(Released.turnFormat, LATER)
+        val before = turn.view(Released)
+        for (what in listOf("pending", "decide", "resume")) {
+            val answer = worker(Released).ask(what, turn.run, "errand" to turn.errand, *(if (what == "pending") arrayOf() else arrayOf("approve" to asked)))
+            assertEquals("KAIT-E138", answer.text("refused"), what)
+        }
+        assertEquals(before, turn.view(Released))
+        storedFormat(LATER, Released.turnFormat)
+        turn.does(Released, "resume", "approve" to asked)
+        turn.assertFinished("done: paid a", "pay:${turn.run}:a")
+    }
+
+    /** Without the pairs of one build with itself, for a test that starts a process at each of many places. */
+    private fun forBothUnlikePairs(name: (Build, Build) -> String, test: (Build, Build) -> Unit): List<DynamicTest> =
+        Build.entries.zip(Build.entries.reversed()) { one, other -> DynamicTest.dynamicTest(name(one, other)) { test(one, other) } }
+
+    private fun forEveryPair(name: (Build, Build) -> String, test: (Build, Build) -> Unit): List<DynamicTest> =
+        Build.entries.flatMap { one -> Build.entries.map { other -> DynamicTest.dynamicTest(name(one, other)) { test(one, other) } } }
+
+    /** One run of [errand], which processes of both builds work on in turn. */
+    private inner class Turn(val errand: Errand) {
+        val run = "turn-${++turns}"
+        private var storedBy = Released
+
+        fun pausedBy(build: Build): List<String> = does(build, "start").approvalIds().also { assertNotEquals(emptyList(), it) }
+
+        /**
+         * Has the process on [build] do [what]. When the turn was last stored in a format later than [build] reads, it
+         * must refuse with KAIT-E138 and change nothing, and the process on this build does it instead.
+         */
+        fun does(build: Build, what: String, vararg fields: Pair<String, Any?>): JsonObject {
+            val answer = worker(build).ask(what, run, "errand" to errand, *fields)
+            if (storedBy.turnFormat <= build.turnFormat) return answer.also { if (what != "pending") storedBy = build }
+            assertEquals("KAIT-E138", answer.text("refused"), "$build $what of a run $storedBy stored: $answer")
+            return does(Current, what, *fields)
+        }
+
+        fun killedIn(build: Build, place: String, what: String, vararg fields: Pair<String, Any?>) {
+            storage.process(build, "killed", behindSeconds = AN_HOUR).use { it.killAt(place, what, run, "errand" to errand, *fields) }
+            storage.database.endLeases()
+            storedBy = build
+        }
+
+        fun view(build: Build): JsonObject = worker(build).ask("view", run)
+
+        fun assertFinished(text: String, vararg writes: String) {
+            val story = worker(Current).ask("story", run)
+            assertEquals("Finished", story.text("status"), "$story")
+            val said = story.getValue("conversation").jsonArray.last().jsonObject
+            assertEquals(text, said.text("text")?.replace(APPROVAL_ID, "ID"))
+            assertEquals(writes.toList(), story.getValue("arrivals").jsonArray.map { it.jsonPrimitive.content })
+            if (storedBy.turnFormat <= Released.turnFormat) assertEquals(view(Current), view(Released), "what each build reads of $run")
+        }
+    }
+
+    private fun worker(build: Build): WorkerProcess = workers.getValue(build)
+
+    private fun assertDone(answer: JsonObject) = assertEquals(Json.parseToJsonElement("""{"done":true}"""), answer)
+
+    private fun JsonObject.text(key: String): String? = get(key)?.jsonPrimitive?.contentOrNull
+
+    private fun JsonObject.approvalIds(): List<String> =
+        checkNotNull(get("pending")) { "Not a paused turn: $this" }.jsonArray.map { it.jsonObject.text("approvalId")!! }
+
+    private companion object {
+        const val LATER = 99
+        val APPROVAL_ID = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+
+        /** How far behind a killed process's clock is, so that the lease of the step it started is over. */
+        const val AN_HOUR = 3_600L
+    }
+}
+
+class SqliteTwoVersionTest : TwoVersionTest() {
+    override val dialect = JdbcDialect.Sqlite
+}
+
+class PostgresTwoVersionTest : TwoVersionTest() {
+    override val dialect = JdbcDialect.PostgreSql
+
+    override fun prepareStorage() = PostgresTestDatabase.assumeAvailable("two versions on one database")
+}

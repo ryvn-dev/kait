@@ -34,10 +34,10 @@ internal class WorkerDatabase(dialect: JdbcDialect, prefix: String = PostgresTes
     }
 }
 
-/** Whose jars a worker process runs on. */
-internal enum class Build {
-    Released,
-    Current,
+/** Whose jars a worker process runs on, and the newest format of a stored turn those read and write. */
+internal enum class Build(val turnFormat: Int) {
+    Released(turnFormat = 5),
+    Current(turnFormat = 5),
     ;
 
     val classpath: String
