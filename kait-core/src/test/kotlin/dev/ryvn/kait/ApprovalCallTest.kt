@@ -15,8 +15,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -64,6 +66,40 @@ class ApprovalCallTest {
         assertEquals(1, store.loadRun(RUN)!!.approvals.size)
         assertEquals(RunStatus.Waiting, store.loadRun(RUN)!!.run.status)
         assertEquals(0, desk.bookings.get())
+    }
+
+    @Test
+    fun `an approved read has its end recorded, and is read back instead of run again`() = runTest {
+        for (throws in listOf(false, true)) for (fails in listOf(false, true)) {
+            val runId = "read-$throws-$fails"
+            val reads = AtomicInteger()
+            val agent = createAgent<Unit> {
+                model = FakeModel.ofSteps()
+                throwOnToolError = throws
+                tools {
+                    readTool<HotelSearch>("search_hotels", "Find hotels in a city") { _ ->
+                        reads.incrementAndGet()
+                        if (fails) throw ToolException("search_hotels", "no such city")
+                        "hotel-1"
+                    }
+                }
+            }
+            suspend fun search(): ApprovalCall = agent.runScope(store, runId, Unit) {
+                callAfterApproval(
+                    "search", 1, "search_hotels", buildJsonObject { put("city", "Lisbon") }, "alice", "acme", "v1", at("12:00"),
+                )
+            }
+            val waiting = assertIs<ApprovalCall.Waiting>(search())
+            store.decideApproval(runId, waiting.approval.approvalId, approved = true, decidedBy = "manager-bob")
+
+            runCatching { search() }
+            val step = store.loadRun(runId)!!.steps.single()
+            val again = assertIs<ApprovalCall.Done>(search()).result
+
+            assertTrue(if (fails) step is StepRecord.Failed else step is StepRecord.Completed, "$runId: $step")
+            assertEquals(if (fails) ToolCallOutcome.Failed else ToolCallOutcome.Completed, again.outcome, runId)
+            assertEquals(1, reads.get(), runId)
+        }
     }
 
     @Test

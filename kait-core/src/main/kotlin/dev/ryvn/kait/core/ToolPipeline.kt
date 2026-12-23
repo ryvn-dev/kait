@@ -83,10 +83,13 @@ internal class ToolPipeline<C>(
         /** Records the end of a call that has a step of its own in that step; null for any other call. */
         val stepEnd: (suspend (ToolResult) -> Unit)? get() = atEnd ?: input.onEnd
 
-        /** Whether the call is a write with a step of its own, which its handler's start was recorded in. */
-        val ownStep: Boolean get() = tool.writes && starts.get() == true && stepEnd != null
+        /** Whether the start of the call's handler was recorded in a step of its own, as an approved read's is too. */
+        val stepStarted: Boolean get() = starts.get() == true && stepEnd != null
 
-        /** Whether the end of a write whose handler was called was recorded, in its step and in the run's record. */
+        /** Whether the call is a write with a step of its own, which its handler's start was recorded in. */
+        val ownStep: Boolean get() = tool.writes && stepStarted
+
+        /** Whether the end of a call whose handler was called was recorded, in its step and in the run's record. */
         @Volatile
         var endRecorded = false
 
@@ -540,14 +543,14 @@ internal class ToolPipeline<C>(
         }
         val returned = settleToolResult(answered, frame.executed.get(), frame.tool.writes).withToolCallId(call.id)
             .let { result -> frame.notice?.takeIf { frame.operation.state == OperationState.Executing }?.let { result.withText(it + result.text) } ?: result }
-        val ran = frame.tool.writes && frame.operation.state == OperationState.Executing
+        val ran = frame.operation.state == OperationState.Executing
         val settled = frame.operation.settle(returned.outcome)
         frame.trace?.let { trace ->
             try {
                 trace.moved(frame.operation)
                 if (settled == OperationState.Substituted) trace.substituted(returned.outcome)
             } catch (e: Throwable) {
-                frame.endLost = ran
+                frame.endLost = ran && frame.tool.writes
                 if (isFatal(e) || (e is CancellationException && !cancelledInside(e))) throw e
                 // After its handler was called a write whose end is not recorded may have landed: its outcome is unknown.
                 if (frame.tool.writes && frame.handlerEntered.get()) {
@@ -560,7 +563,7 @@ internal class ToolPipeline<C>(
             try {
                 frame.stepEnd?.invoke(returned)
             } catch (e: Throwable) {
-                frame.endLost = true
+                frame.endLost = frame.tool.writes
                 throw e
             }
             frame.endRecorded = true
@@ -612,7 +615,7 @@ internal class ToolPipeline<C>(
     }
 
     /**
-     * Ends a call that threw [e] and rethrows it: records the end of a recorded write whose handler completed or said
+     * Ends a call that threw [e] and rethrows it: records the end of a recorded call whose handler completed or said
      * nothing took effect, moves the operation to the end [e] means, which is Unknown for a write whose end the store did
      * not take, notes a write that ended, sends the call's ToolFinished even under cancellation, and records a port write
      * that a cancellation interrupted after it started.
@@ -624,8 +627,8 @@ internal class ToolPipeline<C>(
         val operation = frame.operation
         val state = operation.state
         var outcome = thrownOutcome(e, tool.writes, frame.executed.get(), handlerCalled = state == OperationState.Executing, frame.ownStep || frame.endRecorded)
-        if (frame.ownStep && state == OperationState.Executing && outcome != ToolCallOutcome.Unknown && !recordEnd(frame, outcome, e)) {
-            frame.endLost = true
+        if (frame.stepStarted && state == OperationState.Executing && outcome != ToolCallOutcome.Unknown && !recordEnd(frame, outcome, e)) {
+            frame.endLost = tool.writes
         }
         if (frame.endLost) outcome = ToolCallOutcome.Unknown
         // Its handler ran, or its start may be stored though the handler was never entered.
