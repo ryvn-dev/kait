@@ -12,6 +12,7 @@ import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.job
@@ -25,6 +26,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.net.SocketTimeoutException
+import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -42,9 +45,13 @@ import kotlin.time.Duration.Companion.seconds
  * A run cancelled while its code blocks a thread without suspending, as a JDBC or a blocking HTTP call does: what was
  * running ends and keeps its outcome, and nothing after it starts.
  */
-class BlockingCancelTest {
+open class BlockingCancelTest {
     @Serializable
     private class NoInput
+
+    /** The agents' `toolCallTimeout`, and the write tools' own timeout; neither is ever reached. */
+    protected open val callLimit: Duration? get() = null
+    protected open val ownLimit: Duration? get() = null
 
     private val entered = CompletableDeferred<Unit>()
     private val release = CountDownLatch(1)
@@ -98,7 +105,7 @@ class BlockingCancelTest {
         allow: suspend () -> ToolDecision = { ToolDecision.Allow },
         handler: suspend () -> String = { "$name done" },
     ) = writeTool<NoInput>(
-        name, "Writes", allow = { _, _ -> checked += name; allow() }, idempotencyKey = { _, _ -> "$name-7" },
+        name, "Writes", allow = { _, _ -> checked += name; allow() }, idempotencyKey = { _, _ -> "$name-7" }, timeout = ownLimit,
     ) { _, _, _ ->
         ran += name
         handler()
@@ -110,6 +117,7 @@ class BlockingCancelTest {
             principal = { _, _ -> "ana" }, tenant = { _, _ -> "acme" }, domainVersion = { _, _ -> "v1" },
             approvers = { _, by -> by == "boss" }, expiresIn = 30.minutes,
         ),
+        timeout = ownLimit,
     ) { _, _, _ ->
         ran += name
         handler()
@@ -118,14 +126,13 @@ class BlockingCancelTest {
     /** An agent whose tool `first` blocks and whose tool `second` does not. */
     private fun agent(
         chatModel: ChatModel,
-        limit: Duration? = null,
         stored: Boolean = false,
         approved: Boolean = false,
         configure: AgentBuilder<Unit>.() -> Unit = {},
     ): Agent<Unit> = createAgent<Unit> {
         model = chatModel
         maxRetries = 0
-        toolCallTimeout = limit
+        toolCallTimeout = callLimit
         if (stored) executionStore = store
         middleware { use(Observer()) }
         tools {
@@ -170,13 +177,6 @@ class BlockingCancelTest {
 
         assertEquals(listOf("first"), checked.toList())
         assertEquals(listOf("first Completed"), returned.toList())
-    }
-
-    @Test
-    fun `invoke with a toolCallTimeout starts no second write and asks the model nothing more`() {
-        val asked = model()
-
-        assertStopped(cancelled { agent(asked, limit = 1.minutes).invoke("go", Unit) }, asked)
     }
 
     @Test
@@ -227,15 +227,36 @@ class BlockingCancelTest {
     }
 
     @Test
-    fun `start with a toolCallTimeout starts no second write and records the first as unknown`() {
-        val asked = model()
+    fun `a write whose handler did not return when its run was cancelled is recorded as unknown`() {
+        val asked = model(FakeStep.toolCall("cut"), FakeStep.reply("done"))
+        val agent = agent(asked, stored = true) {
+            tools { write("cut") { entered.complete(Unit); awaitCancellation() } }
+        }
 
-        assertStopped(cancelled { agent(asked, limit = 1.minutes, stored = true).start("go", Unit, "r1", owner = owner) }, asked)
+        assertStopped(cancelled { agent.start("go", Unit, "r1", owner = owner) }, asked, ran = listOf("cut"))
 
         assertEquals(listOf(ToolCallOutcome.Unknown.name), recorded("r1"))
-        val run = runBlocking { store.loadRun("r1")!! }
-        assertIs<StepRecord.Started>(run.stepRecord(StepKey("tool-call:0:0", 0)))
-        assertNull(run.stepRecord(StepKey("tool-call:0:1", 0)))
+        assertIs<StepRecord.Started>(runBlocking { store.loadRun("r1")!! }.stepRecord(StepKey("tool-call:0:0", 0)))
+    }
+
+    @Test
+    fun `callAfterApproval keeps the outcome of a blocking write and starts nothing after it`() {
+        val asked = model()
+        val agent = agent(asked)
+        val expiresAt = Instant.now().plusSeconds(600)
+        suspend fun approvedCall(next: suspend KaitRunScope<Unit>.() -> Unit = {}): ApprovalCall = agent.runScope(store, "r1", Unit) {
+            callAfterApproval("reserve", 1, "first", buildJsonObject { }, "ana", "acme", "v1", expiresAt).also { next() }
+        }
+        val waiting = runBlocking { assertIs<ApprovalCall.Waiting>(approvedCall()).approval }
+        runBlocking { store.decideApproval("r1", waiting.approvalId, approved = true, decidedBy = "boss") }
+        ends.clear()
+
+        val thrown = cancelled {
+            approvedCall { tools.call(ToolCall("c2", "second", buildJsonObject { }), 0, 1) }
+        }
+
+        assertStopped(thrown, asked, requests = 0)
+        assertIs<StepRecord.Completed>(runBlocking { store.loadRun("r1")!! }.stepRecord(StepKey("reserve", 1)))
     }
 
     @Test
@@ -431,7 +452,7 @@ class BlockingCancelTest {
                     "flaky", "Reads",
                     allow = { _, _ -> if (++checks == 2) block(); ToolDecision.Allow },
                     retry = ToolRetryPolicy.Transient(maxAttempts = 3, initialBackoff = 1.milliseconds),
-                ) { _, _ -> ran += "flaky"; throw java.net.SocketTimeoutException("down") }
+                ) { _, _ -> ran += "flaky"; throw SocketTimeoutException("down") }
             }
         }
 
@@ -558,4 +579,14 @@ class BlockingCancelTest {
 
         assertStopped(cancelled { agent(asked).invokeStructured<Typed>("go", context = Unit) }, asked, ran = emptyList())
     }
+}
+
+/** The same under a `toolCallTimeout`: a bound that was not reached changes nothing of what a cancelled run does. */
+class BlockingCancelToolCallTimeoutTest : BlockingCancelTest() {
+    override val callLimit: Duration get() = 1.minutes
+}
+
+/** The same with a timeout of each write tool's own. */
+class BlockingCancelToolTimeoutTest : BlockingCancelTest() {
+    override val ownLimit: Duration get() = 1.minutes
 }

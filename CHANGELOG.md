@@ -87,8 +87,16 @@ pre-release: the API may change in any 0.x version.
   after the cancellation is no longer saved to its conversation, and
   `afterAgent` gets `RunEnd.Cancelled` for it, not `RunEnd.Completed`.
   The write that was running keeps its outcome.
-  [docs/production.md](docs/production.md#tool-timeouts-output-limits-and-write-checks)
-  shows how to make a blocking handler stop at once.
+  On 0.2.0-alpha.2, run an agent with such a tool with `stream` or
+  `start`, or put the blocking call of its handler in
+  `runInterruptible(Dispatchers.IO) { ... }`, which also stops it at once:
+  [docs/production.md](docs/production.md#tool-timeouts-output-limits-and-write-checks).
+- A write whose handler returned within its `toolCallTimeout`, or the
+  tool's own `timeout` (both experimental), while its caller was cancelled
+  is `Completed`, as it is without a bound. It was `Unknown` in
+  0.2.0-alpha.1 and 0.2.0-alpha.2, and a turn could not go on until the
+  step was reconciled. A write that returns after its bound is still
+  `Unknown`.
 - Two ways a run's record became unreadable for good, with KAIT-E228 on
   every later read, are closed. A delegation that began while the agent
   was given a store object without `RunRecords`, and that a `resume` with

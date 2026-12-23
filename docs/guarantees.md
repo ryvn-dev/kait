@@ -659,11 +659,10 @@ shorter than the lease ends the call first, with its own outcome.
 ### Nothing new starts once a run is cancelled
 
 **Guarantee.** Once a run is cancelled, by its caller or by its
-`timeout`, it starts no other tool handler, handler retry, model
-request or `before` or `after` model hook, also when the code that was
-running blocked its thread and returned only after the cancellation; a
-write that returned that way keeps its outcome, `Completed`, in the
-run's record and its step.
+`timeout`, it starts no other tool handler, handler retry, model request
+or `before` or `after` model hook, also when the code that was running blocked its thread and returned
+only after the cancellation; a write that returned that way keeps its
+outcome, `Completed`, in the run's record and its step.
 
 **Enforcement boundary.** `kait-core`,
 [`ToolPipeline.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt):
@@ -694,9 +693,9 @@ calls that ran beside it included: a handler that blocks its thread
 runs to its end, and a second effect inside that same handler is its
 own to guard ([how to make it stoppable](production.md#tool-timeouts-output-limits-and-write-checks)).
 `afterAgent` hooks, listeners and the store calls that record how the
-run ended still run. A write under `toolCallTimeout` or a `timeout` of
-its own that returned after the cancellation is recorded `Unknown`, not
-`Completed`.
+run ended still run. A write whose handler the cancellation stopped, or
+that returned only after its `toolCallTimeout`, its own `timeout` or its
+lease had ended, is recorded `Unknown`, not `Completed`.
 
 ### A recorded result is replayed only under its own binding
 

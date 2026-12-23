@@ -55,12 +55,13 @@ is never run again, and in a durable turn leaves its step started,
 because it may have landed. The run's `timeout`, cancelling the caller
 and a lost lease end the call as they would without the bound, even
 when they come at the same instant, and a timeout the handler runs into
-itself stays the tool's own failure. One case differs: a write whose
-handler returns at the instant its caller is cancelled is reported as
-completed without the bound, and with the bound its result is dropped
-and its outcome is unknown. It must be from 1 millisecond to
-24 hours (KAIT-E216). `toolTimeoutMiddleware` bounds the whole call,
-retries and waits included.
+itself stays the tool's own failure. A write whose handler returns within
+the bound is completed, with or without a bound, also when its caller was
+cancelled while the handler ran; one whose handler the cancellation
+stopped, or that returned after the bound, has an unknown outcome. The
+bound must be from 1 millisecond to 24 hours (KAIT-E216).
+`toolTimeoutMiddleware` bounds the whole call, retries and waits
+included.
 
 A model call made by middleware or a tool during a run, such as a
 judge model asked by a guardrail, goes through
