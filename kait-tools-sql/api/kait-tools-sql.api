@@ -1,0 +1,13 @@
+public abstract class dev/ryvn/kait/tools/sql/ReadOnlyDatabase {
+	public static final field Companion Ldev/ryvn/kait/tools/sql/ReadOnlyDatabase$Companion;
+}
+
+public final class dev/ryvn/kait/tools/sql/ReadOnlyDatabase$Companion {
+	public final fun sqlite (Ljava/nio/file/Path;)Ldev/ryvn/kait/tools/sql/ReadOnlyDatabase;
+}
+
+public final class dev/ryvn/kait/tools/sql/SqlToolsKt {
+	public static final fun sqlTools-45ZY6uE (Ldev/ryvn/kait/ToolsBuilder;IIJILjava/lang/String;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun sqlTools-45ZY6uE$default (Ldev/ryvn/kait/ToolsBuilder;IIJILjava/lang/String;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+}
+

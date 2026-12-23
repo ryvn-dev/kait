@@ -205,6 +205,16 @@ project(":kait-store-jdbc") {
     )
 }
 
+// SQL tools use java.sql from the JDK; the driver is compile-only, so the application chooses the one it runs.
+project(":kait-tools-sql") {
+    runtimeDependencyBudget(
+        "checkToolsSqlBudget",
+        middlewareDependencyBudget,
+        "kait-tools-sql may depend only on kait-api and the core dependency budget; java.sql comes from the JDK.",
+        "Keep org.xerial:sqlite-jdbc in compileOnly and testImplementation; the application adds the driver it runs.",
+    )
+}
+
 // Instrumentation depends on the OpenTelemetry API alone; the SDK, the exporter and their setup are the application's.
 project(":kait-otel") {
     runtimeDependencyBudget(

@@ -13,3 +13,4 @@ kait-test        published    stable
 kait-mcp         unpublished  experimental
 kait-otel        unpublished  experimental
 kait-store-jdbc  published    experimental
+kait-tools-sql   unpublished  experimental

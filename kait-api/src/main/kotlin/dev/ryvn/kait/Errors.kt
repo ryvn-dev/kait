@@ -315,7 +315,7 @@ public class AnswerRejectedException(
  *   (history without a checkpointer, or a durable call without a store), E211 (external write without `allow` or an
  *   idempotency key choice), E212 (unsendable content part), E213 (tool name), E214 (retry settings), E216 (agent
  *   builder settings), E224 and E225 (OpenAI base URL and key), E226 (kait-ktor install and routes), E229 (pinned MCP
- *   tools).
+ *   tools), E230 (a database kait-tools-sql cannot open read-only).
  * - Stored data: E217 (tables or rows a JDBC store cannot read), E227 (conversation versions it cannot trust), E228 (a
  *   run record it cannot write or read).
  */
