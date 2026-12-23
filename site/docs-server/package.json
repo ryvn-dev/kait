@@ -1,0 +1,21 @@
+{
+  "name": "kait-docs-server",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Read-only MCP server over the documentation site's Markdown pages. A prototype: nothing deploys it.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build-index": "node scripts/build-index.js",
+    "measure": "node scripts/measure.js",
+    "serve": "node scripts/serve.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
+    "minisearch": "7.3.0",
+    "zod": "4.2.0"
+  }
+}

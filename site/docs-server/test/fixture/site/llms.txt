@@ -1,0 +1,7 @@
+# Kait
+
+> AI agents in ordinary Kotlin.
+
+- [Start](start/): the first agent, with a fake model.
+- [Tools](guide/tools/): read tools, write tools and idempotency keys.
+- [Verify](guide/verify/): search for a history that writes twice.

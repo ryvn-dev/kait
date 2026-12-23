@@ -73,3 +73,8 @@ By hand, from the commit of a release on `main`, to the branch `gh-pages`. That 
 
 GitHub deploys the branch with a run of its own, `pages build and deployment`, listed under Actions. No workflow file is
 needed for it.
+
+## A docs server for coding agents
+
+`docs-server/` holds a prototype of a small read-only server that searches and returns these pages for a coding agent.
+Nothing builds or deploys it; its own `README.md` says how to try it.
