@@ -28,6 +28,25 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
+/** Fills the record of [runId] in the tables under [tablePrefix] with events until [room] more fit. */
+internal fun fillRunRecord(source: DataSource, tablePrefix: String, runId: String, room: Int) {
+    val end = MAX_RUN_EVENTS - room
+    source.connection.use { connection ->
+        connection.createStatement().use { statement ->
+            val next = statement.executeQuery("SELECT next_seq FROM ${tablePrefix}run_record_heads WHERE run_id = '$runId'")
+                .use { rows -> check(rows.next()) { "Run '$runId' has no record to fill." }; rows.getLong(1) }
+            statement.execute(
+                """
+                INSERT INTO ${tablePrefix}run_record_events (run_id, seq, event_id, at_ms, payload)
+                WITH RECURSIVE filler(seq) AS (SELECT $next UNION ALL SELECT seq + 1 FROM filler WHERE seq < ${end - 1})
+                SELECT '$runId', seq, 'filler-' || seq, 0, '{"kind":"error.raised","code":"KAIT-E104"}' FROM filler
+                """.trimIndent(),
+            )
+            statement.execute("UPDATE ${tablePrefix}run_record_heads SET next_seq = $end WHERE run_id = '$runId'")
+        }
+    }
+}
+
 /** [RunRecordsContract] on a JDBC store, plus what only the SQL tables show: migration and statements cut mid-change. */
 abstract class JdbcRunRecordsContract : RunRecordsContract() {
     protected abstract val dialect: JdbcDialect
@@ -52,18 +71,7 @@ abstract class JdbcRunRecordsContract : RunRecordsContract() {
     override fun leaseNonce(runId: String): String? =
         query("SELECT nonce FROM ${tablePrefix}run_leases WHERE run_id = '$runId'").singleOrNull()
 
-    override suspend fun fillRecord(runId: String, room: Int) {
-        val next = query("SELECT next_seq FROM ${tablePrefix}run_record_heads WHERE run_id = '$runId'").single()
-        val end = MAX_RUN_EVENTS - room
-        execute(
-            """
-            INSERT INTO ${tablePrefix}run_record_events (run_id, seq, event_id, at_ms, payload)
-            WITH RECURSIVE filler(seq) AS (SELECT $next UNION ALL SELECT seq + 1 FROM filler WHERE seq < ${end - 1})
-            SELECT '$runId', seq, 'filler-' || seq, 0, '{"kind":"error.raised","code":"KAIT-E104"}' FROM filler
-            """.trimIndent(),
-        )
-        execute("UPDATE ${tablePrefix}run_record_heads SET next_seq = $end WHERE run_id = '$runId'")
-    }
+    override suspend fun fillRecord(runId: String, room: Int) = fillRunRecord(newDataSource(), tablePrefix, runId, room)
 
     private val state = JsonObject(emptyMap())
 

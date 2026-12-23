@@ -1,6 +1,7 @@
 package dev.ryvn.kait.records
 
 import dev.ryvn.kait.Agent
+import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ApprovalCall
 import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ChatModel
@@ -16,6 +17,7 @@ import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
@@ -23,6 +25,7 @@ import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.ToolRetryPolicy
 import dev.ryvn.kait.Turn
+import dev.ryvn.kait.TurnEvent
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.createAgent
@@ -33,6 +36,8 @@ import dev.ryvn.kait.core.retryMiddleware
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.runScope
 import dev.ryvn.kait.start
+import dev.ryvn.kait.streamResume
+import dev.ryvn.kait.streamTurn
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CompletableDeferred
@@ -86,6 +91,9 @@ abstract class RunRecordsRuntimeContract {
     /** Another store over the storage of the last [runtimeStore], as a restarted process opens it. */
     protected abstract fun reopenedStore(): RunRecords
 
+    /** Fills the record of [runId] with events until [room] more fit. */
+    protected abstract suspend fun fillRecord(runId: String, room: Int)
+
     protected open fun disposeRuntime() {}
 
     @AfterEach
@@ -117,6 +125,7 @@ abstract class RunRecordsRuntimeContract {
         substitute: Boolean = false,
         names: Pair<String, String> = "find_hotel" to "book_hotel",
         errorText: String = "busy",
+        ending: suspend () -> Unit = {},
     ): Agent<Unit> = createAgent<Unit> {
         this.model = model
         executionStore = store
@@ -130,11 +139,13 @@ abstract class RunRecordsRuntimeContract {
                 retry = ToolRetryPolicy.Transient(maxAttempts = 2, initialBackoff = lookupWait),
             ) { lookup ->
                 if (lookups.incrementAndGet() <= lookupFails) throw IllegalStateException(errorText)
+                ending()
                 "Grand in ${lookup.city}"
             }
             val book: suspend (RecordedBooking, Unit, String) -> String = { booking, _, _ ->
                 bookings.incrementAndGet()
                 holdBooking?.await()
+                ending()
                 "booked ${booking.hotel}"
             }
             if (approve) {
@@ -528,6 +539,68 @@ abstract class RunRecordsRuntimeContract {
         assertEquals(1, summary(record)["uncertain"]!!.jsonArray.size)
         assertEquals("wait", text(summary(record), "next"))
         assertEquals(0, bookings.get())
+    }
+
+    @Test
+    fun `a write that ran while its run's record filled up ends as it ended, in its step and for everyone told`() = runBlocking {
+        for (room in 0..1) for (approve in listOf(false, true)) for (fails in listOf(false, true)) {
+            val runId = "full-$room-$approve-$fails"
+            val store = runtimeStore()
+            bookings.set(0)
+            val booking = agent(store, FakeModel.ofSteps(book(), FakeStep.reply("Booked."), FakeStep.reply("Again.")), approve = approve) {
+                fillRecord(runId, room)
+                if (fails) throw ToolException("book_hotel", "no room left")
+            }
+            val events = mutableListOf<TurnEvent>()
+
+            val stopped = runCatching {
+                booking.streamTurn("Book", Unit, runId, owner = owner).collect { events += it }
+                val paused = events.last() as Turn.AwaitingApproval
+                booking.streamResume(runId, Unit, owner, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-ann"))
+                    .collect { events += it }
+            }.exceptionOrNull()
+
+            val told = events.mapNotNull { (it as? TurnEvent.Progress)?.event as? AgentEvent.ToolFinished }.single()
+            assertEquals(if (fails) ToolCallOutcome.Failed else ToolCallOutcome.Completed, told.outcome, runId)
+            val step = store.loadRun(runId)!!.steps.single()
+            assertTrue(if (fails) step is StepRecord.Failed else step is StepRecord.Completed, "$runId: $step")
+            // The next model call is what the full record refuses.
+            assertTrue(stopped is IllegalStateException && "new run id" in stopped.message!!, "$runId: $stopped")
+            assertTrue(runCatching { booking.resume(runId, Unit, owner) }.isFailure, runId)
+            assertEquals(1, bookings.get(), runId)
+            assertEquals(0, summary(store.runRecord(runId))["uncertain"]!!.jsonArray.size, runId)
+            store.finishRun(runId)
+            assertEquals("done", text(summary(store.runRecord(runId)), "next"), runId)
+        }
+    }
+
+    @Test
+    fun `a tool call that ran while its run's record filled up lets the step it runs in complete`() = runBlocking {
+        val calls = mapOf("find_hotel" to buildJsonObject { put("city", "Oslo") }, "book_hotel" to buildJsonObject { put("hotel", "Grand") })
+        for (room in 0..1) for ((tool, arguments) in calls) for (approved in listOf(false, true)) {
+            val runId = "full-$room-$tool-$approved"
+            val store = runtimeStore()
+            val booking = agent(store, FakeModel.ofSteps(), approve = false) { fillRecord(runId, room) }
+            suspend fun trip(): Any = booking.runScope(store, runId, Unit) {
+                if (approved) {
+                    callAfterApproval("trip", 1, tool, arguments, "sam", "acme", "rates@1", Instant.now().plusSeconds(600))
+                } else {
+                    durableStep<String>("trip", 1, boundTo = "trip") { tools.call(ToolCall("c1", tool, arguments), 0, 0).text }
+                }
+            }
+            if (approved) {
+                val waiting = trip() as ApprovalCall.Waiting
+                store.decideApproval(runId, waiting.approval.approvalId, approved = true, decidedBy = "manager-ann")
+            }
+
+            val told = runCatching { trip() }.getOrElse { it }
+
+            val text = (told as? ApprovalCall.Done)?.result?.text ?: told
+            assertEquals(if (tool == "find_hotel") "Grand in Oslo" else "booked Grand", text, runId)
+            val step = store.loadRun(runId)!!.steps.single()
+            assertTrue(step is StepRecord.Completed, "$runId: $step")
+            assertEquals(0, summary(store.runRecord(runId))["uncertain"]!!.jsonArray.size, runId)
+        }
     }
 
     @Test

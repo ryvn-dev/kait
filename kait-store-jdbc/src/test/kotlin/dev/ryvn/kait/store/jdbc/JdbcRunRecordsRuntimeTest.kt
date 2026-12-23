@@ -29,6 +29,8 @@ abstract class JdbcRunRecordsRuntimeContract : RunRecordsRuntimeContract() {
     }
 
     override fun reopenedStore(): RunRecords = store()
+
+    override suspend fun fillRecord(runId: String, room: Int) = fillRunRecord(newDataSource(), tablePrefix, runId, room)
 }
 
 class SqliteRunRecordsRuntimeTest : JdbcRunRecordsRuntimeContract() {

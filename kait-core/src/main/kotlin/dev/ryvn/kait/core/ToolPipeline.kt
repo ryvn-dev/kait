@@ -153,7 +153,7 @@ internal class ToolPipeline<C>(
             recorder == null || delegation?.resumed == true -> null
             // The call is shown as no write of this run: what the child writes, and whether it may be lost, is in the child's record.
             delegation != null -> ToolTrace(recorder, input.recordSource, write = false, delegation.ids)
-            input.recordedAs != null -> ToolTrace(recorder, input.recordSource, tool.writes, ownStep = tool.writes)
+            input.recordedAs != null -> ToolTrace(recorder, input.recordSource, tool.writes, ownStep = true)
             else -> ToolTrace(
                 recorder, input.recordSource, tool.writes,
                 within = currentCoroutineContext()[DurableStepElement]?.takeIf { it.state.recorder === recorder }?.step,

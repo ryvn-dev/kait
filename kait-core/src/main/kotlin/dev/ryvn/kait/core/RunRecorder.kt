@@ -159,6 +159,9 @@ internal fun keySource(tool: String, key: String): String = "key:" + canonicalAr
     JsonObject(mapOf("tool" to JsonPrimitive(tool), "key" to JsonPrimitive(key))),
 )
 
+/** True when a store refused an event with [failure] because the run's record is full, as [recordFull] says. */
+private fun refusedAsFull(failure: Throwable): Boolean = failure is IllegalStateException && failure !is CancellationException
+
 /** The ids a tool call has in its run's record: the [call], and its [traversal] of the transition table. */
 internal class CallIds(val call: String = UUID.randomUUID().toString(), val traversal: String = UUID.randomUUID().toString()) {
     /** The id of this call's one event of [kind], the same whenever a resume records it again. */
@@ -170,7 +173,8 @@ internal class CallIds(val call: String = UUID.randomUUID().toString(), val trav
  * each move of its [ToolOperation] after the move was made, and its attempts. Once an event of the call was not
  * recorded, none of its later events is, so the record never shows a move from a state it did not reach. A call made in
  * the block of a durable step names that step, [within]. A call that has its own step ([ownStep]) records an end that
- * is known though it is cancelled meanwhile.
+ * is known though it is cancelled meanwhile. A full record takes the end of a step but no other event, so an end it
+ * refuses is left out when a step still records it.
  */
 internal class ToolTrace(
     private val recorder: RunRecorder,
@@ -182,6 +186,8 @@ internal class ToolTrace(
 ) {
     private val call get() = ids.call
     private val traversal get() = ids.traversal
+
+    private val recordedByStep get() = ownStep || within != null
 
     @Volatile
     private var broken = false
@@ -209,16 +215,16 @@ internal class ToolTrace(
         kind: String,
         vararg fields: Pair<String, Any?>,
         refs: Map<String, String> = emptyMap(),
-        knownEnd: Boolean = false,
+        ended: Boolean = false,
     ) {
         if (broken) return
         val eventId = UUID.randomUUID().toString()
         val send: suspend () -> Unit = { recorder.append(kind, listOf("call" to call) + fields, opOf(kind), eventId, refs) }
         try {
-            if (knownEnd) recordKnownEnd(send) else send()
+            if (ended && ownStep) recordKnownEnd(send) else send()
         } catch (e: Throwable) {
             broken = true
-            throw e
+            if (!ended || !recordedByStep || !refusedAsFull(e)) throw e
         }
     }
 
@@ -257,7 +263,7 @@ internal class ToolTrace(
             } else {
                 append(
                     "tool.moved", *moveFields(move), refs = moveRefs(move),
-                    knownEnd = ownStep && move.from == OperationState.Executing,
+                    ended = move.from == OperationState.Executing,
                 )
             }
         }
@@ -275,7 +281,7 @@ internal class ToolTrace(
     suspend fun attemptCompleted(attempt: Int, started: TimeSource.Monotonic.ValueTimeMark) =
         append(
             "attempt.completed", "attempt" to attempt, "target" to "tool",
-            "durationMs" to started.elapsedNow().inWholeMilliseconds, knownEnd = ownStep,
+            "durationMs" to started.elapsedNow().inWholeMilliseconds, ended = true,
         )
 
     suspend fun attemptFailed(attempt: Int, started: TimeSource.Monotonic.ValueTimeMark, error: Throwable) = appendQuietly(
