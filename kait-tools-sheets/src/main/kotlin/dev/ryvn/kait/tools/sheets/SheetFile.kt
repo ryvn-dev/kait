@@ -7,6 +7,7 @@ import dev.ryvn.kait.KaitConfigurationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.coroutines.CoroutineContext
@@ -62,8 +63,12 @@ public class SheetFile private constructor(private val file: Path, private val l
     public suspend fun importTo(database: Path, replace: Boolean = false, timeout: Duration = 1.minutes): List<SheetImport> {
         requireSetting(timeout in TIMEOUTS) { "SheetFile.importTo: timeout must be 1 millisecond to 24 hours, but was $timeout" }
         return withContext(Dispatchers.IO) {
-            read(timeout, currentCoroutineContext()) { source, budget ->
-                SqliteImport(database.toAbsolutePath(), replace, budget).run(file, source)
+            try {
+                read(timeout, currentCoroutineContext()) { source, budget ->
+                    SqliteImport(database.toAbsolutePath(), replace, budget).run(file, source)
+                }
+            } catch (e: IOException) {
+                throw diskFailed(e)
             }
         }
     }
@@ -92,8 +97,8 @@ public class SheetFile private constructor(private val file: Path, private val l
          * These limits bound what a call reads, not its memory exactly: a workbook near them can need several hundred MB
          * of heap.
          *
-         * Throws [KaitConfigurationException]: KAIT-E232 and KAIT-E233 as above, KAIT-E231 when there is no such file, and
-         * KAIT-E216 when a limit is not positive.
+         * Throws [KaitConfigurationException]: KAIT-E232 and KAIT-E233 as above, KAIT-E231 when there is no such file or it
+         * cannot be read, and KAIT-E216 when a limit is not positive.
          */
         @ExperimentalKaitApi
         public fun open(
@@ -106,16 +111,21 @@ public class SheetFile private constructor(private val file: Path, private val l
                 "SheetFile.open: maxBytes, maxUnpackedBytes and maxRows must be positive, " +
                     "but were $maxBytes, $maxUnpackedBytes and $maxRows"
             }
-            if (!Files.isRegularFile(file)) {
-                throw KaitConfigurationException(
-                    WRONG_SETUP,
-                    "The path given to SheetFile.open names no file, so nothing was read. Store the upload first and pass its path.",
-                )
-            }
+            if (!Files.isRegularFile(file)) throw noFile()
             return SheetFile(file.toAbsolutePath(), Limits(maxBytes, maxUnpackedBytes, maxRows)).also { opened ->
-                opened.read(OPEN_TIMEOUT, EmptyCoroutineContext) { source, _ -> source.sheets }
+                try {
+                    opened.read(OPEN_TIMEOUT, EmptyCoroutineContext) { source, _ -> source.sheets }
+                } catch (e: IOException) {
+                    throw noFile(e)
+                }
             }
         }
+
+        private fun noFile(cause: IOException? = null) = KaitConfigurationException(
+            WRONG_SETUP,
+            "The path given to SheetFile.open names no file that can be read, so nothing was read. Store the upload first and pass its path.",
+            cause,
+        )
     }
 }
 

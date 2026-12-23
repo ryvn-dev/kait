@@ -42,7 +42,7 @@ internal class SqliteImport(
         } catch (e: SQLException) {
             throw notImported("SQLite could not write it", "The cause says what SQLite answered; try again when it is fixed.", e)
         } catch (e: IOException) {
-            throw notImported("a file could not be read, written or moved into place", "The cause says which; try again when it is fixed.", e)
+            throw diskFailed(e)
         } catch (e: LinkageError) {
             throw KaitConfigurationException(
                 WRONG_SETUP,
@@ -160,13 +160,16 @@ internal class SqliteImport(
 
     private fun changed() = notImported("the uploaded file changed while it was read", "Import it again.")
 
-    private fun notImported(problem: String, fix: String, cause: Exception? = null) =
-        KaitConfigurationException(NOT_IMPORTED, "The database was not written: $problem. $fix", cause)
-
     private companion object {
         val JOURNALS = listOf("-journal", "-wal", "-shm")
     }
 }
+
+private fun notImported(problem: String, fix: String, cause: Exception? = null) =
+    KaitConfigurationException(NOT_IMPORTED, "The database was not written: $problem. $fix", cause)
+
+internal fun diskFailed(cause: IOException) =
+    notImported("a file could not be read, written or moved into place", "The cause says which; try again when it is fixed.", cause)
 
 private const val MAX_SQL_NAME = 63
 private val NOT_IN_A_NAME = Regex("[^\\p{L}\\p{M}\\p{N}]+")

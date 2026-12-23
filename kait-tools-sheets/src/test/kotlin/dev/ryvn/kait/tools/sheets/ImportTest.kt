@@ -11,6 +11,8 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Assumptions.assumeFalse
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.net.URLClassLoader
@@ -236,6 +238,20 @@ class ImportTest {
 
         assertContains(refusal { SqliteImport(database, false, budget).run(file, source) }.message.orEmpty(), "KAIT-E234: The database was not written: the uploaded file changed")
         assertFalse(database.exists())
+    }
+
+    @Test
+    fun `an upload that is gone or may not be read is refused without its path`() {
+        val file = directory.text("a.csv", "a\n1\n")
+        val opened = SheetFile.open(file)
+        Files.delete(file)
+        assertEquals("KAIT-E234", refusal { runBlocking { opened.importTo(database) } }.code)
+        assertEquals(emptyList(), directory.names())
+
+        assumeTrue("posix" in directory.fileSystem.supportedFileAttributeViews())
+        val locked = Files.setPosixFilePermissions(directory.text("b.csv", "a\n1\n"), emptySet())
+        assumeFalse(Files.isReadable(locked), "The superuser reads every file.")
+        assertEquals("KAIT-E231", refusal { SheetFile.open(locked) }.code)
     }
 
     @Test
