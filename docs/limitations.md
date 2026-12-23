@@ -124,6 +124,12 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   bound longer than your longest step, and keep the idempotency key
   on any retry ([durable-steps.md](durable-steps.md#reconciling-a-started-step),
   `SqliteLiveOwnerReconcileTest`, `PostgresLiveOwnerReconcileTest`).
+- Inside a run lease the store refuses only writers that do not hold it.
+  A coroutine of the same lease can reconcile a step whose block or
+  handler still runs. Its record stands, and the step's own end is then
+  refused with KAIT-E126, so the step can say `Failed` for an effect that
+  happened. Reconcile a step of your own lease only after the call that
+  started it has ended.
 - A durable step cannot be declared free of outside effects. One whose
   block only reads or asks a model stays started after a crash like any
   other, and a `ToolRetryPolicy.Transient` repeats it within one call
@@ -158,6 +164,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   for a listener too, and not `Unknown`. Its handler did not run, but
   the step stays started, and later calls of that step fail with
   KAIT-E126 until it is reconciled.
+- When a write's handler returned and the store then fails to take the
+  run record's event of that, the call ends `Unknown` (KAIT-E123)
+  although the write ran, and its step stays started. Later calls of that
+  step, and a `resume` of the turn, fail with KAIT-E126 until it is
+  reconciled: as completed, when the other system has the write.
 - An approval step started by `callAfterApproval`, and every write of
   a turn of `start` and `resume`, carries an owner and a lease end
   (`owner`, `leaseUntil`) in its intent. Four things follow. First,
@@ -242,6 +253,18 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   usage, provider attempts and the counts of the built-in model and
   tool call limits across a pause; other `KaitRun.counter(name)`
   counters start from zero on a resume (`TurnLimitsTest`).
+- When a turn stops after the model answered and before that answer is
+  recorded, its `resume` asks the model again. Both requests count as
+  provider attempts, but the tokens of the lost answer are missing from
+  the turn's `usage` and from what `budgetMiddleware` counts, though the
+  provider may bill them.
+- A turn that a budget or a limit stops (KAIT-E111, KAIT-E101,
+  KAIT-E102) has failed for good: its run is finished, and a `resume`
+  with a larger limit gets KAIT-E126 `RunFinished`. It stays open only
+  while a write of it has no known outcome or its child agent's run is
+  open. The writes it made stand, and its conversation does not hold the
+  turn, so look at the run's steps with `loadRun` before you give the
+  task to a new turn.
 - A `resume` of a turn that stopped while it saved its conversation
   compares the whole stored conversation with the turn's messages. A
   store that trims what it saves, as `maxMessages` does, no longer holds
@@ -291,6 +314,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   call run. Closing this window is planned. Until then, keep an approver
   rule fast, and where the instant matters have the system the write
   calls check it too.
+- The arguments of an approval and the `boundTo` of a durable step are
+  compared by a hash of their UTF-8 text. Half of a surrogate pair, which
+  is not valid Unicode, becomes `?` there, so two values that differ only
+  in such a character count as the same. Where that matters, refuse such
+  text first, for a tool in its `allow`.
 
 ### Writes that can run twice
 
@@ -331,6 +359,12 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   child runs and a run scope opened again under the same run id count
   from 0 again, so a client keeps its list of seen ids for each stream
   ([events](events.md#de-duplicating-and-resuming)).
+- `decodeAgentEvent` reads an `outcome` name it does not know as
+  `Failed` when the event's `isError` is true and as `Completed`
+  otherwise, so a reader older than the writer could show an outcome
+  added later as a success. None has been added since 0.1.0-alpha.1.
+  Upgrade readers before writers, or read the envelope's `outcome`
+  yourself.
 - A registry keeps the last `maxEventsPerRun` events per run (default
   1024), counted in events, not bytes. An observer that needs an
   evicted event gets a gap error (KAIT-E128) instead of a resumed
@@ -373,6 +407,16 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 - Write tools requested in the same model step run one after another.
   A write declared `parallel = true` may overlap with other writes
   declared the same way (`ParallelToolEffectsTest`).
+- `allow` and `restrictTools` are asked before a call's `wrapToolCall`
+  middleware runs, and again only before a retry. When a middleware waits
+  before it calls its handler, in a queue for example, access withdrawn
+  meanwhile does not stop that write. Ask again in the middleware after
+  the wait, or in the tool.
+- A tool, hook or middleware that calls its own agent with the
+  `conversationId` of the run it is in waits for that run to end, while
+  the run waits for it. Nothing reports this at once: a time limit ends
+  it, such as the agent's `timeout` with KAIT-E103, and without any limit
+  it never ends. Use another conversation id, or none.
 - A started write that is cancelled is reported as an unknown outcome,
   never as `Cancelled` (`ParallelToolEffectsTest`). Only a write with a
   step of its own, in a turn or through `callAfterApproval`, keeps its
@@ -483,6 +527,13 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   of the parent then ends the turn with an exception, the parent's run
   record has neither the child's return nor the end of the call, though
   `ToolFinished` says `Completed`. The child's own run is finished.
+- An `InMemoryExecutionStore` that holds `maxRuns` runs (default 1000)
+  evicts finished ones, also the run of a child agent whose answer the
+  parent has not used yet. Such a parent cannot be resumed: every
+  `resume` fails with KAIT-E126 `RunNotFound`, and the store no longer
+  says what the child wrote. End it with `finishRun`. A larger `maxRuns`
+  makes this rarer, and `JdbcExecutionStore` keeps a child's run until
+  the run above it is finished.
 - Child work your own code starts is cancelled with its parent
   (`ChildRunCancellationTest`); there are no detached child runs.
 - A child run scope (experimental) keys tool calls by the root scope's operation ids
@@ -574,6 +625,12 @@ uses the tables stopped
   more is refused, except the end of a started step, a reconcile and the
   finish, so end what is started, finish the run and go on under a new
   run id ([stores](stores.md#run-records)).
+- `runRecord` of a `JdbcExecutionStore` notices a missing event only when
+  a later one is there. When the last rows of a run are gone from
+  `<prefix>run_record_events`, deleted with SQL or lost in a partial
+  restore, it returns the shorter record without an error. In a whole
+  record `through` is one less than the run's `next_seq` in
+  `<prefix>run_record_heads`.
 - A turn's write or a call after approval that a full run record kept
   from running looks as if it may have run. When the record has no room
   for the start of its step, which takes two events after an approval,
