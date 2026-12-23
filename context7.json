@@ -1,0 +1,12 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Kait",
+  "description": "A Kotlin library for building AI agents: tools with typed arguments, approval by a person, durable steps, stores, and a test kit.",
+  "folders": ["docs"],
+  "excludeFiles": ["coverage-ledger.md", "acceptance-scenarios.md", "threat-model-details.md"],
+  "rules": [
+    "These pages follow the main branch, which can be ahead of the latest release. The pages of the released version are at https://ryvn-dev.github.io/kait/ and its index is https://ryvn-dev.github.io/kait/llms.txt.",
+    "A declaration marked @ExperimentalKaitApi needs an opt-in and may change in any release; docs/compatibility.md says what is stable."
+  ],
+  "previousVersions": [{ "tag": "v0.2.0-alpha.2" }]
+}
