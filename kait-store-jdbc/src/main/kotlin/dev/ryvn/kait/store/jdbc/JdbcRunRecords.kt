@@ -27,14 +27,15 @@ internal class RunRecordTables(tablePrefix: String, private val dialect: JdbcDia
     val aliases = "${tablePrefix}run_record_aliases"
 
     val columns: Map<String, List<String>> = mapOf(
-        heads to listOf("run_id", "record_id", "next_seq", "coverage", "sealed"),
+        heads to listOf("run_id", "record_id", "next_seq", "coverage", "sealed") + addedHeadColumns.keys,
         events to listOf("run_id", "seq", "event_id", "at_ms", "payload"),
         aliases to listOf("run_id", "kind", "source_key", "alias"),
     )
 
-    /** The three tables' `CREATE TABLE` statements, with `IF NOT EXISTS` when [ifNotExists]. */
-    private val create: (Boolean) -> List<String> = { ifNotExists ->
-        val exists = if (ifNotExists) "IF NOT EXISTS " else ""
+    /** The three tables' `CREATE TABLE` statements: with `IF NOT EXISTS` and every column, or as version 6 made them. */
+    private val create: (Boolean) -> List<String> = { current ->
+        val exists = if (current) "IF NOT EXISTS " else ""
+        val added = if (current) addedHeadColumns.map { (name, type) -> ",\n                $name $type" }.joinToString("") else ""
         listOf(
             """
             CREATE TABLE $exists$heads (
@@ -42,7 +43,7 @@ internal class RunRecordTables(tablePrefix: String, private val dialect: JdbcDia
                 record_id TEXT NOT NULL UNIQUE,
                 next_seq $integer NOT NULL,
                 coverage TEXT NOT NULL,
-                sealed INTEGER NOT NULL
+                sealed INTEGER NOT NULL$added
             )
             """.trimIndent(),
             """
@@ -72,8 +73,11 @@ internal class RunRecordTables(tablePrefix: String, private val dialect: JdbcDia
     /** What createSchema runs for the record tables. */
     val createTables: List<String> = create(true)
 
-    /** What migrateSchema runs to create them on version 5 tables, which must not have them yet. */
+    /** What migrateSchema runs to create them on version 5 tables, which must not have them yet; [addColumns] follows. */
     val createForMigration: List<String> = create(false)
+
+    /** What migrateSchema runs on the heads of version 6 tables. */
+    val addColumns: List<String> = addedHeadColumns.map { (name, type) -> "ALTER TABLE $heads ADD COLUMN $name $type" }
 
     /** The head migrateSchema gives each stored run, once per run, with a new record id and whether it finished. */
     val insertLegacyHeadSql = "INSERT INTO $heads (run_id, record_id, next_seq, coverage, sealed) VALUES (?, ?, 0, '$COVERAGE_LEGACY', ?)"
@@ -189,6 +193,10 @@ internal class RunRecordTables(tablePrefix: String, private val dialect: JdbcDia
 
     private fun headOf(row: ResultSet): Head = Head(row.getString(1), row.getLong(2), row.getString(3), row.getInt(4) != 0)
 }
+
+/** Columns schema version 7 added to the head: the format of the run's events and the move table its calls follow. */
+private val addedHeadColumns: Map<String, String> =
+    linkedMapOf("format" to "INTEGER NOT NULL DEFAULT 1", "move_table" to "INTEGER NOT NULL DEFAULT 1")
 
 /** KAIT-E126 for a run the store does not have. */
 internal fun runNotFound(runId: String): ExecutionConflictException = ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)

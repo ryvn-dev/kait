@@ -69,6 +69,15 @@ pre-release: the API may change in any 0.x version.
 
 ### Changed
 
+- `JdbcExecutionStore` keeps its tables at schema version 7: call
+  `migrateSchema()` once before `createSchema()`, which refuses the
+  tables of 0.2.0-alpha.2 until then. The migration adds columns and two
+  tables and removes nothing. It holds a lock while it reads every step:
+  about 2 seconds for 100,000 steps on a laptop. Processes of
+  0.2.0-alpha.2 that are already running may go on meanwhile; one that
+  starts after it is refused (KAIT-E217). Call `migrateSchema()` again
+  when the last of them has ended: it fills the new columns of the steps
+  they stored. Going back to 0.2.0-alpha.2 needs the backup you took.
 - `onlyWhen` of `requireApproval` (experimental) is a `suspend` function,
   so it can read a limit from a database or a service. Source stays the
   same; code compiled against 0.2.0-alpha.2 or earlier that calls

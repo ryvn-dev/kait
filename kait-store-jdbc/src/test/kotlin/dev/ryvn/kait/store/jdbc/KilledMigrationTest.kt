@@ -61,6 +61,13 @@ abstract class KilledMigrationTest {
     }
 
     @TestFactory
+    fun fromVersion6(): List<DynamicTest> = killedAfterEveryStatement(version = 6)
+
+    /** The second run, after processes of version 6 left the columns of the steps they wrote empty. */
+    @TestFactory
+    fun atVersion7(): List<DynamicTest> = killedAfterEveryStatement(version = 7)
+
+    @TestFactory
     fun fromVersion5(): List<DynamicTest> = killedAfterEveryStatement(version = 5)
 
     @TestFactory
@@ -100,25 +107,16 @@ abstract class KilledMigrationTest {
         watch = { source, _ -> KillableMigration.statements(source, ran) },
     )
 
-    /** Stores the runs 0.2.0-alpha.2 wrote, in tables taken back by hand to [version]. */
+    /** Stores the runs 0.2.0-alpha.2 wrote, in tables taken back by hand to [version], or migrated with their columns emptied. */
     private fun store(version: Int) {
         storage.restore(ReleasedRuns.of("0.2.0-alpha.2"))
         val prefix = storage.database.prefix
-        val takenBack = buildList {
-            if (version <= 5) listOf("heads", "events", "aliases").forEach { add("DROP TABLE ${prefix}run_record_$it") }
-            if (version <= 4) {
-                add("DROP TABLE ${prefix}run_leases")
-                add("ALTER TABLE ${prefix}steps DROP COLUMN start_epoch")
-            }
-            if (version <= 3) {
-                listOf("reference", "expiry").forEach { add("DROP INDEX ${prefix}approvals_by_$it") }
-                listOf("reference", "edited_arguments", "tenant", "principal", "expires_at").forEach {
-                    add("ALTER TABLE ${prefix}approvals DROP COLUMN $it")
-                }
-            }
-            add("UPDATE ${prefix}schema SET version = $version WHERE name = 'execution'")
+        if (version == EXECUTION_SCHEMA_VERSION) {
+            migrator().must("migrateSchema")
+            storage.database.update("UPDATE ${prefix}steps SET tool = NULL, idempotency_key = NULL, outcome = NULL")
+            return
         }
-        takenBack.forEach { storage.database.update(it) }
+        takenBack(prefix, version, from = 6).forEach { storage.database.update(it) }
     }
 
     /** The columns, indexes and rows of every table of the store there is, but for the ids a migration makes at random. */

@@ -830,7 +830,9 @@ CREATE TABLE IF NOT EXISTS kait_runs (
     version INTEGER NOT NULL,
     status TEXT NOT NULL,
     payload TEXT NOT NULL,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    stop_request TEXT,
+    stop_seen TEXT
 );
 
 CREATE TABLE IF NOT EXISTS kait_steps (
@@ -842,6 +844,10 @@ CREATE TABLE IF NOT EXISTS kait_steps (
     payload TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     start_epoch INTEGER,
+    tool TEXT,
+    idempotency_key TEXT,
+    outcome TEXT,
+    output TEXT,
     PRIMARY KEY (run_id, step_id, step_version)
 );
 
@@ -859,6 +865,7 @@ CREATE TABLE IF NOT EXISTS kait_approvals (
     tenant TEXT,
     principal TEXT,
     expires_at INTEGER,
+    note TEXT,
     PRIMARY KEY (run_id, approval_id)
 );
 
@@ -882,7 +889,9 @@ CREATE TABLE IF NOT EXISTS kait_run_record_heads (
     record_id TEXT NOT NULL UNIQUE,
     next_seq INTEGER NOT NULL,
     coverage TEXT NOT NULL,
-    sealed INTEGER NOT NULL
+    sealed INTEGER NOT NULL,
+    format INTEGER NOT NULL DEFAULT 1,
+    move_table INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS kait_run_record_events (
@@ -904,13 +913,30 @@ CREATE TABLE IF NOT EXISTS kait_run_record_aliases (
     UNIQUE (run_id, alias)
 );
 
+CREATE TABLE IF NOT EXISTS kait_run_configs (
+    config_id TEXT NOT NULL PRIMARY KEY,
+    payload TEXT NOT NULL,
+    created_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS kait_limit_totals (
+    limit_key TEXT NOT NULL PRIMARY KEY,
+    used INTEGER NOT NULL,
+    held INTEGER NOT NULL,
+    CHECK (used >= 0 AND held >= 0)
+);
+
 CREATE INDEX IF NOT EXISTS kait_runs_unfinished ON kait_runs (run_id) WHERE status IN ('running', 'waiting');
 
 CREATE UNIQUE INDEX IF NOT EXISTS kait_approvals_by_reference ON kait_approvals (reference);
 
 CREATE INDEX IF NOT EXISTS kait_approvals_by_expiry ON kait_approvals (expires_at, run_id, approval_id);
 
-INSERT INTO kait_schema (name, version) VALUES ('execution', 6) ON CONFLICT (name) DO NOTHING;
+CREATE INDEX IF NOT EXISTS kait_steps_by_key ON kait_steps (idempotency_key) WHERE length(idempotency_key) <= 512;
+
+INSERT INTO kait_schema (name, version) VALUES ('execution_reads', 7) ON CONFLICT (name) DO NOTHING;
+
+INSERT INTO kait_schema (name, version) VALUES ('execution', 7) ON CONFLICT (name) DO NOTHING;
 ```
 
 PostgreSQL:
@@ -921,7 +947,9 @@ CREATE TABLE IF NOT EXISTS kait_runs (
     version BIGINT NOT NULL,
     status TEXT NOT NULL,
     payload TEXT NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    stop_request TEXT,
+    stop_seen TEXT
 );
 
 CREATE TABLE IF NOT EXISTS kait_steps (
@@ -933,6 +961,10 @@ CREATE TABLE IF NOT EXISTS kait_steps (
     payload TEXT NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     start_epoch BIGINT,
+    tool TEXT,
+    idempotency_key TEXT,
+    outcome TEXT,
+    output TEXT,
     PRIMARY KEY (run_id, step_id, step_version)
 );
 
@@ -950,6 +982,7 @@ CREATE TABLE IF NOT EXISTS kait_approvals (
     tenant TEXT,
     principal TEXT,
     expires_at BIGINT,
+    note TEXT,
     PRIMARY KEY (run_id, approval_id)
 );
 
@@ -973,7 +1006,9 @@ CREATE TABLE IF NOT EXISTS kait_run_record_heads (
     record_id TEXT NOT NULL UNIQUE,
     next_seq BIGINT NOT NULL,
     coverage TEXT NOT NULL,
-    sealed INTEGER NOT NULL
+    sealed INTEGER NOT NULL,
+    format INTEGER NOT NULL DEFAULT 1,
+    move_table INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS kait_run_record_events (
@@ -995,13 +1030,30 @@ CREATE TABLE IF NOT EXISTS kait_run_record_aliases (
     UNIQUE (run_id, alias)
 );
 
+CREATE TABLE IF NOT EXISTS kait_run_configs (
+    config_id TEXT NOT NULL PRIMARY KEY,
+    payload TEXT NOT NULL,
+    created_ms BIGINT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS kait_limit_totals (
+    limit_key TEXT NOT NULL PRIMARY KEY,
+    used BIGINT NOT NULL,
+    held BIGINT NOT NULL,
+    CHECK (used >= 0 AND held >= 0)
+);
+
 CREATE INDEX IF NOT EXISTS kait_runs_unfinished ON kait_runs (run_id) WHERE status IN ('running', 'waiting');
 
 CREATE UNIQUE INDEX IF NOT EXISTS kait_approvals_by_reference ON kait_approvals (reference);
 
 CREATE INDEX IF NOT EXISTS kait_approvals_by_expiry ON kait_approvals (expires_at, run_id, approval_id);
 
-INSERT INTO kait_schema (name, version) VALUES ('execution', 6) ON CONFLICT (name) DO NOTHING;
+CREATE INDEX IF NOT EXISTS kait_steps_by_key ON kait_steps (idempotency_key) WHERE length(idempotency_key) <= 512;
+
+INSERT INTO kait_schema (name, version) VALUES ('execution_reads', 7) ON CONFLICT (name) DO NOTHING;
+
+INSERT INTO kait_schema (name, version) VALUES ('execution', 7) ON CONFLICT (name) DO NOTHING;
 ```
 
 ### Moving version 4 execution tables
@@ -1141,6 +1193,106 @@ CREATE TABLE kait_run_record_aliases (
 INSERT INTO kait_run_record_heads (run_id, record_id, next_seq, coverage, sealed) VALUES (?, ?, 0, 'legacyPrefixMissing', ?);
 
 UPDATE kait_schema SET version = 6 WHERE name = 'execution' AND version = 5;
+```
+
+### Moving version 6 execution tables
+
+Version 7 adds columns to four tables and two tables that belong to
+no run. `migrateSchema()` runs these statements in one transaction,
+after the ones above for older tables, and checks first that neither
+of the two tables exists. It runs the `UPDATE` of a step once for each
+step whose own payload names a tool, an idempotency key or an outcome,
+checks that every one of them got it, and moves the marker last; any
+failure rolls everything back.
+
+SQLite:
+
+```sql
+UPDATE kait_schema SET version = version WHERE name = 'execution';
+
+ALTER TABLE kait_runs ADD COLUMN stop_request TEXT;
+
+ALTER TABLE kait_runs ADD COLUMN stop_seen TEXT;
+
+ALTER TABLE kait_steps ADD COLUMN tool TEXT;
+
+ALTER TABLE kait_steps ADD COLUMN idempotency_key TEXT;
+
+ALTER TABLE kait_steps ADD COLUMN outcome TEXT;
+
+ALTER TABLE kait_steps ADD COLUMN output TEXT;
+
+ALTER TABLE kait_approvals ADD COLUMN note TEXT;
+
+ALTER TABLE kait_run_record_heads ADD COLUMN format INTEGER NOT NULL DEFAULT 1;
+
+ALTER TABLE kait_run_record_heads ADD COLUMN move_table INTEGER NOT NULL DEFAULT 1;
+
+CREATE TABLE kait_run_configs (
+    config_id TEXT NOT NULL PRIMARY KEY,
+    payload TEXT NOT NULL,
+    created_ms INTEGER NOT NULL
+);
+
+CREATE TABLE kait_limit_totals (
+    limit_key TEXT NOT NULL PRIMARY KEY,
+    used INTEGER NOT NULL,
+    held INTEGER NOT NULL,
+    CHECK (used >= 0 AND held >= 0)
+);
+
+UPDATE kait_steps SET tool = ?, idempotency_key = ?, outcome = ? WHERE run_id = ? AND step_id = ? AND step_version = ?;
+
+CREATE INDEX IF NOT EXISTS kait_steps_by_key ON kait_steps (idempotency_key) WHERE length(idempotency_key) <= 512;
+
+INSERT INTO kait_schema (name, version) VALUES ('execution_reads', 7) ON CONFLICT (name) DO UPDATE SET version = excluded.version;
+
+UPDATE kait_schema SET version = 7 WHERE name = 'execution' AND version = 6;
+```
+
+PostgreSQL:
+
+```sql
+LOCK TABLE kait_runs, kait_steps, kait_approvals, kait_schema, kait_run_record_heads IN ACCESS EXCLUSIVE MODE;
+
+ALTER TABLE kait_runs ADD COLUMN stop_request TEXT;
+
+ALTER TABLE kait_runs ADD COLUMN stop_seen TEXT;
+
+ALTER TABLE kait_steps ADD COLUMN tool TEXT;
+
+ALTER TABLE kait_steps ADD COLUMN idempotency_key TEXT;
+
+ALTER TABLE kait_steps ADD COLUMN outcome TEXT;
+
+ALTER TABLE kait_steps ADD COLUMN output TEXT;
+
+ALTER TABLE kait_approvals ADD COLUMN note TEXT;
+
+ALTER TABLE kait_run_record_heads ADD COLUMN format INTEGER NOT NULL DEFAULT 1;
+
+ALTER TABLE kait_run_record_heads ADD COLUMN move_table INTEGER NOT NULL DEFAULT 1;
+
+CREATE TABLE kait_run_configs (
+    config_id TEXT NOT NULL PRIMARY KEY,
+    payload TEXT NOT NULL,
+    created_ms BIGINT NOT NULL
+);
+
+CREATE TABLE kait_limit_totals (
+    limit_key TEXT NOT NULL PRIMARY KEY,
+    used BIGINT NOT NULL,
+    held BIGINT NOT NULL,
+    CHECK (used >= 0 AND held >= 0)
+);
+
+UPDATE kait_steps SET tool = ?, idempotency_key = ?, outcome = ? WHERE run_id = ? AND step_id = ? AND step_version = ?;
+
+CREATE INDEX IF NOT EXISTS kait_steps_by_key ON kait_steps (idempotency_key) WHERE length(idempotency_key) <= 512;
+
+INSERT INTO kait_schema (name, version) VALUES ('execution_reads', 7) ON CONFLICT (name) DO UPDATE SET version = excluded.version;
+
+UPDATE kait_schema SET version = 7 WHERE name = 'execution' AND version = 6;
 ```
 
 ### Deleting finished runs

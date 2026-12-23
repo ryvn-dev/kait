@@ -41,7 +41,8 @@ import javax.sql.DataSource
 
 /**
  * [ExecutionStore] in four SQL tables (`<prefix>runs`, `<prefix>steps`, `<prefix>approvals`, `<prefix>run_leases`),
- * three run record tables and a schema marker (`<prefix>schema`) over plain JDBC. Each change is one transaction that first moves the run row's version with
+ * three run record tables, two tables that belong to no run (`<prefix>run_configs`, `<prefix>limit_totals`) and a schema
+ * marker (`<prefix>schema`) over plain JDBC. Each change is one transaction that first moves the run row's version with
  * `UPDATE ... WHERE version = ?`, so two connections or processes changing one run are serialized by the database and
  * the loser gets KAIT-E126; a transaction the database aborts for contention (PostgreSQL 40001 or 40P01, SQLite BUSY
  * or LOCKED) is run again after a short, growing, jittered wait, store SQL only, at most five times in all, and then
@@ -70,6 +71,9 @@ import javax.sql.DataSource
  * The rows stay as long as the run's rows do. At 100,000 events a record is full: a change that would record one more is
  * refused with [IllegalStateException], except the end of a started step and the finish, and a lease is taken or given
  * up without its event.
+ *
+ * A step's row keeps the tool, the idempotency key and the outcome of its call in columns beside its payload, filled in
+ * the same statement from the `tool`, `idempotencyKey` and `outcome` the payload has; a key is stored as it is.
  *
  * Nothing is deleted by itself: call [deleteFinishedRuns] from a job of your own to remove old finished runs.
  */
@@ -103,6 +107,9 @@ public class JdbcExecutionStore(
     /** A finished run old enough to delete: [changedAt] as its column holds it, and the state of a child run. */
     private class FinishedRow(val runId: String, val changedAt: Any, val childPayload: String?)
 
+    /** A step whose columns [stored] leaves open, and what they are when [found] is read from its payload. */
+    private class UnfilledStep(val runId: String, val step: StepKey, val stored: StepColumns, val found: StepColumns)
+
     private class LeaseRow(
         val leased: Boolean,
         val created: Boolean,
@@ -126,18 +133,29 @@ public class JdbcExecutionStore(
     private val approvals = "${tablePrefix}approvals"
     private val marker = "${tablePrefix}schema"
     private val leases = "${tablePrefix}run_leases"
+    private val configs = "${tablePrefix}run_configs"
+    private val totals = "${tablePrefix}limit_totals"
     private val transactions = JdbcTransactions(dataSource, dialect)
     private val records = RunRecordTables(tablePrefix, dialect, if (dialect == JdbcDialect.Sqlite) "INTEGER" else "BIGINT")
+    private val fillStepSql = "UPDATE $steps SET tool = ?, idempotency_key = ?, outcome = ? WHERE run_id = ? AND step_id = ? AND step_version = ?"
     private val columns = records.columns + mapOf(
-        runs to listOf("run_id", "version", "status", "payload", "updated_at"),
-        steps to listOf("run_id", "step_id", "step_version", "state", "run_version", "payload", "updated_at", "start_epoch"),
+        runs to listOf("run_id", "version", "status", "payload", "updated_at", "stop_request", "stop_seen"),
+        steps to listOf(
+            "run_id", "step_id", "step_version", "state", "run_version", "payload", "updated_at", "start_epoch", "tool", "idempotency_key",
+            "outcome", "output",
+        ),
         approvals to listOf("run_id", "approval_id", "state", "run_version", "payload", "decided_by", "decided_at", "updated_at") +
-            addedApprovalColumns.keys,
+            addedApprovalColumns.keys + "note",
         marker to listOf("name", "version"),
         leases to listOf("run_id", "mode", "created", "epoch", "nonce", "until_ms", "last_ms"),
+        configs to listOf("config_id", "payload", "created_ms"),
+        totals to listOf("limit_key", "used", "held"),
     )
 
     internal var leaseTiming: LeaseTiming = LeaseTiming()
+
+    /** How many steps [migrateSchema] reads at a time. */
+    internal var fillPage: Int = 100
 
     private val createTables: List<String>
 
@@ -157,6 +175,14 @@ public class JdbcExecutionStore(
      * per stored run. Shown in docs/stores.md.
      */
     internal val migrationFromVersion5: List<String>
+
+    /**
+     * What [migrateSchema] runs on version 6 tables, in order, with its checks in between; the step update runs once
+     * per stored step. Shown in docs/stores.md.
+     */
+    internal val migrationFromVersion6: List<String>
+
+    private val stepKeyIndex: String
 
     private val lockForMigrationSql: String
 
@@ -182,6 +208,7 @@ public class JdbcExecutionStore(
             }
         }
         val unfinishedIndex = index("runs_unfinished", "runs", "run_id", where = UNFINISHED)
+        stepKeyIndex = index("steps_by_key", "steps", "idempotency_key", where = INDEXED_KEY)
         createMarker = """
             CREATE TABLE IF NOT EXISTS $marker (
                 name TEXT NOT NULL PRIMARY KEY,
@@ -199,7 +226,9 @@ public class JdbcExecutionStore(
                 version $integer NOT NULL,
                 status TEXT NOT NULL,
                 payload TEXT NOT NULL,
-                updated_at $timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP
+                updated_at $timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                stop_request TEXT,
+                stop_seen TEXT
             )
             """.trimIndent(),
             """
@@ -212,6 +241,10 @@ public class JdbcExecutionStore(
                 payload TEXT NOT NULL,
                 updated_at $timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 start_epoch $integer,
+                tool TEXT,
+                idempotency_key TEXT,
+                outcome TEXT,
+                output TEXT,
                 PRIMARY KEY (run_id, step_id, step_version)
             )
             """.trimIndent(),
@@ -226,16 +259,17 @@ public class JdbcExecutionStore(
                 decided_at TEXT,
                 updated_at $timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 ${addedApprovalColumns.entries.joinToString(",\n                ") { (name, type) -> "$name ${type(integer)}" }},
+                note TEXT,
                 PRIMARY KEY (run_id, approval_id)
             )
             """.trimIndent(),
             createMarker,
             createLeases(integer, ifNotExists = true),
-        ) + records.createTables
-        afterTables = listOf(unfinishedIndex) + approvalIndexes + listOf(
-            "INSERT INTO $marker (name, version) VALUES ('$SCHEMA_COMPONENT', $EXECUTION_SCHEMA_VERSION) " +
-                "ON CONFLICT (name) DO NOTHING",
-        )
+        ) + records.createTables + createUnowned(integer, ifNotExists = true)
+        afterTables = listOf(unfinishedIndex) + approvalIndexes + stepKeyIndex +
+            listOf(READS_COMPONENT to EXECUTION_READS_VERSION, SCHEMA_COMPONENT to EXECUTION_SCHEMA_VERSION).map { (name, version) ->
+                "INSERT INTO $marker (name, version) VALUES ('$name', $version) ON CONFLICT (name) DO NOTHING"
+            }
         schema = createTables + afterTables
         migrationFromVersion3 = addedApprovalColumns.map { (name, type) -> "ALTER TABLE $approvals ADD COLUMN $name ${type(integer)}" }
         lockForMigrationSql = when (dialect) {
@@ -253,6 +287,43 @@ public class JdbcExecutionStore(
         migrationFromVersion5 = listOf(lockForMigrationSql) + records.createForMigration + listOf(
             records.insertLegacyHeadSql,
             "UPDATE $marker SET version = 6 WHERE name = '$SCHEMA_COMPONENT' AND version = 5",
+        )
+        val added = listOf(
+            runs to "stop_request", runs to "stop_seen", steps to "tool", steps to "idempotency_key", steps to "outcome", steps to "output",
+            approvals to "note",
+        )
+        migrationFromVersion6 = listOf(
+            when (dialect) {
+                JdbcDialect.PostgreSql -> "LOCK TABLE $runs, $steps, $approvals, $marker, ${records.heads} IN ACCESS EXCLUSIVE MODE"
+                JdbcDialect.Sqlite -> lockForMigrationSql
+            },
+        ) + added.map { (table, column) -> "ALTER TABLE $table ADD COLUMN $column TEXT" } + records.addColumns +
+            createUnowned(integer, ifNotExists = false) + fillStepSql + stepKeyIndex + listOf(
+                "INSERT INTO $marker (name, version) VALUES ('$READS_COMPONENT', $EXECUTION_READS_VERSION) " +
+                    "ON CONFLICT (name) DO UPDATE SET version = excluded.version",
+                "UPDATE $marker SET version = 7 WHERE name = '$SCHEMA_COMPONENT' AND version = 6",
+            )
+    }
+
+    /** The tables whose rows belong to no run, so that deleting a run leaves them. */
+    private fun createUnowned(integer: String, ifNotExists: Boolean): List<String> {
+        val create = if (ifNotExists) "CREATE TABLE IF NOT EXISTS" else "CREATE TABLE"
+        return listOf(
+            """
+            $create $configs (
+                config_id TEXT NOT NULL PRIMARY KEY,
+                payload TEXT NOT NULL,
+                created_ms $integer NOT NULL
+            )
+            """.trimIndent(),
+            """
+            $create $totals (
+                limit_key TEXT NOT NULL PRIMARY KEY,
+                used $integer NOT NULL,
+                held $integer NOT NULL,
+                CHECK (used >= 0 AND held >= 0)
+            )
+            """.trimIndent(),
         )
     }
 
@@ -299,10 +370,10 @@ public class JdbcExecutionStore(
         "SELECT step_id, step_version, state, run_version, payload, updated_at, start_epoch FROM $steps " +
             "WHERE run_id = ? AND step_id = ? AND step_version = ?"
     private val insertStepSql =
-        "INSERT INTO $steps (run_id, step_id, step_version, state, run_version, payload, updated_at, start_epoch) " +
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO $steps (run_id, step_id, step_version, state, run_version, payload, tool, idempotency_key, outcome, updated_at, start_epoch) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     private val updateStepSql =
-        "UPDATE $steps SET state = ?, run_version = ?, payload = ?, updated_at = CURRENT_TIMESTAMP " +
+        "UPDATE $steps SET state = ?, run_version = ?, payload = ?, tool = ?, idempotency_key = ?, outcome = ?, updated_at = CURRENT_TIMESTAMP " +
             "WHERE run_id = ? AND step_id = ? AND step_version = ?"
     private val selectApprovalsSql =
         "SELECT approval_id, state, payload, decided_by, decided_at, edited_arguments FROM $approvals WHERE run_id = ? " +
@@ -319,6 +390,13 @@ public class JdbcExecutionStore(
         "SELECT approval_id, state, payload, decided_by, decided_at, edited_arguments, run_id FROM $approvals WHERE reference = ?"
     private val fillApprovalSql =
         "UPDATE $approvals SET reference = ?, tenant = ?, principal = ?, expires_at = ? WHERE run_id = ? AND approval_id = ?"
+    private fun unfilledStepsSql(after: String) =
+        "SELECT run_id, step_id, step_version, state, run_version, payload, tool, idempotency_key, outcome FROM $steps " +
+            "WHERE (tool IS NULL OR idempotency_key IS NULL OR (outcome IS NULL AND state <> '$STEP_STARTED'))$after " +
+            "ORDER BY run_id, step_id, step_version LIMIT ?"
+    private val unfilledStepsFirstSql = unfilledStepsSql("")
+    private val unfilledStepsAfterSql = unfilledStepsSql(" AND (run_id, step_id, step_version) > (?, ?, ?)")
+    private val countStepColumnsSql = "SELECT count(tool), count(idempotency_key), count(outcome) FROM $steps"
     private val moveMarkerSql = "UPDATE $marker SET version = ? WHERE name = '$SCHEMA_COMPONENT' AND version = ?"
     private val leaseTimeSql = when (dialect) {
         JdbcDialect.Sqlite -> "SELECT strftime('%Y-%m-%d %H:%M:%f', 'now')"
@@ -361,8 +439,10 @@ public class JdbcExecutionStore(
 
     /**
      * Runs [schema] in one transaction, creating nothing that exists, and checks the tables: a table without the
-     * columns this version writes, or a schema marker with another version, throws [KaitConfigurationException]
-     * KAIT-E217 and nothing is created. Other failures throw the driver's [SQLException].
+     * columns this version writes, or a schema marker with an earlier version, throws [KaitConfigurationException]
+     * KAIT-E217 and nothing is created. Tables a later version made are used as they are when their marker says that
+     * this version may, in its row `execution_reads`, and refused the same way otherwise. Other failures throw the
+     * driver's [SQLException].
      */
     public suspend fun createSchema() {
         withContext(dispatcher) {
@@ -370,35 +450,59 @@ public class JdbcExecutionStore(
                 transactions.lockForWriting(connection, marker)
                 connection.createStatement().use { statement -> statement.execute(createMarker) }
                 if (transactions.recordedVersion(connection, marker, SCHEMA_COMPONENT) != null) {
-                    transactions.checkMarker(
-                        connection, marker, SCHEMA_COMPONENT, EXECUTION_SCHEMA_VERSION, "the execution tables", migrations,
-                    )
+                    val recorded = usableVersion(connection)
                     transactions.checkTables(connection, columns)
+                    if (recorded > EXECUTION_SCHEMA_VERSION) return@run
                 }
                 connection.createStatement().use { statement -> createTables.forEach { statement.execute(it) } }
                 transactions.checkTables(connection, columns)
                 connection.createStatement().use { statement -> afterTables.forEach { statement.execute(it) } }
-                transactions.checkMarker(
-                    connection, marker, SCHEMA_COMPONENT, EXECUTION_SCHEMA_VERSION, "the execution tables", migrations,
-                )
+                usableVersion(connection)
             }
         }
     }
 
+    /** The version the tables record, which is this one or a later one that lets this one use them; else KAIT-E217. */
+    private fun usableVersion(connection: Connection): Long {
+        val recorded = transactions.recordedVersion(connection, marker, SCHEMA_COMPONENT)
+        if (recorded == null || recorded < EXECUTION_SCHEMA_VERSION) {
+            throw transactions.markerRefused(marker, recorded, EXECUTION_SCHEMA_VERSION, "the execution tables", migrations)
+        }
+        val reads = transactions.recordedVersion(connection, marker, READS_COMPONENT)
+        if (reads != null && reads <= EXECUTION_SCHEMA_VERSION) return recorded
+        val problem = if (reads == null) {
+            "has no row '$READS_COMPONENT', which says which versions may use them. The row was deleted or the tables were made by hand: put " +
+                "it back with the value the version that made the tables writes"
+        } else {
+            "says that only version $reads or later may use them. Use the kait-store-jdbc version that made or migrated them"
+        }
+        throw KaitConfigurationException(
+            "KAIT-E217",
+            "Table $marker records schema version $recorded for the execution tables and $problem, or pass another table prefix so " +
+                "that new tables are created. This version of kait-store-jdbc reads and writes schema version " +
+                "$EXECUTION_SCHEMA_VERSION, and nothing was changed.",
+        )
+    }
+
     /**
-     * Moves tables of schema version 3, 4 or 5, written before this change, to version 6 in one transaction under an
-     * exclusive lock, keeping every row. From version 3 it adds the approval columns version 4 lists approvals by and
+     * Moves tables of schema version 3, 4, 5 or 6 to version 7 in one transaction under an exclusive lock, keeping every
+     * row. From version 3 it adds the approval columns version 4 lists approvals by and
      * resolves references with, fills them for the approvals already stored, each with a new reference, and creates
      * their indexes. From version 4 it adds the step column that records the lease a step was started under, creates
      * `<prefix>run_leases` and gives every stored run a row there that marks it as created outside any lease, so it
      * keeps its behaviour and is never leased; it checks that every run got one, and records version 5. From version
      * 5 it creates the three run record tables and gives every stored run a record head with a new record id, no
      * events and coverage `legacyPrefixMissing`, sealed when the run finished; it invents no event for what happened
-     * before, checks that every run got a head, and records version 6 last. Tables already at version 6 are checked,
-     * not changed. Call it once, from one process, with every writer stopped, before
-     * [createSchema], which refuses older tables until then; tables of any other version, or without a schema marker,
-     * throw [KaitConfigurationException] KAIT-E217 and nothing is changed. Other failures throw the driver's
-     * [SQLException], and nothing is changed either.
+     * before, checks that every run got a head, and records version 6. From version 6 it adds columns and two tables,
+     * fills the tool, the idempotency key and the outcome of every stored step from the step's own payload, checks that
+     * each one got them, and records version 7 last. The lock is held while it reads every step.
+     *
+     * Call it once, from one process, before [createSchema], which refuses older tables until then, and with every
+     * writer stopped. Only at version 6 may processes of the version that made the tables go on: they wait for the lock,
+     * and leave the new columns of the steps they write empty. Call it again when the last of them has ended: at version
+     * 7 it fills the columns that are empty and changes nothing else. Tables a later version made are checked, not
+     * changed. Tables of any other version, or without a schema marker, throw [KaitConfigurationException] KAIT-E217 and
+     * nothing is changed. Other failures throw the driver's [SQLException], and nothing is changed either.
      */
     public suspend fun migrateSchema() {
         withContext(dispatcher) {
@@ -408,15 +512,21 @@ public class JdbcExecutionStore(
                     throw notMigrated(null)
                 }
                 connection.createStatement().use { it.execute(lockForMigrationSql) }
-                when (val recorded = transactions.recordedVersion(connection, marker, SCHEMA_COMPONENT)) {
-                    EXECUTION_SCHEMA_VERSION.toLong() -> transactions.checkTables(connection, columns)
-                    3L, 4L, 5L -> {
+                val recorded = transactions.recordedVersion(connection, marker, SCHEMA_COMPONENT)
+                when {
+                    recorded == null || recorded < 3L -> throw notMigrated(recorded)
+                    recorded < EXECUTION_SCHEMA_VERSION -> {
                         if (recorded == 3L) migrateFrom3(connection)
                         if (recorded <= 4L) migrateFrom4(connection)
-                        migrateFrom5(connection)
+                        if (recorded <= 5L) migrateFrom5(connection)
+                        migrateFrom6(connection)
                         transactions.checkTables(connection, columns)
                     }
-                    else -> throw notMigrated(recorded)
+                    else -> {
+                        usableVersion(connection)
+                        transactions.checkTables(connection, columns)
+                        if (recorded == EXECUTION_SCHEMA_VERSION.toLong()) fillSteps(connection)
+                    }
                 }
             }
         }
@@ -439,14 +549,7 @@ public class JdbcExecutionStore(
     }
 
     private fun migrateFrom4(connection: Connection) {
-        if (transactions.tableExists(connection, leases)) {
-            throw KaitConfigurationException(
-                "KAIT-E217",
-                "Table $leases already exists, but $marker records schema version 4 for the execution tables, so " +
-                    "nothing was changed: its rows were not written by this migration. Drop the table if nothing uses " +
-                    "it and call migrateSchema again, or pass another table prefix.",
-            )
-        }
+        refuseTablesOfOthers(connection, setOf(leases), version = 4)
         connection.createStatement().use { statement -> migrationFromVersion4.subList(1, 4).forEach { statement.execute(it) } }
         val runCount = connection.query(countRunsSql) { it.getLong(1) }.single()
         val leaseCount = connection.query(countLeasesSql) { it.getLong(1) }.single()
@@ -462,14 +565,7 @@ public class JdbcExecutionStore(
     }
 
     private fun migrateFrom5(connection: Connection) {
-        records.columns.keys.firstOrNull { transactions.tableExists(connection, it) }?.let { table ->
-            throw KaitConfigurationException(
-                "KAIT-E217",
-                "Table $table already exists, but $marker records schema version 5 for the execution tables, so " +
-                    "nothing was changed: its rows were not written by this migration. Drop the table if nothing uses " +
-                    "it and call migrateSchema again, or pass another table prefix.",
-            )
-        }
+        refuseTablesOfOthers(connection, records.columns.keys, version = 5)
         connection.createStatement().use { statement -> records.createForMigration.forEach { statement.execute(it) } }
         connection.query(selectRunStatusesSql) { it.getString(1) to it.getString(2) }.forEach { (runId, status) ->
             connection.update(records.insertLegacyHeadSql, runId, java.util.UUID.randomUUID().toString(), if (status == RUN_FINISHED) 1 else 0)
@@ -487,6 +583,77 @@ public class JdbcExecutionStore(
         if (connection.update(migrationFromVersion5.last()) != 1) throw notMigrated(5)
     }
 
+    private fun migrateFrom6(connection: Connection) {
+        refuseTablesOfOthers(connection, setOf(configs, totals), version = 6)
+        val (before, after) = migrationFromVersion6.let { it.take(it.indexOf(fillStepSql)) to it.drop(it.indexOf(fillStepSql) + 1) }
+        connection.createStatement().use { statement -> before.forEach { statement.execute(it) } }
+        fillSteps(connection)
+        connection.createStatement().use { statement -> after.dropLast(1).forEach { statement.execute(it) } }
+        if (connection.update(after.last()) != 1) throw notMigrated(6)
+    }
+
+    /** Refuses [tables] that are there already at schema version [version], which has none of them. */
+    private fun refuseTablesOfOthers(connection: Connection, tables: Set<String>, version: Int) {
+        val table = tables.firstOrNull { transactions.tableExists(connection, it) } ?: return
+        throw KaitConfigurationException(
+            "KAIT-E217",
+            "Table $table already exists, but $marker records schema version $version for the execution tables, so " +
+                "nothing was changed: its rows were not written by this migration. Drop the table if nothing uses " +
+                "it and call migrateSchema again, or pass another table prefix.",
+        )
+    }
+
+    /**
+     * Fills the empty columns of every step from its payload, [fillPage] steps at a time along the primary key, under
+     * the lock [migrateSchema] holds, and checks that each step it filled has them.
+     */
+    private fun fillSteps(connection: Connection) {
+        val expected = countStepColumns(connection)
+        var page = connection.query(unfilledStepsFirstSql, fillPage, read = ::unfilledStep)
+        while (page.isNotEmpty()) {
+            val open = page.filter { it.stored != it.found }
+            open.forEach { row ->
+                if (row.stored.tool == null && row.found.tool != null) expected[0]++
+                if (row.stored.idempotencyKey == null && row.found.idempotencyKey != null) expected[1]++
+                if (row.stored.outcome == null && row.found.outcome != null) expected[2]++
+            }
+            connection.updateEach(
+                fillStepSql,
+                open.map { row ->
+                    listOf(row.found.tool, row.found.idempotencyKey, row.found.outcome, row.runId, row.step.id, row.step.version)
+                },
+            )
+            val last = page.last()
+            page = if (page.size < fillPage) {
+                emptyList()
+            } else {
+                connection.query(unfilledStepsAfterSql, last.runId, last.step.id, last.step.version, fillPage, read = ::unfilledStep)
+            }
+        }
+        val filled = countStepColumns(connection)
+        if (filled != expected) {
+            throw KaitConfigurationException(
+                "KAIT-E217",
+                "Table $steps has $filled steps with a tool, an idempotency key and an outcome where its payloads name $expected, " +
+                    "so nothing was changed. Check that no process writes the tables and call migrateSchema again.",
+            )
+        }
+    }
+
+    /** A step as [unfilledStepsFirstSql] reads it; a column that is filled keeps what it holds. */
+    private fun unfilledStep(row: ResultSet): UnfilledStep {
+        val runId = row.getString(1)
+        val step = StepKey(row.getString(2), row.getInt(3))
+        val read = stepColumns(decodeStepRecord(steps, runId, step, row.getString(4), row.getLong(5), row.getString(6)))
+        val stored = StepColumns(row.getString(7), row.getString(8), row.getString(9))
+        val found = StepColumns(stored.tool ?: read.tool, stored.idempotencyKey ?: read.idempotencyKey, stored.outcome ?: read.outcome)
+        return UnfilledStep(runId, step, stored, found)
+    }
+
+    /** How many steps have a tool, an idempotency key and an outcome. */
+    private fun countStepColumns(connection: Connection): MutableList<Long> =
+        connection.query(countStepColumnsSql) { row -> mutableListOf(row.getLong(1), row.getLong(2), row.getLong(3)) }.single()
+
     private fun notMigrated(recorded: Long?): KaitConfigurationException = KaitConfigurationException(
         "KAIT-E217",
         if (recorded == null) {
@@ -494,7 +661,7 @@ public class JdbcExecutionStore(
                 "Call createSchema to create the tables, or pass the table prefix they were created with."
         } else {
             "Table $marker records schema version $recorded for the execution tables; migrateSchema moves version 3, " +
-                "4 and 5 tables to version $EXECUTION_SCHEMA_VERSION only, and nothing was changed. Use the " +
+                "4, 5 and 6 tables to version $EXECUTION_SCHEMA_VERSION only, and nothing was changed. Use the " +
                 "kait-store-jdbc version that wrote these tables, or pass another table name or prefix so that new " +
                 "tables are created."
         },
@@ -887,14 +1054,18 @@ public class JdbcExecutionStore(
                     StepChange.Fail -> StepRecord.Failed(step, existing?.intent, payload, next)
                 }
                 val stored = encodeStepPayload(record)
+                val kept = stepColumns(record)
                 if (existing == null) {
                     val startEpoch: Any = if (row != null && row.leased) checkNotNull(lease).grant.epoch else NullInteger
                     connection.update(
-                        insertStepSql, runId, step.id, step.version, stepStateColumn(record), next, stored,
-                        timestampParameter(timeOn(connection)), startEpoch,
+                        insertStepSql, runId, step.id, step.version, stepStateColumn(record), next, stored, kept.tool,
+                        kept.idempotencyKey, kept.outcome, timestampParameter(timeOn(connection)), startEpoch,
                     )
                 } else {
-                    connection.update(updateStepSql, stepStateColumn(record), next, stored, runId, step.id, step.version)
+                    connection.update(
+                        updateStepSql, stepStateColumn(record), next, stored, kept.tool, kept.idempotencyKey, kept.outcome, runId, step.id,
+                        step.version,
+                    )
                 }
                 val kind = when (change) {
                     StepChange.Start -> "step.started"
@@ -1224,6 +1395,18 @@ private fun Connection.update(sql: String, vararg parameters: Any?): Int =
         statement.executeUpdate()
     }
 
+/** Runs [sql] once for each of [rows] of parameters, in one batch. */
+private fun Connection.updateEach(sql: String, rows: List<List<Any?>>) {
+    if (rows.isEmpty()) return
+    prepareStatement(sql).use { statement ->
+        rows.forEach { row ->
+            statement.bind(row.toTypedArray())
+            statement.addBatch()
+        }
+        statement.executeBatch()
+    }
+}
+
 private fun <T> Connection.query(sql: String, vararg parameters: Any?, read: (ResultSet) -> T): List<T> =
     prepareStatement(sql).use { statement ->
         statement.bind(parameters)
@@ -1248,13 +1431,22 @@ private fun java.sql.PreparedStatement.bind(parameters: Array<out Any?>) {
 
 private const val SCHEMA_COMPONENT = "execution"
 
+/** The marker row that names the oldest version whose code may use the tables. */
+private const val READS_COMPONENT = "execution_reads"
+
+/**
+ * The steps in the index of idempotency keys: a key may be of any length, and an entry of a PostgreSQL index may not. A
+ * query for a key uses the index when it repeats this condition.
+ */
+private const val INDEXED_KEY = "length(idempotency_key) <= 512"
+
 private const val UNFINISHED = "status IN ('running', 'waiting')"
 
 /** How the runtime starts the run id of a child agent's run. */
 private const val CHILD_RUN_PREFIX = "kait:child:"
 
 /** Versions [JdbcExecutionStore.migrateSchema] moves to the current one. */
-private val migrations: Map<Int, String> = mapOf(3 to "migrateSchema()", 4 to "migrateSchema()", 5 to "migrateSchema()")
+private val migrations: Map<Int, String> = (3..6).associateWith { "migrateSchema()" }
 
 /** A run created outside any lease, which keeps its behaviour and is never leased. */
 private const val MODE_LEGACY = "legacy"

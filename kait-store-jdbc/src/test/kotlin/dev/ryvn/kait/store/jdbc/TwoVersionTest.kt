@@ -221,6 +221,22 @@ abstract class TwoVersionTest {
     }
 
     @Test
+    fun aSecondMigrationFillsWhatTheReleasedVersionLeftEmptyAndOneThatStartsAfterTheFirstIsRefused() {
+        val turn = Turn(Errand.Payment)
+        turn.does(Released, "resume", "approve" to turn.pausedBy(Released))
+        fun columns() = storage.database.rows(
+            "SELECT tool, idempotency_key, outcome FROM ${storage.database.prefix}steps WHERE run_id = '${turn.run}'",
+        )
+        assertEquals(listOf(listOf(null, null, null)), columns(), "the released version does not know the columns")
+
+        assertEquals("KAIT-E217", worker(Released).ask("createSchema").text("refused"))
+        worker(Current).must("migrateSchema")
+
+        assertEquals(listOf(listOf("pay", "pay:${turn.run}:a", "completed")), columns())
+        turn.assertFinished("done: paid a", "pay:${turn.run}:a")
+    }
+
+    @Test
     fun theReleasedVersionRefusesATurnOfALaterFormatAndChangesNothing() {
         val turn = Turn(Errand.Payment)
         val asked = turn.pausedBy(Released)

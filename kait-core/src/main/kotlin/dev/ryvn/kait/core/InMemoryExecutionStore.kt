@@ -435,6 +435,10 @@ public class InMemoryExecutionStore(
         return row
     }
 
+    /** The columns of each step of [runId], in the order the steps changed; empty for a run this store does not have. */
+    internal fun stepColumns(runId: String): Map<StepKey, StepColumns> =
+        synchronized(runs) { runs[runId]?.steps?.mapValues { (_, record) -> stepColumns(record) }.orEmpty() }
+
     /** Test seam: the number and nonce of the last lease of [runId], or null when it has no lease row. */
     internal fun leaseState(runId: String): Pair<Long, String?>? = synchronized(runs) { leases[runId]?.let { it.epoch to it.nonce } }
 

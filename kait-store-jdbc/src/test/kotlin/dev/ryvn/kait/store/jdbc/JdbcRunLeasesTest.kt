@@ -12,6 +12,7 @@ import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.leases.RunLeasesContract
+import dev.ryvn.kait.released.Database
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -161,17 +162,14 @@ abstract class JdbcRunLeasesContract : RunLeasesContract() {
             current.startStep("enrolled", StepKey("charge", 1), JsonPrimitive("intent"), e)
         }
         val before = current.loadRun("old")!!
-        execute("DROP TABLE ${tablePrefix}run_leases")
-        listOf("heads", "events", "aliases").forEach { execute("DROP TABLE ${tablePrefix}run_record_$it") }
-        execute("ALTER TABLE ${tablePrefix}steps DROP COLUMN start_epoch")
-        execute("UPDATE ${tablePrefix}schema SET version = 4 WHERE name = 'execution'")
+        takenBack(tablePrefix, 4).forEach(::execute)
         val refused = assertFailsWith<KaitConfigurationException> { store().createSchema() }
         assertTrue(refused.message!!.contains("records schema version 4") && refused.message!!.contains("migrateSchema"), refused.message)
 
         store().migrateSchema()
         store().migrateSchema()
         val migrated = store().also { it.createSchema() }
-        assertEquals(listOf("6"), query("SELECT version FROM ${tablePrefix}schema"))
+        assertEquals(listOf("7"), query("SELECT version FROM ${tablePrefix}schema WHERE name = 'execution'"))
         val after = migrated.loadRun("old")!!
         assertEquals(before.run.version, after.run.version)
         assertEquals(before.steps.map { it::class to it.runVersion }, after.steps.map { it::class to it.runVersion })
@@ -195,8 +193,7 @@ abstract class JdbcRunLeasesContract : RunLeasesContract() {
     @Test
     fun `migrateSchema refuses a run lease table it did not write and changes nothing`() = runBlocking {
         leasedStore(60_000, 10_000, 59_000)
-        execute("ALTER TABLE ${tablePrefix}steps DROP COLUMN start_epoch")
-        execute("UPDATE ${tablePrefix}schema SET version = 4 WHERE name = 'execution'")
+        takenBack(tablePrefix, 4).filterNot { "run_leases" in it }.forEach(::execute)
         val refused = assertFailsWith<KaitConfigurationException> { store().migrateSchema() }
         assertEquals("KAIT-E217", refused.code)
         assertTrue(refused.message!!.contains("${tablePrefix}run_leases already exists"), refused.message)
@@ -243,6 +240,6 @@ class PostgresRunLeasesTest : JdbcRunLeasesContract() {
     override fun newDataSource(): DataSource = PostgresTestDatabase.dataSource()
 
     override fun dispose() {
-        PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases").map { tablePrefix + it }.toTypedArray())
+        PostgresTestDatabase.dropTables(*Database.storeTables.map { tablePrefix + it }.toTypedArray())
     }
 }

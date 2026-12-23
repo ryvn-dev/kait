@@ -11,6 +11,7 @@ import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.records.RunRecordsContract
+import dev.ryvn.kait.released.Database
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -82,15 +83,14 @@ abstract class JdbcRunRecordsContract : RunRecordsContract() {
         current.saveRun("done", RunStatus.Finished, state, v)
         v = current.saveRun("open", RunStatus.Running, state, RunSnapshot.NO_VERSION)
         v = current.startStep("open", StepKey("charge", 1), state, v)
-        listOf("heads", "events", "aliases").forEach { execute("DROP TABLE ${tablePrefix}run_record_$it") }
-        execute("UPDATE ${tablePrefix}schema SET version = 5 WHERE name = 'execution'")
+        takenBack(tablePrefix, 5).forEach(::execute)
         val refused = assertFailsWith<KaitConfigurationException> { store().createSchema() }
         assertTrue(refused.message!!.contains("records schema version 5") && refused.message!!.contains("migrateSchema"), refused.message)
 
         store().migrateSchema()
         store().migrateSchema()
         val migrated = store().also { it.createSchema() }
-        assertEquals(listOf("6"), query("SELECT version FROM ${tablePrefix}schema"))
+        assertEquals(listOf("7"), query("SELECT version FROM ${tablePrefix}schema WHERE name = 'execution'"))
         assertEquals(listOf("0"), query("SELECT count(*) FROM ${tablePrefix}run_record_events"))
         val done = migrated.runRecord("done")
         assertEquals(JsonPrimitive("legacyPrefixMissing"), done["coverage"])
@@ -109,8 +109,7 @@ abstract class JdbcRunRecordsContract : RunRecordsContract() {
     @Test
     fun `migrateSchema refuses a run record table it did not write and changes nothing`() = runBlocking {
         recordStore()
-        execute("DROP TABLE ${tablePrefix}run_record_events")
-        execute("UPDATE ${tablePrefix}schema SET version = 5 WHERE name = 'execution'")
+        takenBack(tablePrefix, 5).filterNot { "run_record_heads" in it }.forEach(::execute)
         val refused = assertFailsWith<KaitConfigurationException> { store().migrateSchema() }
         assertEquals("KAIT-E217", refused.code)
         assertTrue(refused.message!!.contains("${tablePrefix}run_record_heads already exists"), refused.message)
@@ -227,9 +226,7 @@ class PostgresRunRecordsTest : JdbcRunRecordsContract() {
 
     override fun dispose() {
         PostgresTestDatabase.dropTables(
-            *listOf(
-                "runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases",
-            ).map { tablePrefix + it }.toTypedArray(),
+            *Database.storeTables.map { tablePrefix + it }.toTypedArray(),
         )
     }
 }
