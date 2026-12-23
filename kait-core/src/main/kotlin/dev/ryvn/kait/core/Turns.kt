@@ -653,6 +653,9 @@ internal fun turnStepId(step: Int, index: Int): String = "tool-call:$step:$index
 /** The step of tool call [index] of model step [step] of a turn. */
 internal fun turnStep(step: Int, index: Int): StepKey = StepKey(turnStepId(step, index), 0)
 
+/** The model step of a turn whose tool call this step is of; null for a step of another kind. */
+internal fun StepKey.modelStep(): Int? = id.removePrefix("tool-call:").takeIf { it != id }?.substringBefore(':')?.toIntOrNull()
+
 /** True once a write was started in the model step that [call], the step of one of its calls, is of; a refusal has no intent. */
 internal fun StoredRun.wroteIn(call: StepKey): Boolean {
     val calls = call.id.substringBeforeLast(':') + ":"

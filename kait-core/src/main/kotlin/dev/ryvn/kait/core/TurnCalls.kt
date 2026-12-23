@@ -141,12 +141,13 @@ internal class TurnCalls<C>(
         val decoded = TurnCheckpoint.decodeTurn(runId, stored.run.state)
         val checkpoint = decoded.checkpoint
         requireFinishable(runId, checkpoint)
+        requireEarlierStepsEnded(store, checkpoint, stored)
         requireSameTools(toolsByName, runId, checkpoint, stored)
         requireSameHistory(checkpointer, runId, checkpoint)
         requireSettledBindings(toolsByName, runId, checkpoint, context, stored)
         requireSameChildren(store, runId, checkpoint, owner, context)
         val rejections = turnApprovals.decide(store, runId, decisions)
-        return TurnSession(durable, checkpoint, owner, rejections, decoded.lineage)
+        return TurnSession(durable, checkpoint.withRecordedEnds(stored), owner, rejections, decoded.lineage)
     }
 
     /**
@@ -166,11 +167,12 @@ internal class TurnCalls<C>(
         if (!expected.sameAs(decoded.lineage.child)) {
             throw changedSetup(parentId, "child run of agent '${expected.name}' was linked to another call or agent setup")
         }
+        requireEarlierStepsEnded(store, decoded.checkpoint, stored)
         requireSameTools(toolsByName, childId, decoded.checkpoint, stored)
         requireSettledBindings(toolsByName, childId, decoded.checkpoint, context, stored)
         val durable = DurableRunState(store, childId, currentCoroutineContext())
         durable.version = stored.run.version
-        return TurnSession(durable, decoded.checkpoint, owner, lineage = decoded.lineage)
+        return TurnSession(durable, decoded.checkpoint.withRecordedEnds(stored), owner, lineage = decoded.lineage)
     }
 }
 

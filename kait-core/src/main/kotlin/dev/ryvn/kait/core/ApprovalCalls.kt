@@ -21,6 +21,7 @@ import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -596,43 +597,46 @@ internal class ApprovalCalls(
         }
     }
 
-    /**
-     * Reads a step's record, which the application may have written by hand: the record's kind decides success, a
-     * failure is Rejected only when it says so in Kait's own shape, and a payload of any other shape is the text.
-     */
-    private suspend fun replay(state: DurableRunState, record: StepRecord, callId: String): ToolResult {
-        val payload = when (record) {
-            is StepRecord.Started -> throw startedConflict(state, record)
-            is StepRecord.Completed -> record.result
-            is StepRecord.Failed -> record.error
-        }
-        val fields = (payload as? JsonObject)?.takeIf { (it["v"] as? JsonPrimitive)?.intOrNull == 1 }
-        val rejected = (fields?.get("outcome") as? JsonPrimitive)?.contentOrNull == "rejected"
-        val outcome = when {
-            record is StepRecord.Completed -> ToolCallOutcome.Completed
-            rejected -> ToolCallOutcome.Rejected
-            else -> ToolCallOutcome.Failed
-        }
-        val text = (fields?.get("text") as? JsonPrimitive)?.contentOrNull
-            ?: (payload as? JsonPrimitive)?.contentOrNull
-            ?: payload.toString()
-        return ToolResult(callId, text, isError = outcome != ToolCallOutcome.Completed).withOutcome(outcome)
-    }
-
-    /**
-     * A started step's outcome is unknown, unless the lease its start recorded is still live at the store's time: then
-     * its owner may still be running the call. A step started without a lease, as 0.1.0-alpha.1 or a hand-written record
-     * started it, is unknown at once.
-     */
-    private suspend fun startedConflict(state: DurableRunState, record: StepRecord.Started): ExecutionConflictException {
-        val running = ownerMayRun(state.store, record)
-        val reason = if (running) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown
-        return ExecutionConflictException(state.runId, reason, step = record.step)
+    /** What [record] holds for call [callId]; a step without an end throws its [startedConflict]. */
+    private suspend fun replay(state: DurableRunState, record: StepRecord, callId: String): ToolResult = when (record) {
+        is StepRecord.Started -> throw startedConflict(state.store, state.runId, record)
+        is StepRecord.Completed -> recordedResult(callId, record.result, completed = true)
+        is StepRecord.Failed -> recordedResult(callId, record.error, completed = false)
     }
 }
 
+/**
+ * Reads the [payload] of a step's end, which the application may have written by hand: [completed], the record's kind,
+ * decides success, a failure is Rejected only when it says so in Kait's own shape, and a payload of any other shape is
+ * the text.
+ */
+internal fun recordedResult(callId: String, payload: JsonElement, completed: Boolean): ToolResult {
+    val fields = (payload as? JsonObject)?.takeIf { (it["v"] as? JsonPrimitive)?.intOrNull == 1 }
+    val rejected = (fields?.get("outcome") as? JsonPrimitive)?.contentOrNull == "rejected"
+    val outcome = when {
+        completed -> ToolCallOutcome.Completed
+        rejected -> ToolCallOutcome.Rejected
+        else -> ToolCallOutcome.Failed
+    }
+    val text = (fields?.get("text") as? JsonPrimitive)?.contentOrNull
+        ?: (payload as? JsonPrimitive)?.contentOrNull
+        ?: payload.toString()
+    return ToolResult(callId, text, isError = outcome != ToolCallOutcome.Completed).withOutcome(outcome)
+}
+
+/**
+ * The conflict over step [record] of run [runId], started without an end: its outcome is unknown, unless the lease its
+ * start recorded is still live at the store's time: then its owner may still be running the call. A step started
+ * without a lease, as 0.1.0-alpha.1 or a hand-written record started it, is unknown at once.
+ */
+internal suspend fun startedConflict(store: ExecutionStore, runId: String, record: StepRecord.Started): ExecutionConflictException {
+    val running = ownerMayRun(store, record)
+    val reason = if (running) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown
+    return ExecutionConflictException(runId, reason, step = record.step)
+}
+
 /** True while the lease started step [record] recorded is live at the time of [store], so its owner may be running it. */
-internal suspend fun ownerMayRun(store: ExecutionStore, record: StepRecord.Started): Boolean {
+private suspend fun ownerMayRun(store: ExecutionStore, record: StepRecord.Started): Boolean {
     val intent = record.intent as? JsonObject
     val leaseUntil = (intent?.get("leaseUntil") as? JsonPrimitive)?.takeIf { it.isString }?.content
         ?.let { runCatching { Instant.parse(it) }.getOrNull() }

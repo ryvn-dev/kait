@@ -51,6 +51,12 @@ internal class TurnProgress(
         inputTokens, outputTokens, completedToolCalls, providerAttempts, limitCounts,
     )
 
+    /** This progress with [messages], one for each of its own, in place of them. */
+    fun withMessages(messages: List<Message>): TurnProgress = TurnProgress(
+        conversationId, conversationMode, conversationVersion, messages, messageIds, discarded, step, reasksUsed,
+        inputTokens, outputTokens, completedToolCalls, providerAttempts, limitCounts,
+    )
+
     /** Writes this progress into the checkpoint object [into] is building. */
     fun encode(into: JsonObjectBuilder) {
         into.put("conversationId", conversationId)

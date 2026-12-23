@@ -9,10 +9,15 @@ import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Message
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * KAIT-E221 unless every call of the paused step still to decide has its tool declared as at the pause, and a call no
@@ -66,6 +71,45 @@ internal fun requireFinishable(runId: String, checkpoint: TurnCheckpoint) {
             "exception.result; check the conversation and the hooks' effects, then remove the run once they are right.",
         uncertain = !checkpoint.cleanup,
     )
+}
+
+/**
+ * KAIT-E126 while a write of a model step before the one [checkpoint] is at was started and has no recorded end: the turn
+ * went on after it and cannot end over it, so nothing is recorded and no model or tool is asked before it is reconciled.
+ */
+internal suspend fun requireEarlierStepsEnded(store: ExecutionStore, checkpoint: TurnCheckpoint, stored: StoredRun) {
+    val at = (checkpoint as? TurnCheckpoint.Tools)?.progress?.step
+    val open = stored.outcomeUnknown.firstOrNull { record -> record.step.modelStep().let { it != null && it != at } } ?: return
+    throw startedConflict(store, stored.run.runId, open)
+}
+
+/**
+ * This checkpoint with what [stored] says now of each write that the model was told is unknown: a write reconciled since
+ * is read as it was recorded. A completed record of the write's idempotency key counts before a failed one.
+ */
+internal fun TurnCheckpoint.withRecordedEnds(stored: StoredRun): TurnCheckpoint {
+    fun told(message: Message): Message {
+        if (message !is Message.ToolOutput || !message.isError) return message
+        val ends = stored.steps.filter { record ->
+            val intent = record.intent as? JsonObject
+            fun text(key: String) = (intent?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+            text("tool").let { it != null && it == message.toolName } &&
+                text("idempotencyKey")?.let { "outcome is unknown for intent '$it'" in message.text } == true
+        }
+        val completed = ends.filterIsInstance<StepRecord.Completed>().lastOrNull()
+        val failed = ends.filterIsInstance<StepRecord.Failed>().lastOrNull()
+        val end = when {
+            completed != null -> recordedResult(message.toolCallId, completed.result, completed = true)
+            failed != null -> recordedResult(message.toolCallId, failed.error, completed = false)
+            else -> return message
+        }
+        return message.withText(end.text).withIsError(end.isError)
+    }
+    return when (this) {
+        is TurnCheckpoint.Tools -> withProgress(progress.withMessages(progress.messages.map(::told)))
+        is TurnCheckpoint.Model -> TurnCheckpoint.Model(progress.withMessages(progress.messages.map(::told)), prefix)
+        is TurnCheckpoint.Started, is TurnCheckpoint.Committing -> this
+    }
 }
 
 /**

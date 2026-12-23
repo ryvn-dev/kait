@@ -1,0 +1,127 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait
+
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.childAgent
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.reconcileCompleted
+import dev.ryvn.kait.core.reconcileFailed
+import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+/**
+ * A turn that went on after a write whose outcome is unknown and stopped with KAIT-E126: a resume asks no model until
+ * that write is reconciled, and the model then reads what was reconciled.
+ */
+class ResumeOverOpenStepTest {
+    @Serializable
+    private data class Order(val id: String)
+
+    private val order = buildJsonObject { put("id", "o-7") }
+    private val owner = TurnOwner("ana", "acme")
+    private val clock = TestClock(at("10:00"))
+    private val store = InMemoryExecutionStore(clock = clock)
+    private val pay = StepKey("tool-call:0:0", 0)
+    private val paid = CopyOnWriteArrayList<String>()
+    private val requests = CopyOnWriteArrayList<ModelRequest>()
+
+    /** Pays, then reads the balance, then answers. */
+    private fun billing(): Agent<Unit> = createAgent<Unit> {
+        model = FakeModel { request ->
+            requests += request
+            val call = listOf("pay", "balance").getOrNull(request.messages.count { it is Message.ToolOutput })
+            ModelResponse(if (call == null) Message.Assistant("done") else Message.Assistant("", listOf(ToolCall("c-$call", call, order))))
+        }
+        executionStore = store
+        maxRetries = 0
+        tools {
+            writeTool<Order>("pay", "Pays an order.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { it, _ -> "pay:${it.id}" }) { it, _, _ ->
+                paid += it.id
+                throw IOException("The answer was lost.")
+            }
+            readTool<Order>("balance", "Reads the balance.") { _ -> "12 EUR" }
+        }
+    }
+
+    private suspend fun assertRefused(name: String, reason: ExecutionConflictReason, runId: String, call: suspend () -> Any?) {
+        val asked = requests.size
+        val thrown = runCatching { call() }.exceptionOrNull()
+        assertIs<ExecutionConflictException>(thrown, "$name: $thrown")
+        assertEquals(listOf(reason, pay, runId), listOf(thrown.reason, thrown.step, thrown.runId), name)
+        assertEquals(asked, requests.size, "$name asked the model again")
+    }
+
+    @Test
+    fun `a resume over an unknown write of an earlier model step asks no model, however often it is called`() = runBlocking {
+        val stopped = runCatching { billing().start("Pay", Unit, "r1", owner = null) }.exceptionOrNull()
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, assertIs<ExecutionConflictException>(stopped, "$stopped").reason)
+        assertEquals(3, requests.size)
+
+        assertRefused("while its owner may run", ExecutionConflictReason.StepRunning, "r1") { billing().resume("r1", Unit, owner = null) }
+        clock.set(at("23:00"))
+        repeat(2) { assertRefused("resume $it", ExecutionConflictReason.StepOutcomeUnknown, "r1") { billing().resume("r1", Unit, owner = null) } }
+        assertEquals(listOf("o-7"), paid)
+    }
+
+    @Test
+    fun `once the write is reconciled the resumed model reads what was reconciled`() = runBlocking {
+        for (landed in listOf(true, false)) {
+            val runId = "landed-$landed"
+            paid.clear()
+            runCatching { billing().start("Pay", Unit, runId, owner = null) }
+            if (landed) store.reconcileCompleted(runId, pay, "Paid, receipt 9.") else store.reconcileFailed(runId, pay, "The bank has no such payment.")
+
+            val done = assertIs<Turn.Completed>(billing().resume(runId, Unit, owner = null))
+
+            val expected = listOf("c-pay", if (landed) "Paid, receipt 9." else "The bank has no such payment.", !landed, "pay")
+            for (messages in listOf(requests.last().messages, done.result.messages)) {
+                val told = messages.filterIsInstance<Message.ToolOutput>().first()
+                assertEquals(expected, listOf(told.toolCallId, told.text, told.isError, told.toolName), runId)
+            }
+            assertEquals("12 EUR", (requests.last().messages.last() as Message.ToolOutput).text, runId)
+            assertEquals(listOf("o-7"), paid, "$runId: the write is never run again")
+        }
+    }
+
+    @Test
+    fun `a delegation whose child went on after an unknown write asks the child's model nothing on a resume`(): Unit = runBlocking {
+        val parentRequests = CopyOnWriteArrayList<ModelRequest>()
+        val desk = createAgent<Unit> {
+            model = FakeModel { request ->
+                parentRequests += request
+                val told = request.messages.filterIsInstance<Message.ToolOutput>().lastOrNull()
+                ModelResponse(
+                    if (told == null) {
+                        Message.Assistant("", listOf(ToolCall("d1", "billing", buildJsonObject { put("message", "pay o-7") })))
+                    } else {
+                        Message.Assistant("told: ${told.text}")
+                    },
+                )
+            }
+            executionStore = store
+            maxRetries = 0
+            childAgent("billing", billing(), "Pays orders.") { _, _ -> ToolDecision.Allow }
+        }
+        val stopped = runCatching { desk.start("Pay", Unit, "p1", owner = owner) }.exceptionOrNull()
+        val childId = assertIs<ExecutionConflictException>(stopped, "$stopped").runId
+        assertTrue(childId != "p1", childId)
+
+        clock.set(at("23:00"))
+        repeat(2) { assertRefused("resume $it", ExecutionConflictReason.StepOutcomeUnknown, childId) { desk.resume("p1", Unit, owner) } }
+
+        store.withRunLease(childId) { store.reconcileCompleted(childId, pay, "Paid, receipt 9.") }
+        assertEquals("told: done", assertIs<Turn.Completed>(desk.resume("p1", Unit, owner)).result.text)
+        assertEquals("Paid, receipt 9.", (requests.last().messages.first { it is Message.ToolOutput } as Message.ToolOutput).text)
+        assertEquals(1, parentRequests.count { request -> request.messages.none { it is Message.ToolOutput } })
+    }
+}
