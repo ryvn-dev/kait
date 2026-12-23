@@ -882,8 +882,8 @@ runs leaves it `Unknown` (`LeftBehindWriteTest`).
 
 When the key changes, a system that drops repeated keys cannot tell
 the repeat from a new write. Give a write tool a key derived from the
-business intent (an order id, a confirmed request id), not from the
-run.
+business intent (an order id, the id of a confirmed booking), not from
+the request or the run.
 
 When the key collides, two different writes share one key. The
 `WriteRepeat.NewWrite` key repeats whenever a run id is reused: two different turns

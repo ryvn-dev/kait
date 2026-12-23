@@ -24,7 +24,7 @@ import kotlin.time.Duration.Companion.seconds
 
 class PlanAndExecuteTest {
 
-    private val shopper = Shopper(requestId = "restock-1", canOrder = true, maxQuantity = 20)
+    private val shopper = Shopper(restockId = "restock-1", canOrder = true, maxQuantity = 20)
 
     private fun order(item: String, quantity: Int) =
         FakeStep.toolCall("place_order", buildJsonObject { put("item", item); put("quantity", quantity) })
@@ -69,7 +69,7 @@ class PlanAndExecuteTest {
             planner(model),
             executor(model, store),
             "Stock up for Friday",
-            Shopper(requestId = "restock-1", canOrder = false, maxQuantity = 20),
+            Shopper(restockId = "restock-1", canOrder = false, maxQuantity = 20),
             maxReplans = 0,
         )
 
