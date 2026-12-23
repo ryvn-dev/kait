@@ -64,6 +64,25 @@ pre-release: the API may change in any 0.x version.
   working on it. A "not found" from that system is not yet an answer
   then: never record "not sent" on the first one. See
   [durable steps](docs/durable-steps.md#when-the-other-system-has-no-record-of-it).
+- Everyone who says how a tool call ended now copies one answer (stable
+  API behaviour). In these cases they used to differ:
+  - When the run's time limit ends while a listener is told of a tool
+    call that completed, its `ToolFinished` has the call's own result,
+    not an error.
+  - A call the gate refused is `Rejected` in its `ToolFinished` also when
+    an `onToolRejected` hook throws; it was `Failed`.
+  - `ToolFinished.result` of a call to an unknown tool, or with arguments
+    that are not valid JSON, is the text the model reads. It lacked the
+    `Error: ` at its start.
+  - A listener hears `Rejected`, not `Failed`, of an approval that
+    expired while a middleware held the call.
+- A write that a cancellation or a time limit stops before its handler is
+  called ends `Cancelled`, not `Unknown` (stable API behaviour): it did
+  not start. It is still `Unknown` when the store may hold its start.
+- A write through a run scope's tool port, outside `durableStep`, is
+  `Unknown` when the store does not take its end, also when a
+  `wrapToolCall` middleware threw after it. `ToolFinished` and the
+  listener said `Completed`.
 - `AgentListener.onToolCall` is no longer called when a child agent
   pauses for an approval (stable API behaviour). It was called with
   `Completed` at the pause, and again at each `resume`, though the child

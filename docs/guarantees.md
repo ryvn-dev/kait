@@ -421,7 +421,7 @@ failure is unknown.
 and once a middleware left the handler running.
 [`ToolPipeline.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt):
 `leftRunning()` ends a call whose middleware left its handler running,
-and `dispatch()` records a call's end before anyone is told of it.
+and `finish()` stores a call's end before anyone is told of it.
 [`EffectWatch.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/EffectWatch.kt):
 `EffectWatch` sees the writes and durable steps that run inside a
 handler or a block.

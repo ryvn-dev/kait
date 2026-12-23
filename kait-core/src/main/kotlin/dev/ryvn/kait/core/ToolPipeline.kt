@@ -6,9 +6,11 @@ import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.AgentSpec
 import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.InterruptedWriteRecorder
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolAdmission
@@ -86,21 +88,10 @@ internal class ToolPipeline<C>(
         /** Whether the start of the call's handler was recorded in a step of its own, as an approved read's is too. */
         val stepStarted: Boolean get() = starts.get() == true && stepEnd != null
 
-        /** Whether the call is a write with a step of its own, which its handler's start was recorded in. */
-        val ownStep: Boolean get() = tool.writes && stepStarted
-
-        /** Whether the end of a call whose handler was called was recorded, in its step and in the run's record. */
-        @Volatile
-        var endRecorded = false
-
-        /** Whether the store did not take that end: what the write did is unknown to everyone who asks the store. */
-        @Volatile
-        var endLost = false
-
-        /** Whether the end of the call, a write, is recorded once its middleware returned, so that it can still be lost. */
+        /** Whether the end of the call, a write, is stored once its middleware returned, so that it can still be lost. */
         val recordsEnd: Boolean get() = tool.writes && input.dispatch !is ToolDispatch.Child && (trace != null || stepEnd != null)
 
-        /** What is told how the call ended once its end is recorded, or what failed when the store did not take it. */
+        /** What is told how the call ended once its end is stored, or what failed when the store did not take it. */
         val atRecordedEnd = ConcurrentLinkedQueue<suspend (Throwable?) -> Unit>()
 
         /** Tells everyone of [atRecordedEnd], once each; what one of them throws is thrown before the next is told. */
@@ -115,12 +106,16 @@ internal class ToolPipeline<C>(
         val inside = AtomicInteger()
     }
 
-    /** What the gate step came to: the call goes on to its handler with [Through.approval], or [Finished] with its result. */
-    private sealed interface Gated {
-        class Through(val approval: GateApproval) : Gated
-
-        class Finished(val result: ToolResult) : Gated
-    }
+    /**
+     * What a call came to: the [answer] of its middleware, or the [failure] it threw. A call refused before it reached its
+     * middleware has the [refusal], which their rejection hooks are told of, and one that [waits] for a person is not over.
+     */
+    private class CallEnd(
+        val answer: ToolResult?,
+        val failure: Throwable? = null,
+        val refusal: KaitException? = null,
+        val waits: Boolean = false,
+    )
 
     /** Reports a tool call whose failure the model reads: the hook, or else one WARN line unless [logged] already. */
     private fun reportToolFailure(runId: String, tool: String, error: Throwable, logged: Boolean) {
@@ -161,29 +156,18 @@ internal class ToolPipeline<C>(
         }
         trace?.proposed()
         val frame = CallFrame(input, tool, trace, CallContext(currentCoroutineContext()))
-        validate(frame)?.let { return it }
-        val handler = wrap(frame)
         val runId = currentCoroutineContext()[KaitRun]?.runId ?: ""
         val request = ToolCallRequest(call, tool).withRunId(runId).withOperationId(input.operationId)
-        val result = try {
-            when (val gated = gate(frame, request)) {
-                is Gated.Finished -> {
-                    trace?.moved(frame.operation)
-                    return gated.result
-                }
-                is Gated.Through -> {
-                    trace?.moved(frame.operation)
-                    dispatch(frame, handler, gated.approval)
-                }
-            }
+        val end = try {
+            validate(frame) ?: gate(frame, request) ?: CallEnd(dispatch(frame, wrap(frame)))
         } catch (e: Throwable) {
-            settleThrown(frame, request, callFailure(frame, request, e))
+            CallEnd(answer = null, failure = callFailure(frame, request, e))
         }
-        return settle(frame, request, result)
+        return if (end.waits) end.answer!! else finish(frame, request, end)
     }
 
     /** Refuses a call from a truncated reply or to a tool its model request did not offer; null when it may go on. */
-    private suspend fun validate(frame: CallFrame<C>): ToolResult? {
+    private fun validate(frame: CallFrame<C>): CallEnd? {
         val input = frame.input
         val call = input.call
         val visibleTools = input.visible
@@ -195,15 +179,15 @@ internal class ToolPipeline<C>(
                 "tool '${call.name}' was not offered in the model request at this step"
             else -> null
         } ?: return null
-        val denial = ToolDeniedException(call.name, refusal)
-        for (mw in middleware) {
-            mw.onToolRejected(ToolCallRequest(call, frame.tool).withOperationId(input.operationId), denial, input.context)
-        }
-        val refused = frame.operation.end(OperationEvent.Refused)
-        frame.trace?.moved(frame.operation)
-        val rejected = finishTool(call, input.emit, ToolResult(call.id, GateDenial(denial).text, isError = true).withOutcome(refused))
-        if (input.throwsErrors) throw denial
-        return rejected
+        val denial = GateDenial(ToolDeniedException(call.name, refusal))
+        return refused(frame, OperationEvent.Refused, denial.exception, denial.text)
+    }
+
+    /** Ends a call by [event] before it reached its middleware: the model reads [text], or the call throws [refusal]. */
+    private fun refused(frame: CallFrame<C>, event: OperationEvent, refusal: KaitException, text: String): CallEnd {
+        val outcome = frame.operation.end(event)
+        if (frame.input.throwsErrors) return CallEnd(answer = null, failure = refusal, refusal = refusal)
+        return CallEnd(ToolResult(frame.input.call.id, text, isError = true).withOutcome(outcome), refusal = refusal)
     }
 
     /** The handler the first `wrapToolCall` middleware gets: [handle] innermost, each middleware around the ones after it. */
@@ -250,12 +234,12 @@ internal class ToolPipeline<C>(
 
     /**
      * Notes in the run, for a listener outside the handler or middleware that threw [e], the outcome that ToolFinished
-     * will give a write whose handler was called, or a call whose start may be recorded.
+     * will give a write, or a call whose start may be stored.
      */
     private suspend fun noteThrown(frame: CallFrame<C>, request: ToolCallRequest, e: Throwable) {
-        val ran = frame.executed.get()
-        if (ran != ToolCallOutcome.Unknown && (!frame.tool.writes || frame.operation.state != OperationState.Executing)) return
-        val outcome = thrownOutcome(callFailure(frame, request, e), frame.tool.writes, ran, handlerCalled = true, frame.ownStep)
+        if (!frame.tool.writes && frame.executed.get() != ToolCallOutcome.Unknown) return
+        val facts = factsOf(frame, CallEnd(answer = null, failure = callFailure(frame, request, e)))
+        val outcome = settle(facts, if (frame.stepStarted) StoredEnd.Stored else StoredEnd.NothingToStore).outcome
         currentCoroutineContext()[KaitRun]?.attributes?.put(THROWN_WRITE + frame.input.operationId, outcome)
     }
 
@@ -349,7 +333,7 @@ internal class ToolPipeline<C>(
             // Its middleware ended while the start was recorded: the handler never runs, so the step ends as failed.
             val late = calledLate(call.name)
             frame.failed = { ToolResult(call.id, toolErrorText(call.name, late), isError = true) }
-            recordEnd(frame, ToolCallOutcome.Failed, late)
+            closeStep(frame, ToolCallOutcome.Failed, late)?.let { if (it !== late) late.addSuppressed(it) }
             throw late
         }
         if (!frame.operation.startHandler()) throw moreThanOnce()
@@ -480,26 +464,25 @@ internal class ToolPipeline<C>(
     }
 
     /**
-     * The policy gate, then for a call that has one the approval runtime: [Gated.Finished] when either ended the call,
-     * else [Gated.Through]. Throws KAIT-E135 for a call that needs a person on a path that cannot pause, and KAIT-E218
-     * for a port write whose key would be its operation id.
+     * The policy gate, then for a call that has one the approval runtime: how the call ended when either ended it, or
+     * that it waits; null for a call that goes on to its middleware as [CallFrame.approved]. Throws KAIT-E135 for a call
+     * that needs a person on a path that cannot pause, and KAIT-E218 for a port write whose key would be its operation id.
      */
-    private suspend fun gate(frame: CallFrame<C>, request: ToolCallRequest): Gated {
+    private suspend fun gate(frame: CallFrame<C>, request: ToolCallRequest): CallEnd? {
         val input = frame.input
         val call = input.call
         val tool = frame.tool
         val beforeRun = input.beforeRun
         if ((input.dispatch as? ToolDispatch.Child)?.authorized == true) {
             frame.operation.on(OperationEvent.GateAllowed)
-            return Gated.Through(GateApproval(request, admission = null))
+            frame.trace?.moved(frame.operation)
+            frame.approved = GateApproval(request, admission = null)
+            return null
         }
         val approval = when (val gate = toolGate.enforcePolicyGate(request, tool, input.context)) {
             is GateDenial -> {
-                for (mw in middleware) mw.onToolRejected(request, gate.exception, input.context)
-                val denied = frame.operation.end(OperationEvent.GateDenied)
-                if (input.throwsErrors) throw gate.exception
                 val text = input.edit?.let { editRefusedNotice(it) + gate.text } ?: gate.text
-                return Gated.Finished(finishTool(call, input.emit, ToolResult(call.id, text, isError = true).withOutcome(denied)))
+                return refused(frame, OperationEvent.GateDenied, gate.exception, text)
             }
             is GateApproval -> gate
         }
@@ -510,31 +493,25 @@ internal class ToolPipeline<C>(
         if (input.refusesUndeclaredWrite && tool.writes && approval.request.declaredIdempotencyKey == null) {
             throw undeclaredWriteKey(call.name, input.operationId)
         }
+        // The record shows a call awaiting approval before the approval runtime asks or reads one.
+        frame.trace?.moved(frame.operation)
         if (beforeRun != null) {
-            // The record shows the call awaiting approval before the approval runtime asks or reads one.
-            frame.trace?.moved(frame.operation)
             val decided = beforeRun(approval.request)
             decided.event?.let(frame.operation::on)
-            decided.result?.let { return Gated.Finished(finishTool(call, input.emit, it)) }
+            decided.result?.let { return CallEnd(it, waits = decided.event == null) }
+            frame.trace?.moved(frame.operation)
             frame.atHandler = decided.atHandler
             frame.atEnd = decided.atEnd
             frame.held = decided.held
             frame.notice = decided.notice
         }
-        return Gated.Through(approval)
+        frame.approved = approval
+        return null
     }
 
-    /**
-     * Calls [handler] with [approval]'s request, settles the operation with what it returned and records that end, before
-     * anyone is told of it: a write whose end the store does not take has an unknown outcome.
-     */
-    private suspend fun dispatch(
-        frame: CallFrame<C>,
-        handler: suspend (ToolCallRequest) -> ToolResult,
-        approval: GateApproval,
-    ): ToolResult {
-        val call = frame.input.call
-        frame.approved = approval
+    /** Calls [handler], the outermost middleware, with the approved request and returns what it answered. */
+    private suspend fun dispatch(frame: CallFrame<C>, handler: suspend (ToolCallRequest) -> ToolResult): ToolResult {
+        val approval = frame.approved ?: throw IllegalStateException("A tool call reaches its middleware only once it is approved.")
         val attributes = currentCoroutineContext()[KaitRun]?.attributes
         if (frame.recordsEnd) attributes?.put(RECORDED_END + frame.input.operationId, frame.atRecordedEnd)
         val answered = try {
@@ -544,62 +521,8 @@ internal class ToolPipeline<C>(
             attributes?.remove(THROWN_WRITE + frame.input.operationId)
             attributes?.remove(PAUSED_CALL + frame.input.operationId)
         }
-        val returned = settleToolResult(answered, frame.executed.get(), frame.tool.writes).withToolCallId(call.id)
-            .let { result -> frame.notice?.takeIf { frame.operation.state == OperationState.Executing }?.let { result.withText(it + result.text) } ?: result }
-        val ran = frame.operation.state == OperationState.Executing
-        val settled = frame.operation.settle(returned.outcome)
-        frame.trace?.let { trace ->
-            try {
-                trace.moved(frame.operation)
-                if (settled == OperationState.Substituted) trace.substituted(returned.outcome)
-            } catch (e: Throwable) {
-                frame.endLost = ran && frame.tool.writes
-                if (isFatal(e) || (e is CancellationException && !cancelledInside(e))) throw e
-                // After its handler was called a write whose end is not recorded may have landed: its outcome is unknown.
-                if (frame.tool.writes && frame.handlerEntered.get()) {
-                    throw UnknownToolOutcomeException(call.name, approval.request.idempotencyKey, cause = e)
-                }
-                throw e
-            }
-        }
-        if (ran) {
-            try {
-                frame.stepEnd?.invoke(returned)
-            } catch (e: Throwable) {
-                frame.endLost = frame.tool.writes
-                throw e
-            }
-            frame.endRecorded = true
-        }
-        frame.tellEnd(lost = null)
-        return returned
-    }
-
-    /**
-     * Notes a write that ended for the write or durable step it ran in, before a collector that is gone can throw, and
-     * sends the call's ToolFinished for [result], also when a write with its own step was cancelled once it ended.
-     */
-    private suspend fun settle(frame: CallFrame<C>, request: ToolCallRequest, result: ToolResult): ToolResult {
-        val call = frame.input.call
-        noteWrite(frame, request, unknown = result.outcome == ToolCallOutcome.Unknown)
-        frame.input.emit?.let { emit ->
-            val event = AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError, result.outcome)
-            if (frame.ownStep && !currentCoroutineContext().isActive) sendFinished(emit, event, failure = null) else emit(event)
-        }
-        return result
-    }
-
-    /** Tells the durable step or the write this call ran in, if any, of a write that ended [unknown] or completed. */
-    private suspend fun noteWrite(frame: CallFrame<C>, request: ToolCallRequest, unknown: Boolean) {
-        val watch = currentCoroutineContext()[EffectWatch]
-        if (watch == null || !frame.tool.writes) return
-        val toolName = frame.input.call.name
-        val sent = frame.approved?.request ?: request
-        if (unknown) {
-            watch.noteUnknown(UnknownEffect("Tool", toolName, sent.idempotencyKey))
-        } else if (frame.executed.get() == ToolCallOutcome.Completed) {
-            watch.noteLandedWrite(toolName, sent.idempotencyKey, declared = sent.declaredIdempotencyKey != null)
-        }
+        val notice = frame.notice?.takeIf { frame.operation.state == OperationState.Executing } ?: return answered
+        return answered.withText(notice + answered.text)
     }
 
     /**
@@ -618,82 +541,185 @@ internal class ToolPipeline<C>(
     }
 
     /**
-     * Ends a call that threw [e] and rethrows it: records the end of a recorded call whose handler completed or said
-     * nothing took effect, moves the operation to the end [e] means, which is Unknown for a write whose end the store did
-     * not take, notes a write that ended, sends the call's ToolFinished even under cancellation, and records a port write
-     * that a cancellation interrupted after it started.
+     * Ends a call that came to [end]: stores how it ended, settles it with what the store said, tells everyone by copying
+     * the settlement, and returns its result or throws what it failed with. A failure to tell never changes a settlement.
      */
-    private suspend fun settleThrown(frame: CallFrame<C>, request: ToolCallRequest, e: Throwable): Nothing {
-        val input = frame.input
-        val call = input.call
-        val tool = frame.tool
-        val operation = frame.operation
-        val state = operation.state
-        var outcome = thrownOutcome(e, tool.writes, frame.executed.get(), handlerCalled = state == OperationState.Executing, frame.ownStep || frame.endRecorded)
-        if (frame.stepStarted && state == OperationState.Executing && outcome != ToolCallOutcome.Unknown && !recordEnd(frame, outcome, e)) {
-            frame.endLost = tool.writes
+    private suspend fun finish(frame: CallFrame<C>, request: ToolCallRequest, end: CallEnd): ToolResult {
+        val call = frame.input.call
+        val settled = store(frame, request, end)
+        val failure = tell(frame, request, end, settled) ?: return settled.result(call.id)
+        val sent = frame.approved?.request
+        if (frame.input.recordsInterruptedWrite && failure is CancellationException && frame.tool.writes &&
+            settled.outcome == ToolCallOutcome.Unknown && sent != null
+        ) {
+            val unknown = UnknownToolOutcomeException(call.name, sent.idempotencyKey, cause = failure)
+            currentCoroutineContext()[InterruptedWriteRecorder]?.record(call, unknownResult(call, unknown), failure)
         }
-        if (frame.endLost) outcome = ToolCallOutcome.Unknown
-        // Its handler ran, or its start may be stored though the handler was never entered.
-        val mayHaveRun = state == OperationState.Executing || frame.executed.get() == ToolCallOutcome.Unknown || frame.endLost
-        if (!state.terminal) {
-            try {
-                operation.on(thrownEvent(state, e, outcome))
-            } catch (illegal: IllegalStateException) {
-                e.addSuppressed(illegal)
+        throw failure
+    }
+
+    /** What [frame] knows of a call that came to [end]. */
+    private fun factsOf(frame: CallFrame<C>, end: CallEnd): CallFacts {
+        val state = frame.operation.state
+        val failure = end.failure
+        return CallFacts(
+            frame.input.operationId, frame.tool.writes, hasStep = frame.stepStarted, reachedMiddleware = frame.approved != null,
+            handlerEnd(frame, failure), end.answer, failure,
+            refused = end.refusal != null,
+            expired = (state == OperationState.AwaitingApproval || state == OperationState.Authorized) &&
+                failure is ExecutionConflictException && failure.reason == ExecutionConflictReason.ApprovalExpired,
+        )
+    }
+
+    private fun handlerEnd(frame: CallFrame<C>, failure: Throwable?): HandlerEnd {
+        val state = frame.operation.state
+        return when (frame.executed.get()) {
+            ToolCallOutcome.Completed -> HandlerEnd.Returned
+            ToolCallOutcome.Failed -> HandlerEnd.FailedNothingDone
+            ToolCallOutcome.Rejected -> HandlerEnd.Refused
+            ToolCallOutcome.Cancelled -> HandlerEnd.Cancelled
+            ToolCallOutcome.Unknown -> if (state == OperationState.Executing) HandlerEnd.OutcomeUnknown else HandlerEnd.StartMayStand
+            null -> when {
+                state == OperationState.Executing -> if (frame.tool.writes) HandlerEnd.FailedNothingDone else HandlerEnd.StillRunning
+                // The approval runtime was cut off while it read the call's step, which may hold a start.
+                state == OperationState.AwaitingApproval && frame.tool.writes && failure is CancellationException -> HandlerEnd.StartMayStand
+                else -> HandlerEnd.NotCalled
             }
         }
-        frame.trace?.moved(operation, primary = e)
-        // An approval that expired before the call ran ends it Rejected, with the text its turn records.
-        val expired = operation.state == OperationState.Expired && e is ExecutionConflictException
-        if (expired) outcome = outcomeOf(operation.state) ?: outcome
-        noteWrite(frame, request, unknown = outcome == ToolCallOutcome.Unknown && mayHaveRun)
-        val started = frame.approved
-        if (frame.endLost && started != null) {
-            currentCoroutineContext()[RunningCalls]?.ended(runningWrite(input, started.request), recorded = false)
-        }
-        try {
-            frame.tellEnd(e.takeIf { frame.endLost })
-        } catch (told: Throwable) {
-            if (isFatal(told)) throw told
-            if (told !== e) e.addSuppressed(told)
-        }
-        input.emit?.let { emit ->
-            val text = if (expired) approvalExpiredText((e as ExecutionConflictException).approvalId) else "Error: ${e.message ?: e::class.simpleName}"
-            sendFinished(emit, AgentEvent.ToolFinished(call.id, call.name, text, isError = true, outcome = outcome), e)
-        }
-        if (input.recordsInterruptedWrite && e is CancellationException && tool.writes && outcome == ToolCallOutcome.Unknown && started != null) {
-            val unknown = UnknownToolOutcomeException(call.name, started.request.idempotencyKey, cause = e)
-            currentCoroutineContext()[InterruptedWriteRecorder]?.record(
-                call,
-                unknownResult(call, unknown),
-                e,
-            )
-        }
-        throw e
     }
 
     /**
-     * Records in its step that a call's handler ended with [outcome], completed, failed or denied, with the text the
-     * model would have read, before the call throws [failure]. A read, which has no effect to keep, ended as [failure]
-     * says when a middleware threw it. False when the step stays started: the store did not take the end, and [failure]
-     * holds why, or the handler was not entered, so there is none.
+     * Stores how a call that came to [end] ended, and settles it with what the store said. The step of a call that has one
+     * is where its end is kept, and the run's record for any other; an end that is not taken there is lost.
      */
-    private suspend fun recordEnd(frame: CallFrame<C>, outcome: ToolCallOutcome, failure: Throwable): Boolean {
-        val record = frame.stepEnd ?: return false
-        val returned = frame.returned?.takeIf { it.outcome == outcome }
-        val failed = frame.failed
-        return try {
-            val result = returned ?: failed?.invoke()
-                ?: failure.takeIf { !frame.tool.writes }
-                    ?.let { ToolResult(frame.input.call.id, toolErrorText(frame.input.call.name, it), isError = true).withOutcome(outcome) }
-                ?: return false
-            record(frame.notice?.let { result.withText(it + result.text) } ?: result)
-            true
-        } catch (unrecorded: Throwable) {
-            if (isFatal(unrecorded)) throw unrecorded
-            failure.addSuppressed(unrecorded)
-            false
+    private suspend fun store(frame: CallFrame<C>, request: ToolCallRequest, end: CallEnd): Settlement {
+        val facts = factsOf(frame, end)
+        val hasStep = frame.stepStarted
+        val known = settle(facts, if (hasStep) StoredEnd.Stored else StoredEnd.NothingToStore)
+        val ends = frame.operation.state == OperationState.Executing &&
+            known.outcome != ToolCallOutcome.Unknown && known.outcome != ToolCallOutcome.Cancelled
+        val stored = when {
+            !hasStep && frame.trace == null -> StoredEnd.NoStore
+            ends -> StoredEnd.Stored
+            else -> StoredEnd.NothingToStore
+        }
+        if (end.failure != null && hasStep && ends) {
+            closeStep(frame, known.outcome, end.failure)?.let { unstored ->
+                return settle(facts.failed(unstored), StoredEnd.Lost).also { record(frame, it) }
+            }
+        }
+        val settled = settle(facts, stored)
+        val unrecorded = record(frame, settled)
+        if (unrecorded != null) {
+            val keptElsewhere = end.failure != null && (hasStep || frame.trace?.keepsEnd != true)
+            return if (ends && !keptElsewhere) lostInRecord(frame, request, facts, unrecorded) else settled.failed(unrecorded)
+        }
+        if (end.failure == null && hasStep && ends) {
+            failureOf { frame.stepEnd?.invoke(settled.result(frame.input.call.id)) }?.let { unstored ->
+                return settle(facts.failed(callFailure(frame, request, unstored)), StoredEnd.Lost)
+            }
+        }
+        return settled
+    }
+
+    /** How a call of [facts] ended whose handler ended, when the run's record did not take that end for [failure]. */
+    private suspend fun lostInRecord(frame: CallFrame<C>, request: ToolCallRequest, facts: CallFacts, failure: Throwable): Settlement {
+        val cutOff = failure is CancellationException && !cancelledInside(failure)
+        if (!frame.tool.writes) {
+            // A read that the run's own end cut off here is cancelled like any other: the store refused nothing.
+            return settle(facts.failed(callFailure(frame, request, failure)), if (cutOff && !facts.hasStep) StoredEnd.NothingToStore else StoredEnd.Lost)
+        }
+        val sent = frame.approved?.request ?: request
+        val unknown = if (facts.failure != null || cutOff || isFatal(failure)) {
+            failure
+        } else {
+            UnknownToolOutcomeException(sent.name, sent.idempotencyKey, cause = failure)
+        }
+        return settle(facts.failed(unknown), StoredEnd.Lost)
+    }
+
+    /**
+     * Records in its step that a call whose handler ended with [outcome] threw [failure], with the text the model would
+     * have read. Null once the step holds it, else what kept it from it: [failure] itself for a write that has no result,
+     * because its handler was never entered.
+     */
+    private suspend fun closeStep(frame: CallFrame<C>, outcome: ToolCallOutcome, failure: Throwable): Throwable? {
+        val call = frame.input.call
+        return failureOf {
+            val result = frame.returned?.takeIf { it.outcome == outcome } ?: frame.failed?.invoke()
+                ?: if (frame.tool.writes) return failure else ToolResult(call.id, toolErrorText(call.name, failure))
+            val kept = result.withIsError(outcome != ToolCallOutcome.Completed).withOutcome(outcome)
+            frame.stepEnd?.invoke(frame.notice?.let { kept.withText(it + kept.text) } ?: kept)
+        }
+    }
+
+    /**
+     * Moves the call to the end [settled] gives it and records that in the run's record. Null once it is recorded, else
+     * what kept it from it; the failure of a call that threw then holds why.
+     */
+    private suspend fun record(frame: CallFrame<C>, settled: Settlement): Throwable? {
+        val operation = frame.operation
+        val failure = settled.failure
+        if (failure == null) {
+            if (!operation.state.terminal) operation.settle(settled.outcome)
+            val trace = frame.trace ?: return null
+            return failureOf {
+                trace.moved(operation)
+                if (operation.state == OperationState.Substituted) trace.substituted(settled.outcome)
+            }
+        }
+        if (!operation.state.terminal) {
+            try {
+                operation.on(thrownEvent(operation.state, failure, settled.outcome))
+            } catch (illegal: IllegalStateException) {
+                failure.addSuppressed(illegal)
+            }
+        }
+        return failure.takeIf { frame.trace?.movedQuietly(operation, primary = failure) == false }
+    }
+
+    /**
+     * Tells everyone in [Settlement.hears] how the call ended, each once, and the middleware's rejection hooks of a call
+     * that was refused. Returns what the call failed with, if anything, which holds what a listener or a hook threw.
+     */
+    private suspend fun tell(frame: CallFrame<C>, request: ToolCallRequest, end: CallEnd, settled: Settlement): Throwable? {
+        noteEnd(frame, request, settled)
+        var failure = settled.failure
+        if (Reader.Listener in settled.hears) {
+            failureOf { frame.tellEnd(settled.failure.takeIf { settled.stored == StoredEnd.Lost }) }
+                ?.let { failure = firstFailure(failure, callFailure(frame, request, it)) }
+        }
+        end.refusal?.let { refusal ->
+            failureOf { for (mw in middleware) mw.onToolRejected(request, refusal, frame.input.context) }
+                ?.let { failure = firstFailure(failure, callFailure(frame, request, it)) }
+        }
+        val emit = frame.input.emit
+        if (emit != null && Reader.Stream in settled.hears) {
+            val event = settled.event(frame.input.call)
+            // A collector that leaves throws what its flow expects back, so that reaches it unchanged.
+            failureOf { if (failure == null && currentCoroutineContext().isActive) emit(event) else sendFinished(emit, event, failure) }
+                ?.let { failure = firstFailure(failure, it) }
+        }
+        return failure
+    }
+
+    /**
+     * Notes how a write ended for the write or durable step it ran in, and for the time limits around it when the store
+     * did not take its end.
+     */
+    private suspend fun noteEnd(frame: CallFrame<C>, request: ToolCallRequest, settled: Settlement) {
+        if (!frame.tool.writes) return
+        val sent = frame.approved?.request ?: request
+        if (settled.stored == StoredEnd.Lost) {
+            currentCoroutineContext()[RunningCalls]?.ended(runningWrite(frame.input, sent), recorded = false)
+        }
+        val watch = currentCoroutineContext()[EffectWatch] ?: return
+        if (settled.outcome == ToolCallOutcome.Unknown) {
+            if (settled.handler != HandlerEnd.NotCalled || settled.failure == null) {
+                watch.noteUnknown(UnknownEffect("Tool", sent.name, sent.idempotencyKey))
+            }
+        } else if (settled.handler == HandlerEnd.Returned) {
+            watch.noteLandedWrite(sent.name, sent.idempotencyKey, declared = sent.declaredIdempotencyKey != null)
         }
     }
 
@@ -716,36 +742,19 @@ internal class ToolPipeline<C>(
         }
     }
 
-    private suspend fun finishTool(
-        call: ToolCall,
-        emit: (suspend (AgentEvent) -> Unit)?,
-        result: ToolResult,
-    ): ToolResult {
-        emit?.invoke(
-            AgentEvent.ToolFinished(
-                call.id, call.name, result.text, result.isError, result.outcome,
-            ),
-        )
-        return result
-    }
-
+    /** Refuses a call that never had a tool to run, with [message] for the model and the stream; throws it instead when [throwErrors]. */
     suspend fun toolError(
         call: ToolCall,
         message: String,
         emit: (suspend (AgentEvent) -> Unit)?,
         throwErrors: Boolean = throwOnToolError,
     ): ToolResult {
-        val refused = ToolOperation().end(OperationEvent.Refused)
+        val outcome = ToolOperation().end(OperationEvent.Refused)
+        val refused = ToolResult(call.id, "Error: $message", isError = true).withOutcome(outcome)
         emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
-        emit?.invoke(
-            AgentEvent.ToolFinished(
-                call.id, call.name, message, isError = true,
-                outcome = refused,
-            ),
-        )
+        emit?.invoke(AgentEvent.ToolFinished(call.id, call.name, refused.text, refused.isError, refused.outcome))
         if (throwErrors) throw ToolException(call.name, message)
-        return ToolResult(call.id, "Error: $message", isError = true)
-            .withOutcome(refused)
+        return refused
     }
 }
 
@@ -762,6 +771,15 @@ private fun unknownTool(name: String, offered: List<String>?): String {
     }
     return "Unknown tool '$name'. $callable"
 }
+
+/** What [block] threw, a cancellation included; null when it returned. */
+private inline fun failureOf(block: () -> Unit): Throwable? =
+    try {
+        block()
+        null
+    } catch (e: Throwable) {
+        e
+    }
 
 /** What the model reads for [call], a write whose outcome is [unknown]. */
 private fun unknownResult(call: ToolCall, unknown: UnknownToolOutcomeException): ToolResult =

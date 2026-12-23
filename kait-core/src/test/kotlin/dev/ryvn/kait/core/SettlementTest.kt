@@ -26,6 +26,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -47,8 +48,9 @@ class SettlementTest {
         writes: Boolean = true,
         hasStep: Boolean = false,
         reachedMiddleware: Boolean = true,
+        refused: Boolean = false,
         expired: Boolean = false,
-    ) = CallFacts("r1:0:0", writes, hasStep, reachedMiddleware, handler, answer, failure, expired)
+    ) = CallFacts("r1:0:0", writes, hasStep, reachedMiddleware, handler, answer, failure, refused, expired)
 
     private class Row(val name: String, val facts: CallFacts, val stored: StoredEnd, val outcome: ToolCallOutcome, val isError: Boolean)
 
@@ -91,6 +93,10 @@ class SettlementTest {
                 row("a middleware denied it", facts(HandlerEnd.NotCalled, failure = denied), StoredEnd.NothingToStore, Rejected),
                 row("a middleware answered it", facts(HandlerEnd.NotCalled, ok), StoredEnd.NothingToStore, Completed),
                 row("the gate refused it", facts(HandlerEnd.NotCalled, refused, reachedMiddleware = false), StoredEnd.NothingToStore, Rejected),
+                row(
+                    "the gate refused it, thrown",
+                    facts(HandlerEnd.NotCalled, failure = full, reachedMiddleware = false, refused = true), StoredEnd.NothingToStore, Rejected,
+                ),
             ),
         )
     }
@@ -199,6 +205,29 @@ class SettlementTest {
         val thrown = settle(facts(HandlerEnd.Returned, failure = full, hasStep = true), StoredEnd.Stored)
         assertEquals("Error: the audit log is full" to full, thrown.text to thrown.failure)
         assertEquals("Error: IOException", settle(facts(HandlerEnd.NotCalled, failure = IOException()), StoredEnd.NoStore).text)
+    }
+
+    @Test
+    fun `what fails after a call is settled changes its error flag and text and no outcome`() {
+        for (outcome in listOf(ok, refused, error).map { settle(facts(HandlerEnd.NotCalled, it), StoredEnd.NothingToStore) }) {
+            val stopped = outcome.failed(reset)
+            assertEquals(listOf(outcome.outcome, true, "Error: reset", reset), listOf(stopped.outcome, stopped.isError, stopped.text, stopped.failure))
+            assertEquals(outcome.hears - Reader.Model, stopped.hears)
+            assertSame(stopped, stopped.failed(full))
+        }
+    }
+
+    @Test
+    fun `the first failure holds the later ones, unless only a later one is fatal`() {
+        val first = IOException("first")
+        val later = IOException("later")
+        val fatal = OutOfMemoryError("fatal")
+        assertSame(later, firstFailure(null, later))
+        assertSame(first, firstFailure(first, first))
+        assertEquals(emptyList(), first.suppressed.toList())
+        assertSame(first, firstFailure(first, later))
+        assertSame(fatal, firstFailure(first, fatal))
+        assertEquals(listOf<Throwable>(later) to listOf<Throwable>(first), first.suppressed.toList() to fatal.suppressed.toList())
     }
 
     @Test

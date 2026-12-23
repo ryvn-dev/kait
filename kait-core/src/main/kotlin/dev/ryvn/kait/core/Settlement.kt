@@ -2,10 +2,12 @@
 
 package dev.ryvn.kait.core
 
+import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.LimitExceededException
+import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolResult
@@ -49,7 +51,8 @@ internal enum class Reader { Stream, Listener, Model }
 /**
  * What is known of one managed tool call when it is over: whether its tool [writes], whether its start was recorded in
  * a step of its own ([hasStep]), and what the middleware around the [handler] came to, an [answer] or a [failure].
- * [expired] says that the failure is an approval that expired before the handler was called.
+ * [refused] says that the gate, or a check before it, turned the call down, and [expired] that the failure is an
+ * approval that expired before the handler was called.
  */
 internal class CallFacts(
     val operationId: String,
@@ -59,11 +62,17 @@ internal class CallFacts(
     val handler: HandlerEnd,
     val answer: ToolResult?,
     val failure: Throwable?,
+    val refused: Boolean = false,
     val expired: Boolean = false,
 ) {
     init {
         require(answer != null || failure != null) { "A tool call that is over has an answer or a failure." }
     }
+
+    /** These facts of a call that then failed with [later]. */
+    fun failed(later: Throwable): CallFacts = CallFacts(
+        operationId, writes, hasStep, reachedMiddleware, handler, answer, firstFailure(failure, later), refused, expired,
+    )
 }
 
 /** How one managed tool call ended. Built once, by [settle]; everyone in [hears] is told by copying it. */
@@ -80,7 +89,29 @@ internal class Settlement(
     /** Whether a middleware answered the call in place of its handler. */
     val answeredWithoutHandler: Boolean
         get() = failure == null && (handler == HandlerEnd.NotCalled || handler == HandlerEnd.StartMayStand)
+
+    /** What the model reads of the call, whose id is [callId]. */
+    fun result(callId: String): ToolResult = ToolResult(callId, text, isError).withOutcome(outcome)
+
+    /** What the stream sends of [call]. */
+    fun event(call: ToolCall): AgentEvent.ToolFinished = AgentEvent.ToolFinished(call.id, call.name, text, isError, outcome)
+
+    /** This settlement of a call whose run then stops with [later], because a copy of it could not be stored: the outcome stands. */
+    fun failed(later: Throwable): Settlement = if (failure != null) {
+        this
+    } else {
+        Settlement(operationId, handler, stored, outcome, isError = true, errorText(later), later, hears - Reader.Model)
+    }
 }
+
+/** [first] with [later], thrown after it, suppressed; [later] when there is no first or only it is fatal. */
+internal fun firstFailure(first: Throwable?, later: Throwable): Throwable = when {
+    first == null || first === later -> later
+    isFatal(later) && !isFatal(first) -> later.apply { addSuppressed(first) }
+    else -> first.apply { addSuppressed(later) }
+}
+
+private fun errorText(failure: Throwable): String = "Error: ${failure.message ?: failure::class.simpleName}"
 
 /** How a call of [facts] ended, whose end the store kept as [stored] says. */
 internal fun settle(facts: CallFacts, stored: StoredEnd): Settlement {
@@ -97,7 +128,7 @@ internal fun settle(facts: CallFacts, stored: StoredEnd): Settlement {
         text = when {
             failure == null -> answer?.text.orEmpty()
             facts.expired -> approvalExpiredText((failure as? ExecutionConflictException)?.approvalId)
-            else -> "Error: ${failure.message ?: failure::class.simpleName}"
+            else -> errorText(failure)
         },
         failure = failure,
         hears = buildSet {
@@ -113,7 +144,7 @@ private fun settledOutcome(facts: CallFacts, stored: StoredEnd): ToolCallOutcome
     return when {
         stored == StoredEnd.Lost -> if (facts.writes || facts.hasStep) ToolCallOutcome.Unknown else ToolCallOutcome.Failed
         ran == ToolCallOutcome.Unknown || (facts.handler == HandlerEnd.StillRunning && facts.writes) -> ToolCallOutcome.Unknown
-        facts.expired && facts.handler == HandlerEnd.NotCalled -> ToolCallOutcome.Rejected
+        facts.handler == HandlerEnd.NotCalled && (facts.refused || facts.expired) -> ToolCallOutcome.Rejected
         ran != null && facts.writes ->
             // A cancelled write is known to have ended only where a store can show it.
             if (facts.failure is CancellationException && stored != StoredEnd.Stored) ToolCallOutcome.Unknown else ran

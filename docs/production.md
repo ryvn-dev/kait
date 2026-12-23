@@ -674,9 +674,10 @@ reports `RunEnd.Cancelled`. The run `timeout` is a failure, not a
 cancellation: a model call it cuts off is recorded as failed, with
 the `TimeoutCancellationException` as its error, a read it cuts off is
 recorded as `Cancelled`, and `onRunEnd` and `afterAgent` see
-`RunEnd.Failed` with a `KaitTimeoutException`. A write that either of
-them cuts off is recorded as `Unknown`, because it may have taken
-effect. A write with a step of its own, as in a turn, keeps its known
+`RunEnd.Failed` with a `KaitTimeoutException`. A started write that
+either of them cuts off is recorded as `Unknown`, because it may have
+taken effect, and one whose handler was not called yet as `Cancelled`.
+A write with a step of its own, as in a turn, keeps its known
 outcome when its handler had already ended and that end was recorded.
 For a write whose end an execution store keeps, in its step or in the
 run's record, `onToolCall` is called once that end is recorded, and the

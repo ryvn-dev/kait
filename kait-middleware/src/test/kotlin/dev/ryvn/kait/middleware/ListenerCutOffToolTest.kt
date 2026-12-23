@@ -16,6 +16,7 @@ import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
@@ -216,6 +217,36 @@ class ListenerCutOffToolTest {
             assertEquals(ToolCallOutcome.Unknown, toldOfTurn(step) { throw IOException("reset") }.outcome, "step: $step")
         }
         assertEquals(ToolCallOutcome.Unknown, toldOfTurn(step = true, inner = { error("the audit log is full") }) { throw IOException("reset") }.outcome)
+    }
+
+    @Test
+    fun `a listener is told that a port write is unknown when the record loses its end, although a middleware threw after it`() = runTest {
+        for (throws in listOf(false, true)) {
+            val heard = Heard()
+            val kept = InMemoryExecutionStore()
+            val store = EndingStore(kept, step = false) { throw IOException("reset") }
+            val agent = createAgent {
+                model = FakeModel.ofSteps(FakeStep.reply("done"))
+                tools {
+                    writeTool<Room>("book", "Books a room.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { room, _ -> "book:${room.id}" }) { _, _, _ ->
+                        "booked"
+                    }
+                }
+                middleware {
+                    use(listenerMiddleware(heard))
+                    wrapToolCall { request, handler -> handler(request).also { if (throws) error("the audit log is full") } }
+                }
+            }
+            val ended = runCatching {
+                agent.runScope(store, "r1") {
+                    durableStep("open", 1, boundTo = "r-7") { "opened" }
+                    tools.call(ToolCall("c1", "book", buildJsonObject { put("id", "r-7") }), 0, 0)
+                }
+            }
+            assertTrue(ended.isFailure, "throws: $throws")
+            assertEquals(ToolCallOutcome.Unknown, heard.calls.single().outcome, "throws: $throws")
+            assertEquals(1, kept.runRecord("r1").getValue("summary").jsonObject.getValue("uncertain").jsonArray.size, "throws: $throws")
+        }
     }
 
     /**

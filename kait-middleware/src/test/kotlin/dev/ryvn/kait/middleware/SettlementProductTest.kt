@@ -505,6 +505,10 @@ class SettlementProductTest {
             "the store lost its start" to ({ Case(store = { startStep = { reset() } }) } to unknown.copy(step = "none", uncertain = 0)),
             "the run's record did not take its end" to ({ Case(store = { endEvent = { reset() } }) } to unknown.copy(record = emptyList())),
             "the run's time limit cut it off" to ({ Case(handler = { awaitCancellation() }, limit = 5.minutes) } to unknown),
+            "the run's time limit ended before it ran" to (
+                { Case(around = { _, handler -> delay(10.minutes); handler() }, limit = 5.minutes) } to
+                    story(ToolCallOutcome.Cancelled, step = "none", runGoesOn = false)
+                ),
             "a middleware answered it while its start was stored" to
                 ({ leftStarting() } to completed.copy(record = listOf("Completed without its handler"), step = "failed")),
         )
@@ -666,7 +670,6 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("The stream shows a write that returned as an error when the run's time limit ends while a listener is told of it.")
     fun `the stream shows a write as the listener heard it although the run's time limit ended while it was told`() {
         assertCells(
             mapOf(
@@ -677,7 +680,6 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("The stream leaves out the 'Error: ' that the model reads of a call to an unknown tool or with damaged arguments.")
     fun `the stream shows a call to an unknown tool or with damaged arguments with the text the model reads`() {
         val refused = story(ToolCallOutcome.Rejected, step = "none", reachedMiddleware = false)
         assertCells(
@@ -709,7 +711,6 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("A listener hears Failed, not Rejected, of an approval that expired while a middleware held the call.")
     fun `everyone tells the same of an approval that expired while a middleware held the call`() = runTest {
         val case = Case(around = { _, handler ->
             clock.now += JavaDuration.ofHours(1)
@@ -719,7 +720,6 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("A call the gate refused is told as Failed when an onToolRejected hook throws.")
     fun `a refused call whose rejection hook throws is told as refused`() {
         assertCells(
             mapOf(

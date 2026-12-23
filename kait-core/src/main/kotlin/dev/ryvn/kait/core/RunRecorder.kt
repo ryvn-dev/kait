@@ -211,6 +211,9 @@ internal class ToolTrace(
 
     private val recordedByStep get() = ownStep || within != null
 
+    /** Whether the record alone keeps how the call ended, because no step does. */
+    val keepsEnd: Boolean get() = !recordedByStep
+
     @Volatile
     private var broken = false
 
@@ -284,18 +287,18 @@ internal class ToolTrace(
     private fun moveRefs(move: OperationMove): Map<String, String> =
         key?.takeIf { move.to == OperationState.Executing }?.let { mapOf("key" to it) } ?: emptyMap()
 
-    /** Records the moves [operation] made since the last call, in order; quietly, onto [primary], on a failure path. */
-    suspend fun moved(operation: ToolOperation, primary: Throwable? = null) {
+    /** Records the moves [operation] made since the last call, in order. */
+    suspend fun moved(operation: ToolOperation) {
         for (move in operation.takeMoves()) {
-            if (primary != null) {
-                appendQuietly(primary, "tool.moved", *moveFields(move))
-            } else {
-                append(
-                    "tool.moved", *moveFields(move), refs = moveRefs(move),
-                    ended = move.from == OperationState.Executing,
-                )
-            }
+            append("tool.moved", *moveFields(move), refs = moveRefs(move), ended = move.from == OperationState.Executing)
         }
+    }
+
+    /** [moved] on the way of failure [primary], which holds why a move was not recorded; false when one of them was not. */
+    suspend fun movedQuietly(operation: ToolOperation, primary: Throwable): Boolean {
+        if (broken) return true
+        for (move in operation.takeMoves()) appendQuietly(primary, "tool.moved", *moveFields(move))
+        return !broken
     }
 
     /** Records that a `wrapToolCall` middleware answered the call with [outcome] without its handler. */

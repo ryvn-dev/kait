@@ -677,9 +677,9 @@ read cancelled mid-flight is not recorded, the cancellation
 propagates, and onRunEnd reports Cancelled. A model call cut off by
 the run timeout is recorded as failed (error is the
 TimeoutCancellationException), a read as Cancelled, and onRunEnd and
-afterAgent see RunEnd.Failed(KaitTimeoutException). A write cut off by
-a cancellation or the timeout is recorded as Unknown: it may have
-taken effect. A write with a step of its own, as in a turn, keeps its
+afterAgent see RunEnd.Failed(KaitTimeoutException). A started write cut
+off by a cancellation or the timeout is recorded as Unknown: it may have
+taken effect; one whose handler was not called yet as Cancelled. A write with a step of its own, as in a turn, keeps its
 known outcome when its handler had already ended and that end was
 recorded. For a write whose end an execution store records, onToolCall
 is called and ToolFinished is sent once that end is recorded, and both

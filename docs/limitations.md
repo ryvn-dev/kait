@@ -438,10 +438,10 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   coroutine context; without one the port just rethrows the
   cancellation (`PortCancellationTest`).
 - A write through the tool port of an experimental run scope, outside
-  `durableStep`, has no step of its own. When a `wrapToolCall` middleware
-  throws after such a write completed and the store does not take the
-  event of its end, `ToolFinished` and the listener still say
-  `Completed`, while the run's record lists the write as uncertain.
+  `durableStep`, has no step of its own: only the run's record keeps how
+  it ended. When the store does not take the event of its end, the write
+  is `Unknown` for everyone, also when a `wrapToolCall` middleware threw
+  after it (`ListenerCutOffToolTest`).
 - A `wrapToolCall` middleware outside `listenerMiddleware` can return or
   throw while the rest of a write's call still runs. When the listener's
   part of that call ends just as the runtime reports the recorded end,

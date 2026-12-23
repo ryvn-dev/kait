@@ -57,8 +57,10 @@ stateDiagram-v2
 
 A move marked `*` breaks the order every other move keeps, that a call
 ends Failed or Unknown only after Executing and Denied only before it.
-They are what the runtime does today: a write cancelled before its
-handler ran ends Unknown; a call that throws before its handler runs,
+They are what the runtime does today: a write cancelled while its
+approval is read or its start is recorded ends Unknown, though its
+handler did not run, and one cancelled before that ends Cancelled; a call
+that throws before its handler runs,
 such as a write refused with KAIT-E218 or an error thrown by a
 restriction, ends Failed, unless the store may have recorded its start:
 then it ends Unknown; and a handler that throws `ToolDeniedException`, or a retry
