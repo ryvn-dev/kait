@@ -104,11 +104,12 @@ internal class SummarizationMiddleware<C>(
         )
             .withStep(state.step)
         val response = run?.callModel(request) ?: model.complete(request)
+        val ofRun = run?.let { " for run '${it.runId}'" }.orEmpty()
         if (response.finishReason in cutShort) {
             throw ProviderException(
                 statusCode = null,
-                message = "The summary did not end normally (finishReason = ${response.finishReason}), so the history was not " +
-                    "replaced. Raise the output limit of the model passed to summarizationMiddleware, lower " +
+                message = "The model passed to summarizationMiddleware did not finish its summary$ofRun (finishReason = " +
+                    "${response.finishReason}), so the history was not replaced. Raise that model's output limit, lower " +
                     "maxSummaryInputTokens, or pass another model.",
             )
         }
@@ -116,8 +117,8 @@ internal class SummarizationMiddleware<C>(
         if (summary.isEmpty()) {
             throw ProviderException(
                 statusCode = null,
-                message = "The summarization model returned an empty summary. Check the model and " +
-                    "summaryPrompt passed to summarizationMiddleware.",
+                message = "The model passed to summarizationMiddleware returned an empty summary$ofRun, so the history was not " +
+                    "replaced. Check that model and summaryPrompt.",
             )
         }
         val compacted = listOf(Message.User(SUMMARY_PREFIX + summary)) + messages.subList(cut, messages.size)

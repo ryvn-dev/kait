@@ -182,4 +182,38 @@ class DocsChecksTest {
         write("README.md", "# Kait\n")
         assertContains(checkOverclaims(root).single(), "permits nothing")
     }
+
+    private fun firstScreen(page: String) = write("page.md", page).let { checkFirstScreen(root, listOf("page.md")) }
+
+    @Test
+    fun `a page that opens with its rules passes and is named`() {
+        val outcome = firstScreen("# Page\n\n$FIRST_SCREEN_START\n- A write runs once.\n$FIRST_SCREEN_END\n\nMore.\n")
+        assertEquals(emptyList(), outcome.problems)
+        assertContains(outcome.summary, "page.md")
+    }
+
+    @Test
+    fun `a rules block that is missing, repeated, turned round, empty or only links is a problem`() {
+        assertContains(checkFirstScreen(root, listOf("page.md")).single(), "does not exist")
+        assertContains(firstScreen("# Page\n\n- A rule.\n").single(), "exactly one")
+        val block = "$FIRST_SCREEN_START\n- A rule.\n$FIRST_SCREEN_END\n"
+        assertContains(firstScreen(block + block).single(), "exactly one")
+        assertContains(firstScreen("$FIRST_SCREEN_END\n- A rule.\n$FIRST_SCREEN_START\n").single(), "exactly one")
+        assertContains(firstScreen("$FIRST_SCREEN_START\n\n$FIRST_SCREEN_END\n").single(), "no rule")
+        assertContains(firstScreen("$FIRST_SCREEN_START\n- [Tools](tools.md)\n$FIRST_SCREEN_END\n").single(), "no rule")
+    }
+
+    @Test
+    fun `the rules block ends within the first 1536 bytes, not characters`() {
+        fun page(filler: String) = "$filler\n$FIRST_SCREEN_START\n- A rule.\n$FIRST_SCREEN_END\n"
+        val room = FIRST_SCREEN_BYTES - page("").trimEnd().toByteArray().size
+        assertEquals(emptyList(), firstScreen(page("x".repeat(room))).problems)
+        assertContains(firstScreen(page("x".repeat(room + 1))).single(), "ends at byte 1537")
+        assertContains(firstScreen(page("x".repeat(room - 1) + "\u00e9")).single(), "ends at byte 1537")
+    }
+
+    @Test
+    fun `the guarantees page and llms txt are always checked`() {
+        assertTrue(firstScreenPages.containsAll(listOf(GUARANTEES_PAGE, "llms.txt")))
+    }
 }

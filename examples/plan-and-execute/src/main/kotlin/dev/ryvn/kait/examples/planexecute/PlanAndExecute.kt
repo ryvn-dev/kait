@@ -33,7 +33,7 @@ data class StockQuery(val item: String)
 @Serializable
 data class Order(val item: String, val quantity: Int)
 
-data class Shopper(val requestId: String, val canOrder: Boolean, val maxQuantity: Int)
+data class Shopper(val restockId: String, val canOrder: Boolean, val maxQuantity: Int)
 
 data class StepResult(val step: String, val outcome: StepOutcome)
 
@@ -85,7 +85,7 @@ fun executor(model: ChatModel, store: Store): Agent<Shopper> = createAgent<Shopp
                     else -> ToolDecision.Allow
                 }
             },
-            idempotencyKey = { order, shopper -> "${shopper.requestId}:${order.item}:${order.quantity}" },
+            idempotencyKey = { order, shopper -> "${shopper.restockId}:${order.item}:${order.quantity}" },
         ) { order, _, key ->
             store.placeOnce(order, key)
             "ordered ${order.quantity} ${order.item}"
@@ -165,7 +165,7 @@ suspend fun main() {
         planner(model),
         executor(model, store),
         goal = "Make sure the kitchen has at least 20 chicken and 20 rice for Friday.",
-        shopper = Shopper(requestId = "restock-friday", canOrder = true, maxQuantity = 20),
+        shopper = Shopper(restockId = "restock-friday", canOrder = true, maxQuantity = 20),
     )
     result.steps.forEach { println("${if (it.outcome.done) "done" else "failed"}: ${it.step} -> ${it.outcome.summary}") }
     println("completed: ${result.completed}, replans: ${result.replans}, tokens: ${result.usage.totalTokens}")

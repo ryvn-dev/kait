@@ -239,6 +239,7 @@ class TurnRecoveryTest {
         if (landed) history.lostAfter = true else history.lostBefore = true
         val lost = assertFailsWith<CheckpointException> { agent().start("Book it", alice, runId, "t1", aliceOwner) }
         assertEquals("KAIT-E106", lost.code)
+        assertTrue(lost.message!!.endsWith("Then resume run '$runId', which keeps its state."), lost.message)
         history.lostAfter = false
         history.lostBefore = false
         assertEquals(2, script.requests.size)
@@ -316,6 +317,7 @@ class TurnRecoveryTest {
         assertEquals("committing", phase())
         val unknown = assertFailsWith<CheckpointException> { runBlocking { agent().resume("r1", alice, aliceOwner) } }
         assertEquals("KAIT-E106", unknown.code)
+        assertTrue(unknown.message!!.endsWith("then end the run with finishRun(\"r1\")."), unknown.message)
         assertEquals("answer", unknown.result.text)
         assertFalse(unknown.uncertain, "the history was saved")
         assertEquals(listOf("afterAgent"), hooks)

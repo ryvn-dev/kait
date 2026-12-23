@@ -109,9 +109,10 @@ internal class ModelCaller<C>(
             if (charged.get() && run != null) for (budget in budgets) budget.check(run.tokens.get() + (providerUsage.get() ?: Usage()))
             if (run != null && run.providerAttempts.incrementAndGet() > maxProviderAttempts) {
                 throw LimitExceededException(
-                    "Provider attempt limit of $maxProviderAttempts reached for " +
-                        "this run (retries included). Raise maxProviderAttempts " +
-                        "in createAgent { } or reduce retries.",
+                    "Run '${run.countedRunId}' reached its limit of $maxProviderAttempts provider attempts " +
+                        "(maxProviderAttempts, retries and child agents included), so the model was not asked again. " +
+                        "Find out what used them: retries of a failing provider, a model that keeps asking for tools, or " +
+                        "child agents. Raise maxProviderAttempts in createAgent { } only when the task needs more.",
                 )
             }
             // A child run spends its parents' limits with its own: they are counted and checked before the child asks.

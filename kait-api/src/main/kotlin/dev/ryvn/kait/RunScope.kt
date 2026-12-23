@@ -70,7 +70,13 @@ public abstract class KaitRunScope<C> {
     public abstract suspend fun <T> childScope(block: suspend KaitRunScope<C>.() -> T): T
 
     /**
-     * Experimental durable step: records intent in the execution store before
+     * Experimental durable step: [block] is entered only when the store has no record of step [id] at [version]. A
+     * completed step returns the stored result without running [block] again; a failed step rethrows
+     * [DurableStepFailedException]; a step left started has an unknown outcome and throws [ExecutionConflictException]
+     * (KAIT-E126, `StepOutcomeUnknown`) instead of running again until you reconcile it, or `StepRunning` while its block
+     * still runs in this process. That does not make the effect happen exactly once: a step whose process stopped may or
+     * may not have taken effect, so pass the other system an idempotency key. A model call or a lookup, which may run
+     * again, belongs in a [readStep]. Kait records intent in the execution store before
      * running [block], then the value it returned or its failure. The step is
      * bound to [boundTo], the input its work is for (an order, an amount, a
      * request id): the canonical hash of `{"boundTo":<value>}`, as
@@ -80,12 +86,8 @@ public abstract class KaitRunScope<C> {
      * it, or by an earlier alpha, which this one does not migrate), throws
      * [KaitConfigurationException] KAIT-E133 before [block] runs or a recorded
      * result is returned, whatever state the step is in. Bind a step whose work
-     * depends on no input to a constant naming that work. A completed step
-     * returns the stored result without running [block] again; a failed step
-     * rethrows [DurableStepFailedException]; a step left started has an unknown
-     * outcome and throws [ExecutionConflictException] (`StepOutcomeUnknown`)
-     * instead of running again, or `StepRunning` while its block still runs in
-     * this process. A started step may still be running in another process:
+     * depends on no input to a constant naming that work.
+     * A started step may still be running in another process:
      * reconcile it only as [ExecutionStore.listResumableRuns] says, or under a
      * run lease ([RunLeases]), which checks the lease after recording the start
      * and before entering [block] or returning a recorded result. When someone else recorded the
@@ -134,7 +136,11 @@ public abstract class KaitRunScope<C> {
         block: suspend KaitRunScope<C>.() -> T,
     ): T
 
-    /** Experimental durable step bound to [boundTo], with the serializer for [T] inferred; see the serializer overload. */
+    /**
+     * Experimental durable step bound to [boundTo], with the serializer for [T] inferred: a recorded result is returned
+     * without running [block], and a step started without a recorded end throws KAIT-E126 and is not run again. The
+     * serializer overload has all the rules.
+     */
     @ExperimentalKaitApi
     public suspend inline fun <reified T> durableStep(
         id: String,
@@ -145,7 +151,8 @@ public abstract class KaitRunScope<C> {
 
     /**
      * Experimental durable step bound to the string [boundTo] (the same binding as `JsonPrimitive(boundTo)`), with the
-     * serializer for [T] inferred; see the serializer overload.
+     * serializer for [T] inferred: a recorded result is returned without running [block], and a step started without a
+     * recorded end throws KAIT-E126 and is not run again. The serializer overload has all the rules.
      */
     @ExperimentalKaitApi
     public suspend inline fun <reified T> durableStep(
@@ -260,7 +267,11 @@ public abstract class KaitRunScope<C> {
             "Kait's runtime.",
     )
 
-    /** Experimental read step bound to [boundTo], with the serializer for [T] inferred; see the serializer overload. */
+    /**
+     * Experimental read step bound to [boundTo], with the serializer for [T] inferred: a recorded result is returned
+     * without running [block], until an end is recorded every call runs [block] again, and no write tool runs in it. The
+     * serializer overload has all the rules.
+     */
     @ExperimentalKaitApi
     public suspend inline fun <reified T> readStep(
         id: String,
@@ -272,7 +283,8 @@ public abstract class KaitRunScope<C> {
 
     /**
      * Experimental read step bound to the string [boundTo] (the same binding as `JsonPrimitive(boundTo)`), with the
-     * serializer for [T] inferred; see the serializer overload.
+     * serializer for [T] inferred: a recorded result is returned without running [block], until an end is recorded every
+     * call runs [block] again, and no write tool runs in it. The serializer overload has all the rules.
      */
     @ExperimentalKaitApi
     public suspend inline fun <reified T> readStep(

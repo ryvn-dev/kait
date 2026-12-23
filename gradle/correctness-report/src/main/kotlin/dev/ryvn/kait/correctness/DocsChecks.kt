@@ -20,6 +20,7 @@ fun main(args: Array<String>) {
         "architecture" -> checkArchitecture(root, graph())
         "update-architecture" -> updateArchitecture(root, graph())
         "overclaims" -> checkOverclaims(root)
+        "first-screen" -> checkFirstScreen(root)
         else -> throw IllegalArgumentException("unknown docs check '${args[0]}'")
     }
     if (outcome.problems.isEmpty()) {

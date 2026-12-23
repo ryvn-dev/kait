@@ -16,6 +16,9 @@ through three tools: list the tables, describe one, run a SELECT.
   one. An empty result says `0 rows`.
 - **Rows are data, but the model reads them as text.** A cell somebody
   else wrote can hold instructions, so check the writes of such an agent.
+  The tools tell the model not to follow them, and limit how many rows and
+  characters it gets; they do not and cannot clean what a row says
+  ([threat model](../threat-model.md#scope)).
 
 It is not published: use it from this repository with
 `implementation(project(":kait-tools-sql"))`, and add the driver you run,

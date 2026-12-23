@@ -252,6 +252,12 @@ class MalformedAndTruncatedOutputTest {
             agent.invoke("Question", conversationId = "t1")
         }
         assertEquals("The answer.", error.result.text)
-        assertTrue(error.message!!.contains("saving history"))
+        assertTrue(
+            error.message!!.startsWith(
+                "KAIT-E106: Run '${error.result.runId}' has its answer, but the checkpointer failed to save the history of " +
+                    "conversation 't1': disk full. ",
+            ),
+            error.message,
+        )
     }
 }

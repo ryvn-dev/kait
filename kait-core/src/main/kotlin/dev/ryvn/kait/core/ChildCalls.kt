@@ -88,9 +88,11 @@ internal class ChildTally(
         parent.above?.check()
         if (parent.providerAttempts.get() > maxProviderAttempts) {
             throw LimitExceededException(
-                "Provider attempt limit of $maxProviderAttempts reached for the run that handed this one its work " +
-                    "(child runs and retries included). Raise maxProviderAttempts in createAgent { } of the agent that " +
-                    "delegates, or reduce retries.",
+                "Run '${parent.countedRunId}', which handed work to a child agent, reached its limit of " +
+                    "$maxProviderAttempts provider attempts (maxProviderAttempts, child runs and retries included), so the " +
+                    "child's model was not asked again. Find out what used them: retries of a failing provider, or a parent " +
+                    "or child that keeps asking for tools. Raise maxProviderAttempts in createAgent { } of the agent that " +
+                    "delegates only when the task needs more.",
             )
         }
         for (budget in budgets) budget.check(parent.tokens.get())
