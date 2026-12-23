@@ -123,6 +123,24 @@ internal fun logConditionFailure(runId: String, tool: String, error: Exception) 
         .log("An approval condition failed; the call needs a person")
 }
 
+/** A `requireApproval(because = ...)` that threw: the approval is shown with a sentence that says so. */
+internal fun logReasonFailure(runId: String, tool: String, error: Exception) {
+    toolLog.atWarn()
+        .addKeyValue("runId", runId)
+        .addKeyValue("tool", tool)
+        .addKeyValue("error", error::class.java.name)
+        .setCause(error)
+        .log("The because of an approval failed; the approval is shown without its reason")
+}
+
+/** A rule over the turn whose earlier calls are no longer all in the history: the call needs a person. */
+internal fun logUncountedCall(runId: String, tool: String) {
+    toolLog.atWarn()
+        .addKeyValue("runId", runId)
+        .addKeyValue("tool", tool)
+        .log("The turn's earlier calls of a tool could not be counted; the call needs a person")
+}
+
 /**
  * The default report of a tool call whose failure the model reads: one WARN line. A [ToolException] is written for the
  * model and may name the arguments, so only its code is logged; any other failure is attached as the cause.

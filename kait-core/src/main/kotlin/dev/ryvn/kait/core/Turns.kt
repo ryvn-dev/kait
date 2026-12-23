@@ -104,14 +104,18 @@ internal sealed interface TurnCheckpoint {
         /** The child run the step's only call delegates to, once the call reached it; null for any other step. */
         val link: ParentLink? = null,
         /**
-         * The calls that run without a person because their tool's `onlyWhen` said so when the step's calls became known;
-         * it is never asked again for them. Any other call of a tool with an approval needs a person.
+         * The calls that run without a person because their tool's `onlyWhen` said so when the step's calls became known.
+         * Only a rule that counts the turn's earlier calls is asked again for them, and it can only take one out. Any
+         * other call of a tool with an approval needs a person.
          */
         val unasked: Set<Int> = emptySet(),
     ) : Progressed {
         fun withLink(link: ParentLink?): Tools = Tools(progress, calls, visibleTools, results, declarations, bindings, link, unasked)
 
         fun withProgress(progress: TurnProgress): Tools =
+            Tools(progress, calls, visibleTools, results, declarations, bindings, link, unasked)
+
+        fun withUnasked(unasked: Set<Int>): Tools =
             Tools(progress, calls, visibleTools, results, declarations, bindings, link, unasked)
     }
 

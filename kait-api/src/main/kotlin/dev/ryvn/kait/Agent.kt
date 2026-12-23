@@ -450,11 +450,22 @@ public abstract class Agent<C> {
 
     /**
      * Experimental, for a runtime only: whether the call of [admission] needs a person, as the tool's
-     * `requireApproval(onlyWhen = ...)` says of it; true without one. It throws what the condition throws, and then the
-     * call needs a person. The runtime asks once per call and keeps the answer in its execution store.
+     * `requireApproval(onlyWhen = ...)` says of it; true without one. [earlier] are the arguments of the turn's calls of
+     * the tool that count before it, oldest first; only a rule with an [approvalReason] reads them, and a runtime that
+     * cannot tell them asks a person instead. It throws what the condition throws, and then the call needs a person. The
+     * runtime keeps the answer in its execution store.
      */
     @ExperimentalKaitApi
-    protected fun needsPerson(admission: ToolAdmission.NeedsApproval): Boolean = admission.needsPerson()
+    protected suspend fun needsPerson(admission: ToolAdmission.NeedsApproval, earlier: List<JsonObject>): Boolean =
+        admission.needsPerson(earlier)
+
+    /**
+     * Experimental, for a runtime only: the `because` of the `requireApproval` of [tool], for [PendingApproval.because]:
+     * a function of a call's arguments and of those of the turn's earlier calls that count, which throws what `because`
+     * throws. Null when the tool declares none, and then its rule reads each call alone.
+     */
+    @ExperimentalKaitApi
+    protected fun approvalReason(tool: Tool): ((arguments: JsonObject, earlier: List<JsonObject>) -> String)? = tool.approvalReason
 
     /**
      * Experimental, for a runtime only: [admission] admitted without an approval, for a call whose kept [needsPerson]

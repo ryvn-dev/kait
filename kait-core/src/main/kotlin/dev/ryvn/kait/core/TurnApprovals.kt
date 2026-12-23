@@ -26,14 +26,15 @@ import java.time.Instant
 
 /**
  * The approvals of paused turns kept in [executionStore]: who may see a run, the decisions recorded on it and the
- * approvals it still waits for. [inputError] checks an approver's changed arguments and [pendingApproval] describes an
- * approval a turn waits for.
+ * approvals it still waits for. [inputError] checks an approver's changed arguments, [pendingApproval] describes an
+ * approval a turn waits for, and [reasonOf] is a tool's `because`, if it has one.
  */
 internal class TurnApprovals(
     private val executionStore: ExecutionStore?,
     private val toolsByName: Map<String, Tool>,
     private val inputError: (Tool, JsonObject) -> String?,
     private val pendingApproval: (String, String, String, JsonObject, ApprovalBinding, Instant) -> PendingApproval,
+    private val reasonOf: (Tool) -> ((JsonObject, List<JsonObject>) -> String)?,
     private val childApprovals: (String) -> TurnApprovals? = { null },
 ) {
     /**
@@ -197,6 +198,7 @@ internal class TurnApprovals(
     private suspend fun stillPending(runId: String, store: ExecutionStore, stored: StoredRun): List<PendingApproval> {
         val checkpoint = TurnCheckpoint.decode(runId, stored.run.state) as? TurnCheckpoint.Tools ?: return emptyList()
         val now = store.now()
+        val earlier = EarlierCalls(stored, checkpoint, now)
         return checkpoint.bindings.toSortedMap().mapNotNull { (index, binding) ->
             if (index in checkpoint.results) return@mapNotNull null
             val call = checkpoint.calls.getOrNull(index) ?: return@mapNotNull null
@@ -206,6 +208,7 @@ internal class TurnApprovals(
             }
             pendingApproval(approval.approvalId, call.id, call.name, call.arguments, approval.binding, approval.expiresAt)
                 .withReference(store.approvalReference(runId, approval.approvalId))
+                .withBecause(approvalReason(runId, toolsByName[call.name], checkpoint, index, earlier.before(index), reasonOf))
         } + childPending(store, checkpoint)
     }
 

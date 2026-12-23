@@ -529,8 +529,9 @@ internal class RunLoop<C>(
                     }
                 } else if (session != null) {
                     val visible = visibleTools.get()
-                    val unasked = turnTools.unasked(session.durable.runId, toolCalls, context)
-                    val entered = toolsCheckpoint(toolCalls, visible, emptyMap(), emptyMap(), unasked)
+                    val asked = toolsCheckpoint(toolCalls, visible, emptyMap(), emptyMap(), unasked = emptySet())
+                    val unasked = turnTools.unasked(session, asked, context)
+                    val entered = asked.withUnasked(unasked)
                     session.save(entered, RunStatus.Running)
                     turnTools.execute(session, toolCalls, context, emit, visible, step, emptyMap(), emptyMap(), null, unasked) { results, bindings ->
                         toolsCheckpoint(toolCalls, visible, results, bindings, unasked)
