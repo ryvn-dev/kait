@@ -128,7 +128,8 @@ Things Kait does not stop today, each described in
   listeners and the budget middleware's check:
   [tools and concurrency](limitations.md#tools-and-concurrency).
 - An imported MCP write the server answers with an error counts as
-  failed on the server's word, so the model may call it again:
+  failed on the server's word, so the model may call it again, unless
+  the server marks it as unknown, as a Kait server does:
   [tools and concurrency](limitations.md#tools-and-concurrency).
 - A run started once and watched by id is known only to its own process;
   a start anywhere else runs it again:

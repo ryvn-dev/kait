@@ -744,9 +744,11 @@ id, `<run id>:<step>:<index>`, the run id, the model step (from 0) and
 the call's place in that step (from 0), or
 `<run id>:<step id>@<version>:<step>:<index>` for a call on an
 experimental run scope inside `durableStep`. A tool called outside a
-run through an experimental `ManagedTool` from `buildManaged` (as
-kait-mcp's export does) under
+run through an experimental `ManagedTool` from `buildManaged` under
 `WriteRepeat.NewWrite` gets `external:<name>:<random UUID>`, new on every
+call. A tool exported with kait-mcp's `kaitTools` gets such a key too,
+unless the request carries a key of the form an imported write sends;
+then its key is `<name>:<that key>`, the same when the caller repeats the
 call. Tools imported with kait-mcp's `mcpTools` are registered with
 `WriteRepeat.NewWrite`: an imported write sends a SHA-256 of the
 key Kait hands it, in a run the operation id, as `sha256:<hex>` in the
@@ -754,7 +756,8 @@ key Kait hands it, in a run the operation id, as `sha256:<hex>` in the
 (`McpPeerTest`), so the run id, which can name the user and tenant,
 never reaches the server.
 That is a Kait convention, not part of MCP, so the server tells a
-repeated call from a new one only if it reads that key.
+repeated call from a new one only if it reads that key, as a tool
+exported with `kaitTools` does.
 
 A write tool runs more than once in these cases:
 

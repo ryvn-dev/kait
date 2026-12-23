@@ -241,7 +241,14 @@ grants nothing.
   This is a Kait convention, not part of MCP. A server that does not
   read it runs a repeated call again.
 - When a server answers a write with an error, Kait records the write as
-  failed on the server's word.
+  failed on the server's word, or as unknown when the result carries the
+  mark a tool exported with `kaitTools` sends for a write that may have
+  taken effect.
+- A write you export with `kaitTools` under `WriteRepeat.NewWrite` takes
+  the key a request carries. The caller chooses it, Kait does not check
+  it, and all clients of a server share one key space, so a client that
+  sends another's key names the other's write. An `idempotencyKey`
+  function you declare always wins over it.
 
 ## Tests that are skipped
 

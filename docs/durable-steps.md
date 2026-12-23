@@ -213,8 +213,10 @@ returns. A write retried under `ToolRetryPolicy.Transient` is
 `Failed` only when every attempt threw `ToolException`; one whose
 earlier attempt failed some other way ends `Unknown`
 (`DurableStepNestedWriteTest`). An imported MCP write the server
-answers with `isError` is `Failed` on the server's word
-([limitations](limitations.md)).
+answers with `isError` is `Failed` on the server's word, unless the
+result is marked as unknown, as a tool exported with `kaitTools` marks a
+write that may have taken effect
+([limitations](limitations.md#tools-and-concurrency)).
 
 The step sees a write through the coroutine context its block runs
 in. A write in a coroutine that does not inherit that context is not

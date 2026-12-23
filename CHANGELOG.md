@@ -980,6 +980,15 @@ behaviour.
   routes and `writeAgentSse` took it for a client that had left, so the
   stream just stopped. Whatever the write to the client throws ends the
   stream without an event.
+- A write that may have taken effect on another Kait server stays
+  unknown on this side (kait-mcp, experimental): `Server.kaitTools` marks
+  such a result in its `_meta` with `dev.ryvn.kait/outcome` = `unknown`,
+  and `mcpTools` and `pinnedMcpTools` then throw
+  `UnknownToolOutcomeException` (KAIT-E123) with the key they sent, where
+  the write was recorded failed and could be asked for again. An exported
+  write declared with `WriteRepeat.NewWrite` takes the key an imported
+  write sends, as `<tool name>:<key>`, where it made a new one on every
+  call. A key function it declares still decides alone.
 - A reply the provider's content filter cut, where a typed answer is
   expected, stops the run with `ModelRefusalException` (KAIT-E117), as a
   refusal does. It used to be read as invalid JSON and spend the repair

@@ -545,7 +545,14 @@ hex SHA-256 of the tool's operation id, so the run id never reaches
 the server) in the `tools/call` request's `_meta` under
 `dev.ryvn.kait/idempotencyKey`, a Kait convention and not part of MCP,
 so the server deduplicates a repeated write only if it reads that
-key; read calls send none.
+key; a tool exported with `kaitTools` does. Read calls send none.
+
+When the server is a Kait server too and the write may have taken effect
+there, its error result says so in `_meta` (`dev.ryvn.kait/outcome` =
+`unknown`), and the write ends as an unknown outcome (KAIT-E123) here as
+well, with the key that was sent as `intentId`. Any other error result
+of a write counts as failed, on the server's word
+([limitations](../limitations.md#tools-and-concurrency)).
 
 The model reads a result's text blocks, or its structured content when
 there is no text. Kait does not forward images, audio or resources: for
@@ -566,10 +573,19 @@ write returns an MCP error result without executing. A tool that
 throws a `ToolException` answers with its message; any other failure
 answers only that the tool failed, with the code of a Kait
 exception, and for a write, unless the failure is a configuration
-error, that no result was recorded and it may have taken effect. An
-exported
-write declared with `WriteRepeat.NewWrite` gets a new key on every
-MCP call, so declare a derived key when clients may retry. Clients see
+error, that no result was recorded and it may have taken effect.
+
+An exported write declared with `WriteRepeat.NewWrite` gets the key the
+request carries under `dev.ryvn.kait/idempotencyKey`, as
+`<tool name>:<key>`, when that key has the form an imported write sends:
+`sha256:` and 64 lowercase hex digits. With no such key it gets a new one
+on every MCP call. The caller chooses the key it sends, Kait does not
+check it, and all clients of a server share one key space, so a client
+that sends another's key names the other's write. Declare an
+`idempotencyKey` function where that matters, or when clients that send
+no key may retry; it always wins over a received key.
+
+Clients see
 `readOnlyHint` true for a read tool and false for a write. An MCP
 server cannot wait for a person, so a tool declared with
 `requireApproval` is refused when the server is set up (KAIT-E135) and

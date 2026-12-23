@@ -333,11 +333,15 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   cancellation (`PortCancellationTest`).
 - An imported MCP write that the server answers with `isError` is
   reported `Failed`, on the server's word, so the model may call it
-  again under a new key; only a call that throws (a lost connection,
-  say) is `Unknown` (`McpImportEdgeTest`). MCP does not define `isError`
-  as "nothing happened", and a server built with the MCP Kotlin SDK
+  again under a new key. It is `Unknown` when the call throws (a lost
+  connection, say; `McpImportEdgeTest`), or when the result's `_meta`
+  has `dev.ryvn.kait/outcome` = `unknown`, which a tool exported with
+  `Server.kaitTools` sends for a write that may have taken effect. That
+  mark is a convention of Kait. MCP does not define `isError` as
+  "nothing happened", and a server that uses the MCP Kotlin SDK directly
   sends it for nearly every exception of its tool, one after the effect
-  included. So ask the other system before you repeat such a write.
+  included. So ask the other system before you repeat a write that
+  another server answered with `isError`.
 - The result of `invoke` does not say whether a write ran, and neither
   does the exception it throws. Before you repeat a failed `invoke`, ask
   a `WriteCallRecorder` in the coroutine context
