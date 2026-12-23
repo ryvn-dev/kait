@@ -125,12 +125,15 @@ class RunScopeTest {
             maxProviderAttempts = 1
             maxRetries = 0
         }
-        assertFailsWith<LimitExceededException> {
+        var root = ""
+        val stopped = assertFailsWith<LimitExceededException> {
             agent.runScope {
+                root = runId
                 model.ask("x")
                 childScope { model.ask("y") }
             }
         }
+        assertTrue(stopped.message!!.startsWith("KAIT-E102: Run '$root' reached its limit of 1 provider attempts "), stopped.message)
     }
 
     @Test fun `parallel managed model calls get distinct steps`() = runTest {

@@ -46,6 +46,8 @@ internal class LoopRun(
     val recorder: RunRecorder? = null,
     /** Counts what a child run spends against the runs above it; null for any other run. */
     val above: ChildTally? = null,
+    /** The run whose counts these are: this one, or for a child scope the run it was opened in. */
+    val countedRunId: String = runId,
 ) : KaitRun(runId) {
     /** The operation ids of the model's calls that a middleware answered without calling their handler. */
     val answeredByMiddleware: MutableSet<String> = ConcurrentHashMap.newKeySet()

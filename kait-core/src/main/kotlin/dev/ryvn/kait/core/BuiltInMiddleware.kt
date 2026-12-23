@@ -184,8 +184,10 @@ public class ModelCallLimitMiddleware<C>(
     ): ModelResponse {
         if (runCounter(counterName, "modelCallLimitMiddleware").incrementAndGet() > maxModelCalls) {
             throw LimitExceededException(
-                "Model call limit of $maxModelCalls reached for this run. " +
-                    "Raise modelCallLimitMiddleware(maxModelCalls) or simplify the task.",
+                "Run '${currentCoroutineContext()[KaitRun]?.runId}' reached the limit of $maxModelCalls model calls that " +
+                    "modelCallLimitMiddleware sets, so the next call was not made. Find out what its calls asked for: a " +
+                    "tool that keeps answering with an error, or a call repeated after a good result, needs that fixed. " +
+                    "Raise maxModelCalls only when the task needs more calls.",
             )
         }
         return handler(request)

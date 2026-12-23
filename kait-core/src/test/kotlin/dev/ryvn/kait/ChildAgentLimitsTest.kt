@@ -27,11 +27,29 @@ class ChildAgentLimitsTest {
 
     @Test
     fun `a child stops at the attempt its parent has no room for, before it is sent`() = runBlocking {
-        val parent = shop.parent(store, shop.child(store)) { maxProviderAttempts = 2 }
+        var childEnd: RunEnd? = null
+        val ending = object : AgentMiddleware<Customer> {
+            override suspend fun afterAgent(state: AgentState, end: RunEnd, context: Customer): AgentState = state.also { childEnd = end }
+        }
+        val parent = shop.parent(store, shop.child(store) { middleware { use(ending) } }) { maxProviderAttempts = 2 }
 
         val stopped = assertFailsWith<LimitExceededException> { parent.start("Reserve", alice, "r1", owner = aliceOwner) }
 
-        assertTrue("limit of 2" in stopped.message!!, stopped.message)
+        assertTrue(
+            stopped.message!!.startsWith(
+                "KAIT-E102: Run 'r1' reached its limit of 2 provider attempts (maxProviderAttempts, retries and child " +
+                    "agents included), so the model was not asked again. ",
+            ),
+            stopped.message,
+        )
+        val childError = assertIs<RunEnd.Failed>(childEnd).error.message!!
+        assertTrue(
+            childError.startsWith(
+                "KAIT-E102: Run 'r1', which handed work to a child agent, reached its limit of 2 provider attempts " +
+                    "(maxProviderAttempts, child runs and retries included), so the child's model was not asked again. ",
+            ),
+            childError,
+        )
         assertEquals(1, shop.parentRequests.get())
         assertEquals(1, shop.childRequests.get(), "the child sent an attempt its parent had no room for")
         assertEquals(listOf("lamp"), shop.reserved)
@@ -59,7 +77,7 @@ class ChildAgentLimitsTest {
 
         val stopped = assertFailsWith<LimitExceededException> { parent.start("Find a hotel", alice, "r1", owner = aliceOwner) }
 
-        assertTrue("limit of 64" in stopped.message!!, stopped.message)
+        assertTrue("limit of 64 provider attempts (maxProviderAttempts, " in stopped.message!!, stopped.message)
         assertEquals(64, parentModel.requests.size + childModel.requests.size)
     }
 
