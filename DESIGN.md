@@ -372,7 +372,8 @@ every other artifact has its own subpackage
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 
   Write-tool outcome mapping: a handler returning normally is
-  `Completed`; a gate denial is `Rejected` (`KAIT-E114`, handler never
+  `Completed`, or `Unknown` when the run's store did not take the end
+  of the write; a gate denial is `Rejected` (`KAIT-E114`, handler never
   ran), and so is a call refused by `toolCallLimitMiddleware`; a
   handler throwing `ToolException` asserts nothing happened and is
   `Failed` (`KAIT-E104`); any other non-fatal throwable (an `Error`

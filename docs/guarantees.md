@@ -390,7 +390,11 @@ not, or whose handler may have taken effect before it failed, ends
 `Unknown` (`StepOutcomeUnknown`, KAIT-E123). So does a write whose
 handler was still running when a `wrapToolCall` middleware returned or
 threw, and one whose handler ran another write that ended `Unknown`, or
-that landed before the handler failed. A `durableStep` whose block
+that landed before the handler failed. A write whose handler ended, but
+whose end the store did not take, is `Unknown` as well: its
+`ToolFinished` event and the listener say so, the message of a run
+`timeout` that expired names it, and the call fails instead of
+returning its result. A `durableStep` whose block
 failed without saying that nothing took effect, or that ran an inner
 durable step with no recorded end, stays started. Once the outcome is
 `Unknown`, Kait never runs that operation again on its own: no resume,
@@ -407,7 +411,8 @@ failure is unknown, and `transition()` has no move out of `Unknown`.
 [`ToolAttempts.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
 `executeWithRetry()` stops at an unknown outcome the handler reports.
 [`ToolPipeline.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt):
-`leftRunning()` ends a call whose middleware left its handler running.
+`leftRunning()` ends a call whose middleware left its handler running,
+and `dispatch()` records a call's end before anyone is told of it.
 [`EffectWatch.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/EffectWatch.kt):
 `EffectWatch` sees the writes and durable steps that run inside a
 handler or a block.
@@ -428,6 +433,7 @@ try got through.
 `ApprovalCallTest`, `ApprovalLeaseTest`, `ToolOperationTransitionTest`,
 `StoreChangeOnceTest`, `LeftBehindWriteTest`,
 `WriteThatRunsAnAgentTest`, `InnerStepLeftStartedTest`,
+`CancelledBeforeRecordTest`, `ListenerCutOffToolTest`,
 `SqliteConnectionLossTest`, `PostgresConnectionLossTest`.
 
 **Evidence level.** Tested; rests on: store compare-and-set, idempotent

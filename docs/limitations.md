@@ -345,6 +345,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   the caller sees it only with an `InterruptedWriteRecorder` in its
   coroutine context; without one the port just rethrows the
   cancellation (`PortCancellationTest`).
+- A write through the tool port of an experimental run scope, outside
+  `durableStep`, has no step of its own. When a `wrapToolCall` middleware
+  throws after such a write completed and the store does not take the
+  event of its end, `ToolFinished` and the listener still say
+  `Completed`, while the run's record lists the write as uncertain.
 - An imported MCP write that the server answers with `isError` is
   reported `Failed`, on the server's word, so the model may call it
   again under a new key. It is `Unknown` when the call throws (a lost

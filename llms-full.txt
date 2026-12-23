@@ -674,7 +674,9 @@ afterAgent see RunEnd.Failed(KaitTimeoutException). A write cut off by
 a cancellation or the timeout is recorded as Unknown: it may have
 taken effect. A write with a step of its own, as in a turn, keeps its
 known outcome when its handler had already ended and that end was
-recorded. When a middleware
+recorded. For a write whose end an execution store records, onToolCall
+is called and ToolFinished is sent once that end is recorded, and both
+say Unknown when the store did not take it. When a middleware
 inside the listener throws after it called a write's handler, the record
 has the outcome of the write's ToolFinished, with the exception in error.
 

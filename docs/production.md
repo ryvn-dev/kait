@@ -671,10 +671,13 @@ recorded as `Cancelled`, and `onRunEnd` and `afterAgent` see
 them cuts off is recorded as `Unknown`, because it may have taken
 effect. A write with a step of its own, as in a turn, keeps its known
 outcome when its handler had already ended and that end was recorded.
-When a middleware inside the listener throws after it called a write's
-handler, the record has the outcome that the write's `ToolFinished` event
-has: `Completed` once the handler returned, with the exception in `error`
-(`ListenerCutOffToolTest`).
+For a write whose end an execution store keeps, in its step or in the
+run's record, `onToolCall` is called once that end is recorded, and the
+outcome is `Unknown` when the store did not take it; `duration` does not
+include the recording. When a middleware inside the listener throws
+after it called a write's handler, the record has the outcome that the
+write's `ToolFinished` event has: `Completed` once the handler returned,
+with the exception in `error` (`ListenerCutOffToolTest`).
 
 To see afterwards what one run did, a turn or a run scope that an
 execution store keeps, print its run record,

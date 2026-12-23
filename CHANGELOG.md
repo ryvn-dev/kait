@@ -1010,6 +1010,15 @@ behaviour.
   ended although the run's timeout or a cancellation comes meanwhile, for
   at most 5 seconds. The step was left started, and a write that was done
   had to be reconciled.
+- A write whose end the store did not take is reported unknown to
+  everyone: its `ToolFinished` event and `AgentListener.onToolCall` say
+  `Unknown`, and the message of a run `timeout` that expired meanwhile
+  names it with its key and its step. The event and the listener said how
+  the handler had ended, such as `Completed`, while the step stayed
+  started. For a write whose end a store records, both now come once that
+  end is recorded, so `onToolCall` comes later than it did. A read that
+  runs through `callAfterApproval` has its end recorded in its step as
+  before, and is read back instead of run again.
 - A durable step whose block ran another durable step that has no
   recorded end stays started and throws KAIT-E123 naming the inner step,
   also when an earlier attempt had left the inner step started. It could

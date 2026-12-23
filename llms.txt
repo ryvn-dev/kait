@@ -259,8 +259,8 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   (`RunOutcome`, e.g. `Rejected`, `ModelRefusal`);
   `ToolResult.outcome` and `ToolFinished.outcome` are
   `ToolCallOutcome` (`Completed`, `Failed`, `Rejected`,
-  `Cancelled`, `Unknown`: a write that may have taken effect,
-  KAIT-E123). A gate-rejected call never counts toward
+  `Cancelled`, `Unknown`: a write that may have taken effect, or whose
+  end the run's store did not take, KAIT-E123). A gate-rejected call never counts toward
   `toolCallLimitMiddleware`.
 - Model refusals arrive as `ModelResponse.refusal`, never as answer
   text: the run throws `ModelRefusalException` (KAIT-E117,

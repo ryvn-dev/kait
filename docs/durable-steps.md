@@ -251,6 +251,9 @@ through, `durableStep` and `callAfterApproval` throw
 step: the work was done and is recorded nowhere, unless `loadRun`
 shows that the last try did get through. The step stays Started, so
 [reconcile it](#reconciling-a-started-step) once the store answers.
+When it is the event of a write's end that does not get through, the
+call throws KAIT-E123 with that exception as its cause, and a write's
+step stays Started too.
 This covers the stores that throw that exception for a failure of
 their own, as `JdbcExecutionStore` does for a lost connection and for
 any other failure of the database. It does not cover the start of a

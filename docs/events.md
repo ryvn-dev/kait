@@ -11,6 +11,11 @@ does not emit it yet), and `Completed` (final text, usage, and
 throws a typed `KaitException` from the flow instead of emitting
 `Completed`; tool failures arrive as `ToolFinished(isError = true)`.
 
+Where an execution store records how a write ended, as in a turn's
+stream, the write's `ToolFinished` is sent after that end was recorded.
+Its outcome is `Unknown` when the store did not take the end, though the
+handler had returned (`CancelledBeforeRecordTest`).
+
 Cancelling the collection cancels the run, and no event reaches the
 cancelled collector after that: a tool call still running gets its
 outcome (`Unknown` for a started write, `Cancelled` for a read) but
