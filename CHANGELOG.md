@@ -6,6 +6,16 @@ pre-release: the API may change in any 0.x version.
 
 ## [Unreleased]
 
+### Added
+
+- `kait-tools-sql`, a new optional, unpublished module (experimental):
+  `tools { sqlTools { context -> ReadOnlyDatabase.sqlite(file) } }`
+  gives the model three read tools over a SQLite database, which list
+  the tables, describe one and run a SELECT. The connection cannot
+  write, a query is interrupted at its timeout, and a long result comes
+  in pages. A database that cannot be opened read-only is refused with
+  KAIT-E230 (docs/guide/sql-tools.md).
+
 ### Fixed
 
 - `AgentListener.onToolCall` is no longer called when a child agent

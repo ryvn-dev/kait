@@ -15,6 +15,7 @@ One task each, in the order most projects need them:
 - [Models](guide/models.md): OpenAI, the Responses API, Ollama and other compatible servers
 - [Delegating to another agent](guide/delegation.md): one agent hands a task to another, and a stopped turn resumes
 - [Production](guide/production.md): defaults, time limits, retries, budgets, guardrails
+- [SQL tools](guide/sql-tools.md): the model reads a SQLite database and cannot write to it (experimental)
 - [Tracing with OpenTelemetry](guide/tracing.md): one span per run, model call and tool call, without content (experimental)
 - [Why Kait, and when not to use it](guide/why.md): the design, the status and the roadmap
 

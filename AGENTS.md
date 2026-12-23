@@ -93,6 +93,11 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   stores, SQLite/PostgreSQL, published with the other modules from
   0.2.0-alpha.1, not in the default artifact. JDBC drivers stay the
   application's dependency, never transitive.
+- `kait-tools-sql`: experimental read-only SQL tools (`sqlTools`,
+  `ReadOnlyDatabase`), SQLite. The connection enforces read-only, never
+  a check of the SQL text; the driver is compile-only
+  (`checkToolsSqlBudget`). Experimental and unpublished for the alpha,
+  not in the default artifact.
 - `examples/*`, `proofs/*`, `preflight/consumer`, `preflight/api-consumer`, `preflight/kotlin-floor`, `preflight/maven-consumer`, `preflight/maven-project`, `gradle/release-guard`, `gradle/correctness-report`: not published.
 
 ## Module boundaries
@@ -121,8 +126,8 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   `externalTool`/`addAll`), `Description`, `Tool.timeout`, the conversation/execution stores and
   their types and implementations, the run registry, the Ktor helpers
   (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`/`kaitRuns`/
-  `runIdFor`/`kaitTurns`/`turnOwnerFor`/`turnRunIdFor`/`tenantOf`), the MCP adapter, and
-  `openTelemetryListener`. Do not add new public API without explicit visibility and return types.
+  `runIdFor`/`kaitTurns`/`turnOwnerFor`/`turnRunIdFor`/`tenantOf`), the MCP adapter,
+  `openTelemetryListener`, and the SQL tools. Do not add new public API without explicit visibility and return types.
 - A public type that may gain fields is a plain class, not a data
   class: value `equals`, `hashCode` and `toString`, a constructor with
   only the base fields, a `withX(...)` for each of its properties
