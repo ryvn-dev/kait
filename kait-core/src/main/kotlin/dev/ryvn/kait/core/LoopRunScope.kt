@@ -25,7 +25,6 @@ import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
-import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDeniedException
@@ -128,6 +127,7 @@ internal class LoopRunScope<C>(
         )
         val key = StepKey(id, version)
         val bound = boundToHash(boundTo)
+        val element = DurableStepElement(state, key, currentCoroutineContext()[EffectWatch])
         state.mutex.withLock {
             val stored = state.loadOrCreate()
             val record = stored.stepRecord(key)
@@ -142,11 +142,14 @@ internal class LoopRunScope<C>(
                     return recordedResult(state.runId, key, record.result, serializer)
                 }
                 is StepRecord.Failed -> throw DurableStepFailedException(state.runId, key, recordedMessage(record.error))
-                is StepRecord.Started -> throw ExecutionConflictException(
-                    state.runId,
-                    if (state.inFlight(key)) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown,
-                    expectedVersion = state.version, actualVersion = stored.run.version, step = key,
-                )
+                is StepRecord.Started -> {
+                    element.noteLeftStarted()
+                    throw ExecutionConflictException(
+                        state.runId,
+                        if (state.inFlight(key)) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown,
+                        expectedVersion = state.version, actualVersion = stored.run.version, step = key,
+                    )
+                }
                 null -> Unit
             }
             state.version = state.store.startStep(state.runId, key, durableStepIntent(id, version, bound), state.version)
@@ -154,9 +157,10 @@ internal class LoopRunScope<C>(
         }
         try {
             state.checkLease()
-            return runStarted(state, key, serializer, retry, block)
+            return runStarted(state, key, element, serializer, retry, block)
         } finally {
             state.leave(key)
+            if (!element.recorded) element.noteLeftStarted()
         }
     }
 
@@ -164,27 +168,22 @@ internal class LoopRunScope<C>(
     private suspend fun <T> runStarted(
         state: DurableRunState,
         key: StepKey,
+        element: DurableStepElement,
         serializer: KSerializer<T>,
         retry: ToolRetryPolicy,
         block: suspend KaitRunScope<C>.() -> T,
     ): T {
-        val element = DurableStepElement(state, key, currentCoroutineContext()[EffectWatch])
         val result = attemptBlock(state, key, element, retry, block)
         element.watch.unknownWrite?.let { throw unknownWriteInStep(state.runId, key, it) }
         val encoded = try {
             encodedResult(serializer, result)
         } catch (e: Exception) {
-            element.noteLeftStarted()
             throw unencodableResult(state.runId, key, serializer, e)
         }
-        try {
-            state.mutex.withLock {
-                state.completeStep(key, durableResultPayload(encoded))
-            }
-        } catch (lost: StoreConnectionException) {
-            element.noteLeftStarted()
-            throw lost
+        state.mutex.withLock {
+            state.completeStep(key, durableResultPayload(encoded))
         }
+        element.recorded = true
         return result
     }
 
@@ -217,7 +216,6 @@ internal class LoopRunScope<C>(
             earlier += failure
             delay(wait)
             state.leaseFailure()?.let { lost ->
-                element.noteLeftStarted()
                 throw unknownStepOutcome(state.runId, key, lost.after(earlier), element.watch.landedWrite, afterOpenAttempt = true)
             }
         }
@@ -235,15 +233,11 @@ internal class LoopRunScope<C>(
         failure: Throwable,
         afterOpenAttempt: Boolean,
     ): Nothing {
-        if (failure is KaitException && failure.outcome == RunOutcome.UnknownOutcome) {
-            element.noteLeftStarted()
-            throw failure
-        }
+        if (failure is KaitException && failure.outcome == RunOutcome.UnknownOutcome) throw failure
         state.recorder?.stepThrew(key, failure)
         element.watch.unknownWrite?.let { throw unknownWriteInStep(state.runId, key, it).apply { addSuppressed(failure) } }
         val definite = definiteFailure(failure)
         if (definite == null || element.watch.landedWrite != null || afterOpenAttempt) {
-            element.noteLeftStarted()
             throw unknownStepOutcome(state.runId, key, failure, element.watch.landedWrite, afterOpenAttempt && definite != null)
         }
         val lost = try {
@@ -258,6 +252,7 @@ internal class LoopRunScope<C>(
         }
         try {
             state.mutex.withLock { state.failStep(key, failurePayload(definite)) }
+            element.recorded = true
         } catch (storeFailure: Throwable) {
             failure.addSuppressed(storeFailure)
         }
@@ -456,6 +451,10 @@ internal class DurableStepElement(
     private val enclosing: EffectWatch?,
 ) : AbstractCoroutineContextElement(Key) {
     val watch: EffectWatch = EffectWatch(state.runId, enclosing)
+
+    /** Set once the step's end is recorded. A step that stops without it stays started, however it stopped. */
+    @Volatile
+    var recorded: Boolean = false
 
     /** Notes around this step that it stays started, so a block that catches its failure cannot complete. */
     fun noteLeftStarted() {

@@ -287,3 +287,4 @@ class dev.ryvn.kait.LeftBehindWriteTest = hook authority
 class dev.ryvn.kait.ThrowingErrorHookTest = hook authority
 class dev.ryvn.kait.OffloadedHandlerTest = hook authority
 class dev.ryvn.kait.WriteThatRunsAnAgentTest = retry
+class dev.ryvn.kait.InnerStepLeftStartedTest = timeout
