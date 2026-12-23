@@ -310,7 +310,23 @@ abstract class TwoVersionTest {
             val said = story.getValue("conversation").jsonArray.last().jsonObject
             assertEquals(text, said.text("text")?.replace(APPROVAL_ID, "ID"))
             assertEquals(writes.toList(), arrivals())
-            if (storedFormat() <= Released.turnFormat) assertEquals(view(Current), view(Released), "what each build reads of $run")
+            if (storedFormat() <= Released.turnFormat) assertReadAlike(view(Current), view(Released))
+        }
+
+        /**
+         * Both builds read the same of the run and of its child's, but for a record this build wrote in: the released
+         * version reads the same events from it or refuses it with KAIT-E228, and never reads something else.
+         */
+        private fun assertReadAlike(current: JsonObject, released: JsonObject) {
+            assertEquals(current - DIFFERS, released - DIFFERS, "what each build reads of $run")
+            val record = current.getValue("record").jsonObject
+            val read = released.getValue("record").jsonObject
+            if (record.getValue("format").jsonPrimitive.int == 1) {
+                assertEquals(record, read)
+            } else if (read.text("refused") != "KAIT-E228") {
+                assertEquals(record - NUMBERS, read - NUMBERS, "what each build reads of the record of $run")
+            }
+            current["child"]?.let { assertReadAlike(it.jsonObject, released.getValue("child").jsonObject) }
         }
     }
 
@@ -326,6 +342,8 @@ abstract class TwoVersionTest {
 
     private companion object {
         const val LATER = 99
+        val DIFFERS = setOf("record", "child")
+        val NUMBERS = setOf("format", "table")
         val APPROVAL_ID = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
     }
 }

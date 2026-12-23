@@ -187,9 +187,16 @@ class Worker(
         val stored = jdbcStore.loadRun(runId)
         put("run", stored?.let(::everything) ?: JsonNull)
         if (stored == null) return@buildJsonObject
-        put("record", jdbcStore.runRecord(runId))
+        put("record", recordOf(runId))
         put("conversation", conversationOf(runId))
         childOf(stored)?.let { put("child", view(it)) }
+    }
+
+    /** The run's record without `read`, the moment of the reading, or the code with which this version refuses to read it. */
+    private suspend fun recordOf(runId: String): JsonObject = try {
+        JsonObject(jdbcStore.runRecord(runId) - "read")
+    } catch (refused: KaitException) {
+        buildJsonObject { put("refused", refused.code) }
     }
 
     private fun everything(stored: StoredRun): JsonObject = buildJsonObject {
