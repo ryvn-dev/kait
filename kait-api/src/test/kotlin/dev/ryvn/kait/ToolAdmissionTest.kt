@@ -3,6 +3,7 @@
 package dev.ryvn.kait
 
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -14,6 +15,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 class ToolAdmissionTest {
     private val schema = buildJsonObject {
@@ -195,5 +197,68 @@ class ToolAdmissionTest {
         val admitted = assertIs<ToolAdmission.Admitted>(tool.admit(arguments, Unit))
         assertNull(admitted.declaredIdempotencyKey)
         assertEquals("seen op-1", admitted.execute("op-1"))
+    }
+
+    @Serializable
+    private class Payment(val order: String)
+
+    /** A tools module that lets its caller decide who approves: the same call with a rule or without one. */
+    private fun ToolsBuilder<Unit>.paymentTools(approval: ToolApproval<Payment, Unit>?) {
+        writeTool<Payment>(
+            "pay", "Pay an order",
+            allow = { _, _ -> ToolDecision.Allow },
+            idempotencyKey = { input, _ -> "pay:${input.order}" },
+            approval = approval,
+        ) { input, _, key -> "paid ${input.order} under $key" }
+        writeTool<Payment>(
+            "tip", "Tip for an order",
+            allow = { _, _ -> ToolDecision.Allow },
+            repeat = WriteRepeat.NewWrite,
+            approval = approval,
+        ) { input, _, key -> "tipped ${input.order} under $key" }
+    }
+
+    private val payment = buildJsonObject { put("order", "o-1") }
+
+    @Test
+    fun `a write tool given a null approval is admitted and runs as one declared without an approval`() = runTest {
+        val given = ToolsBuilder<Unit>().apply { paymentTools(approval = null) }.build()
+        val plain = ToolsBuilder<Unit>().apply {
+            writeTool<Payment>(
+                "pay", "Pay an order",
+                allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = { input, _ -> "pay:${input.order}" },
+            ) { input, _, key -> "paid ${input.order} under $key" }
+            writeTool<Payment>(
+                "tip", "Tip for an order",
+                allow = { _, _ -> ToolDecision.Allow },
+                repeat = WriteRepeat.NewWrite,
+            ) { input, _, key -> "tipped ${input.order} under $key" }
+        }.build()
+
+        suspend fun List<Tool>.outcomes() = map { tool ->
+            val admitted = assertIs<ToolAdmission.Admitted>(tool.admit(payment, Unit), tool.name)
+            assertNull(tool.approvalInputs, tool.name)
+            assertNull(tool.approvalReason, tool.name)
+            listOf(tool.name, tool.writes, tool.approval, admitted.declaredIdempotencyKey, admitted.execute("k-1"))
+        }
+        assertEquals(plain.outcomes(), given.outcomes())
+        assertEquals(listOf("pay", true, null, "pay:o-1", "paid o-1 under k-1"), given.outcomes().first())
+    }
+
+    @Test
+    fun `a write tool given a nullable approval that holds a rule needs a person`() = runTest {
+        val tools = ToolsBuilder<Unit>().apply {
+            val rule: ToolApproval<Payment, Unit>? = requireApproval(
+                principal = { _, _ -> "alice" }, tenant = { _, _ -> "acme" }, domainVersion = { input, _ -> "${input.order}@1" },
+                approvers = { _, by -> by == "manager-bob" }, expiresIn = 30.minutes,
+            )
+            paymentTools(rule)
+        }.build()
+
+        for (tool in tools) {
+            val waiting = assertIs<ToolAdmission.NeedsApproval>(tool.admit(payment, Unit), tool.name)
+            assertEquals("o-1@1", waiting.domainVersion)
+        }
     }
 }

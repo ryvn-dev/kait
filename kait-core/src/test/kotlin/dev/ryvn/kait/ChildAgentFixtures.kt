@@ -100,28 +100,19 @@ internal class Shop {
                 reserved += request.item
                 "the ${request.item}"
             }
-            if (approval) {
-                writeTool<Reserve>(
-                    "reserve", "Reserve an item",
-                    allow = { _, _ -> ToolDecision.Allow },
-                    idempotencyKey = { request, customer -> "reserve:${customer.principal}:${request.item}" },
-                    approval = requireApproval(
-                        principal = { _, customer -> customer.principal },
-                        tenant = { _, _ -> "acme" },
-                        domainVersion = { _, _ -> stock },
-                        approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
-                        expiresIn = 30.minutes,
-                    ),
-                    handler = reserve,
-                )
-            } else {
-                writeTool<Reserve>(
-                    "reserve", "Reserve an item",
-                    allow = { _, _ -> ToolDecision.Allow },
-                    idempotencyKey = { request, customer -> "reserve:${customer.principal}:${request.item}" },
-                    handler = reserve,
-                )
-            }
+            writeTool<Reserve>(
+                "reserve", "Reserve an item",
+                allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = { request, customer -> "reserve:${customer.principal}:${request.item}" },
+                approval = if (!approval) null else requireApproval(
+                    principal = { _, customer -> customer.principal },
+                    tenant = { _, _ -> "acme" },
+                    domainVersion = { _, _ -> stock },
+                    approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
+                    expiresIn = 30.minutes,
+                ),
+                handler = reserve,
+            )
             if (extraTool) readTool<HotelSearch>("search_hotels", "Find hotels") { _ -> "none" }
         }
     }

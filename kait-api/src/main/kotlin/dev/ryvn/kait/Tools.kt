@@ -801,6 +801,8 @@ public class ToolsBuilder<C> public constructor() {
      * execution store (`executionStore` in `createAgent { }`), and only `start`, `resume` and `streamTurn` run it:
      * `invoke` and `stream` fail with KAIT-E135 before any tool of the step runs, and so does a run scope's tool port,
      * where `callAfterApproval` calls it. [allow] runs before the approval is requested and again before the call runs.
+     * A null [approval] asks no one: the tool is then the [writeTool] without one, so a function that registers tools can
+     * hand on the approval, or the null, that its caller gave it.
      */
     @OptIn(ExperimentalSerializationApi::class)
     @ExperimentalKaitApi
@@ -809,7 +811,7 @@ public class ToolsBuilder<C> public constructor() {
         description: String,
         noinline allow: suspend (Input, C) -> ToolDecision,
         noinline idempotencyKey: (Input, C) -> String,
-        approval: ToolApproval<Input, C>,
+        approval: ToolApproval<Input, C>?,
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
         parallel: Boolean = false,
         timeout: Duration? = null,
@@ -822,7 +824,7 @@ public class ToolsBuilder<C> public constructor() {
 
     /**
      * Experimental: the [writeTool] with an approval, for a write with no idempotency key derived from the call:
-     * [repeat] is [WriteRepeat.NewWrite], as in the [writeTool] that takes `repeat`.
+     * [repeat] is [WriteRepeat.NewWrite], as in the [writeTool] that takes `repeat`. A null [approval] asks no one.
      */
     @OptIn(ExperimentalSerializationApi::class)
     @ExperimentalKaitApi
@@ -831,7 +833,7 @@ public class ToolsBuilder<C> public constructor() {
         description: String,
         noinline allow: suspend (Input, C) -> ToolDecision,
         repeat: WriteRepeat,
-        approval: ToolApproval<Input, C>,
+        approval: ToolApproval<Input, C>?,
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
         parallel: Boolean = false,
         timeout: Duration? = null,
@@ -1073,7 +1075,7 @@ public class ToolsBuilder<C> public constructor() {
         serializer: KSerializer<Input>,
         allow: suspend (Input, C) -> ToolDecision,
         idempotencyKey: (Input, C) -> String,
-        approval: ToolApproval<Input, C>,
+        approval: ToolApproval<Input, C>?,
         retry: ToolRetryPolicy,
         parallel: Boolean,
         timeout: Duration?,
@@ -1139,7 +1141,7 @@ public class ToolsBuilder<C> public constructor() {
         serializer: KSerializer<Input>,
         allow: suspend (Input, C) -> ToolDecision,
         @Suppress("UNUSED_PARAMETER") repeat: WriteRepeat,
-        approval: ToolApproval<Input, C>,
+        approval: ToolApproval<Input, C>?,
         retry: ToolRetryPolicy,
         parallel: Boolean,
         timeout: Duration?,

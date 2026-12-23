@@ -499,6 +499,8 @@ To ask only for some calls, such as those over a limit, add
 For a limit on the total of a turn, such as refunds of more than 100,
 use the form that also gets the turn's earlier calls and tells the
 approver why; see [a limit over the turn](../approval-in-the-loop.md#a-limit-over-the-turn).
+`approval = null` asks no one, so a function that registers tools can
+hand on what its caller chose.
 
 The full declaration, what pauses, what is stored and what is enforced
 where: [approval in the loop](../approval-in-the-loop.md). Each

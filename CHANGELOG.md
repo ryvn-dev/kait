@@ -82,6 +82,9 @@ pre-release: the API may change in any 0.x version.
   earlier than before.
 - `ExecutionStoreContract` has one more test: an end recorded without a
   start is final, and repeating it is idempotent.
+- `writeTool(..., approval = ...)` (experimental) takes null and then
+  asks no one, as `externalTool` already did, so a function that
+  registers tools can hand on the approval its caller gave it, or none.
 - A call with a step of its own, a write of a turn or a call after
   approval, has its end stored in that step before the run's record is
   told of it. When the store takes the step and then fails to take the
