@@ -23,6 +23,13 @@ the child waits for a person, or it stops and the turn stays open for a
 `resume`, that stream has the call's `ToolStarted` and no `ToolFinished`:
 the `resume` in which the call ends sends both.
 
+Nor has a call ended here when another worker moved the run on before
+this one called the handler, as when two processes `resume` one turn.
+That stream has the call's `ToolStarted` and no `ToolFinished`, an
+`AgentListener` is not called, and the stream throws KAIT-E126 with
+reason `StaleVersion` or `RunFinished`. The worker that has the run
+tells how the call ends (`SettlementProductTest`, `KilledWorkerTest`).
+
 A call whose end is kept in a step of its own, a write of a turn or one
 that a person denied, is told once, by the stream in which it ended. A
 `resume` that reads its end back from the step gives the result to the

@@ -172,6 +172,12 @@ pre-release: the API may change in any 0.x version.
     the tool.
   - The parent's run record names a child agent's write that its own
     handler refused `Rejected`, not `Failed`.
+- When two workers go on with one run, only the one that makes a tool
+  call tells how it ended. The other gets KAIT-E126 (`StaleVersion` or
+  `RunFinished`) before it calls the handler: its stream has the call's
+  `ToolStarted` without a `ToolFinished`, its listener is not called, and
+  the run's record has no end from it. All three said `Failed`, also of a
+  write that the first worker completed.
 - A write that a cancellation or a time limit stops before its handler is
   called ends `Cancelled`, not `Unknown` (stable API behaviour): it did
   not start. It is still `Unknown` when the store may hold its start.

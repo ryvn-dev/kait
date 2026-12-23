@@ -3,6 +3,7 @@
 package dev.ryvn.kait.middleware
 
 import dev.ryvn.kait.AgentEvent
+import dev.ryvn.kait.ApprovalBinding
 import dev.ryvn.kait.ApprovalCall
 import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ExecutionConflictException
@@ -119,6 +120,7 @@ class SettlementProductTest {
 
     /** [kept], with what it does at each write that decides a call's end open to a test. */
     private class FaultyStore(val kept: InMemoryExecutionStore) : ExecutionStore by kept, RunLeases, RunRecords {
+        var requestApproval: suspend (suspend () -> Long) -> Long = { it() }
         var startStep: suspend (suspend () -> Long) -> Long = { it() }
         var endStep: suspend (suspend () -> Long) -> Long = { it() }
         var proposedEvent: suspend (suspend () -> Unit) -> Unit = { it() }
@@ -127,6 +129,14 @@ class SettlementProductTest {
 
         override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long =
             saveRun(runId, status) { kept.saveRun(runId, status, state, expectedVersion) }
+
+        override suspend fun requestApproval(
+            runId: String,
+            approvalId: String,
+            binding: ApprovalBinding,
+            expiresAt: Instant,
+            expectedVersion: Long,
+        ): Long = requestApproval { kept.requestApproval(runId, approvalId, binding, expiresAt, expectedVersion) }
 
         override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
             startStep { kept.startStep(runId, step, intent, expectedVersion) }
@@ -408,6 +418,7 @@ class SettlementProductTest {
     /** One story of a call to a child agent, which has no step of its own in its parent's run. */
     private fun child(outcome: ToolCallOutcome): Told = story(outcome, step = "none").copy(uncertain = 0)
 
+    /** The store's answer to a worker whose run another one moved on. */
     private fun conflict(): Nothing = throw ExecutionConflictException("r1", ExecutionConflictReason.StaleVersion)
 
     private fun reset(): Nothing = throw IOException("reset")
@@ -518,7 +529,8 @@ class SettlementProductTest {
                 ({ Case(around = { _, _ -> throw LimitExceededException("too many calls") }) } to story(ToolCallOutcome.Rejected, step = "none", runGoesOn = false)),
             "a middleware answered it" to
                 ({ Case(around = answered) } to completed.copy(record = listOf("Completed without its handler"), step = "none")),
-            "the store refused its start" to ({ Case(store = { startStep = { conflict() } }) } to story(ToolCallOutcome.Failed, step = "none", runGoesOn = false)),
+            "another worker had moved the run on when it was proposed" to ({ Case(store = { proposedEvent = { conflict() } }) } to nothing),
+            "another worker had moved the run on when it was to start" to ({ Case(store = { startStep = { conflict() } }) } to nothing),
             "the store took its start and lost the answer" to ({ Case(store = { startStep = { start -> start(); reset() } }) } to unknown),
             "the store lost its start" to ({ Case(store = { startStep = { reset() } }) } to unknown.copy(step = "none", uncertain = 0)),
             "the run's record did not take its end" to (
@@ -768,10 +780,70 @@ class SettlementProductTest {
     fun `a call whose first event the run's record does not take is streamed to its end`() = runTest {
         for (tool in listOf("look", "book")) {
             val test = SettlementProductTest()
-            val watched = test.ended(Case(tool, handler = { error("The handler ran.") }, store = { proposedEvent = { conflict() } }))
+            val watched = test.ended(Case(tool, handler = { error("The handler ran.") }, store = { proposedEvent = { reset() } }))
             assertEquals(listOf(ToolCallOutcome.Failed), watched.finished().map { it.outcome }, tool)
             assertEquals(1, watched.events.filterIsInstance<AgentEvent.ToolStarted>().size, tool)
         }
+    }
+
+    @Test
+    fun `a worker whose run another one moved on tells nobody how its call ended, and the other tells it once`() = runTest {
+        for (person in Person.entries) {
+            for (reason in listOf(ExecutionConflictReason.StaleVersion, ExecutionConflictReason.RunFinished)) {
+                val test = SettlementProductTest()
+                try {
+                    test.overtaken(person, reason)
+                } finally {
+                    test.stop()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a worker that asks for an approval of a run another one moved on tells nobody how its call ended`() = runTest {
+        val watched = watched(Case(handler = { error("The handler ran.") }), Person.Approves)
+        watched.store.requestApproval = { conflict() }
+
+        assertEquals(ExecutionConflictReason.StaleVersion, assertIs<ExecutionConflictException>(watched.start()).reason)
+        assertEquals(nothing, watched.told())
+    }
+
+    /**
+     * Two workers with one run: a middleware holds the call of the first until the other called its handler, or finished
+     * the turn, as [reason] says the first then finds the run.
+     */
+    private suspend fun overtaken(person: Person, reason: ExecutionConflictReason) {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val other = watched(Case(handler = { entered.complete(Unit); release.await(); "the room is booked" }), person)
+        var otherEnd: Any? = null
+        val slow = watched(
+            Case(handler = { error("The handler ran twice.") }, around = { _, handler ->
+                val taken = elsewhere.async { other.resume() }
+                entered.await()
+                if (reason == ExecutionConflictReason.RunFinished) {
+                    release.complete(Unit)
+                    taken.await()
+                }
+                try {
+                    handler()
+                } finally {
+                    release.complete(Unit)
+                    otherEnd = taken.await()
+                }
+            }),
+            person,
+        )
+        val started = slow.start()
+        val slowEnd = if (person == Person.NotAsked) started else slow.resume(approval(assertIs<Turn.AwaitingApproval>(started).approvals.single().approvalId, person))
+
+        assertEquals(reason, assertIs<ExecutionConflictException>(slowEnd, "$person $reason").reason)
+        assertIs<Turn.Completed>(otherEnd, "$person $reason")
+        assertEquals(1, slow.events.filterIsInstance<AgentEvent.ToolStarted>().size, "$person $reason")
+        assertEquals(emptyList(), slow.finished().map { it.outcome }, "$person $reason")
+        assertEquals(emptyList(), slow.heard.calls.map { it.outcome }, "$person $reason")
+        assertEquals(story(ToolCallOutcome.Completed), other.told(), "$person $reason")
     }
 
     @Test

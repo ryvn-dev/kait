@@ -5,6 +5,7 @@ package dev.ryvn.kait
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -147,6 +148,8 @@ class StoreChangeOnceTest {
             if (lands) {
                 val running = assertFailsWith<ExecutionConflictException>(name) { agent(script, booking = booking).resume(name, alice, aliceOwner) }
                 assertEquals(ExecutionConflictReason.StepRunning, running.reason, name)
+                val shown = agent(script, booking = booking).streamResume(name, alice, aliceOwner).catch { }.toList()
+                assertEquals(emptyList(), shown, "$name: the worker that runs it shows how it ends")
                 clock.set(at("10:20"))
                 val unknown = assertFailsWith<ExecutionConflictException>(name) { agent(script, booking = booking).resume(name, alice, aliceOwner) }
                 assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason, name)
@@ -176,19 +179,33 @@ class StoreChangeOnceTest {
         }
     }
 
+    /** The outcome shown for a write of [booking] whose start the store refuses for [reason], which the call throws. */
+    private suspend fun startRefused(booking: BookingTool, reason: ExecutionConflictReason): ToolCallOutcome? {
+        val refusing = object : RunLeases by store {
+            override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
+                throw ExecutionConflictException(runId, reason, expectedVersion, expectedVersion + 1)
+        }
+
+        val (outcome, failure) = startFails("$reason $booking", booking, refusing)
+
+        assertEquals(reason, assertIs<ExecutionConflictException>(failure).reason)
+        assertEquals(emptyList(), desk.ops)
+        return outcome
+    }
+
     @Test
     fun `a write whose start the store refused is shown failed, because it did not start`() = runBlocking {
         for (booking in listOf(BookingTool.NeedsPerson, BookingTool.Plain)) {
-            val refusing = object : RunLeases by store {
-                override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
-                    throw ExecutionConflictException(runId, ExecutionConflictReason.StaleVersion, expectedVersion, expectedVersion + 1)
+            assertEquals(ToolCallOutcome.Failed, startRefused(booking, ExecutionConflictReason.StepFailed))
+        }
+    }
+
+    @Test
+    fun `a write whose start was refused because another worker moved the run on is shown no end, since it may complete there`() = runBlocking {
+        for (booking in listOf(BookingTool.NeedsPerson, BookingTool.Plain)) {
+            for (reason in listOf(ExecutionConflictReason.StaleVersion, ExecutionConflictReason.RunFinished)) {
+                assertEquals(null, startRefused(booking, reason), "$booking, $reason")
             }
-
-            val (outcome, failure) = startFails("refused $booking", booking, refusing)
-
-            assertEquals(ExecutionConflictReason.StaleVersion, assertIs<ExecutionConflictException>(failure).reason)
-            assertEquals(ToolCallOutcome.Failed, outcome)
-            assertEquals(emptyList(), desk.ops)
         }
     }
 

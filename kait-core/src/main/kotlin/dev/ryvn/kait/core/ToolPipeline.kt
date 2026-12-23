@@ -67,6 +67,10 @@ internal class ToolPipeline<C>(
         var notice: String? = null
         val handlerEntered = AtomicBoolean(false)
 
+        /** Set once the store said, before the handler was called, that another worker moved the run on. */
+        @Volatile
+        var movedOn: Boolean = false
+
         /** Decided once: true where the handler starts, false where the middleware that called it ended first, so it never does. */
         val starts = AtomicReference<Boolean?>(null)
 
@@ -151,7 +155,7 @@ internal class ToolPipeline<C>(
         val runId = currentCoroutineContext()[KaitRun]?.runId ?: ""
         val request = ToolCallRequest(call, tool).withRunId(runId).withOperationId(input.operationId)
         val end = try {
-            trace?.proposed()
+            askingStore(frame) { trace?.proposed() }
             validate(frame) ?: gate(frame, request) ?: CallEnd(dispatch(frame, wrap(frame)))
         } catch (e: Throwable) {
             CallEnd(answer = null, failure = callFailure(frame, request, e))
@@ -284,8 +288,10 @@ internal class ToolPipeline<C>(
         }
         // An approval call records that it is executing here, after every middleware, so a middleware answer or a
         // throw before this point leaves the approval unused and no step started.
-        currentCoroutineContext()[RunLeaseCheck]?.check()
-        currentCoroutineContext()[ChildAncestry]?.check()
+        askingStore(frame) {
+            currentCoroutineContext()[RunLeaseCheck]?.check()
+            currentCoroutineContext()[ChildAncestry]?.check()
+        }
         (input.dispatch as? ToolDispatch.Child)?.let { child ->
             if (!frame.starts.compareAndSet(null, true)) throw calledLate(call.name)
             if (!frame.operation.startHandler()) throw moreThanOnce()
@@ -302,7 +308,7 @@ internal class ToolPipeline<C>(
         if (admitted == null) throw IllegalStateException("Only a call to a child agent goes on without an admission.")
         val start = StepStart()
         val lease = try {
-            frame.atHandler?.invoke(start) ?: input.onHandler?.invoke(gate, start)
+            askingStore(frame) { frame.atHandler?.invoke(start) ?: input.onHandler?.invoke(gate, start) }
         } catch (e: Throwable) {
             // The tool did not run, but its step may be stored as started: until that is read, no end is claimed for it.
             if (start.mayStand(e)) frame.executed.compareAndSet(null, ToolCallOutcome.Unknown)
@@ -475,12 +481,12 @@ internal class ToolPipeline<C>(
             throw undeclaredWriteKey(call.name, input.operationId)
         }
         // The record shows a call awaiting approval before the approval runtime asks or reads one.
-        frame.trace?.moved(frame.operation)
+        askingStore(frame) { frame.trace?.moved(frame.operation) }
         if (beforeRun != null) {
-            val decided = beforeRun(approval.request)
+            val decided = askingStore(frame) { beforeRun(approval.request) }
             decided.event?.let(frame.operation::on)
             decided.result?.let { return CallEnd(it, waits = decided.event == null) }
-            frame.trace?.moved(frame.operation)
+            askingStore(frame) { frame.trace?.moved(frame.operation) }
             frame.atHandler = decided.atHandler
             frame.atEnd = decided.atEnd
             frame.held = decided.held
@@ -522,10 +528,12 @@ internal class ToolPipeline<C>(
     /**
      * Ends a call that came to [end]: stores how it ended, settles it with what the store said, tells everyone by copying
      * the settlement, and returns its result or throws what it failed with. A failure to tell never changes a settlement.
-     * Nobody is told of a call to a child agent that has not ended.
+     * Nobody is told of a call to a child agent that has not ended, or of a call that did not start here because another
+     * worker moved the run on: that worker tells how it ends.
      */
     private suspend fun finish(frame: CallFrame<C>, request: ToolCallRequest, end: CallEnd): ToolResult {
         val call = frame.input.call
+        if (frame.movedOn && frame.executed.get() == null) end.failure?.let { throw it }
         val child = (frame.input.dispatch as? ToolDispatch.Child)?.takeIf { it.resumed || frame.operation.state == OperationState.Executing }
         val settled = if (child == null) {
             store(frame, request, end)
@@ -546,6 +554,14 @@ internal class ToolPipeline<C>(
             currentCoroutineContext()[InterruptedWriteRecorder]?.record(call, unknownResult(call, unknown), failure)
         }
         throw failure
+    }
+
+    /** Runs [ask], which asks the store before the handler of [frame] is called, and notes when another worker had moved the run on. */
+    private inline fun <T> askingStore(frame: CallFrame<C>, ask: () -> T): T = try {
+        ask()
+    } catch (e: ExecutionConflictException) {
+        if (e.reason == ExecutionConflictReason.StaleVersion || e.reason == ExecutionConflictReason.RunFinished) frame.movedOn = true
+        throw e
     }
 
     /** What [frame] knows of a call that came to [end]. */

@@ -153,7 +153,7 @@ abstract class KilledWorkerTest {
 
     /**
      * What is left of [run] and its [child]: their [rows], without ids and without what a second attempt adds to the
-     * record (its own events, the code of its refusal), and how often listeners were [told] that a call or a run completed.
+     * record (its own events, the code of its refusal), and how often listeners were [told] how a call ended, or that a run completed.
      */
     private inner class Outcome(private val run: String, child: String?) {
         private val stories = listOfNotNull(run, child).map { survivors.first().ask("story", it) }
@@ -166,7 +166,7 @@ abstract class KilledWorkerTest {
             JsonObject(story - "heard" + mapOf("events" to JsonPrimitive("$once"), "summary" to summary)).toString().replace(run, "RUN")
         }
         val told: Map<Pair<Int, String>, Int> = stories.flatMapIndexed { at, story ->
-            story.getValue("heard").jsonArray.map { it.jsonPrimitive.content }.filter { it.endsWith(" Completed") }.map { at to it }
+            story.getValue("heard").jsonArray.map { it.jsonPrimitive.content }.filter { isEnd(it) }.map { at to it }
         }.groupingBy { it }.eachCount()
 
         /** Whether the run's state holds the result of a call that has no step, as a delegation's is held. */
@@ -182,6 +182,9 @@ abstract class KilledWorkerTest {
             .replace("\"text\":\"never arrived\",\"toolName\"", "\"text\":\"never arrived\",\"isError\":true,\"toolName\"")
             .replace(Regex("\"arrivals\":\\[[^]]*]"), "\"arrivals\":[]")
     }
+
+    /** Whether [line] tells how a call ended, whichever worker heard it, or that a run completed: only one of two that resume it does. */
+    private fun isEnd(line: String): Boolean = line.endsWith(" Completed") || !line.startsWith("model ") && !line.startsWith("end ")
 
     private fun stateOf(run: String): JsonObject? =
         (survivors.first().must("view", run)["run"] as? JsonObject)?.get("state") as? JsonObject

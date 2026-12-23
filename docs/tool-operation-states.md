@@ -81,6 +81,12 @@ by the time it returns, the call moves from Authorized to Unknown, and
 a step the store did record as started is an unknown outcome for every
 later call until it is reconciled (`StoreChangeOnceTest`,
 `SettlementProductTest`).
+A call whose start, approval request or first record the store refuses
+because another worker moved the run on (`StaleVersion` or
+`RunFinished`) reaches no end here: it stays Proposed, AwaitingApproval
+or Authorized, nobody is told of an end, and the exception (KAIT-E126)
+goes to the caller. That worker's call is the one that ends
+(`StoreChangeOnceTest`, `SettlementProductTest`, `KilledWorkerTest`).
 A handler still running when that lease ends is cancelled there, retries
 included, and the call moves from Executing to Unknown, the move a
 cancelled write already takes, whatever the handler then returns or
