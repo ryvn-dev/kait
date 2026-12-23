@@ -1,6 +1,7 @@
 [versions]
 kotlin = "2.5.0"
 kotlin-consumer-floor = "2.2.0"
+kait-released = "0.2.0-alpha.2"
 coroutines = "1.11.0"
 serialization = "1.11.0"
 ktor = "3.6.3"

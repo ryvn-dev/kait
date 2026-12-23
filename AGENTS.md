@@ -103,7 +103,7 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   a check of the SQL text; the driver is compile-only
   (`checkToolsSqlBudget`). Experimental and unpublished for the alpha,
   not in the default artifact.
-- `examples/*`, `proofs/*`, `preflight/consumer`, `preflight/api-consumer`, `preflight/kotlin-floor`, `preflight/maven-consumer`, `preflight/maven-project`, `gradle/release-guard`, `gradle/correctness-report`: not published.
+- `examples/*`, `proofs/*`, `preflight/consumer`, `preflight/api-consumer`, `preflight/kotlin-floor`, `preflight/maven-consumer`, `preflight/maven-project`, `gradle/release-guard`, `gradle/correctness-report`, `gradle/released-version`: not published.
 
 ## Module boundaries
 

@@ -1,0 +1,72 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+val released: String = libs.versions.kait.released.get()
+val publishedModules: List<String> = rootProject.file("gradle/modules.txt").readLines()
+    .map { it.trim().split(Regex("\\s+")) }
+    .filter { it.size == 3 && it[1] == "published" }
+    .map { it[0] }
+
+dependencies {
+    publishedModules.forEach { implementation("io.github.ryvn-dev:$it:$released") }
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.sqlite.jdbc)
+    implementation(libs.postgresql)
+}
+
+val checkReleasedModules = tasks.register("checkReleasedModules") {
+    group = "verification"
+    description = "Checks that every published module resolves from Maven Central at the released version (kait-released in gradle/libs.versions.toml) and that no module of this build takes its place."
+    val artifacts = configurations.runtimeClasspath.flatMap { it.incoming.artifacts.resolvedArtifacts }
+    val expected = publishedModules.map { "io.github.ryvn-dev:$it:$released" }.toSet()
+    val version = released
+    inputs.property("expected", expected)
+    doLast {
+        val kait = artifacts.get().map { it.id.componentIdentifier }.filter { "kait" in it.displayName }
+        val fromCentral = kait.filterIsInstance<ModuleComponentIdentifier>().map { it.displayName }.toSet()
+        val fromThisBuild = kait.filter { it !is ModuleComponentIdentifier }.map { it.displayName }
+        if (fromThisBuild.isNotEmpty() || fromCentral != expected) {
+            throw GradleException(
+                "The released version should resolve ${expected.sorted()} from Maven Central; it resolved ${fromCentral.sorted()} " +
+                    "and took $fromThisBuild from this build.",
+            )
+        }
+        logger.lifecycle("Released version: ${fromCentral.size} modules of $version resolved from Maven Central, none from this build.")
+    }
+}
+tasks.check { dependsOn(checkReleasedModules) }
+
+// Other projects cannot resolve the released modules next to their own of the same name, so they are given the files.
+val writeReleasedClasspath = tasks.register("writeReleasedClasspath") {
+    val classpath = files(tasks.jar, configurations.runtimeClasspath)
+    val list = layout.buildDirectory.file("released-classpath.txt")
+    inputs.files(classpath).withPropertyName("classpath").withPathSensitivity(PathSensitivity.ABSOLUTE)
+    outputs.file(list)
+    doLast { list.get().asFile.writeText(classpath.asPath) }
+}
+val releasedClasspath = configurations.consumable("releasedClasspath")
+artifacts { add(releasedClasspath.name, writeReleasedClasspath) }
+
+tasks.register<JavaExec>("writeStoredRuns") {
+    group = "verification"
+    description = "Has the released version write a database of runs in every phase to kait-store-jdbc/src/test/resources/released/<version>, with what it reads of them and how it continues them. With KAIT_TEST_POSTGRES_URL set and pg_dump on the PATH it also writes a PostgreSQL dump. Run it once for a new release; the files are kept as written."
+    dependsOn(checkReleasedModules)
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("dev.ryvn.kait.released.StoredRunsWriter")
+    args(rootProject.file("kait-store-jdbc/src/test/resources/released/$released").path, released)
+}
