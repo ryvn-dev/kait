@@ -340,7 +340,13 @@ internal class ToolPipeline<C>(
             if (start.mayStand(e)) frame.executed.compareAndSet(null, ToolCallOutcome.Unknown)
             throw e
         }
-        if (!frame.starts.compareAndSet(null, true)) throw calledLate(call.name)
+        if (!frame.starts.compareAndSet(null, true)) {
+            // Its middleware ended while the start was recorded: the handler never runs, so the step ends as failed.
+            val late = calledLate(call.name)
+            frame.failed = { ToolResult(call.id, toolErrorText(call.name, late), isError = true) }
+            recordEnd(frame, ToolCallOutcome.Failed, late)
+            throw late
+        }
         if (!frame.operation.startHandler()) throw moreThanOnce()
         if (tool.writes && input.recordedAs == null) {
             frame.trace?.key = gate.declaredIdempotencyKey?.let { keySource(call.name, it) }

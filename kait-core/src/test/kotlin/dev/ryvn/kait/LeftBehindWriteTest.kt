@@ -98,11 +98,17 @@ class LeftBehindWriteTest {
         end(running)
     }
 
-    private fun agent(leaving: AgentMiddleware<Unit>, approval: Boolean = false, saved: ExecutionStore? = store): Agent<Unit> = createAgent<Unit> {
+    private fun agent(
+        leaving: AgentMiddleware<Unit>,
+        approval: Boolean = false,
+        saved: ExecutionStore? = store,
+        outermost: AgentMiddleware<Unit>? = null,
+    ): Agent<Unit> = createAgent<Unit> {
         model = model()
         maxRetries = 0
         executionStore = saved
         middleware {
+            outermost?.let(::use)
             use(watching)
             use(leaving)
         }
@@ -408,5 +414,42 @@ class LeftBehindWriteTest {
         assertEquals(0, payments.get(), "the write ran after its call was reported failed")
         assertEquals(ToolCallOutcome.Failed, finished.outcome)
         assertEquals(listOf<Any>(ToolCallOutcome.Failed), outside)
+    }
+
+    @Test
+    fun `a step whose start is recorded once its middleware ended is ended as failed`() = runBlocking {
+        for (approval in listOf(false, true)) {
+            again()
+            val starting = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val slow = object : ExecutionStore by store {
+                override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long {
+                    starting.complete(Unit)
+                    release.await()
+                    return store.startStep(runId, step, intent, expectedVersion)
+                }
+            }
+            val leaves = around<Unit> { next ->
+                left = elsewhere.async { next() }
+                starting.await()
+                ToolResult("c1", "The payment took too long.", isError = true)
+            }
+            val releasing = around<Unit> { next ->
+                next().also {
+                    release.complete(Unit)
+                    left!!.join()
+                }
+            }
+            val runId = "late-$approval"
+
+            val (finished, thrown) = turn(agent(leaves, approval, slow, releasing), runId)
+
+            assertEquals(listOf(0, ToolCallOutcome.Failed), listOf(payments.get(), finished.outcome), runId)
+            val recorded = store.loadRun(runId)!!.stepRecord(step)
+            val end = assertIs<StepRecord.Failed>(recorded, "$runId: $recorded").error.jsonObject
+            assertEquals("failed", (end["outcome"] as JsonPrimitive).content, runId)
+            assertEquals(null, thrown, runId)
+            assertEquals(RunStatus.Finished, store.loadRun(runId)!!.run.status, runId)
+        }
     }
 }
