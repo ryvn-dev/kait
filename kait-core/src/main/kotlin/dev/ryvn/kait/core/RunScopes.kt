@@ -56,6 +56,7 @@ internal class RunScopes<C>(
     private val maxReasks: Int = spec.maxReasks
     private val streamOnlyAcceptedText: Boolean = spec.streamOnlyAcceptedText
     private val cleanupTimeout: Duration? = spec.cleanupTimeout
+    private val limitNames = limitNamesByCounter(middleware)
 
     suspend fun <T> runScopeImpl(
         context: C,
@@ -119,7 +120,7 @@ internal class RunScopes<C>(
         val outcome = RunOutcome<T>()
         val body: suspend () -> T = {
             try {
-                val run = LoopRun(id, modelCalls, tokens = tokens, recorder = durable?.recorder)
+                val run = LoopRun(id, modelCalls, tokens = tokens, recorder = durable?.recorder, limitNames = limitNames)
                 withContext(run + (durable?.leaseCheck() ?: EmptyCoroutineContext)) {
                     coroutines.open(coroutineContext.job)
                     val returned = try {

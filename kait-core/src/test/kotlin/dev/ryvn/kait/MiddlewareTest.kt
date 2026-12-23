@@ -206,8 +206,8 @@ class MiddlewareTest {
         val stopped = assertFailsWith<LimitExceededException> { agent.stream("Go", Unit, "r1", null).toList() }
         assertTrue(
             stopped.message!!.startsWith(
-                "KAIT-E102: Run 'r1' reached the limit of 2 model calls that modelCallLimitMiddleware sets, so the next call " +
-                    "was not made. ",
+                "KAIT-E102: Model call limit of 2 reached in run 'r1' ('modelCalls#1', set by modelCallLimitMiddleware), so " +
+                    "the next call was not made. ",
             ),
             stopped.message,
         )

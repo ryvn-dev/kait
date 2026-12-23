@@ -74,6 +74,7 @@ internal class RunLoop<C>(
     private val streamOnlyAcceptedText: Boolean = spec.streamOnlyAcceptedText
     private val cleanupTimeout: Duration? = spec.cleanupTimeout
     private val threadLocks = ThreadLocks()
+    private val limitNames = limitNamesByCounter(middleware)
 
     suspend fun <T> invokeStructuredOutput(
         message: String,
@@ -157,7 +158,7 @@ internal class RunLoop<C>(
         }
         val run = LoopRun(
             runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls,
-            recorder = turn?.durable?.recorder, above = turn?.above,
+            recorder = turn?.durable?.recorder, above = turn?.above, limitNames = limitNames,
         )
         val scoped: suspend () -> AgentResult = {
             try {

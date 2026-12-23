@@ -48,6 +48,8 @@ internal class LoopRun(
     val above: ChildTally? = null,
     /** The run whose counts these are: this one, or for a child scope the run it was opened in. */
     val countedRunId: String = runId,
+    /** The names the manifest gives the limits of this run's middleware, by the counter each counts in. */
+    val limitNames: Map<String, String> = emptyMap(),
 ) : KaitRun(runId) {
     /** The operation ids of the model's calls that a middleware answered without calling their handler. */
     val answeredByMiddleware: MutableSet<String> = ConcurrentHashMap.newKeySet()

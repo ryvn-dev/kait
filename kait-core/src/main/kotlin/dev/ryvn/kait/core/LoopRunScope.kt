@@ -99,7 +99,7 @@ internal class LoopRunScope<C>(
             LoopRun(
                 child.runId, modelCalls, parent?.providerAttempts ?: AtomicInteger(0),
                 parent?.tokens ?: AtomicReference(TokenTotals()), parent?.recorder, parent?.above,
-                parent?.countedRunId ?: child.runId,
+                parent?.countedRunId ?: child.runId, parent?.limitNames.orEmpty(),
             ),
         ) { hooks.run { child.block() } }
     }
