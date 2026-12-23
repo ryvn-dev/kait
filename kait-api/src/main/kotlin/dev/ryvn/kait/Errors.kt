@@ -7,9 +7,11 @@ import kotlin.time.Duration
     level = RequiresOptIn.Level.ERROR,
 )
 /**
- * Marks API that may change before 1.0. Using it without `@OptIn(ExperimentalKaitApi::class)` is a compile error
- * (ERROR level); the marker is kept in class files (BINARY retention) and can mark a function, class, or property only,
- * not a typealias, constructor, or parameter.
+ * Marks API that may change before 1.0. Using it without an opt-in is a compile error (ERROR level). Opt in for a whole
+ * module with the compiler option `-opt-in=dev.ryvn.kait.ExperimentalKaitApi`, in `build.gradle.kts`
+ * `kotlin { compilerOptions { optIn.add("dev.ryvn.kait.ExperimentalKaitApi") } }`, or for one file or declaration with
+ * `@OptIn(ExperimentalKaitApi::class)`. The marker is kept in class files (BINARY retention) and can mark a function,
+ * class, or property only, not a typealias, constructor, or parameter.
  */
 @Retention(AnnotationRetention.BINARY)
 @Target(AnnotationTarget.FUNCTION, AnnotationTarget.CLASS, AnnotationTarget.PROPERTY)
