@@ -679,16 +679,17 @@ either of them cuts off is recorded as `Unknown`, because it may have
 taken effect, and one whose handler was not called yet as `Cancelled`.
 A write with a step of its own, as in a turn, keeps its known
 outcome when its handler had already ended and that end was recorded.
-For a write whose end an execution store keeps, in its step or in the
-run's record, `onToolCall` is called once that end is recorded, and the
-outcome is `Unknown` when the store did not take it; `duration` does not
-include the recording. It is `Unknown` too for a write, or a call after
-approval, whose start may be stored although recording it failed. When a
-middleware inside the listener throws after it called a write's handler,
-the record has the outcome that the write's `ToolFinished` event has:
-`Completed` once the handler returned, with the exception in `error`. A
-read whose middleware fails that way is `Failed`
-(`ListenerCutOffToolTest`).
+`onToolCall` is called after every `wrapToolCall` middleware returned,
+those outside the listener too, and, where an execution store keeps how
+the call ended, once that end is recorded; `duration` does not include
+the recording. Its outcome is the one the call's `ToolFinished` event
+has. It is `Unknown` for a write, or a call after approval, whose end the
+store did not take, or whose start may be stored although recording it
+failed. When a middleware throws after a write's handler returned, the
+outcome is `Completed`, with the exception in `error`; a read whose
+middleware fails that way is `Failed` (`ListenerCutOffToolTest`). A
+listener that is told of a call that failed, or whose run is over, is
+stopped after 10 seconds.
 
 To see afterwards what one run did, a turn or a run scope that an
 execution store keeps, print its run record,

@@ -133,7 +133,7 @@ internal fun settle(facts: CallFacts, stored: StoredEnd): Settlement {
         failure = failure,
         hears = buildSet {
             add(Reader.Stream)
-            if (facts.reachedMiddleware && (facts.writes || !plainCancellation(failure))) add(Reader.Listener)
+            if (facts.reachedMiddleware && (facts.writes || outcome == ToolCallOutcome.Unknown || !plainCancellation(failure))) add(Reader.Listener)
             if (failure == null) add(Reader.Model)
         },
     )

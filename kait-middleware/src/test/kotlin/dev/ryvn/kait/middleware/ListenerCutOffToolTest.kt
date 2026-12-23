@@ -8,6 +8,7 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.RunEnd
@@ -18,9 +19,11 @@ import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolResult
+import dev.ryvn.kait.ToolsBuilder
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.runScope
@@ -52,10 +55,12 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 /** What a listener is told of a tool call that the run's time limit or a cancellation of the run cut off. */
 class ListenerCutOffToolTest {
@@ -250,8 +255,40 @@ class ListenerCutOffToolTest {
     @Test
     fun `a listener is told how a write ended when only the run's record does not take the end`() = runTest {
         for (end in listOf(suspend { delay(1.hours) }, suspend { throw IOException("reset") })) {
-            assertEquals(ToolCallOutcome.Completed, toldOfTurn(step = false, end = end).outcome)
+            val told = toldOfTurn(step = false, end = end)
+            assertEquals(ToolCallOutcome.Completed to true, told.outcome to told.isError)
+            assertNotNull(told.error)
         }
+    }
+
+    @Test
+    fun `a listener inside a middleware that calls its handler twice is told once, with the time of the call that ran`() = runTest {
+        val heard = Heard()
+        val clock = TestTimeSource()
+        val agent = createAgent {
+            model = FakeModel.ofSteps(FakeStep.toolCall("look", """{"id":"r-7"}"""), FakeStep.reply("done"))
+            tools {
+                readTool<Room>("look", "Looks at a room.") {
+                    clock += 3.seconds
+                    "free"
+                }
+            }
+            middleware {
+                wrapToolCall { request, handler ->
+                    handler(request)
+                    handler(request)
+                }
+                use(listenerMiddleware(heard, timeSource = clock))
+            }
+        }
+
+        val events = mutableListOf<AgentEvent>()
+        runCatching { agent.stream("go").collect { events += it } }
+
+        val told = heard.calls.single()
+        assertEquals(events.filterIsInstance<AgentEvent.ToolFinished>().single().outcome, told.outcome)
+        assertEquals(ToolCallOutcome.Failed to 3.seconds, told.outcome to told.duration)
+        assertEquals("KAIT-E120", assertIs<KaitException>(told.error).code)
     }
 
     /**
@@ -360,29 +397,109 @@ class ListenerCutOffToolTest {
     }
 
     @Test
-    fun `a listener that hangs or fails on a write that was cut off leaves the run's timeout as it is`() = runTest {
-        val slow = object : Heard() {
+    fun `a listener that hangs or fails on a call that was cut off leaves the run's timeout as it is`() = runTest {
+        class Slow : Heard() {
             override suspend fun onToolCall(call: ToolCallRecord, context: Unit) {
                 super.onToolCall(call, context)
                 awaitCancellation()
             }
         }
-        val broken = object : Heard() {
+        class Broken : Heard() {
             override suspend fun onToolCall(call: ToolCallRecord, context: Unit) {
                 super.onToolCall(call, context)
                 throw IllegalStateException("sink down")
             }
         }
-        for ((listener, bound) in listOf(slow to 15.seconds, broken to 5.seconds)) {
+        for (tool in listOf("book", "look")) for ((listener, bound) in listOf(Slow() to 15.seconds, Broken() to 5.seconds)) {
             val reported = mutableListOf<Throwable>()
             val began = currentTime
-            assertFailsWith<KaitTimeoutException> { agent("book", listener) { reported += it }.invoke("go") }
+            assertFailsWith<KaitTimeoutException> { agent(tool, listener) { reported += it }.invoke("go") }
 
             assertEquals(1, listener.calls.size)
             assertEquals(1, reported.size)
             assertEquals(bound.inWholeMilliseconds, currentTime - began)
             assertIs<KaitTimeoutException>(assertIs<RunEnd.Failed>(listener.ends.single()).error)
         }
+    }
+
+    @Test
+    fun `a listener is told of a call that the middleware around it ended while the call still ran`() = runTest {
+        for ((tool, outcome) in listOf("book" to ToolCallOutcome.Unknown, "look" to ToolCallOutcome.Completed)) {
+            val heard = Heard()
+            val running = CompletableDeferred<Unit>()
+            val agent = createAgent {
+                model = FakeModel.ofSteps(FakeStep.toolCall(tool, """{"id":"r-7"}"""), FakeStep.reply("done"))
+                tools {
+                    writeTool<Room>("book", "Books a room.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { room, _ -> "book:${room.id}" }) { _, _, _ ->
+                        running.complete(Unit)
+                        awaitCancellation()
+                    }
+                    readTool<Room>("look", "Looks at a room.") {
+                        running.complete(Unit)
+                        awaitCancellation()
+                    }
+                }
+                middleware {
+                    wrapToolCall { request, handler ->
+                        backgroundScope.launch { handler(request) }
+                        running.await()
+                        ToolResult(request.call.id, "answered meanwhile")
+                    }
+                    use(listenerMiddleware(heard))
+                }
+            }
+
+            agent.invoke("go")
+
+            assertEquals(listOf(outcome), heard.calls.map { it.outcome }, tool)
+        }
+    }
+
+    @Test
+    fun `a listener that may fail the run and throws keeps no other listener from being told`() = runTest {
+        for (tool in listOf("book", "look")) {
+            val told = List(3) { Heard() }
+            val throws = object : AgentListener<Unit> {
+                override suspend fun onToolCall(call: ToolCallRecord, context: Unit) = throw IllegalStateException("sink down")
+            }
+            val agent = createAgent {
+                model = FakeModel.ofSteps(FakeStep.toolCall(tool, """{"id":"r-7"}"""), FakeStep.reply("done"))
+                tools {
+                    writeTool<Room>("book", "Books a room.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { room, _ -> "book:${room.id}" }) { _, _, _ -> "booked" }
+                    readTool<Room>("look", "Looks at a room.") { "free" }
+                }
+                middleware {
+                    use(listenerMiddleware(told[0]))
+                    use(listenerMiddleware(throws, ListenerFailureBehavior.Throw))
+                    use(listenerMiddleware(told[1]))
+                    use(listenerMiddleware(told[2]))
+                }
+            }
+
+            assertEquals("sink down", assertFailsWith<IllegalStateException>(tool) { agent.invoke("go") }.message)
+
+            assertEquals(List(3) { listOf(ToolCallOutcome.Completed to false) }, told.map { heard -> heard.calls.map { it.outcome to it.isError } }, tool)
+        }
+    }
+
+    @Test
+    fun `a listener under a runtime that hands no settlement over tells what it sees itself`() = runTest {
+        val tools = ToolsBuilder<Unit>().apply {
+            writeTool<Room>("book", "Books a room.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { room, _ -> "book:${room.id}" }) { _, _, _ -> "booked" }
+            readTool<Room>("look", "Looks at a room.") { "free" }
+        }.build()
+        suspend fun toldAlone(tool: String, end: suspend () -> ToolResult): List<ToolCallOutcome> {
+            val heard = Heard()
+            val request = ToolCallRequest(ToolCall("c1", tool, buildJsonObject { put("id", "r-7") }), tools.single { it.name == tool })
+            runCatching { listenerMiddleware(heard).wrapToolCall(request, Unit) { end() } }
+            return heard.calls.map { it.outcome }
+        }
+        for (tool in listOf("book", "look")) {
+            assertEquals(listOf(ToolCallOutcome.Completed), toldAlone(tool) { ToolResult("c1", "done") }, tool)
+            assertEquals(listOf(ToolCallOutcome.Rejected), toldAlone(tool) { throw LimitExceededException("too many calls") }, tool)
+            assertEquals(listOf(ToolCallOutcome.Failed), toldAlone(tool) { throw ToolException(tool, "The hotel is full.") }, tool)
+        }
+        assertEquals(listOf(ToolCallOutcome.Unknown), toldAlone("book") { withTimeout(1.seconds) { awaitCancellation() } })
     }
 
     @Test

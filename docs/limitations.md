@@ -154,9 +154,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   end recorded: its step stays started, and later calls of that step
   fail with KAIT-E126 until it is reconciled.
 - When a read after approval returned and the store does not take its
-  end, the call fails although a listener has already heard `Completed`.
-  The step stays started, and later calls of that step fail with
-  KAIT-E126 until it is reconciled.
+  end, the call fails and is `Unknown` for everyone. The step stays
+  started, and later calls of that step fail with KAIT-E126 until it is
+  reconciled.
 - A call after approval stores the start of its step and then, when it
   changed, the run's status. If the store took the start and refuses the
   status (KAIT-E126, such as `StaleVersion`), the call ends `Failed`,
@@ -439,10 +439,12 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   it ended. When the store does not take the event of its end, the write
   is `Unknown` for everyone, also when a `wrapToolCall` middleware threw
   after it (`ListenerCutOffToolTest`).
-- A `wrapToolCall` middleware outside `listenerMiddleware` can return or
-  throw while the rest of a write's call still runs. When the listener's
-  part of that call ends just as the runtime reports the recorded end,
-  `onToolCall` may never be called for it.
+- A listener is told of a tool call after every `wrapToolCall`
+  middleware has ended, those outside `listenerMiddleware` too. A
+  middleware whose handler just returned cannot rely on `onToolCall`
+  having been called. When a middleware outside answers while the rest
+  of the call still runs, the record's `duration` runs until the
+  listener is told (`ListenerCutOffToolTest`).
 - When recording the start of a write, or of any call after approval,
   fails in a way that may have stored it, the call ends `Unknown` though
   its handler did not run, and a listener is told `Unknown` too, for a

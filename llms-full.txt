@@ -681,12 +681,13 @@ afterAgent see RunEnd.Failed(KaitTimeoutException). A started write cut
 off by a cancellation or the timeout is recorded as Unknown: it may have
 taken effect; one whose handler was not called yet as Cancelled. A write with a step of its own, as in a turn, keeps its
 known outcome when its handler had already ended and that end was
-recorded. For a write whose end an execution store records, onToolCall
-is called and ToolFinished is sent once that end is recorded, and both
-say Unknown when the store did not take it, or when the call's start may
-be stored although recording it failed. When a middleware inside the
-listener throws after it called a write's handler, the record has the
-outcome of the write's ToolFinished, with the exception in error.
+recorded. onToolCall is called after every wrapToolCall middleware
+returned and once an execution store that keeps the call's end has it;
+ToolFinished follows, with the same outcome. Both say Unknown for a
+write or a call after approval whose end the store did not take, or
+whose start may be stored although recording it failed. When a
+middleware throws after a write's handler returned, the outcome is
+Completed, with the exception in the record's error; a read is Failed.
 
 summarizationMiddleware(model, triggerTokens, keepMessages = 20,
 estimator, summaryPrompt): before a model call at or over

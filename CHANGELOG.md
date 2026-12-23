@@ -66,6 +66,11 @@ pre-release: the API may change in any 0.x version.
   `resume` reads the step and goes on. Such a write used to end `Unknown`
   with KAIT-E123, and its run could not go on until the step was
   reconciled.
+- `AgentListener.onToolCall` is called for a read, or for a call without
+  an execution store, after every `wrapToolCall` middleware returned, as
+  it was for a write whose end a store keeps. A middleware outside
+  `listenerMiddleware` could rely on a read having been reported to the
+  listener by the time its handler returned; it no longer can.
 
 ### Fixed
 
@@ -91,6 +96,13 @@ pre-release: the API may change in any 0.x version.
     `Error: ` at its start.
   - A listener hears `Rejected`, not `Failed`, of an approval that
     expired while a middleware held the call.
+  - A listener hears `Failed`, not `Completed`, of a read whose end the
+    run's record did not take, and `Unknown` of a read after approval
+    whose step did not take it.
+  - A listener hears `Failed`, not `Rejected`, of a read that returned
+    before a middleware threw a call limit.
+  - A listener is told of a call that a middleware outside it ended while
+    the call still ran. It may never have heard of it.
 - A write that a cancellation or a time limit stops before its handler is
   called ends `Cancelled`, not `Unknown` (stable API behaviour): it did
   not start. It is still `Unknown` when the store may hold its start.

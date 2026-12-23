@@ -188,16 +188,9 @@ internal class ChildCalls<C>(
         }
         // How a call a resume made again ended without reaching its child, told once what the child did before is read.
         var unsent: AgentEvent.ToolFinished? = null
-        // A paused call has not finished: its ToolFinished is sent when the resumed child returns.
         val shown: (suspend (AgentEvent) -> Unit)? = emit?.let { send ->
             { event ->
-                val end = ended.get()
-                when {
-                    !(event is AgentEvent.ToolFinished && event.id == call.id) -> send(event)
-                    end is ChildEnd.Paused -> Unit
-                    end == null && link != null -> unsent = event
-                    else -> send(event)
-                }
+                if (event is AgentEvent.ToolFinished && event.id == call.id && ended.get() == null && link != null) unsent = event else send(event)
             }
         }
         suspend fun tellEnd(told: ToolResult?, failure: Throwable? = null) {
@@ -220,7 +213,7 @@ internal class ChildCalls<C>(
         val running = ChildEnd.Kept(stillRunning(call, parentId, step))
         val invocation = ToolInvocation.loop(
             call, context, operationIdFor(parentId, step, 0), failures, visible, shown,
-            ToolDispatch.Child(ids, resumed = link != null, authorized) { request ->
+            ToolDispatch.Child(ids, resumed = link != null, authorized, paused = { ended.get() is ChildEnd.Paused }) { request ->
                 ended.set(running)
                 val end = try {
                     delegate(turn, call, context, step, current, ids, tally, { current = it }, checkpoint)
@@ -229,7 +222,7 @@ internal class ChildCalls<C>(
                     if (!isFatal(e)) current?.let { recordOpenWrites(turn, step, it, e) }
                     throw e
                 }
-                if (ended.compareAndSet(running, end) && end is ChildEnd.Paused) run.attributes[PAUSED_CALL + request.operationId] = true
+                ended.compareAndSet(running, end)
                 when (end) {
                     is ChildEnd.Returned -> resultOf(parentId, step, call, end.receipt)
                     is ChildEnd.Paused -> ToolResult(call.id, "Waiting for a person's approval.")

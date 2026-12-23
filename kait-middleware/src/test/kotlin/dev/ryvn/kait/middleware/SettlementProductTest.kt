@@ -505,7 +505,7 @@ class SettlementProductTest {
             "the store lost its start" to ({ Case(store = { startStep = { reset() } }) } to unknown.copy(step = "none", uncertain = 0)),
             "the run's record did not take its end" to (
                 { Case(store = { endEvent = { reset() } }) } to
-                    story(ToolCallOutcome.Completed, isError = true, runGoesOn = false).copy(heard = listOf("Completed"), record = emptyList())
+                    story(ToolCallOutcome.Completed, isError = true, runGoesOn = false).copy(record = emptyList())
                 ),
             "the run's time limit cut it off" to ({ Case(handler = { awaitCancellation() }, limit = 5.minutes) } to unknown),
             "the run's time limit ended before it ran" to (
@@ -734,7 +734,6 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("A listener hears Completed of a read that then fails because the run's record does not take its end.")
     fun `a listener is told of a read whose end the store did not take what the stream says`() {
         assertCells(
             mapOf(
@@ -747,7 +746,6 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("A listener hears Rejected of a read that returned before a middleware threw a call limit, and the stream says Failed.")
     fun `a listener is told of a read that returned and was then refused by a middleware what the stream says`() {
         assertCells(
             mapOf(
@@ -785,7 +783,6 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("A listener hears Completed of a read after approval whose step the store did not close.")
     fun `a read after approval whose end the store does not take is told as it is stored`() = runTest {
         val watched = watched(Case("look"), Person.NotAsked)
         val until = clock.now.plusSeconds(3600)

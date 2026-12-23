@@ -54,9 +54,16 @@ internal sealed interface ToolDispatch {
      * with no retry; what it throws reaches the turn unchanged. The run's record shows the call under [ids] until it
      * reaches the child, and from there on, and for a call a resume makes again ([resumed]), [delegate]'s side records
      * the call's end, since the child may outlast this call of the turn. A call whose child run
-     * exists and has started all its work ([authorized]) passed the gate for it, which is not asked again.
+     * exists and has started all its work ([authorized]) passed the gate for it, which is not asked again. A call whose
+     * child [paused] for a person has not ended, whatever its middleware makes of it.
      */
-    class Child(val ids: CallIds, val resumed: Boolean, val authorized: Boolean, val delegate: suspend (ToolCallRequest) -> ToolResult) : ToolDispatch
+    class Child(
+        val ids: CallIds,
+        val resumed: Boolean,
+        val authorized: Boolean,
+        val paused: () -> Boolean,
+        val delegate: suspend (ToolCallRequest) -> ToolResult,
+    ) : ToolDispatch
 }
 
 /**

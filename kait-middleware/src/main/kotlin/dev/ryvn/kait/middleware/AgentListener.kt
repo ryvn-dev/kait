@@ -24,6 +24,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -37,11 +38,12 @@ public interface AgentListener<in C> {
     public suspend fun onModelCall(call: ModelCallRecord, context: C) {}
 
     /**
-     * Called after each tool call, whether it returned a result (error or not) or threw; for a write whose end the
-     * run's store records, once it is recorded. A write that the run's timeout or a cancellation cut off, or whose end
-     * the store did not take, is recorded as `Unknown`: it may have taken effect. A read that a timeout cut off is
-     * recorded as `Cancelled`; plain cancellation of a read is not recorded. A call to a child agent that pauses for a
-     * person is not recorded at the pause but once, when it ends after a resume, with the time it took in that resume.
+     * Called once for each tool call that reached this listener, whether it returned a result (error or not) or threw:
+     * after every `wrapToolCall` middleware around it, and once a store that keeps the call's end has it. A write that
+     * the run's timeout or a cancellation cut off, or whose end the store did not take, is recorded as `Unknown`: it may
+     * have taken effect. A read that a timeout cut off is recorded as `Cancelled`; plain cancellation of a read is not
+     * recorded. A call to a child agent that pauses for a person is not recorded at the pause but once, when it ends
+     * after a resume, with the time it took in that resume.
      */
     public suspend fun onToolCall(call: ToolCallRecord, context: C) {}
 
@@ -95,22 +97,20 @@ public class ToolCallRecord internal constructor(
     public val name: String,
     /** Provider-assigned id of the tool call. */
     public val toolCallId: String,
-    /** Wall time of the tool call, measured with the middleware's time source. */
+    /** Wall time of the tool call, without storing its end, measured with the middleware's time source. */
     public val duration: Duration,
-    /** True when the tool returned an error result or threw. */
+    /** True when the call returned an error result or threw. */
     public val isError: Boolean,
     /**
-     * How the call ended: the returned result's outcome, which for a call that ran is the runtime's whatever
-     * middleware registered inside the listener returned, or for a thrown [error] `Unknown`
-     * ([UnknownToolOutcomeException]), `Rejected` ([ToolDeniedException], or [LimitExceededException] from a
-     * call limit that refused the call), for a call that was cut off `Unknown` for a write and `Cancelled` for a read,
-     * or else `Failed`. A write, or a call after approval, reads included, whose start may be stored although recording
-     * it failed or was cut off is `Unknown` whatever was thrown. When a middleware inside the listener throws after it
-     * called a write's handler, the outcome is the one [dev.ryvn.kait.AgentEvent.ToolFinished] carries: `Completed` once
-     * the handler returned.
+     * How the call ended, as [dev.ryvn.kait.AgentEvent.ToolFinished] says. A write keeps what its handler came to,
+     * whatever a middleware returned or threw after it, and is `Unknown` when it may have taken effect. A call whose
+     * start may be stored although its handler did not run is `Unknown` too, as is a write or a call after approval
+     * whose end the store did not take. A read is `Failed` when a middleware threw after it, and `Cancelled` when it was
+     * cut off. `Rejected` is a call that a middleware or a call limit refused before its handler ran, or that its
+     * handler refused.
      */
     public val outcome: ToolCallOutcome,
-    /** Exception the tool threw, or null when it returned a result (even an error result). */
+    /** Exception of the tool, a middleware or the store that ended the call, or null when it returned a result (even an error result). */
     public val error: Throwable?,
 ) {
     override fun equals(other: Any?): Boolean =
@@ -224,6 +224,44 @@ internal class ListenerMiddleware<C>(
         context: C,
         handler: suspend (ToolCallRequest) -> ToolResult,
     ): ToolResult {
+        @OptIn(ExperimentalKaitApi::class)
+        @Suppress("UNCHECKED_CAST")
+        val settled = currentCoroutineContext()[KaitRun]?.attributes?.get("kait.settled:${request.operationId}")
+            as? MutableMap<Any, suspend (ToolCallOutcome, Boolean, Throwable?) -> Unit>
+            ?: return reportUnsettled(request, context, handler)
+        val start = timeSource.markNow()
+        val runId = toolRunId(request)
+        val took = AtomicReference<Duration?>()
+        val thrown = AtomicReference<Throwable?>()
+        settled.putIfAbsent(this) { outcome, isError, failure ->
+            val error = if (isError) thrown.get() ?: failure else null
+            deliverEnd(ToolCallRecord(runId, request.name, request.call.id, took.get() ?: start.elapsedNow(), isError, outcome, error), context)
+        }
+        return try {
+            handler(request)
+        } catch (e: Throwable) {
+            thrown.set(e)
+            throw e
+        } finally {
+            took.set(start.elapsedNow())
+        }
+    }
+
+    /** Tells the listener of [call], for a bounded time when it failed or its run is over. */
+    private suspend fun deliverEnd(call: ToolCallRecord, context: C) {
+        if (call.error == null && currentCoroutineContext().isActive) {
+            deliver { listener.onToolCall(call, context) }
+        } else {
+            deliverAfterFailure(call.error) { listener.onToolCall(call, context) }
+        }
+    }
+
+    /** Reports a call that a runtime runs which sends no `kait.settled:` attribute, from what the handler returned or threw. */
+    private suspend fun reportUnsettled(
+        request: ToolCallRequest,
+        context: C,
+        handler: suspend (ToolCallRequest) -> ToolResult,
+    ): ToolResult {
         val start = timeSource.markNow()
         val result = try {
             handler(request)
@@ -278,11 +316,7 @@ internal class ListenerMiddleware<C>(
                 runId, request.name, request.call.id, duration, isError || unrecorded != null,
                 if (unrecorded == null) outcome else ToolCallOutcome.Unknown, failure,
             )
-            if (failure == null && currentCoroutineContext().isActive) {
-                deliver { listener.onToolCall(record, context) }
-            } else {
-                deliverAfterFailure(failure) { listener.onToolCall(record, context) }
-            }
+            deliverEnd(record, context)
         }
         @Suppress("UNCHECKED_CAST")
         val recordedEnd = attributes?.get("kait.recordedEnd:${request.operationId}")

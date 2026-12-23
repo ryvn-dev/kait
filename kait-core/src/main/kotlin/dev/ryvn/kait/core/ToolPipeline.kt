@@ -30,7 +30,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -88,16 +88,11 @@ internal class ToolPipeline<C>(
         /** Whether the start of the call's handler was recorded in a step of its own, as an approved read's is too. */
         val stepStarted: Boolean get() = starts.get() == true && stepEnd != null
 
-        /** Whether the end of the call, a write, is stored once its middleware returned, so that it can still be lost. */
-        val recordsEnd: Boolean get() = tool.writes && input.dispatch !is ToolDispatch.Child && (trace != null || stepEnd != null)
-
-        /** What is told how the call ended once its end is stored, or what failed when the store did not take it. */
-        val atRecordedEnd = ConcurrentLinkedQueue<suspend (Throwable?) -> Unit>()
-
-        /** Tells everyone of [atRecordedEnd], once each; what one of them throws is thrown before the next is told. */
-        suspend fun tellEnd(lost: Throwable?) {
-            while (true) (atRecordedEnd.poll() ?: return)(lost)
-        }
+        /**
+         * What each listener is told how the call ended with, by the listener, in the order they saw the call begin: its
+         * outcome, whether it is an error, and what it failed with, if anything.
+         */
+        val listeners: MutableMap<Any, suspend (ToolCallOutcome, Boolean, Throwable?) -> Unit> = Collections.synchronizedMap(LinkedHashMap())
     }
 
     /** One run of a middleware around the rest of its call: whether it [ended], and how many calls of its handler have not. */
@@ -163,7 +158,8 @@ internal class ToolPipeline<C>(
         } catch (e: Throwable) {
             CallEnd(answer = null, failure = callFailure(frame, request, e))
         }
-        return if (end.waits) end.answer!! else finish(frame, request, end)
+        if (end.waits || (input.dispatch as? ToolDispatch.Child)?.paused?.invoke() == true) return end.answer ?: throw end.failure!!
+        return finish(frame, request, end)
     }
 
     /** Refuses a call from a truncated reply or to a tool its model request did not offer; null when it may go on. */
@@ -200,7 +196,6 @@ internal class ToolPipeline<C>(
                 if (frame.operation.state == OperationState.Executing) {
                     frame.executed.compareAndSet(null, handlerThrewOutcome(e, tool.writes))
                 }
-                noteThrown(frame, req, e)
                 throw e
             }
         }
@@ -220,9 +215,7 @@ internal class ToolPipeline<C>(
                     }
                 } catch (e: Throwable) {
                     val unknown = leftRunning(frame, layer, e)
-                    val thrown = unknown?.takeUnless { isFatal(e) || (e is CancellationException && !cancelledInside(e)) } ?: e
-                    noteThrown(frame, req, thrown)
-                    throw thrown
+                    throw unknown?.takeUnless { isFatal(e) || (e is CancellationException && !cancelledInside(e)) } ?: e
                 }
                 val unknown = leftRunning(frame, layer, cause = null)?.takeIf { returned.outcome != ToolCallOutcome.Unknown }
                 settleToolResult(unknown?.let { returned.withText("Error: ${it.message}") } ?: returned, frame.executed.get(), tool.writes)
@@ -230,17 +223,6 @@ internal class ToolPipeline<C>(
             }
         }
         return handler
-    }
-
-    /**
-     * Notes in the run, for a listener outside the handler or middleware that threw [e], the outcome that ToolFinished
-     * will give a write, or a call whose start may be stored.
-     */
-    private suspend fun noteThrown(frame: CallFrame<C>, request: ToolCallRequest, e: Throwable) {
-        if (!frame.tool.writes && frame.executed.get() != ToolCallOutcome.Unknown) return
-        val facts = factsOf(frame, CallEnd(answer = null, failure = callFailure(frame, request, e)))
-        val outcome = settle(facts, if (frame.stepStarted) StoredEnd.Stored else StoredEnd.NothingToStore).outcome
-        currentCoroutineContext()[KaitRun]?.attributes?.put(THROWN_WRITE + frame.input.operationId, outcome)
     }
 
     /**
@@ -513,13 +495,11 @@ internal class ToolPipeline<C>(
     private suspend fun dispatch(frame: CallFrame<C>, handler: suspend (ToolCallRequest) -> ToolResult): ToolResult {
         val approval = frame.approved ?: throw IllegalStateException("A tool call reaches its middleware only once it is approved.")
         val attributes = currentCoroutineContext()[KaitRun]?.attributes
-        if (frame.recordsEnd) attributes?.put(RECORDED_END + frame.input.operationId, frame.atRecordedEnd)
+        attributes?.put(SETTLED + frame.input.operationId, frame.listeners)
         val answered = try {
             handler(approval.request)
         } finally {
-            attributes?.remove(RECORDED_END + frame.input.operationId)
-            attributes?.remove(THROWN_WRITE + frame.input.operationId)
-            attributes?.remove(PAUSED_CALL + frame.input.operationId)
+            attributes?.remove(SETTLED + frame.input.operationId)
         }
         val notice = frame.notice?.takeIf { frame.operation.state == OperationState.Executing } ?: return answered
         return answered.withText(notice + answered.text)
@@ -684,8 +664,10 @@ internal class ToolPipeline<C>(
         noteEnd(frame, request, settled)
         var failure = settled.failure
         if (Reader.Listener in settled.hears) {
-            failureOf { frame.tellEnd(settled.failure.takeIf { settled.stored == StoredEnd.Lost }) }
-                ?.let { failure = firstFailure(failure, callFailure(frame, request, it)) }
+            for (told in synchronized(frame.listeners) { frame.listeners.values.toList() }.asReversed()) {
+                failureOf { told(settled.outcome, settled.isError, settled.failure) }
+                    ?.let { failure = firstFailure(failure, callFailure(frame, request, it)) }
+            }
         }
         end.refusal?.let { refusal ->
             failureOf { for (mw in middleware) mw.onToolRejected(request, refusal, frame.input.context) }
@@ -794,20 +776,12 @@ private fun calledLate(toolName: String): KaitConfigurationException =
 /** How long a collector may hold up a call that failed or was cancelled; the same as the default `cleanupTimeout`. */
 private val FINISHED_BOUND: Duration = 10.seconds
 
-/** Run attribute, by operation id, of what a call that threw came to, set by `noteThrown`; `listenerMiddleware` reads it by this name. */
-private const val THROWN_WRITE: String = "kait.thrownWrite:"
-
 /**
- * Run attribute, by operation id, of the queue whose functions are called once a write's end is recorded, with null, or
- * with what failed when the store did not take it; `listenerMiddleware` adds to it by this name.
+ * Run attribute, by operation id, of the functions that tell each listener how a managed call ended: set while the call's
+ * middleware runs, and each called once, when the call is settled. A call that waits or pauses for a person has not ended,
+ * so none is called. `listenerMiddleware` adds its own by this name.
  */
-private const val RECORDED_END: String = "kait.recordedEnd:"
-
-/**
- * Run attribute, by operation id, of a call to a child agent that paused for a person and so has not ended, set by
- * [ChildCalls] while the call's middleware returns; `listenerMiddleware` reads it by this name.
- */
-internal const val PAUSED_CALL: String = "kait.pausedCall:"
+private const val SETTLED: String = "kait.settled:"
 
 private fun undeclaredWriteKey(toolName: String, operationId: String): KaitConfigurationException =
     KaitConfigurationException(
