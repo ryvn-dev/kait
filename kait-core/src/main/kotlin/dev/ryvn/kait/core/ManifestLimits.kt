@@ -1,0 +1,64 @@
+package dev.ryvn.kait.core
+
+import dev.ryvn.kait.AgentMiddleware
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
+
+/**
+ * A limit that one of Kait's own middleware sets on a turn. Its [name] is its kind and its number among the limits of that
+ * kind, from 1 in the order they were added: `modelCalls#1`, `toolCalls:<tool>#2`. The manifest lists it by that name.
+ */
+internal class MiddlewareLimit(
+    val name: String,
+    val max: Number,
+    /** The key a paused turn stores its count under, see [limitCountsByName]. */
+    val storedKey: String,
+    /** The run's counter for it; null for a budget, which adds up the usage instead. */
+    val counter: String?,
+)
+
+/** The limits that Kait's own [middleware] set, in order. */
+internal fun middlewareLimits(middleware: List<AgentMiddleware<*>>): List<MiddlewareLimit> {
+    val seen = mutableMapOf<String, Int>()
+    return middleware.flatMapIndexed { position, mw ->
+        fun limit(kind: String, max: Number, counter: String? = null) =
+            MiddlewareLimit("$kind#${seen.merge(kind, 1, Int::plus)}", max, "$kind@$position", counter)
+        when (mw) {
+            is ModelCallLimitMiddleware<*> -> listOf(limit("modelCalls", mw.maxModelCalls, mw.counterName))
+            is ToolCallLimitMiddleware<*> ->
+                listOf(limit(mw.tool?.let { "toolCalls:$it" } ?: "toolCalls", mw.maxToolCalls, mw.counterName))
+            is BudgetMiddleware<*> -> listOfNotNull(mw.maxTokens?.let { limit("budgetTokens", it) }, mw.maxCost?.let { limit("budgetCost", it) })
+            else -> emptyList()
+        }
+    }
+}
+
+/**
+ * The counts a turn [stored], by the names of their limits. Format 5 stores a count under its limit's kind and the position
+ * of the middleware, `modelCalls@3`. Read by position, a count would be lost once another middleware is added before its
+ * limit; the order within one kind stays.
+ */
+internal fun limitCountsByName(stored: Map<String, Int>): Map<String, Int> =
+    stored.entries.groupBy { it.key.substringBeforeLast('@') }.flatMap { (kind, counts) ->
+        counts.sortedBy { it.key.substringAfterLast('@').toIntOrNull() ?: Int.MAX_VALUE }
+            .mapIndexed { index, count -> "$kind#${index + 1}" to count.value }
+    }.toMap()
+
+/** [manifest] with the limits of Kait's own [middleware] added to those it declares. Each counts over a whole turn. */
+internal fun withMiddlewareLimits(manifest: JsonObject, middleware: List<AgentMiddleware<*>>): JsonObject {
+    val added = middlewareLimits(middleware).map { limit ->
+        buildJsonObject {
+            put("name", limit.name)
+            put("scope", "turn")
+            put("max", limit.max)
+        }
+    }
+    if (added.isEmpty()) return manifest
+    val limits = manifest.getValue("limits").jsonObject
+    return JsonObject(manifest + ("limits" to JsonObject(limits + ("declared" to JsonArray(limits.getValue("declared").jsonArray + added)))))
+}

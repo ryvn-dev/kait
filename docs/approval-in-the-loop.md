@@ -22,9 +22,11 @@ Pass `approval = requireApproval(...)` to the `writeTool` overload
 that takes one, and give the agent an `executionStore`.
 `requireApproval`, like `writeTool`, is a member available inside
 `tools { }` and needs no import; `start`, `resume` and `decide` are
-extension functions and do. In this example `HotelBooking` is a
-`@Serializable` class with `hotel` and `nights`, `Staff` is the
-context with the signed-in `user`, and `chatModel` is any model:
+extension functions and do. In this example refunds of more than 100
+in one turn need a manager, also when the model splits the amount over
+several calls. `Refund` is a `@Serializable` class with `order` and
+`cents`, `Staff` is the context with the signed-in `user`, and
+`chatModel` is any model:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/TurnApproval.kt#turn-approval -->
 ```kotlin
@@ -45,35 +47,49 @@ val agent = createAgent<Staff> {
     model = chatModel
     executionStore = InMemoryExecutionStore() // a JdbcExecutionStore to resume in another process
     tools {
-        writeTool<HotelBooking>(
-            "book_hotel",
-            "Books the hotel.",
-            allow = { _, _ -> ToolDecision.Allow },
-            idempotencyKey = { booking, staff -> "book:${staff.user}:${booking.hotel}:${booking.nights}" },
+        writeTool<Refund>(
+            "refund",
+            "Refunds an order, in cents.",
+            allow = { refund, _ ->
+                if (refund.cents in 1..100_000) ToolDecision.Allow else ToolDecision.Deny("A refund is 1 to 100000 cents.")
+            },
+            idempotencyKey = { refund, _ -> "refund:${refund.order}:${refund.cents}" },
             approval = requireApproval(
                 principal = { _, staff -> staff.user },
                 tenant = { _, _ -> "acme" },
-                domainVersion = { _, _ -> "rate-card@7" },
+                domainVersion = { _, _ -> "refund-policy@7" },
                 approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
                 expiresIn = 30.minutes,
+                because = { refund, earlier -> "Refunds in this turn come to ${(earlier + refund).sumOf { it.cents }} cents." },
+                onlyWhen = { refund, _, earlier -> (earlier + refund).sumOf { it.cents } > 10_000 },
             ),
-        ) { booking, _, key -> "booked ${booking.hotel} for ${booking.nights} nights ($key)" }
+        ) { refund, _, key -> "refunded ${refund.cents} cents of ${refund.order} ($key)" }
     }
 }
 
 // Kait authenticates no one: the owner and `by` come from your authenticated session, never a request body.
 val owner = TurnOwner(principal = staff.user, tenant = "acme")
-var turn = agent.start("Book the Grand for two nights", context = staff, runId = "order-42", owner = owner)
+var turn = agent.start("Refund 60.00 of order-1 and of order-2", context = staff, runId = "case-42", owner = owner)
 if (turn is Turn.AwaitingApproval) {
-    // Show turn.approvals to a manager; later, in any process with the same store:
+    // Show a manager each approval's arguments and `because`; later, in any process with the same store:
     val approval = turn.approvals.single()
-    turn = agent.resume("order-42", staff, owner, ApprovalDecision.approve(approval.approvalId, by = "manager-ann"))
+    turn = agent.resume("case-42", staff, owner, ApprovalDecision.approve(approval.approvalId, by = "manager-ann"))
 }
 val answer = (turn as Turn.Completed).result.text
 ```
 
+Two refunds of 60 in one reply both stay under the limit alone. The
+second one makes 120, so it waits for a manager, who reads "Refunds in
+this turn come to 12000 cents." with its arguments; the first waits
+with it and runs in the same resume. `onlyWhen` and `because` are
+optional: without them every call of the tool needs a person
+([asking only for some calls](#asking-only-for-some-calls)).
+
+Text in an approval's arguments and in its `because` comes from the
+model: escape control characters and markup before you show it.
+
 The idempotency key names every field that makes a request a
-different one, here the guest, the hotel and the nights. A field left
+different one, here the order and the amount. A field left
 out makes two different approved requests share one key, and the other
 system then answers the second with the first one's result.
 
@@ -122,7 +138,8 @@ its JSON schema.
 
 ### Asking only for some calls
 
-Pass `onlyWhen` to ask a person only for the calls it is true for:
+`onlyWhen` asks a person only for the calls it is true for. It has two
+forms. This one reads each call alone:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/OnlyWhen.kt#only-when -->
 ```kotlin
@@ -136,30 +153,75 @@ approval = requireApproval(
 ),
 ```
 
+The other one, in the [first example](#declaring-a-tool-that-needs-a-person),
+also gets the turn's earlier calls of the tool and needs a `because`;
+see [a limit over the turn](#a-limit-over-the-turn). For both:
+
 - A turn asks the condition once for each call, when the model's calls
   become known: after the tool's `allow` let the call through, before
   any tool of the step runs and before the turn pauses. The answer is
   kept with the step. A resume, in this process or another, follows
-  the kept answer and never asks the condition again for that call,
-  even when it would answer otherwise by then.
+  the kept answer, even when the condition would answer otherwise by
+  then; only a limit over the turn is asked again, and only to add a
+  person.
 - A call it is false for runs as a write of the turn that needs no
   person: `allow` and `restrictTools` still decide where it runs, its
   start is recorded, and it waits with the step's other writes while
   one of them waits for a person. A step none of whose calls needs a
   person runs in call order and does not pause.
-- A condition that throws needs a person, and is logged as a warning. A
-  call `allow` denies is never asked about.
+- The condition may suspend, to read a limit from a database or a
+  service. It has no time limit but the run's, so give it one of its
+  own. A condition that throws, or that its own time limit cuts off,
+  needs a person, and is logged as a warning. When the run is cancelled or
+  times out meanwhile, the turn stays as it was and nothing of the
+  reply runs. A call `allow` denies is never asked about.
 - The condition is read by `start`, `resume` and their streaming forms
   only. `invoke`, `stream`, a run scope's tool port and
   `ManagedTool.call` refuse the tool whatever it says (KAIT-E135), and
   `callAfterApproval` always asks.
 - An agent that resumes the turn must still declare a condition for a
   tool one of whose calls needed no person, or the resume is refused
-  with KAIT-E221; what the condition says there does not matter.
+  with KAIT-E221; what a condition on one call says there does not
+  matter.
 
-Decide from the call's arguments and the run context. A limit over
-several calls, such as a daily total, needs a check in `allow` or in
-the tool: two calls under the limit are each asked about alone.
+### A limit over the turn
+
+With `because`, `onlyWhen` gets `earlier`: the inputs of the turn's
+earlier calls of the same tool, oldest first, also after a pause, a
+restart or in another process. A call reserves its place when the
+model asks for it, so each call of a reply sees the ones before it
+though none has run:
+
+| An earlier call that | is in `earlier` |
+|---|---|
+| completed | yes, with the arguments it ran with, an approver's changes included |
+| is running, or whose outcome is unknown | yes, until it is [reconciled](durable-steps.md#what-happened-to-this-run) as failed |
+| is before this one in the same reply, let through or waiting for a person | yes, with an approver's changes once there are any |
+| was recorded as failed, refused by `allow`, denied or expired | no |
+| a middleware answered without the handler | no |
+
+- Kait gives you the calls; the sum and the comparison are yours. The
+  amounts are the model's, so let `allow` refuse one that is negative
+  or out of range, as the example does: it would make room for the
+  others, or overflow the sum.
+- An approver may raise an earlier amount. So a resume asks the
+  condition again before it writes anything of the step, for the calls
+  it had let through. It can add a person, never remove one. An
+  approval already given for a later call stays valid.
+- `because` is what the approver reads as `PendingApproval.because`. It
+  is asked whenever the approval is read, so it gives the total of that
+  moment, and it gets no context, since an approver has none. One that
+  throws or is blank is replaced by a sentence that says so.
+- When a middleware shortened the history so far that an earlier call's
+  arguments are gone, the total is not known: the call needs a person,
+  and `because` says why.
+- Only this tool in this turn counts. A limit over another tool, a child
+  agent's run, several turns, turns that run at the same time, or a day
+  needs a total in your own database, checked in `allow` or in the
+  tool.
+
+What every other limit counts over:
+[what each limit counts over](production.md#what-each-limit-counts-over).
 
 ## Who a turn belongs to
 
@@ -492,12 +554,14 @@ The experimental `kaitTurns(agent, context = { call -> ... }, path =
 | `POST /approvals/{approvalRef}/decisions` | as above | `decideAsApprover`, same body as the owner's, for the approval the reference names only (400 for another); runs nothing |
 
 A turn answers `{"runId", "status": "awaiting_approval", "approvals":
-[{"approvalId", "toolCallId", "toolName", "arguments", "expiresAt",
-"approvalRef"}]}` or `{"runId", "status": "completed", "text",
-"finishReason", "usage"}`. On the owner's routes `arguments` is null
+[{"approvalId", "toolCallId", "toolName", "arguments", "because",
+"expiresAt", "approvalRef"}]}` or `{"runId", "status": "completed",
+"text", "finishReason", "usage"}`. `because` is the reason the tool's
+rule gives, null for a tool without one. On the owner's routes
+`arguments` and `because` are null
 unless the plugin's `exposeToolPayloads` is set, as for tool payloads
-over SSE; the approver routes always show an accepted approver the
-arguments, since deciding needs them. Their items carry two more
+over SSE; the approver routes always show an accepted approver
+both, since deciding needs them. Their items carry two more
 fields, which no owner's answer has: `requestedBy`, the authenticated
 principal the turn belongs to (null for a turn your own code started
 under a run id that `runIdFor` or `turnRunIdFor` did not make), and
@@ -570,13 +634,16 @@ turn's checkpoint, format 5, with the turn's owner:
   calls that already have one (the reads, the denied calls), which calls
   an [`onlyWhen`](#asking-only-for-some-calls) needed no person for, the
   step number, usage, provider attempts, the count of each
-  `modelCallLimitMiddleware` and `toolCallLimitMiddleware` (by its
-  position in the agent's middleware) and the conversation version it
-  was loaded at. A resumed turn counts on from them, so the step limit,
-  usage, provider attempts and those two limits apply to the whole
-  turn, not to each call of `start` and `resume`. Other counters a
-  middleware keeps with `KaitRun.counter(name)` start from zero on a
-  resume;
+  `modelCallLimitMiddleware` and `toolCallLimitMiddleware` and the
+  conversation version it was loaded at. A resumed turn counts on from
+  them, so the step limit, usage, provider attempts and those two limits
+  apply to the whole turn, not to each call of `start` and `resume`. A
+  limit finds its count by its place among the limits of its kind (a cap
+  on one tool, among the caps on that tool), so another middleware added
+  before it does not reset the count. A new limit of the same kind goes
+  after those already there: put first, it takes the count of the old
+  one, which then starts from zero. Other counters a middleware keeps
+  with `KaitRun.counter(name)` start from zero on a resume;
 - while a step's call works through a [child
   agent](guide/delegation.md), the link to the child's run: its run id,
   the tool and call, how the approvals it waits for are named in this
@@ -759,7 +826,8 @@ KAIT-E139 the turn is still open: resume it without that decision.
 | A turn with a conversation resumes only under the kind of checkpointer it loaded its history with (KAIT-E221), and under compare-and-set only while the conversation is at the version it loaded, or already holds exactly the messages the turn was saving when it stopped (otherwise `ConversationVersionConflictException`, KAIT-E124) | `resume`, before it records decisions or any tool runs; the history is saved against the same version when the turn completes |
 | Every approval of a step is settled before its first write runs; a binding that changed while the turn waited refuses the step, and one that changed after an earlier write of the step refuses that call | `resume`, before it records decisions; again for each call before its write, against the bindings kept with the paused turn |
 | An approval with changed arguments permits only them: the tool must be declared editable and the arguments decode as its input before the decision is recorded (KAIT-E140), and where the call runs they keep the call's principal, tenant and domain version, or the call is refused | `decide` and `resume`, before any decision is recorded; `ApprovalRecord.permits` and `Agent.admitApproved` compare `approvedBinding`; where the call's approval is read |
-| Whether a call needs a person is asked once and kept: a call `onlyWhen` was false for runs without an approval, and no later answer changes that; a missing answer or a condition that throws needs a person | where the step's calls become known, in the same save as the calls and before any tool of the step runs; read back by every resume; `Agent.admitUnasked`, which refuses a tool without `onlyWhen` |
+| Whether a call needs a person is asked once and kept: a call `onlyWhen` was false for runs without an approval, and no later answer of a rule on one call changes that; a missing answer or a condition that throws needs a person | where the step's calls become known, in the same save as the calls and before any tool of the step runs; read back by every resume; `Agent.admitUnasked`, which refuses a tool without `onlyWhen` |
+| A rule with `because` gets every earlier call of its tool in the turn that took effect, may have, or still can, with the arguments it runs with; when one cannot be told, the call needs a person | where the step's calls become known, read from the turn's step records, approvals and messages; again on a resume before the first write of the step, where it can only add a person |
 | Every other call of a tool with an approval runs only under an approval of exactly that call | `Tool.admit` returns `ToolAdmission.NeedsApproval`, which has no public way to run the tool. The runtime loads the approval of the call's run and step from its execution store, admits the call with it through the protected `Agent.admitApproved` where the handler is called (approved, the same binding, unexpired, a decider the rule accepts), then records the call's start in the store, checked again at the store's time and against the step's version, before the handler runs; a step started once is never started again |
 
 Every call's state moves through the runtime's transition table
@@ -801,8 +869,7 @@ finished in the execution store after `afterAgent` returned, as
   (`MAX_MESSAGE_LENGTH`) with no control characters, line breaks
   included; the `kaitTurns` decision routes answer 400 for any other
   and record nothing.
-- Not yet: a flag in the agent manifest for the tools that need
-  a person; and an agent your own tool calls with `invoke` pausing the
+- Not yet: an agent your own tool calls with `invoke` pausing the
   turn that called it: its `invoke` refuses a tool that needs a person
   with KAIT-E135. A [child agent](guide/delegation.md) does pause it.
 - `resume` alone does not complete a turn that stopped while a write

@@ -72,8 +72,9 @@ approval with changed arguments, it does so for the changed ones.
 
 In the model a tool either needs a person or does not. A condition
 on the approval (`requireApproval(onlyWhen = ...)`) and the answer a
-turn keeps for it are not modelled; tests cover them
-(`ConditionalApprovalTest`).
+turn keeps for it, and one that counts the turn's earlier calls, are
+not modelled; tests cover them (`ConditionalApprovalTest`,
+`CumulativeApprovalTest`, `CumulativeLimitCrashTest`).
 
 Not modelled: the Kotlin implementation; retries inside Executing;
 durable steps; events and streaming; paths that do not go through

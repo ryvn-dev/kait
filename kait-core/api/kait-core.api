@@ -8,6 +8,7 @@ public final class dev/ryvn/kait/core/BuiltInMiddlewareKt {
 	public static final fun retryMiddleware-oW5mbrw (IJJJ)Ldev/ryvn/kait/AgentMiddleware;
 	public static synthetic fun retryMiddleware-oW5mbrw$default (IJJJILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
 	public static final fun toolCallLimitMiddleware (I)Ldev/ryvn/kait/AgentMiddleware;
+	public static final fun toolCallLimitMiddleware (Ljava/lang/String;I)Ldev/ryvn/kait/AgentMiddleware;
 }
 
 public final class dev/ryvn/kait/core/ChildAgentKt {

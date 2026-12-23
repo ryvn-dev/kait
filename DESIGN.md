@@ -106,8 +106,8 @@ question below remains an open design decision.
   payment, cross-service writes, unsafe retry surface actively.
 - **Development infrastructure.** Experimental agent manifest
   shipped (`agent.manifest()`, opt-in, schemaVersion 1: tools with
-  `writes`/`allow` presence, restrictions, middleware, provider
-  kind, limits);
+  `writes`/`allow` presence and approval, restrictions, middleware,
+  provider kind, limits with their scope);
   verifiable recipes and MCP adapter via standard SDKs remain
   proposals; optional modules only, core holds execution model and
   contracts.
@@ -359,7 +359,7 @@ every other artifact has its own subpackage
   | KAIT-E213 | Tool name does not match `^[a-zA-Z0-9_-]{1,64}$`, at registration or MCP import (`KaitConfigurationException`) |
   | KAIT-E214 | Retry setting rejected: `initialBackoff`, `maxBackoff` or `maxRetryAfter` not positive and finite, `maxBackoff` under `initialBackoff`, or `maxRetries` negative; the retry middleware or `ToolRetryPolicy.Transient` was not built (`KaitConfigurationException`) |
   | KAIT-E215 | A run scope's operation id reused for a different tool or different arguments; that call not executed (`KaitConfigurationException`) |
-  | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two tools with one name (at registration or build), a tool declared with `requireApproval` and no `executionStore`, a `requireApproval` `expiresIn` or `lease` that is not positive and finite, a kait-mcp `callTimeout` or a `sqlTools` limit out of range, or a `childAgent` whose store has no run leases or is not its parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`) |
+  | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two tools with one name (at registration or build), a tool declared with `requireApproval` and no `executionStore`, a `toolCallLimitMiddleware` for a tool the agent does not have, a `requireApproval` `expiresIn` or `lease` that is not positive and finite, a kait-mcp `callTimeout` or a `sqlTools` limit out of range, or a `childAgent` whose store has no run leases or is not its parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`) |
   | KAIT-E217 | `createSchema()` or `migrateSchema()` of a JDBC store found a table without the columns this version reads and writes (or, for the conversation tables, without `conversation_id` as its key), a schema marker with another version, a run lease table already there before the move to version 5 or a run record table before the move to version 6, a run lease row it cannot read, a conversation table without a marker, or a PostgreSQL conversation table name whose last part is over 56 characters; or a store read a stored row whose payload format, fields or state it does not know; nothing created or changed (`KaitConfigurationException`, kait-store-jdbc, experimental) |
   | KAIT-E218 | Write tool declared with `repeat = WriteRepeat.NewWrite` called through the tool port of a run scope with an execution store, outside `durableStep`; not executed, pass a key function or call it inside `durableStep` (`KaitConfigurationException`, experimental) |
   | KAIT-E219 | `start`, `resume` or `streamTurn` of an `Agent` whose runtime does not override them, or a `childAgent` given an agent that `createAgent { }` did not build; nothing run (`KaitConfigurationException`, experimental) |
@@ -419,8 +419,8 @@ every other artifact has its own subpackage
   `tool`. Agent-wide rules use `restrictTools(name) { ... }`.
   `agent.manifest()` / `agent.manifestJson()` (experimental,
   opt-in) expose the schemaVersion 1 agent manifest (per tool `writes`, `parallel`, `allow`,
-  `idempotencyKey`, `retryMaxAttempts`, and `timeoutSeconds` when set; top-level `restrictions`
-  names in evaluation order; middleware, provider kind, limits)
+  `idempotencyKey`, `retryMaxAttempts`, and `timeoutSeconds` and `approval` when set; top-level `restrictions`
+  names in evaluation order; middleware, provider kind, limits, each with its scope in `limits.declared`)
   for tooling and coding agents.
 - API stability: library modules compile with `explicitApi()`.
   `@ExperimentalKaitApi` (opt-in, may change before 1.0) currently

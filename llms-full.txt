@@ -192,7 +192,7 @@ Where the most used names are imported from. Experimental names need `@file:OptI
 - Middleware hooks: beforeAgent, beforeModel, wrapModelCall,
   wrapToolCall, afterModel, afterAgent. Built-in factories:
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
-  `toolCallLimitMiddleware(n)`.
+  `toolCallLimitMiddleware(n)`, `toolCallLimitMiddleware(tool, n)`.
 - Production middleware factories: `budgetMiddleware(maxTokens,
   maxCost, pricing)` (soft ceiling: calls in flight when it is
   crossed complete, so the overshoot is bounded by the calls in
@@ -610,7 +610,14 @@ context -> Boolean }) asks a person only for the calls it is true for:
 a turn asks it once per call, after allow, and keeps the answer with
 the step, so a resume never asks it again; a call it is false for runs
 as an ordinary write of the turn, a condition that throws needs a
-person, and invoke, stream and callAfterApproval never read it.
+person, and invoke, stream and callAfterApproval never read it. For a
+limit on a turn's total, requireApproval(..., because = { input, earlier
+-> String }, onlyWhen = { input, context, earlier -> Boolean }):
+earlier is the turn's earlier calls of the same tool that completed, are
+running, have an unknown outcome, or come before this one in the reply,
+as they run, also after a restart; because is what the approver reads
+(PendingApproval.because); a resume asks again before it writes and only
+adds a person; refuse negative or huge amounts in allow.
 ExecutionStore.listApprovals(limit, after,
 runId, tenant, principal, expiresBefore) lists approvals of unfinished
 runs by expiry, in every state (pending past expiry reads Expired);
@@ -1025,7 +1032,7 @@ choice (a key function or repeat = WriteRepeat.NewWrite) as required parameters;
 ToolDeniedException (KAIT-E114, RunOutcome.Rejected) and never
 execute. The experimental agent.manifestJson() returns the schemaVersion 1 agent
 manifest (kind kait.agent-manifest; per tool writes/allow/
-idempotencyKey/retryMaxAttempts, and timeoutSeconds when set; top-level restrictions).
+idempotencyKey/retryMaxAttempts, and timeoutSeconds and approval when set; top-level restrictions; limits.declared with each limit's scope: call, reply, invocation or turn).
 Exceptions: ProviderException(statusCode),
 RateLimitException(retryAfter: Duration?), ToolException,
 MaxStepsExceededException, LimitExceededException,

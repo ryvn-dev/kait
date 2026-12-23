@@ -496,6 +496,9 @@ your authenticated session.
 To ask only for some calls, such as those over a limit, add
 `onlyWhen = { input, context -> ... }` to `requireApproval`; see
 [asking only for some calls](../approval-in-the-loop.md#asking-only-for-some-calls).
+For a limit on the total of a turn, such as refunds of more than 100,
+use the form that also gets the turn's earlier calls and tells the
+approver why; see [a limit over the turn](../approval-in-the-loop.md#a-limit-over-the-turn).
 
 The full declaration, what pauses, what is stored and what is enforced
 where: [approval in the loop](../approval-in-the-loop.md). Each
@@ -516,8 +519,8 @@ sealed but gains subclasses in minor releases, so a `when` over it
 needs an `else` branch. And
 `agent.manifestJson()` returns a versioned, machine-readable
 agent manifest (experimental, opt-in) — tools with `writes`/`allow`
-presence and restriction names,
-middleware, provider kind, and limits — so coding agents and
+presence, whether a person approves it, and restriction names,
+middleware, provider kind, and limits with what each counts over — so coding agents and
 tooling can inspect what an agent may do without reading its code.
 
 ## MCP tools (experimental)

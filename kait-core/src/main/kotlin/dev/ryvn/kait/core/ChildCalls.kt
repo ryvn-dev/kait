@@ -121,7 +121,8 @@ private sealed interface ChildEnd {
  * [store] under its own run lease, below the run lease of every run above it. The child's id comes from the call's
  * place, so a resumed parent finds the same child: a child that finished is only read back, one that stopped is
  * resumed, and a write it recorded never runs again. [pipeline] gates the call as any tool call of the parent, and what
- * the child spends counts against the parent's [maxProviderAttempts] and [budgets].
+ * the child spends counts against the parent's [maxProviderAttempts] and [budgets]. A call the turn makes again after it
+ * stopped counts once against the parent's [caps].
  */
 internal class ChildCalls<C>(
     private val children: Map<String, LoopAgent<C>>,
@@ -130,6 +131,7 @@ internal class ChildCalls<C>(
     private val failures: ToolFailureMode,
     private val maxProviderAttempts: Int,
     private val budgets: List<BudgetMiddleware<*>>,
+    private val caps: List<ToolCallLimitMiddleware<*>>,
 ) {
     /** True when [name] is the tool of a child agent. */
     fun delegates(name: String): Boolean = name in children
@@ -277,6 +279,8 @@ internal class ChildCalls<C>(
                 }
             },
         )
+        // The turn was saved with this call counted, so the caps check it now without counting it again.
+        if (link != null) for (cap in caps) if (cap.counts(call.name)) run.alreadyCounted += cap.counterName to operationIdFor(parentId, step, 0)
         val result = try {
             pipeline.execute(invocation)
         } catch (e: Throwable) {

@@ -22,6 +22,7 @@ internal fun agentManifest(
     timeout: Duration?,
     maxProviderAttempts: Int,
     structuredRepairAttempts: Int,
+    maxReasks: Int,
     cleanupTimeout: Duration?,
     throwOnToolError: Boolean,
     restrictions: List<String> = emptyList(),
@@ -49,6 +50,14 @@ internal fun agentManifest(
                         (tool.retry as? ToolRetryPolicy.Transient)?.maxAttempts ?: 1,
                     )
                     tool.timeout?.let { put("timeoutSeconds", seconds(it)) }
+                    tool.approval?.let { approval ->
+                        putJsonObject("approval") {
+                            put("conditional", approval.conditional)
+                            put("counts", if (approval.cumulative) "turn" else "call")
+                            put("editable", approval.editable)
+                            put("approverRule", true)
+                        }
+                    }
                 },
             )
         }
@@ -82,6 +91,29 @@ internal fun agentManifest(
         put("retries", retries)
         put("modelCallTimeoutSeconds", seconds(modelCallTimeout))
         put("toolCallTimeoutSeconds", seconds(toolCallTimeout))
+        // Each limit that is set, with what it counts over: a call, a reply, an invocation (one invoke, start or resume) or a turn.
+        putJsonArray("declared") {
+            fun limit(name: String, scope: String, max: JsonPrimitive) {
+                if (max == JsonNull) return
+                add(
+                    buildJsonObject {
+                        put("name", name)
+                        put("scope", scope)
+                        put("max", max)
+                    },
+                )
+            }
+            limit("maxSteps", "turn", JsonPrimitive(maxSteps))
+            limit("maxParallelTools", "reply", JsonPrimitive(maxParallelTools))
+            limit("timeoutSeconds", "invocation", seconds(timeout))
+            limit("maxProviderAttempts", "turn", JsonPrimitive(maxProviderAttempts))
+            limit("structuredRepairAttempts", "invocation", JsonPrimitive(structuredRepairAttempts))
+            limit("maxReasks", "turn", JsonPrimitive(maxReasks))
+            limit("cleanupTimeoutSeconds", "invocation", seconds(cleanupTimeout))
+            limit("retries", "call", JsonPrimitive(retries))
+            limit("modelCallTimeoutSeconds", "call", seconds(modelCallTimeout))
+            limit("toolCallTimeoutSeconds", "call", seconds(toolCallTimeout))
+        }
     }
 }
 

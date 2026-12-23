@@ -156,8 +156,11 @@ public object RunBudget {
  * pricing throws IllegalArgumentException; a spent budget throws
  * [BudgetExceededException] (KAIT-E111).
  * Only provider calls made by the agent loop are charged: cached
- * responses a wrapper returns without calling the provider, usage a
- * wrapper adds, and streamed calls that fail part-way are not charged.
+ * responses a wrapper returns without calling the provider and usage a
+ * wrapper adds are not. A call that fails is charged what the provider
+ * reported before, or an estimate when it had begun to answer or was
+ * cut off by a timeout or a cancellation; one the provider refused, or
+ * that never reached it, is charged nothing.
  * Tokens are counted in Long and cost in Double, so the limits hold
  * past [Int.MAX_VALUE] tokens; the exception's usage saturates there.
  */

@@ -6,6 +6,7 @@ import dev.ryvn.kait.BudgetExceededException
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FailureRules
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.LimitExceededException
@@ -220,7 +221,7 @@ private fun mayPass(error: Throwable): Boolean = when (error) {
     is KaitConfigurationException, is BudgetExceededException, is LimitExceededException, is ExecutionConflictException,
     is StoreConnectionException, is ReadStepNotStoredException, is ReadStepFailedException,
     -> false
-    is ProviderException -> transientProvider(error)
+    is ProviderException -> FailureRules.transient(error)
     else -> !(error is KaitException && error.outcome == RunOutcome.UnknownOutcome) &&
         ((error as? CutOffException)?.cause ?: error).let { it !is CancellationException || it is TimeoutCancellationException } &&
         attemptRetryable(error)

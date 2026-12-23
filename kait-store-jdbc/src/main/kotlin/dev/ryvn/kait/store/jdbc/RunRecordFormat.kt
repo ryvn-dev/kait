@@ -3,6 +3,7 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FailureRules
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
@@ -166,12 +167,6 @@ private val childRunText = Regex("kait:child:v1:[0-9a-f]{64}")
 private val toolNameText = Regex("[a-zA-Z0-9_-]{1,64}")
 
 private val childStepText = Regex("tool-call:[0-9]{1,10}:[0-9]{1,10}")
-
-/** Codes of a failure that running the run again may get past: a cancellation, a timeout, a provider or store conflict. */
-private val resumableCodes: Set<String> =
-    setOf(
-        "CANCELLED", "TIMEOUT", "KAIT-E103", "KAIT-E113", "KAIT-E126", "KAIT-E130", "KAIT-E143", "KAIT-E147", "KAIT-E301", "KAIT-E302",
-    )
 
 /** The private source key of durable step [step], which the store maps to the step's operation alias. */
 internal fun stepSource(step: StepKey): String = "step:" + step.id.replace("%", "%25").replace("@", "%40") + "@" + step.version
@@ -413,7 +408,7 @@ internal class RunRecordReplay(
             coverage != COVERAGE_FROM_CREATION -> "incomplete" to "inspect"
             open -> "incomplete" to "resume"
             live.awaitingDecision -> "paused" to "decide"
-            failure != null -> "failed" to if (failure in resumableCodes && !stepFailed) "resume" else "inspect"
+            failure != null -> "failed" to if (FailureRules.resumeMayPass(failure) && !stepFailed) "resume" else "inspect"
             waiting -> "paused" to "resume"
             else -> "returned" to "done"
         }

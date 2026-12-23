@@ -150,7 +150,7 @@ private fun StoredRun.endedSinceSaved(record: StepRecord): Boolean {
     return (record.runVersion..run.version).all { it in ends }
 }
 
-private fun StepRecord.intentText(key: String): String? =
+internal fun StepRecord.intentText(key: String): String? =
     ((intent as? JsonObject)?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 /**

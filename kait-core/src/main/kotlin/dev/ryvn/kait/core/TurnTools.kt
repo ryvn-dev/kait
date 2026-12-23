@@ -18,6 +18,7 @@ import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import java.time.Instant
 import kotlin.time.Duration
@@ -25,7 +26,8 @@ import kotlin.time.Duration
 /**
  * The tool calls of a turn, a run that can pause for a person, run through [pipeline]: [failures] is the agent's
  * `throwOnToolError`, [runTimeout] its run timeout, from which the default approval lease follows, [pendingApproval]
- * describes an approval the turn waits for, and [needsPerson] asks a tool's `onlyWhen` about a call.
+ * describes an approval the turn waits for, [needsPerson] asks a tool's `onlyWhen` about a call after the turn's earlier
+ * ones, and [reasonOf] is its `because`, null for a rule that reads each call alone.
  */
 internal class TurnTools<C>(
     private val pipeline: ToolPipeline<C>,
@@ -33,7 +35,8 @@ internal class TurnTools<C>(
     private val failures: ToolFailureMode,
     private val runTimeout: Duration?,
     private val pendingApproval: (String, String, String, JsonObject, ApprovalBinding, Instant) -> PendingApproval,
-    private val needsPerson: (ToolAdmission.NeedsApproval) -> Boolean,
+    private val needsPerson: suspend (ToolAdmission.NeedsApproval, List<JsonObject>) -> Boolean,
+    private val reasonOf: (Tool) -> ((JsonObject, List<JsonObject>) -> String)?,
     private val childCalls: ChildCalls<C>? = null,
 ) {
     /** Reads recorded calls back and runs the writes no person is asked about. */
@@ -42,23 +45,74 @@ internal class TurnTools<C>(
     }
 
     /**
-     * The [calls] of a new step of run [runId] that need no person though their tool has an approval: those its `allow`
-     * lets through and its `onlyWhen` is false for. Asked once, before the turn keeps the step; a condition that throws
-     * needs a person, and so does a call `allow` denies, which the step refuses without asking one.
+     * The calls of a new step of [turn], entered as [at], that need no person though their tool has an approval: those its
+     * `allow` lets through and its `onlyWhen` is false for. Asked in call order before the turn keeps the step, each call
+     * after the ones before it, which count though none has run. A condition that throws needs a person, and so does a
+     * call `allow` denies, which the step refuses without asking one.
      */
-    suspend fun unasked(runId: String, calls: List<ToolCall>, context: C): Set<Int> {
-        if (childCalls != null && calls.any { childCalls.delegates(it.name) }) return emptySet()
-        return calls.indices.filterTo(mutableSetOf()) { index ->
-            val call = calls[index]
+    suspend fun unasked(turn: TurnSession, at: TurnCheckpoint.Tools, context: C): Set<Int> {
+        if (childCalls != null && at.calls.any { childCalls.delegates(it.name) }) return emptySet()
+        val refused = mutableSetOf<Int>()
+        val earlier = if (at.calls.any(::counts)) earlierCalls(turn, at, refused) else null
+        return at.calls.indices.filterTo(mutableSetOf()) { index ->
+            val call = at.calls[index]
             val tool = toolsByName[call.name]?.takeIf { call.argumentsError == null && it.approval?.conditional == true }
-            val admission = tool?.admit(call.arguments, context) as? ToolAdmission.NeedsApproval ?: return@filterTo false
-            try {
-                !needsPerson(admission)
-            } catch (e: Exception) {
-                if (e is CancellationException && !cancelledInside(e)) throw e
-                logConditionFailure(runId, call.name, e)
-                false
+                ?: return@filterTo false
+            val admission = tool.admit(call.arguments, context) as? ToolAdmission.NeedsApproval
+            if (admission == null) refused += index
+            admission != null && !ruleAsks(turn, tool, admission, index, earlier)
+        }
+    }
+
+    /**
+     * The [unasked] calls of a resumed step [at] is at that still need no person. A rule that counts the turn's earlier
+     * calls is asked again while no write of the step was started, since an approver may have raised one of them. It can
+     * only add a person, and one it added on an earlier resume stays: that call's step has an approval.
+     */
+    private suspend fun stillUnasked(turn: TurnSession, at: TurnCheckpoint.Tools, context: C): Set<Int> {
+        val counted = at.unasked.filter { it !in at.results && counts(at.calls[it]) }.sorted()
+        if (counted.isEmpty()) return at.unasked
+        val stored = turn.durable.mutex.withLock { turn.durable.loadOrCreate() }
+        val step = at.progress.step
+        val asked = counted.filterTo(mutableSetOf()) { index -> stored.approvals.any { it.binding.step == turnStep(step, index) } }
+        if (!stored.wroteIn(turnStep(step, 0))) {
+            val earlier = EarlierCalls(stored, at, turn.durable.store.now())
+            for (index in counted - asked) {
+                val tool = toolsByName.getValue(at.calls[index].name)
+                // One the tool's own check refuses now is refused where it would run.
+                val admission = tool.admit(at.calls[index].arguments, context) as? ToolAdmission.NeedsApproval ?: continue
+                if (ruleAsks(turn, tool, admission, index, earlier)) asked += index
             }
+        }
+        return at.unasked - asked
+    }
+
+    /** Whether the rule of the tool [call] is to counts the turn's earlier calls. */
+    private fun counts(call: ToolCall): Boolean = toolsByName[call.name]?.let(reasonOf) != null
+
+    private suspend fun earlierCalls(turn: TurnSession, at: TurnCheckpoint.Tools, refused: Set<Int> = emptySet()): EarlierCalls =
+        EarlierCalls(turn.durable.mutex.withLock { turn.durable.loadOrCreate() }, at, turn.durable.store.now(), refused)
+
+    /** Whether the `onlyWhen` of [tool] asks a person about call [index]; it does when it throws or cannot count [earlier]. */
+    private suspend fun ruleAsks(
+        turn: TurnSession,
+        tool: Tool,
+        admission: ToolAdmission.NeedsApproval,
+        index: Int,
+        earlier: EarlierCalls?,
+    ): Boolean {
+        val runId = turn.durable.runId
+        val before = if (reasonOf(tool) != null) earlier?.before(index) else emptyList()
+        if (before == null) {
+            logUncountedCall(runId, tool.name)
+            return true
+        }
+        return try {
+            needsPerson(admission, before)
+        } catch (e: Exception) {
+            if (e is CancellationException && !cancelledInside(e)) throw e
+            logConditionFailure(runId, tool.name, e)
+            true
         }
     }
 
@@ -66,7 +120,8 @@ internal class TurnTools<C>(
      * Runs the tool calls of one model step of a turn, after [known] ones, which already have a result. A call of a resumed
      * step whose step has a record is read back from it before anything is asked about it, and one that started without an
      * end stops the turn before any other call runs. A call needs a
-     * person when its tool has an approval and it is not one of the [unasked] ones the turn keeps. When a call
+     * person when its tool has an approval and it is not one of the [kept] ones, which the turn needed none for; a resume
+     * may find that one needs a person after all ([stillUnasked]), and saves that with the pause. When a call
      * needs a person, the step is settled first: its reads and unknown calls run in call order, and every call that needs
      * a person is checked against the approvals of the run, each binding compared with the one [settled] at the pause
      * (a difference refuses the step before any write); an approval is requested for each one without. While one is
@@ -87,7 +142,7 @@ internal class TurnTools<C>(
         known: Map<Int, ToolResult>,
         settled: Map<Int, ApprovalBinding>,
         link: ParentLink?,
-        unasked: Set<Int>,
+        kept: Set<Int>,
         checkpoint: (Map<Int, ToolResult>, Map<Int, ApprovalBinding>) -> TurnCheckpoint.Tools,
     ): List<ToolResult>? {
         if (childCalls != null && calls.any { childCalls.delegates(it.name) }) {
@@ -96,12 +151,14 @@ internal class TurnTools<C>(
         val results = known.mapValues { (index, result) -> result.withToolCallId(calls[index].id) }.toMutableMap()
         val bindings = settled.toMutableMap()
         val unannounced = mutableSetOf<Int>()
+        var unasked = kept
         if ((turn.restored as? TurnCheckpoint.Tools)?.progress?.step == step) {
             for ((index, call) in calls.withIndex()) {
                 if (index in results) continue
                 val recorded = ungated.recorded(turn.durable, call, turnStep(step, index), settled[index]) ?: continue
                 results[index] = recorded.result.withToolCallId(call.id)
             }
+            unasked = stillUnasked(turn, checkpoint(results, bindings), context)
         }
         fun runsPlain(call: ToolCall): Boolean {
             val tool = toolsByName[call.name]
@@ -110,7 +167,7 @@ internal class TurnTools<C>(
         fun asksPerson(index: Int): Boolean =
             index !in unasked && !runsPlain(calls[index]) && toolsByName[calls[index].name]?.approval != null
         if (calls.indices.any(::asksPerson)) {
-            val pending = mutableListOf<PendingApproval>()
+            val pending = sortedMapOf<Int, PendingApproval>()
             for ((index, call) in calls.withIndex()) {
                 if (index in results) continue
                 val tool = toolsByName[call.name]?.takeUnless { runsPlain(call) }
@@ -123,7 +180,7 @@ internal class TurnTools<C>(
                     ) {
                         is LoopApproval.Waiting -> {
                             bindings[index] = probed.approval.binding
-                            pending += pendingApproval(
+                            pending[index] = pendingApproval(
                                 probed.approval.approvalId, call.id, call.name, call.arguments, probed.approval.binding,
                                 probed.approval.expiresAt,
                             ).withReference(turn.durable.store.approvalReference(turn.durable.runId, probed.approval.approvalId))
@@ -138,9 +195,11 @@ internal class TurnTools<C>(
                 }
             }
             if (pending.isNotEmpty()) {
-                turn.save(checkpoint(results, bindings), RunStatus.Waiting)
+                val paused = checkpoint(results, bindings).withUnasked(unasked)
+                val explained = explained(turn, paused, pending)
+                turn.save(paused, RunStatus.Waiting)
                 for (index in unannounced) announce(calls[index], results.getValue(index), emit)
-                turn.paused = pending
+                turn.paused = explained
                 return null
             }
         }
@@ -179,6 +238,16 @@ internal class TurnTools<C>(
             }
         }
         return ordered
+    }
+
+    /** The [pending] approvals of the step paused as [at], in call order, each with the reason its tool's rule gives. */
+    private suspend fun explained(turn: TurnSession, at: TurnCheckpoint.Tools, pending: Map<Int, PendingApproval>): List<PendingApproval> {
+        if (pending.keys.none { counts(at.calls[it]) }) return pending.values.toList()
+        val earlier = earlierCalls(turn, at)
+        return pending.map { (index, approval) ->
+            val tool = toolsByName[at.calls[index].name]
+            approval.withBecause(approvalReason(turn.durable.runId, tool, at, index, earlier.before(index), reasonOf))
+        }
     }
 
     /** Sends the start and end of a call whose result was settled without running it in this pass, when streamed. */

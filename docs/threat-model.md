@@ -38,6 +38,8 @@ on and what it leaves out.
 - [An unauthorised write never reaches its handler](guarantees.md#an-unauthorised-write-never-reaches-its-handler)
 - [A tool that needs a person never runs from invoke or stream](guarantees.md#a-tool-that-needs-a-person-never-runs-from-invoke-or-stream)
 - [Whether a call needs a person is asked once and kept](guarantees.md#whether-a-call-needs-a-person-is-asked-once-and-kept)
+- [A limit over a turn's calls counts every call that may have taken effect](guarantees.md#a-limit-over-a-turns-calls-counts-every-call-that-may-have-taken-effect)
+- [The limits of a turn go on after a pause or a restart](guarantees.md#the-limits-of-a-turn-go-on-after-a-pause-or-a-restart)
 - [An approval authorises one operation once, for exact arguments](guarantees.md#an-approval-authorises-one-operation-once-for-exact-arguments)
 - [An approval with changed arguments permits only those arguments](guarantees.md#an-approval-with-changed-arguments-permits-only-those-arguments)
 - [The expiry sweep finishes only turns that can run no write](guarantees.md#the-expiry-sweep-finishes-only-turns-that-can-run-no-write)
@@ -87,7 +89,8 @@ What only your application can do:
 - Authenticate, and take `principalId`, `tenantOf` and an approver's
   name from that session, never from the request.
 - Write an `allow` check for every write, and a check on every read
-  whose results not every user may see.
+  whose results not every user may see. Where an approval rule adds up
+  amounts, let `allow` refuse one that is negative or out of range.
 - Declare `requireApproval` for writes a person must see, with an
   `approvers` rule that refuses the requester and other tenants: the
   rule decides, and one that accepts everyone lets people approve their
@@ -115,6 +118,9 @@ Things Kait does not stop today, each described in
   [paused turns and approvals](limitations.md#paused-turns-and-approvals).
 - `callAfterApproval` without an approver rule accepts a decision by
   anyone but the requesting principal, of any tenant:
+  [paused turns and approvals](limitations.md#paused-turns-and-approvals).
+- An approval rule that counts a turn's calls sees one tool in one turn,
+  so two turns, or two tools, can each stay under the limit:
   [paused turns and approvals](limitations.md#paused-turns-and-approvals).
 - A paused turn's history, calls and arguments are stored unencrypted,
   and one that is never resumed stays until you delete it:

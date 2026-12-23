@@ -2,16 +2,8 @@
 
 package dev.ryvn.kait.core
 
-import dev.ryvn.kait.CheckpointException
-import dev.ryvn.kait.ConversationVersionConflictException
-import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
-import dev.ryvn.kait.KaitTimeoutException
-import dev.ryvn.kait.ProviderException
-import dev.ryvn.kait.RateLimitException
-import dev.ryvn.kait.ReadStepNotStoredException
-import dev.ryvn.kait.StoreConnectionException
-import dev.ryvn.kait.UnknownToolOutcomeException
+import dev.ryvn.kait.FailureRules
 import kotlinx.coroutines.CancellationException
 import java.io.InterruptedIOException
 import java.net.ProtocolException
@@ -25,45 +17,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 
 /**
- * A provider failure to retry: the provider's own answer ([ProviderException.shouldRetry]) when it gave one, else
- * whether the failure [canPass], as the official OpenAI clients decide it.
+ * [FailureRules.keepsTurn], and true as well for code the run called that was cut off by its own time limit
+ * ([CutOffException]), a type only this runtime has. A store call that throws another type keeps the turn too, which
+ * its [StoreFailures] know and the type cannot say.
  */
-internal fun transientProvider(error: Throwable): Boolean =
-    (error as? ProviderException)?.shouldRetry ?: canPass(error)
-
-/**
- * A provider failure that can pass: a rate limit, or a provider error with no status, a request timeout (408), a
- * conflict (409), a status of 500 or more, or a 429 the provider said not to retry now.
- */
-private fun canPass(error: Throwable): Boolean =
-    error is RateLimitException ||
-        (error is ProviderException && error.statusCode.let { it == null || it == 408 || it == 409 || it >= 500 }) ||
-        (error is ProviderException && error.statusCode == 429 && error.shouldRetry == false)
-
-/**
- * A provider's refusal of the credentials (401) or of their rights (403), before any response was accepted: the same
- * request can succeed once the credentials are fixed, but sending it again now cannot, so it is never retried.
- */
-internal fun credentialsRefused(error: Throwable): Boolean =
-    error is ProviderException && (error.statusCode == 401 || error.statusCode == 403)
-
-/**
- * True when a turn that failed with [error] keeps its state for a resume, a reconciler or the application: a
- * cancellation or timeout, a refused store change (KAIT-E126), a store that failed (KAIT-E143), a write whose outcome
- * is unknown (KAIT-E123), a conversation that moved on (KAIT-E124) or could not be saved (KAIT-E106), a read step whose
- * end the store did not take (KAIT-E147), a provider failure that is retried ([transientProvider]) or [canPass] later
- * though the provider said not to retry it now, or [credentialsRefused], which a resume after the credentials are fixed
- * goes on from. So does code the run called that was cut off by its own time limit ([CutOffException]). A store call
- * that throws another type keeps the turn too, which its [StoreFailures] know and the type cannot say. Any other failure
- * finishes the turn.
- * kait-ktor keeps a copy for its error bodies, without the cancellation its routes rethrow first; its
- * FailurePolicyParityTest runs both over the same failures.
- */
-internal fun keepsTurn(error: Throwable): Boolean =
-    error is CancellationException || error is CutOffException || error is KaitTimeoutException ||
-        error is ExecutionConflictException || error is StoreConnectionException || error is UnknownToolOutcomeException ||
-        error is ConversationVersionConflictException || error is CheckpointException ||
-        error is ReadStepNotStoredException || transientProvider(error) || canPass(error) || credentialsRefused(error)
+internal fun keepsTurn(error: Throwable): Boolean = error is CutOffException || FailureRules.keepsTurn(error)
 
 /**
  * True when [error] is a cancellation of something the current coroutine called and not of the coroutine itself, which
