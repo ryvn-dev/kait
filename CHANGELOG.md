@@ -1096,6 +1096,12 @@ behaviour.
   run can still be finished, and a run lease can still be taken; all of
   them were refused, so the outcome of a write that had run could not be
   recorded. A change that starts more work is refused as before.
+- When a run's record fills up while a tool call with a step runs, the
+  step, the call's outcome and what a listener is told are what the call
+  ended with. The full record refused the call's own end event, so a
+  write ended with KAIT-E123 and its step stayed started though its
+  outcome was known. That event is now left out, and the next model call
+  is what the full record refuses.
 - `summarizationMiddleware` no longer replaces the history with a summary
   that was cut short (stable API behaviour). One whose finish reason is
   `Length` or `ContentFilter` fails the run with `ProviderException`

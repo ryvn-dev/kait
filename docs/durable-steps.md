@@ -620,7 +620,9 @@ A plain read tool call adds six events and a model call four. When an
 event before a handler cannot be written the call fails and its
 handler does not run; when one after a write's handler cannot be
 written the call ends with KAIT-E123, since the write may have
-landed. Not recorded: model calls a `runScope` makes before its run
+landed. One that a [full record](stores.md#run-records) refuses is left
+out instead when a step records the end of the call, or of the block it
+ran in. Not recorded: model calls a `runScope` makes before its run
 exists, the step and index of a tool call, and anything an agent
 called inside a tool does, which goes to that agent's own record when
 its run keeps one. A child agent's run has its own record, whose

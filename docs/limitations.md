@@ -497,4 +497,9 @@ uses the tables stopped
 - A run record is full at 100,000 events. A change that would record one
   more is refused, except the end of a started step, a reconcile and the
   finish, so end what is started, finish the run and go on under a new
-  run id ([stores](stores.md#run-records)).
+  run id ([stores](stores.md#run-records)). A step can still stay started
+  over a full record. The handler of its tool call does not run when the
+  record fills up between the start of the step and that handler, and a
+  model call in the block of a `durableStep` fails. A write that a
+  `runScope` calls outside any step ends `Unknown` (KAIT-E123), since
+  nothing else records its end.
