@@ -4,8 +4,8 @@ Every Kait failure is a `KaitException` whose message starts with a stable code,
 `KAIT-E225: openAi has no apiKey ...`. The code is also on the exception as `code`, and the Ktor routes send it in
 the error body. Each code has an entry here, with an address of its own that ends in `#kait-e225`.
 
-After 0.2.0-alpha.2 a stack trace prints that address behind the message, because `toString()` of the exception ends with
-it; `message` does not have it. Logback before 1.5.22 and Log4j before 2.25 print the message only.
+After 0.2.0-alpha.2 a stack trace prints that address after the message: `toString()` of the exception adds it, `message`
+does not have it. Logback before 1.5.22 and Log4j before 2.25 print the message only.
 
 An entry says what the code means, in the words of the error table of the [design document](../DESIGN.md), and then what
 to do; a test fails when the two pages differ. How the Ktor routes answer each failure over HTTP:
