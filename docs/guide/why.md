@@ -39,9 +39,10 @@ It means verifiability is a design condition, not an add-on:
   outcome is confirmed or unknown are distinct states with defined
   meaning, not booleans scattered through middleware.
 - **State transitions can be analysed.** Retry, cancellation,
-  budgets, approval and recovery follow rules that can be checked
-  against a model of the runtime contract, without turning your
-  agent into a graph.
+  budgets, approval and recovery follow stated rules, without
+  turning your agent into a graph. The three models above cover
+  part of those rules, as a design; no check compares the code
+  with a model yet.
 - **Verification constrains real execution.** A guarantee counts
   only where neither the model nor a request can get past the
   runtime boundary that enforces it. Code in the same process can:
