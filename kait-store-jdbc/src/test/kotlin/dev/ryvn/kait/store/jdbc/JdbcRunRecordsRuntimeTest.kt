@@ -59,6 +59,7 @@ class PostgresRunRecordsRuntimeTest : JdbcRunRecordsRuntimeContract() {
 
     override fun prepareStorage() {
         PostgresTestDatabase.assumeAvailable("the PostgreSQL runtime run record contract")
+        disposeRuntime()
     }
 
     override fun newDataSource(): DataSource = PostgresTestDatabase.dataSource()
