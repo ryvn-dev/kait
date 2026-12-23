@@ -5,6 +5,7 @@ package dev.ryvn.kait
 import dev.ryvn.kait.core.ConversationStoreCheckpointer
 import dev.ryvn.kait.core.InMemoryConversationStore
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.finishRun
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -161,19 +162,23 @@ class TurnRecoveryTest {
         assertEquals(emptyList(), desk.ops, "the write ran again")
     }
 
-    /** History under compare-and-set that stops the process before or after a save lands. */
+    /** History under compare-and-set that stops the process, or loses the save's answer, before or after a save lands. */
     private class CutHistory(private val history: InMemoryConversationStore = InMemoryConversationStore()) : ConversationStore {
         val saves = AtomicInteger()
         var stopBefore: Job? = null
         var stopAfter: Job? = null
+        var lostBefore = false
+        var lostAfter = false
 
         override suspend fun load(conversationId: String): VersionedConversation = history.load(conversationId)
 
         override suspend fun save(conversationId: String, messages: List<Message>, expectedVersion: Long): Long {
             stop(stopBefore)
+            if (lostBefore) throw java.io.IOException("connection reset")
             val version = history.save(conversationId, messages, expectedVersion)
             saves.incrementAndGet()
             stop(stopAfter)
+            if (lostAfter) throw java.io.IOException("connection reset")
             return version
         }
 
@@ -208,7 +213,7 @@ class TurnRecoveryTest {
     }
 
     @Test
-    fun `a turn stopped after its history was saved is a conflict on resume, never a second save`() {
+    fun `a turn stopped after its history was saved is finished by a resume, never saved again`() {
         val history = CutHistory()
         val script = TurnScript(ModelResponse(Message.Assistant("answer")))
         val agent = { desk.agent(script.model(), store, checkpointer = ConversationStoreCheckpointer(history)) }
@@ -219,13 +224,75 @@ class TurnRecoveryTest {
         }
 
         history.stopAfter = null
-        repeat(2) {
-            val moved = assertFailsWith<ConversationVersionConflictException> { runBlocking { agent().resume("r1", alice, aliceOwner) } }
-            assertEquals("KAIT-E124", moved.code)
-        }
+        val turn = runBlocking { assertIs<Turn.Completed>(agent().resume("r1", alice, aliceOwner)) }
+        assertEquals("answer", turn.result.text)
         assertEquals(1, history.saves.get())
         assertEquals(1, script.requests.size)
-        assertEquals("committing", phase())
+        assertEquals(RunStatus.Finished, runBlocking { store.loadRun("r1") }!!.run.status)
+    }
+
+    /** Starts turn [runId], with one write, over [history] whose save loses its answer, asking [script]. */
+    private suspend fun loseTheSave(history: CutHistory, runId: String, landed: Boolean, script: TurnScript): () -> Agent<Customer> {
+        desk.ops.clear()
+        val model = script.model()
+        val agent = { desk.agent(model, store, checkpointer = ConversationStoreCheckpointer(history), booking = BookingTool.Plain) }
+        if (landed) history.lostAfter = true else history.lostBefore = true
+        val lost = assertFailsWith<CheckpointException> { agent().start("Book it", alice, runId, "t1", aliceOwner) }
+        assertEquals("KAIT-E106", lost.code)
+        history.lostAfter = false
+        history.lostBefore = false
+        assertEquals(2, script.requests.size)
+        return agent
+    }
+
+    private fun bookingScript() = TurnScript(calls(book("c1")), ModelResponse(Message.Assistant("booked"), Usage(3, 2)))
+
+    @Test
+    fun `a turn whose history save lost its answer is finished by a resume, saved once and written once`() = runBlocking {
+        for (landed in listOf(true, false)) {
+            val history = CutHistory()
+            history.save("t1", listOf(Message.User("Hi"), Message.Assistant("Hello")), VersionedConversation.NO_VERSION)
+            val runId = "landed-$landed"
+            val script = bookingScript()
+            val agent = loseTheSave(history, runId, landed, script)
+
+            val turn = assertIs<Turn.Completed>(agent().resume(runId, alice, aliceOwner), runId)
+
+            assertEquals("booked", turn.result.text, runId)
+            assertEquals(3, turn.result.usage.inputTokens, runId)
+            assertEquals(2, history.saves.get(), "$runId: the turn was not saved once")
+            assertEquals(2, script.requests.size, "$runId: the model was asked again")
+            assertEquals(turn.result.messages, history.load("t1").messages, runId)
+            assertEquals(1, history.load("t1").messages.count { it == Message.User("Book it") }, runId)
+            assertEquals(listOf("book hotel-1"), desk.ops, runId)
+            assertEquals(RunStatus.Finished, store.loadRun(runId)!!.run.status, runId)
+        }
+    }
+
+    @Test
+    fun `a turn whose conversation someone else changed stays open, and the conflict says what closes it`() = runBlocking {
+        for (landed in listOf(true, false)) {
+            val history = CutHistory()
+            val runId = "moved-$landed"
+            val script = bookingScript()
+            val agent = loseTheSave(history, runId, landed, script)
+            val now = history.load("t1")
+            history.save("t1", now.messages + Message.User("Another turn") + Message.Assistant("Sure"), now.version)
+            val changed = history.load("t1")
+
+            repeat(2) {
+                val moved = assertFailsWith<ConversationVersionConflictException> { agent().resume(runId, alice, aliceOwner) }
+                assertEquals("KAIT-E124", moved.code, runId)
+                assertTrue("finishRun" in moved.message!!, moved.message)
+            }
+
+            assertEquals(changed, history.load("t1"), runId)
+            assertEquals(2, script.requests.size, "$runId: the model was asked again")
+            assertEquals(listOf("book hotel-1"), desk.ops, runId)
+            assertEquals("committing", phase(runId))
+            store.finishRun(runId)
+            assertEquals(RunStatus.Finished, store.loadRun(runId)!!.run.status, runId)
+        }
     }
 
     @Test

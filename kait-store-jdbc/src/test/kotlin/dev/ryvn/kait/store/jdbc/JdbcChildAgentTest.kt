@@ -400,9 +400,9 @@ abstract class JdbcChildAgentTest {
 
     @Test
     fun `a turn stopped around its history save adds one answer to the conversation or reports the conflict`(): Unit = runBlocking {
-        for (landed in listOf(false, true)) {
-            val runId = "history-$landed"
-            val conversation = "thread-$landed"
+        for ((landed, moved) in listOf(false to false, true to false, true to true)) {
+            val runId = "history-$landed-$moved"
+            val conversation = "thread-$landed-$moved"
             reserved.clear()
             parentRequests.set(0)
             val history = JdbcConversationStore(newDataSource(), dialect, "${tablePrefix}conversations").also { it.createSchema() }
@@ -415,15 +415,17 @@ abstract class JdbcChildAgentTest {
             first.join()
             assertTrue(first.isCancelled, "the turn ran to its end")
 
-            if (landed) {
-                val moved = assertFailsWith<ConversationVersionConflictException> { parent(process(), history = history).resume(runId, "alice", owner) }
-                assertEquals("KAIT-E124", moved.code)
+            if (moved) {
+                val open = history.load(conversation)
+                history.save(conversation, open.messages + Message.User("Another turn"), open.version)
+                val conflict = assertFailsWith<ConversationVersionConflictException> { parent(process(), history = history).resume(runId, "alice", owner) }
+                assertEquals("KAIT-E124", conflict.code)
             } else {
                 assertIs<Turn.Completed>(parent(process(), history = history).resume(runId, "alice", owner))
             }
 
             val saved = history.load(conversation)
-            assertEquals(1L, saved.version)
+            assertEquals(if (moved) 2L else 1L, saved.version)
             assertEquals(1, saved.messages.count { it is Message.Assistant && it.text == "parent got: reserved the lamp" })
             assertEquals(2, parentRequests.get(), "the parent's model was asked again")
             assertEquals(listOf("lamp"), reserved)

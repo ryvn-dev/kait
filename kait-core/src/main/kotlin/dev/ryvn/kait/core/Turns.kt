@@ -73,14 +73,18 @@ internal sealed interface TurnCheckpoint {
 
     /**
      * The turn's answer, [text], was accepted and its conversation is being saved; with [cleanup], the conversation was
-     * saved and the afterAgent hooks were about to run.
+     * saved and the afterAgent hooks were about to run. A resume that read the turn back from its conversation goes on
+     * from [saved], which is not stored.
      */
     class Committing(
         override val progress: TurnProgress,
         val text: String,
         val finishReason: FinishReason,
         val cleanup: Boolean,
+        val saved: Boolean = false,
     ) : Progressed {
+        fun asSaved(): Committing = Committing(progress, text, finishReason, cleanup, saved = true)
+
         /** The answer as the turn [runId] would have returned it before its afterAgent hooks. */
         fun result(runId: String): AgentResult =
             AgentResult(text, progress.messages, TokenTotals(progress.inputTokens, progress.outputTokens).usage, finishReason)

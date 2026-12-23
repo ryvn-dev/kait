@@ -53,5 +53,5 @@ private fun versionConflictMessage(conversationId: String, expectedVersion: Long
             "$expectedVersion: another writer saved first and this save was not applied."
     }
     return "$cause Reload the conversation and decide whether to apply this turn again; Kait does not re-run it, " +
-        "because its tools may already have run."
+        "because its tools may already have run. A turn that was started with a run id stays open: finishRun(runId) closes it."
 }

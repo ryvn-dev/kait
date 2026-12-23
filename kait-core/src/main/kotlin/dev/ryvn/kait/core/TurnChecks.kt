@@ -116,12 +116,12 @@ internal fun TurnCheckpoint.withRecordedEnds(stored: StoredRun): TurnCheckpoint 
  * KAIT-E221 unless this agent saves the stopped turn's conversation as the agent that ran it did, and, under
  * compare-and-set, ConversationVersionConflictException (KAIT-E124) when the conversation moved on since the turn
  * loaded it: the turn could not save its history, so nothing is recorded and no model or tool is asked. A turn that
- * stopped while it saved its history gets the same conflict when that save landed: its own save cannot be told from
- * another run's.
+ * stopped while it saved its history is read back first: when the conversation holds exactly the messages of that save,
+ * it landed, and the returned [checkpoint] is saved.
  */
-internal suspend fun requireSameHistory(checkpointer: Checkpointer?, runId: String, checkpoint: TurnCheckpoint) {
-    val progress = (checkpoint as? TurnCheckpoint.Progressed)?.progress ?: return
-    val conversationId = progress.conversationId ?: return
+internal suspend fun requireSameHistory(checkpointer: Checkpointer?, runId: String, checkpoint: TurnCheckpoint): TurnCheckpoint {
+    val progress = (checkpoint as? TurnCheckpoint.Progressed)?.progress ?: return checkpoint
+    val conversationId = progress.conversationId ?: return checkpoint
     val mode = historyMode(checkpointer)
     if (mode != progress.conversationMode) {
         throw changedSetup(
@@ -130,11 +130,17 @@ internal suspend fun requireSameHistory(checkpointer: Checkpointer?, runId: Stri
                 "checkpointer, and this agent's checkpointer is ${mode ?: "missing"}",
         )
     }
-    val versioned = (checkpointer?.versioning as? CheckpointVersioning.CompareAndSet)?.store ?: return
+    val versioned = (checkpointer?.versioning as? CheckpointVersioning.CompareAndSet)?.store ?: return checkpoint
     val expected = progress.conversationVersion
         ?: throw changedSetup(runId, "its conversation '$conversationId' was kept without the version a compare-and-set checkpointer needs")
-    val actual = versioned.load(conversationId).version
-    if (actual != expected) throw ConversationVersionConflictException(conversationId, expected, actual)
+    val stored = versioned.load(conversationId)
+    if (stored.version == expected) return checkpoint
+    if (checkpoint is TurnCheckpoint.Committing &&
+        TurnProgress.encodeMessages(stored.messages) == TurnProgress.encodeMessages(progress.messages)
+    ) {
+        return checkpoint.asSaved()
+    }
+    throw ConversationVersionConflictException(conversationId, expected, stored.version)
 }
 
 /** Which parts of this binding differ in [called], by name and never by value. */

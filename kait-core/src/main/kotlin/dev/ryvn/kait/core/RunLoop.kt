@@ -591,14 +591,17 @@ internal class RunLoop<C>(
                     // The answer is in the turn before its conversation is saved, so a resume never asks for another.
                     if (restored !is TurnCheckpoint.Committing) session?.save(RunStatus.Running) { committing(cleanup = false) }
                     val store = versionedStore
-                    if (store != null) {
-                        val expected = loadedVersion ?: throw changedSetup(
-                            run?.runId ?: "",
-                            "its conversation '$conversationId' has no loaded version for its compare-and-set checkpointer",
-                        )
-                        store.save(conversationId, committedResult.messages, expected)
-                    } else {
-                        checkpointer.save(conversationId, committedResult.messages)
+                    when {
+                        // The resume read the turn back from its conversation: that save landed.
+                        restored is TurnCheckpoint.Committing && restored.saved -> Unit
+                        store != null -> {
+                            val expected = loadedVersion ?: throw changedSetup(
+                                run?.runId ?: "",
+                                "its conversation '$conversationId' has no loaded version for its compare-and-set checkpointer",
+                            )
+                            store.save(conversationId, committedResult.messages, expected)
+                        }
+                        else -> checkpointer.save(conversationId, committedResult.messages)
                     }
                     saved = true
                 } catch (e: ExecutionConflictException) {

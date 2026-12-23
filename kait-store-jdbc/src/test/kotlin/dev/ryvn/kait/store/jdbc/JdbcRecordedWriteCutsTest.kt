@@ -233,10 +233,26 @@ abstract class JdbcRecordedWriteCutsTest {
     }
 
     @Test
-    fun `a process that died after saving history but before finishing is refused on a stale resume with KAIT-E124`(): Unit = runBlocking {
+    fun `a process that died after saving history but before finishing is finished by a resume without another save`(): Unit = runBlocking {
+        dieAt(Cut.BeforeFinish, "cut-saved")
+        val saved = conversations().load("conversation-cut-saved")
+        assertTrue(saved.messages.isNotEmpty())
+
+        val resumed = agent(executions(), withHistory = true).resume("cut-saved", Unit, owner = null)
+
+        assertEquals("done", assertIs<Turn.Completed>(resumed).result.text)
+        assertEquals(saved, conversations().load("conversation-cut-saved"))
+        assertEquals(RunStatus.Finished, executions().loadRun("cut-saved")!!.run.status)
+        assertEquals(1, handlerRuns.get())
+    }
+
+    @Test
+    fun `a process that died after saving history is refused on a stale resume with KAIT-E124 once another turn was saved`(): Unit = runBlocking {
         dieAt(Cut.BeforeFinish, "cut-before-finish")
         assertIs<StepRecord.Completed>(record("cut-before-finish"))
-        assertTrue(conversations().load("conversation-cut-before-finish").messages.isNotEmpty())
+        val saved = conversations().load("conversation-cut-before-finish")
+        assertTrue(saved.messages.isNotEmpty())
+        conversations().save("conversation-cut-before-finish", saved.messages + Message.User("Another turn"), saved.version)
 
         val moved = assertFailsWith<ConversationVersionConflictException> {
             agent(executions(), withHistory = true).resume("cut-before-finish", Unit, owner = null)

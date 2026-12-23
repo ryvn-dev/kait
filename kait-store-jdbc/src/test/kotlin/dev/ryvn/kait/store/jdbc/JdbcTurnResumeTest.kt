@@ -7,6 +7,9 @@ import dev.ryvn.kait.ApprovalCall
 import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ApprovalState
 import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.CheckpointException
+import dev.ryvn.kait.ConversationStore
+import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
@@ -20,6 +23,8 @@ import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.VersionedConversation
+import dev.ryvn.kait.core.ConversationStoreCheckpointer
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.finishExpiredTurns
 import dev.ryvn.kait.core.reconcileCompleted
@@ -43,6 +48,7 @@ import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -315,6 +321,64 @@ abstract class JdbcTurnResumeTest {
         assertEquals("done", assertIs<Turn.Completed>(turn).result.text)
         assertEquals(RunStatus.Finished, process().loadRun("limit")!!.run.status)
         assertEquals(1, hooks.get())
+    }
+
+    /** Conversations on the same database whose next save loses its answer, once it [landed] or before. */
+    private inner class LosingConversations(private val landed: Boolean) : ConversationStore {
+        private val kept = JdbcConversationStore(newDataSource(), dialect, "${tablePrefix}conversations")
+        var losing = true
+
+        override suspend fun load(conversationId: String): VersionedConversation = kept.load(conversationId)
+
+        override suspend fun save(conversationId: String, messages: List<Message>, expectedVersion: Long): Long {
+            if (losing && !landed) throw IOException("connection reset")
+            return kept.save(conversationId, messages, expectedVersion).also { if (losing) throw IOException("connection reset") }
+        }
+    }
+
+    @Test
+    fun `a turn whose conversation save lost its answer is finished in another process, unless the conversation moved`(): Unit = runBlocking {
+        JdbcConversationStore(newDataSource(), dialect, "${tablePrefix}conversations").createSchema()
+        for (landed in listOf(true, false)) for (moved in listOf(false, true)) {
+            val id = "landed-$landed-moved-$moved"
+            val writes = AtomicInteger()
+            val requests = AtomicInteger()
+            val conversations = LosingConversations(landed)
+            fun fresh() = createAgent<String> {
+                model = FakeModel { request ->
+                    requests.incrementAndGet()
+                    if (request.messages.any { it is Message.ToolOutput }) ModelResponse(Message.Assistant("done")) else script.first().let { first ->
+                        ModelResponse(Message.Assistant("", first.message.toolCalls.take(1)), finishReason = first.finishReason)
+                    }
+                }
+                maxRetries = 0
+                executionStore = process()
+                checkpointer = ConversationStoreCheckpointer(conversations)
+                tools {
+                    writeTool<TurnBooking>(
+                        "create_booking", "Book a hotel", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { request, _ -> "$id:${request.hotel}" },
+                    ) { request, _, _ -> writes.incrementAndGet(); "booked ${request.hotel}" }
+                }
+            }
+            assertFailsWith<CheckpointException> { fresh().start("Book it", "alice", id, id, owner) }
+            conversations.losing = false
+            val open = conversations.load(id)
+            if (moved) conversations.save(id, open.messages + Message.User("Another turn"), open.version)
+
+            if (moved) {
+                val before = conversations.load(id)
+                assertFailsWith<ConversationVersionConflictException> { fresh().resume(id, "alice", owner) }
+                assertEquals(before, conversations.load(id), id)
+                assertEquals(RunStatus.Running, process().loadRun(id)!!.run.status, id)
+            } else {
+                val turn = assertIs<Turn.Completed>(fresh().resume(id, "alice", owner), id)
+                assertEquals("done", turn.result.text, id)
+                assertEquals(turn.result.messages, conversations.load(id).messages, id)
+                assertEquals(1, conversations.load(id).messages.count { it is Message.User }, id)
+                assertEquals(RunStatus.Finished, process().loadRun(id)!!.run.status, id)
+            }
+            assertEquals(1 to 2, writes.get() to requests.get(), id)
+        }
     }
 
     @Test

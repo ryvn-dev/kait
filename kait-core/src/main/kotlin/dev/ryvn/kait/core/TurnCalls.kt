@@ -143,11 +143,11 @@ internal class TurnCalls<C>(
         requireFinishable(runId, checkpoint)
         requireEarlierStepsEnded(store, checkpoint, stored)
         requireSameTools(toolsByName, runId, checkpoint, stored)
-        requireSameHistory(checkpointer, runId, checkpoint)
+        val current = requireSameHistory(checkpointer, runId, checkpoint)
         requireSettledBindings(toolsByName, runId, checkpoint, context, stored)
         requireSameChildren(store, runId, checkpoint, owner, context)
         val rejections = turnApprovals.decide(store, runId, decisions)
-        return TurnSession(durable, checkpoint.withRecordedEnds(stored), owner, rejections, decoded.lineage)
+        return TurnSession(durable, current.withRecordedEnds(stored), owner, rejections, decoded.lineage)
     }
 
     /**
