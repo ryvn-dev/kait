@@ -529,7 +529,8 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 - An `InMemoryExecutionStore` that holds `maxRuns` runs (default 1000)
   evicts finished ones, also the run of a child agent whose answer the
   parent has not used yet. Such a parent cannot be resumed: every
-  `resume` fails with KAIT-E126 `RunNotFound`, and the store no longer
+  `resume` fails with KAIT-E126 `RunNotFound`, or with KAIT-E139 when it
+  passes a decision for the child's approval, and the store no longer
   says what the child wrote. End it with `finishRun`. A larger `maxRuns`
   makes this rarer, and `JdbcExecutionStore` keeps a child's run until
   the run above it is finished.

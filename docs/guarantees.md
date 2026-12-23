@@ -743,7 +743,8 @@ and a lease is live or ended by the store's time.
 
 **Verification boundary.** `ChildAgentTest`, `ChildAgentFailureTest`,
 `ChildAgentApprovalTest`, `ChildAgentLimitsTest`,
-`RevokedDelegationTest`, `ChildUnsettledWritesTest`, and over SQLite and
+`RevokedDelegationTest`, `EndedDelegationTest`,
+`ChildUnsettledWritesTest`, and over SQLite and
 PostgreSQL `JdbcChildAgentTest`. The design has a TLA+ model
 ([ChildRun.tla](../verification/tla/ChildRun.tla)) checked within
 stated bounds; the model is not tied to this code.

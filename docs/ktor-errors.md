@@ -92,7 +92,8 @@ the client has left, and the stream ends without one.
 
 The experimental turn routes (`kaitTurns`) map a failure as above,
 with these refinements. KAIT-E139, a decision for an approval the turn
-does not have, is 404 `approval_not_found`. KAIT-E140, an approval
+does not have or no longer waits for, is 404 `approval_not_found`; the
+turn itself is still there to resume. KAIT-E140, an approval
 with changed arguments for a tool not declared editable or arguments
 that do not decode as its input, is 422 `arguments_rejected`, and
 nothing is recorded. An
@@ -137,7 +138,10 @@ can succeed (`TurnRoutesRetryableTest`):
 
 `RunNotFound` is both a turn that does not exist and another
 principal's turn: the body is the same, so a caller cannot learn
-that a run id is in use. `RunFinished` says that the turn may have
+that a run id is in use. Both rows are for a conflict about the turn's
+own run. One about the run of a child agent, such as a run the store
+no longer has, keeps the `execution_conflict` row, because the turn is
+neither missing nor finished. `RunFinished` says that the turn may have
 done its work, and to read the conversation before sending the
 message again: a client that lost the first answer and starts a new
 turn with the same message could repeat a write. `StepRunning` is

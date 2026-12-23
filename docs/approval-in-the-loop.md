@@ -733,8 +733,10 @@ parts come back as they were.
 Resuming a run no turn started throws KAIT-E137; a turn whose state
 this version cannot read, because it is damaged or was written in
 another format, throws KAIT-E138 and cannot be resumed; a decision for
-an approval the run does not have throws KAIT-E139 and none of the
-call's decisions is recorded. None of them runs anything.
+an approval the run does not have, or no longer waits for because the
+[child agent's](guide/delegation.md) work that asked for it has ended,
+throws KAIT-E139 and changes nothing. None of them runs anything. After
+KAIT-E139 the turn is still open: resume it without that decision.
 
 ## What is enforced where
 

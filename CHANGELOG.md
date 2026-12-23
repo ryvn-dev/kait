@@ -1477,6 +1477,27 @@ build from source since 0.1.0-alpha.1 needs these changes too:
   finished too, the next `resume` keeps that end. Lifting the refusal
   does not bring the call back: a new call is needed. A record that is
   full goes without the end.
+- A decision for the approval of a child agent whose run had ended is no
+  longer answered as if the parent's turn had finished. A `resume` could
+  refuse the delegation, finish the child's run and then stop, or lose
+  the store's answer, before the parent went on. The next call with the
+  approval decision got KAIT-E126 `RunFinished` with the parent's run id
+  and the advice to use a new run id, though the parent still waited and
+  a `resume` without the decision completed it. It now gets KAIT-E139,
+  which says that the approval is no longer waited for, what the status
+  of the parent's run is, and to resume it without the decision. On the
+  turn routes that is 404 `approval_not_found` instead of 409
+  `run_finished`. A parent that did finish still gets `RunFinished`.
+- A decision for a child agent's approval that another worker's hold on
+  the child's run stops gets KAIT-E126 `StepRunning` with the approval's
+  id, and says to pass the same decision again later.
+- A decision that was recorded before its run finished counts as applied
+  when it is passed again for a child agent's approval, on
+  `InMemoryExecutionStore` as on `JdbcExecutionStore`.
+- The turn routes no longer answer a conflict about a child agent's run
+  as one about the turn: a child's run that the store no longer has gave
+  404 `not_found`, "No turn with this id is visible to you", for a turn
+  that was there. It is 409 `execution_conflict`.
 - The 502 body of a reply that stayed invalid after the repairs
   (KAIT-E105) no longer says "Retry." beside `retryable: false`: the run
   had already asked again as often as `structuredRepairAttempts` allows.

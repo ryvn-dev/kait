@@ -16,21 +16,21 @@ test file, so the ledger never claims coverage the tree does not have.
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 176 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 218 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 214 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 216 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 81 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 78 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 129 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 
-Sections B, C and D share `kait-core/src/test` (1338 tests)
+Sections B, C and D share `kait-core/src/test` (1348 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 151 tests, of which the PostgreSQL ones only run when
+adds 153 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
 `gradle/run-leases-contract` (16 tests), and the run record contract,
 `gradle/run-records-contract` (34 tests: 12 on the store and 22 on
 the agent's own events), run in both modules, and the
 correctness report tool, `gradle/correctness-report`, has 26 tests of
-its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2643 `@Test`
+its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2657 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -441,6 +441,11 @@ behaviour coverage, not scenario closure.
   earlier of the two time limits hold over the child
   (`ChildAgentLimitsTest`); failures, cancellation, unknown writes and a
   deleted child leave no child settled twice (`ChildAgentFailureTest`);
+  a decision for a child that ended, is gone or is held by another
+  worker is answered from the parent's own stored state, a parent that
+  finished is still `RunFinished`, and no write runs twice
+  (`EndedDelegationTest`, over SQLite and PostgreSQL
+  `JdbcChildAgentTest`, on the turn routes `ChildAgentRoutesTest`);
   streamed events carry the child's run id and one `Turn` ends the
   stream (`ChildAgentStreamTest`, `ChildAgentRoutesTest`). A turn
   refused with 401 or 403 sends the same messages on resume, its attempts
