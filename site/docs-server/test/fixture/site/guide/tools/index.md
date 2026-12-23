@@ -14,3 +14,15 @@ A handler that fails after the call left ends the write as unknown, KAIT-E123. A
 ## Read tools
 
 A read tool may run again, so it changes nothing.
+
+### Example
+
+A read tool that looks up a room.
+
+## Durable steps
+
+A write outside a tool belongs in a durable step.
+
+### Example
+
+A durable step that books a room.
