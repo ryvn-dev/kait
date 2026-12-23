@@ -36,6 +36,10 @@ public class CountingSystem {
     private val done = mutableListOf<Pair<String, String>>()
     private val faults = mutableListOf<Fault>()
 
+    /** Decides, in place of this object, what a call and a question come to; see [verifyWrites]. */
+    @Volatile
+    internal var watch: OutsideWatch? = null
+
     /** The key of every call to [act] so far, in arrival order, whether or not it took effect. */
     public val calls: List<String>
         get() = synchronized(lock) { called.toList() }
@@ -50,13 +54,14 @@ public class CountingSystem {
      */
     public suspend fun act(key: String, answer: String = "done"): String {
         require(key.isNotBlank()) { "CountingSystem.act got a blank key. Pass the idempotency key the tool's handler received." }
+        val watch = watch
         val fault = synchronized(lock) {
             called += key
             faults.firstOrNull { it.key == null || it.key == key }?.also { faults.remove(it) }
-                .also { if (it == null || it is Fault.LoseAnswer) done += key to answer }
+                .also { if ((it == null && watch == null) || it is Fault.LoseAnswer) done += key to answer }
         }
         return when (fault) {
-            null -> answer
+            null -> watch?.act(key, answer) ?: answer
             is Fault.Fail -> throw fault.error
             is Fault.Hang -> awaitCancellation()
             is Fault.LoseAnswer -> throw fault.error
@@ -67,7 +72,12 @@ public class CountingSystem {
      * What the system says when it is asked about [key]: the answer of the first effect under it, or null when nothing
      * took effect. This is how an application settles a write whose outcome it does not know.
      */
-    public fun find(key: String): String? = synchronized(lock) { done.firstOrNull { it.first == key }?.second }
+    public fun find(key: String): String? = watch.let { if (it == null) firstAnswer(key) else it.find(key) }
+
+    internal fun firstAnswer(key: String): String? = synchronized(lock) { done.firstOrNull { it.first == key }?.second }
+
+    /** One effect under [key], as [act] makes it when nothing goes wrong. */
+    internal fun effect(key: String, answer: String): Unit = synchronized(lock) { done += key to answer }
 
     /**
      * The next call, or the next one with [key] when given, throws [error] and nothing takes effect. Pass a
@@ -123,4 +133,13 @@ public class CountingSystem {
 
     private fun listed(made: List<String>): String =
         if (made.isEmpty()) "Nothing took effect; the system was called ${calls.size} times." else "Effects in order: ${made.map { "\"$it\"" }}."
+}
+
+/** What a search over whole runs makes of the calls to a [CountingSystem]. */
+internal interface OutsideWatch {
+    /** What a call of [CountingSystem.act] comes to: the answer the caller gets, or what it throws. */
+    suspend fun act(key: String, answer: String): String
+
+    /** What a question about [key] is answered. */
+    fun find(key: String): String?
 }

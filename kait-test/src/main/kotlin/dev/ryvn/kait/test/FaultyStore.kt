@@ -17,8 +17,11 @@ import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.StoredRun
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.io.IOException
 import java.time.Instant
+import java.time.format.DateTimeParseException
 
 /** A change of a run that an [ExecutionStore] is asked to store, where a [FaultyStore] can fail or stop. */
 @ExperimentalKaitApi
@@ -103,6 +106,10 @@ public sealed class FaultyStore : ExecutionStore {
 
     internal val changes: List<StoreChange>
         get() = synchronized(lock) { asked.toList() }
+
+    /** Told of every change through this store, and asked for a fault where none was asked for here; see [verifyWrites]. */
+    @Volatile
+    internal var watch: StoreWatch? = null
 
     /**
      * The [nth] change at [point] from now, the next one by default, is refused as if another process had moved the run
@@ -194,24 +201,26 @@ public sealed class FaultyStore : ExecutionStore {
         step: StepKey? = null,
         approvalId: String? = null,
         expectedVersion: Long? = null,
+        detail: String? = null,
+        until: Instant? = null,
         make: suspend () -> T,
     ): T {
         checkAlive()
-        val change = StoreChange(point, runId, step)
-        return when (val effect = dueAt(change)?.effect) {
-            null -> make().also { checkAlive() }
+        val change = StoreChange(point, runId, step, detail, until)
+        return when (val effect = dueAt(change)?.effect ?: watch?.due(change)) {
+            null -> made(change, make).also { checkAlive() }
             Effect.Refuse -> throw ExecutionConflictException(
                 runId, ExecutionConflictReason.StaleVersion, expectedVersion, step = step, approvalId = approvalId,
             )
             is Effect.Fail -> throw effect.error ?: connectionLost(change)
             Effect.LoseAnswer -> {
-                make()
+                made(change, make)
                 throw connectionLost(change)
             }
             Effect.StopBefore -> stopNow("The process of this FaultyStore stopped before $change was stored")
             Effect.StopAfter -> {
                 try {
-                    make()
+                    made(change, make)
                 } finally {
                     stop = "The process of this FaultyStore stopped after $change was stored"
                 }
@@ -219,6 +228,8 @@ public sealed class FaultyStore : ExecutionStore {
             }
         }
     }
+
+    private suspend fun <T> made(change: StoreChange, make: suspend () -> T): T = make().also { watch?.stored(change) }
 
     internal suspend fun <T> reading(read: suspend () -> T): T {
         checkAlive()
@@ -228,12 +239,13 @@ public sealed class FaultyStore : ExecutionStore {
     internal suspend fun appending(runId: String, append: suspend () -> Unit): Unit =
         changing(StorePoint.RunEvent, runId, make = append)
 
-    private fun stopNow(where: String): Nothing {
+    /** Stops the process here, as [stopAt] does at a change; [where] is the first half of the sentence it throws. */
+    internal fun stopNow(where: String): Nothing {
         stop = where
         throw ProcessStopped(stoppedText(where))
     }
 
-    private fun checkAlive() {
+    internal fun checkAlive() {
         stop?.let { throw ProcessStopped(stoppedText(it)) }
     }
 
@@ -256,13 +268,19 @@ public sealed class FaultyStore : ExecutionStore {
         }
 
     override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
-        changing(StorePoint.StepStart, runId, step, expectedVersion = expectedVersion) { store.startStep(runId, step, intent, expectedVersion) }
+        changing(StorePoint.StepStart, runId, step, expectedVersion = expectedVersion, until = leaseEnd(intent)) {
+            store.startStep(runId, step, intent, expectedVersion)
+        }
 
     override suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long =
-        changing(StorePoint.StepEnd, runId, step, expectedVersion = expectedVersion) { store.completeStep(runId, step, result, expectedVersion) }
+        changing(StorePoint.StepEnd, runId, step, expectedVersion = expectedVersion, detail = "completed") {
+            store.completeStep(runId, step, result, expectedVersion)
+        }
 
     override suspend fun failStep(runId: String, step: StepKey, error: JsonElement, expectedVersion: Long): Long =
-        changing(StorePoint.StepEnd, runId, step, expectedVersion = expectedVersion) { store.failStep(runId, step, error, expectedVersion) }
+        changing(StorePoint.StepEnd, runId, step, expectedVersion = expectedVersion, detail = "failed") {
+            store.failStep(runId, step, error, expectedVersion)
+        }
 
     override suspend fun requestApproval(
         runId: String,
@@ -270,12 +288,14 @@ public sealed class FaultyStore : ExecutionStore {
         binding: ApprovalBinding,
         expiresAt: Instant,
         expectedVersion: Long,
-    ): Long = changing(StorePoint.ApprovalRequest, runId, binding.step, approvalId, expectedVersion) {
+    ): Long = changing(StorePoint.ApprovalRequest, runId, binding.step, approvalId, expectedVersion, until = expiresAt) {
         store.requestApproval(runId, approvalId, binding, expiresAt, expectedVersion)
     }
 
     override suspend fun decideApproval(runId: String, approvalId: String, approved: Boolean, decidedBy: String): ApprovalRecord? =
-        changing(StorePoint.ApprovalDecision, runId, approvalId = approvalId) { store.decideApproval(runId, approvalId, approved, decidedBy) }
+        changing(StorePoint.ApprovalDecision, runId, approvalId = approvalId, detail = decisionWord(approved)) {
+            store.decideApproval(runId, approvalId, approved, decidedBy)
+        }
 
     override suspend fun decideApproval(
         runId: String,
@@ -283,12 +303,14 @@ public sealed class FaultyStore : ExecutionStore {
         approved: Boolean,
         decidedBy: String,
         approvers: suspend (approval: ApprovalRecord, decidedBy: String) -> Boolean,
-    ): ApprovalRecord? = changing(StorePoint.ApprovalDecision, runId, approvalId = approvalId) {
+    ): ApprovalRecord? = changing(StorePoint.ApprovalDecision, runId, approvalId = approvalId, detail = decisionWord(approved)) {
         store.decideApproval(runId, approvalId, approved, decidedBy, approvers)
     }
 
     override suspend fun approveWithArguments(runId: String, approvalId: String, arguments: JsonObject, decidedBy: String): ApprovalRecord? =
-        changing(StorePoint.ApprovalDecision, runId, approvalId = approvalId) { store.approveWithArguments(runId, approvalId, arguments, decidedBy) }
+        changing(StorePoint.ApprovalDecision, runId, approvalId = approvalId, detail = decisionWord(true)) {
+            store.approveWithArguments(runId, approvalId, arguments, decidedBy)
+        }
 
     override suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord? = reading { store.loadApproval(runId, approvalId) }
 
@@ -349,10 +371,40 @@ public fun FaultyStore(store: ExecutionStore): FaultyStore = when {
     else -> PlainFaultyStore(store)
 }
 
-/** One change a run asked its store for. */
-internal class StoreChange(val point: StorePoint, val runId: String, val step: StepKey?) {
+/**
+ * One change a run asked its store for. [detail] says which of two a [StorePoint.StepEnd] or an approval's decision is;
+ * [until] is the lease end a step's start records, or when an approval that is asked for expires.
+ */
+internal class StoreChange(
+    val point: StorePoint,
+    val runId: String,
+    val step: StepKey?,
+    val detail: String? = null,
+    val until: Instant? = null,
+) {
     override fun toString(): String = "$point${step?.let { " of step '${it.id}'" }.orEmpty()} of run '$runId'"
 }
+
+/** What a search over whole runs sees of the changes through a [FaultyStore], and does to them. */
+internal interface StoreWatch {
+    /** What to do to [change] before it is made; null makes it. */
+    fun due(change: StoreChange): FaultyStore.Effect?
+
+    /** [change] was stored. */
+    fun stored(change: StoreChange)
+}
+
+/** The lease end in the [intent] of a step Kait started (docs/stores.md, "The approval lease"); null for any other. */
+private fun leaseEnd(intent: JsonElement): Instant? =
+    ((intent as? JsonObject)?.get("leaseUntil") as? JsonPrimitive)?.contentOrNull?.let {
+        try {
+            Instant.parse(it)
+        } catch (other: DateTimeParseException) {
+            null
+        }
+    }
+
+private fun decisionWord(approved: Boolean): String = if (approved) "approved" else "rejected"
 
 private class PlainFaultyStore(override val store: ExecutionStore) : FaultyStore()
 
