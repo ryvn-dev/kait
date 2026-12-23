@@ -41,9 +41,9 @@ class ToolContractResumeTest {
 
     /** The ways a tool is registered that change what its card says of a resume. */
     private enum class Kind(val tool: String) {
-        Read("look_up"), NewWrite("pay"), Keyed("pay"), Approved("pay"), CallRule("pay"), TurnRule("pay");
+        Read("look_up"), NewWrite("pay"), Keyed("pay"), Approved("pay"), Editable("pay"), CallRule("pay"), TurnRule("pay");
 
-        val asks: Boolean get() = this == Approved || rules
+        val asks: Boolean get() = this == Approved || this == Editable || rules
         val rules: Boolean get() = this == CallRule || this == TurnRule
     }
 
@@ -72,6 +72,7 @@ class ToolContractResumeTest {
         val approvers: suspend (ApprovalRecord, String) -> Boolean = { _, by -> by == "bob" }
         return when (kind) {
             Kind.Approved -> requireApproval(principalOf, tenantOf, versionOf, approvers, 30.minutes)
+            Kind.Editable -> requireApproval(principalOf, tenantOf, versionOf, approvers, 30.minutes, editable = true)
             Kind.CallRule -> requireApproval(
                 principalOf, tenantOf, versionOf, approvers, 30.minutes,
                 onlyWhen = { order, _ -> asked += order.id; rule(order.cents) },
@@ -393,6 +394,29 @@ class ToolContractResumeTest {
     }
 
     @Test
+    fun `an approver changes the arguments of a call only where the tool lets them`() = runBlocking {
+        val changed = buildJsonObject { put("id", "b"); put("cents", 50) }
+        for (kind in writes.filter { it.asks }) {
+            says(kind, if (kind == Kind.Editable) CHANGES else NO_CHANGES, limited = true)
+            assertFalse(lines(kind).any { it.startsWith("Approver's changes") }, "$kind: said without a manifest")
+            ran.clear()
+            val runId = "$kind-changed"
+            val script = TurnScript(calls(call(kind, "a", cents = 200)))
+            val pending = approvals(agent(kind, script).start("Do it", Unit, runId, owner = aliceOwner)).single()
+            val withOthers = ApprovalDecision.approve(pending.approvalId, by = "bob", arguments = changed)
+
+            if (kind == Kind.Editable) {
+                assertIs<Turn.Completed>(resume(kind, script, runId, withOthers))
+                assertEquals(listOf("b"), ran, "the changed arguments ran, once, in place of the model's")
+            } else {
+                assertEquals("KAIT-E140", assertFailsWith<KaitException> { resume(kind, script, runId, withOthers) }.code)
+                assertEquals(emptyList(), ran)
+                assertEquals(listOf(pending.approvalId), approvals(resume(kind, script, runId)).map { it.approvalId }, "no decision was recorded")
+            }
+        }
+    }
+
+    @Test
     fun `the stored answer of a rule on each call alone holds on a resume`() = runBlocking {
         says(Kind.CallRule, CALL_RULE)
         says(Kind.CallRule, CALL_RULE_LET_THROUGH)
@@ -491,6 +515,8 @@ class ToolContractResumeTest {
         CALL_RULE_LET_THROUGH to ::`the stored answer of a rule on each call alone holds on a resume`,
         TURN_RULE to ::`a rule that counts the turn is asked again until a write of the reply started, and only adds a person`,
         TURN_RULE_LET_THROUGH to ::`a rule that counts the turn is asked again until a write of the reply started, and only adds a person`,
+        CHANGES to ::`an approver changes the arguments of a call only where the tool lets them`,
+        NO_CHANGES to ::`an approver changes the arguments of a call only where the tool lets them`,
         limited("look_up") to ::`a call limit goes on over a resume, and the call over it does not run`,
         limited("pay") to ::`a call limit goes on over a resume, and the call over it does not run`,
     )
@@ -531,6 +557,10 @@ class ToolContractResumeTest {
             "PendingApproval.because."
         const val TURN_RULE_LET_THROUGH = "On resume, a call the rule let through: the rule is asked again as long as no write " +
             "of the reply has started. It can add a person and never takes one away."
+        const val CHANGES = "Approver's changes: an approver may approve the call with other arguments. They run in place of " +
+            "the model's, once, for the same principal, tenant and domain version."
+        const val NO_CHANGES = "Approver's changes: none. An approval with other arguments is refused with KAIT-E140 and no " +
+            "decision is recorded."
         fun limited(tool: String) = "Call limit: 1 of this tool in one turn (toolCalls:$tool#1), 1 of all tools in one turn " +
             "(toolCalls#1), counted on over a resume. A call over a limit does not run, and the turn ends with KAIT-E102."
     }

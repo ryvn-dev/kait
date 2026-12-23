@@ -69,7 +69,8 @@ pre-release: the API may change in any 0.x version.
   the run record do with each tool, and throws when the contract and the
   registered tools disagree. It says when a rule decides which calls need
   a person and what the rule counts, and `card(tools, agent.manifest())`
-  adds the limits on each tool's calls. `sqlToolsContract` and `searchToolsContract`
+  adds the limits on each tool's calls and whether an approver may change
+  a call's arguments. `sqlToolsContract` and `searchToolsContract`
   are the first two ([docs/guide/tools.md](docs/guide/tools.md#tools-in-a-library-experimental)).
 - Every library jar and sources jar holds
   `META-INF/kait/<artifactId>.api.txt`, such as `kait-api.api.txt`: the

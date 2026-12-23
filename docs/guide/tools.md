@@ -576,7 +576,8 @@ fun `the order tools keep their contract`() {
 ```
 
 A limit on calls belongs to the agent, not to the library. Give `card` the agent's manifest too, and each tool shows
-every `toolCallLimitMiddleware` that counts its calls:
+every `toolCallLimitMiddleware` that counts its calls, and a tool with an approval says whether an approver may change
+its arguments:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderToolsTest.kt#order-tools-limit -->
 ```kotlin

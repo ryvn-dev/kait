@@ -45,8 +45,8 @@ class ToolContractTest {
 
     private fun tools(register: ToolsBuilder<Unit>.() -> Unit): List<Tool> = ToolsBuilder<Unit>().apply(register).build()
 
-    private fun refusal(contract: ToolContract, tools: List<Tool>): String =
-        assertFailsWith<IllegalArgumentException> { contract.card(tools) }.message.orEmpty()
+    private fun refusal(contract: ToolContract, tools: List<Tool>, manifest: JsonObject? = null): String =
+        assertFailsWith<IllegalArgumentException> { contract.card(tools, manifest) }.message.orEmpty()
 
     @Test
     fun `the card says of a read and a write what follows from how they are registered`() {
@@ -154,6 +154,32 @@ class ToolContractTest {
         assertContains(
             contract.card(registered, manifest(both, """"declared":[${limit("toolCalls#1", 9)},${limit("toolCalls:find#2", 2)}]""")),
             "find: read\n- Call limit: 9 of all tools in one turn (toolCalls#1), 2 of this tool in one turn (toolCalls:find#2), counted",
+        )
+    }
+
+    @Test
+    fun `a card given the agent's manifest says when an approver may change the arguments`() {
+        val contract = contract(writes = listOf("cancel"))
+        val registered = tools { cancel(approval = approval(onlyWhen = null)) }
+        fun withApproval(approval: String) = manifest("""{"name":"cancel"$approval}""", """"declared":[]""")
+
+        assertFalse("Approver's changes" in contract.card(registered))
+        assertContains(
+            contract.card(registered, withApproval(""","approval":{"editable":true}""")),
+            "- Approver's changes: an approver may approve the call with other arguments. They run in place of the model's, " +
+                "once, for the same principal, tenant and domain version.\n",
+        )
+        assertContains(
+            contract.card(registered, withApproval(""","approval":{"editable":false}""")),
+            "- Approver's changes: none. An approval with other arguments is refused with KAIT-E140 and no decision is recorded.\n",
+        )
+        assertEquals(
+            "The manifest lists tool 'cancel' without approval.editable, so no card was made. Pass agent.manifest() of the " +
+                "agent the tools are registered in.",
+            refusal(contract, registered, withApproval("")),
+        )
+        assertFalse(
+            "Approver's changes" in contract(writes = listOf("cancel")).card(tools { cancel() }, withApproval("")),
         )
     }
 

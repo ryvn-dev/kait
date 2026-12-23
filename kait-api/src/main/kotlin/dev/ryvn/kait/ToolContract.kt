@@ -60,8 +60,9 @@ public class ToolContract(
      *
      * A limit on calls is the agent's, not the tool's, so a card says one only when it gets the [manifest] of the agent the
      * tools are registered in (`agent.manifest()`): then each tool shows every `toolCallLimitMiddleware` that counts its
-     * calls, by its name there, such as `toolCalls:cancel_order#1`. A manifest without one of the tools, or without
-     * `limits.declared`, throws [IllegalArgumentException].
+     * calls, by its name there, such as `toolCalls:cancel_order#1`, and a tool with an approval says whether an approver
+     * may change its arguments, as the manifest's `approval.editable` has it. A manifest without one of the tools, without
+     * `limits.declared`, or without `approval.editable` for a tool that has an approval, throws [IllegalArgumentException].
      *
      * It is made only for tools that agree with the contract. A tool the contract calls a read and that is a write, or
      * the other way round, one it does not name, and one it names that is not in [tools] throw
@@ -75,7 +76,7 @@ public class ToolContract(
         }
         return buildString {
             appendLine("Tools of $module")
-            tools.groupBy { tool -> behaviour(tool, manifest?.let { callLimits(tool, it) }) }.forEach { (behaviour, alike) ->
+            tools.groupBy { tool -> behaviour(tool, manifest?.let { callLimits(tool, it) }, manifest?.let { approverChanges(tool, it) }) }.forEach { (behaviour, alike) ->
                 appendLine()
                 appendLine("${alike.joinToString { it.name }}: ${behaviour.first()}")
                 behaviour.drop(1).forEach { appendLine("- $it") }
@@ -116,7 +117,7 @@ public class ToolContract(
  * ToolContractResumeTest runs each line about a stored step or a resume, and fails on one it does not know.
  */
 @OptIn(ExperimentalKaitApi::class)
-private fun behaviour(tool: Tool, limits: String?): List<String> {
+private fun behaviour(tool: Tool, limits: String?, changes: String?): List<String> {
     val attempts = (tool.retry as? ToolRetryPolicy.Transient)?.let { "Retries: one call can run the handler up to ${it.maxAttempts} times." }
     if (!tool.writes) {
         return listOfNotNull(
@@ -138,6 +139,7 @@ private fun behaviour(tool: Tool, limits: String?): List<String> {
             else -> "write, a person approves every call"
         },
         approval?.let(::rule),
+        changes,
         limits,
         "Stored step: yes in a turn (start, resume, streamTurn) and with callAfterApproval, its start before the handler " +
             "runs and its end after. " +
@@ -191,8 +193,6 @@ private fun resumedApproval(approval: ToolApproval<*, *>?): Array<String?> = if 
 
 /** What the `limits.declared` of an agent's [manifest] says of the calls of [tool]: a limit on it alone, or on every tool. */
 private fun callLimits(tool: Tool, manifest: JsonObject): String {
-    fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.content.orEmpty()
-    fun JsonObject?.entries(key: String) = (this?.get(key) as? JsonArray)?.filterIsInstance<JsonObject>()
     val declared = requireNotNull((manifest["limits"] as? JsonObject).entries("declared")) {
         "The manifest has no limits.declared, so no card was made. Pass agent.manifest() of the agent the tools are registered in."
     }
@@ -216,5 +216,26 @@ private fun callLimits(tool: Tool, manifest: JsonObject): String {
             "with KAIT-E102."
     }
 }
+
+/** Whether the [manifest] of an agent lets an approver change the arguments of [tool]; null for a tool without an approval. */
+@OptIn(ExperimentalKaitApi::class)
+private fun approverChanges(tool: Tool, manifest: JsonObject): String? {
+    if (tool.approval == null) return null
+    val declared = manifest.entries("tools").orEmpty().firstOrNull { it.text("name") == tool.name }?.get("approval") as? JsonObject
+    val editable = requireNotNull((declared?.get("editable") as? JsonPrimitive)?.content?.toBooleanStrictOrNull()) {
+        "The manifest lists tool '${tool.name}' without approval.editable, so no card was made. Pass agent.manifest() of the " +
+            "agent the tools are registered in."
+    }
+    return if (editable) {
+        "Approver's changes: an approver may approve the call with other arguments. They run in place of the model's, once, " +
+            "for the same principal, tenant and domain version."
+    } else {
+        "Approver's changes: none. An approval with other arguments is refused with KAIT-E140 and no decision is recorded."
+    }
+}
+
+private fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.content.orEmpty()
+
+private fun JsonObject?.entries(key: String) = (this?.get(key) as? JsonArray)?.filterIsInstance<JsonObject>()
 
 private fun quoted(names: Collection<String>): String = names.joinToString { "'$it'" }
