@@ -54,8 +54,8 @@ abstract class ReleasedRunsTest {
             storage.database.endLeases()
             val worker = Worker(storage.database, "reader", Duration.ZERO, answer = { error("Nothing stops this worker: $it") })
             val run = expected.text("run")!!
-            assertEquals(DONE, worker.ask("migrateSchema"))
-            assertEquals(DONE, worker.ask("createSchema"))
+            worker.must("migrateSchema")
+            worker.must("createSchema")
 
             assertEquals(expected["view"], worker.ask("view", run))
             assertEquals(expected["resumed"], JsonArray(goOn(worker, run, expected.text("errand")?.let(Errand::valueOf))))
@@ -94,7 +94,6 @@ abstract class ReleasedRunsTest {
     private fun JsonObject.text(key: String): String? = getValue(key).jsonPrimitive.contentOrNull
 
     private companion object {
-        val DONE = Json.parseToJsonElement("""{"done":true}""")
         val CALL_MOVED = JsonPrimitive("tool.moved")
         val STEP_ENDED = JsonPrimitive("step.completed")
         val CHILD_CALL_FAILED = JsonPrimitive("desk-1 Failed")

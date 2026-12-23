@@ -7,7 +7,6 @@ import dev.ryvn.kait.released.Errand
 import dev.ryvn.kait.released.WorkerProcess
 import dev.ryvn.kait.store.jdbc.Build.Current
 import dev.ryvn.kait.store.jdbc.Build.Released
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
@@ -41,6 +40,7 @@ abstract class TwoVersionTest {
 
     private lateinit var storage: WorkerDatabase
     private lateinit var workers: Map<Build, WorkerProcess>
+    private lateinit var victims: Map<Build, Iterator<WorkerProcess>>
     private var turns = 0
 
     @BeforeAll
@@ -48,10 +48,11 @@ abstract class TwoVersionTest {
         prepareStorage()
         storage = WorkerDatabase(dialect)
         workers = Build.entries.associateWith { storage.process(it, it.name.lowercase()) }
-        assertDone(worker(Released).ask("createSchema"))
-        assertDone(worker(Released).ask("createOutside"))
-        assertDone(worker(Current).ask("migrateSchema"))
-        assertDone(worker(Current).ask("createSchema"))
+        victims = Build.entries.associateWith { storage.victims(it) }
+        worker(Released).must("createSchema")
+        worker(Released).must("createOutside")
+        worker(Current).must("migrateSchema")
+        worker(Current).must("createSchema")
     }
 
     @AfterAll
@@ -119,7 +120,7 @@ abstract class TwoVersionTest {
             val asked = turn.pausedBy(killed)
             turn.killedIn(killed, "after a", "resume", "approve" to asked)
             assertEquals("StepOutcomeUnknown", turn.does(goesOn, "resume").text("reason"))
-            worker(goesOn).ask("reconcile", turn.run)
+            worker(goesOn).must("reconcile", turn.run, "found" to "found")
             turn.does(goesOn, "resume")
             turn.assertFinished(if (errand.delegated) "done: done: found" else "done: found", "pay:${turn.run}:a")
         }
@@ -140,15 +141,15 @@ abstract class TwoVersionTest {
 
     @TestFactory
     fun oneBuildDeletesOnlyWhatTheOtherFinished() = forEveryPair({ works, cleansUp -> "$works works, $cleansUp cleans up" }) { works, cleansUp ->
-        worker(cleansUp).ask("deleteFinished")
+        worker(cleansUp).must("deleteFinished")
         val finished = Turn(Errand.DelegatedNote)
-        worker(works).ask("start", finished.run, "errand" to finished.errand)
+        worker(works).must("start", finished.run, "errand" to finished.errand)
         val paused = Turn(Errand.Payment)
         val asked = paused.pausedBy(works)
         val childReturned = Turn(Errand.DelegatedNote)
         childReturned.killedIn(works, "model 4", "start")
 
-        assertEquals(2, worker(cleansUp).ask("deleteFinished").getValue("deleted").jsonPrimitive.int, "one run and its child's")
+        assertEquals(2, worker(cleansUp).must("deleteFinished").getValue("deleted").jsonPrimitive.int, "one run and its child's")
 
         assertEquals("null", finished.view(cleansUp).getValue("run").toString())
         paused.does(works, "resume", "approve" to asked)
@@ -206,7 +207,7 @@ abstract class TwoVersionTest {
         }
 
         fun killedIn(build: Build, place: String, what: String, vararg fields: Pair<String, Any?>) {
-            storage.process(build, "killed", behindSeconds = AN_HOUR).use { it.killAt(place, what, run, "errand" to errand, *fields) }
+            victims.getValue(build).next().use { it.killAt(place, what, run, "errand" to errand, *fields) }
             storage.database.endLeases()
             storedBy = build
         }
@@ -225,8 +226,6 @@ abstract class TwoVersionTest {
 
     private fun worker(build: Build): WorkerProcess = workers.getValue(build)
 
-    private fun assertDone(answer: JsonObject) = assertEquals(Json.parseToJsonElement("""{"done":true}"""), answer)
-
     private fun JsonObject.text(key: String): String? = get(key)?.jsonPrimitive?.contentOrNull
 
     private fun JsonObject.approvalIds(): List<String> =
@@ -235,9 +234,6 @@ abstract class TwoVersionTest {
     private companion object {
         const val LATER = 99
         val APPROVAL_ID = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
-
-        /** How far behind a killed process's clock is, so that the lease of the step it started is over. */
-        const val AN_HOUR = 3_600L
     }
 }
 

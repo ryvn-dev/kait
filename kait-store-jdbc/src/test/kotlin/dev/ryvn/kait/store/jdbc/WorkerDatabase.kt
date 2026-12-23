@@ -4,6 +4,7 @@ package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.released.Database
+import dev.ryvn.kait.released.Worker
 import dev.ryvn.kait.released.WorkerProcess
 import java.io.File
 import java.nio.file.Files
@@ -19,8 +20,18 @@ internal class WorkerDatabase(dialect: JdbcDialect, prefix: String = PostgresTes
     )
     private val processes = mutableListOf<WorkerProcess>()
 
-    fun process(build: Build, name: String, behindSeconds: Long = 0): WorkerProcess =
-        WorkerProcess(build.classpath, database, name, directory, behindSeconds).also(processes::add)
+    fun process(build: Build, name: String, behindSeconds: Long = 0, mainClass: String = Worker::class.java.name): WorkerProcess =
+        WorkerProcess(build.classpath, database, name, directory, behindSeconds, mainClass).also(processes::add)
+
+    /** Processes to be killed one after the other, some of them always started ahead of the test that needs them. */
+    fun victims(build: Build, mainClass: String = Worker::class.java.name): Iterator<WorkerProcess> = iterator {
+        fun victim() = process(build, "victim", AN_HOUR, mainClass)
+        val ready = ArrayDeque(List(STARTED_AHEAD) { victim() })
+        while (true) {
+            ready += victim()
+            yield(ready.removeFirst())
+        }
+    }
 
     override fun close() {
         try {
@@ -31,6 +42,13 @@ internal class WorkerDatabase(dialect: JdbcDialect, prefix: String = PostgresTes
             }
             directory.deleteRecursively()
         }
+    }
+
+    private companion object {
+        const val STARTED_AHEAD = 3
+
+        /** How far behind a victim's clock is, in seconds, so that the lease of the step it started is over. */
+        const val AN_HOUR = 3_600L
     }
 }
 

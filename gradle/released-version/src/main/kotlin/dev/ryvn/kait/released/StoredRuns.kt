@@ -38,28 +38,28 @@ fun goOn(worker: Commanded, run: String, errand: Errand?): List<JsonObject> {
 
     val first = call()
     if (first["reason"]?.jsonPrimitive?.contentOrNull != "StepOutcomeUnknown") return listOf(first)
-    return listOf(first, worker.ask("reconcile", run), call())
+    return listOf(first, worker.must("reconcile", run, "found" to "found"), call())
 }
 
 /** How a [StoredRun] is brought about: calls to [living], and processes from [dying] that are killed at a named place. */
 class Writing(private val run: StoredRunName, private val living: WorkerProcess, private val dying: () -> WorkerProcess) {
 
-    fun start(): List<String> = approvalIds(living.ask("start", run.id, "errand" to run.errand))
+    fun start(): List<String> = approvalIds(living.must("start", run.id, "errand" to run.errand))
 
     fun decide(answer: String, approvalId: String) {
-        living.ask("decide", run.id, "errand" to run.errand, answer to listOf(approvalId))
+        living.must("decide", run.id, "errand" to run.errand, answer to listOf(approvalId))
     }
 
     fun resume(answer: String, approvalIds: List<String>) {
-        living.ask("resume", run.id, "errand" to run.errand, answer to approvalIds)
+        living.must("resume", run.id, "errand" to run.errand, answer to approvalIds)
     }
 
     fun finish() {
-        living.ask("finish", run.id, "evenWithStartedSteps" to true)
+        living.must("finish", run.id, "evenWithStartedSteps" to true)
     }
 
     fun scope() {
-        living.ask("scope", run.id)
+        living.must("scope", run.id)
     }
 
     fun dieInStart(place: String) = dying().use { it.killAt(place, "start", run.id, "errand" to run.errand) }
@@ -142,8 +142,8 @@ class StoredRunsWriter(private val classpath: String, private val version: Strin
         directory.mkdirs()
         fun worker(role: String, behindSeconds: Long) = WorkerProcess(classpath, database, role, scratch, behindSeconds)
         worker("writer", AN_HOUR).use { writer ->
-            writer.ask("createSchema")
-            writer.ask("createOutside")
+            writer.must("createSchema")
+            writer.must("createOutside")
             for (stored in storedRuns) {
                 stored.write(Writing(StoredRunName(stored.run, stored.errand), writer) { worker("dying", AN_HOUR) })
             }

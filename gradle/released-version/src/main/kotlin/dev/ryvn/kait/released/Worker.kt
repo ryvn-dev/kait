@@ -16,6 +16,7 @@ import dev.ryvn.kait.Turn
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.finishRun
 import dev.ryvn.kait.core.reconcileCompleted
+import dev.ryvn.kait.core.reconcileFailed
 import dev.ryvn.kait.decide
 import dev.ryvn.kait.pendingApprovals
 import dev.ryvn.kait.resume
@@ -80,8 +81,11 @@ class Worker(
                 "decide" -> buildJsonObject { put("pending", pending(desk.agentFor(errand(command)).decide(runId, desk.owner, *decisions(command)))) }
                 "pending" -> buildJsonObject { put("pending", pending(desk.agentFor(errand(command)).pendingApprovals(runId, desk.owner))) }
                 "scope" -> scope(runId)
-                "finish" -> done { store.finishRun(runId, evenWithStartedSteps = command["evenWithStartedSteps"]?.jsonPrimitive?.booleanOrNull == true) }
-                "reconcile" -> reconcile(runId)
+                "finish" -> done {
+                    val evenWithStartedSteps = command["evenWithStartedSteps"]?.jsonPrimitive?.booleanOrNull == true
+                    underItsLease(runId) { store.finishRun(runId, evenWithStartedSteps) }
+                }
+                "reconcile" -> reconcile(runId, command.getValue("found").jsonPrimitive.contentOrNull)
                 "deleteFinished" -> buildJsonObject { put("deleted", jdbcStore.deleteFinishedRuns(Instant.now().plusSeconds(CLOCK_SKEW_SECONDS), limit = 1000)) }
                 "view" -> view(runId)
                 "story" -> story(runId)
@@ -155,14 +159,25 @@ class Worker(
         return buildJsonObject { put("scope", text) }
     }
 
-    /** Records that every started step of [runId] and of its child took effect, as an operator does who found its write. */
-    private suspend fun reconcile(runId: String): JsonObject = buildJsonObject {
+    /**
+     * Records that every started step of [runId] and of its child took effect with [found], as an operator does who found
+     * its write, or, when [found] is null, that it never did.
+     */
+    private suspend fun reconcile(runId: String, found: String?): JsonObject = buildJsonObject {
         val stored = jdbcStore.loadRun(runId) ?: return@buildJsonObject
-        val record: suspend () -> Unit = { stored.outcomeUnknown.forEach { jdbcStore.reconcileCompleted(runId, it.step, "found") } }
-        val leased = (stored.run.state as? JsonObject)?.get("leased")?.jsonPrimitive?.booleanOrNull == true
-        if (leased) jdbcStore.withRunLease(runId) { record() } else record()
+        underItsLease(runId) {
+            for (step in stored.outcomeUnknown.map { it.step }) {
+                if (found == null) jdbcStore.reconcileFailed(runId, step, "never arrived") else jdbcStore.reconcileCompleted(runId, step, found)
+            }
+        }
         put("reconciled", stored.outcomeUnknown.size)
-        childOf(stored)?.let { put("child", reconcile(it)) }
+        childOf(stored)?.let { put("child", reconcile(it, found)) }
+    }
+
+    /** Runs [block] as a change of [runId] from outside a turn must run: under the run's lease when it is a leased one. */
+    private suspend fun underItsLease(runId: String, block: suspend () -> Unit) {
+        val leased = (jdbcStore.loadRun(runId)?.run?.state as? JsonObject)?.get("leased")?.jsonPrimitive?.booleanOrNull == true
+        if (leased) jdbcStore.withRunLease(runId) { block() } else block()
     }
 
     /** All a reader of run [runId] and of the child run it waits for can see. */

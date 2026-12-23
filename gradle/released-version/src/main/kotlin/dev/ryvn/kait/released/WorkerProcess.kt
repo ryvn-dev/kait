@@ -5,6 +5,7 @@ package dev.ryvn.kait.released
 import dev.ryvn.kait.ExperimentalKaitApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -22,13 +23,17 @@ interface Commanded {
     fun handle(command: JsonObject): JsonObject
 
     fun ask(what: String, run: String = "", vararg fields: Pair<String, Any?>): JsonObject = handle(command(what, run, *fields))
+
+    /** [ask] for what must not be refused. */
+    fun must(what: String, run: String = "", vararg fields: Pair<String, Any?>): JsonObject =
+        ask(what, run, *fields).also { check("refused" !in it) { "'$what' of run '$run' was refused: $it" } }
 }
 
 internal fun command(what: String, run: String, vararg fields: Pair<String, Any?>): JsonObject = buildJsonObject {
     put("do", what)
     put("run", run)
     for ((key, value) in fields) when (value) {
-        null -> {}
+        null -> put(key, JsonNull)
         is Boolean -> put(key, value)
         is List<*> -> put(key, JsonArray(value.map { JsonPrimitive(it.toString()) }))
         else -> put(key, value.toString())
