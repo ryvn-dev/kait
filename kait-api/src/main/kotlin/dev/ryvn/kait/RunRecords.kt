@@ -18,6 +18,10 @@ import kotlinx.serialization.json.JsonObject
  *   tool calls as random ids; errors as their KAIT-E code.
  * - A record keeps the events of a run for as long as the store keeps the run, and goes with it. A finished run's
  *   record is sealed: nothing is added after `run.finished`.
+ * - The runtime finds this interface with an `is` check on the store it was given. A store that wraps one and does not
+ *   implement it itself, as `class Mine(inner: ExecutionStore) : ExecutionStore by inner` does not, turns the agent's
+ *   part of the record off without an error: implement it and forward to the wrapped store (docs/stores.md, "Wrapping
+ *   a store").
  */
 @ExperimentalKaitApi
 public interface RunRecords : ExecutionStore {

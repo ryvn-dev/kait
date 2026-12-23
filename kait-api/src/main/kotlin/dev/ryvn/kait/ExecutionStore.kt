@@ -45,6 +45,10 @@ import java.time.Instant
  *   that was committed shows as [StepRecord.Started] although no call was made; the store cannot tell that apart from
  *   a crash after the call, so reconcile it like any unknown outcome.
  *
+ * A store may also implement [RunLeases] and [RunRecords], which the runtime finds with an `is` check. A store that
+ * wraps another must therefore itself implement each of them that the wrapped store has, and forward it: delegation
+ * with `ExecutionStore by inner` hides both, without an error (docs/stores.md, "Wrapping a store").
+ *
  * kait-test's `ExecutionStoreContract` checks every operation, [failStep] included, and every
  * [ExecutionConflictReason]; the in-memory and JDBC stores run it, and a new store should too.
  */

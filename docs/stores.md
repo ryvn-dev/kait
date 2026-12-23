@@ -1194,6 +1194,51 @@ A step such a run left started has no lease number, so every later
 lease reports it unknown; it is never entered again. Approval steps
 keep the lease in their intent.
 
+### Wrapping a store
+
+`RunLeases` and `RunRecords` are optional: the runtime looks at the
+store object it was given and uses each one only if that object
+implements it. A class written as `ExecutionStore by inner` implements
+`ExecutionStore` and nothing else, whatever `inner` can do, and nothing
+fails when you pass it. It loses, silently:
+
+- without `RunLeases`, the check of the run's lease before a step's
+  block, a tool's handler and each retry. A worker whose lease ended
+  can then still make a write while another worker continues the run, so
+  two workers can run the same write;
+- without `RunRecords`, everything the agent records. The record the
+  wrapped store keeps then holds only that store's own changes, such as
+  a step started or completed, and no model call, tool call, retry or
+  failure.
+
+Only an agent with [child agents](guide/delegation.md) needs leases to
+be built at all, so it alone is refused, with KAIT-E216. So a wrapper
+implements every optional interface of the store it wraps and forwards
+it:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/wrapper/NotifyingStore.kt#wrapped-store -->
+```kotlin
+/** Tells [onFinished] of each run saved as finished and forwards every call, leases and run records included. */
+class NotifyingStore(
+    private val inner: JdbcExecutionStore,
+    private val onFinished: (runId: String) -> Unit,
+) : RunRecords by inner, RunLeases {
+    override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long =
+        inner.saveRun(runId, status, state, expectedVersion)
+            .also { if (status == RunStatus.Finished) onFinished(runId) }
+
+    override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = inner.withRunLease(runId, block)
+
+    override suspend fun checkRunLease(runId: String) = inner.checkRunLease(runId)
+}
+```
+
+Kotlin cannot delegate both interfaces with `by`, because they share
+the members of `ExecutionStore`, so the two functions of `RunLeases`
+are written out. A store you write yourself is the same: implement the
+optional interfaces it can keep, and say in its documentation which it
+does not.
+
 ### Run records
 
 Experimental. `JdbcExecutionStore` and `InMemoryExecutionStore`

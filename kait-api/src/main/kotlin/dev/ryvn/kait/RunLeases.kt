@@ -22,6 +22,11 @@ package dev.ryvn.kait
  *
  * To reconcile a step another lease left started, take the lease and record what the other system confirmed with
  * [completeStep] or [failStep] inside it; for an approval step, only after the lease in its intent (`leaseUntil`) ended.
+ *
+ * The runtime finds this interface with an `is` check on the store it was given. A store that wraps one and does not
+ * implement it itself, as `class Mine(inner: ExecutionStore) : ExecutionStore by inner` does not, turns the leases off
+ * without an error, and two workers can then run the same write: implement it and forward to the wrapped store
+ * (docs/stores.md, "Wrapping a store").
  */
 @ExperimentalKaitApi
 public interface RunLeases : ExecutionStore {
