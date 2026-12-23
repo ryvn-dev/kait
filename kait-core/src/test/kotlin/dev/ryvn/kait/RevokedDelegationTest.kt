@@ -185,6 +185,85 @@ class RevokedDelegationTest {
         assertEquals(emptyList(), shop.reserved)
     }
 
+    /** Nothing is left of the runs [below] a parent that refused its delegation: none can be resumed or decided on. */
+    private suspend fun assertGivenUp(case: String, vararg below: String) {
+        for (run in below) assertEquals(RunStatus.Finished, store.loadRun(run)!!.run.status, "$case: $run")
+        assertEquals(emptyList(), store.listResumableRuns(10).map { it.runId }, case)
+        assertEquals(emptyList(), store.listApprovals(10).map { it.approvalId }, case)
+        for (asked in below.flatMap { store.loadRun(it)!!.approvals }.filter { it.state == ApprovalState.Pending }) {
+            val late = assertFailsWith<ExecutionConflictException>(case) {
+                store.decideApproval(asked.binding.runId, asked.approvalId, approved = true, decidedBy = "manager-bob")
+            }
+            assertEquals(ExecutionConflictReason.RunFinished, late.reason, case)
+        }
+    }
+
+    @Test
+    fun `a refused delegation finishes the child run it leaves, and the approvals that run asked for go with it`() = runBlocking {
+        val waiting = shop.child(store, approval = true)
+        allowing(waiting).start("Buy", alice, "r1", owner = aliceOwner)
+        assertEquals(1, store.listApprovals(10).size)
+        told(refusing(waiting).streamResume("r1", alice, aliceOwner).toList())
+        assertGivenUp("waiting", child)
+
+        shop.onChildModel = { throw ProviderException(503, "busy") }
+        val stopped = shop.child(store)
+        assertFailsWith<ProviderException> { allowing(stopped).start("Buy", alice, "r2", owner = aliceOwner) }
+        shop.onChildModel = {}
+        assertIs<Turn.Completed>(refusing(stopped).resume("r2", alice, aliceOwner))
+        assertGivenUp("stopped", childRunId("r2", 0, 0))
+
+        val middle = allowing(waiting)
+        allowing(middle).start("Buy", alice, "r3", owner = aliceOwner)
+        assertIs<Turn.Completed>(refusing(middle).resume("r3", alice, aliceOwner))
+        val below = childRunId("r3", 0, 0)
+        assertGivenUp("two down", below, childRunId(below, 0, 0))
+        assertEquals(emptyList(), shop.reserved)
+    }
+
+    @Test
+    fun `a run above still reads what a refused delegation below it wrote`() = runBlocking {
+        val buying = shop.child(store, approval = true, model = twoItems())
+        val first = approval(allowing(allowing(buying)).start("Buy", alice, "r1", owner = aliceOwner))
+        val second = approval(allowing(allowing(buying)).resume("r1", alice, aliceOwner, first))
+
+        val done = assertIs<Turn.Completed>(allowing(refusing(buying)).resume("r1", alice, aliceOwner, second))
+
+        assertTrue("took effect: 'reserve'" in done.result.text, done.result.text)
+        for (run in listOf(child, childRunId(child, 0, 0))) {
+            assertTrue("\"tool\":\"reserve\"" in store.loadRun(run)!!.run.state.toString(), "the receipt of $run names the write")
+        }
+        assertEquals(listOf("lamp"), shop.reserved)
+        assertGivenUp("middle", child, childRunId(child, 0, 0))
+    }
+
+    @Test
+    fun `a refusal that was saved before the process died finishes the child on the next resume`() = runBlocking {
+        val waiting = shop.child(store, approval = true)
+        allowing(waiting).start("Buy", alice, "r1", owner = aliceOwner)
+        val dying = WatchedStore(store) { runId, status, _ -> if (runId == child && status == RunStatus.Finished) error("died") }
+        val refusal: suspend (String, Customer) -> ToolDecision = { _, _ -> ToolDecision.Deny("no more delegation") }
+        val died = runCatching { shop.parent(dying, shop.child(dying, approval = true), allow = refusal).resume("r1", alice, aliceOwner) }
+        assertEquals("died", died.exceptionOrNull()?.message)
+
+        val done = assertIs<Turn.Completed>(allowing(waiting).resume("r1", alice, aliceOwner))
+
+        assertTrue("no more delegation" in done.result.text, done.result.text)
+        assertEquals(emptyList(), shop.reserved)
+        assertGivenUp("died", child)
+    }
+
+    @Test
+    fun `a refusal that ends the parent's turn finishes the child run it leaves`() = runBlocking {
+        val waiting = shop.child(store, approval = true)
+        allowing(waiting).start("Buy", alice, "r1", owner = aliceOwner)
+
+        assertFailsWith<ToolDeniedException> { refusing(waiting) { throwOnToolError = true }.resume("r1", alice, aliceOwner) }
+
+        assertEquals(RunStatus.Finished, store.loadRun("r1")!!.run.status)
+        assertGivenUp("thrown", child)
+    }
+
     @Test
     fun `an approved write two agents down does not run once the root refuses the delegation`() = runBlocking {
         val middle = allowing(shop.child(store, approval = true))

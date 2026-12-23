@@ -163,6 +163,7 @@ internal class ChildCalls<C>(
             link?.let {
                 if (it.returned) recordWrites(turn, step, it, writesReturned(it))
                 recordEnd(turn, step, it, result.outcome)
+                if (!it.returned) giveUp(turn, it, code = null)
             }
             return listOf(result.withToolCallId(call.id))
         }
@@ -248,6 +249,12 @@ internal class ChildCalls<C>(
                     tellEnd(ToolResult(call.id, "Error: $text", isError = true).withOutcome(ToolCallOutcome.Unknown), unknown)
                     throw unknown
                 }
+                tellEnd(null, e)
+                try {
+                    giveUp(turn, link, recordCode(e))
+                } catch (open: Exception) {
+                    throw open.apply { addSuppressed(e) }
+                }
             }
             tellEnd(null, e)
             val receipt = (end as? ChildEnd.Returned)?.receipt
@@ -273,11 +280,15 @@ internal class ChildCalls<C>(
                         result.withText("${result.text} ${unfinished(it)}").withIsError(true).withOutcome(ToolCallOutcome.Unknown)
                     } ?: result
                     tellEnd(told)
-                    turn.save(checkpoint(mapOf(0 to told), emptyMap()).withLink(settled), RunStatus.Running)
-                    recordEnd(turn, step, settled, told.outcome)
                     told
                 } ?: result
-                turn.delegated = checkpoint(mapOf(0 to told), emptyMap()).withLink(link)
+                val answered = checkpoint(mapOf(0 to told), emptyMap()).withLink(link)
+                turn.delegated = answered
+                if (link != null) {
+                    turn.save(answered, RunStatus.Running)
+                    recordEnd(turn, step, link, told.outcome)
+                    giveUp(turn, link, code = null)
+                }
                 listOf(told)
             }
             is ChildEnd.Kept -> throw stopOf(call, end.error, null)
@@ -399,6 +410,35 @@ internal class ChildCalls<C>(
         }
         turn.childOpen = false
         return writes.filter { it.outcome == ToolCallOutcome.Completed }
+    }
+
+    /**
+     * Finishes the child run of [link], and every run below it, whose call [turn] ended without entering it: nothing
+     * resumes them any more, and the approvals they asked for go with them. One that cannot be finished keeps the turn
+     * open, and its next resume finishes it. [code] is what the call failed with, null when it was answered.
+     */
+    private suspend fun giveUp(turn: TurnSession, link: ParentLink, code: String?) {
+        turn.childOpen = true
+        finishBelow(turn.durable.runId, link.childId, code)
+        turn.childOpen = false
+    }
+
+    /** Finishes open run [childId] below [parentId] with a receipt, the runs below it first: once finished it names none. */
+    private suspend fun finishBelow(parentId: String, childId: String, code: String?) {
+        if (store.loadRun(childId).let { it == null || it.run.status == RunStatus.Finished }) return
+        val ancestry = ChildAncestry(store, parentId, currentCoroutineContext()[ChildAncestry])
+        withContext(ancestry) {
+            store.withRunLease(childId) {
+                val open = store.loadRun(childId)?.takeIf { it.run.status != RunStatus.Finished } ?: return@withRunLease
+                val state = open.run.state
+                open.outcomeUnknown.firstOrNull()?.let { throw startedConflict(store, childId, it) }
+                TurnCheckpoint.childOf(state)?.let { finishBelow(childId, it, code) }
+                val writes = store.writesOf(open, TurnCheckpoint.stepOf(state)).filter { it.outcome != ToolCallOutcome.Failed }
+                val receipt = ChildReceipt(completed = false, "", code, TurnCheckpoint.spentIn(childId, state), writes)
+                ancestry.check()
+                store.saveRun(childId, RunStatus.Finished, TurnCheckpoint.abandoned(state, receipt), open.run.version)
+            }
+        }
     }
 
     /**

@@ -335,12 +335,18 @@ internal sealed interface TurnCheckpoint {
                 }
             }
 
-        /** The run's [state] once it was given up: only who owned it, and for a child run where it sat, without a receipt. */
-        fun abandoned(state: JsonElement): JsonObject = buildJsonObject {
+        /**
+         * The run's [state] once it was given up: only who owned it, and for a child run where it sat, with the [receipt]
+         * a run above that goes on still reads.
+         */
+        fun abandoned(state: JsonElement, receipt: ChildReceipt? = null): JsonObject = buildJsonObject {
             put("kaitTurn", FORMAT)
             put("owner", encodeOwner(ownerOf(state)))
             put("phase", "finished")
-            ((state as? JsonObject)?.get("child") as? JsonObject)?.let { put("child", it) }
+            ((state as? JsonObject)?.get("child") as? JsonObject)?.let { child ->
+                put("child", child)
+                receipt?.let { put("receipt", encodeReceipt(it)) }
+            }
         }
 
         private fun decodeLineage(fields: JsonObject): TurnLineage {
@@ -492,6 +498,16 @@ internal sealed interface TurnCheckpoint {
         /** The model step the turn [state] is of came to; -1 when it reached none; read leniently. */
         fun stepOf(state: JsonElement): Int =
             ((state as? JsonObject)?.get("step") as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull ?: -1
+
+        /** What the turn [state] of run [runId] is of had spent when it was saved; nothing when it cannot be read. */
+        fun spentIn(runId: String, state: JsonElement): ChildCharge {
+            val progress = try {
+                (decode(runId, state) as? Progressed)?.progress
+            } catch (unreadable: KaitConfigurationException) {
+                null
+            }
+            return progress?.let { ChildCharge(it.providerAttempts, it.inputTokens, it.outputTokens) } ?: ChildCharge.NONE
+        }
 
         private fun textAt(state: JsonElement, link: String, key: String): String? =
             (((state as? JsonObject)?.get(link) as? JsonObject)?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
