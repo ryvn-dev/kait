@@ -6,6 +6,9 @@ approval.
 - [`hello`](hello) — the quickstart's first program: one agent, one question, one answer, in one file with no
   tests. It needs `OPENAI_API_KEY`: `./gradlew :examples:hello:run`.
 
+- [`tools-module-template`](tools-module-template) — a module of tools for other people's agents, to copy: it
+  depends on `kait-api` alone ([guide](../docs/guide/tools-module.md)).
+
 Twelve small apps under `examples/`, each one file of application code
 plus tests that run on `FakeModel`. With `OPENAI_API_KEY` set they call
 a real model; without it they say so and fall back to a fake one,
@@ -67,7 +70,8 @@ The examples depend on the modules in this repository, written `project(":kait-c
 coordinates instead: `implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")` brings `kait-core`,
 `kait-middleware` and `kait-openai`; add `io.github.ryvn-dev:kait-ktor` for the Ktor routes and
 `io.github.ryvn-dev:kait-test` for `FakeModel` in tests. The experimental JDBC stores are
-`io.github.ryvn-dev:kait-store-jdbc`; `kait-mcp`, `kait-otel`, `kait-tools-sql` and `kait-rag` are not published.
+`io.github.ryvn-dev:kait-store-jdbc`; `kait-mcp`, `kait-otel`, `kait-tools-sql` and `kait-rag` are published after
+0.2.0-alpha.2.
 
 `ktor-chat` puts `kait-test` on its main class path on purpose: without `OPENAI_API_KEY` it answers from
 `FakeModel` so it runs offline. In your own application, keep `kait-test` in `testImplementation`.

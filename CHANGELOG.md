@@ -8,6 +8,18 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- `kait-mcp`, `kait-otel`, `kait-rag` and `kait-tools-sql` are published
+  with the other modules, all experimental and none of them part of
+  `kait`. `kait-rag` is published with its test fixtures, so
+  `testFixtures("io.github.ryvn-dev:kait-rag:<version>")` brings
+  `PassageSearchContract`. `kait-mcp` needs a Kotlin 2.3 compiler or
+  newer ([compatibility](docs/compatibility.md#kait-mcp-needs-kotlin-23)).
+- `kait-bom`, a bill of materials with every published Kait module at one
+  version and no other library
+  ([one version for all modules](docs/modules.md#one-version-for-all-modules)).
+- A template for a module of tools that other people can use,
+  `examples/tools-module-template`, and
+  [its guide](docs/guide/tools-module.md).
 - `readStep` on a run scope (experimental) is a step for work without an
   outside effect, such as a model call. It records only how its block
   ended, so nothing stays started after a crash and the block runs again

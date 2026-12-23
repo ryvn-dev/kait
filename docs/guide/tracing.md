@@ -1,10 +1,12 @@
 # Tracing with OpenTelemetry
 
 `kait-otel` (experimental) reports each run to an OpenTelemetry
-`Tracer` as spans that carry no content. It is not published: use it
-from this repository with `implementation(project(":kait-otel"))`. It
-brings the OpenTelemetry API only; your application sets up the SDK
-and the exporter.
+`Tracer` as spans that carry no content. Add
+`implementation("io.github.ryvn-dev:kait-otel:$kaitVersion")`, at the
+version of your other Kait modules; it is on Maven Central after
+0.2.0-alpha.2. It brings the OpenTelemetry API only; your application
+sets up the SDK and the exporter, and a BOM of OpenTelemetry in your
+build decides the version of all three.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tracing/Tracing.kt#traced-agent -->
 ```kotlin

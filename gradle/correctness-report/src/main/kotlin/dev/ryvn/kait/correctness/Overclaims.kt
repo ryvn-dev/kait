@@ -40,7 +40,9 @@ private fun publicPages(root: File): Map<String, String> {
     val single = listOf("README.md", "AGENTS.md", "DESIGN.md", "llms.txt", "llms-full.txt", "verification/README.md", "examples/README.md")
         .map(root::resolve).filter { it.isFile }
     val docs = root.resolve("docs").walkTopDown().filter { it.isFile && it.extension == "md" }.sortedBy { it.invariantSeparatorsPath }
-    return (single + docs).associate { file ->
+    val modules = root.listFiles { file -> file.isDirectory && file.name.startsWith("kait") }.orEmpty()
+        .map { it.resolve("README.md") }.filter { it.isFile }.sorted()
+    return (single + modules + docs).associate { file ->
         val path = file.relativeTo(root).invariantSeparatorsPath
         path to readPage(root, path)
     }

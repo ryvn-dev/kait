@@ -34,7 +34,7 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
 
 ## Scope
 
-- Retrieval is the experimental, unpublished `kait-rag`: a search tool
+- Retrieval is the experimental `kait-rag`: a search tool
   with a scope for each caller, over an index of your own or a small
   in-memory one that matches words ([guide](guide/retrieval.md)). Kait
   has no embeddings, no vector store of its own and no file reader, and

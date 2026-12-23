@@ -333,7 +333,7 @@ the core safety contracts first.
 
 Roadmap, not shipped: ready-made strategies beyond the built-in
 loop (plan-and-execute, reflection, supervisor), memory components,
-retrieval beyond the experimental, unpublished `kait-rag`, a recipe
+retrieval beyond the experimental `kait-rag`, a recipe
 registry, task-oriented coding-agent skills,
 a capability manifest of absent features, and labs research
 implementations. Do not generate code using them yet.

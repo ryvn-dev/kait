@@ -458,7 +458,8 @@ How to build it: [Approval by a person](approval.md), or [the shortest whole pro
 
 ## Tools in a library (experimental)
 
-A library of tools depends on `kait-api` alone and offers one function that registers them. Beside it, publish a
+[A tools module of your own](tools-module.md) goes through a whole one, with a template to copy. In short: a library of
+tools depends on `kait-api` alone and offers one function that registers them. Beside it, publish a
 `ToolContract`: which tools read and which write, what the library guarantees, and what it does not. `OrderBook` stands
 for your own service:
 
@@ -556,7 +557,11 @@ tooling can inspect what an agent may do without reading its code.
 ## MCP tools (experimental)
 
 `kait-mcp` builds on the official MCP Kotlin SDK; Kait does not
-reimplement the protocol. Import tools from a connected MCP client —
+reimplement the protocol. Add
+`implementation("io.github.ryvn-dev:kait-mcp:$kaitVersion")`, at the
+version of your other Kait modules; it is not part of `kait`, it is on
+Maven Central after 0.2.0-alpha.2, and it needs a [Kotlin 2.3 compiler
+or newer](../compatibility.md#kait-mcp-needs-kotlin-23). Import tools from a connected MCP client —
 external metadata is not authorization, so a tool counts as read-only
 only when your code lists it in `readOnly`; every other imported tool
 is a write tool gated by your `allow` check, denying by default:
@@ -636,9 +641,7 @@ server cannot wait for a person, so a tool declared with
 `requireApproval` is refused when the server is set up (KAIT-E135) and
 none of the block's tools is exported.
 Transport setup, OAuth, and tenant scoping stay with your application
-and the SDK; `kait-mcp` is experimental and unpublished for the alpha:
-it is not part of the default `kait` artifact and no `kait-mcp`
-artifact is published with the alpha release.
+and the SDK.
 
 ### Let a person approve an imported write
 
