@@ -403,6 +403,51 @@ open class BlockingCancelTest {
     }
 
     @Test
+    fun `a read step whose block blocked and failed is not tried again`() {
+        val retry = ToolRetryPolicy.Transient(maxAttempts = 3, initialBackoff = 1.milliseconds)
+
+        val thrown = cancelled {
+            agent(model()).runScope(store, "r1", Unit) {
+                readStep<String>("draft", 1, boundTo = "topic", retry = retry) {
+                    ran += "draft"
+                    block()
+                    throw SocketTimeoutException("down")
+                }
+            }
+        }
+
+        assertEquals("the caller left", assertIs<CancellationException>(thrown).message)
+        assertEquals(listOf("draft"), ran.toList())
+        assertNull(runBlocking { store.loadRun("r1")!! }.stepRecord(StepKey("draft", 1)))
+    }
+
+    @Test
+    fun `no read step starts its block after one that blocked`() {
+        val thrown = cancelled {
+            agent(model()).runScope(store, "r1", Unit) {
+                readStep<String>("draft", 1, boundTo = "topic") { ran += "draft"; block(); "draft" }
+                readStep<String>("review", 1, boundTo = "topic") { ran += "review"; "review" }
+            }
+        }
+
+        assertEquals("the caller left", assertIs<CancellationException>(thrown).message)
+        assertEquals(listOf("draft"), ran.toList())
+    }
+
+    @Test
+    fun `a read step does not start its block after code of the scope that blocked`() {
+        val thrown = cancelled {
+            agent(model()).runScope(store, "r1", Unit) {
+                block()
+                readStep<String>("draft", 1, boundTo = "topic") { ran += "draft"; "draft" }
+            }
+        }
+
+        assertEquals("the caller left", assertIs<CancellationException>(thrown).message)
+        assertEquals(emptyList(), ran.toList())
+    }
+
+    @Test
     fun `a run timeout that expires during a blocking write starts no second write`() {
         val asked = model()
         val agent = createAgent<Unit> {

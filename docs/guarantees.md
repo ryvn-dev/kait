@@ -659,8 +659,9 @@ shorter than the lease ends the call first, with its own outcome.
 ### Nothing new starts once a run is cancelled
 
 **Guarantee.** Once a run is cancelled, by its caller or by its
-`timeout`, it starts no other tool handler, handler retry, model request
-or `before` or `after` model hook, also when the code that was running blocked its thread and returned
+`timeout`, it starts no other tool handler, handler retry, block of a
+read step or repeat of one, model request or `before` or `after` model
+hook, also when the code that was running blocked its thread and returned
 only after the cancellation; a write that returned that way keeps its
 outcome, `Completed`, in the run's record and its step.
 
@@ -676,7 +677,10 @@ its handler;
 `runLoop()` before each step, each hook and the save of the answer;
 [`RunScopes.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/RunScopes.kt):
 `scopeRun()` and `scopeModelCall()` before each hook and the scope's
-block. `kait-api`,
+block;
+[`ReadSteps.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ReadSteps.kt):
+`requireOpen()` before the block of a read step and each repeat.
+`kait-api`,
 [`Ports.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/Ports.kt): the
 ports of `asUnmanagedPort` before a handler or a model request.
 
