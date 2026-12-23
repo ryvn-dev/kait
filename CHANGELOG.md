@@ -115,6 +115,9 @@ pre-release: the API may change in any 0.x version.
     agent whose child wrote before a middleware answered it on a `resume`.
   - The parent's run record has the end of a call to a child agent that
     returned before a `wrapToolCall` middleware threw.
+  - A call after approval whose start the store took, and whose run's
+    status it then refused, is `Unknown`, not `Failed`: its step stays
+    started until it is reconciled.
 - A write that a cancellation or a time limit stops before its handler is
   called ends `Cancelled`, not `Unknown` (stable API behaviour): it did
   not start. It is still `Unknown` when the store may hold its start.

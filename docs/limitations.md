@@ -159,10 +159,10 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   reconciled.
 - A call after approval stores the start of its step and then, when it
   changed, the run's status. If the store took the start and refuses the
-  status (KAIT-E126, such as `StaleVersion`), the call ends `Failed`,
-  for a listener too, and not `Unknown`. Its handler did not run, but
-  the step stays started, and later calls of that step fail with
-  KAIT-E126 until it is reconciled.
+  status (KAIT-E126, such as `StaleVersion`), the call is `Unknown` for
+  everyone, though its handler did not run: the step stays started, and
+  later calls of that step fail with KAIT-E126 until it is reconciled
+  (`SettlementProductTest`).
 - A call with a step of its own, a write of a turn or any call after
   approval, has its end stored in that step first and copied to the
   run's record after it. When the store takes the step and fails to take

@@ -706,7 +706,6 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("An approved write whose start is stored ends as Failed, not Unknown, when the store then refuses the run's status.")
     fun `everyone tells the same of an approved write whose start is stored and whose run's status is refused`() {
         val started: FaultyStore.() -> Unit = {
             startStep = { start -> start().also { saveRun = { _, _, _ -> conflict() } } }
@@ -801,6 +800,25 @@ class SettlementProductTest {
 
         assertIs<StepRecord.Started>(kept.loadRun("r1")!!.stepRecord(StepKey("look", 1)))
         assertEquals(listOf(ToolCallOutcome.Unknown), watched.heard.calls.map { it.outcome })
+    }
+
+    @Test
+    fun `a call after approval whose start is stored and whose run's status is refused is told as unknown`() = runTest {
+        for (tool in listOf("look", "book")) {
+            val watched = watched(Case(tool, handler = { error("The handler ran.") }), Person.NotAsked)
+            val until = clock.now.plusSeconds(3600)
+            suspend fun call() = watched.agent.runScope(watched.store, tool) {
+                callAfterApproval("call", 1, tool, room("r-7"), "alice", "acme", "rooms@1", until)
+            }
+            val waiting = assertIs<ApprovalCall.Waiting>(call()).approval
+            kept.decideApproval(tool, waiting.approvalId, approved = true, decidedBy = "bob")
+            watched.store.startStep = { start -> start().also { watched.store.saveRun = { _, _, _ -> conflict() } } }
+
+            assertIs<ExecutionConflictException>(runCatching { call() }.exceptionOrNull(), tool)
+
+            assertIs<StepRecord.Started>(kept.loadRun(tool)!!.stepRecord(StepKey("call", 1)), tool)
+            assertEquals(listOf(ToolCallOutcome.Unknown), watched.heard.calls.map { it.outcome }, tool)
+        }
     }
 
     @Test

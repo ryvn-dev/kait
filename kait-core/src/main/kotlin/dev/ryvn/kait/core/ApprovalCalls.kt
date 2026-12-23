@@ -54,19 +54,25 @@ internal class ApprovalStep(
 )
 
 /**
- * Whether a call's step may be recorded as started though its handler was never entered: the store was asked to record
- * the start, and what came back was no refusal that says it recorded none.
+ * Whether a call's step may be recorded as started though its handler was never entered: the store took the start, or was
+ * asked to record it and what came back was no refusal that says it recorded none.
  */
 internal class StepStart {
     private var asked = false
+    private var taken = false
 
     /** Marks that the store is asked next to record the start. */
     fun sent() {
         asked = true
     }
 
-    /** True when the start may be recorded after recording it, or reading its lease, ended in [failure]. */
-    fun mayStand(failure: Throwable): Boolean = asked && startMayStand(failure)
+    /** Marks that the store recorded the start, which nothing that fails later takes back. */
+    fun taken() {
+        taken = true
+    }
+
+    /** True when the start may be recorded though the call ended in [failure] before its handler. */
+    fun mayStand(failure: Throwable): Boolean = taken || (asked && startMayStand(failure))
 }
 
 /** True when a step's start may be recorded though recording it ended in [failure], which is no refusal of the store's. */
@@ -287,6 +293,7 @@ internal class ApprovalCalls(
                         put("leaseUntil", leaseUntil.toString())
                     },
                 )
+                asked.taken()
                 leaseFrom(state, step, leaseUntil)
             }.also { started = RunningWrite(call.name, request.idempotencyKey, state.runId, step) }
         }
@@ -486,6 +493,7 @@ internal class ApprovalCalls(
                 put("leaseUntil", leaseUntil.toString())
             },
         )
+        asked.taken()
         withStatus(state, stored, RunStatus.Running)
         return leaseFrom(state, step, leaseUntil)
     }
