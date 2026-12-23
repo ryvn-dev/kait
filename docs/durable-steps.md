@@ -566,7 +566,9 @@ a `RunRegistry`.
 - A result that is returned from the record adds nothing to the scope's
   `usage`: its tokens counted in the run that made it.
 - A version of Kait without read steps does not know these records. Do
-  not go back to one while a run with read steps is open.
+  not go back to one while a run with read steps is open; what
+  0.2.0-alpha.2 does with such a run is in
+  [compatibility](compatibility.md#two-versions-on-one-store).
 
 ## Run leases
 

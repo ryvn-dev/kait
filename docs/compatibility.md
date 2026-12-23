@@ -193,6 +193,27 @@ removing the annotation in a release note, never silently.
 The API reference (`./gradlew apiDocs`, written to `build/api-docs`)
 shows `@ExperimentalKaitApi` on each experimental declaration.
 
+## Two versions on one store
+
+While an application is upgraded one process at a time, processes of
+0.2.0-alpha.2 and of this version work on one store. Each of them goes
+on with a turn the other paused, and no write is sent twice
+(`TwoVersionTest`). A call limit goes on counting where the other
+version stopped. What 0.2.0-alpha.2 does with what it does not have:
+
+- **A turn whose run has a read step** (`readStep`): 0.2.0-alpha.2
+  finishes the turn and leaves the step's record as it is. A
+  `durableStep` under the id and version of the read step is refused
+  with KAIT-E133 and its block does not run, as in this version.
+- **A turn paused under a rule that counts earlier calls**
+  (`requireApproval` with `because` and `earlier`): 0.2.0-alpha.2
+  finishes the turn without that rule. It runs the calls a person
+  approved, and judges each later call by the rule its own agent
+  declares, which sees one call at a time. A call that goes over the
+  total then runs without anyone being asked. Before you go back to
+  0.2.0-alpha.2, finish these turns on this version. An approval that is
+  only answered there (`decide`) and resumed here is counted.
+
 ## How changes are caught
 
 - Every published module has a committed API dump
