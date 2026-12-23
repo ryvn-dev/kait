@@ -41,7 +41,9 @@ public suspend fun ExecutionStore.finishRun(runId: String, evenWithStartedSteps:
         if (stored.run.status == RunStatus.Finished) return
         val started = stored.outcomeUnknown.firstOrNull()
         if (started != null && !evenWithStartedSteps) {
-            throw ExecutionConflictException(runId, ExecutionConflictReason.StepOutcomeUnknown, step = started.step)
+            throw stepConflict(
+                runId, ExecutionConflictReason.StepOutcomeUnknown, started.step, startedHere = false, leaseUntil = leaseEnd(started),
+            )
         }
         val state = stored.run.state
         val last = if (state is JsonObject && TurnCheckpoint.isTurn(state)) TurnCheckpoint.abandoned(state) else state

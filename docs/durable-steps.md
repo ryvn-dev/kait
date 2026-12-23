@@ -429,6 +429,12 @@ it:
   `StepOutcomeUnknown` at once, while the lease is still live and the
   other system may still be working on the call.
 
+`ExecutionConflictException` tells them apart: `startedHere` is true
+when the `start`, `resume` or run scope that throws started the step
+itself, and `leaseUntil` is the lease end the step recorded, on the
+store's time, or null. A `startedHere` of false does not say that the
+call is over (`UnknownOutcomeSignalTest`).
+
 In both, a request already sent can take effect after you asked about
 it. So reconcile like this:
 

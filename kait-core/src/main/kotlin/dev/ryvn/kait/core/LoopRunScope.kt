@@ -149,13 +149,14 @@ internal class LoopRunScope<C>(
                     throw ExecutionConflictException(
                         state.runId,
                         if (state.inFlight(key)) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown,
-                        expectedVersion = state.version, actualVersion = stored.run.version, step = key,
+                        expectedVersion = state.version, actualVersion = stored.run.version, step = key, approvalId = null,
+                        startedHere = state.startedHere(key), leaseUntil = leaseEnd(record),
                     )
                 }
                 null -> Unit
             }
             try {
-                state.version = state.store.startStep(state.runId, key, durableStepIntent(id, version, bound), state.version)
+                state.startStep(key, durableStepIntent(id, version, bound))
             } catch (e: Throwable) {
                 if (state.leftStarted(key, e)) element.noteLeftStarted()
                 throw e
@@ -637,6 +638,17 @@ internal class DurableRunState(
             true
         }
     }
+
+    /** Records the start of [step] with [intent]; the caller holds [mutex]. */
+    suspend fun startStep(step: StepKey, intent: JsonElement) {
+        version = store.startStep(runId, step, intent, version)
+        startedSteps += step
+    }
+
+    /** Whether this scope started [step] itself, so its call may still be in flight. */
+    fun startedHere(step: StepKey): Boolean = step in startedSteps
+
+    private val startedSteps = java.util.concurrent.ConcurrentHashMap.newKeySet<StepKey>()
 
     /** Records [step] as completed with [result], by [recordOutcome]; the caller holds [mutex]. */
     suspend fun completeStep(step: StepKey, result: JsonElement) {

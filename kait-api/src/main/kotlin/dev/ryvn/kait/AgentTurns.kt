@@ -14,8 +14,9 @@ import kotlinx.coroutines.flow.Flow
  * [resume] with its run id continues it and has its recorded results read back.
  *
  * A turn never completes over a write whose outcome is unknown: it throws ExecutionConflictException with reason
- * `StepOutcomeUnknown` naming the step, and the model's answer after that write is neither returned nor saved.
- * Reconcile the step, then [resume]. A runtime that does not run turns throws KAIT-E219.
+ * `StepOutcomeUnknown` naming the step, and the model's answer after that write is neither returned nor saved. It
+ * throws at once, while the other system may still be working on the call, so a first "not found" there is not yet an
+ * answer. Reconcile the step, then [resume]. A runtime that does not run turns throws KAIT-E219.
  */
 @ExperimentalKaitApi
 public suspend fun <C> Agent<C>.start(
@@ -38,7 +39,8 @@ public suspend fun <C> Agent<C>.start(
  * rejected one returns its rejection message to the model, an expired one its expiry, and the turn goes on as
  * [start] does. A write whose start was recorded but not its end is never run
  * again: while its owner's lease is live the call throws ExecutionConflictException with reason `StepRunning`,
- * after it `StepOutcomeUnknown`, also when the model has answered since. `RunRecords.runRecord` says what happened to
+ * after it `StepOutcomeUnknown`, also when the model has answered since. Over a write this call made itself it throws
+ * `StepOutcomeUnknown` at once, as [start] does. `RunRecords.runRecord` says what happened to
  * the run and what to do next. [context] is the requester's, as [start] took it: with the approver's, a call that has
  * not started throws reason `ApprovalBindingMismatch`. A runtime that does not run turns throws KAIT-E219.
  */

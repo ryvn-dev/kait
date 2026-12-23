@@ -547,11 +547,14 @@ public final class dev/ryvn/kait/EventEnvelopeKt {
 public final class dev/ryvn/kait/ExecutionConflictException : dev/ryvn/kait/KaitException {
 	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/ExecutionConflictReason;Ljava/lang/Long;Ljava/lang/Long;Ldev/ryvn/kait/StepKey;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ldev/ryvn/kait/ExecutionConflictReason;Ljava/lang/Long;Ljava/lang/Long;Ldev/ryvn/kait/StepKey;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/ExecutionConflictReason;Ljava/lang/Long;Ljava/lang/Long;Ldev/ryvn/kait/StepKey;Ljava/lang/String;ZLjava/time/Instant;)V
 	public final fun getActualVersion ()Ljava/lang/Long;
 	public final fun getApprovalId ()Ljava/lang/String;
 	public final fun getExpectedVersion ()Ljava/lang/Long;
+	public final fun getLeaseUntil ()Ljava/time/Instant;
 	public final fun getReason ()Ldev/ryvn/kait/ExecutionConflictReason;
 	public final fun getRunId ()Ljava/lang/String;
+	public final fun getStartedHere ()Z
 	public final fun getStep ()Ldev/ryvn/kait/StepKey;
 }
 

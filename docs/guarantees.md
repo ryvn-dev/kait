@@ -478,6 +478,8 @@ The process that made the call gets this at once, not at the end of the
 call's lease: the other system may still be working on it, so its "not
 found" is not yet an answer
 ([durable steps](durable-steps.md#when-the-other-system-has-no-record-of-it)).
+The exception's `startedHere` is true then, and its `leaseUntil` is the
+end of that lease.
 
 **Enforcement boundary.** `kait-core`,
 [`Turns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
@@ -492,7 +494,8 @@ and `withRecordedEnds()` gives the model the recorded end of a write;
 `finishRun()` refuses a run with a started step.
 
 **Verification boundary.** `UnsettledTurnTest`, `TurnStoreFailureTest`,
-`ResumeOverOpenStepTest`, `ChildAgentFailureTest`, `FinishRunTest`.
+`ResumeOverOpenStepTest`, `ChildAgentFailureTest`, `FinishRunTest`,
+`UnknownOutcomeSignalTest`.
 
 **Evidence level.** Tested; rests on: store compare-and-set.
 

@@ -22,9 +22,23 @@ pre-release: the API may change in any 0.x version.
   `InMemoryDocumentIndex` is a small keyword index, and
   `PassageSearchContract` checks an index of your own. See
   [the guide](docs/guide/retrieval.md).
+- `ExecutionConflictException.startedHere` and `leaseUntil`
+  (experimental) say how the step of a KAIT-E126 was started.
+  `startedHere` is true when the `start`, `resume` or run scope that
+  throws made the call itself, so the call may still be in flight at the
+  other system; `leaseUntil` is the lease end the step recorded, or
+  null. The message of `StepOutcomeUnknown` says which of the two it is
+  and what to do next. The constructor without them still works and
+  leaves them false and null.
 
 ### Fixed
 
+- The documentation described `StepOutcomeUnknown` only as what another
+  process gets once the owner's lease ended. The `start` or `resume` that
+  made the call gets it at once, while the other system may still be
+  working on it. A "not found" from that system is not yet an answer
+  then: never record "not sent" on the first one. See
+  [durable steps](docs/durable-steps.md#when-the-other-system-has-no-record-of-it).
 - `AgentListener.onToolCall` is no longer called when a child agent
   pauses for an approval (stable API behaviour). It was called with
   `Completed` at the pause, and again at each `resume`, though the child
