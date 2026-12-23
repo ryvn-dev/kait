@@ -1,0 +1,832 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.middleware
+
+import dev.ryvn.kait.AgentEvent
+import dev.ryvn.kait.ApprovalCall
+import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FinishReason
+import dev.ryvn.kait.LimitExceededException
+import dev.ryvn.kait.MaxStepsExceededException
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.RunLeases
+import dev.ryvn.kait.RunRecords
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.ToolCall
+import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.ToolCallRequest
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.ToolDeniedException
+import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.ToolResult
+import dev.ryvn.kait.ToolsBuilder
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.TurnEvent
+import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.childAgent
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.runScope
+import dev.ryvn.kait.streamResume
+import dev.ryvn.kait.streamTurn
+import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.io.IOException
+import java.time.Clock
+import java.time.Duration as JavaDuration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import kotlin.test.AfterTest
+import kotlin.test.Ignore
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+
+/**
+ * Everyone who says how a managed tool call ended says the same, once: the stream's ToolFinished event, the listener, the
+ * run's record, the call's stored step, and the result the model reads next. Each cell is one way a call can end, for a
+ * write that needs no person, one that was approved, one approved with changed arguments, a read, and a call to a child
+ * agent, over a store that works and over one that does not take the start or the end.
+ *
+ * A disabled test is a cell where they disagree today: it asserts what they should say, and fails when enabled.
+ */
+class SettlementProductTest {
+    @Serializable
+    private data class Room(val id: String)
+
+    private class Heard(private val then: suspend () -> Unit = {}) : AgentListener<Unit> {
+        val calls = mutableListOf<ToolCallRecord>()
+
+        override suspend fun onToolCall(call: ToolCallRecord, context: Unit) {
+            calls += call
+            then()
+        }
+    }
+
+    private class SetClock(var now: Instant = Instant.parse("2026-01-05T09:00:00Z")) : Clock() {
+        override fun instant(): Instant = now
+
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+
+        override fun withZone(zone: ZoneId): Clock = this
+    }
+
+    /** [kept], with what it does at each write that decides a call's end open to a test. */
+    private class FaultyStore(val kept: InMemoryExecutionStore) : ExecutionStore by kept, RunLeases, RunRecords {
+        var startStep: suspend (suspend () -> Long) -> Long = { it() }
+        var endStep: suspend (suspend () -> Long) -> Long = { it() }
+        var endEvent: suspend (suspend () -> Unit) -> Unit = { it() }
+        var saveRun: suspend (String, RunStatus, suspend () -> Long) -> Long = { _, _, save -> save() }
+
+        override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long =
+            saveRun(runId, status) { kept.saveRun(runId, status, state, expectedVersion) }
+
+        override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
+            startStep { kept.startStep(runId, step, intent, expectedVersion) }
+
+        override suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long =
+            endStep { kept.completeStep(runId, step, result, expectedVersion) }
+
+        override suspend fun failStep(runId: String, step: StepKey, error: JsonElement, expectedVersion: Long): Long =
+            endStep { kept.failStep(runId, step, error, expectedVersion) }
+
+        override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
+            val append: suspend () -> Unit = { kept.appendRunEvent(runId, eventId, event) }
+            if (event.getValue("data").jsonObject["from"]?.jsonPrimitive?.content == "Executing") endEvent(append) else append()
+        }
+
+        override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = kept.withRunLease(runId, block)
+
+        override suspend fun checkRunLease(runId: String) = kept.checkRunLease(runId)
+
+        override suspend fun runRecord(runId: String): JsonObject = kept.runRecord(runId)
+    }
+
+    /**
+     * One call and what happens to it: its [handler], the middleware [around] it inside the listener, its [store] and the
+     * [limit] of its run. [heard] runs once the listener was told.
+     */
+    private class Case(
+        val tool: String = "book",
+        val argumentsError: String? = null,
+        val handler: suspend () -> String = { "the room is booked" },
+        val around: suspend (ToolCallRequest, suspend () -> ToolResult) -> ToolResult = { _, handler -> handler() },
+        val allow: suspend () -> ToolDecision = { ToolDecision.Allow },
+        val onRejected: suspend () -> Unit = {},
+        val finishReason: FinishReason = FinishReason.ToolCalls,
+        val limit: Duration? = null,
+        val heard: suspend () -> Unit = {},
+        val store: FaultyStore.() -> Unit = {},
+    )
+
+    /** Whether a person is asked about the call, and what they answer. */
+    private enum class Person { NotAsked, Approves, Edits }
+
+    /**
+     * What each reader says of one call: the outcomes of its ToolFinished [events], of what the listener [heard] and of
+     * its end in the run's [record], how its [step] is stored, how many calls the record lists as [uncertain], and what
+     * the [model] reads.
+     */
+    private data class Told(
+        val events: List<String>,
+        val heard: List<String>,
+        val record: List<String>,
+        val step: String,
+        val uncertain: Int,
+        val model: String,
+    )
+
+    private companion object {
+        fun room(id: String): JsonObject = buildJsonObject { put("id", id) }
+
+        fun calls(call: ToolCall, finishReason: FinishReason = FinishReason.ToolCalls): ModelResponse =
+            ModelResponse(Message.Assistant("", listOf(call)), finishReason = finishReason)
+    }
+
+    private val clock = SetClock()
+    private val kept = InMemoryExecutionStore(clock = clock)
+    private val owner = TurnOwner(principal = "alice", tenant = "acme")
+    private val elsewhere = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+
+    @AfterTest
+    fun stop() = elsewhere.cancel()
+
+    private fun word(outcome: ToolCallOutcome, isError: Boolean): String = when (isError) {
+        (outcome != ToolCallOutcome.Completed) -> outcome.name
+        true -> "${outcome.name}, as an error"
+        false -> "${outcome.name}, as no error"
+    }
+
+    /** What a turn of [agent] over [store], one segment after the other, let everyone hear of its one call of [tool]. */
+    private inner class Watched(val store: FaultyStore, val tool: String, val heard: Heard = Heard()) {
+        val runId = "r1"
+        val events = mutableListOf<AgentEvent>()
+        var read: Message.ToolOutput? = null
+        private var ended: Any = "nothing"
+        lateinit var agent: SimpleAgent
+
+        /**
+         * Collects one segment of the turn and returns how it ended, a [Turn] or the failure. A segment that completed
+         * the turn has a ToolFinished for each ToolStarted.
+         */
+        suspend fun segment(items: Flow<TurnEvent>): Any {
+            val before = events.size
+            val last = try {
+                items.collect { item -> if (item is TurnEvent.Progress) events += item.event else ended = item }
+                ended
+            } catch (e: Exception) {
+                e
+            }
+            if (last is Turn.Completed) {
+                val seen = events.drop(before)
+                assertEquals(
+                    seen.filterIsInstance<AgentEvent.ToolStarted>().map { it.name }.sorted(),
+                    seen.filterIsInstance<AgentEvent.ToolFinished>().map { it.name }.sorted(),
+                )
+            }
+            return last
+        }
+
+        suspend fun start(): Any = segment(agent.streamTurn("go", runId, owner = owner))
+
+        suspend fun resume(vararg decisions: ApprovalDecision): Any = segment(agent.streamResume(runId, owner, *decisions))
+
+        /** Streams a run that no store keeps. */
+        suspend fun stream() {
+            runCatching { agent.stream("go", Unit).collect { events += it } }
+        }
+
+        fun finished(): List<AgentEvent.ToolFinished> = events.filterIsInstance<AgentEvent.ToolFinished>().filter { it.name == tool }
+
+        suspend fun told(): Told {
+            val stored = kept.loadRun(runId)
+            val record = if (stored == null) null else kept.runRecord(runId)
+            val ends = record?.getValue("events")?.jsonArray.orEmpty().map { it.jsonObject }.mapNotNull { event ->
+                val outcome = event["outcome"]?.jsonPrimitive?.content
+                when (event.getValue("kind").jsonPrimitive.content) {
+                    "tool.moved" -> outcome
+                    "tool.substituted" -> "$outcome without its handler"
+                    else -> null
+                }
+            }
+            val end = finished().lastOrNull()
+            return Told(
+                events = finished().map { word(it.outcome, it.isError) },
+                heard = heard.calls.filter { it.name == tool }.map { word(it.outcome, it.isError) },
+                record = ends,
+                step = when (val step = stored?.stepRecord(StepKey("tool-call:0:0", 0))) {
+                    null -> "none"
+                    is StepRecord.Started -> "started"
+                    is StepRecord.Completed -> step.result.jsonObject.getValue("outcome").jsonPrimitive.content
+                    is StepRecord.Failed -> step.error.jsonObject.getValue("outcome").jsonPrimitive.content
+                },
+                uncertain = record?.getValue("summary")?.jsonObject?.getValue("uncertain")?.jsonArray.orEmpty().size,
+                model = read?.let { if (it.text == end?.result && it.isError == end.isError) "the event's result" else "'${it.text}'" } ?: "nothing",
+            )
+        }
+    }
+
+    /** The write of [case], which asks a person first unless [person] says otherwise. */
+    private fun ToolsBuilder<Unit>.book(case: Case, person: Person) {
+        if (person == Person.NotAsked) {
+            writeTool<Room>("book", "Books a room.", allow = { _, _ -> case.allow() }, idempotencyKey = { room, _ -> "book:${room.id}" }) { _, _, _ ->
+                case.handler()
+            }
+        } else {
+            writeTool<Room>(
+                "book", "Books a room.",
+                allow = { _, _ -> case.allow() },
+                idempotencyKey = { room, _ -> "book:${room.id}" },
+                approval = requireApproval(
+                    principal = { _, _ -> "alice" },
+                    tenant = { _, _ -> "acme" },
+                    domainVersion = { _, _ -> "rooms@1" },
+                    approvers = { _, decidedBy -> decidedBy == "bob" },
+                    expiresIn = 30.minutes,
+                    editable = true,
+                ),
+            ) { _, _, _ -> case.handler() }
+        }
+    }
+
+    /** A turn whose model calls the tool of [case] once and then answers; [person] is asked about the write first. */
+    private fun watched(case: Case, person: Person): Watched {
+        val watched = Watched(FaultyStore(kept), case.tool, Heard(case.heard))
+        watched.agent = createAgent {
+            model = FakeModel { request ->
+                watched.read = request.messages.filterIsInstance<Message.ToolOutput>().lastOrNull()
+                if (watched.read != null) return@FakeModel ModelResponse(Message.Assistant("done"))
+                calls(ToolCall("call-1", case.tool, room("r-7"), case.argumentsError), case.finishReason)
+            }
+            maxRetries = 0
+            case.limit?.let { timeout = it }
+            executionStore = watched.store
+            tools {
+                book(case, person)
+                readTool<Room>("look", "Looks at a room.") { case.handler() }
+            }
+            middleware {
+                use(listenerMiddleware(watched.heard))
+                onToolRejected { _, _ -> case.onRejected() }
+                wrapToolCall { request, handler -> case.around(request) { handler(request) } }
+            }
+        }
+        return watched
+    }
+
+    /**
+     * A turn whose one call hands a reservation to a child agent, whose write runs [case]'s handler; a person is asked
+     * about that write when [person] says so. The child's next model call does [thenChild] first.
+     */
+    private fun delegating(case: Case, person: Person = Person.NotAsked, thenChild: () -> Unit = {}): Watched {
+        val watched = Watched(FaultyStore(kept), "stock")
+        val child = createAgent {
+            model = FakeModel { request ->
+                val wrote = request.messages.filterIsInstance<Message.ToolOutput>().lastOrNull()
+                if (wrote != null) {
+                    thenChild()
+                    return@FakeModel ModelResponse(Message.Assistant("got: ${wrote.text}"))
+                }
+                calls(ToolCall("call-c", "book", room("r-7")))
+            }
+            maxRetries = 0
+            executionStore = watched.store
+            tools { book(case, person) }
+        }
+        watched.agent = createAgent {
+            model = FakeModel { request ->
+                watched.read = request.messages.filterIsInstance<Message.ToolOutput>().lastOrNull()
+                if (watched.read != null) return@FakeModel ModelResponse(Message.Assistant("done"))
+                calls(ToolCall("call-1", "stock", buildJsonObject { put("message", "Book the room") }))
+            }
+            maxRetries = 0
+            executionStore = watched.store
+            childAgent("stock", child, "Books rooms.") { _, _ -> case.allow() }
+            middleware {
+                use(listenerMiddleware(watched.heard))
+                wrapToolCall { request, handler -> case.around(request) { handler(request) } }
+            }
+        }
+        return watched
+    }
+
+    private fun approval(id: String, person: Person): ApprovalDecision =
+        if (person == Person.Edits) {
+            ApprovalDecision.approve(id, by = "bob", arguments = room("r-8"))
+        } else {
+            ApprovalDecision.approve(id, by = "bob")
+        }
+
+    /** The run of [case] up to its end: started, and resumed with the decision of [person] when one is asked. */
+    private suspend fun ended(case: Case, person: Person = Person.NotAsked): Watched {
+        val watched = watched(case, person)
+        if (person == Person.NotAsked) {
+            case.store(watched.store)
+            watched.start()
+        } else {
+            val waiting = assertIs<Turn.AwaitingApproval>(watched.start())
+            case.store(watched.store)
+            watched.resume(approval(waiting.approvals.single().approvalId, person))
+        }
+        return watched
+    }
+
+    /** One story of a call that ended with [outcome], told once by everyone. */
+    private fun story(
+        outcome: ToolCallOutcome,
+        step: String = if (outcome == ToolCallOutcome.Unknown) "started" else outcome.name.lowercase(),
+        isError: Boolean = outcome != ToolCallOutcome.Completed,
+        reachedMiddleware: Boolean = true,
+        runGoesOn: Boolean = true,
+    ): Told {
+        val told = listOf(word(outcome, isError))
+        return Told(
+            events = told,
+            heard = if (reachedMiddleware) told else emptyList(),
+            record = listOf(outcome.name),
+            step = step,
+            uncertain = if (outcome == ToolCallOutcome.Unknown) 1 else 0,
+            model = if (runGoesOn) "the event's result" else "nothing",
+        )
+    }
+
+    /** What everyone says of a call that has not ended. */
+    private val nothing = Told(emptyList(), emptyList(), emptyList(), step = "none", uncertain = 0, model = "nothing")
+
+    /** One story of a call to a child agent, which has no step of its own in its parent's run. */
+    private fun child(outcome: ToolCallOutcome): Told = story(outcome, step = "none").copy(uncertain = 0)
+
+    private fun conflict(): Nothing = throw ExecutionConflictException("r1", ExecutionConflictReason.StaleVersion)
+
+    private fun reset(): Nothing = throw IOException("reset")
+
+    /** The run of a write that returned, whose turn stopped before it saved the result and was then resumed to its end. */
+    private suspend fun resumedUnsaved(person: Person): Watched {
+        val watched = ended(Case(store = { endStep = { end -> end().also { saveRun = { _, _, _ -> reset() } } } }), person)
+        assertEquals(1, watched.finished().size, "$person")
+        watched.store.saveRun = { _, _, save -> save() }
+        assertIs<Turn.Completed>(watched.resume(), "$person")
+        return watched
+    }
+
+    /** A turn whose child agent waits for a person, and goes on as [resumed] says once they approved. */
+    private suspend fun paused(resumed: Case): Watched {
+        var now = Case()
+        val watched = delegating(
+            Case(handler = { now.handler() }, around = { request, handler -> now.around(request, handler) }, allow = { now.allow() }),
+            Person.Approves,
+        )
+        val waiting = assertIs<Turn.AwaitingApproval>(watched.start())
+        assertEquals(nothing, watched.told())
+        now = resumed
+        watched.resume(approval(waiting.approvals.single().approvalId, Person.Approves))
+        return watched
+    }
+
+    /** Asserts every one of [cells] at once, so that a failure shows all that differ. */
+    private fun assertCells(
+        cells: Map<String, Pair<() -> Case, Told>>,
+        person: Person = Person.NotAsked,
+        end: suspend SettlementProductTest.(Case) -> Watched = { ended(it, person) },
+    ) {
+        val told = cells.mapValues { (_, cell) ->
+            var told: Told? = null
+            val fresh = SettlementProductTest()
+            try {
+                runTest { told = fresh.end(cell.first()).told() }
+            } finally {
+                fresh.stop()
+            }
+            told
+        }
+        assertEquals(cells.entries.joinToString("\n") { "${it.key}: ${it.value.second}" }, told.entries.joinToString("\n") { "${it.key}: ${it.value}" })
+    }
+
+    /** A handler that is still running when the middleware around it answers the call. */
+    private fun leftRunning(tool: String): Case {
+        val entered = CompletableDeferred<Unit>()
+        return Case(
+            tool,
+            handler = {
+                entered.complete(Unit)
+                awaitCancellation()
+            },
+            around = { request, handler ->
+                elsewhere.async { handler() }
+                entered.await()
+                ToolResult(request.call.id, "answered meanwhile")
+            },
+        )
+    }
+
+    /** A write whose start is still being stored when the middleware around it answers the call. */
+    private fun leftStarting(): Case {
+        val told = CompletableDeferred<Unit>()
+        return Case(
+            handler = { error("The handler ran.") },
+            around = { request, handler ->
+                elsewhere.async { handler() }
+                ToolResult(request.call.id, "answered meanwhile")
+            },
+            heard = { told.complete(Unit) },
+            store = {
+                startStep = { start ->
+                    told.await()
+                    start()
+                }
+            },
+        )
+    }
+
+    private val answered: suspend (ToolCallRequest, suspend () -> ToolResult) -> ToolResult =
+        { request, _ -> ToolResult(request.call.id, "answered from a cache") }
+
+    @Test
+    fun `everyone tells the same of a write, asked about or not, once`() {
+        val completed = story(ToolCallOutcome.Completed)
+        val unknown = story(ToolCallOutcome.Unknown, runGoesOn = false)
+        val cells: Map<String, Pair<() -> Case, Told>> = mapOf(
+            "it returned" to ({ Case() } to completed),
+            "it failed with nothing done" to ({ Case(handler = { throw ToolException("book", "The hotel is full.") }) } to story(ToolCallOutcome.Failed)),
+            "its handler refused it" to ({ Case(handler = { throw ToolDeniedException("book", "Not in your city.") }) } to story(ToolCallOutcome.Rejected)),
+            "it threw something else" to ({ Case(handler = { reset() }) } to story(ToolCallOutcome.Unknown)),
+            "a middleware's time limit cut it off" to
+                ({ Case(handler = { delay(1.hours).toString() }, around = { _, handler -> withTimeout(50.milliseconds) { handler() } }) } to unknown),
+            "a middleware left it running and answered" to ({ leftRunning("book") } to story(ToolCallOutcome.Unknown)),
+            "a middleware rewrote its result" to
+                ({ Case(around = { _, handler -> handler().withText("booked, ask at the desk") }) } to completed),
+            "a middleware threw after it returned" to (
+                { Case(around = { _, handler -> handler(); error("the audit log is full") }) } to
+                    story(ToolCallOutcome.Completed, isError = true, runGoesOn = false)
+                ),
+            "a middleware threw before it ran" to
+                ({ Case(around = { _, _ -> error("the audit log is full") }) } to story(ToolCallOutcome.Failed, step = "none", runGoesOn = false)),
+            "a middleware refused it before it ran" to
+                ({ Case(around = { _, _ -> throw LimitExceededException("too many calls") }) } to story(ToolCallOutcome.Rejected, step = "none", runGoesOn = false)),
+            "a middleware answered it" to
+                ({ Case(around = answered) } to completed.copy(record = listOf("Completed without its handler"), step = "none")),
+            "the store refused its start" to ({ Case(store = { startStep = { conflict() } }) } to story(ToolCallOutcome.Failed, step = "none", runGoesOn = false)),
+            "the store took its start and lost the answer" to ({ Case(store = { startStep = { start -> start(); reset() } }) } to unknown),
+            "the store lost its start" to ({ Case(store = { startStep = { reset() } }) } to unknown.copy(step = "none", uncertain = 0)),
+            "the run's record did not take its end" to ({ Case(store = { endEvent = { reset() } }) } to unknown.copy(record = emptyList())),
+            "the run's time limit cut it off" to ({ Case(handler = { awaitCancellation() }, limit = 5.minutes) } to unknown),
+            "a middleware answered it while its start was stored" to
+                ({ leftStarting() } to completed.copy(record = listOf("Completed without its handler"), step = "failed")),
+        )
+        for (person in Person.entries) {
+            assertCells(cells.mapKeys { "$person: ${it.key}" }, person)
+        }
+    }
+
+    @Test
+    fun `everyone tells the same of a read, once`() {
+        fun read(outcome: ToolCallOutcome, isError: Boolean = outcome != ToolCallOutcome.Completed, runGoesOn: Boolean = true) =
+            story(outcome, step = "none", isError = isError, runGoesOn = runGoesOn).copy(uncertain = 0)
+        assertCells(
+            mapOf(
+                "it returned" to ({ Case("look") } to read(ToolCallOutcome.Completed)),
+                "it failed" to ({ Case("look", handler = { reset() }) } to read(ToolCallOutcome.Failed)),
+                "its handler refused it" to ({ Case("look", handler = { throw ToolDeniedException("look", "Not yours.") }) } to read(ToolCallOutcome.Rejected)),
+                "a middleware left it running and answered" to ({ leftRunning("look") } to read(ToolCallOutcome.Completed)),
+                "the run's time limit cut it off" to
+                    ({ Case("look", handler = { awaitCancellation() }, limit = 5.minutes) } to read(ToolCallOutcome.Cancelled, runGoesOn = false)),
+                "a middleware answered it" to
+                    ({ Case("look", around = answered) } to read(ToolCallOutcome.Completed).copy(record = listOf("Completed without its handler"))),
+            ),
+        )
+    }
+
+    @Test
+    fun `everyone who is told of a call the gate refused tells the same, once`() {
+        assertCells(
+            mapOf(
+                "the gate refused it" to (
+                    { Case(allow = { ToolDecision.Deny("Not in your city.") }) } to
+                        story(ToolCallOutcome.Rejected, step = "none", reachedMiddleware = false)
+                    ),
+            ),
+        )
+    }
+
+    @Test
+    fun `the stream, a listener and the model are told the same of a call no store keeps, once`() {
+        fun unstored(told: Told) = told.copy(record = emptyList(), step = "none", uncertain = 0)
+        assertCells(
+            mapOf(
+                "it returned" to ({ Case() } to unstored(story(ToolCallOutcome.Completed))),
+                "it failed with nothing done" to ({ Case(handler = { throw ToolException("book", "The hotel is full.") }) } to unstored(story(ToolCallOutcome.Failed))),
+                "its handler refused it" to ({ Case(handler = { throw ToolDeniedException("book", "Not in your city.") }) } to unstored(story(ToolCallOutcome.Rejected))),
+                "it threw something else" to ({ Case(handler = { reset() }) } to unstored(story(ToolCallOutcome.Unknown))),
+                "a middleware left it running and answered" to ({ leftRunning("book") } to unstored(story(ToolCallOutcome.Unknown))),
+                "a middleware answered it" to ({ Case(around = answered) } to unstored(story(ToolCallOutcome.Completed))),
+                "a middleware threw after it returned" to (
+                    { Case(around = { _, handler -> handler(); error("the audit log is full") }) } to
+                        unstored(story(ToolCallOutcome.Completed, isError = true, runGoesOn = false))
+                    ),
+                "the gate refused it" to (
+                    { Case(allow = { ToolDecision.Deny("Not in your city.") }) } to
+                        unstored(story(ToolCallOutcome.Rejected, reachedMiddleware = false))
+                    ),
+            ),
+        ) { case -> watched(case, Person.NotAsked).also { it.stream() } }
+    }
+
+    @Test
+    fun `everyone but the collector that left tells the same of a write its cancellation cut off`() = runTest {
+        for (person in Person.entries) {
+            val fresh = SettlementProductTest()
+            val entered = CompletableDeferred<Unit>()
+            val case = Case(handler = { entered.complete(Unit); awaitCancellation() })
+            val watched = fresh.watched(case, person)
+            val waiting = if (person == Person.NotAsked) null else assertIs<Turn.AwaitingApproval>(watched.start()).approvals.single()
+            val collector = launch {
+                if (waiting == null) watched.start() else watched.resume(approval(waiting.approvalId, person))
+            }
+            entered.await()
+            collector.cancelAndJoin()
+
+            assertEquals(story(ToolCallOutcome.Unknown, runGoesOn = false).copy(events = emptyList()), watched.told(), "$person")
+        }
+    }
+
+    @Test
+    fun `a write no person was asked about is told once although the turn stops before it saves the result`() = runTest {
+        assertEquals(story(ToolCallOutcome.Completed), resumedUnsaved(Person.NotAsked).told())
+    }
+
+    @Test
+    fun `a call that waits for a person has not ended for anyone`() = runTest {
+        val watched = watched(Case(), Person.Approves)
+
+        assertIs<Turn.AwaitingApproval>(watched.start())
+
+        assertEquals(nothing, watched.told())
+    }
+
+    @Test
+    fun `everyone tells the same of a call a person turned down or answered too late, once`() = runTest {
+        for (late in listOf(false, true)) {
+            val fresh = SettlementProductTest()
+            val watched = fresh.watched(Case(handler = { error("The handler ran.") }), Person.Approves)
+            val waiting = assertIs<Turn.AwaitingApproval>(watched.start())
+            if (late) {
+                fresh.clock.now += JavaDuration.ofHours(1)
+                watched.resume()
+            } else {
+                watched.resume(ApprovalDecision.reject(waiting.approvals.single().approvalId, by = "bob", message = "Too expensive."))
+            }
+            assertEquals(
+                story(ToolCallOutcome.Rejected, step = if (late) "none" else "rejected", reachedMiddleware = false), watched.told(), "late: $late",
+            )
+        }
+    }
+
+    @Test
+    fun `everyone tells the same of a call to a child agent, once`() {
+        val rejects: () -> Unit = { throw ProviderException(400, "bad request") }
+        val nothingDone: suspend () -> String = { throw ToolException("book", "The hotel is full.") }
+        assertCells(
+            mapOf(
+                "it returned" to ({ Case() } to child(ToolCallOutcome.Completed)),
+                "a middleware answered it" to
+                    ({ Case(around = answered) } to child(ToolCallOutcome.Completed).copy(record = listOf("Completed without its handler"))),
+                "the gate refused it" to
+                    ({ Case(allow = { ToolDecision.Deny("Not in your city.") }) } to child(ToolCallOutcome.Rejected).copy(heard = emptyList())),
+            ),
+        ) { case -> delegating(case).also { it.start() } }
+        assertCells(
+            mapOf(
+                "it failed with nothing written" to ({ Case(handler = nothingDone) } to child(ToolCallOutcome.Failed)),
+                "it failed after its write landed" to ({ Case() } to child(ToolCallOutcome.Unknown)),
+            ),
+        ) { case -> delegating(case, thenChild = rejects).also { it.start() } }
+    }
+
+    @Test
+    fun `everyone tells the same of a call to a child agent that waited for a person, once`() {
+        assertCells(
+            mapOf(
+                "it returned" to ({ Case() } to child(ToolCallOutcome.Completed)),
+                "a middleware answered it" to ({ Case(around = answered) } to child(ToolCallOutcome.Completed)),
+                "the gate refused it" to
+                    ({ Case(allow = { ToolDecision.Deny("Not in your city.") }) } to child(ToolCallOutcome.Rejected).copy(heard = emptyList())),
+            ),
+        ) { case -> paused(case) }
+    }
+
+    @Test
+    @Ignore("The run's record says Completed of a write whose step the store did not close, while everyone else says Unknown.")
+    fun `everyone tells the same of a write whose step the store did not close`() {
+        val unknown = story(ToolCallOutcome.Unknown, runGoesOn = false)
+        for (person in Person.entries) {
+            assertCells(
+                mapOf(
+                    "$person: the store lost the end of its step" to ({ Case(store = { endStep = { reset() } }) } to unknown),
+                    "$person: the run's time limit ended first" to
+                        ({ Case(limit = 5.minutes, store = { endStep = { end -> delay(10.minutes); end() } }) } to unknown),
+                ),
+                person,
+            )
+        }
+    }
+
+    @Test
+    @Ignore("The stream shows a write that returned as an error when the run's time limit ends while a listener is told of it.")
+    fun `the stream shows a write as the listener heard it although the run's time limit ended while it was told`() {
+        assertCells(
+            mapOf(
+                "it returned" to
+                    ({ Case(limit = 5.minutes, heard = { delay(10.minutes) }) } to story(ToolCallOutcome.Completed, runGoesOn = false)),
+            ),
+        )
+    }
+
+    @Test
+    @Ignore("The stream leaves out the 'Error: ' that the model reads of a call to an unknown tool or with damaged arguments.")
+    fun `the stream shows a call to an unknown tool or with damaged arguments with the text the model reads`() {
+        val refused = story(ToolCallOutcome.Rejected, step = "none", reachedMiddleware = false)
+        assertCells(
+            mapOf(
+                "it names no tool" to ({ Case("cancel") } to refused),
+                "its arguments are damaged" to ({ Case(argumentsError = "no JSON object") } to refused),
+            ),
+        )
+    }
+
+    @Test
+    @Ignore("The run's record leaves out a call whose model reply was cut off, though the stream and the model hear of it.")
+    fun `the run's record holds a call whose reply was cut off`() = runTest {
+        val told = ended(Case(finishReason = FinishReason.Length)).told()
+
+        assertEquals(told.events, told.record)
+        assertEquals(listOf("Rejected"), told.record)
+    }
+
+    @Test
+    @Ignore("An approved write whose start is stored ends as Failed, not Unknown, when the store then refuses the run's status.")
+    fun `everyone tells the same of an approved write whose start is stored and whose run's status is refused`() {
+        val started: FaultyStore.() -> Unit = {
+            startStep = { start -> start().also { saveRun = { _, _, _ -> conflict() } } }
+        }
+        for (person in listOf(Person.Approves, Person.Edits)) {
+            assertCells(mapOf("$person" to ({ Case(store = started) } to story(ToolCallOutcome.Unknown, runGoesOn = false))), person)
+        }
+    }
+
+    @Test
+    @Ignore("A listener hears Failed, not Rejected, of an approval that expired while a middleware held the call.")
+    fun `everyone tells the same of an approval that expired while a middleware held the call`() = runTest {
+        val case = Case(around = { _, handler ->
+            clock.now += JavaDuration.ofHours(1)
+            handler()
+        })
+        assertEquals(story(ToolCallOutcome.Rejected, step = "none"), ended(case, Person.Approves).told())
+    }
+
+    @Test
+    @Ignore("A call the gate refused is told as Failed when an onToolRejected hook throws.")
+    fun `a refused call whose rejection hook throws is told as refused`() {
+        assertCells(
+            mapOf(
+                "the hook threw" to (
+                    { Case(allow = { ToolDecision.Deny("Not in your city.") }, onRejected = { error("the audit log is full") }) } to
+                        story(ToolCallOutcome.Rejected, step = "none", reachedMiddleware = false, runGoesOn = false)
+                    ),
+            ),
+        )
+    }
+
+    @Test
+    @Ignore("A listener hears Completed of a read that then fails because the run's record does not take its end.")
+    fun `a listener is told of a read whose end the store did not take what the stream says`() {
+        assertCells(
+            mapOf(
+                "the run's record did not take its end" to (
+                    { Case("look", store = { endEvent = { reset() } }) } to
+                        story(ToolCallOutcome.Failed, step = "none", runGoesOn = false).copy(record = emptyList())
+                    ),
+            ),
+        )
+    }
+
+    @Test
+    @Ignore("A listener hears Rejected of a read that returned before a middleware threw a call limit, and the stream says Failed.")
+    fun `a listener is told of a read that returned and was then refused by a middleware what the stream says`() {
+        assertCells(
+            mapOf(
+                "a middleware refused it after it returned" to (
+                    { Case("look", around = { _, handler -> handler(); throw LimitExceededException("too many calls") }) } to
+                        story(ToolCallOutcome.Failed, step = "none", runGoesOn = false)
+                    ),
+            ),
+        )
+    }
+
+    @Test
+    @Ignore("A resume sends a second ToolFinished for an approved write that ended before the turn stopped.")
+    fun `an approved write that ended is told once although the turn stops before it saves the result`() = runTest {
+        for (person in listOf(Person.Approves, Person.Edits)) {
+            assertEquals(story(ToolCallOutcome.Completed), SettlementProductTest().resumedUnsaved(person).told(), "$person")
+        }
+    }
+
+    @Test
+    @Ignore("completedToolCalls names a write that a middleware answered without calling its handler.")
+    fun `a write a middleware answered is not named among the calls that ran`() = runTest {
+        val agent = createAgent {
+            model = FakeModel { calls(ToolCall("call-1", "book", room("r-7"))) }
+            maxSteps = 2
+            tools {
+                writeTool<Room>("book", "Books a room.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { room, _ -> "book:${room.id}" }) { _, _, _ ->
+                    error("The handler ran.")
+                }
+            }
+            middleware { wrapToolCall { request, _ -> ToolResult(request.call.id, "answered from a cache") } }
+        }
+        val stopped = assertIs<MaxStepsExceededException>(runCatching { agent.invoke("go", Unit) }.exceptionOrNull())
+        assertEquals(emptyList(), stopped.completedToolCalls)
+    }
+
+    @Test
+    @Ignore("A listener hears Completed of a read after approval whose step the store did not close.")
+    fun `a read after approval whose end the store does not take is told as it is stored`() = runTest {
+        val watched = watched(Case("look"), Person.NotAsked)
+        val until = clock.now.plusSeconds(3600)
+        suspend fun look() = watched.agent.runScope(watched.store, "r1") {
+            callAfterApproval("look", 1, "look", room("r-7"), "alice", "acme", "rooms@1", until)
+        }
+        val waiting = assertIs<ApprovalCall.Waiting>(look()).approval
+        kept.decideApproval("r1", waiting.approvalId, approved = true, decidedBy = "bob")
+        watched.store.endStep = { reset() }
+
+        assertIs<IOException>(runCatching { look() }.exceptionOrNull())
+
+        assertIs<StepRecord.Started>(kept.loadRun("r1")!!.stepRecord(StepKey("look", 1)))
+        assertEquals(listOf(ToolCallOutcome.Unknown), watched.heard.calls.map { it.outcome })
+    }
+
+    @Test
+    @Ignore("A call to a child agent is told before the turn saves its result, so a resume tells it again.")
+    fun `a call to a child agent that returned is told once although the turn stops before it saves the result`() = runTest {
+        val watched = delegating(Case())
+        var returned = false
+        watched.store.saveRun = { runId, status, save ->
+            if (returned && runId == "r1") reset()
+            save().also { if (runId != "r1" && status == RunStatus.Finished) returned = true }
+        }
+        assertIs<IOException>(watched.start())
+        watched.store.saveRun = { _, _, save -> save() }
+
+        assertIs<Turn.Completed>(watched.resume())
+
+        assertEquals(child(ToolCallOutcome.Completed), watched.told())
+    }
+
+    @Test
+    @Ignore("A call to a child agent that stopped is told as Failed although it has not ended, and again once it has.")
+    fun `a call to a child agent that stopped is told once, when the resumed child ends it`() = runTest {
+        var stops = true
+        val watched = delegating(Case()) { if (stops) throw ProviderException(401, "credentials refused") }
+        assertIs<ProviderException>(watched.start())
+        stops = false
+
+        assertIs<Turn.Completed>(watched.resume())
+
+        assertEquals(child(ToolCallOutcome.Completed), watched.told())
+    }
+}
