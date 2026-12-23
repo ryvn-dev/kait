@@ -1306,11 +1306,13 @@ reconciled and the run can still be finished, each with its event, and a
 run lease is taken or given up without one. When
 the record fills up while a tool call with a step runs, that step and the
 call's outcome are what the call ended with, and only the call's own end
-events are missing from the record. The next model call of the turn is
-refused. So end the started steps, finish the run and continue under a
-new run id ([what can stay started](limitations.md#storage)). The
-in-memory store keeps a record with its run, under the same lock, and
-drops it when it evicts the run. Tested in `RunRecordsContract`
+events are missing from the record. The end event of a delegation that a
+`resume` refused is missing from a full record as well. The next model
+call of the turn is refused. So end the started steps, finish the run and
+continue under a new run id
+([what can stay started](limitations.md#storage)). The in-memory store
+keeps a record with its run, under the same lock, and drops it when it
+evicts the run. Tested in `RunRecordsContract`
 (`gradle/run-records-contract`) on both stores, and in
 `JdbcRunRecordsContract` on SQLite and PostgreSQL.
 
