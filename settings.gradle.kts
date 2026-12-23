@@ -37,6 +37,7 @@ include(":examples:evaluate-then-grow")
 include(":examples:doc-snippets")
 include(":examples:durable-approval")
 include(":examples:child-agent")
+include(":examples:pdf-chat")
 include(":examples:ktor-two-tenant")
 include(":examples:approval-ktor-postgres")
 

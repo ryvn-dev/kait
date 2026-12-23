@@ -42,6 +42,8 @@ always scripted.
 - [`child-agent`](child-agent) — a shop agent hands a reservation to a
   warehouse agent, whose API key expires after the write; the turn
   resumes and reserves once.
+- [`pdf-chat`](pdf-chat) — questions about an uploaded PDF, answered with
+  the file and page of every source, checked by code; needs a key to run.
 - [`ktor-two-tenant`](ktor-two-tenant) — one agent served to
   two tenants over Ktor, with a test kit for the tenant boundary.
 - [`approval-ktor-postgres`](approval-ktor-postgres) — a Ktor
