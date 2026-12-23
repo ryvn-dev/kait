@@ -475,8 +475,8 @@ a tool is asked, and after it the model reads what was recorded in place
 of the unknown result. A child agent's run
 stays open the same way, and the turn that called it with it.
 The process that made the call gets this at once, not at the end of the
-call's lease: the other system may still be working on it, so its "not
-found" is not yet an answer
+call's lease: the call may still be in flight, so a "not found" from
+where it was sent is not yet an answer
 ([durable steps](durable-steps.md#when-the-other-system-has-no-record-of-it)).
 The exception's `startedHere` is true then, and its `leaseUntil` is the
 end of that lease.
@@ -607,9 +607,9 @@ from `StepOutcomeUnknown`.
 **Evidence level.** Tested; rests on: store compare-and-set, store
 clock.
 
-**Outside the guarantee.** The lease bounds the owner, not the other
-system, which may still be working on the call when
-`StepOutcomeUnknown` is thrown. The runtime enforces the lease, not the
+**Outside the guarantee.** The lease bounds the owner, not the call it
+sent, which may still be in flight when `StepOutcomeUnknown` is
+thrown. The runtime enforces the lease, not the
 store: a reconciler that writes a step record by hand can end a step
 its live owner is still running. A step started by 0.1.0-alpha.1 has
 no lease and is unknown at once.
