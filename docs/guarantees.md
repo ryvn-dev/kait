@@ -449,7 +449,9 @@ key is what keeps that safe, if the system it calls drops a repeated
 one. A `durableStep` given `ToolRetryPolicy.Transient` runs its block
 again in the same way, inside one recorded start, and the block's own
 key is what keeps that safe. The model calling the tool again is a
-new operation. Reconciling an unknown outcome is the application's.
+new operation. Reconciling an unknown outcome is the application's. A
+write of a run scope outside any step whose lost end is reported
+`Completed` ([limitations](limitations.md#tools-and-concurrency)).
 
 ### A turn does not end while a write of it has no known outcome
 
