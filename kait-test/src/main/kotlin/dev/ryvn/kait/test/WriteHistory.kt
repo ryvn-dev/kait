@@ -1,0 +1,697 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.test
+
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.test.HistoryResult.Answer
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import java.time.Clock
+import java.time.Instant
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.toJavaDuration
+import kotlin.time.toKotlinDuration
+
+/** What every history of one [verifyWrites] is made of. */
+internal class WritePlan<A>(
+    val createStore: suspend (Clock) -> ExecutionStore,
+    val app: suspend CrashTest.Process.() -> A,
+    val keyLifetime: Duration?,
+    val calls: List<Call<A>>,
+    val recover: Call<A>?,
+    val invariants: List<Invariant<A>>,
+) {
+    class Call<A>(val name: String, val block: suspend CrashTest.Process.(A) -> Any?)
+
+    class Invariant<A>(val rule: String, val check: suspend CrashTest.Process.(A) -> Unit)
+}
+
+/**
+ * Runs the scenario of [plan] once, on new storage, with [faults]: it notes every event a fault could be put at, applies
+ * those of [faults], and checks the built-in rules as it goes. [clean] is the history without a fault, null for that one.
+ */
+internal class WriteHistory<A>(
+    private val plan: WritePlan<A>,
+    private val faults: List<PlannedFault>,
+    private val clean: HistoryResult?,
+    private val virtualTime: Boolean,
+) : StoreWatch, OutsideWatch {
+    private class Over : Exception()
+
+    /** A step of a run that was stored as started. */
+    private class Write(val runId: String, val step: StepKey, val call: String, val callNumber: Int, val lease: Instant?) {
+        val keys = mutableSetOf<String>()
+        var effects = 0
+        var end: String? = null
+
+        override fun toString(): String = "step \"${step.id}\" of run \"$runId\""
+    }
+
+    private class Pending(val key: String, val answer: String, val write: Write?, val landsAt: Instant)
+
+    private val lock = Any()
+    private val clock = SettableClock(Instant.parse("2026-01-05T09:00:00Z"))
+    private val system = CountingSystem()
+    private lateinit var storage: ExecutionStore
+    private lateinit var process: CrashTest.Process
+    private lateinit var store: FaultyStore
+    private var app: A? = null
+
+    private val steps = mutableListOf<String>()
+    private val counts = HashMap<String, Int>()
+    private val events = mutableListOf<String>()
+    private val candidates = mutableListOf<Candidate>()
+    private val fired = LinkedHashMap<PlannedFault, Int>()
+    private var position = 0
+    private var afterChange = false
+    private var broken: Broken? = null
+    private var misuse: String? = null
+
+    private var callName = ""
+    private var callNumber = 0
+    private var storeDown = false
+    private var stoppingAfter: StoreChange? = null
+    private var stopSaid = false
+    private var hanging = false
+
+    private val runIds = linkedSetOf<String>()
+    private val writes = mutableListOf<Write>()
+    private val expiries = HashMap<StepKey, Instant>()
+    private val lastEffect = HashMap<String, Instant>()
+    private val pending = mutableListOf<Pending>()
+    private val askedTooEarly = mutableSetOf<String>()
+    private var effectsOutsideWrites = 0
+    private val answers = LinkedHashMap<String, Answer>()
+    private val lastThrown = LinkedHashMap<String, Exception?>()
+
+    suspend fun run(): HistoryResult {
+        storage = plan.createStore(clock)
+        system.watch = this
+        try {
+            checkStorage()
+            newProcess()
+            val open = mutableListOf<WritePlan.Call<A>>()
+            for (call in plan.calls) {
+                if (make(call, repeatable = true)) continue
+                plan.recover?.let { make(it) }
+                if (!make(call, repeatable = true)) open += call
+            }
+            settle(open)
+            checkEnd()
+        } catch (over: Over) {
+            // The history ends here: a rule is broken, or nothing can be said.
+        }
+        return HistoryResult(
+            faults, steps, broken, misuse, events, candidates, fired, system.effects, effectsOutsideWrites,
+            writes.map { it.step.id }.toSet(), answers,
+        )
+    }
+
+    private suspend fun checkStorage() {
+        if (storage.now() != clock.instant()) {
+            misuse = "createStore returned a store that reads another clock. Build it on the clock of the block: " +
+                "createStore = { clock -> InMemoryExecutionStore(clock = clock) }."
+        } else if (storage.listResumableRuns(1).isNotEmpty() || storage.listApprovals(1).isNotEmpty()) {
+            misuse = "createStore returned a store that already holds runs. Return a store over new, empty storage each time it is called."
+        }
+        endIfOver()
+    }
+
+    // ---- The process and its calls ----
+
+    private suspend fun newProcess() {
+        while (true) {
+            store = FaultyStore(storage).also { it.watch = this }
+            process = CrashTest.Process(store, system, clock)
+            stopSaid = false
+            begin("start-up")
+            when (val outcome = outcomeOf { plan.app.invoke(process) }) {
+                is Outcome.Returned -> {
+                    @Suppress("UNCHECKED_CAST")
+                    app = outcome.value as A
+                    if (!store.stopped) return
+                }
+                is Outcome.Threw -> if (!store.stopped) {
+                    if (clean == null) {
+                        misuse = "the app block fails without any fault: ${thrown(outcome.error)}"
+                    } else {
+                        breaks(
+                            "The application starts again",
+                            "building it threw ${thrown(outcome.error)}",
+                            "What the app block does with the store must work on what a stopped process left there.",
+                        )
+                    }
+                }
+            }
+            endIfOver()
+            say("The process stops while it starts")
+            advance(1.seconds)
+        }
+    }
+
+    /** A new process comes up a second after the last one stopped. */
+    private suspend fun restart() {
+        if (!stopSaid) say("The process stops")
+        advance(1.seconds)
+        newProcess()
+        say("A new process starts")
+    }
+
+    /**
+     * Makes [call], again on a new process whenever one stops, until it is answered; true when it returned, false when
+     * the caller got an exception. A [repeatable] call may be made once more after its answer.
+     */
+    private suspend fun make(call: WritePlan.Call<A>, repeatable: Boolean = false): Boolean {
+        while (true) {
+            val at = begin(call.name)
+            offerClock(at)
+            moveClock(at)
+            val recovering = call === plan.recover
+            say(if (recovering) "The application runs recover" else "The caller calls \"${call.name}\"" + if (at.nth > 1) " again" else "")
+            val line = steps.size
+            @Suppress("UNCHECKED_CAST")
+            val outcome = outcomeOf { call.block(process, app as A) }
+            storeDown = false
+            if (store.stopped && misuse == null && broken == null) {
+                restart()
+                if (!recovering) plan.recover?.let { make(it) }
+                continue
+            }
+            val said = when (outcome) {
+                is Outcome.Returned -> "returns ${saying(outcome.value).take(120)}"
+                is Outcome.Threw -> "throws " + thrown(outcome.error).let { if (it == lastThrown[call.name]?.let(::thrown)) "the same" else it }
+            }
+            if (steps.size == line) steps[line - 1] += ", which $said" else say("${if (recovering) "recover" else "\"${call.name}\""} $said")
+            if (outcome is Outcome.Threw && outcome.error is AssertionError) {
+                breaks(
+                    "The check in ${if (recovering) "recover" else "call(\"${call.name}\")"} holds",
+                    outcome.error.message ?: outcome.error.toString(),
+                    "A check inside a call must hold in every history. Put what is true only at the end into invariant(...).",
+                )
+            }
+            endIfOver()
+            return when (outcome) {
+                is Outcome.Returned -> {
+                    lastThrown[call.name] = null
+                    if (!recovering) checkAnswer(call, outcome.value)
+                    endIfOver()
+                    if (repeatable) repeat(call, at)
+                    true
+                }
+                is Outcome.Threw -> {
+                    if (clean == null && misuse == null) {
+                        misuse = "${if (recovering) "recover" else "call(\"${call.name}\")"} throws without any fault: " +
+                            "${thrown(outcome.error)}. Make the scenario succeed first; if this call must fail, put assertFailsWith into its block."
+                    }
+                    endIfOver()
+                    lastThrown[call.name] = outcome.error as? Exception
+                    false
+                }
+            }
+        }
+    }
+
+    /** The caller makes an answered [call] a second time, if that is the fault; whatever it is told, it has its answer. */
+    private suspend fun repeat(call: WritePlan.Call<A>, begun: Arrival) {
+        val now = Arrival(begun.event, begun.nth, ++position, false)
+        offer(now, FaultKind.Again, FaultKind.AgainLater)
+        when (faultAt(now, FaultKind.Again, FaultKind.AgainLater)) {
+            FaultKind.Again -> {
+                sayFault("The caller got the answer and asks once more")
+                make(call)
+            }
+            FaultKind.AgainLater -> {
+                advance(maxOf(1.days, plan.keyLifetime ?: Duration.ZERO) + 1.seconds)
+                sayFault("${maxOf(1.days, plan.keyLifetime ?: Duration.ZERO)} pass, and the caller who got the answer asks once more")
+                make(call)
+            }
+            else -> Unit
+        }
+    }
+
+    /** The time after the last call: recovery runs, and callers who got an exception try again, until nothing changes. */
+    private suspend fun settle(open: MutableList<WritePlan.Call<A>>) {
+        var before: List<String>? = null
+        for (wait in listOf(Duration.ZERO, 10.minutes, 1.hours, 1.days, 7.days)) {
+            if (wait > Duration.ZERO) {
+                say("$wait pass")
+                advance(wait)
+                endIfOver()
+            }
+            plan.recover?.let { make(it) }
+            open.removeAll(open.filter { make(it) })
+            val refused = open.map { "${it.name}: ${lastThrown[it.name]}" }
+            if (writes.all { it.end != null } && pending.isEmpty() && (open.isEmpty() || refused == before)) return
+            before = refused
+        }
+    }
+
+    private sealed interface Outcome {
+        class Returned(val value: Any?) : Outcome
+
+        class Threw(val error: Throwable) : Outcome
+    }
+
+    private suspend fun outcomeOf(block: suspend () -> Any?): Outcome {
+        hanging = false
+        val limit = if (virtualTime) 1.hours else 1.minutes
+        val outcome = withTimeoutOrNull(limit) {
+            try {
+                Outcome.Returned(block())
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                Outcome.Threw(e)
+            } catch (e: ProcessStopped) {
+                Outcome.Threw(e)
+            } catch (e: AssertionError) {
+                Outcome.Threw(e)
+            }
+        }
+        if (outcome != null) return outcome
+        if (hanging) {
+            breaks(
+                "Every call ends",
+                "\"$callName\" was still waiting after $limit",
+                "The outside system did not answer and the application waits for it without a limit. Put a timeout around the outside call.",
+            )
+        } else {
+            misuse = "\"$callName\" did not end within $limit. The clock of the store stands still while a call runs and moves on between " +
+                "calls, so do not wait in a call until a lease ends: throw, or return, and let recover or the next call go on. If the " +
+                "application works on threads of its own, such as Dispatchers.IO, run the test in runBlocking and not in runTest."
+        }
+        throw Over()
+    }
+
+    private fun endIfOver() {
+        if (broken != null || misuse != null) throw Over()
+    }
+
+    // ---- Events and faults ----
+
+    /** The [nth] time [event] came; [sameAsBefore] when it is a stored change right after another one. */
+    private class Arrival(val event: String, val nth: Int, val position: Int, val sameAsBefore: Boolean)
+
+    private fun begin(name: String): Arrival {
+        callName = name
+        callNumber++
+        return arrive(name)
+    }
+
+    private fun arrive(event: String, change: Boolean = false): Arrival {
+        val nth = (counts[event] ?: 0) + 1
+        counts[event] = nth
+        events += "$event#$nth"
+        if (events.size > MAX_EVENTS && misuse == null) {
+            misuse = "one history made more than $MAX_EVENTS store changes and outside calls. End the loop that makes them: the clock of " +
+                "the store stands still while a call runs, so waiting in a loop for a lease to end never ends."
+        }
+        return Arrival(event, nth, ++position, change && afterChange).also { afterChange = change }
+    }
+
+    private fun offer(at: Arrival, vararg kinds: FaultKind) {
+        for (kind in kinds) {
+            candidates += Candidate(PlannedFault(kind, at.event, at.nth), at.position, at.sameAsBefore && kind == FaultKind.StopBefore)
+        }
+    }
+
+    private fun faultAt(at: Arrival, vararg kinds: FaultKind): FaultKind? =
+        faults.firstOrNull { it !in fired && it.event == at.event && it.nth == at.nth && it.kind in kinds }
+            ?.also { fired[it] = at.position }?.kind
+
+    /** The moments the clock can pass from here, each with what it ends. */
+    private fun deadlines(): Map<FaultKind, Instant> {
+        val now = clock.instant()
+        val leases = writes.filter { it.end == null }.mapNotNull { it.lease }
+        val keys = plan.keyLifetime?.let { life -> lastEffect.values.map { it.plus(life.toJavaDuration()) } }.orEmpty()
+        return listOf(FaultKind.LeaseOver to leases, FaultKind.ApprovalOver to expiries.values, FaultKind.KeyOver to keys)
+            .mapNotNull { (kind, ends) -> ends.maxOrNull()?.takeIf { it >= now }?.let { kind to it } }
+            .toMap()
+    }
+
+    private fun offerClock(at: Arrival) = offer(at, *deadlines().keys.toTypedArray())
+
+    private fun moveClock(at: Arrival) {
+        val deadlines = deadlines()
+        val kind = faultAt(at, *deadlines.keys.toTypedArray()) ?: return
+        val passed = java.time.Duration.between(clock.instant(), deadlines.getValue(kind)).toKotlinDuration() + 1.seconds
+        val what = when (kind) {
+            FaultKind.LeaseOver -> "the lease of the started write is over"
+            FaultKind.ApprovalOver -> "the approval has expired"
+            else -> "the outside system has forgotten the idempotency keys"
+        }
+        sayFault("$passed pass: $what")
+        advance(passed)
+    }
+
+    /** Moves the clock on by [time]; an outside call that was still in flight takes effect on the way, at its own time. */
+    private fun advance(time: Duration) {
+        val end = clock.instant().plus(time.toJavaDuration())
+        val landing = pending.filter { it.landsAt <= end }.sortedBy { it.landsAt }
+        pending.removeAll(landing)
+        for (late in landing) {
+            clock.set(late.landsAt)
+            say("Meanwhile the outside system carries out the earlier call with key \"${late.key}\"")
+            takeEffect(late.key, late.answer, late.write)
+        }
+        clock.set(end)
+    }
+
+    // ---- The store ----
+
+    override fun due(change: StoreChange): FaultyStore.Effect? = synchronized(lock) {
+        if (change.point == StorePoint.RunEvent) return if (storeDown) FaultyStore.Effect.Fail(null) else null
+        val at = arrive(change.point.name, change = true)
+        if (misuse != null) return FaultyStore.Effect.StopBefore
+        if (storeDown) return FaultyStore.Effect.Fail(null)
+        if (change.point == StorePoint.StepStart || change.point == StorePoint.StepEnd || change.point == StorePoint.ApprovalDecision) {
+            offerClock(at)
+            moveClock(at)
+        }
+        offer(at, FaultKind.StopBefore, FaultKind.StopAfter, FaultKind.StoreDown)
+        when (faultAt(at, FaultKind.StopBefore, FaultKind.StopAfter, FaultKind.StoreDown)) {
+            FaultKind.StopBefore -> {
+                stops("The process stops just before ${named(change)} is stored")
+                FaultyStore.Effect.StopBefore
+            }
+            FaultKind.StopAfter -> {
+                stoppingAfter = change
+                FaultyStore.Effect.StopAfter
+            }
+            FaultKind.StoreDown -> {
+                storeDown = true
+                sayFault("The store loses its connection before ${named(change)} is stored, and takes no change until this call ends")
+                FaultyStore.Effect.Fail(null)
+            }
+            else -> null
+        }
+    }
+
+    override fun stored(change: StoreChange): Unit = synchronized(lock) {
+        runIds += change.runId
+        val step = change.step
+        when (change.point) {
+            StorePoint.StepStart -> if (step != null) {
+                expiries -= step
+                val write = Write(change.runId, step, callName, callNumber, change.until)
+                writes += write
+                say("The start of $write is stored")
+            }
+            StorePoint.StepEnd -> if (step != null) {
+                say("${named(change)} is stored".replaceFirstChar(Char::uppercase))
+                writes.lastOrNull { it.runId == change.runId && it.step == step }?.let { ended(it, change.detail.orEmpty()) }
+            }
+            StorePoint.ApprovalRequest -> if (step != null) {
+                change.until?.let { expiries[step] = it }
+                say("Run \"${change.runId}\" stores a request for a person's approval of step \"${step.id}\"")
+            }
+            StorePoint.ApprovalDecision, StorePoint.RunFinish ->
+                say("${named(change)} is stored".replaceFirstChar(Char::uppercase))
+            StorePoint.RunSave, StorePoint.RunEvent -> Unit
+        }
+        if (stoppingAfter === change) stops("The process stops right after ${named(change)} is stored")
+    }
+
+    private fun named(change: StoreChange): String = when (change.point) {
+        StorePoint.RunSave -> "the state of run \"${change.runId}\""
+        StorePoint.RunFinish -> "the finish of run \"${change.runId}\""
+        StorePoint.StepStart -> "the start of step \"${change.step?.id}\" of run \"${change.runId}\""
+        StorePoint.StepEnd -> "the end of step \"${change.step?.id}\" of run \"${change.runId}\", ${change.detail},"
+        StorePoint.ApprovalRequest -> "the request for approval of step \"${change.step?.id}\""
+        StorePoint.ApprovalDecision -> "the person's decision, ${change.detail},"
+        StorePoint.RunEvent -> "an event"
+    }
+
+    private fun stops(sentence: String) {
+        stopSaid = true
+        sayFault(sentence)
+    }
+
+    private fun ended(write: Write, end: String) {
+        write.end = end
+        if (end == "failed" && write.effects > 0) failedButHappened(write)
+        if (end == "completed" && write.keys.isNotEmpty() && write.keys.none { it in system.effects } && pending.none { it.key in write.keys }) {
+            breaks(
+                "A write stored as completed took effect",
+                "$write is stored as completed, and the outside system made no effect for ${quoted(write.keys)}",
+                "Store a write as completed only on the outside system's own answer: the one act(key) returned, or what find(key) says now.",
+                rank = 1,
+            )
+        }
+    }
+
+    // ---- The outside system ----
+
+    private sealed interface Reply {
+        class Text(val text: String) : Reply
+
+        class Broke(val error: IOException) : Reply
+
+        class Stops(val where: String) : Reply
+
+        object Never : Reply
+    }
+
+    override suspend fun act(key: String, answer: String): String = when (val reply = replyTo(key, answer)) {
+        is Reply.Text -> reply.text
+        is Reply.Broke -> throw reply.error
+        is Reply.Stops -> store.stopNow(reply.where)
+        Reply.Never -> awaitCancellation()
+    }
+
+    private fun replyTo(key: String, answer: String): Reply = synchronized(lock) {
+        store.checkAlive()
+        val at = arrive("act")
+        if (misuse != null) return Reply.Stops("This history was given up")
+        val write = runningWrite()
+        write?.keys?.add(key)
+        offer(at, FaultKind.Lost, FaultKind.Unsent, FaultKind.Late, FaultKind.StopInFlight)
+        if (virtualTime) offer(at, FaultKind.Hang)
+        val call = "The outside system gets a call with key \"$key\""
+        when (faultAt(at, FaultKind.Lost, FaultKind.Unsent, FaultKind.Late, FaultKind.StopInFlight, FaultKind.Hang)) {
+            FaultKind.Lost -> {
+                say(call)
+                takeEffect(key, answer, write)
+                sayFault("Its answer is lost: the application sees an IOException")
+                Reply.Broke(IOException("The connection dropped before the answer came."))
+            }
+            FaultKind.Unsent -> {
+                sayFault("A call to the outside system with key \"$key\" fails and never arrives: the application sees an IOException")
+                Reply.Broke(IOException("The connection could not be made."))
+            }
+            FaultKind.Late -> {
+                sayFault("$call. The connection breaks, the application sees an IOException, and the outside system goes on working")
+                landLater(key, answer, write)
+                Reply.Broke(IOException("The connection dropped before the answer came."))
+            }
+            FaultKind.Hang -> {
+                sayFault("$call and does not answer; it goes on working")
+                landLater(key, answer, write)
+                hanging = true
+                Reply.Never
+            }
+            FaultKind.StopInFlight -> {
+                stops("$call. The process stops while it waits, and the outside system goes on working")
+                landLater(key, answer, write)
+                Reply.Stops("The process of this FaultyStore stopped while the outside system worked on key \"$key\"")
+            }
+            else -> {
+                say(call)
+                Reply.Text(takeEffect(key, answer, write))
+            }
+        }
+    }
+
+    override fun find(key: String): String? = synchronized(lock) {
+        store.checkAlive()
+        val at = arrive("find")
+        if (misuse != null) store.stopNow("This history was given up")
+        offer(at, FaultKind.FindDown)
+        if (faultAt(at, FaultKind.FindDown) != null) {
+            sayFault("The application asks the outside system about key \"$key\", and the question fails with an IOException")
+            throw IOException("The connection could not be made.")
+        }
+        val answer = system.firstAnswer(key)
+        if (answer == null && pending.any { it.key == key }) askedTooEarly += key
+        say("The application asks the outside system about key \"$key\": ${answer?.let { "\"$it\"" } ?: "not found"}")
+        answer
+    }
+
+    /** The write whose handler makes the outside call that comes now: one this call started and that has made none yet. */
+    private fun runningWrite(): Write? {
+        val here = writes.filter { it.callNumber == callNumber && it.end == null }
+        return here.singleOrNull { it.keys.isEmpty() } ?: here.singleOrNull()
+    }
+
+    private fun landLater(key: String, answer: String, write: Write?) {
+        val left = write?.lease?.let { java.time.Duration.between(clock.instant(), it).toKotlinDuration() / 2 } ?: LATE_AFTER
+        val wait = if (left > Duration.ZERO) minOf(left, LATE_AFTER) else LATE_AFTER
+        pending += Pending(key, answer, write, clock.instant().plus(wait.toJavaDuration()))
+    }
+
+    private fun takeEffect(key: String, answer: String, write: Write?): String {
+        val now = clock.instant()
+        val first = system.firstAnswer(key)
+        val remembered = plan.keyLifetime?.let { life -> lastEffect[key]?.plus(life.toJavaDuration())?.let { now <= it } } == true
+        if (first != null && remembered) {
+            say("It knows the key and answers as before: no new effect")
+            return first
+        }
+        system.effect(key, answer)
+        lastEffect[key] = now
+        if (write == null) effectsOutsideWrites++ else write.effects++
+        val times = system.effects.count { it == key }
+        say("The write with key \"$key\" takes effect" + if (times > 1) ", for the ${if (times == 2) "second" else "${times}th"} time" else "")
+        if (times > 1) {
+            breaks(
+                "One idempotency key takes effect once",
+                "key \"$key\" took effect $times times" + if (write == null) "" else ", at last by $write",
+                (if (key in askedTooEarly) TOO_EARLY else "The write was sent again although its first call may have gone through. Before a second " +
+                    "attempt ask the outside system about the key, once the lease of the first is over.") +
+                    (if (plan.keyLifetime == null) " If the real system drops a repeated key, say for how long: keyLifetime = 24.hours." else "") +
+                    otherCallHint(),
+                rank = 0,
+            )
+        }
+        if (write?.end == "failed") failedButHappened(write)
+        return answer
+    }
+
+    private fun failedButHappened(write: Write) = breaks(
+        "A write stored as failed took no effect",
+        "$write is stored as failed, and ${quoted(write.keys)} took effect",
+        if (write.keys.any { it in askedTooEarly }) {
+            TOO_EARLY
+        } else {
+            "An exception from the outside call does not say that nothing happened. Let it pass through the handler, so the write stays " +
+                "started, and settle it by what the outside system says about the key. Throw a ToolException only for a refusal."
+        },
+        rank = 1,
+    )
+
+    // ---- What the caller is told, and the end ----
+
+    private suspend fun checkAnswer(call: WritePlan.Call<A>, value: Any?) {
+        val said = saying(value)
+        val left = writes.filter { it.call == call.name && it.end == null }
+        if (call.name !in answers) answers[call.name] = Answer(said, left.isEmpty())
+        val usual = clean?.answers?.get(call.name)
+        if (left.isNotEmpty() && usual != null && usual.writesEnded && usual.said == said) {
+            breaks(
+                "A call is answered as done only when the end of its write is stored",
+                "\"${call.name}\" returned ${said.take(120)}, as it does without a fault, while ${left.first()} has no stored end",
+                "The caller cannot tell this answer from a success. Let the exception of the turn pass, or return another value for a write " +
+                    "whose outcome is unknown.",
+            )
+        }
+        if (value is Turn.Completed) {
+            val run = storage.loadRun(value.runId)?.run
+            if (run != null && run.status != RunStatus.Finished) {
+                breaks(
+                    "A turn is returned as completed only when its run is stored as finished",
+                    "\"${call.name}\" returned Turn.Completed and run \"${value.runId}\" is stored as ${run.status}",
+                    "This looks like a fault of the store or of Kait, not of the application.",
+                )
+            }
+        }
+    }
+
+    private suspend fun checkEnd() {
+        val left = runIds.flatMap { id -> storage.loadRun(id)?.steps.orEmpty().filterIsInstance<StepRecord.Started>().map { it.step.id to id } }
+        if (left.isNotEmpty() && lastThrown.values.none { it != null && reports(it) }) {
+            breaks(
+                "A started write ends as completed or failed, or is reported as unknown",
+                "step \"${left.first().first}\" of run \"${left.first().second}\" is still started, and no call or recover threw at the end",
+                "Settle it in recover { }, or let recover throw while a write is open: check(open.isEmpty()) { \"outcome unknown: \$open\" }.",
+            )
+        }
+        endIfOver()
+        val usual = clean?.effects
+        if (usual != null && system.effects.size > usual.size) {
+            breaks(
+                "No history makes more effects than the one without a fault",
+                "${system.effects.size} effects, ${quoted(system.effects)}, where ${usual.size} belong: ${quoted(usual)}",
+                "The same business write went out under two keys. Make the key from the business id, such as the order or invoice, and not " +
+                    "from the run, the attempt or a random value." + otherCallHint(),
+                rank = 0,
+            )
+        }
+        endIfOver()
+        system.watch = null
+        val last = CrashTest.Process(FaultyStore(storage), system, clock)
+        for (invariant in plan.invariants) {
+            try {
+                invariant.check.invoke(last, plan.app.invoke(last))
+            } catch (e: Throwable) {
+                currentCoroutineContext().ensureActive()
+                if (e !is Exception && e !is AssertionError) throw e
+                breaks(invariant.rule, e.message ?: e.toString(), "This is an invariant of your own test.")
+                endIfOver()
+            }
+        }
+    }
+
+    /** A model scripted by arrival order asks for its first call again after a restart; the advice of a double write says so. */
+    private fun otherCallHint(): String {
+        val other = clean?.let { usual -> writes.firstOrNull { it.step.id !in usual.stepIds } } ?: return ""
+        return " The model asked for a call here that it does not ask for without a fault (step \"${other.step.id}\"). If it is scripted with " +
+            "FakeModel.ofSteps, the test is wrong and not the application: that script begins again after a restart. Use FakeModel.byRound."
+    }
+
+    /** Whether [error] tells a caller that a write is open: any exception but a conflict that is about something else. */
+    private fun reports(error: Exception): Boolean = generateSequence<Throwable>(error) { it.cause }.take(10)
+        .filterIsInstance<ExecutionConflictException>().firstOrNull()
+        ?.let { it.reason == ExecutionConflictReason.StepOutcomeUnknown || it.reason == ExecutionConflictReason.StepRunning } ?: true
+
+    private fun breaks(rule: String, found: String, advice: String, rank: Int = 2) {
+        if (broken == null) broken = Broken(rule, found, advice, steps.size, rank)
+    }
+
+    private fun say(sentence: String) {
+        steps += sentence
+    }
+
+    /** [say] for the sentence that tells of the fault that happened last. */
+    private fun sayFault(sentence: String): Unit = say("$sentence [${fired.keys.last()}]")
+
+    private companion object {
+        const val MAX_EVENTS = 3000
+        val LATE_AFTER = 60.seconds
+        const val TOO_EARLY = "The application took \"not found\" for \"did not happen\" while the first call was still in flight. Leave such a " +
+            "write started and report it as unknown. Ask about it in a later resume: one that finds it already started throws StepRunning " +
+            "until its lease is over and StepOutcomeUnknown after that. The resume or start that sent the write throws StepOutcomeUnknown at once."
+
+        val identity = Regex("[\\w.$]+@[0-9a-f]+")
+
+        /** What a caller is told by [value], in a form that is alike for the same answer in two histories. */
+        fun saying(value: Any?): String = when (value) {
+            Unit -> "nothing"
+            is String -> "\"$value\""
+            is Turn.Completed -> "Turn.Completed"
+            is Turn.AwaitingApproval -> "Turn.AwaitingApproval"
+            else -> value.toString().let { text -> if (identity.matches(text)) text.substringBefore('@').substringAfterLast('.') else text }
+        }
+
+        /** The class and first sentence of [error], and the reason of a conflict, short enough for one line. */
+        fun thrown(error: Throwable): String {
+            val reason = (error as? ExecutionConflictException)?.let { " (${it.reason})" }.orEmpty()
+            val sentence = error.message.orEmpty().lineSequence().first().substringBefore(". ").trimEnd('.')
+            return "${error::class.simpleName}$reason: " + if (sentence.length > 200) sentence.take(197).trimEnd() + "..." else sentence
+        }
+
+        fun quoted(keys: Collection<String>): String = keys.joinToString { "\"$it\"" }
+    }
+}

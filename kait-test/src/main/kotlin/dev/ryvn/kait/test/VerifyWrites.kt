@@ -1,0 +1,140 @@
+package dev.ryvn.kait.test
+
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.ExperimentalKaitApi
+import java.time.Clock
+import kotlin.time.Duration
+
+/**
+ * Searches for a history that makes your application write twice, drop a write, or report one wrongly. You say how to
+ * build the application and what its callers do; the search stops, breaks and delays things by itself:
+ *
+ * ```
+ * @Test
+ * fun `no payout is made twice`() = runTest {
+ *     verifyWrites(createStore = { clock -> InMemoryExecutionStore(clock = clock) }, app = { Payouts(store, system) }) {
+ *         call("request") { it.request("p1", amount = 100) }
+ *         call("approve") { it.approve("p1", by = "ann") }
+ *         recover { it.recover() }
+ *     }
+ * }
+ * ```
+ *
+ * **What you pass.** [createStore] returns a store over new, empty storage that reads time from the clock it gets. It is
+ * called once for each history: make there too what else survives a stop, such as the application's own database.
+ * [app] builds the application, or only its agent, on `store`, `system` and `clock` of its block. It is called for every
+ * history and again after every stop, so make in it all that the application keeps in memory. Its write tools
+ * call `system.act(key)` with the idempotency key the handler got, in place of the real system, and it settles an unknown
+ * write with `system.find(key)`. Script the model with [FakeModel.byRound] or [FakeModel.byPrompt]. [scenario] names what
+ * callers do, in order, and what the application does when it comes up; see [WriteScenario].
+ *
+ * **What it tries.** First the scenario without a fault, which must succeed. Then every history with one fault: the
+ * process stops before or after each stored change and starts again; the store is lost; an outside call loses its answer,
+ * never arrives, takes effect after the caller was told it failed, or is never answered; the process stops during an
+ * outside call; a question to the outside system fails; the clock passes a lease, an approval's expiry or [keyLifetime];
+ * a caller repeats an answered call. Then histories with two of these. After the last call time passes, up to eight days:
+ * `recover` runs and callers who got an exception try again.
+ *
+ * **What it checks**, besides your own invariants:
+ * - one idempotency key takes effect once, and no history makes more effects than the one without a fault;
+ * - a write stored as failed took no effect, and one stored as completed took effect;
+ * - a started write ends as completed or failed, or the last call or `recover` throws;
+ * - a call does not give its usual answer while the end of its write is not stored;
+ * - a call ends although the outside system never answers.
+ *
+ * **What it says.** It throws AssertionError with the broken rule, what to do, and the shortest history as numbered steps.
+ * Without a counterexample it prints how many histories of which kinds ran. Both name what was not searched: a pass is no
+ * evidence about that.
+ *
+ * [replay] takes histories from such a report, `replay = listOf("late@act#1")`, and runs them before the search, so
+ * a found fault stays a test in one line. With `budget = 0` they run alone, and what happened in them is printed also when
+ * they pass. A replayed history that cannot begin any more fails the test.
+ *
+ * [budget] is how many histories the search may run, those with one fault first; what it leaves out is reported. [seed]
+ * decides which pairs of faults come first; the same arguments give the same search. [keyLifetime] is how long the real
+ * outside system drops a repeated idempotency key; leave it null when it does not, and every repeated call counts.
+ *
+ * Run it in `runTest`, where delays take no time. In `runBlocking`, which an application that works on real threads or a
+ * real database needs, every retry really waits: no pair of faults is begun after 60 seconds, no call that is never
+ * answered is tried, and the report says both.
+ * Waiting in a call does not move the store's clock, so the application must not wait there for a lease to end.
+ */
+@ExperimentalKaitApi
+public suspend fun <A> verifyWrites(
+    createStore: suspend (clock: Clock) -> ExecutionStore,
+    app: suspend CrashTest.Process.() -> A,
+    keyLifetime: Duration? = null,
+    replay: List<String> = emptyList(),
+    budget: Int = 1000,
+    seed: Long = 0,
+    scenario: WriteScenario<A>.() -> Unit,
+) {
+    require(keyLifetime == null || (keyLifetime.isFinite() && keyLifetime.isPositive())) {
+        "keyLifetime is $keyLifetime. Pass how long the outside system drops a repeated key, such as 24.hours, or leave it out."
+    }
+    require(budget >= 0) { "budget is $budget. Pass how many histories to run at most; 0 runs only those of replay." }
+    val plan = WriteScenario<A>().apply(scenario).plan(createStore, app, keyLifetime)
+    val report = WriteSearch(plan, replay, budget, seed).run()
+    if (report.failed) throw AssertionError(report.text)
+    println(report.text)
+}
+
+/** The scenario of [verifyWrites]: what callers do, what the application does when it comes up, and rules of your own. */
+@ExperimentalKaitApi
+public class WriteScenario<A> internal constructor() {
+    private val calls = mutableListOf<WritePlan.Call<A>>()
+    private val invariants = mutableListOf<WritePlan.Invariant<A>>()
+    private var recover: WritePlan.Call<A>? = null
+
+    /**
+     * One thing a caller, or an approver, asks of the application, such as an HTTP request. Calls are made in order. One
+     * that throws tells its caller "not done, or not known", and one that returns tells it "done": let [block] throw, or
+     * return something else than usual, when the application knows of an open write. A caller whose call was cut by a stop
+     * makes it again, and one that got an exception tries again later, so pass the same business id each time.
+     *
+     * Put one request into each call: the search goes on with the next call when this one throws. [name] stands in the
+     * report and in a history; it is made of letters, digits, spaces, `-` and `_`, and is used once.
+     */
+    public fun call(name: String, block: suspend CrashTest.Process.(app: A) -> Any?) {
+        require(nameForm.matches(name) && name !in reserved) {
+            "call(\"$name\"): pass a name of letters, digits, spaces, - and _, other than ${reserved.joinToString()}."
+        }
+        require(calls.none { it.name == name }) { "call(\"$name\") is there twice. Give each call its own name, such as \"$name again\"." }
+        calls += WritePlan.Call(name, block)
+    }
+
+    /**
+     * What the application does when a new process comes up, and on a timer: it finds the runs that were left open and
+     * settles their writes. Leave it out when the application has no such code. Let it throw while a write stays
+     * open whose outcome is unknown; when it returns, nothing is left to report.
+     */
+    public fun recover(block: suspend CrashTest.Process.(app: A) -> Any?) {
+        require(recover == null) { "recover { } is there twice. Put everything the application does as it comes up into one block." }
+        recover = WritePlan.Call("recover", block)
+    }
+
+    /**
+     * A rule of your own: [check] runs at the end of every history, on a new process without faults, and throws when the
+     * rule is broken, as `assertEquals` does. [rule] is the sentence the report prints.
+     */
+    public fun invariant(rule: String, check: suspend CrashTest.Process.(app: A) -> Unit) {
+        require(rule.isNotBlank()) { "invariant got a blank rule. Say in a sentence what must hold, such as \"at most 100 is paid\"." }
+        invariants += WritePlan.Invariant(rule, check)
+    }
+
+    internal fun plan(
+        createStore: suspend (Clock) -> ExecutionStore,
+        app: suspend CrashTest.Process.() -> A,
+        keyLifetime: Duration?,
+    ): WritePlan<A> {
+        require(calls.isNotEmpty()) {
+            "verifyWrites got no call. Say what a caller does: verifyWrites(...) { call(\"request\") { it.request(\"p1\") } }."
+        }
+        return WritePlan(createStore, app, keyLifetime, calls.toList(), recover, invariants.toList())
+    }
+
+    private companion object {
+        val nameForm = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N} _-]*")
+        val reserved = listOf("act", "find", "recover", "start-up") + StorePoint.entries.map { it.name }
+    }
+}

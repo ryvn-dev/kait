@@ -1,0 +1,74 @@
+package dev.ryvn.kait.test
+
+/** What [verifyWrites] lets go wrong; [id] is its name in a history, [says] its line in the report. */
+internal enum class FaultKind(val id: String, val says: String) {
+    StopBefore("stop-before", "the process stops just before a change is stored"),
+    StopAfter("stop-after", "the process stops right after a change is stored"),
+    StoreDown("store-down", "the store takes no change from here until the call ends"),
+    Lost("lost", "an outside call takes effect and its answer is lost"),
+    Unsent("unsent", "an outside call fails and never arrives"),
+    Late("late", "an outside call fails for the caller and takes effect later"),
+    Hang("hang", "an outside call is never answered and takes effect later"),
+    StopInFlight("stop-in-flight", "the process stops during an outside call, which takes effect later"),
+    FindDown("find-down", "a question to the outside system fails"),
+    LeaseOver("lease-over", "the clock passes the lease of a started write"),
+    ApprovalOver("approval-over", "the clock passes the expiry of an approval"),
+    KeyOver("key-over", "the clock passes the lifetime of an idempotency key"),
+    Again("again", "a caller repeats an answered call at once"),
+    AgainLater("again-later", "a caller repeats an answered call a day later, or after the key's lifetime"),
+}
+
+/** [kind] at the [nth] time [event] comes in one history. Its text is what `replay` takes. */
+internal data class PlannedFault(val kind: FaultKind, val event: String, val nth: Int) {
+    override fun toString(): String = "${kind.id}@$event#$nth"
+
+    companion object {
+        private val form = Regex("([a-z-]+)@([^@#+,]+)#([1-9][0-9]{0,5})")
+
+        /** The faults of a history as its report prints it; throws IllegalArgumentException for any other text. */
+        fun parseAll(history: String): List<PlannedFault> = history.split(" + ").map { part ->
+            val found = form.matchEntire(part.trim())
+            val kind = found?.let { match -> FaultKind.entries.firstOrNull { it.id == match.groupValues[1] } }
+            require(found != null && kind != null) {
+                "verifyWrites cannot replay \"$history\": \"$part\" is no fault. Copy the text after `replay` from the report, such as " +
+                    "\"late@act#1\" or \"stop-after@StepStart#1 + again@approve#1\"."
+            }
+            PlannedFault(kind, found.groupValues[2], found.groupValues[3].toInt())
+        }
+    }
+}
+
+/** A fault that could happen at [position] of a history; [sameAsBefore] when the fault before it leaves the same state. */
+internal class Candidate(val fault: PlannedFault, val position: Int, val sameAsBefore: Boolean)
+
+/**
+ * One rule that a history broke. [advice] says what usually causes it and what to do; [after] counts the steps until
+ * then; the report shows the rule with the lowest [rank] first.
+ */
+internal class Broken(val rule: String, val found: String, val advice: String, val after: Int, val rank: Int)
+
+/** One history as it went. */
+internal class HistoryResult(
+    val faults: List<PlannedFault>,
+    /** What happened, a sentence each. */
+    val steps: List<String>,
+    /** The first rule that broke; null when none did. */
+    val broken: Broken?,
+    /** Why nothing can be said from this history: the scenario is not usable. */
+    val misuse: String?,
+    /** Every event that a fault could name, in order. */
+    val events: List<String>,
+    val candidates: List<Candidate>,
+    /** Where each fault happened; one that is missing here never did. */
+    val fired: Map<PlannedFault, Int>,
+    /** The key of each effect in the outside system. */
+    val effects: List<String>,
+    /** Effects made while no write was stored as started. */
+    val effectsOutsideWrites: Int,
+    /** The id of each step that was started. */
+    val stepIds: Set<String>,
+    /** What each call answered at first, and whether its writes had ended by then. */
+    val answers: Map<String, Answer>,
+) {
+    class Answer(val said: String, val writesEnded: Boolean)
+}

@@ -52,13 +52,13 @@ public object CrashTest {
         }
     }
 
-    /** What the scenario of [atEveryPoint] builds its agent from. */
+    /** What the scenario of [atEveryPoint] or [verifyWrites] builds its agent from. */
     public class Process internal constructor(
         /** The store for the agent's `executionStore`; the process stops at this store. */
         public val store: ExecutionStore,
         /** The outside system for the agent's write tools; the old and the new process share it. */
         public val system: CountingSystem,
-        /** The clock [store] reads; it stands still while a process runs. */
+        /** The clock [store] reads; waiting does not move it. */
         public val clock: Clock,
     )
 

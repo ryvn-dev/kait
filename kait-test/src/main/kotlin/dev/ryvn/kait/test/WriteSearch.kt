@@ -1,0 +1,250 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.test
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import kotlinx.coroutines.delay
+import kotlin.random.Random
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/** What a search came to: [text] is for the screen, and [failed] says whether it holds a counterexample or a usage error. */
+internal class SearchReport(val failed: Boolean, val text: String, val histories: Int)
+
+/**
+ * Searches the histories of [plan] breadth first: [replay], the one without a fault, every one with one fault, then those
+ * with two in an order that [seed] decides, until [budget] histories have run. So the first counterexample has the fewest
+ * faults there are, and the same arguments give the same search. Where delays really wait it starts no more pairs after
+ * [realTimeLimit], which its report says.
+ */
+internal class WriteSearch<A>(
+    private val plan: WritePlan<A>,
+    private val replay: List<String>,
+    private val budget: Int,
+    private val seed: Long,
+    private val realTimeLimit: Duration = 60.seconds,
+) {
+    private val started = TimeSource.Monotonic.markNow()
+    private var virtualTime = false
+    private var histories = 0
+    private var endedEarly = false
+    private val kinds = LinkedHashMap<FaultKind, Int>()
+    private var withFewerEffects = 0
+    private val fewerWithOneFault = mutableListOf<PlannedFault>()
+    private val replayed = mutableListOf<HistoryResult>()
+    private val notReached = mutableListOf<String>()
+
+    suspend fun run(): SearchReport {
+        val planned = replay.map { PlannedFault.parseAll(it) }
+        if (budget == 0 && planned.isEmpty()) return unusable("budget is 0 and replay is empty, so there is nothing to run. Leave budget out.")
+        virtualTime = delaysAreSkipped()
+
+        val clean = history(emptyList(), null)
+        clean.misuse?.let { return unusable(it) }
+        clean.broken?.let { return counterexample(listOf(clean), "It needs no fault: the scenario breaks this rule by itself.") }
+        unusableScenario(clean)?.let { return unusable(it) }
+        val again = history(emptyList(), clean)
+        if (again.events != clean.events) return unusable(notTheSame(clean, again))
+
+        for ((faults, text) in planned.zip(replay)) {
+            val result = history(faults, clean)
+            result.misuse?.let { return unusable(it) }
+            if (faults.first() !in result.fired) {
+                return unusable(
+                    "the replayed history \"$text\" does not happen any more: the scenario has no ${faults.first().event}#${faults.first().nth}. " +
+                        "It has ${clean.events.joinToString()}. The scenario changed since the report; take the history out of replay " +
+                        "and search again.",
+                )
+            }
+            if (result.broken != null) return counterexample(listOf(result), "It was replayed; nothing else was searched.")
+            replayed += result
+            faults.filter { it !in result.fired }.forEach { notReached += "$it of \"$text\"" }
+        }
+        return search(clean)
+    }
+
+    private suspend fun search(clean: HistoryResult): SearchReport {
+        val singles = clean.candidates.map { listOf(it.fault) }
+        val oneFault = mutableListOf<HistoryResult>()
+        for (faults in singles.take(budget)) {
+            val result = counted(faults, clean)
+            unusableResult(result)?.let { return unusable(it) }
+            oneFault += result
+        }
+        val level = "one fault: ${oneFault.size} of ${singles.size}"
+        val found = oneFault.filter { it.broken != null }
+        if (found.isNotEmpty()) {
+            return counterexample(found, "Searched: every history with $level, of which ${found.size} ${if (found.size == 1) "breaks" else "break"} a rule. Those with two faults come once these pass.")
+        }
+
+        val pairs = pairsOf(oneFault)
+        var run = 0
+        for (faults in pairs.take(budget - oneFault.size)) {
+            if (!virtualTime && started.elapsedNow() > realTimeLimit) {
+                endedEarly = true
+                break
+            }
+            val result = counted(faults, clean)
+            run++
+            unusableResult(result)?.let { return unusable(it) }
+            if (result.broken != null) {
+                return counterexample(
+                    listOf(result),
+                    "Searched: $level, none breaks a rule; then two faults: this is number $run of ${pairs.size}, seed $seed, and the search ended here.",
+                )
+            }
+        }
+        return passed(clean, oneFault.size, singles.size, run, pairs.size)
+    }
+
+    /**
+     * Every pair whose second fault comes after the first, and leaves another state than the event before it. [seed]
+     * shuffles the pairs of two kinds, and the kinds take turns, so a small budget still holds some of each.
+     */
+    private fun pairsOf(oneFault: List<HistoryResult>): List<List<PlannedFault>> {
+        val byKinds = LinkedHashMap<Pair<FaultKind, FaultKind>, MutableList<List<PlannedFault>>>()
+        for (first in oneFault) {
+            val fault = first.faults.single()
+            val at = first.fired.getValue(fault)
+            if (first.candidates.any { it.fault == fault && it.sameAsBefore }) continue
+            for (second in first.candidates) {
+                if (second.position <= at || second.sameAsBefore) continue
+                byKinds.getOrPut(fault.kind to second.fault.kind) { mutableListOf() } += listOf(fault, second.fault)
+            }
+        }
+        val random = Random(seed)
+        val queues = byKinds.values.map { it.shuffled(random) }.shuffled(random)
+        return (0 until (queues.maxOfOrNull { it.size } ?: 0)).flatMap { round -> queues.mapNotNull { it.getOrNull(round) } }
+    }
+
+    private suspend fun history(faults: List<PlannedFault>, clean: HistoryResult?): HistoryResult =
+        WriteHistory(plan, faults, clean, virtualTime).run().also { histories++ }
+
+    private suspend fun counted(faults: List<PlannedFault>, clean: HistoryResult): HistoryResult {
+        val result = history(faults, clean)
+        for (kind in faults.map { it.kind }.toSet()) kinds[kind] = (kinds[kind] ?: 0) + 1
+        if (result.broken == null && result.effects.size < clean.effects.size) {
+            withFewerEffects++
+            if (faults.size == 1) fewerWithOneFault += faults
+        }
+        return result
+    }
+
+    /** True inside `runTest`, whose delays take no time; then a call that never ends costs nothing. */
+    private suspend fun delaysAreSkipped(): Boolean {
+        val asked = TimeSource.Monotonic.markNow()
+        delay(PROBE)
+        return asked.elapsedNow() < PROBE / 2
+    }
+
+    // ---- What cannot be searched ----
+
+    private fun unusableScenario(clean: HistoryResult): String? = when {
+        clean.events.none { event -> StorePoint.entries.any { event.startsWith("${it.name}#") } } ->
+            "the application stored nothing, so there is no point to stop at. Give its agent the store of the app block, " +
+                "executionStore = store, and run it with agent.start(...) in a call."
+        clean.effects.isEmpty() ->
+            "no write took effect in the run without faults, so there is nothing to check. Let the write tool's handler call " +
+                "system.act(key) with the idempotency key it got, and let the calls include the person's approval."
+        else -> null
+    }
+
+    private fun unusableResult(result: HistoryResult): String? = result.misuse ?: result.faults.firstOrNull { it !in result.fired }?.let {
+        "the scenario does not go the same way each time: ${it.event}#${it.nth} came in one history and not in the next. Script the " +
+            "model with FakeModel.byRound or byPrompt, and use no random choice and no shared state between histories."
+    }
+
+    private fun notTheSame(one: HistoryResult, other: HistoryResult): String {
+        val at = one.events.zip(other.events).indexOfFirst { (a, b) -> a != b }.let { if (it < 0) minOf(one.events.size, other.events.size) else it }
+        return "the scenario does not go the same way each time, even without a fault: event ${at + 1} was ${one.events.getOrNull(at) ?: "missing"} " +
+            "and then ${other.events.getOrNull(at) ?: "missing"}. Build everything the application keeps inside the app block, script the " +
+            "model with FakeModel.byRound or byPrompt, and use no random choice."
+    }
+
+    private fun unusable(why: String): SearchReport = SearchReport(true, "verifyWrites cannot search: $why", histories)
+
+    // ---- The report ----
+
+    private fun counterexample(found: List<HistoryResult>, searched: String): SearchReport {
+        val byRule = found.groupBy { it.broken!!.rule }.values.map { same -> same.minBy { it.broken!!.after } }
+        val shortest = byRule.minWith(compareBy({ it.broken!!.rank }, { it.broken!!.after }))
+        val broken = shortest.broken!!
+        val text = buildString {
+            appendLine("verifyWrites found a counterexample. Broken rule: ${broken.rule}.")
+            appendLine("Found: ${broken.found}.")
+            appendLine("What to do: ${broken.advice}")
+            if (shortest.faults.isNotEmpty()) {
+                appendLine("Replay this history alone: add  replay = listOf(\"${id(shortest)}\"), budget = 0  to verifyWrites(...).")
+            }
+            appendHistory(shortest, shortest.steps.take(broken.after))
+            val others = byRule.filter { it !== shortest }
+            if (others.isNotEmpty()) {
+                appendLine("Also broken, each with its shortest history:")
+                others.forEach { appendLine("  - ${it.broken!!.rule}: ${id(it)}") }
+            }
+            appendLine(searched)
+            append(notSearched(null))
+        }
+        return SearchReport(true, text, histories)
+    }
+
+    private fun passed(clean: HistoryResult, singles: Int, allSingles: Int, pairs: Int, allPairs: Int): SearchReport {
+        val text = buildString {
+            if (budget == 0) {
+                appendLine("verifyWrites: no counterexample in the ${replay.size} replayed ${if (replay.size == 1) "history" else "histories"}. Nothing was searched (budget = 0).")
+                for (history in replayed) appendHistory(history, history.steps)
+            } else {
+                appendLine("verifyWrites: no counterexample found in ${1 + replay.size + singles + pairs} histories of these kinds:")
+                appendLine("  1 without a fault" + if (replay.isEmpty()) "" else ", ${replay.size} replayed")
+                appendLine("  $singles of $allSingles with one fault")
+                appendLine("  $pairs of $allPairs with two faults, seed $seed")
+                appendLine("Faults in them:")
+                kinds.entries.sortedBy { it.key }.forEach { (kind, count) -> appendLine("  $count x ${kind.id}: ${kind.says}") }
+            }
+            if (notReached.isNotEmpty()) appendLine("Never reached: ${notReached.joinToString()}. The rest of that history ran.")
+            if (withFewerEffects > 0) {
+                appendLine(
+                    "In $withFewerEffects of them fewer writes took effect than without a fault. No built-in rule forbids that; if yours does, add " +
+                        "invariant(\"...\") { }. To read one, replay it with budget = 0" +
+                        (if (fewerWithOneFault.isEmpty()) "." else ": ${fewerWithOneFault.take(SHOWN).joinToString()}${if (fewerWithOneFault.size > SHOWN) ", ..." else "."}"),
+                )
+            }
+            if (clean.effectsOutsideWrites > 0) {
+                appendLine("${clean.effectsOutsideWrites} effects came from outside any stored write; only their number and their keys were checked.")
+            }
+            append(notSearched((allSingles - singles) to (allPairs - pairs)))
+        }
+        return SearchReport(false, text, histories)
+    }
+
+    private fun StringBuilder.appendHistory(result: HistoryResult, steps: List<String>) {
+        appendLine("The history${if (result.faults.isEmpty()) "" else ", ${id(result)}"}:")
+        steps.forEachIndexed { index, step -> appendLine("  ${index + 1}. $step.") }
+    }
+
+    private fun id(result: HistoryResult): String = if (result.faults.isEmpty()) "no fault" else result.faults.joinToString(" + ")
+
+    private fun notSearched(left: Pair<Int, Int>?): String = buildString {
+        appendLine("Not searched:")
+        if (left != null && left.first > 0) appendLine("  - ${left.first} histories with one fault, beyond budget = $budget")
+        if (left != null && left.second > 0) {
+            appendLine(
+                "  - ${left.second} histories with two faults, " +
+                    if (endedEarly) "as $realTimeLimit were over: delays really wait in runBlocking; run the test in runTest" else "beyond budget = $budget",
+            )
+        }
+        appendLine("  - three faults or more in one history")
+        if (!virtualTime) appendLine("  - an outside call that is never answered; run the test in runTest for that")
+        appendLine("  - a real kill of the process: here finally blocks still run")
+        appendLine("  - two processes, or two calls, at the same time")
+        appendLine("  - an outside call that takes effect later than 60 seconds, or after the lease of its write")
+        append("  - faults of other systems than the store and `system`, such as the application's own database")
+    }
+
+    private companion object {
+        val PROBE = 40.milliseconds
+        const val SHOWN = 8
+    }
+}
