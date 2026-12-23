@@ -255,6 +255,7 @@ class dev.ryvn.kait.core.InMemoryRunRecordsTest = matched only
 class dev.ryvn.kait.store.jdbc.SqliteRunRecordsTest = version conflict
 class dev.ryvn.kait.store.jdbc.PostgresRunRecordsTest = version conflict
 class dev.ryvn.kait.core.InMemoryRunRecordsRuntimeTest = cancellation
+class dev.ryvn.kait.core.RunRecordsReplayTest = matched only
 class dev.ryvn.kait.store.jdbc.SqliteRunRecordsRuntimeTest = cancellation
 class dev.ryvn.kait.store.jdbc.PostgresRunRecordsRuntimeTest = cancellation
 class dev.ryvn.kait.core.RetryDelayTest = retry

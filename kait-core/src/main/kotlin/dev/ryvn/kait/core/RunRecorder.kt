@@ -68,6 +68,10 @@ internal class RunRecorder(
     /** Whether an event is recorded now: the run exists and is not finished. */
     val enabled: Boolean get() = !finished && created()
 
+    init {
+        opened?.invoke(records, runId)
+    }
+
     /**
      * Records event [kind] with [fields] (nulls left out), for a call or step its private source key [op], and the
      * source keys of any other alias fields in [refs]. An event is recorded once under its [eventId], however often it
@@ -184,6 +188,13 @@ internal class RunRecorder(
     /** Records that the block of step [step] threw [error], before its failure is stored. */
     suspend fun stepThrew(step: StepKey, error: Throwable) {
         appendQuietly(error, "error.raised", listOf("code" to recordCode(error)), stepSource(step))
+    }
+
+    companion object {
+        /** Test seam: told of each recorder opened, so that the tests read back every record the runtime writes. */
+        @JvmField
+        @Volatile
+        var opened: ((RunRecords, String) -> Unit)? = null
     }
 }
 

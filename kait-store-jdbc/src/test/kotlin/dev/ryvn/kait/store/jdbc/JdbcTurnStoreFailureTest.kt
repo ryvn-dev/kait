@@ -19,6 +19,7 @@ import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.WriteRepeat
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.records.RunRecordsReplayExtension
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
 import dev.ryvn.kait.test.FakeModel
@@ -87,6 +88,7 @@ abstract class JdbcTurnStoreFailureTest {
     // Store calls run on the test's scheduler, so virtual time does not move while the database answers.
     private fun TestScope.store(source: DataSource, clock: Clock? = null): JdbcExecutionStore =
         JdbcExecutionStore(source, dialect, tablePrefix, clock = clock, dispatcher = StandardTestDispatcher(testScheduler))
+            .also { RunRecordsReplayExtension.advance = testScheduler::runCurrent }
 
     private fun agent(store: JdbcExecutionStore): Agent<Unit> = createAgent<Unit> {
         model = FakeModel { request ->

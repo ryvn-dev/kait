@@ -17,6 +17,7 @@ import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.records.RunRecordsReplayExtension
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.runScope
 import dev.ryvn.kait.start
@@ -150,6 +151,7 @@ abstract class JdbcConnectionLossTest {
     // Store calls run on the test's scheduler, so virtual time does not move while the database answers.
     private fun TestScope.store(source: DataSource): JdbcExecutionStore =
         JdbcExecutionStore(source, dialect, tablePrefix, dispatcher = StandardTestDispatcher(testScheduler))
+            .also { RunRecordsReplayExtension.advance = testScheduler::runCurrent }
 
     private fun agent(store: JdbcExecutionStore, vararg steps: FakeStep, whilePaying: () -> Unit = {}): Agent<Unit> = createAgent<Unit> {
         model = FakeModel.ofSteps(*steps)
@@ -407,6 +409,7 @@ class PostgresConnectionLossTest : JdbcConnectionLossTest() {
     fun `a result is recorded although the server ends the session that writes it`() = runTest {
         val watched = WatchedDataSource(newDataSource())
         val store = JdbcExecutionStore(watched.dataSource, dialect, tablePrefix, dispatcher = StandardTestDispatcher(testScheduler))
+        RunRecordsReplayExtension.advance = testScheduler::runCurrent
         val ended = AtomicInteger()
         val agent = createAgent<Unit> { model = FakeModel.scripted("unused") }
 
