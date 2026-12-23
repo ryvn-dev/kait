@@ -387,9 +387,12 @@ the JDBC store numbers it from 1 again (see
 
 **Guarantee.** A write whose start was recorded and whose end was
 not, or whose handler may have taken effect before it failed, ends
-`Unknown` (`StepOutcomeUnknown`, KAIT-E123). So does a `durableStep`
-whose block failed without saying that nothing took effect: the step
-stays started. Once the outcome is
+`Unknown` (`StepOutcomeUnknown`, KAIT-E123). So does a write whose
+handler was still running when a `wrapToolCall` middleware returned or
+threw, and one whose handler ran another write that ended `Unknown`, or
+that landed before the handler failed. A `durableStep` whose block
+failed without saying that nothing took effect, or that ran an inner
+durable step with no recorded end, stays started. Once the outcome is
 `Unknown`, Kait never runs that operation again on its own: no resume,
 retry or second process runs it. A store failure while the start is
 recorded counts the same way: unless the store refused the start, the
@@ -403,6 +406,11 @@ failure is unknown, and `transition()` has no move out of `Unknown`.
 `startedConflict()` answers a started step with no end.
 [`ToolAttempts.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
 `executeWithRetry()` stops at an unknown outcome the handler reports.
+[`ToolPipeline.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt):
+`leftRunning()` ends a call whose middleware left its handler running.
+[`EffectWatch.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/EffectWatch.kt):
+`EffectWatch` sees the writes and durable steps that run inside a
+handler or a block.
 [`LoopRunScope.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt):
 `blockFailed()` records a block's failure only when `definiteFailure()`
 finds an exception that says nothing took effect.
@@ -418,8 +426,9 @@ try got through.
 `UnknownToolOutcomeTest`, `DurableStepUnknownWriteTest`,
 `DurableStepFailureTest`, `DurableStepRetryTest`, `DurableStepTest`,
 `ApprovalCallTest`, `ApprovalLeaseTest`, `ToolOperationTransitionTest`,
-`StoreChangeOnceTest`, `SqliteConnectionLossTest`,
-`PostgresConnectionLossTest`.
+`StoreChangeOnceTest`, `LeftBehindWriteTest`,
+`WriteThatRunsAnAgentTest`, `InnerStepLeftStartedTest`,
+`SqliteConnectionLossTest`, `PostgresConnectionLossTest`.
 
 **Evidence level.** Tested; rests on: store compare-and-set, idempotent
 downstream.
@@ -441,7 +450,9 @@ without an end, `start` and `resume` do not return `Turn.Completed` and
 do not finish the run: they throw KAIT-E126 (`StepOutcomeUnknown`) naming
 the step, with the failure the turn would have ended with, if any, as
 suppressed. The run stays open, so `reconcileCompleted` or
-`reconcileFailed` can record what the write did. A child agent's run
+`reconcileFailed` can record what the write did. Until then a `resume`
+over such a step of an earlier model step is refused before a model or
+a tool is asked. A child agent's run
 stays open the same way, and the turn that called it with it.
 
 **Enforcement boundary.** `kait-core`,
@@ -450,11 +461,13 @@ stays open the same way, and the turn that called it with it.
 or an `afterAgent` hook is told how it ended, and `finish()` is the only
 save that finishes a turn: a compare-and-set from the version this
 process last saw, refused once another process changed the run;
+[`TurnChecks.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt):
+`requireEarlierStepsEnded()` reads the steps before a resume goes on;
 [`FinishRun.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/FinishRun.kt):
 `finishRun()` refuses a run with a started step.
 
 **Verification boundary.** `UnsettledTurnTest`, `TurnStoreFailureTest`,
-`ChildAgentFailureTest`, `FinishRunTest`.
+`ResumeOverOpenStepTest`, `ChildAgentFailureTest`, `FinishRunTest`.
 
 **Evidence level.** Tested; rests on: store compare-and-set.
 
@@ -668,7 +681,10 @@ earlier build paused after it had rewritten a number of a call, `19.90`
 as `19.9`, stays refused with `ApprovalBindingMismatch`, since the
 approval names the first spelling; end it with `finishRun`. A
 conversation kept by a checkpointer without
-compare-and-set cannot be checked for having moved on. Other changes
+compare-and-set cannot be checked for having moved on. A turn that
+stopped while it saved its conversation does resume when the
+conversation holds exactly the turn's messages: that is read as its own
+save, which had landed (`TurnRecoveryTest`). Other changes
 to a tool's declaration are not detected: its description, approver
 rule, lease, `allow` check, `onlyWhen` condition, expiry or handler can
 change between pause and resume, and the resumed turn uses the new
@@ -680,9 +696,10 @@ ones, except that a call already asked about keeps its answer.
 child run. A resume after a stop between any two store writes finds that
 run by the link the parent recorded before it started: it goes on in it,
 or reads the answer it returned, and never runs again a write the child
-recorded as started. A process whose lease on any run above the child
-ended cannot settle the child, and an approval of the child is decided
-once, through the root run.
+recorded as started. It asks the parent's `allow` and `restrictTools`
+rules again while the child has work it has not started. A process whose
+lease on any run above the child ended cannot settle the child, and an
+approval of the child is decided once, through the root run.
 
 **Enforcement boundary.** `kait-core`,
 [`ChildRuns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildRuns.kt):
@@ -690,14 +707,16 @@ once, through the root run.
 call;
 [`ChildCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildCalls.kt):
 `ChildAncestry` checks the lease of every run above before the child
-saves its state, sends a model request or starts a tool's handler;
+saves its state, sends a model request or starts a tool's handler, and
+`ChildCalls` asks the gate again while `hasUnstartedWork()` says so;
 [`Turns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
 the parent's state keeps the link, and the child's finished state keeps
 its answer. Both states are saved with the store's compare-and-set,
 and a lease is live or ended by the store's time.
 
 **Verification boundary.** `ChildAgentTest`, `ChildAgentFailureTest`,
-`ChildAgentApprovalTest`, `ChildAgentLimitsTest`, and over SQLite and
+`ChildAgentApprovalTest`, `ChildAgentLimitsTest`,
+`RevokedDelegationTest`, `ChildUnsettledWritesTest`, and over SQLite and
 PostgreSQL `JdbcChildAgentTest`. The design has a TLA+ model
 ([ChildRun.tla](../verification/tla/ChildRun.tla)) checked within
 stated bounds; the model is not tied to this code.
@@ -707,7 +726,10 @@ clock.
 
 **Outside the guarantee.** The check of the runs above is not one step
 with the child's write: a parent that loses its lease right after it can
-still see that one write land, once, in the child's run. A child whose
+still see that one write land, once, in the child's run. A child that
+had started a write and stopped at a later model call goes on without
+the parent's `allow` being asked again, and can start further writes. A
+child whose
 run was deleted is not started again, and the turn cannot be resumed.
 What a child's tool does outside Kait is as for any write.
 
@@ -774,7 +796,9 @@ expired: the run's own `timeout`, a run scope's deadline, or a
 unchanged, a tool's own is that tool's failure, and one inside a hook,
 a middleware, an `allow` check or a store call fails the run with an
 ordinary exception whose cause is the timeout; none is reported as the
-run's timeout.
+run's timeout. When the run's own `timeout` has expired as well by the
+time such a block ends, the caller gets KAIT-E103, whichever limit ended
+first.
 
 **Enforcement boundary.** `kait-core`,
 [`RunDeadline.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/RunDeadline.kt):
