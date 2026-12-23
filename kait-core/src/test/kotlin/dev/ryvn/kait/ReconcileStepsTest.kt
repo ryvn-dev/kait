@@ -161,6 +161,10 @@ class ReconcileStepsTest {
             store.reconcileFailed("lost", StepKey("book", 2), "not booked")
         }
         assertTrue("'book' version 2 of run 'lost' was never started" in never.message!!, never.message)
+        // The same advice as KAIT-E123 gives for the write: never again before the other system answered.
+        for (message in listOf(never.message!!, UnknownToolOutcomeException("book", "booking-42").message!!)) {
+            assertTrue(Regex("under (it|that key) only once (it|the other system) says that (it|the write) did not take effect") in message, message)
+        }
 
         val created = store.saveRun("own", RunStatus.Running, JsonObject(emptyMap()), RunSnapshot.NO_VERSION)
         store.startStep("own", step, buildJsonObject { put("key", "booking-42") }, created)

@@ -378,7 +378,7 @@ class ToolCancelPointsTest {
         )
 
         val PORT_WRITE = lines(
-            "recorded c1 Unknown: Error: KAIT-E123: Tool 'refund' outcome is unknown for intent 'refund:x'. No result was recorded for this tool call, and it may have taken effect. Do not retry under a new identity; query or reconcile intent 'refund:x' first.",
+            "recorded c1 Unknown: Error: KAIT-E123: Tool 'refund' outcome is unknown for intent 'refund:x'. No result was recorded for this tool call, and it may have taken effect. Do not retry under a new identity; query or reconcile intent 'refund:x' first, and repeat the write under it only once the other system says that it did not take effect.",
             "failed CancellationException: cut at port write",
             "handlers after the cut: 0",
         )

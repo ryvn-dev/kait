@@ -382,7 +382,8 @@ public class UnknownToolOutcomeException(
     public val intentId: String,
     message: String = "Tool '$toolName' outcome is unknown for intent '$intentId'. " +
         "No result was recorded for this tool call, and it may have taken effect. " +
-        "Do not retry under a new identity; query or reconcile intent '$intentId' first.",
+        "Do not retry under a new identity; query or reconcile intent '$intentId' first, and repeat the write under " +
+        "it only once the other system says that it did not take effect.",
     cause: Throwable? = null,
 ) : KaitException(message, cause, RunOutcome.UnknownOutcome, "KAIT-E123")
 

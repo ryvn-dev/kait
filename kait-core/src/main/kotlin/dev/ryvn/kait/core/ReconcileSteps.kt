@@ -97,8 +97,8 @@ private suspend fun ExecutionStore.startedStep(runId: String, step: StepKey): St
         null -> throw IllegalArgumentException(
             "$name was never started, so there is nothing to reconcile. Pass the id and version of a step in " +
                 "loadRun(\"$runId\").outcomeUnknown. A write called outside a durable step has no step: ask the other " +
-                "system by its idempotency key, or make the same call again under that key; the run record lists it " +
-                "as uncertain until such a call completed.",
+                "system by its idempotency key, and make the same call again under that key only once it says that the " +
+                "write did not take effect; the run record lists it as uncertain until such a call completed.",
         )
     }
     val kind = kindOf(intent) ?: throw IllegalArgumentException(
