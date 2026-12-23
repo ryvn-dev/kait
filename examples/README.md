@@ -6,7 +6,7 @@ approval.
 - [`hello`](hello) — the README's first program: one agent, one question, one answer, in one file with no
   tests. It needs `OPENAI_API_KEY`: `./gradlew :examples:hello:run`.
 
-Twelve small apps under `examples/`, each one file of application code
+Thirteen small apps under `examples/`, each one file of application code
 plus tests that run on `FakeModel`. With `OPENAI_API_KEY` set they call
 a real model; without it they say so and fall back to a fake one,
 except `approval-ktor-postgres` and `child-agent`, whose models are
@@ -39,6 +39,8 @@ always scripted.
   experimental execution store. Surviving restarts needs the JDBC
   store in `kait-store-jdbc`, experimental and on Maven Central from
   `0.2.0-alpha.2`.
+- [`sheet-chat`](sheet-chat) — questions about a workbook or CSV file a user
+  uploaded: imported into SQLite, then read with SELECTs the model writes.
 - [`child-agent`](child-agent) — a shop agent hands a reservation to a
   warehouse agent, whose API key expires after the write; the turn
   resumes and reserves once.
@@ -69,7 +71,7 @@ The examples depend on the modules in this repository, written `project(":kait-c
 coordinates instead: `implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")` brings `kait-core`,
 `kait-middleware` and `kait-openai`; add `io.github.ryvn-dev:kait-ktor` for the Ktor routes and
 `io.github.ryvn-dev:kait-test` for `FakeModel` in tests. The experimental JDBC stores are
-`io.github.ryvn-dev:kait-store-jdbc`; `kait-mcp`, `kait-otel`, `kait-tools-sql` and `kait-rag` are not published.
+`io.github.ryvn-dev:kait-store-jdbc`; `kait-mcp`, `kait-otel`, `kait-tools-sheets`, `kait-tools-sql` and `kait-rag` are not published.
 
 `ktor-chat` puts `kait-test` on its main class path on purpose: without `OPENAI_API_KEY` it answers from
 `FakeModel` so it runs offline. In your own application, keep `kait-test` in `testImplementation`.
