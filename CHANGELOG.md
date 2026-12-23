@@ -82,6 +82,15 @@ pre-release: the API may change in any 0.x version.
 - `AgentMiddleware.runsAfterAgent` (experimental), `true` by default.
   Override it with `false` in a middleware class without an `afterAgent`
   hook, so that a turn whose finish was not stored can be resumed.
+- `kait-rag-pdf`, a new optional, unpublished module (experimental):
+  `readPdf` reads the text of an uploaded, untrusted PDF by page for
+  `kait-rag`, so that every source names its page. Bytes, pages,
+  characters, unpacked data and time are bounded. A file that needs a
+  password (KAIT-E235), is damaged (KAIT-E236), is over a limit
+  (KAIT-E237) or has no text at all (KAIT-E238) is refused whole.
+  `withPagesWithoutText` tells the model which pages a search could not
+  see. No text recognition. See [its README](kait-rag-pdf/README.md)
+  and `examples/pdf-chat`.
 
 ### Changed
 

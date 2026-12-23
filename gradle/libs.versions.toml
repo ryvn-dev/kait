@@ -9,6 +9,7 @@ slf4j = "2.0.20"
 mcp-kotlin-sdk = "0.16.0"
 sqlite-jdbc = "3.55.0.0"
 postgresql = "42.7.15"
+pdfbox = "3.0.8"
 maven-publish = "0.37.0"
 dokka = "2.3.1"
 mermaid = "12.3.0"
@@ -38,6 +39,7 @@ mcp-kotlin-sdk = { module = "io.modelcontextprotocol:kotlin-sdk", version.ref = 
 opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api", version.ref = "opentelemetry" }
 opentelemetry-sdk-testing = { module = "io.opentelemetry:opentelemetry-sdk-testing", version.ref = "opentelemetry" }
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
+pdfbox = { module = "org.apache.pdfbox:pdfbox", version.ref = "pdfbox" }
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
 dokka-core = { module = "org.jetbrains.dokka:dokka-core", version.ref = "dokka" }
 dokka-base = { module = "org.jetbrains.dokka:dokka-base", version.ref = "dokka" }

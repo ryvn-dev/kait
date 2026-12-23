@@ -21,6 +21,7 @@ flowchart TD
     kait_openai["kait-openai"]
     kait_otel["kait-otel<br/>experimental, unpublished"]
     kait_rag["kait-rag<br/>experimental, unpublished"]
+    kait_rag_pdf["kait-rag-pdf<br/>experimental, unpublished"]
     kait_store_jdbc["kait-store-jdbc<br/>experimental"]
     kait_test["kait-test"]
     kait_tools_sql["kait-tools-sql<br/>experimental, unpublished"]
@@ -34,6 +35,7 @@ flowchart TD
     kait_openai --> kait_api
     kait_otel --> kait_middleware
     kait_rag --> kait_api
+    kait_rag_pdf --> kait_rag
     kait_store_jdbc --> kait_api
     kait_test --> kait_api
     kait_tools_sql --> kait_api

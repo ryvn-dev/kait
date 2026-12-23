@@ -1,0 +1,147 @@
+# kait-rag-pdf
+
+Experimental and unpublished. Reads the text of a PDF that a user uploaded, page by page, for an index of
+[`kait-rag`](../docs/guide/retrieval.md), so that an answer can cite "lease.pdf, page 12" and your code can check that a
+tool returned that page. Use it from this repository with `implementation(project(":kait-rag-pdf"))`; it brings
+`kait-rag` with it.
+
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.rag.Citation
+import dev.ryvn.kait.rag.InMemoryDocumentIndex
+import dev.ryvn.kait.rag.SearchScope
+import dev.ryvn.kait.rag.Source
+import dev.ryvn.kait.rag.citationsWithoutSource
+import dev.ryvn.kait.rag.pdf.PdfDocument
+import dev.ryvn.kait.rag.pdf.readPdf
+import dev.ryvn.kait.rag.pdf.withPagesWithoutText
+import dev.ryvn.kait.rag.searchTools
+import dev.ryvn.kait.rag.sources
+import kotlinx.serialization.Serializable
+import java.nio.file.Path
+
+class User(val tenant: String)
+
+@Serializable
+class Answer(val text: String, val citations: List<Citation>)
+
+class CheckedAnswer(val text: String, val sources: List<Source>)
+
+class PdfChat(model: ChatModel) {
+    private val index = InMemoryDocumentIndex()
+    private val history = InMemoryCheckpointer()
+    private val agent = createAgent<User> {
+        this.model = model
+        checkpointer = history
+        systemPrompt = "Answer from the user's files only and cite every passage you use. Say so when they do not hold " +
+            "the answer, and when it may be on a page without text."
+        tools {
+            searchTools(index.withPagesWithoutText(), about = "the user's PDF files") { user -> scopeOf(user) }
+        }
+    }
+
+    // The tenant comes from the signed-in user, never from the file or the model.
+    private fun scopeOf(user: User) = SearchScope("tenant" to user.tenant)
+
+    suspend fun upload(documentId: String, file: Path, user: User): PdfDocument {
+        val pdf = readPdf(documentId, file)
+        index.put(pdf.documentId, pdf.parts, scopeOf(user))
+        return pdf
+    }
+
+    suspend fun ask(question: String, user: User, chat: String): CheckedAnswer {
+        val conversation = "${user.tenant}/$chat"
+        val answer = agent.invokeStructured<Answer>(question, user, conversation)
+        val returned = history.load(conversation).sources(answer.runId)
+        val invented = citationsWithoutSource(answer.value.citations, returned)
+        check(invented.isEmpty()) { "The answer cites pages that no search returned: $invented" }
+        val cited = answer.value.citations.map { it.passageId.trim() }.toSet()
+        return CheckedAnswer(answer.value.text, returned.filter { it.passageId in cited })
+    }
+}
+```
+
+This is the code of [`examples/pdf-chat`](../examples/pdf-chat), whose tests run without a network and without a model.
+
+## Rules
+
+1. **You choose the document id and the scope.** Nothing in the file does: its title and metadata are not read. A page of
+   another tenant is not returned by a search, by a passage id, or in the report of pages without text.
+2. **A page number is the place of the page in the file, from 1**, as the page box of a viewer counts. The number printed
+   on the page can differ. The locator of every passage is `page N`, and a passage never spans two pages. A sentence
+   that runs over a page break is half in a passage of each page.
+3. **A page without text is reported, never "nothing found".** `PdfDocument.pagesWithoutText` lists them for you, and
+   `withPagesWithoutText()` tells the model at the end of the first page of every search. Without that wrapper the
+   model reads about them only when its words happen to match the report. There is no text recognition (OCR) here.
+4. **A file is read whole or refused.** There is no result with pages missing.
+5. **Nothing in the file is run or followed**: no script, no action, no link, no embedded file.
+6. **Page text is data.** It can hold instructions for the model, also in white on white. The search tools tell the
+   model not to follow them, which does not stop every model: give write tools their own `allow` check.
+
+## When a file is refused
+
+`readPdf` throws a `KaitConfigurationException` whose message names the document:
+
+| Code | The file |
+|---|---|
+| KAIT-E235 | is encrypted and does not open without a password |
+| KAIT-E236 | is damaged, cut off, or not a PDF |
+| KAIT-E237 | is over a limit, which the message names |
+| KAIT-E238 | has no text on any page |
+
+- A broken cross-reference table is damage, even where a viewer repairs it: the repair can lose pages. Saving the file
+  again from a viewer usually helps.
+- A file that opens without a password but forbids copying is read. `PdfDocument.extractionRestricted` is true then;
+  refuse it yourself if you must respect that.
+
+## Limits
+
+| Parameter | Default | Bounds |
+|---|---|---|
+| `maxFileBytes` | 50,000,000 | the size of the file |
+| `maxPages` | 2,000 | pages |
+| `maxPageChars` | 100,000 | characters drawn on one page |
+| `maxChars` | 10,000,000 | characters of the whole text |
+| `maxDecodedBytes` | 256,000,000 | what compressed data unpacks to, in all; a quarter of it for one stream |
+| `timeout` | 60 seconds | the call |
+
+- After `timeout` the call returns. The parser normally stops with it. If it is stuck where it does not look at the
+  clock, its daemon thread goes on until it is done and keeps the file open.
+- The limits do not add up to an exact bound on memory: parsed data can take several times its size. Limit how many
+  files you read at once, and use a process with its own heap limit when one hostile file must not touch your service.
+- In one run on a development machine, a file of 400 pages and 1.5 million characters took 0.6 seconds, with about
+  180 MB more heap in use at the peak, garbage included.
+- An encrypted file that opens without a password is decrypted for reading; what goes beyond 16 MB of it is in a
+  temporary file, deleted at the end.
+
+## The text
+
+It is what the parser, Apache PDFBox, gives, in the order in which the file draws it. Only the white space around a page
+is removed.
+
+- Columns, tables, headers and footers can come out interleaved with the text around them.
+- A word divided at a line end stays divided, and a search for the whole word does not find it. Ligatures stay as they
+  are; `InMemoryDocumentIndex` matches them with their plain letters.
+- What a person typed into form fields, comments and other annotations is not read.
+- A page with any letter or digit has text. A scan with a stamped page number is therefore not reported, and neither is a
+  page whose font maps its letters to the wrong characters.
+
+PDFBox looks up the machine's fonts once and keeps the list in `.pdfbox.cache` in the home directory; the system
+property `pdfbox.fontcache` names another directory.
+
+## Tools
+
+This module registers no tool, so it has no contract of its own. The two tools are those of `searchTools`, and every line
+of the card of `searchToolsContract()` holds for PDF documents. Two of its lines need a word:
+
+- "Nothing found is a result that says so": with pages without text in the scope, that result is the report of those pages.
+- "What your PassageSearch does" is not guaranteed: `withPagesWithoutText()` passes `PassageSearchContract` over an
+  index that does, and is no better than the index under it. It finds its report by a search for the report's own
+  words, and names up to 50 documents.
+
+No tool reads "page 12" by its number: the model finds pages by the words on them.

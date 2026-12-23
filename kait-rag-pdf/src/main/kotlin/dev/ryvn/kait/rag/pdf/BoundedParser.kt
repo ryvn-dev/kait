@@ -1,0 +1,184 @@
+package dev.ryvn.kait.rag.pdf
+
+import org.apache.pdfbox.cos.COSArray
+import org.apache.pdfbox.cos.COSBase
+import org.apache.pdfbox.cos.COSDictionary
+import org.apache.pdfbox.cos.COSInputStream
+import org.apache.pdfbox.cos.COSName
+import org.apache.pdfbox.cos.COSObjectKey
+import org.apache.pdfbox.cos.COSStream
+import org.apache.pdfbox.filter.DecodeOptions
+import org.apache.pdfbox.filter.FilterFactory
+import org.apache.pdfbox.io.RandomAccessRead
+import org.apache.pdfbox.io.RandomAccessReadView
+import org.apache.pdfbox.io.RandomAccessStreamCache
+import org.apache.pdfbox.pdfparser.PDFParser
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.zip.DataFormatException
+import java.util.zip.Inflater
+
+/** The parser, with every stream of the file as a [BoundedStream], those it unpacks while it opens the file included. */
+internal class BoundedParser(
+    source: RandomAccessRead,
+    private val scratch: RandomAccessStreamCache,
+    private val guard: Guard,
+) : PDFParser(source, "", null, null, { scratch }) {
+    private var lastView: RandomAccessReadView? = null
+
+    /** Whether the file could not be decrypted without a password. */
+    var locked = false
+        private set
+
+    override fun createRandomAccessReadView(startPosition: Long, streamLength: Long): RandomAccessReadView =
+        super.createRandomAccessReadView(startPosition, streamLength).also { lastView = it }
+
+    override fun parseCOSStream(dictionary: COSDictionary): COSStream {
+        guard.checkTime()
+        val parsed = super.parseCOSStream(dictionary)
+        val bounded = BoundedStream(scratch, checkNotNull(lastView), guard)
+        parsed.entrySet().forEach { (name, value) -> bounded.setItem(name, value) }
+        bounded.key = parsed.key
+        return bounded
+    }
+
+    /** Returns an object of the file, decrypted. */
+    override fun parseObjectDynamically(key: COSObjectKey, requireExistingNotCompressedObj: Boolean): COSBase? =
+        super.parseObjectDynamically(key, requireExistingNotCompressedObj).also { (it as? BoundedStream)?.ready = true }
+
+    override fun prepareDecryption() {
+        try {
+            super.prepareDecryption()
+        } catch (e: IOException) {
+            locked = true
+            throw e
+        } catch (e: LinkageError) {
+            // Encryption by certificate needs a library this module does not bring.
+            locked = true
+            throw IOException("The encryption of this file is not supported.", e)
+        }
+    }
+}
+
+/**
+ * A stream that is measured before the parser unpacks it. The parser unpacks into memory without a limit, and a few
+ * kilobytes can hold gigabytes.
+ */
+internal class BoundedStream(
+    scratch: RandomAccessStreamCache,
+    view: RandomAccessReadView,
+    private val guard: Guard,
+) : COSStream(scratch, view) {
+    private var measured = false
+
+    /** False while the parser may still read the raw data to decrypt it. */
+    var ready = false
+
+    /** The parser inflates the content of a page from here by itself. */
+    override fun createRawInputStream(): InputStream {
+        if (ready && filters == COSName.FLATE_DECODE) measure()
+        return super.createRawInputStream()
+    }
+
+    override fun createInputStream(options: DecodeOptions): COSInputStream {
+        measure()
+        return super.createInputStream(options)
+    }
+
+    override fun createView(): RandomAccessRead {
+        measure()
+        return super.createView()
+    }
+
+    private fun measure() {
+        guard.checkTime()
+        if (measured) return
+        try {
+            unpack()
+        } catch (e: IOException) {
+            // The parser would log it and go on without the stream, and its page would look like a scan.
+            guard.broken = guard.broken ?: e
+            throw e
+        }
+        measured = true
+    }
+
+    private fun unpack() {
+        val names = when (val filters = filters) {
+            is COSName -> listOf(filters)
+            is COSArray -> (0 until filters.size()).map { filters.getObject(it) as? COSName ?: throw IOException("A filter has no name.") }
+            else -> emptyList()
+        }
+        // An image is never unpacked for its text, so one that is asked for here poses as something else.
+        if (names.any { it in IMAGE_FILTERS }) throw IOException("A stream that is not an image is packed as one.")
+        val chain = names.map { FilterFactory.INSTANCE.getFilter(it) }.distinct()
+        var packed: InputStream = super.createRawInputStream()
+        chain.forEachIndexed { index, filter ->
+            val unpacked = Unpacked(guard, keep = index < chain.lastIndex)
+            packed.use {
+                if (index == 0 && names.first() == COSName.FLATE_DECODE) inflate(it, unpacked)
+                else filter.decode(it, unpacked, this, index)
+            }
+            guard.unpacked(unpacked.size)
+            packed = unpacked.content()
+        }
+        packed.close()
+    }
+}
+
+/**
+ * Inflates as the parser does, without the two bytes of the header and the checksum, but fails on damaged data, where
+ * the parser stops and keeps what it has.
+ */
+private fun inflate(packed: InputStream, unpacked: OutputStream) {
+    packed.skipNBytes(minOf(2, packed.available().toLong()))
+    val inflater = Inflater(true)
+    try {
+        val input = ByteArray(8_192)
+        val output = ByteArray(65_536)
+        while (!inflater.finished()) {
+            val count = inflater.inflate(output)
+            unpacked.write(output, 0, count)
+            if (count > 0) continue
+            if (inflater.needsDictionary()) throw IOException("The compressed data needs a dictionary.")
+            val read = packed.read(input)
+            if (read <= 0) return
+            inflater.setInput(input, 0, read)
+        }
+    } catch (e: DataFormatException) {
+        throw IOException("The compressed data of a stream is damaged.", e)
+    } finally {
+        inflater.end()
+    }
+}
+
+/** Counts what is written, and keeps it only for a next filter. */
+private class Unpacked(private val guard: Guard, private val keep: Boolean) : OutputStream() {
+    private val kept = ByteArrayOutputStream()
+    private val allowance = guard.streamAllowance
+    var size = 0L
+        private set
+
+    override fun write(byte: Int) = write(byteArrayOf(byte.toByte()), 0, 1)
+
+    override fun write(bytes: ByteArray, offset: Int, length: Int) {
+        guard.checkTime()
+        size += length
+        if (size > allowance) guard.unpacksTooMuch()
+        if (keep) kept.write(bytes, offset, length)
+    }
+
+    fun content(): InputStream = ByteArrayInputStream(kept.toByteArray())
+}
+
+private val IMAGE_FILTERS = setOf(
+    COSName.DCT_DECODE,
+    COSName.DCT_DECODE_ABBREVIATION,
+    COSName.JPX_DECODE,
+    COSName.JBIG2_DECODE,
+    COSName.CCITTFAX_DECODE,
+    COSName.CCITTFAX_DECODE_ABBREVIATION,
+)

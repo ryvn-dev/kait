@@ -247,6 +247,7 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 | `kait-mcp` | Experimental MCP adapter: import and export gated tools | kait-api, MCP Kotlin SDK |
 | `kait-otel` | Experimental listener: runs, model calls and tool calls as OpenTelemetry spans without content | kait-middleware, OpenTelemetry API (no SDK or exporter) |
 | `kait-rag` | Experimental retrieval as read tools: mandatory scope, checkable sources, in-memory keyword index | kait-api |
+| `kait-rag-pdf` | Experimental import of untrusted PDF files by page, for kait-rag | kait-rag, Apache PDFBox |
 | `kait-store-jdbc` | Experimental JDBC conversation and execution stores (SQLite, PostgreSQL) | kait-api |
 | `kait-tools-sql` | Experimental tools that list, describe and query a SQLite database read-only | kait-api (the JDBC driver is the application's) |
 | `examples/` | live-test and benchmark runners (not published) | — |
@@ -374,6 +375,10 @@ every other artifact has its own subpackage
   | KAIT-E228 | A run record could not be written or read: an event for `appendRunEvent` that is not a runtime event of the record format (a store kind, an unknown kind or field, a value of the wrong type, a move the transition table does not have, an event id that is not a UUID), an event id already recorded with other content, a stored record this version cannot replay (another format or table, a gap or a repeat in the sequences, a move from the wrong state), or a JDBC run with no record head; nothing recorded or changed, and the message names no value it refused (`KaitConfigurationException`, kait-core and kait-store-jdbc, experimental) |
   | KAIT-E229 | `pinnedMcpTools` refused the import and built no tool: a pin or the `pins` map is malformed, `readOnly` names a tool without a pin, or the server lacks a pinned tool, offers it twice, or describes it with other text than the pinned one (`KaitConfigurationException`, kait-mcp, experimental) |
   | KAIT-E230 | `ReadOnlyDatabase.sqlite` could not open the file as a database that cannot be written, and no SQL ran: the driver is missing, there is no such file, it is not a SQLite database, its path holds a `?`, or a trial write or a trial `ATTACH` was not refused (`KaitConfigurationException`, kait-tools-sql, experimental) |
+  | KAIT-E235 | `readPdf` got a PDF that is encrypted and does not open without a password; nothing of it read (kait-rag-pdf, experimental) |
+  | KAIT-E236 | `readPdf` got a file that is not a PDF, is cut off or is damaged, a broken cross-reference table included; no page returned, not even the readable ones (kait-rag-pdf, experimental) |
+  | KAIT-E237 | `readPdf` stopped at one of its limits, which the message names: file size, pages, characters, unpacked data or time; no page returned (kait-rag-pdf, experimental) |
+  | KAIT-E238 | `readPdf` found no text on any page, as in a scan; nothing to index (kait-rag-pdf, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 

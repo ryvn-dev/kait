@@ -102,6 +102,9 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   `citationsWithoutSource`; depends on `kait-api` only
   (`checkRagBudget`). Experimental and unpublished for the alpha, not
   in the default artifact.
+- `kait-rag-pdf`: experimental `readPdf` for `kait-rag`: an untrusted
+  PDF by page, on Apache PDFBox (`checkRagPdfBudget`). Experimental and
+  unpublished for the alpha, not in the default artifact.
 - `kait-store-jdbc`: experimental JDBC conversation and execution
   stores, SQLite/PostgreSQL, published with the other modules from
   0.2.0-alpha.2, not in the default artifact. JDBC drivers stay the

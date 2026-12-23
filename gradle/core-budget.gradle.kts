@@ -236,6 +236,17 @@ project(":kait-rag") {
     )
 }
 
+// The PDF parser is the module's own; what it brings is listed one by one, so that a new one fails here.
+project(":kait-rag-pdf") {
+    runtimeDependencyBudget(
+        "checkRagPdfBudget",
+        coreDependencyBudget + "project :kait-api" + "project :kait-rag" +
+            setOf("pdfbox", "pdfbox-io", "fontbox").map { "org.apache.pdfbox:$it" } + "commons-logging:commons-logging",
+        "kait-rag-pdf may depend only on kait-rag, its dependency budget and Apache PDFBox with fontbox, pdfbox-io and commons-logging.",
+        "Keep image codecs, text recognition and other parsers in the application or in a module of their own.",
+    )
+}
+
 // Providers, middleware, stores and the test kit are written against kait-api;
 // only their tests may run on the default runtime in kait-core.
 val apiOnlyModules = rootProject.subprojects
