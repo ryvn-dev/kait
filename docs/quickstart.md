@@ -178,7 +178,8 @@ class FirstAgentTest {
 
 ## Next
 
-- [Tools](guide/tools.md): read tools, tools that change things, approval by a person
+- [Tools](guide/tools.md): read tools, and tools that change things
+- [Approval by a person](guide/approval.md): stop before a change until someone decides
 - [Structured output](guide/structured-output.md): a data class back instead of text
 - [Memory and per-request context](guide/memory.md): a conversation over several turns
 - [Ktor](guide/ktor.md): serve an agent over HTTP
