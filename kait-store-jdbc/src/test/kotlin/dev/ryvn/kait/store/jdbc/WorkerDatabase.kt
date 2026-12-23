@@ -7,6 +7,7 @@ import dev.ryvn.kait.released.Database
 import dev.ryvn.kait.released.StoredRunsWriter
 import dev.ryvn.kait.released.Worker
 import dev.ryvn.kait.released.WorkerProcess
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.file.Files
 
@@ -46,6 +47,17 @@ internal class WorkerDatabase(
                 File(release, "postgresql.sql").readText().replace(StoredRunsWriter.PREFIX, database.prefix),
             )
         }
+    }
+
+    /**
+     * Reads back the record of every run in this database and throws where one does not replay (KAIT-E228), as
+     * `RunRecordsReplayExtension` does for the runs a test records in its own process.
+     */
+    fun replayEveryRecord() = runBlocking {
+        val store = JdbcExecutionStore(database.dataSource(), database.dialect, database.prefix)
+        val runs = database.rows("SELECT run_id FROM ${database.prefix}runs").map { it.single()!! }
+        check(runs.isNotEmpty()) { "This database holds no run." }
+        for (run in runs) store.runRecord(run)
     }
 
     private fun dropAll() = when (database.dialect) {

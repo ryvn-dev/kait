@@ -14,6 +14,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
@@ -59,6 +60,9 @@ abstract class TwoVersionTest {
         worker(Current).must("migrateSchema")
         worker(Current).must("createSchema")
     }
+
+    @AfterEach
+    fun everyRecordReplays() = storage.replayEveryRecord()
 
     @AfterAll
     fun endTheProcesses() {

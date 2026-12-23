@@ -52,10 +52,12 @@ abstract class ReleasedRunsTest {
             val run = expected.text("run")!!
             worker.must("migrateSchema")
             worker.must("createSchema")
+            storage.replayEveryRecord()
 
             assertEquals(expected["view"], worker.ask("view", run))
             assertEquals(expected["resumed"], JsonArray(goOn(worker, run, expected.text("errand")?.let(Errand::valueOf))))
             assertEquals(sinceChanged(run, expected.getValue("story").jsonObject), sinceChanged(run, worker.ask("story", run)))
+            storage.replayEveryRecord()
         }
     }
 
