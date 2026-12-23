@@ -169,7 +169,8 @@ internal class CallIds(val call: String = UUID.randomUUID().toString(), val trav
  * The events of one managed tool call under [op], the private source key of its step or operation: its proposal,
  * each move of its [ToolOperation] after the move was made, and its attempts. Once an event of the call was not
  * recorded, none of its later events is, so the record never shows a move from a state it did not reach. A call made in
- * the block of a durable step names that step, [within].
+ * the block of a durable step names that step, [within]. A call that has its own step ([ownStep]) records an end that
+ * is known though it is cancelled meanwhile.
  */
 internal class ToolTrace(
     private val recorder: RunRecorder,
@@ -177,6 +178,7 @@ internal class ToolTrace(
     private val write: Boolean,
     private val ids: CallIds = CallIds(),
     private val within: StepKey? = null,
+    private val ownStep: Boolean = false,
 ) {
     private val call get() = ids.call
     private val traversal get() = ids.traversal
@@ -203,10 +205,17 @@ internal class ToolTrace(
     // Only the tool.* events name the operation; attempts and retries name the call alone.
     private fun opOf(kind: String): String? = op.takeIf { kind.startsWith("tool.") }
 
-    private suspend fun append(kind: String, vararg fields: Pair<String, Any?>, refs: Map<String, String> = emptyMap()) {
+    private suspend fun append(
+        kind: String,
+        vararg fields: Pair<String, Any?>,
+        refs: Map<String, String> = emptyMap(),
+        knownEnd: Boolean = false,
+    ) {
         if (broken) return
+        val eventId = UUID.randomUUID().toString()
+        val send: suspend () -> Unit = { recorder.append(kind, listOf("call" to call) + fields, opOf(kind), eventId, refs) }
         try {
-            recorder.append(kind, listOf("call" to call) + fields, opOf(kind), refs = refs)
+            if (knownEnd) recordKnownEnd(send) else send()
         } catch (e: Throwable) {
             broken = true
             throw e
@@ -243,7 +252,14 @@ internal class ToolTrace(
     /** Records the moves [operation] made since the last call, in order; quietly, onto [primary], on a failure path. */
     suspend fun moved(operation: ToolOperation, primary: Throwable? = null) {
         for (move in operation.takeMoves()) {
-            if (primary == null) append("tool.moved", *moveFields(move), refs = moveRefs(move)) else appendQuietly(primary, "tool.moved", *moveFields(move))
+            if (primary != null) {
+                appendQuietly(primary, "tool.moved", *moveFields(move))
+            } else {
+                append(
+                    "tool.moved", *moveFields(move), refs = moveRefs(move),
+                    knownEnd = ownStep && move.from == OperationState.Executing,
+                )
+            }
         }
     }
 
@@ -257,7 +273,10 @@ internal class ToolTrace(
     }
 
     suspend fun attemptCompleted(attempt: Int, started: TimeSource.Monotonic.ValueTimeMark) =
-        append("attempt.completed", "attempt" to attempt, "target" to "tool", "durationMs" to started.elapsedNow().inWholeMilliseconds)
+        append(
+            "attempt.completed", "attempt" to attempt, "target" to "tool",
+            "durationMs" to started.elapsedNow().inWholeMilliseconds, knownEnd = ownStep,
+        )
 
     suspend fun attemptFailed(attempt: Int, started: TimeSource.Monotonic.ValueTimeMark, error: Throwable) = appendQuietly(
         error, "attempt.failed", "attempt" to attempt, "target" to "tool",

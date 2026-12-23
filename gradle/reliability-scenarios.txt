@@ -290,3 +290,4 @@ class dev.ryvn.kait.WriteThatRunsAnAgentTest = retry
 class dev.ryvn.kait.InnerStepLeftStartedTest = timeout
 class dev.ryvn.kait.ResumeOverOpenStepTest = retry
 class dev.ryvn.kait.RevokedDelegationTest = approval/guardrail/budget
+class dev.ryvn.kait.CancelledBeforeRecordTest = timeout

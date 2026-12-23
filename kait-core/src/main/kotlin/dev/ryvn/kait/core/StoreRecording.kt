@@ -5,7 +5,11 @@ package dev.ryvn.kait.core
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StoreConnectionException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -32,6 +36,27 @@ internal suspend fun recordEvent(runId: String, kind: String, write: suspend () 
         "Event '$kind' of run '$runId' could not be recorded: the store failed in $tries, so it is recorded " +
             "nowhere unless runRecord shows it. Open the run again with the same run id once the store answers."
     }
+
+/**
+ * Runs [record], which records an end that is known and changes nothing when it is repeated. When a cancellation of the
+ * call cuts it off, it runs once more though the call is cancelled, for at most [QUIET_BOUND]; the cancellation is
+ * thrown only when that did not record the end either.
+ */
+internal suspend fun recordKnownEnd(record: suspend () -> Unit) {
+    try {
+        record()
+    } catch (e: CancellationException) {
+        if (cancelledInside(e)) throw e
+        val recorded = try {
+            withContext(NonCancellable) { withTimeoutOrNull(QUIET_BOUND) { record() } } != null
+        } catch (again: Throwable) {
+            if (isFatal(again)) throw again
+            e.addSuppressed(again)
+            false
+        }
+        if (!recorded) throw e
+    }
+}
 
 /**
  * Runs [write], a change the store takes once however often it is repeated, again after each [StoreConnectionException],

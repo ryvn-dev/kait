@@ -78,6 +78,9 @@ internal class ToolPipeline<C>(
         @Volatile
         var failed: (() -> ToolResult)? = null
         var atFailure: (suspend (ToolResult) -> Unit)? = null
+
+        /** Whether the call is a write with a step of its own, which its handler's start was recorded in. */
+        val ownStep: Boolean get() = tool.writes && starts.get() == true && (atFailure ?: input.onFailure) != null
     }
 
     /** One run of a middleware around the rest of its call: whether it [ended], and how many calls of its handler have not. */
@@ -124,7 +127,7 @@ internal class ToolPipeline<C>(
             recorder == null || delegation?.resumed == true -> null
             // The call is shown as no write of this run: what the child writes, and whether it may be lost, is in the child's record.
             delegation != null -> ToolTrace(recorder, input.recordSource, write = false, delegation.ids)
-            input.recordedAs != null -> ToolTrace(recorder, input.recordSource, tool.writes)
+            input.recordedAs != null -> ToolTrace(recorder, input.recordSource, tool.writes, ownStep = tool.writes)
             else -> ToolTrace(
                 recorder, input.recordSource, tool.writes,
                 within = currentCoroutineContext()[DurableStepElement]?.takeIf { it.state.recorder === recorder }?.step,
@@ -501,14 +504,21 @@ internal class ToolPipeline<C>(
         return returned
     }
 
-    /** Sends the call's ToolFinished for [result] and notes a write that ended unknown. */
+    /**
+     * Sends the call's ToolFinished for [result], also when a write with its own step was cancelled once it ended, and
+     * notes a write that ended unknown. When the collector throws, the end of such a write is recorded first.
+     */
     private suspend fun settle(frame: CallFrame<C>, request: ToolCallRequest, result: ToolResult): ToolResult {
         val call = frame.input.call
-        frame.input.emit?.invoke(
-            AgentEvent.ToolFinished(
-                call.id, call.name, result.text, result.isError, result.outcome,
-            ),
-        )
+        frame.input.emit?.let { emit ->
+            val event = AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError, result.outcome)
+            try {
+                if (frame.ownStep && !currentCoroutineContext().isActive) sendFinished(emit, event, failure = null) else emit(event)
+            } catch (e: Throwable) {
+                if (frame.ownStep) recordEnd(frame, result.outcome, e)
+                throw e
+            }
+        }
         noteWrite(frame, request, unknown = result.outcome == ToolCallOutcome.Unknown)
         return result
     }
@@ -554,7 +564,7 @@ internal class ToolPipeline<C>(
         val operation = frame.operation
         val state = operation.state
         val handlerCalled = state == OperationState.Executing
-        var outcome = thrownOutcome(e, tool.writes, frame.executed.get(), handlerCalled)
+        var outcome = thrownOutcome(e, tool.writes, frame.executed.get(), handlerCalled, frame.ownStep)
         if (!state.terminal) {
             try {
                 operation.on(thrownEvent(state, e, outcome))
@@ -578,7 +588,7 @@ internal class ToolPipeline<C>(
             ToolCallOutcome.Completed -> if (handlerCalled) recordEnd(frame, outcome, e)
             ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled -> Unit
         }
-        if (input.recordsInterruptedWrite && e is CancellationException && tool.writes && started != null) {
+        if (input.recordsInterruptedWrite && e is CancellationException && tool.writes && outcome == ToolCallOutcome.Unknown && started != null) {
             val unknown = UnknownToolOutcomeException(call.name, started.request.idempotencyKey, cause = e)
             currentCoroutineContext()[InterruptedWriteRecorder]?.record(
                 call,

@@ -20,6 +20,8 @@ import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.canonicalArgumentsHash
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -267,7 +269,7 @@ internal class ApprovalCalls(
                 return replay(state, record, call.id).also { state.recorder?.replayed(step, it.outcome) }
             }
         }
-        var started = false
+        var started: RunningWrite? = null
         val start: suspend (ToolCallRequest, StepStart) -> LeaseDeadline = { request, asked ->
             state.mutex.withLock {
                 val leaseUntil = state.store.now().plusMillis((lease ?: defaultLease).inWholeMilliseconds)
@@ -285,10 +287,10 @@ internal class ApprovalCalls(
                     state.version,
                 )
                 leaseFrom(state, step, leaseUntil)
-            }.also { started = true }
+            }.also { started = RunningWrite(call.name, request.idempotencyKey, state.runId, step) }
         }
-        val result = run(start) { failed -> state.mutex.withLock { record(state, step, failed) } }
-        if (started) state.mutex.withLock { record(state, step, result) }
+        val result = run(start) { failed -> started?.let { recordEnd(state, step, it, failed) } }
+        started?.let { recordEnd(state, step, it, result) }
         return result
     }
 
@@ -316,7 +318,7 @@ internal class ApprovalCalls(
             }
         }
         var decision: Decision? = null
-        var started = false
+        var started: RunningWrite? = null
         val result = gated(call, step) { request ->
             val decided = state.mutex.withLock {
                 decide(
@@ -338,9 +340,9 @@ internal class ApprovalCalls(
                         atHandler = { asked ->
                             state.mutex.withLock {
                                 start(state, step, binding, request, decided.approval, approvers, lease ?: defaultLease, asked)
-                            }.also { started = true }
+                            }.also { started = RunningWrite(call.name, request.idempotencyKey, state.runId, step) }
                         },
-                        atFailure = { failed -> state.mutex.withLock { record(state, step, failed) } },
+                        atFailure = { failed -> started?.let { recordEnd(state, step, it, failed) } },
                         held = HeldApproval(decided.approval) { state.store.now() },
                         notice = if (edited) editNotice(decided.approval) else null,
                     )
@@ -352,7 +354,7 @@ internal class ApprovalCalls(
             is Decision.Run -> {
                 if (probe) return LoopApproval.Ready(requested)
                 // Only a call whose handler was reached used the approval; a middleware answer or a throw before it did not.
-                if (started) state.mutex.withLock { record(state, step, result) }
+                started?.let { recordEnd(state, step, it, result) }
             }
             else -> Unit
         }
@@ -550,13 +552,27 @@ internal class ApprovalCalls(
         }
     }
 
-    private suspend fun record(state: DurableRunState, step: StepKey, result: ToolResult) {
-        val payload = toolStepPayload(result.outcome, result.text)
-        when (result.outcome) {
-            ToolCallOutcome.Completed -> state.completeStep(step, payload)
-            ToolCallOutcome.Failed, ToolCallOutcome.Rejected -> state.failStep(step, payload)
-            ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled -> Unit
+    /**
+     * Records in [step] what its call, [sent], ended with, though the call is cancelled meanwhile; an unknown outcome
+     * leaves the step started. A run whose limit then expired names [sent] when its end could not be recorded.
+     */
+    private suspend fun recordEnd(state: DurableRunState, step: StepKey, sent: RunningWrite, result: ToolResult) {
+        val completed = when (result.outcome) {
+            ToolCallOutcome.Completed -> true
+            ToolCallOutcome.Failed, ToolCallOutcome.Rejected -> false
+            ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled -> return
         }
+        val payload = toolStepPayload(result.outcome, result.text)
+        val calls = currentCoroutineContext()[RunningCalls]
+        try {
+            recordKnownEnd {
+                state.mutex.withLock { if (completed) state.completeStep(step, payload) else state.failStep(step, payload) }
+            }
+        } catch (e: CancellationException) {
+            calls?.ended(sent, recorded = false)
+            throw e
+        }
+        calls?.ended(sent, recorded = true)
     }
 
     /** Refuses [record], of a write no person was asked about, for a [call] of another tool or other arguments. */

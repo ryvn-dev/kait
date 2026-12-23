@@ -1,0 +1,228 @@
+@file:OptIn(ExperimentalKaitApi::class, ExperimentalCoroutinesApi::class)
+
+package dev.ryvn.kait
+
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/** A cancellation that arrives after a write's handler ended and before that end is recorded takes nothing from what is known. */
+class CancelledBeforeRecordTest {
+    @Serializable
+    private data class Payment(val order: String)
+
+    /** [kept], in which the call or event named [slow] takes [takes]: the run's limit expires meanwhile. */
+    private class SlowStore(private val kept: InMemoryExecutionStore, private val slow: String, private val takes: Duration = 1.seconds) :
+        ExecutionStore by kept, RunLeases, RunRecords {
+        private suspend fun slowly(name: String) {
+            if (name == slow) delay(takes)
+        }
+
+        override suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long {
+            slowly("the step's end")
+            return kept.completeStep(runId, step, result, expectedVersion)
+        }
+
+        override suspend fun failStep(runId: String, step: StepKey, error: JsonElement, expectedVersion: Long): Long {
+            slowly("the step's end")
+            return kept.failStep(runId, step, error, expectedVersion)
+        }
+
+        override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
+            fun data(key: String) = event.getValue("data").jsonObject[key]?.jsonPrimitive?.contentOrNull
+            when (event.getValue("kind").jsonPrimitive.content) {
+                "attempt.completed" -> if (data("target") == "tool") slowly("the attempt's end")
+                "tool.moved" -> if (data("from") == "Executing") slowly("the call's end")
+            }
+            kept.appendRunEvent(runId, eventId, event)
+        }
+
+        override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = kept.withRunLease(runId, block)
+
+        override suspend fun checkRunLease(runId: String) = kept.checkRunLease(runId)
+
+        override suspend fun runRecord(runId: String): JsonObject = kept.runRecord(runId)
+    }
+
+    private val step = StepKey("tool-call:0:0", 0)
+    private val owner = TurnOwner(principal = "ana", tenant = "acme")
+    private val memory = InMemoryExecutionStore()
+    private val payments = AtomicInteger()
+    private val read = CopyOnWriteArrayList<String>()
+
+    private fun agent(
+        store: ExecutionStore,
+        approval: Boolean = false,
+        limit: Duration? = null,
+        refused: Boolean = false,
+        afterHandler: Duration = Duration.ZERO,
+    ): Agent<Unit> = createAgent<Unit> {
+        model = FakeModel { request ->
+            val output = request.messages.filterIsInstance<Message.ToolOutput>().lastOrNull()
+            if (output == null) {
+                ModelResponse(Message.Assistant("", listOf(ToolCall("c1", "pay", buildJsonObject { put("order", "order-7") }))))
+            } else {
+                read += output.text
+                ModelResponse(Message.Assistant("done"))
+            }
+        }
+        maxRetries = 0
+        timeout = limit
+        executionStore = store
+        middleware { wrapToolCall { request, handler -> handler(request).also { delay(afterHandler) } } }
+        tools {
+            val pay: suspend (Payment, Unit, String) -> String = { payment, _, _ ->
+                payments.incrementAndGet()
+                if (refused) throw ToolException("pay", "the card was refused")
+                "paid ${payment.order}"
+            }
+            if (approval) {
+                writeTool<Payment>(
+                    "pay", "Pays an order.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { _, _ -> "pay-7" },
+                    approval = requireApproval(
+                        principal = { _, _ -> "ana" }, tenant = { _, _ -> "acme" }, domainVersion = { _, _ -> "order@1" },
+                        approvers = { _, by -> by == "boss" }, expiresIn = 30.minutes,
+                    ),
+                    handler = pay,
+                )
+            } else {
+                writeTool<Payment>(
+                    "pay", "Pays an order.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { _, _ -> "pay-7" }, handler = pay,
+                )
+            }
+        }
+    }
+
+    private suspend fun recorded(runId: String): List<String> =
+        memory.runRecord(runId).getValue("events").jsonArray.map { it.jsonObject }
+            .filter { it.getValue("kind").jsonPrimitive.content == "tool.moved" }
+            .mapNotNull { (it["outcome"] as? JsonPrimitive)?.contentOrNull }
+
+    /** The events of turn [runId] on [cut]: from its start, or from the approval of its write, asked by an agent without a limit. */
+    private suspend fun stream(cut: Agent<Unit>, runId: String, approval: Boolean): Flow<TurnEvent> {
+        if (!approval) return cut.streamTurn("go", Unit, runId, owner = owner)
+        val waiting = assertIs<Turn.AwaitingApproval>(agent(memory, approval = true).start("go", Unit, runId, owner = owner))
+        return cut.streamResume(runId, Unit, owner, ApprovalDecision.approve(waiting.approvals.single().approvalId, by = "boss"))
+    }
+
+    /** Runs turn [runId] into its limit, checks that everyone was told how the write ended, and resumes it. */
+    private suspend fun cutOff(runId: String, approval: Boolean, refused: Boolean, cut: Agent<Unit>) {
+        val name = "$runId, approval: $approval"
+        val finished = mutableListOf<ToolCallOutcome>()
+        val thrown = runCatching {
+            stream(cut, runId, approval).collect { event ->
+                ((event as? TurnEvent.Progress)?.event as? AgentEvent.ToolFinished)?.let { finished += it.outcome }
+            }
+        }.exceptionOrNull()
+        val outcome = if (refused) ToolCallOutcome.Failed else ToolCallOutcome.Completed
+
+        assertIs<KaitTimeoutException>(thrown, "$name: $thrown")
+        assertTrue("unknown" !in thrown.message!!, "$name: ${thrown.message}")
+        val record = memory.loadRun(runId)!!.stepRecord(step)
+        if (refused) assertIs<StepRecord.Failed>(record, name) else assertIs<StepRecord.Completed>(record, name)
+        assertEquals(listOf(outcome.name), recorded(runId), name)
+        assertEquals(listOf(outcome), finished, name)
+
+        assertIs<Turn.Completed>(agent(memory, approval).resume(runId, Unit, owner), name)
+        val text = read.last()
+        assertTrue(if (refused) "the card was refused" in text else "paid order-7" in text, "$name: $text")
+    }
+
+    @Test
+    fun `a limit that expires while a write's end is recorded leaves the end recorded`() = runTest {
+        var turns = 0
+        for (slow in listOf("the attempt's end", "the call's end", "the step's end")) {
+            for (approval in listOf(false, true)) {
+                cutOff("$slow $approval", approval, refused = false, agent(SlowStore(memory, slow), approval, limit = 500.milliseconds))
+                assertEquals(++turns, payments.get(), slow)
+            }
+        }
+    }
+
+    @Test
+    fun `a limit that expires while a write's definite failure is recorded leaves the failure recorded`() = runTest {
+        for (slow in listOf("the call's end", "the step's end")) {
+            for (approval in listOf(false, true)) {
+                val cut = agent(SlowStore(memory, slow), approval, limit = 500.milliseconds, refused = true)
+                cutOff("$slow $approval", approval, refused = true, cut)
+            }
+        }
+    }
+
+    @Test
+    fun `a limit that expires in a middleware after a write's handler returned leaves its end recorded`() = runTest {
+        for (approval in listOf(false, true)) {
+            cutOff("after $approval", approval, refused = false, agent(memory, approval, limit = 500.milliseconds, afterHandler = 1.seconds))
+        }
+    }
+
+    @Test
+    fun `a write whose end cannot be recorded is named by the run's timeout`() = runTest {
+        for (approval in listOf(false, true)) {
+            val runId = "lost $approval"
+            val cut = agent(SlowStore(memory, "the step's end", takes = 1.hours), approval, limit = 500.milliseconds)
+            val thrown = assertFailsWith<KaitTimeoutException> { stream(cut, runId, approval).collect() }
+
+            assertTrue("the end of tool 'pay' was being recorded" in thrown.message!!, thrown.message)
+            assertTrue("tool 'pay' with idempotency key 'pay-7', in step '${step.id}'" in thrown.message!!, thrown.message)
+            assertEquals(step, memory.loadRun(runId)!!.outcomeUnknown.single().step, runId)
+        }
+    }
+
+    @Test
+    fun `a collector that fails on the write's last event leaves its end recorded`() = runTest {
+        for (approval in listOf(false, true)) {
+            val runId = "collector $approval"
+            assertFailsWith<IllegalStateException> {
+                stream(agent(SlowStore(memory, "the step's end"), approval), runId, approval).collect { event ->
+                    check((event as? TurnEvent.Progress)?.event !is AgentEvent.ToolFinished) { "the page is gone" }
+                }
+            }
+
+            assertIs<StepRecord.Completed>(memory.loadRun(runId)!!.stepRecord(step), runId)
+        }
+    }
+
+    @Test
+    fun `a limit that expires while a durable step's end is recorded leaves the end recorded`() = runTest {
+        val booked = AtomicInteger()
+        suspend fun book(store: ExecutionStore) = agent(memory).runScope(store, "trip", Unit) {
+            durableStep<String>("book", 1, boundTo = "order-7") { booked.incrementAndGet(); "booked" }
+        }
+
+        assertFailsWith<TimeoutCancellationException> { withTimeout(500.milliseconds) { book(SlowStore(memory, "the step's end")) } }
+
+        assertIs<StepRecord.Completed>(memory.loadRun("trip")!!.stepRecord(StepKey("book", 1)))
+        assertEquals("booked", book(memory))
+        assertEquals(1, booked.get())
+    }
+}

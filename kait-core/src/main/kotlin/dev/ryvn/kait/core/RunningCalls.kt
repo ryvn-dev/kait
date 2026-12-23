@@ -36,6 +36,22 @@ internal class RunningCalls(
     }
 
     /**
+     * Notes that [write] ended and whether its end was [recorded] in its step: then it leaves the list though the limit
+     * has expired, and otherwise every limit that has expired lists it.
+     */
+    fun ended(write: RunningWrite, recorded: Boolean) {
+        synchronized(calls) {
+            val listed = calls.filter { it.write != null && it.write.runId == write.runId && it.write.step == write.step }
+            if (recorded) {
+                calls -= listed.toSet()
+            } else if (listed.isEmpty() && expired()) {
+                calls += Call("the end of tool '${write.tool}' was being recorded", write)
+            }
+        }
+        enclosing?.ended(write, recorded)
+    }
+
+    /**
      * The timeout of the run whose [limit] this is, naming the call that had been running the longest, if any. A write
      * comes before any other call, and the message says of each one that was running that it may have taken effect.
      */

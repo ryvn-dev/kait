@@ -237,15 +237,18 @@ internal suspend fun withinLease(lease: LeaseDeadline?, request: ToolCallRequest
     val caller = currentCoroutineContext()
     val cut = AtomicBoolean(false)
     fun ended(): Boolean = cut.get() || lease.ends.hasPassedNow()
+    var result: String? = null
     val returned = try {
         withTimeoutOrNull(lease.left) {
             try {
-                handler()
+                handler().also { result = it }
             } finally {
                 if (!isActive && caller.isActive) cut.set(true)
             }
         }
     } catch (e: Throwable) {
+        // A cancellation that arrives once the handler returned takes nothing from what it returned.
+        if (e is CancellationException && !caller.isActive) result?.takeUnless { ended() }?.let { return it }
         if (isFatal(e) || (e is CancellationException && !caller.isActive) || !ended()) throw e
         throw leaseEnded(lease, request, e)
     }

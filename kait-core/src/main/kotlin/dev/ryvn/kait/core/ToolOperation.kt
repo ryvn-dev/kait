@@ -160,14 +160,21 @@ internal fun handlerThrewOutcome(error: Throwable, writes: Boolean): ToolCallOut
 }
 
 /**
- * The outcome of a call that threw [error]: Unknown once the tool's own run was ([ran]), and for a cancelled write;
- * Cancelled for a cancelled read; a write that ran keeps what it [ran] with; a denial, or a call limit reached before
- * the handler was called, is Rejected; anything else is Failed.
+ * The outcome of a call that threw [error]: Unknown once the tool's own run was ([ran]), and for a cancelled write,
+ * unless its own step still records what it [ran] with ([ownStep]); Cancelled for a cancelled read; a write that ran
+ * keeps what it [ran] with; a denial, or a call limit reached before the handler was called, is Rejected; anything
+ * else is Failed.
  */
-internal fun thrownOutcome(error: Throwable, writes: Boolean, ran: ToolCallOutcome?, handlerCalled: Boolean): ToolCallOutcome =
+internal fun thrownOutcome(
+    error: Throwable,
+    writes: Boolean,
+    ran: ToolCallOutcome?,
+    handlerCalled: Boolean,
+    ownStep: Boolean,
+): ToolCallOutcome =
     when {
         ran == ToolCallOutcome.Unknown -> ToolCallOutcome.Unknown
-        error is CancellationException && writes -> ToolCallOutcome.Unknown
+        error is CancellationException && writes -> ran?.takeIf { ownStep } ?: ToolCallOutcome.Unknown
         error is CancellationException -> ToolCallOutcome.Cancelled
         ran != null && writes -> ran
         error is UnknownToolOutcomeException -> ToolCallOutcome.Unknown

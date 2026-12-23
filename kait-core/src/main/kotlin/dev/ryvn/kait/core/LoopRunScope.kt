@@ -180,9 +180,7 @@ internal class LoopRunScope<C>(
         } catch (e: Exception) {
             throw unencodableResult(state.runId, key, serializer, e)
         }
-        state.mutex.withLock {
-            state.completeStep(key, durableResultPayload(encoded))
-        }
+        recordKnownEnd { state.mutex.withLock { state.completeStep(key, durableResultPayload(encoded)) } }
         element.recorded = true
         return result
     }
@@ -251,7 +249,7 @@ internal class LoopRunScope<C>(
             throw failure
         }
         try {
-            state.mutex.withLock { state.failStep(key, failurePayload(definite)) }
+            recordKnownEnd { state.mutex.withLock { state.failStep(key, failurePayload(definite)) } }
             element.recorded = true
         } catch (storeFailure: Throwable) {
             failure.addSuppressed(storeFailure)
