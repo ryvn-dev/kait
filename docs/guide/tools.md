@@ -127,7 +127,8 @@ other system may have done the work. When a write's handler runs another
 agent or a durable step, the writes in there count too: the outer write
 is unknown when one of them is unknown, also when the handler returns
 normally, and when one took effect before the handler failed, also with
-`ToolException`. Arguments over 1048576
+`ToolException`. That holds for a write in a stream the handler cut off
+with a time limit of its own as well. Arguments over 1048576
 characters, or nested deeper than 64 levels, are treated the same
 way, whichever model sent them (`KAIT-E142`). A call to a tool that
 does not exist is answered with the names it can use, "Unknown tool

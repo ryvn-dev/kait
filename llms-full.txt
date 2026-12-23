@@ -472,12 +472,13 @@ Unknown and a write keeps the outcome it ran with (error flag
 following it) in ToolFinished, durable steps, approval calls and the
 result; only a read's error flag and outcome may change. Return only
 after the handler returned: a write still running when wrapToolCall
-returns or throws ends Unknown (KAIT-E123), whatever it does later, and a
-handler that has not started by then never starts. A handler called from
+returns or throws ends Unknown (KAIT-E123), whatever it does later, and
+is not retried; a handler that has not started by then never starts. A
+handler called from
 another coroutine scope keeps the run's budgets, limits, lease checks and
 record. A write whose handler runs another agent or a durable step is
 Unknown too when a write in there is unknown, or took effect before the
-handler failed. To check a
+handler failed, one in a stream the handler cut off included. To check a
 read's result before the model reads it, call the handler and return
 ToolResult(result.toolCallId, "Error: ...", isError = true) in its
 place; check a write's input in allow instead. On

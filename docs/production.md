@@ -615,6 +615,10 @@ val retryingAgent = createAgent {
   way: the `ToolException` says only that its own attempt did
   nothing, and the earlier one may have landed. A write ends `Failed`
   only when every attempt threw `ToolException`.
+- A write that a `wrapToolCall` middleware left running, because it
+  returned or threw before the handler did, has ended `Unknown`: no
+  further attempt is scheduled, and one that was waiting does not start
+  (`LeftBehindWriteTest`).
 - The retries happen inside the tool call, so `wrapToolCall`
   middleware, `toolCallLimitMiddleware` and listeners see one call
   however many attempts it took. They are separate from the

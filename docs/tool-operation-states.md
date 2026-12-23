@@ -82,8 +82,11 @@ included, and the call moves from Executing to Unknown, the move a
 cancelled write already takes, whatever the handler then returns or
 throws; the step stays started, an unknown outcome for every later
 call. A write makes the same move when a `wrapToolCall` middleware
-returned or threw while the handler was still running
-(`LeftBehindWriteTest`).
+returned or threw while the handler was still running, and its retry
+policy then schedules no further attempt. A handler that had not started by then
+never starts. When the start of its step was being recorded at that
+moment, the step is ended as failed, since the tool did not run, and the
+turn can finish (`LeftBehindWriteTest`).
 
 In the agent loop, a call to a tool declared with `requireApproval`
 takes the same path in a turn of `start`, `resume` or `streamTurn`

@@ -281,6 +281,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   run-scope cases above. Kait passes an idempotency key and does not
   drop repeats itself. See
   [When a write can run twice](production.md#when-a-write-can-run-twice).
+- A write tool with a `Transient` retry policy whose handler runs
+  another agent, and then fails, is tried again although a write in there
+  completed, when that write's key came from its own key function. The
+  next attempt can run the inner write again, and only that key lets the
+  other system drop the repeat (`WriteThatRunsAnAgentTest`).
 
 ### Watched runs and history
 

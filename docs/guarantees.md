@@ -409,7 +409,8 @@ failure is unknown, and `transition()` has no move out of `Unknown`.
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `startedConflict()` answers a started step with no end.
 [`ToolAttempts.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
-`executeWithRetry()` stops at an unknown outcome the handler reports.
+`executeWithRetry()` stops at an unknown outcome the handler reports,
+and once a middleware left the handler running.
 [`ToolPipeline.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt):
 `leftRunning()` ends a call whose middleware left its handler running,
 and `dispatch()` records a call's end before anyone is told of it.

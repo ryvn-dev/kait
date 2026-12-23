@@ -981,6 +981,14 @@ behaviour.
   API behaviour). The middleware's own answer used to stand as the
   write's outcome. In a turn the step stays started and the turn throws
   KAIT-E126.
+- A write whose handler was left running that way is not retried: its
+  `Transient` policy schedules no further attempt, and one that was
+  waiting does not start (stable API behaviour). It could run again after
+  its call was reported unknown.
+- When a `wrapToolCall` middleware ends while the start of a write's step
+  is being recorded, the handler never runs and the step is ended as
+  failed. It stayed started, so the turn could not finish until someone
+  reconciled a write that had never run.
 - A model or tool handler that a middleware calls from a coroutine scope
   of its own keeps its run (stable API behaviour): `withBudget`,
   `maxProviderAttempts`, the run lease of a delegation and the rule that
@@ -994,7 +1002,8 @@ behaviour.
   `ToolException`; both could be recorded as a definite end. Its
   `Transient` retry policy does not run it again after a write in there
   that is unknown, or that completed under a key the next attempt would
-  not send.
+  not send. A write in a stream that the handler cut off, with
+  `withTimeoutOrNull` for example, counts as well.
 - `toolTimeoutMiddleware` keeps the result of a handler that returned
   just as the limit ended (stable API behaviour), where a finished write
   was reported as unknown and a finished read as timed out.
