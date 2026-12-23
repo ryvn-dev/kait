@@ -432,7 +432,10 @@ private fun turnJson(clientRunId: String, turn: Turn, arguments: Boolean): JsonO
     }
 }
 
-/** [approvals] as the turn routes answer them, with each call's arguments when [arguments], otherwise null. */
+/**
+ * [approvals] as the turn routes answer them, with each call's arguments and the reason built from them when [arguments],
+ * otherwise null.
+ */
 private fun approvalsJson(approvals: List<PendingApproval>, arguments: Boolean): JsonArray =
     JsonArray(approvals.map { approvalJson(it, arguments) })
 
@@ -441,6 +444,7 @@ private fun approvalJson(approval: PendingApproval, arguments: Boolean): JsonObj
     put("toolCallId", approval.toolCallId)
     put("toolName", approval.toolName)
     put("arguments", if (arguments) approval.arguments else JsonNull)
+    put("because", approval.because.takeIf { arguments })
     put("expiresAt", approval.expiresAt.toString())
     put("approvalRef", approval.reference)
 }

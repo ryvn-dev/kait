@@ -92,6 +92,8 @@ private class PayoutDesk(invoices: List<String> = listOf("inv-7"), editable: Boo
                     approvers = { approval, by -> by.startsWith("manager-") && by != approval.binding.principal },
                     expiresIn = 30.minutes,
                     editable = editable,
+                    because = { payout, earlier -> "${(earlier + payout).sumOf { it.amount }} is paid out in this turn" },
+                    onlyWhen = { _, _, _ -> true },
                 ),
             ) { payout, _, _ ->
                 payouts += payout.invoice
@@ -410,8 +412,10 @@ class TurnApproverRoutesTest {
             .getValue("approvals").jsonArray.single().jsonObject
 
         ownerViews.forEach { assertEquals(JsonNull, it.getValue("arguments"), it.toString()) }
+        ownerViews.forEach { assertEquals(JsonNull, it.getValue("because"), it.toString()) }
         assertFalse("inv-7" in started.toString(), started.toString())
         assertEquals(buildJsonObject { put("invoice", "inv-7"); put("amount", 420) }, approverView.getValue("arguments"))
+        assertEquals("420 is paid out in this turn", approverView.text("because"))
     }
 
     @Test
