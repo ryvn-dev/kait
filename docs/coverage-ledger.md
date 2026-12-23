@@ -22,15 +22,15 @@ test file, so the ledger never claims coverage the tree does not have.
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 129 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 
-Sections B, C and D share `kait-core/src/test` (1330 tests)
+Sections B, C and D share `kait-core/src/test` (1338 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 150 tests, of which the PostgreSQL ones only run when
+adds 151 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
 `gradle/run-leases-contract` (16 tests), and the run record contract,
 `gradle/run-records-contract` (34 tests: 12 on the store and 22 on
 the agent's own events), run in both modules, and the
 correctness report tool, `gradle/correctness-report`, has 26 tests of
-its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2634 `@Test`
+its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2643 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
