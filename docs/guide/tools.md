@@ -512,6 +512,66 @@ is a Ktor service on the JDBC execution store (SQLite or PostgreSQL)
 that pauses a booking, survives a restart, lets a second person
 approve it and resumes.
 
+## Tools in a library (experimental)
+
+A library of tools depends on `kait-api` alone and offers one function that registers them. Beside it, publish a
+`ToolContract`: which tools read and which write, what the library guarantees, and what it does not.
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderTools.kt#order-tools -->
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolApproval
+import dev.ryvn.kait.ToolContract
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.ToolsBuilder
+
+@Serializable
+class OrderId(val id: String)
+
+class Customer(val id: String)
+
+fun ToolsBuilder<Customer>.orderTools(orders: OrderBook, approval: ToolApproval<OrderId, Customer>? = null) {
+    readTool<OrderId>("find_order", "Find an order of the customer by its id") { order, customer ->
+        orders.find(order.id, customer.id) ?: "This customer has no such order."
+    }
+    writeTool<OrderId>(
+        "cancel_order", "Cancel an order of the customer",
+        allow = { order, customer ->
+            if (orders.find(order.id, customer.id) != null) ToolDecision.Allow else ToolDecision.Deny("not your order")
+        },
+        idempotencyKey = { order, _ -> "cancel:${order.id}" },
+        approval = approval,
+    ) { order, customer, key -> orders.cancel(order.id, customer.id, key) }
+}
+
+fun orderToolsContract(): ToolContract = ToolContract(
+    module = "order-tools",
+    reads = listOf("find_order"),
+    writes = listOf("cancel_order"),
+    guarantees = listOf("An order of another customer is never shown or cancelled."),
+    notGuaranteed = listOf("That a cancelled order is refunded."),
+)
+```
+
+`card(tools)` prints the contract as plain text. For each tool it adds what follows from how the tool is registered:
+whether a call is a stored step, what a resume does with it, and what the run record shows. A contract that disagrees
+with the tools, such as a write listed under `reads`, throws and names the fix, so one test keeps it true:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderToolsTest.kt#order-tools-card -->
+```kotlin
+@Test
+fun `the order tools keep their contract`() {
+    val tools = ToolsBuilder<Customer>().apply { orderTools(orders) }.build()
+    val card = orderToolsContract().card(tools)
+    assertContains(card, "cancel_order: write")
+}
+```
+
+The guarantees themselves are the library's word: Kait prints them and does not check them. `sqlToolsContract()` and
+`searchToolsContract()` are the contracts of the [SQL](sql-tools.md) and [retrieval](retrieval.md) tools.
+
 ## Error codes and the agent manifest
 
 Every `KaitException` carries a stable diagnostic `code`:

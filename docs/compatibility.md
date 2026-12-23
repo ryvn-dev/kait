@@ -164,7 +164,7 @@ and event envelopes (`ContentPart.toJson`, `contentPartFromJson`,
 `AgentEventStamper`); the ports and gated tools
 (`ExecutionGuarantees`, `ModelPort`, `ToolPort`, `asUnmanagedPort`,
 `ToolRestriction`, `Tool.admit`, `ToolAdmission`, `ManagedTool`,
-`buildManaged`, `externalTool`, `addAll`); the run scope
+`buildManaged`, `externalTool`, `addAll`, `ToolContract`); the run scope
 (`KaitRunScope`, `childScope`, `durableStep`, `readStep`, `callAfterApproval`,
 `withDeadline`, `ApprovalCall`, `DurableStepFailedException`,
 `ReadStepNotStoredException`, `ReadStepFailedException`, `ReadStepFailure`);
@@ -185,7 +185,7 @@ registry (`RunRegistry` and its conflict, gap, and cancellation
 exceptions); the Ktor helpers (`conversationIdFor`, `writeAgentSse`,
 `kaitHttpError`, `kaitRuns`, `runIdFor`, `kaitTurns`, `turnOwnerFor`, `turnRunIdFor`, `tenantOf`); the MCP adapter
 (`mcpTools`, `pinnedMcpTools`, `Server.kaitTools`);
-`openTelemetryListener` in kait-otel; `sqlTools` and
+`openTelemetryListener` in kait-otel; `sqlTools`, `sqlToolsContract` and
 `ReadOnlyDatabase` in kait-tools-sql; and all of kait-rag.
 Everything else is the stable surface; experimental APIs graduate by
 removing the annotation in a release note, never silently.

@@ -5,6 +5,7 @@ package dev.ryvn.kait.tools.sql
 import dev.ryvn.kait.Description
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.ToolContract
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolsBuilder
 import kotlinx.coroutines.CancellationException
@@ -95,6 +96,26 @@ public fun <C> ToolsBuilder<C>.sqlTools(
         reader.read(query, database, context, input.sql) { source -> rows(source, input.sql, input.fromRow) }
     }
 }
+
+/** Experimental: what [sqlTools] guarantees and what it does not; pass the [namePrefix] the kit was registered with. */
+@ExperimentalKaitApi
+public fun sqlToolsContract(namePrefix: String = "sql_"): ToolContract = ToolContract(
+    module = "kait-tools-sql",
+    reads = listOf("${namePrefix}list_tables", "${namePrefix}describe_table", "${namePrefix}query"),
+    guarantees = listOf(
+        "No call changes data: each connection is opened read-only, and a write is tried on it before it is used.",
+        "The application picks the database on every call, from the run's context. The model cannot name one.",
+        "A failed query is an error, never an empty result. An empty result says 0 rows.",
+        "Rows are never left out silently: an answer says when more follow and how to ask for them.",
+    ),
+    notGuaranteed = listOf(
+        "Which rows a user may see: the model can read every row of the database it gets.",
+        "That a value is safe to follow: a cell can hold instructions for the model.",
+        "The same rows over several calls: each page runs the query again.",
+        "An exact time limit: one call of a built-in SQL function runs on past the timeout until it returns.",
+        "A limit on memory or temporary disk space.",
+    ),
+)
 
 private inline fun requireSetting(valid: Boolean, problem: () -> String) {
     if (!valid) throw KaitConfigurationException("KAIT-E216", "sqlTools: ${problem()}. No SQL tool was registered.")

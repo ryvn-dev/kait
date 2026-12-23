@@ -63,6 +63,12 @@ pre-release: the API may change in any 0.x version.
 - `FailureRules` (experimental, for runtimes) is the one place that says
   which failures are transient, which keep a turn, and after which codes
   a resume may pass.
+- `ToolContract` (experimental) is what a library of tools publishes
+  about them: which read, which write, what it guarantees and what it
+  does not. `card(tools)` prints it with what a stored step, a resume and
+  the run record do with each tool, and throws when the contract and the
+  registered tools disagree. `sqlToolsContract` and `searchToolsContract`
+  are the first two ([docs/guide/tools.md](docs/guide/tools.md#tools-in-a-library-experimental)).
 
 ### Changed
 
