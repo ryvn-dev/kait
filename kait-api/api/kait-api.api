@@ -690,6 +690,7 @@ public abstract class dev/ryvn/kait/KaitException : java/lang/Exception {
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;Ldev/ryvn/kait/RunOutcome;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun getCode ()Ljava/lang/String;
 	public fun getOutcome ()Ldev/ryvn/kait/RunOutcome;
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract class dev/ryvn/kait/KaitRun : kotlin/coroutines/AbstractCoroutineContextElement {

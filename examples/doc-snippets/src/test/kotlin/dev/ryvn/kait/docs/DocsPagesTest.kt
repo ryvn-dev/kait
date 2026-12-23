@@ -1,5 +1,6 @@
 package dev.ryvn.kait.docs
 
+import dev.ryvn.kait.KaitConfigurationException
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,6 +41,16 @@ class DocsPagesTest {
         val reserved = errorEntries().filter { it.paragraphs.first().startsWith("Reserved;") }.map { it.code }
         assertEquals(listOf("KAIT-E100"), reserved, "only this code has an entry although no Kait exception carries it")
         assertEquals(inSource.toList(), errorEntries().map { it.code } - reserved, "codes in kait*/src/main and in docs/errors.md")
+    }
+
+    @Test
+    fun `the address an exception prints is the one of its code's entry on the site`() {
+        val site = Regex("""^val publishedSite = "(.+)"$""", RegexOption.MULTILINE)
+            .find(page("gradle/site.gradle.kts").readText())?.groupValues?.get(1)
+        val anchors = headingAnchors(page("docs/errors.md"))
+        val printed = errorEntries().map { KaitConfigurationException(it.code, "Refused.").toString().substringAfter(" See ", "") }
+        val wrong = printed.filterNot { it.startsWith("${site}errors/#") && it.substringAfter('#') in anchors }
+        assertTrue(printed.isNotEmpty() && wrong.isEmpty(), "not an entry of ${site}errors/: $wrong")
     }
 
     @Test

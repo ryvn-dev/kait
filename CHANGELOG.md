@@ -146,6 +146,10 @@ pre-release: the API may change in any 0.x version.
 - [docs/completed-tool-calls.md](docs/completed-tool-calls.md) says what
   `MaxStepsExceededException.completedToolCalls` names and what it does
   not: a failed call and a write with an unknown outcome are in it.
+- `toString()` of a Kait exception, and so its stack trace, ends with the
+  address of the entry of its code in [docs/errors.md](docs/errors.md), as
+  in `See https://ryvn-dev.github.io/kait/errors/#kait-e133`. `message` stays
+  as it was.
 
 ### Fixed
 

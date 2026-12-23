@@ -41,6 +41,11 @@ public enum class RunOutcome {
     UnknownOutcome,
 }
 
+/** Where every code of Kait has an entry; the anchor is the code in lower case. */
+private const val ERRORS_PAGE = "https://ryvn-dev.github.io/kait/errors/"
+
+private val kaitErrorCode = Regex("""KAIT-E\d{3}""")
+
 /**
  * Base of all Kait failures; [message] starts with the stable [code]. Every subclass passes its own [outcome] and
  * [code]: neither has a default, so a new failure cannot be misclassified silently. Public subclass constructors take
@@ -56,7 +61,17 @@ public sealed class KaitException(
 ) : Exception(
     if (message.startsWith("$code: ")) message else "$code: $message",
     cause,
-)
+) {
+    /**
+     * The class and [message], as for every exception, then the address of the entry of [code] when it is one of Kait's
+     * own. `printStackTrace` prints this text. [message] leaves the address out: models read it and stores keep it.
+     */
+    override fun toString(): String {
+        val text = super.toString()
+        if (!kaitErrorCode.matches(code)) return text
+        return "$text${if (text.last() in ".!?") "" else "."} See $ERRORS_PAGE#${code.lowercase()}"
+    }
+}
 
 /**
  * Provider call failed (KAIT-E301). Retried, and marked retryable by the Ktor routes, when [statusCode] is null, 408,
@@ -331,8 +346,8 @@ public class AnswerRejectedException(
 )
 
 /**
- * Invalid configuration or API misuse (outcome `ConfigurationError`); [code] names the rule, and docs/errors.md has a
- * row for each with what to do:
+ * Invalid configuration or API misuse (outcome `ConfigurationError`); [code] names the rule, and docs/errors.md has
+ * an entry for each with what to do:
  *
  * - Misuse during a run: KAIT-E118 (blank idempotency key), E119 (a call changed after the gate), E120 (a handler
  *   called twice), E122 (reask misuse), E125 (`callModel` or a run scope port outside its run), E134 (an admitted call
