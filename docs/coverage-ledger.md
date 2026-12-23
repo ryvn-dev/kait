@@ -480,7 +480,9 @@ this page is about behaviour coverage, not scenario closure.
   reconciled before a failed model call is resumed (`TurnRecoveryTest`);
   a turn whose finish was not stored is finished by a resume, in memory
   and over SQLite, unless an `afterAgent` hook may have run
-  (`FailedFinishTest`);
+  (`FailedFinishTest`), and a run that 0.2.0-alpha.2 left stuck there
+  is told by its record and ended with `finishRun`
+  (`EarlierVersionStuckRunTest`);
   format 5 of the turn state is pinned and formats 2, 3 and 4 still read
   (`TurnFormatThreeTest`, `ConditionalApprovalTest`,
   `ShortenedHistoryTest`); an `onlyWhen`

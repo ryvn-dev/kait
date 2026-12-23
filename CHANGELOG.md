@@ -166,6 +166,15 @@ pre-release: the API may change in any 0.x version.
   without compare-and-set did so too; now the turn is finished when the
   conversation holds exactly its messages, and not when it also holds a
   later turn's. The message of KAIT-E106 names `finishRun`.
+  A run that 0.2.0-alpha.1 or 0.2.0-alpha.2 already left this way stays
+  stuck: its record says that `afterAgent` hooks were running, and no
+  version can tell that from one where they were. Its status is
+  `Running`, its state has `"phase":"committing"` and `"cleanup":true`,
+  it has no started step, and the conversation ends with its answer.
+  When the agent had no `afterAgent` hook, nothing is left to do for it:
+  end it with `finishRun`, which drops the run's own copy of the history
+  and refuses every later `resume` of it. Steps and conversation stay.
+  [docs/production.md](docs/production.md#a-run-that-0-2-left-answered-and-unfinished)
 - One step id and version is one kind of step, and every reader of a
   stored step checks it. `callAfterApproval` under the id and version of a
   recorded `durableStep` throws KAIT-E133. It used to return that step's
