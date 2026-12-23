@@ -7,3 +7,10 @@
   font-size: 0.6rem;
   color: var(--md-default-fg-color--light);
 }
+
+/* Below the header with its tabs, and close enough to it for "On this page" to mark the heading a link leads to. */
+@media screen and (min-width: 76.25em) {
+  .md-header--lifted ~ .md-container .md-typeset :target {
+    --md-scroll-margin: 5.6rem;
+  }
+}
