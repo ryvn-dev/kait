@@ -603,6 +603,16 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `timeout` has expired as well by then, the caller gets KAIT-E103. A
   caller's `withTimeout` around `invoke` or `stream` ends the run `Cancelled`
   for afterAgent (`DeadlineOwnershipTest`, `CallbackTimeoutTest`).
+- The summary `summarizationMiddleware` writes is a `Message.User`, and
+  nothing in it says which part came from the user. Text of a tool result
+  that the summary repeats reaches the model with the user's role, in that
+  run and in every later one that loads the saved history. The summary
+  model reads the older messages as one text with `User:` and `Tool
+  result:` at the start of each, so a tool result can also hold a line that
+  looks like the user's. When your tools return text that others write, put
+  the rules in each write tool's `allow` or `requireApproval`, not in the
+  conversation, or say in `summaryPrompt` how to report such text
+  (`SummarizationMiddlewareTest`).
 
 ## OpenAI-compatible endpoints
 
