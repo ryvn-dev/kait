@@ -30,7 +30,10 @@ node scripts/serve.js dist/index.json 8787                                      
 ```
 
 1. **Deploy time**: `scripts/build-index.js` reads every `<page>/index.md` under the directory, and `llms.txt`,
-   and writes one JSON file: the pages, where their sections are, and the search index.
+   and writes one JSON file: the pages, where their sections are, and the search index. The directory is the
+   site as it was built: beside each `index.md` lies the built `index.html`, and the anchor of a section is the
+   id its heading has there. No anchor is worked out from a heading, so none can differ from the site's; a page
+   whose headings are not the same in both files, or that has no built page, fails the build.
 2. **Start-up**: `src/worker.js` is the entry for the host. It imports that file, loads the search index from
    it, and sends itself one request, because the first request of a process costs far more than the later ones.
 3. **A request** looks up the index. It reads no file and asks no other server.
@@ -56,6 +59,15 @@ npm test
 They call the handler's `fetch` in the test's own process, on the fixture in `test/fixture/site`: no port is
 opened, and a network request fails the test.
 
+## Check the addresses
+
+```bash
+node scripts/addresses.js dist/index.json
+```
+
+It prints every address the two tools can return, one a line. Give the list to the site's link check, with
+fragments, to see that each opens on the built site.
+
 ## Time
 
 ```bash
@@ -68,7 +80,7 @@ say nothing certain about a host's limit: try it there.
 
 ## Open
 
-- The anchors are made here from the headings, in the way the site's settings describe. They are not yet
-  compared with the anchors of the built site.
+- The site does not yet write an `index.md` beside each built page. Until it does, copy the staged Markdown of
+  `build/site-sources/docs` into a copy of the built site, `x.md` as `x/index.md`.
 - Whether the host allows the index load and the warm-up request at start-up is not known.
 - The summary of a section is its first 240 characters, not the lines that matched.

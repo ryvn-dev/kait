@@ -52,6 +52,9 @@ class VerifyWritesReportTest {
             return said(agent.start("Pay $id.", runId = id, owner = owner))
         }
 
+        /** Starts the run whether it is there or not. */
+        suspend fun placeWithoutLooking(id: String): String = said(agent.start("Pay $id.", runId = id, owner = owner))
+
         /** Goes on with the runs that wait, and with no other. */
         suspend fun goOnWithWaiting(): String {
             val said = mutableListOf<String>()
@@ -80,6 +83,9 @@ class VerifyWritesReportTest {
         val scenario = advice.indexOf("1. Is the recover { } of this scenario complete?")
         val application = advice.indexOf("2. Only then: is the application's own recovery complete?")
         assertTrue(scenario >= 0 && application > scenario, advice)
+        assertContains(advice, "also when that call threw or was cut by a stop and so gave the scenario no answer to go by")
+        assertContains(advice, "check(left.isEmpty()) { \"outcome unknown: \$left\" }")
+        assertFalse("an id of its own" in advice, advice)
     }
 
     @Test
@@ -92,7 +98,7 @@ class VerifyWritesReportTest {
         assertContains(report, leftStarted)
         assertContains(found(report), "Call \"place\" threw ")
         assertContains(found(report), "It left run \"o1\" stored as Running, with step \"tool-call:0:0\" still started.")
-        assertContains(found(report), "The recover { } of this scenario ran 6 times after that and did not settle it")
+        assertContains(found(report), "The recover { } of this scenario ran 6 times after that and did nothing: it stored no change and asked the outside system nothing.")
         assertContains(found(report), "the last \"place\" returned \"in work\"")
         assertChecksInOrder(report)
     }
@@ -107,8 +113,33 @@ class VerifyWritesReportTest {
         assertContains(report, leftStarted)
         assertContains(found(report), "The process stopped inside call \"place\"")
         assertContains(found(report), "It left run \"o1\" stored as Running, with step \"tool-call:0:0\" still started.")
-        assertContains(found(report), "The recover { } of this scenario ran 6 times after that and did not settle it")
+        assertContains(found(report), "The recover { } of this scenario ran 6 times after that and did nothing: it stored no change and asked the outside system nothing.")
         assertChecksInOrder(report)
+    }
+
+    @Test
+    fun `a recover step that did something and left the write is not said to have done nothing`(): Unit = runTest {
+        val report = report("stop-after@StepStart#1") {
+            call("place") { it.place("o1") }
+            recover { system.find("pay-o1") }
+        }
+        assertContains(found(report), "The recover { } of this scenario ran 6 times after that and did not settle it.")
+        assertFalse("did nothing" in found(report), report)
+    }
+
+    @Test
+    fun `a last call that threw a conflict about something else is told apart from a report of the open write`(): Unit = runTest {
+        val report = report("stop-after@StepStart#1") {
+            call("place") { it.placeWithoutLooking("o1") }
+            recover { }
+        }
+        println(report)
+        assertContains(report, leftStarted)
+        assertContains(
+            found(report),
+            "the last \"place\" threw ExecutionConflictException (StaleVersion), and that reason does not say that a write is open, " +
+                "as StepOutcomeUnknown or StepRunning would",
+        )
     }
 
     @Test
@@ -129,6 +160,11 @@ class VerifyWritesReportTest {
         println(report)
         assertContains(report, "Broken rule: an order is paid in the end.")
         assertContains(advice(report), "This is a rule of your own test.")
+        assertContains(
+            advice(report),
+            "Call \"place\" returned \"in work\" in this history and \"paid\" without a fault. A call that returns is taken as answered " +
+                "and is not made again: let it throw while its work is not done.",
+        )
         assertFalse("Is the recover { } of this scenario complete?" in report, report)
         assertEquals(1, report.lines().count { it.startsWith("Found: ") })
     }

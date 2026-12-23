@@ -2,8 +2,6 @@
 
 import MiniSearch from 'minisearch';
 
-import { sectionsOf } from './pages.js';
-
 export const INDEX_FORMAT = 1;
 const SUMMARY_LENGTH = 240;
 
@@ -28,11 +26,11 @@ export function buildIndex(pages, base) {
     const stored = {};
     const documents = [];
     for (const page of pages) {
-        const sections = sectionsOf(page.markdown);
+        const sections = page.sections;
         stored[page.address] = {
             title: page.title,
             markdown: page.markdown,
-            sections: sections.map(({ anchor, start, end }) => [anchor, start, end])
+            sections: sections.filter(section => section.anchor !== '').map(({ anchor, start, end }) => [anchor, start, end])
         };
         for (const section of sections) {
             const text = page.markdown.slice(section.start, section.end);

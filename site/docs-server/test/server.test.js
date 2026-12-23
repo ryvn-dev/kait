@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { buildIndex } from '../src/index.js';
-import { readPages } from '../src/pages.js';
+import { builtHeadings, readPages } from '../src/pages.js';
 import { createDocsHandler, READ_TOOL, SEARCH_TOOL, warmUp } from '../src/server.js';
 
 const BASE = 'https://docs.example/kait/';
@@ -271,4 +273,77 @@ test('no query and no address is logged', async () => {
         lines = release();
     }
     assert.deepEqual(lines, []);
+});
+
+/** The ids that the built page at `address` has on its headings. */
+async function idsOf(address) {
+    const folder = address.slice(BASE.length);
+    return builtHeadings(await readFile(join(site, folder, 'index.html'), 'utf8')).map(heading => heading.id);
+}
+
+test('every address with an anchor that the tools can return is an id of the built page', async () => {
+    const addresses = new Set();
+    for (const [page, stored] of Object.entries(indexData.pages)) for (const [anchor] of stored.sections) addresses.add(`${page}#${anchor}`);
+    for (const query of ['tools', 'write', 'example', 'rule report', 'agent', 'step']) {
+        const result = await callTool(SEARCH_TOOL, { query, limit: 20 });
+        for (const hit of result.content[0].text.split('\n\n')) addresses.add(hit.split('\n')[1]);
+    }
+    const anchored = [...addresses].filter(address => address.includes('#'));
+    assert.ok(anchored.length >= 11, `${anchored.length} addresses with an anchor`);
+    for (const address of anchored) {
+        const [page, anchor] = address.split('#');
+        assert.ok((await idsOf(page)).includes(anchor), `${address} is not an id of the built page`);
+        assert.notEqual((await callTool(READ_TOOL, { address })).isError, true, address);
+    }
+});
+
+test('an anchor is the id the built page has, also where no rule would give it', async () => {
+    const dash = await callTool(SEARCH_TOOL, { query: 'rule report', limit: 1 });
+    assert.equal(dash.content[0].text.split('\n')[1], `${BASE}guide/verify/#a-rule--and-its-report`);
+
+    const twice = await callTool(SEARCH_TOOL, { query: 'example', limit: 5 });
+    const addresses = twice.content[0].text.split('\n\n').map(hit => hit.split('\n')[1]);
+    assert.deepEqual(addresses.sort(), [`${BASE}guide/tools/#example`, `${BASE}guide/tools/#example_1`]);
+    const second = await callTool(READ_TOOL, { address: `${BASE}guide/tools/#example_1` });
+    assert.match(second.content[0].text, /books a room/);
+});
+
+async function changedSite(folder, change) {
+    const copy = await mkdtemp(join(tmpdir(), 'docs-server-'));
+    await cp(site, copy, { recursive: true });
+    const file = join(copy, folder, 'index.html');
+    const html = change(await readFile(file, 'utf8'));
+    if (html === null) await rm(file);
+    else await writeFile(file, html);
+    return copy;
+}
+
+test('the anchors follow the built page when its ids change', async () => {
+    const copy = await changedSite('start', html => html.replaceAll('"install"', '"set-up"').replaceAll('#install', '#set-up'));
+    try {
+        const changed = buildIndex(await readPages(copy, BASE), BASE);
+        assert.deepEqual(
+            changed.pages[`${BASE}start/`].sections.map(([anchor]) => anchor),
+            ['start', 'set-up', 'a-first-agent']
+        );
+    } finally {
+        await rm(copy, { recursive: true });
+    }
+});
+
+test('a page whose built headings are not those of its Markdown is refused, and so is one without a built page', async () => {
+    const cases = [
+        [html => html.replace(/<h2 id="install">[\s\S]*?<\/h2>\n/, ''), /the Markdown has 3 headings of level 1 to 3 and the built page has 2/],
+        [html => html.replace('>Install<', '>Uninstall<'), /heading 2 is "Install" in the Markdown and "Uninstall" in the built page/],
+        [html => html.replace('<h2 id="install">', '<h2>'), /gives heading 2, "Install", no id/],
+        [() => null, /there is no built index.html beside it/]
+    ];
+    for (const [change, message] of cases) {
+        const copy = await changedSite('start', change);
+        try {
+            await assert.rejects(readPages(copy, BASE), message);
+        } finally {
+            await rm(copy, { recursive: true });
+        }
+    }
 });
