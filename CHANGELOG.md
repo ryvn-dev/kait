@@ -50,6 +50,9 @@ pre-release: the API may change in any 0.x version.
   whose outcome is unknown keeps counting until it is reconciled, and an
   approver's changed arguments count as changed.
   [A limit over the turn](docs/approval-in-the-loop.md#a-limit-over-the-turn)
+  Do not run 0.2.0-alpha.2 workers on a store with turns paused under
+  such a rule: they finish the turn without it and ask nobody
+  ([compatibility](docs/compatibility.md#two-versions-on-one-store)).
 - `PendingApproval.because` (experimental) tells the approver why the call
   needs a person. The `kaitTurns` routes send it as `because`, null where
   they send no arguments.
