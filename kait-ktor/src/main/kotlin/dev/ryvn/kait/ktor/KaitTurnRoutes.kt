@@ -331,7 +331,7 @@ private class TurnRoutes<C>(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val (status, error) = turnHttpError(e, afterWrite = writes.called, onStart = onStart)
+            val (status, error) = turnHttpError(e, afterWrite = writes.called, onStart = onStart, runId = runId)
             return call.respondFailure(e, status, error, runId, clientRunId)
         }
         call.respondText(
@@ -351,7 +351,7 @@ private class TurnRoutes<C>(
             writeSseOf(
                 flow,
                 runtime.heartbeatInterval,
-                { error, afterWrite -> turnHttpError(error, afterWrite, onStart) },
+                { error, afterWrite -> turnHttpError(error, afterWrite, onStart, runId) },
                 { null },
                 { item ->
                     when (item) {
@@ -525,6 +525,9 @@ private suspend fun readDecision(call: ApplicationCall, decider: String, maxByte
 /** One reason's answer on the turn routes; see docs/ktor-errors.md, "Turn routes". */
 private class TurnConflict(val status: HttpStatusCode, val type: String, val message: String, val retryable: Boolean)
 
+/** The reasons that say what became of the run they name, which is true of no other run. */
+private val ofOneRun = setOf(ExecutionConflictReason.RunFinished, ExecutionConflictReason.RunNotFound)
+
 private fun turnConflict(reason: ExecutionConflictReason): TurnConflict? = when (reason) {
     ExecutionConflictReason.RunNotFound -> TurnConflict(
         HttpStatusCode.NotFound, "not_found",
@@ -577,10 +580,18 @@ internal fun keepsTurn(error: Throwable): Boolean =
  * The turn routes' answer to [error]: [kaitHttpError] with an [ExecutionConflictException] mapped by its reason, marked
  * retryable only when repeating the request can succeed. A failure that finished the turn is not, and says to start a
  * new turn; one on a start route ([onStart]) is not either, since the run now exists, and says to resume the turn it
- * kept; and none is after a write ran in the request ([afterWrite]).
+ * kept; and none is after a write ran in the request ([afterWrite]). A conflict that says another run than the turn's
+ * [runId] finished or is missing, such as a child agent's, says nothing of the kind about the turn.
  */
-internal fun turnHttpError(error: Throwable, afterWrite: Boolean, onStart: Boolean = false): Pair<HttpStatusCode, KaitErrorResponse> {
-    val conflict = (error as? ExecutionConflictException)?.let { turnConflict(it.reason) }
+internal fun turnHttpError(
+    error: Throwable,
+    afterWrite: Boolean,
+    onStart: Boolean = false,
+    runId: String? = null,
+): Pair<HttpStatusCode, KaitErrorResponse> {
+    val conflict = (error as? ExecutionConflictException)
+        ?.takeIf { runId == null || it.runId == runId || it.reason !in ofOneRun }
+        ?.let { turnConflict(it.reason) }
     val (status, mapped) = if (conflict == null) {
         kaitHttpError(error)
     } else {

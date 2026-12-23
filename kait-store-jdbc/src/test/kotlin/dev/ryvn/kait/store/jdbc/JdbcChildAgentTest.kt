@@ -12,6 +12,7 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ProviderException
@@ -54,6 +55,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.security.MessageDigest
 import java.time.Clock
 import java.time.Instant
@@ -143,6 +145,7 @@ abstract class JdbcChildAgentTest {
         store: RunLeases,
         approval: Boolean = false,
         history: ConversationStore? = null,
+        allow: ToolDecision = ToolDecision.Allow,
         configure: AgentBuilder<String>.() -> Unit = {},
     ): Agent<String> {
         val child = createAgent<String> {
@@ -186,7 +189,7 @@ abstract class JdbcChildAgentTest {
             maxRetries = 0
             if (history != null) checkpointer = ConversationStoreCheckpointer(history)
             configure()
-            childAgent("stock", child, "Reserves items in stock") { _, _ -> ToolDecision.Allow }
+            childAgent("stock", child, "Reserves items in stock") { _, _ -> allow }
         }
     }
 
@@ -395,6 +398,84 @@ abstract class JdbcChildAgentTest {
         assertEquals(listOf(RunStatus.Finished, RunStatus.Finished), listOf("r1", child).map { process().loadRun(it)!!.run.status })
     }
 
+    /** Starts [runId], which pauses for its child's reservation, and returns the decision that approves it. */
+    private suspend fun approvalOf(runId: String): ApprovalDecision {
+        reserved.clear()
+        entered.set(0)
+        val paused = parent(process(), approval = true).start("Reserve", context = "alice", runId = runId, owner = owner)
+        return ApprovalDecision.approve(assertIs<Turn.AwaitingApproval>(paused).approvals.single().approvalId, by = "manager-bob")
+    }
+
+    private suspend fun assertFinished(runId: String, decision: ApprovalDecision) {
+        assertEquals(RunStatus.Finished, process().loadRun(runId)!!.run.status, runId)
+        for (decisions in listOf(arrayOf(decision), emptyArray())) {
+            val finished = assertFailsWith<ExecutionConflictException>(runId) {
+                parent(process(), approval = true).resume(runId, "alice", owner, *decisions)
+            }
+            assertEquals(ExecutionConflictReason.RunFinished to runId, finished.reason to finished.runId)
+        }
+    }
+
+    @Test
+    fun `a decision for a child whose end was lost before or after the commit is answered from the parent's state`(): Unit = runBlocking {
+        for ((stored, decided) in listOf(false to false, false to true, true to false, true to true)) {
+            val runId = "ended-$stored-$decided"
+            val approve = approvalOf(runId)
+            val refusing = parent(
+                EndLost(process(), childId(runId), stored), approval = true, allow = ToolDecision.Deny("no more delegation"),
+            ) { throwOnToolError = true }
+            assertFailsWith<IOException>(runId) { refusing.resume(runId, "alice", owner, *if (decided) arrayOf(approve) else emptyArray()) }
+            assertEquals(
+                listOf(RunStatus.Waiting, if (stored) RunStatus.Finished else RunStatus.Waiting),
+                listOf(runId, childId(runId)).map { process().loadRun(it)!!.run.status }, runId,
+            )
+
+            if (stored && !decided) {
+                val refused = assertFailsWith<KaitConfigurationException> {
+                    parent(process(), approval = true).resume(runId, "alice", owner, approve)
+                }
+                assertEquals("KAIT-E139", refused.code)
+                assertTrue("Run '$runId' no longer waits for approval '${approve.approvalId}'" in refused.message!!, refused.message)
+                assertTrue("its status is Waiting: resume it without this decision" in refused.message!!, refused.message)
+                assertTrue("kait:child:" !in refused.message!!, refused.message)
+                assertEquals(RunStatus.Waiting, process().loadRun(runId)!!.run.status)
+                assertIs<Turn.Completed>(parent(process(), approval = true).resume(runId, "alice", owner))
+            } else {
+                assertIs<Turn.Completed>(parent(process(), approval = true).resume(runId, "alice", owner, approve), runId)
+            }
+
+            assertFinished(runId, approve)
+            assertEquals(if (stored) emptyList() else listOf("lamp"), reserved, runId)
+            assertEquals(if (stored) 0 else 1, entered.get(), runId)
+        }
+    }
+
+    @Test
+    fun `the same decision passed again after the child used it or the parent finished runs no write twice`(): Unit = runBlocking {
+        for (finished in listOf(false, true)) {
+            val runId = "again-$finished"
+            val approve = approvalOf(runId)
+            if (finished) {
+                val losing = EndLost(process(), runId, stored = true)
+                assertFailsWith<IOException> { parent(losing, approval = true).resume(runId, "alice", owner, approve) }
+            } else {
+                val failing = RootSavesFail(process(), runId)
+                onChildModel = { if (reserved.isNotEmpty()) failing.down = true }
+                assertFailsWith<IllegalStateException> { parent(failing, approval = true).resume(runId, "alice", owner, approve) }
+                onChildModel = {}
+                assertEquals(
+                    listOf(RunStatus.Waiting, RunStatus.Finished), listOf(runId, childId(runId)).map { process().loadRun(it)!!.run.status },
+                )
+                val turn = assertIs<Turn.Completed>(parent(process(), approval = true).resume(runId, "alice", owner, approve))
+                assertEquals("parent got: reserved the lamp", turn.result.text)
+            }
+
+            assertFinished(runId, approve)
+            assertEquals(1, entered.get(), runId)
+            assertEquals(listOf("lamp"), reserved, runId)
+        }
+    }
+
     @Test
     fun `a child's receipt read by two processes is charged once and gives no attempt back`(): Unit = runBlocking {
         val failing = RootSavesFail(process(), "r1")
@@ -493,6 +574,20 @@ private class RootSavesFail(private val store: JdbcExecutionStore, private val r
     override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long {
         if (down && runId == this.runId) throw IllegalStateException("store down")
         return store.saveRun(runId, status, state, expectedVersion)
+    }
+}
+
+/** The recording [store] as a process sees it whose save that finishes run [runId] gets no answer, though [stored] or not. */
+private class EndLost(private val store: JdbcExecutionStore, private val runId: String, private val stored: Boolean) :
+    RunRecords by store, RunLeases {
+    override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = store.withRunLease(runId, block)
+
+    override suspend fun checkRunLease(runId: String) = store.checkRunLease(runId)
+
+    override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long {
+        val lost = runId == this.runId && status == RunStatus.Finished
+        if (lost && !stored) throw IOException("connection reset")
+        return store.saveRun(runId, status, state, expectedVersion).also { if (lost) throw IOException("connection reset") }
     }
 }
 

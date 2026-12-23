@@ -706,7 +706,7 @@ public enum class ExecutionConflictReason {
     /**
      * The step was started by a process whose lease on it has not ended, so its call may still be running there; it is
      * not started again and its outcome is not reported unknown before the lease ends. Without a step: another worker
-     * holds a live lease of the run ([RunLeases]).
+     * holds a live lease of the run ([RunLeases]), or, with an approval, holds the delegated work that asked for it.
      */
     StepRunning,
 
@@ -844,7 +844,12 @@ private fun conflictMessage(
                 "started the turn, not of the approver; when the domain version moved, start a new turn on current " +
                 "data. For callAfterApproval, pass the values the approval was requested with, or use a new step id, " +
                 "version or run id for another call."
-        ExecutionConflictReason.StepRunning -> if (step == null) {
+        ExecutionConflictReason.StepRunning -> if (step == null && approvalId != null) {
+            "Another worker holds the delegated work that asked for approval '$approvalId' of run '$runId', or took it " +
+                "over while this decision was recorded, so the decision may be recorded without its result. Pass the " +
+                "same decision again later: one recorded before counts as applied, and a worker's lease ends at most " +
+                "30 seconds after it stops renewing it."
+        } else if (step == null) {
             "Run '$runId' is held by another worker whose run lease has not ended; nothing was run or written. Try " +
                 "again later: a lease ends at most 30 seconds after its worker stops renewing it."
         } else {

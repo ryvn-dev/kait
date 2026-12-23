@@ -665,7 +665,8 @@ private fun kaitErrorByCode(
     )
     "KAIT-E139" -> HttpStatusCode.NotFound to errorResponse(
         "approval_not_found",
-        "This turn has no approval with this id, and no decision was recorded. Decide an approval the turn lists.",
+        "This turn waits for no approval with this id, and this decision changed nothing. Decide an approval the turn " +
+            "lists; when it lists none, resume the turn.",
         retryable = false, code = code,
     )
     "KAIT-E111" -> HttpStatusCode.UnprocessableEntity to errorResponse(

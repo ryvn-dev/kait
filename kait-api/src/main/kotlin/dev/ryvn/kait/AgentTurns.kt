@@ -28,7 +28,9 @@ public suspend fun <C> Agent<C>.start(
 
 /**
  * Experimental: continues the paused turn [runId] of [owner] after recording [decisions] in the execution store,
- * each final and checked by the tool's approver rule (ExecutionConflictException otherwise). A run the store does
+ * each final and checked by the tool's approver rule (ExecutionConflictException otherwise). A decision for an
+ * approval the turn does not have, or no longer waits for because the child agent's work that asked for it has ended,
+ * throws KaitConfigurationException (KAIT-E139) and changes nothing: resume without it. A run the store does
  * not have, or one started for another owner, throws ExecutionConflictException with reason `RunNotFound`, the same
  * for both. While an approval of the paused
  * step is still pending, nothing runs and the turn is [Turn.AwaitingApproval] again. Otherwise the step's writes run

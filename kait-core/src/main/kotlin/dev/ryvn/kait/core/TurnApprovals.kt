@@ -11,6 +11,7 @@ import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunStatus
@@ -249,53 +250,134 @@ internal class TurnApprovals(
         decisions: List<ApprovalDecision>,
         recordRejections: Boolean,
     ): List<suspend () -> Unit> {
-        val link = store.loadRun(runId)?.let(::linkOf)
+        val stored = store.loadRun(runId) ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
+        val link = linkOf(stored)
         val aliased = decisions.filter { link != null && it.approvalId in link.aliases }
         val own = decisions.filter { decision -> aliased.none { it === decision } }
         val steps = ArrayList<suspend () -> Unit>()
-        steps += prepareOwn(store, runId, own)
-        if (recordRejections) steps += { recordRejections(store, runId, own) }
+        steps += prepareOwn(store, stored, own)
+        if (recordRejections && stored.run.status != RunStatus.Finished) steps += { recordRejections(store, runId, own) }
         if (link != null && aliased.isNotEmpty()) {
             val child = childApprovals(link.name) ?: throw changedSetup(
                 runId, "its paused call is to child agent '${link.name}', which this agent does not have",
             )
-            val forChild = aliased.map { it.forApproval(link.aliases.getValue(it.approvalId)) }
-            val childSteps = asParent(runId, link) { child.prepare(store, link.childId, forChild, recordRejections = true) }
-            steps += childSteps.map { record -> suspend { asParent(runId, link) { record() } } }
+            for (decision in aliased) {
+                val forChild = listOf(decision.forApproval(link.aliases.getValue(decision.approvalId)))
+                val childSteps = onChild(store, runId, link, decision.approvalId) {
+                    child.prepare(store, link.childId, forChild, recordRejections = true)
+                }
+                steps += childSteps.map { record -> suspend { onChild(store, runId, link, decision.approvalId) { record() } } }
+            }
         }
         return steps
     }
 
-    /** Runs [block] on the child run of [link], its conflicts shown as run [runId]'s, under the approval's alias. */
-    private suspend fun <T> asParent(runId: String, link: ParentLink, block: suspend () -> T): T =
+    /**
+     * Runs [block], which takes the decision run [runId] got for [alias] to the child run of [link]. A refusal there is
+     * about the child run, so the caller gets what it means for run [runId], with the refusal attached: a child that
+     * ended or is gone leaves run [runId] as its own state says, never finished or missing with it.
+     */
+    private suspend fun <T> onChild(
+        store: ExecutionStore,
+        runId: String,
+        link: ParentLink,
+        alias: String,
+        block: suspend () -> T,
+    ): T =
         try {
             block()
         } catch (e: ExecutionConflictException) {
-            val alias = link.aliases.entries.firstOrNull { it.value == e.approvalId }?.key
-            throw ExecutionConflictException(runId, e.reason, approvalId = alias).also { it.addSuppressed(e) }
+            val reason = when (e.reason) {
+                ExecutionConflictReason.RunFinished, ExecutionConflictReason.RunNotFound ->
+                    throw noLongerAwaited(store, runId, link, alias, e)
+                ExecutionConflictReason.ApprovalDecided, ExecutionConflictReason.ApprovalExpired,
+                ExecutionConflictReason.ApproverRefused,
+                -> e.reason
+                // Another worker holds the child run, or took it over while a rejection's result was recorded.
+                ExecutionConflictReason.StepRunning, ExecutionConflictReason.StaleVersion,
+                ExecutionConflictReason.StepCompleted, ExecutionConflictReason.StepFailed,
+                -> ExecutionConflictReason.StepRunning
+                // A decision starts no step and requests no approval.
+                ExecutionConflictReason.StepOutcomeUnknown, ExecutionConflictReason.ApprovalExists,
+                ExecutionConflictReason.ApprovalBindingMismatch,
+                -> throw e
+            }
+            throw ExecutionConflictException(runId, reason, approvalId = alias).also { it.addSuppressed(e) }
+        } catch (e: KaitConfigurationException) {
+            throw if (e.code == NO_SUCH_APPROVAL) noLongerAwaited(store, runId, link, alias, e) else e
         }
 
-    /** The checks of [decide] for the run's own approvals, and the steps that record the decisions once all passed. */
-    private suspend fun prepareOwn(
+    /**
+     * What the caller of run [runId] gets for a decision on [alias] once the work below [link] that asked for it has
+     * [ended]: that run [runId] finished or is gone when its own state says so, else KAIT-E139 with its status.
+     */
+    private suspend fun noLongerAwaited(
         store: ExecutionStore,
         runId: String,
+        link: ParentLink,
+        alias: String,
+        ended: KaitException,
+    ): KaitException {
+        val run = store.loadRun(runId)?.run
+        if (run == null || run.status == RunStatus.Finished) {
+            val reason = if (run == null) ExecutionConflictReason.RunNotFound else ExecutionConflictReason.RunFinished
+            return ExecutionConflictException(runId, reason, actualVersion = run?.version, approvalId = alias)
+                .also { it.addSuppressed(ended) }
+        }
+        val (why, next) = if (goneBelow(store, link, alias)) {
+            "a run of the delegated work that asked for it is gone from the execution store" to
+                "; when that fails with RunNotFound for the run that is gone, end the turn with finishRun"
+        } else {
+            "the delegated work that asked for it has ended" to ", and the turn goes on from what is recorded"
+        }
+        return KaitConfigurationException(
+            NO_SUCH_APPROVAL,
+            "Run '$runId' no longer waits for approval '$alias': $why. This decision changes nothing and nothing ran. " +
+                "Run '$runId' itself is not finished, its status is ${run.status}: resume it without this decision$next.",
+            ended,
+        )
+    }
+
+    /** True when [store] no longer has a run on the way from [link] to the one that asked for the approval of [alias]. */
+    private suspend fun goneBelow(store: ExecutionStore, link: ParentLink, alias: String): Boolean {
+        val child = store.loadRun(link.childId) ?: return true
+        val asked = link.aliases[alias] ?: return false
+        val next = linkOf(child)?.takeIf { asked in it.aliases } ?: return false
+        return goneBelow(store, next, asked)
+    }
+
+    /**
+     * The checks of [decide] for the approvals of run [stored] itself, and the steps that record the decisions once all
+     * passed. A finished run takes no decision, but one recorded before it finished still counts as applied.
+     */
+    private suspend fun prepareOwn(
+        store: ExecutionStore,
+        stored: StoredRun,
         decisions: List<ApprovalDecision>,
     ): List<suspend () -> Unit> {
+        val runId = stored.run.runId
         fun same(recorded: ApprovalRecord?, decision: ApprovalDecision, edit: JsonObject?): Boolean =
             recorded != null && recorded.decidedBy == decision.decidedBy && recorded.editedArguments == edit &&
                 recorded.state == if (decision.approved) ApprovalState.Approved else ApprovalState.Denied
-        val checked = decisions.map { decision ->
+        val checked = decisions.mapNotNull { decision ->
             val approval = store.loadApproval(runId, decision.approvalId) ?: throw KaitConfigurationException(
-                "KAIT-E139",
+                NO_SUCH_APPROVAL,
                 "Run '$runId' has no approval '${decision.approvalId}', so none of the decisions passed was recorded and " +
-                    "nothing ran. Decide the approvals listed in Turn.AwaitingApproval.approvals of this run.",
+                    "nothing ran. Decide only the approvals pendingApprovals lists for this run; when it lists none, " +
+                    "resume the run without a decision.",
             )
+            val edit = decision.arguments?.takeIf { canonicalArgumentsHash(it) != approval.binding.argumentsHash }
+            if (stored.run.status == RunStatus.Finished) {
+                if (same(approval, decision, edit)) return@mapNotNull null
+                throw ExecutionConflictException(
+                    runId, ExecutionConflictReason.RunFinished, actualVersion = stored.run.version, approvalId = decision.approvalId,
+                )
+            }
             val declared = toolsByName[approval.binding.toolName]?.approval ?: throw changedSetup(
                 runId,
                 "approval '${decision.approvalId}' is for tool '${approval.binding.toolName}', which this agent does " +
                     "not declare with requireApproval",
             )
-            val edit = decision.arguments?.takeIf { canonicalArgumentsHash(it) != approval.binding.argumentsHash }
             if (edit != null) requireEditable(runId, approval, declared, edit)
             val refused = when {
                 same(approval, decision, edit) -> null
@@ -364,6 +446,9 @@ internal class TurnApprovals(
         )
     }
 }
+
+/** The code of a decision for an approval its run does not have, or no longer waits for. */
+private const val NO_SUCH_APPROVAL: String = "KAIT-E139"
 
 /**
  * True when run [runId] is reachable only through its root run: a child run's id, unless it names a format 2 turn,

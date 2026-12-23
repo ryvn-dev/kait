@@ -7,6 +7,10 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.RunLeases
+import dev.ryvn.kait.RunRecords
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Usage
@@ -29,12 +33,14 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,10 +50,40 @@ import kotlin.time.Duration.Companion.minutes
 @Serializable
 private data class Refund(val order: String)
 
-/** A support agent that hands refunds to a child agent, whose refund needs a manager. */
-private class SupportDesk {
+/**
+ * A support agent that hands refunds to a child agent, whose refund needs a manager, or anyone when [anyoneDecides]; a
+ * failed call ends a [strict] one's turn.
+ */
+private class SupportDesk(strict: Boolean = false, anyoneDecides: Boolean = false) {
     val refunds = CopyOnWriteArrayList<String>()
-    private val store = InMemoryExecutionStore()
+
+    /** What the desk now answers to a delegation. */
+    @Volatile
+    var delegation: ToolDecision = ToolDecision.Allow
+
+    /** Loses the connection once the end of a child agent's run was stored. */
+    @Volatile
+    var losing: Boolean = false
+
+    /** Answers as a store that no longer has any child agent's run. */
+    @Volatile
+    var childGone: Boolean = false
+
+    private val runs = InMemoryExecutionStore()
+    private val store: RunLeases = object : RunRecords by runs, RunLeases {
+        override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = runs.withRunLease(runId, block)
+
+        override suspend fun checkRunLease(runId: String) = runs.checkRunLease(runId)
+
+        override suspend fun loadRun(runId: String): StoredRun? = if (childGone && isChild(runId)) null else runs.loadRun(runId)
+
+        override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long =
+            runs.saveRun(runId, status, state, expectedVersion).also {
+                if (losing && isChild(runId) && status == RunStatus.Finished) throw IOException("connection reset")
+            }
+    }
+
+    private fun isChild(runId: String): Boolean = runId.startsWith("kait:child:")
 
     private fun calls(id: String, tool: String, key: String, value: String): ModelResponse = ModelResponse(
         Message.Assistant("", listOf(ToolCall(id, tool, buildJsonObject { put(key, value) }))), Usage(1, 1), FinishReason.ToolCalls,
@@ -70,7 +106,7 @@ private class SupportDesk {
                     principal = { _, user -> user },
                     tenant = { _, _ -> "kait-ktor" },
                     domainVersion = { _, _ -> "orders@1" },
-                    approvers = { approval, by -> by.startsWith("manager-") && by != approval.binding.principal },
+                    approvers = { approval, by -> anyoneDecides || by.startsWith("manager-") && by != approval.binding.principal },
                     expiresIn = 30.minutes,
                 ),
             ) { refund, _, _ ->
@@ -83,7 +119,8 @@ private class SupportDesk {
     val agent: Agent<String> = createAgent<String> {
         model = answering(calls("p1", "refunds", "message", "refund order o-1"))
         executionStore = store
-        childAgent("refunds", refunder, "Refunds an order") { _, _ -> ToolDecision.Allow }
+        throwOnToolError = strict
+        childAgent("refunds", refunder, "Refunds an order") { _, _ -> delegation }
     }
 }
 
@@ -139,6 +176,57 @@ class ChildAgentRoutesTest {
         assertEquals(listOf("o-1"), desk.refunds)
         assertEquals(HttpStatusCode.Conflict, send("/turns/t-1/resume", "ann").status)
         assertEquals(listOf("o-1"), desk.refunds)
+    }
+
+    private suspend fun ApplicationTestBuilder.startedApproval(): String =
+        send("/turns/t-1", "ann", "{\"message\":\"Refund o-1.\"}").json().getValue("approvals").jsonArray.single().jsonObject.text("approvalId")
+
+    private suspend fun HttpResponse.error(): Pair<HttpStatusCode, String> = status to json().getValue("error").jsonObject.text("type")
+
+    @Test
+    fun `a decision for a child whose end was stored and not answered is no finished turn, and the turn resumes`() {
+        for (strict in listOf(false, true)) testApplication { assertEndedChild(strict) }
+    }
+
+    private suspend fun ApplicationTestBuilder.assertEndedChild(strict: Boolean) {
+        val desk = SupportDesk(strict, anyoneDecides = true)
+        supportApp(desk)
+        val approval = startedApproval()
+        desk.delegation = ToolDecision.Deny("no refunds now")
+        desk.losing = true
+        assertEquals(HttpStatusCode.InternalServerError, send("/turns/t-1/resume", "ann").status)
+        desk.losing = false
+        desk.delegation = ToolDecision.Allow
+
+        val decided = send("/turns/t-1/decisions", "ann", "{\"approvalId\":\"$approval\",\"decision\":\"approve\"}")
+
+        assertEquals(HttpStatusCode.NotFound to "approval_not_found", decided.error())
+        assertFalse("kait:child:" in decided.bodyAsText(), decided.bodyAsText())
+        val resumed = send("/turns/t-1/resume", "ann")
+        if (strict) {
+            assertEquals(HttpStatusCode.InternalServerError to "tool_error", resumed.error())
+        } else {
+            assertEquals("completed", resumed.json().text("status"))
+        }
+        assertEquals(HttpStatusCode.Conflict to "run_finished", send("/turns/t-1/resume", "ann").error())
+        assertEquals(emptyList(), desk.refunds)
+    }
+
+    @Test
+    fun `a turn whose child's run is gone is not answered as a turn that does not exist`() = testApplication {
+        val desk = SupportDesk()
+        supportApp(desk)
+        startedApproval()
+        desk.childGone = true
+
+        val resumed = send("/turns/t-1/resume", "ann")
+        val streamed = send("/turns/t-1/resume/stream", "ann").bodyAsText()
+
+        assertEquals(HttpStatusCode.Conflict to "execution_conflict", resumed.error())
+        assertEquals("execution_conflict", Json.parseToJsonElement(dataOf(streamed).last()).jsonObject.getValue("error").jsonObject.text("type"))
+        assertEquals(HttpStatusCode.OK, client.get("/turns/t-1/approvals") { header("X-User", "ann") }.status)
+        assertEquals(HttpStatusCode.NotFound to "not_found", send("/turns/t-2/resume", "ann").error())
+        assertEquals(emptyList(), desk.refunds)
     }
 
     @Test
