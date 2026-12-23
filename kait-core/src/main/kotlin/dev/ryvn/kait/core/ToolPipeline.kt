@@ -209,7 +209,9 @@ internal class ToolPipeline<C>(
                     }
                 } catch (e: Throwable) {
                     val unknown = leftRunning(frame, layer, e)
-                    throw unknown?.takeUnless { isFatal(e) || (e is CancellationException && !cancelledInside(e)) } ?: e
+                    val thrown = unknown?.takeUnless { isFatal(e) || (e is CancellationException && !cancelledInside(e)) } ?: e
+                    noteThrown(frame, req, thrown)
+                    throw thrown
                 }
                 val unknown = leftRunning(frame, layer, cause = null)?.takeIf { returned.outcome != ToolCallOutcome.Unknown }
                 settleToolResult(unknown?.let { returned.withText("Error: ${it.message}") } ?: returned, frame.executed.get(), tool.writes)
@@ -217,6 +219,16 @@ internal class ToolPipeline<C>(
             }
         }
         return handler
+    }
+
+    /**
+     * Notes in the run, for a listener outside the middleware that threw [e], the outcome that ToolFinished will give a
+     * write whose handler was called.
+     */
+    private suspend fun noteThrown(frame: CallFrame<C>, request: ToolCallRequest, e: Throwable) {
+        if (!frame.tool.writes || frame.operation.state != OperationState.Executing) return
+        val outcome = thrownOutcome(callFailure(frame, request, e), writes = true, frame.executed.get(), handlerCalled = true, frame.ownStep)
+        currentCoroutineContext()[KaitRun]?.attributes?.put(THROWN_WRITE + frame.input.operationId, outcome)
     }
 
     /**
@@ -485,7 +497,12 @@ internal class ToolPipeline<C>(
     ): ToolResult {
         val call = frame.input.call
         frame.approved = approval
-        val returned = settleToolResult(handler(approval.request), frame.executed.get(), frame.tool.writes).withToolCallId(call.id)
+        val answered = try {
+            handler(approval.request)
+        } finally {
+            currentCoroutineContext()[KaitRun]?.attributes?.remove(THROWN_WRITE + frame.input.operationId)
+        }
+        val returned = settleToolResult(answered, frame.executed.get(), frame.tool.writes).withToolCallId(call.id)
             .let { result -> frame.notice?.takeIf { frame.operation.state == OperationState.Executing }?.let { result.withText(it + result.text) } ?: result }
         val settled = frame.operation.settle(returned.outcome)
         frame.trace?.let { trace ->
@@ -710,6 +727,9 @@ private fun calledLate(toolName: String): KaitConfigurationException =
 
 /** How long a collector may hold up a call that failed or was cancelled; the same as the default `cleanupTimeout`. */
 private val FINISHED_BOUND: Duration = 10.seconds
+
+/** Run attribute, by operation id, of what a write came to whose middleware threw; `listenerMiddleware` reads it by this name. */
+private const val THROWN_WRITE: String = "kait.thrownWrite:"
 
 private fun undeclaredWriteKey(toolName: String, operationId: String): KaitConfigurationException =
     KaitConfigurationException(

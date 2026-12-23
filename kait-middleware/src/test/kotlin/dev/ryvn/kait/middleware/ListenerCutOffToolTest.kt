@@ -2,10 +2,13 @@ package dev.ryvn.kait.middleware
 
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.KaitTimeoutException
+import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -14,11 +17,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -82,6 +88,45 @@ class ListenerCutOffToolTest {
             assertIs<KaitTimeoutException>(assertIs<RunEnd.Failed>(heard.ends.single()).error)
         }
         assertEquals(ToolCallOutcome.Unknown, events.filterIsInstance<AgentEvent.ToolFinished>().single().outcome)
+    }
+
+    /** What a listener outside [inner] and the stream say of a write that runs [book]. */
+    private suspend fun told(book: suspend () -> String, inner: suspend (suspend () -> ToolResult) -> ToolResult): List<ToolCallOutcome> {
+        val heard = Heard()
+        val events = mutableListOf<AgentEvent>()
+        val agent = createAgent {
+            model = FakeModel.ofSteps(FakeStep.toolCall("book", """{"id":"r-7"}"""), FakeStep.reply("done"))
+            maxRetries = 0
+            throwOnToolError = true
+            tools {
+                writeTool<Room>("book", "Books a room.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { room, _ -> "book:${room.id}" }) { _, _, _ ->
+                    book()
+                }
+            }
+            middleware {
+                use(listenerMiddleware(heard))
+                wrapToolCall { request, handler -> inner { handler(request) } }
+            }
+        }
+        assertTrue(runCatching { agent.stream("go").collect { events += it } }.isFailure)
+        return listOf(heard.calls.single().outcome, events.filterIsInstance<AgentEvent.ToolFinished>().single().outcome)
+    }
+
+    @Test
+    fun `a listener outside a middleware that throws once a write ran is told what the stream says`() = runTest {
+        val booked: suspend () -> String = { "booked" }
+        val completed = listOf(ToolCallOutcome.Completed, ToolCallOutcome.Completed)
+        assertEquals(completed, told(booked) { write -> write(); error("the audit log is full") })
+        assertEquals(completed, told(booked) { write -> withTimeout(1.seconds) { write().also { delay(2.seconds) } } })
+        assertEquals(completed, told(booked) { write -> write(); throw LimitExceededException("too many calls") })
+
+        val unknown = listOf(ToolCallOutcome.Unknown, ToolCallOutcome.Unknown)
+        assertEquals(unknown, told({ delay(2.seconds); "booked" }) { write -> withTimeout(1.seconds) { write() } })
+        assertEquals(unknown, told({ throw IOException("reset") }) { write -> runCatching { write() }.getOrElse { throw IllegalStateException("no room", it) } })
+
+        val failed = listOf(ToolCallOutcome.Failed, ToolCallOutcome.Failed)
+        assertEquals(failed, told({ throw ToolException("book", "The hotel is full.") }) { write -> runCatching { write() }.getOrElse { throw IllegalStateException("no room", it) } })
+        assertEquals(failed, told(booked) { error("the audit log is full") })
     }
 
     @Test

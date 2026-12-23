@@ -2,6 +2,7 @@ package dev.ryvn.kait.middleware
 
 import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.AgentState
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.LimitExceededException
@@ -101,8 +102,8 @@ public class ToolCallRecord internal constructor(
      * middleware registered inside the listener returned, or for a thrown [error] `Unknown`
      * ([UnknownToolOutcomeException]), `Rejected` ([ToolDeniedException], or [LimitExceededException] from a
      * call limit that refused the call), for a call that was cut off `Unknown` for a write and `Cancelled` for a read,
-     * or else `Failed`, also when a middleware inside it threw after a write completed;
-     * [dev.ryvn.kait.AgentEvent.ToolFinished] then carries `Completed`.
+     * or else `Failed`. When a middleware inside the listener throws after it called a write's handler, the outcome is
+     * the one [dev.ryvn.kait.AgentEvent.ToolFinished] carries: `Completed` once the handler returned.
      */
     public val outcome: ToolCallOutcome,
     /** Exception the tool threw, or null when it returned a result (even an error result). */
@@ -223,13 +224,13 @@ internal class ListenerMiddleware<C>(
         val result = try {
             handler(request)
         } catch (e: CancellationException) {
-            // A write that was cut off may have taken effect, so it is recorded whoever cancelled it, with the outcome
-            // its ToolFinished has. A read has no effect to look for: a cancellation of the run is not recorded, and a
-            // time limit or cancelled job of code inside the call is its failure, as for a model call.
+            // A write that was cut off may have taken effect, so it is recorded whoever cancelled it. A read has no
+            // effect to look for: a cancellation of the run is not recorded, and a time limit or cancelled job of code
+            // inside the call is its failure, as for a model call.
             val inside = currentCoroutineContext().isActive
             if (request.tool.writes || e is TimeoutCancellationException || inside) {
                 val outcome = when {
-                    request.tool.writes -> ToolCallOutcome.Unknown
+                    request.tool.writes -> endOfWrite(request) ?: ToolCallOutcome.Unknown
                     inside -> ToolCallOutcome.Failed
                     else -> ToolCallOutcome.Cancelled
                 }
@@ -238,7 +239,7 @@ internal class ListenerMiddleware<C>(
             }
             throw e
         } catch (e: Exception) {
-            val outcome = when (e) {
+            val outcome = endOfWrite(request) ?: when (e) {
                 is UnknownToolOutcomeException -> ToolCallOutcome.Unknown
                 is ToolDeniedException, is LimitExceededException -> ToolCallOutcome.Rejected
                 else -> ToolCallOutcome.Failed
@@ -253,6 +254,11 @@ internal class ListenerMiddleware<C>(
         deliver { listener.onToolCall(record, context) }
         return result
     }
+
+    /** What the runtime says a write came to whose handler was called before a middleware inside this one threw, as its ToolFinished will. */
+    @OptIn(ExperimentalKaitApi::class)
+    private suspend fun endOfWrite(request: ToolCallRequest): ToolCallOutcome? =
+        currentCoroutineContext()[KaitRun]?.attributes?.get("kait.thrownWrite:${request.operationId}") as? ToolCallOutcome
 
     private suspend fun toolRunId(request: ToolCallRequest): String = request.runId.ifEmpty { runId() }
 
