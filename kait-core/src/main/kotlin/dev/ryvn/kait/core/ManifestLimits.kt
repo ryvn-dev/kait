@@ -37,6 +37,10 @@ internal fun middlewareLimits(middleware: List<AgentMiddleware<*>>): List<Middle
     }
 }
 
+/** The name of each limit that Kait's own [middleware] count, by its counter, for the errors that name a limit. */
+internal fun limitNamesByCounter(middleware: List<AgentMiddleware<*>>): Map<String, String> =
+    middlewareLimits(middleware).mapNotNull { limit -> limit.counter?.let { it to limit.name } }.toMap()
+
 /**
  * What a turn counted for one limit: [used], and what each of its calls, named `<step>:<index>`, holds of the limit until
  * its end is known. This version holds nothing itself and keeps what it reads.

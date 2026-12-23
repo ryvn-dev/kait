@@ -355,6 +355,7 @@ compiling examples, AGENTS.md, llms files, experimental manifest.
 - docs/guide/tracing.md — experimental openTelemetryListener: the spans, their attributes, what is never exported
 - docs/guide/why.md — design, when to use Kait and when not to, status, roadmap
 - docs/errors.md — every KAIT-E code, its meaning (from DESIGN.md) and what to do
+- docs/completed-tool-calls.md — MaxStepsExceededException.completedToolCalls: names of the calls that ran before the step limit, failed and unknown ones included; not a proof that a write took effect
 - docs/production.md — reference: retry and timeout contract, middleware hooks, budgets, guardrails, tool limits, listeners, summarization
 - docs/durable-steps.md — experimental durableStep: completed steps never re-run, started steps are unknown outcome, cancellation leaves Started
 - docs/events.md — streamed event envelope (runId, eventId, sequence, schemaVersion), ordering, de-duplication, v2 reader reads v1 payloads

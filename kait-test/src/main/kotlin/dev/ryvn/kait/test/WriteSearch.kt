@@ -33,6 +33,8 @@ internal class WriteSearch<A>(
     private val kinds = LinkedHashMap<FaultKind, Int>()
     private var withFewerEffects = 0
     private val fewerWithOneFault = mutableListOf<PlannedFault>()
+    private var withMoreEffects = 0
+    private var more: HistoryResult? = null
     private val replayed = mutableListOf<HistoryResult>()
     private val notReached = mutableListOf<String>()
 
@@ -129,6 +131,10 @@ internal class WriteSearch<A>(
             withFewerEffects++
             if (faults.size == 1) fewerWithOneFault += faults
         }
+        if (result.broken == null && result.effects.size > clean.effects.size) {
+            withMoreEffects++
+            if (more == null) more = result
+        }
         return result
     }
 
@@ -211,6 +217,12 @@ internal class WriteSearch<A>(
                     "In $withFewerEffects of them fewer writes took effect than without a fault. No built-in rule forbids that; if yours does, add " +
                         "invariant(\"...\") { }. To read one, replay it with budget = 0" +
                         (if (fewerWithOneFault.isEmpty()) "." else ": ${fewerWithOneFault.take(SHOWN).joinToString()}${if (fewerWithOneFault.size > SHOWN) ", ..." else "."}"),
+                )
+            }
+            more?.let {
+                appendLine(
+                    "In $withMoreEffects of them more writes took effect than without a fault, and none was seen to be the same write under a second " +
+                        "key. If one is too many, add invariant(\"...\") { }. To read one, replay it with budget = 0: ${id(it)}.",
                 )
             }
             if (clean.effectsOutsideWrites > 0) {

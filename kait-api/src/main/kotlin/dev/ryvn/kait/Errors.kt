@@ -7,9 +7,11 @@ import kotlin.time.Duration
     level = RequiresOptIn.Level.ERROR,
 )
 /**
- * Marks API that may change before 1.0. Using it without `@OptIn(ExperimentalKaitApi::class)` is a compile error
- * (ERROR level); the marker is kept in class files (BINARY retention) and can mark a function, class, or property only,
- * not a typealias, constructor, or parameter.
+ * Marks API that may change before 1.0. Using it without an opt-in is a compile error (ERROR level). Opt in for a whole
+ * module with the compiler option `-opt-in=dev.ryvn.kait.ExperimentalKaitApi`, in `build.gradle.kts`
+ * `kotlin { compilerOptions { optIn.add("dev.ryvn.kait.ExperimentalKaitApi") } }`, or for one file or declaration with
+ * `@OptIn(ExperimentalKaitApi::class)`. The marker is kept in class files (BINARY retention) and can mark a function,
+ * class, or property only, not a typealias, constructor, or parameter.
  */
 @Retention(AnnotationRetention.BINARY)
 @Target(AnnotationTarget.FUNCTION, AnnotationTarget.CLASS, AnnotationTarget.PROPERTY)
@@ -132,11 +134,9 @@ public fun providerFailure(
 public class RateLimitException(
     /** Delay the provider asked for before retrying, or null (the default) when it gave none or none could be read. */
     public val retryAfter: Duration? = null,
-    message: String = if (retryAfter == null) {
-        "Rate limited by provider; it gave no retry delay."
-    } else {
-        "Rate limited by provider; retry after $retryAfter."
-    },
+    message: String = "Rate limited by provider; " +
+        (if (retryAfter == null) "it gave no retry delay" else "retry after $retryAfter") +
+        ". Send fewer requests, or raise the limit with the provider.",
     cause: Throwable? = null,
 ) : KaitException(message, cause, RunOutcome.ProviderFailure, "KAIT-E302")
 
@@ -148,7 +148,11 @@ public class ToolException(
     cause: Throwable? = null,
 ) : KaitException(message, cause, RunOutcome.ToolFailure, "KAIT-E104")
 
-/** Run used all [maxSteps] rounds without finishing (KAIT-E101). */
+/**
+ * Run used all [maxSteps] rounds without a final answer (KAIT-E101). The message names the tools the last rounds asked
+ * for and which of those calls the model read an error for, never their arguments or results; [messages] has the whole
+ * run. A raised limit helps only when every round made progress.
+ */
 public class MaxStepsExceededException(
     /** The maxSteps limit this run reached without finishing. */
     public val maxSteps: Int,
@@ -157,21 +161,51 @@ public class MaxStepsExceededException(
     /** Messages of the run when it stopped, oldest first. */
     public val messages: List<Message> = emptyList(),
     /**
-     * Names of the tool calls that ran before the step limit, failed ones included. A call refused before it ran
-     * (outcome `Rejected`: from a truncated reply, unknown, with invalid arguments, denied, or over a call limit) is
-     * left out, and so is one that a `wrapToolCall` middleware answered without calling the tool. Neither is counted in
-     * the message.
+     * Names of the tool calls that ran before the step limit, in the order the model asked for them, one entry per
+     * call; "completed" says that the call is over, not that it succeeded. A failed call is in it, and so is a write
+     * whose outcome is unknown (KAIT-E123). A call with the outcome `Rejected` is left out (from a truncated reply,
+     * unknown, with invalid arguments, denied, over a call limit, or refused by its own handler with
+     * [ToolDeniedException]), and so is one that a `wrapToolCall` middleware answered without calling the tool. Neither
+     * is counted in the message. docs/completed-tool-calls.md says what to use it for.
      */
     public val completedToolCalls: List<String> = emptyList(),
 ) : KaitException(
-    "Agent did not finish within $maxSteps steps " +
-        "(${completedToolCalls.size} tool call(s) completed, " +
-        "${usage.totalTokens} tokens used). " +
-        "Raise maxSteps or simplify the task; partial progress is on " +
-        "exception.messages, exception.usage, and exception.completedToolCalls.",
+    maxStepsMessage(maxSteps, usage, messages, completedToolCalls.size),
     outcome = RunOutcome.BudgetExceeded,
     code = "KAIT-E101",
 )
+
+private fun maxStepsMessage(maxSteps: Int, usage: Usage, messages: List<Message>, ran: Int): String {
+    val asked = lastToolRounds(messages).joinToString("; ")
+    return "The model used all $maxSteps round(s) that maxSteps allows without a final answer, so the run was stopped. " +
+        (if (asked.isEmpty()) "" else "The last rounds with tool calls asked for: $asked. ") +
+        "$ran tool call(s) ran, ${usage.totalTokens} tokens used. " +
+        "Read exception.messages: a failing tool or a repeated call needs its cause fixed; raise maxSteps in " +
+        "createAgent { } only when every round made progress. Calls that ran are not undone: see exception.completedToolCalls."
+}
+
+private const val NAMED_ROUNDS = 3
+
+private const val NAMED_CALLS = 3
+
+/** The tools each of the last rounds since the last user message asked for, with what the model read for each call. */
+private fun lastToolRounds(messages: List<Message>): List<String> {
+    val run = messages.drop(messages.indexOfLast { it is Message.User } + 1)
+    return run.withIndex()
+        .filter { (_, message) -> message is Message.Assistant && message.toolCalls.isNotEmpty() }
+        .takeLast(NAMED_ROUNDS)
+        .map { (index, message) ->
+            val answers = run.drop(index + 1).takeWhile { it !is Message.Assistant }
+                .filterIsInstance<Message.ToolOutput>().associateBy { it.toolCallId }
+            val calls = (message as Message.Assistant).toolCalls.map { call ->
+                val name = if (toolNamePattern.matches(call.name)) call.name else "a name no tool can have"
+                val answer = answers[call.id]
+                name + if (answer == null) " (no result)" else if (answer.isError) " (error)" else ""
+            }.distinct()
+            val more = calls.size - NAMED_CALLS
+            calls.take(NAMED_CALLS).joinToString() + if (more > 0) " and $more more" else ""
+        }
+}
 
 /** A configured call limit was exceeded (KAIT-E102). */
 public class LimitExceededException(
@@ -288,11 +322,10 @@ public class AnswerRejectedException(
     /** Messages of the run when it stopped, oldest first. */
     public val messages: List<Message> = emptyList(),
 ) : KaitException(
-    "The model's answer was rejected $attempts time(s) and " +
-        "maxReasks is exhausted; the last feedback is on " +
-        "exception.feedback. Raise maxReasks " +
-        "in createAgent { maxReasks = ... }, loosen the afterModel check, " +
-        "or handle AnswerRejectedException with a fallback answer.",
+    "The application's afterModel check rejected the model's answer $attempts time(s), more than maxReasks allows, so " +
+        "the run ended without an answer. Read the last feedback on exception.feedback: change the prompt or the check " +
+        "when the model cannot satisfy it, raise maxReasks in createAgent { maxReasks = ... } when more tries help, or " +
+        "handle AnswerRejectedException with a fallback answer.",
     outcome = RunOutcome.InvalidOutput,
     code = "KAIT-E121",
 )

@@ -156,6 +156,17 @@ public fun <C> toolCallLimitMiddleware(tool: String, maxToolCalls: Int): AgentMi
 /** Numbers every limit middleware instance, so each one keeps its own per-run counter. */
 private val limitInstances = AtomicLong()
 
+private const val FIND_CAUSE =
+    "Find out what the calls asked for: a tool that keeps answering with an error, or a call repeated after a good result, " +
+        "needs that fixed."
+
+/** Where the limit that counts in [counter] was reached: the run, the limit's name in the manifest, and what sets it. */
+private suspend fun limitPlace(counter: String, middleware: String): String {
+    val run = currentCoroutineContext()[KaitRun]
+    val name = (run as? LoopRun)?.limitNames?.get(counter)
+    return "in run '${run?.runId}' (${if (name == null) "" else "'$name', "}set by $middleware)"
+}
+
 /** The current run's counter [name]; outside a run there is nothing to count in, and a shared count would never reset. */
 @OptIn(ExperimentalKaitApi::class)
 private suspend fun runCounter(name: String, middleware: String): AtomicInteger =
@@ -184,8 +195,9 @@ public class ModelCallLimitMiddleware<C>(
     ): ModelResponse {
         if (runCounter(counterName, "modelCallLimitMiddleware").incrementAndGet() > maxModelCalls) {
             throw LimitExceededException(
-                "Model call limit of $maxModelCalls reached for this run. " +
-                    "Raise modelCallLimitMiddleware(maxModelCalls) or simplify the task.",
+                "Model call limit of $maxModelCalls reached ${limitPlace(counterName, "modelCallLimitMiddleware")}, so the " +
+                    "next call was not made. $FIND_CAUSE Raise maxModelCalls in modelCallLimitMiddleware(maxModelCalls) " +
+                    "only when the task needs more calls.",
             )
         }
         return handler(request)
@@ -217,13 +229,14 @@ public class ToolCallLimitMiddleware<C> internal constructor(
         val counter = runCounter(counterName, "toolCallLimitMiddleware")
         val counted = (currentCoroutineContext()[KaitRun] as? LoopRun)?.alreadyCounted?.remove(counterName to request.operationId) == true
         if ((if (counted) counter.get() else counter.incrementAndGet()) > maxToolCalls) {
+            val place = limitPlace(counterName, "toolCallLimitMiddleware")
             throw LimitExceededException(
                 if (tool == null) {
-                    "Tool call limit of $maxToolCalls reached for this run. " +
-                        "Raise toolCallLimitMiddleware(maxToolCalls) or simplify the task."
+                    "Tool call limit of $maxToolCalls reached $place, so the next call did not run. $FIND_CAUSE " +
+                        "Raise maxToolCalls in toolCallLimitMiddleware(maxToolCalls) only when the task needs more calls."
                 } else {
-                    "Tool call limit of $maxToolCalls for tool '$tool' reached for this run. " +
-                        "Raise toolCallLimitMiddleware(tool, maxToolCalls) or simplify the task."
+                    "Tool call limit of $maxToolCalls for tool '$tool' reached $place, so its next call did not run. $FIND_CAUSE " +
+                        "Raise maxToolCalls in toolCallLimitMiddleware(tool, maxToolCalls) only when the task needs more calls."
                 },
             )
         }

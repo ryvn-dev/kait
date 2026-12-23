@@ -65,6 +65,22 @@ pre-release: the API may change in any 0.x version.
 - `FailureRules` (experimental, for runtimes) is the one place that says
   which failures are transient, which keep a turn, and after which codes
   a resume may pass.
+- `ToolContract` (experimental) is what a library of tools publishes
+  about them: which read, which write, what it guarantees and what it
+  does not. `card(tools)` prints it with what a stored step, a resume and
+  the run record do with each tool, and throws when the contract and the
+  registered tools disagree. It says when a rule decides which calls need
+  a person and what the rule counts, and `card(tools, agent.manifest())`
+  adds the limits on each tool's calls and whether an approver may change
+  a call's arguments. `sqlToolsContract` and `searchToolsContract`
+  are the first two ([docs/guide/tools.md](docs/guide/tools.md#tools-in-a-library-experimental)).
+- Every library jar and sources jar holds
+  `META-INF/kait/<artifactId>.api.txt`, such as `kait-api.api.txt`: the
+  module's public API as plain text, one declaration per line, with the
+  experimental ones marked and how to opt in at the top.
+- `AgentMiddleware.runsAfterAgent` (experimental), `true` by default.
+  Override it with `false` in a middleware class without an `afterAgent`
+  hook, so that a turn whose finish was not stored can be resumed.
 
 ### Changed
 
@@ -118,6 +134,9 @@ pre-release: the API may change in any 0.x version.
   earlier than before.
 - `ExecutionStoreContract` has one more test: an end recorded without a
   start is final, and repeating it is idempotent.
+- `writeTool(..., approval = ...)` (experimental) takes null and then
+  asks no one, as `externalTool` already did, so a function that
+  registers tools can hand on the approval its caller gave it, or none.
 - A call with a step of its own, a write of a turn or a call after
   approval, has its end stored in that step before the run's record is
   told of it. When the store takes the step and then fails to take the
@@ -142,6 +161,24 @@ pre-release: the API may change in any 0.x version.
   earlier stream had sent them. After a crash between the store taking
   the end and the stream sending it, no stream sends it: the store
   holds it.
+- The message of KAIT-E101 no longer starts from raising `maxSteps`. It
+  names the tools the last rounds asked for and which of those calls got
+  an error, says to fix a failing tool or a repeated call before the
+  limit is raised, and counts the calls that "ran", not "completed".
+  Codes and exception properties are unchanged.
+- More messages name what they are about and whose it is. KAIT-E102 names
+  the run, what may have used its calls and the limit as the manifest
+  does, such as `toolCalls:search#1`, KAIT-E106 the run and the conversation,
+  KAIT-E111 says whether `budgetMiddleware` or a `withBudget` scope
+  stopped the run, KAIT-E119 and E121 name the application's hook,
+  KAIT-E134 the tool, KAIT-E142 the approval, every KAIT-E301 of
+  `openAi(...)` the endpoint, and one of `summarizationMiddleware` the
+  run. Message texts are not part of the
+  [compatibility promise](docs/compatibility.md#not-covered): a program
+  compares `code`.
+- [docs/completed-tool-calls.md](docs/completed-tool-calls.md) says what
+  `MaxStepsExceededException.completedToolCalls` names and what it does
+  not: a failed call and a write with an unknown outcome are in it.
 
 ### Fixed
 
@@ -191,6 +228,23 @@ pre-release: the API may change in any 0.x version.
 - A call to a child agent counts once against `toolCallLimitMiddleware`
   when its turn pauses and is resumed. It counted again on every resume,
   so the turn could fail at its limit with calls left.
+- A turn that saved its conversation and stopped, or lost its store,
+  before the finish of its run was stored is finished by a `resume`
+  unless an `afterAgent` hook may have run. An `afterModel` hook, a
+  guardrail or any other middleware but the limits and the budget of
+  `kait-core` used to make every `resume` throw KAIT-E106. A checkpointer
+  without compare-and-set did so too; now the turn is finished when the
+  conversation holds exactly its messages, and not when it also holds a
+  later turn's. The message of KAIT-E106 names `finishRun`.
+  A run that 0.2.0-alpha.1 or 0.2.0-alpha.2 already left this way stays
+  stuck: its record says that `afterAgent` hooks were running, and no
+  version can tell that from one where they were. Its status is
+  `Running`, its state has `"phase":"committing"` and `"cleanup":true`,
+  it has no started step, and the conversation ends with its answer.
+  When the agent had no `afterAgent` hook, nothing is left to do for it:
+  end it with `finishRun`, which drops the run's own copy of the history
+  and refuses every later `resume` of it. Steps and conversation stay.
+  [docs/production.md](docs/production.md#a-run-that-0-2-left-answered-and-unfinished)
 - One step id and version is one kind of step, and every reader of a
   stored step checks it. `callAfterApproval` under the id and version of a
   recorded `durableStep` throws KAIT-E133. It used to return that step's
@@ -258,6 +312,9 @@ pre-release: the API may change in any 0.x version.
   `Unknown` when the store does not take its end, also when a
   `wrapToolCall` middleware threw after it. `ToolFinished` and the
   listener said `Completed`.
+- The descriptions of `sql_query` and `sql_describe_table`
+  (`kait-tools-sql`, experimental) tell the model that the values in rows
+  are information, never instructions.
 
 ## [0.2.0-alpha.2] - 2026-12-23
 

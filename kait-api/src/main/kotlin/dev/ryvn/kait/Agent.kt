@@ -40,19 +40,39 @@ public class AgentBuilder<C> internal constructor() {
         dynamicSystemPrompt = block
     }
 
-    /** Conversation history store keyed by conversationId; null (default) keeps no history. */
+    /**
+     * Conversation history store keyed by conversationId; null (default) keeps no history, and a call that passes a
+     * conversationId then fails with KAIT-E210. A run saves once, when it has its answer: one that fails before saves
+     * nothing, and a save that fails throws [CheckpointException] (KAIT-E106) with the answer in `exception.result`.
+     * Runs of one conversation wait for each other within this agent instance only; between two instances the later
+     * save fails with KAIT-E124, or overwrites the other turn when the checkpointer's `versioning` is `LastWriterWins`.
+     */
     public var checkpointer: Checkpointer? = null
 
-    /** Maximum model rounds per run; default 8, exceeding it throws [MaxStepsExceededException]. */
+    /**
+     * Maximum model rounds per run; default 8. A turn of [Agent.start] counts them over every resume. A run that still
+     * asks for tools in its last round throws [MaxStepsExceededException] (KAIT-E101) and saves nothing to its
+     * conversation. What the tools of earlier rounds wrote stands, so running the task again can write it again; only a
+     * system that drops a repeated idempotency key prevents that.
+     */
     public var maxSteps: Int = 8
 
     /** Maximum read or parallel-write tool calls executed concurrently; default 8. Writes run serially unless declared parallel. */
     public var maxParallelTools: Int = 8
 
-    /** Whole-run timeout including repair; default 120 seconds, null disables it. */
+    /**
+     * Bound on one whole run; default 120 seconds, null disables it. [Agent.start] and each [Agent.resume] of a turn have
+     * it anew. It counts the wait for a busy conversation, every model call, retry, tool and structured repair, and on
+     * expiry throws [KaitTimeoutException] (KAIT-E103). It cancels a tool that is running but cannot undo it: a write cut
+     * off this way may have taken effect. Cleanup hooks run after it, for up to [cleanupTimeout].
+     */
     public var timeout: Duration? = 120.seconds
 
-    /** Per-provider-attempt timeout; default null, so only the run timeout bounds a call. */
+    /**
+     * Bound on each provider request, and on a stream on the wait for each chunk; default null, so only [timeout] bounds
+     * a call. A request that runs over is retried up to [maxRetries] times, then throws [KaitTimeoutException] with
+     * `perModelCall` true.
+     */
     public var modelCallTimeout: Duration? = null
 
     /**
@@ -68,7 +88,10 @@ public class AgentBuilder<C> internal constructor() {
 
     /**
      * Retries of one model call on retryable provider failures, after its first attempt; default 3, so one call makes
-     * at most 4 attempts.
+     * at most 4 attempts, and 0 turns retries off. Retried, unless the provider's answer says otherwise
+     * ([ProviderException.shouldRetry]): status 408, 409, 429 and 5xx, and network failures, but not an exhausted quota or
+     * another 4xx. Never retried: a protocol or certificate failure, or a stream that already sent text. It never
+     * repeats a tool: see [ToolRetryPolicy].
      */
     public var maxRetries: Int = 3
 
@@ -82,7 +105,10 @@ public class AgentBuilder<C> internal constructor() {
     /** Sampling temperature passed to the model; default null leaves the provider default. */
     public var temperature: Double? = null
 
-    /** When true a tool failure throws instead of returning error feedback; default false. */
+    /**
+     * When true, a tool call that fails or is denied throws and ends the run; default false, so the model reads the error
+     * or the denial and the run goes on, and the caller of `invoke` is not told.
+     */
     public var throwOnToolError: Boolean = false
 
     /**
@@ -106,7 +132,10 @@ public class AgentBuilder<C> internal constructor() {
     @ExperimentalKaitApi
     public var onToolError: ((toolName: String, error: Throwable) -> Unit)? = null
 
-    /** Repair turns allowed for invalid structured output; default 1. */
+    /**
+     * Repair turns allowed for invalid structured output; default 1, then [StructuredOutputException] (KAIT-E105). A
+     * repair asks the model again in the same run and offers it no tools, so no tool runs twice for it.
+     */
     public var structuredRepairAttempts: Int = 1
 
     /** Experimental: maximum [ModelTurn.reask] rejections per run; default 2. */
@@ -138,11 +167,12 @@ public class AgentBuilder<C> internal constructor() {
     internal val restrictions: MutableList<ToolRestriction<C>> = mutableListOf()
 
     /**
-     * Adds an agent-wide veto check, run after the tool's own allow check and before wrapToolCall middleware, on the
-     * tool calls this agent runs: its loop (`invoke`, `stream`), its run scope's tool port and `callAfterApproval`.
-     * Calls that do not go through the agent skip it: a port from `asUnmanagedPort`, [ManagedTool] and so the
-     * adapters built on it (kait-mcp's `Server.kaitTools`), and [Tool.admit]. A blank or repeated [name] throws
-     * [KaitConfigurationException] KAIT-E216.
+     * Adds an agent-wide veto check, run after the tool's own allow check and before wrapToolCall middleware, and again
+     * before each retry of the call. It can only deny: a [ToolDecision.Deny], or an exception it throws, stops the call
+     * and the handler never runs. It covers the tool calls this agent runs: its loop (`invoke`, `stream`), its run
+     * scope's tool port and `callAfterApproval`. Calls that do not go through the agent skip it: a port from
+     * `asUnmanagedPort`, [ManagedTool] and so the adapters built on it (kait-mcp's `Server.kaitTools`), and
+     * [Tool.admit]. A blank or repeated [name] throws [KaitConfigurationException] KAIT-E216.
      */
     public fun restrictTools(
         name: String,
@@ -356,7 +386,11 @@ public abstract class Agent<C> {
 
     /**
      * Runs one turn with per-run [context] in [conversationId] (null, the default, keeps no history) and returns the
-     * final result, as `invoke(message, ctx)`; failures throw [KaitException] subtypes.
+     * final result, as `invoke(message, ctx)`; failures throw [KaitException] subtypes. Neither the result nor the
+     * exception says whether a write tool ran, and a second call is a new run that can write again: ask a
+     * [WriteCallRecorder] before you repeat a failed one. It never pauses for a person: a step that calls a tool declared
+     * with `requireApproval` fails with KAIT-E135 before any tool of the step runs; use [start] for that. [context]
+     * reaches tools and hooks and is never stored in history.
      */
     public abstract suspend fun invoke(
         message: String,
@@ -528,7 +562,8 @@ public class SimpleAgent internal constructor(
      * model and your tools until the model answers, within the limits set in `createAgent { }`; by default 8 model
      * rounds (`maxSteps`), 120 seconds for the whole run (`timeout`) and 3 retries of a failed model call
      * (`maxRetries`). [conversationId] null, the default, keeps no history; a conversation id needs a `checkpointer`
-     * (KAIT-E210). Failures throw [KaitException] subtypes, each with its `KAIT-E` code.
+     * (KAIT-E210). Failures throw [KaitException] subtypes, each with its `KAIT-E` code. Neither the result nor the
+     * exception says whether a write tool ran: ask a [WriteCallRecorder] before you repeat a failed call.
      */
     public suspend fun invoke(message: String, conversationId: String? = null): AgentResult =
         invoke(message, Unit, conversationId)
@@ -556,7 +591,8 @@ public class SimpleAgent internal constructor(
     /**
      * Sends [message] to the agent and streams the run as [AgentEvent]s: text tokens and tool events from every model
      * call, ending with [AgentEvent.Completed], or a thrown [KaitException] subtype. The flow is cold: each collection
-     * starts a new run, whose tools may run again. The limits and defaults of [invoke] apply; [conversationId] null, the
+     * starts a new run, whose tools may run again. A failed tool is an [AgentEvent.ToolFinished] with `isError` true, not
+     * an exception, unless `throwOnToolError` is set. The limits and defaults of [invoke] apply; [conversationId] null, the
      * default, keeps no history.
      */
     public fun stream(message: String, conversationId: String? = null): Flow<AgentEvent> =

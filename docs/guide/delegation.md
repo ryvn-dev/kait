@@ -177,7 +177,8 @@ resumed, has no `ToolFinished` of that call: the `resume` that ends it sends one
 - The parent's `maxProviderAttempts` and `budgetMiddleware` count what the child sends and uses as well. By default the
   whole tree stops at 64 model requests, retries included; the parent's `maxProviderAttempts` changes that. An agent
   you call with `invoke` inside a tool has its own count.
-  `modelCallLimitMiddleware` and `toolCallLimitMiddleware` count each agent's own calls only.
+  `modelCallLimitMiddleware` and `toolCallLimitMiddleware` count each agent's own calls only; a delegation is one tool
+  call of the parent, however often it pauses and is resumed.
 - The child's answer is stored as plain text in the child's run, and stays there until you remove that run from the
   store, also after the parent finished. Treat it as you treat the conversation. See
   [what is stored](../approval-in-the-loop.md#data-at-rest).

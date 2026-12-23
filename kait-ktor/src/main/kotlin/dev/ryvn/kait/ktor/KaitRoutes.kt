@@ -56,7 +56,15 @@ import kotlin.time.Duration.Companion.seconds
  * `POST [path]/stream`, which sends server-sent events; [path] defaults to `/chat`. Call it inside your
  * `authenticate { }` block. Both routes answer 415 unless the request's Content-Type is `application/json`, the stream
  * sends a heartbeat comment every [KaitConfig.heartbeatInterval] (15 seconds by default), and a client that
- * disconnects cancels the run. Throws KaitConfigurationException (KAIT-E226) at registration when the plugin, agent,
+ * disconnects cancels the run.
+ *
+ * The body is `{"message": "...", "conversationId": "..."}`. The conversation id only selects a conversation of the
+ * authenticated principal, never who is asking: without a principal the answer is 401, unless
+ * [KaitConfig.allowAnonymous] is set. Left out, the request keeps no history; sent to an agent without a checkpointer, it
+ * fails with KAIT-E210. Once a write tool ran in the request, no failure is marked retryable. Every request starts a new
+ * run, so a client that sends one again can repeat its writes.
+ *
+ * Throws KaitConfigurationException (KAIT-E226) at registration when the plugin, agent,
  * or principal resolver is missing or [path] is invalid.
  */
 public fun Route.kaitAgent(path: String = "/chat") {
@@ -73,8 +81,9 @@ public fun Route.kaitAgent(path: String = "/chat") {
  * Serves [agent] at `POST [path]` (one JSON answer) and `POST [path]/stream` (server-sent events) with the installed
  * principal resolver and SSE settings; [path] defaults to `/chat`. Call it inside your `authenticate { }` block. Both
  * routes answer 415 unless the request's Content-Type is `application/json`, and a client that disconnects cancels the
- * run. Throws KaitConfigurationException (KAIT-E226) at registration when the plugin or principal resolver is missing
- * or [path] is invalid.
+ * run. The request body, conversations, principals and retries are as for the `kaitAgent` that takes only a path.
+ * Throws KaitConfigurationException (KAIT-E226) at registration when the plugin or principal resolver is missing or
+ * [path] is invalid.
  */
 public fun Route.kaitAgent(agent: SimpleAgent, path: String = "/chat") {
     registerKaitRoutes(path, kaitRuntime(), agent.toHandler())
@@ -83,7 +92,8 @@ public fun Route.kaitAgent(agent: SimpleAgent, path: String = "/chat") {
 /**
  * Serves a typed-context [agent] at `POST [path]` (one JSON answer) and `POST [path]/stream` (server-sent events),
  * resolving its [context] from each request; [path] defaults to `/chat`. Call it inside your `authenticate { }` block.
- * A [context] that throws answers with a 500 error response, and a client that disconnects cancels the run.
+ * A [context] that throws answers with a 500 error response, and a client that disconnects cancels the run. The request
+ * body, conversations, principals and retries are as for the `kaitAgent` that takes only a path.
  * Throws KaitConfigurationException (KAIT-E226) at registration when the plugin or principal resolver is missing or
  * [path] is invalid.
  */

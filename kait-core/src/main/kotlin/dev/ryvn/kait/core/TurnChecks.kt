@@ -55,23 +55,27 @@ internal fun requireSameTools(toolsByName: Map<String, Tool>, runId: String, che
 
 /**
  * CheckpointException (KAIT-E106) with the turn's answer when turn [runId] stopped where a resume cannot tell what
- * already happened: while its afterAgent hooks ran, or while a last-writer-wins checkpointer saved its conversation.
- * Running either again could repeat a hook's effect or replace what another run saved since, so a person decides.
+ * already happened: while its afterAgent hooks ran, or while a last-writer-wins [checkpointer] saved its conversation and
+ * the conversation does not hold exactly the messages of that save. Running either again could repeat a hook's effect or
+ * replace what another run saved since, so a person decides. Returns the checkpoint, as saved when that save is read back.
  */
-internal fun requireFinishable(runId: String, checkpoint: TurnCheckpoint) {
-    if (checkpoint !is TurnCheckpoint.Committing) return
-    val conversationId = checkpoint.progress.conversationId
+internal suspend fun requireFinishable(checkpointer: Checkpointer?, runId: String, checkpoint: TurnCheckpoint): TurnCheckpoint {
+    if (checkpoint !is TurnCheckpoint.Committing) return checkpoint
+    val progress = checkpoint.progress
+    val conversationId = progress.conversationId
     val stopped = when {
         checkpoint.cleanup ->
             "its history for conversation '$conversationId' was saved and its afterAgent hooks were running, so they may have run in part"
-        checkpoint.progress.conversationMode != COMPARE_AND_SET ->
+        progress.conversationMode == COMPARE_AND_SET -> return checkpoint
+        checkpointer != null && conversationId != null && historyMode(checkpointer) == progress.conversationMode &&
+            progress.isSavedAs(checkpointer.load(conversationId)) -> return checkpoint.asSaved()
+        else ->
             "its history for conversation '$conversationId' was being saved by a last-writer-wins checkpointer, so it may have been saved"
-        else -> return
     }
     throw CheckpointException(
         checkpoint.result(runId),
         "Turn '$runId' was answered, but it stopped after that: $stopped. Resuming runs neither again. The answer is in " +
-            "exception.result; check the conversation and the hooks' effects, then remove the run once they are right.",
+            "exception.result; check the conversation and the hooks' effects and, once they are right, then end the run with finishRun(\"$runId\").",
         uncertain = !checkpoint.cleanup,
     )
 }
@@ -188,13 +192,13 @@ internal suspend fun requireSameHistory(checkpointer: Checkpointer?, runId: Stri
         ?: throw changedSetup(runId, "its conversation '$conversationId' was kept without the version a compare-and-set checkpointer needs")
     val stored = versioned.load(conversationId)
     if (stored.version == expected) return checkpoint
-    if (checkpoint is TurnCheckpoint.Committing &&
-        TurnProgress.encodeMessages(stored.messages) == TurnProgress.encodeMessages(progress.messages)
-    ) {
-        return checkpoint.asSaved()
-    }
+    if (checkpoint is TurnCheckpoint.Committing && progress.isSavedAs(stored.messages)) return checkpoint.asSaved()
     throw ConversationVersionConflictException(conversationId, expected, stored.version)
 }
+
+/** True when [stored], a conversation as read back, holds exactly the messages of this progress. */
+private fun TurnProgress.isSavedAs(stored: List<Message>): Boolean =
+    TurnProgress.encodeMessages(stored) == TurnProgress.encodeMessages(messages)
 
 /** Which parts of this binding differ in [called], by name and never by value. */
 internal fun ApprovalBinding.differencesFrom(called: ApprovalBinding): List<String> = listOfNotNull(

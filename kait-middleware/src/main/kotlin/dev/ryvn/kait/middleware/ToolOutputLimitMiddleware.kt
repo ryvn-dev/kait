@@ -1,6 +1,9 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.middleware
 
 import dev.ryvn.kait.AgentMiddleware
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolResult
 
@@ -27,6 +30,8 @@ internal class ToolOutputLimitMiddleware<C>(
     private val perTool: Map<String, Int>,
     private val onOverflow: ToolOutputOverflow,
 ) : AgentMiddleware<C> {
+    override val runsAfterAgent: Boolean = false
+
     init {
         require(maxChars > 0) { "maxChars must be positive." }
         val invalid = perTool.filterValues { it <= 0 }.keys

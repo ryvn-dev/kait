@@ -11,10 +11,14 @@ import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.test.HistoryResult.Answer
+import dev.ryvn.kait.test.HistoryResult.RunPlace
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
@@ -34,6 +38,7 @@ internal class WritePlan<A>(
     val calls: List<Call<A>>,
     val recover: Call<A>?,
     val invariants: List<Invariant<A>>,
+    val repeatable: Set<String> = emptySet(),
 ) {
     class Call<A>(val name: String, val block: suspend CrashTest.Process.(A) -> Any?)
 
@@ -53,7 +58,15 @@ internal class WriteHistory<A>(
     private class Over : Exception()
 
     /** A step of a run that was stored as started. */
-    private class Write(val runId: String, val step: StepKey, val call: String, val callNumber: Int, var lease: Instant?) {
+    private class Write(
+        val run: Run,
+        val step: StepKey,
+        val call: String,
+        val callNumber: Int,
+        var lease: Instant?,
+        val work: Work,
+    ) {
+        val runId = run.id
         val keys = mutableSetOf<String>()
         var effects = 0
         var end: String? = null
@@ -61,10 +74,19 @@ internal class WriteHistory<A>(
         override fun toString(): String = "step \"${step.id}\" of run \"$runId\""
     }
 
-    /** The effect that step number [step] tells of, after [calls] calls to the outside system. */
-    private class Made(val key: String, val calls: Int, val step: Int)
+    /** A run, and the call that stored it first, as call number [callNumber] of the history. */
+    private class Run(val id: String, val place: RunPlace, val callNumber: Int)
 
-    private class Pending(val key: String, val answer: String, val write: Write?, val landsAt: Instant)
+    /** What a write does, as its start records it: the [name] of the tool or of the durable step, and its [arguments]. */
+    private data class Work(val name: String, val arguments: String)
+
+    /** Where an outside call comes from: the call that started its run, or the call that made it outside any stored write. */
+    private class Origin(val write: Write?, val call: String, val callNumber: Int)
+
+    /** The effect that step number [step] tells of, after [calls] calls to the outside system. */
+    private class Made(val key: String, val calls: Int, val step: Int, val from: Origin)
+
+    private class Pending(val key: String, val answer: String, val from: Origin, val landsAt: Instant)
 
     private val lock = Any()
     private val clock = SettableClock(Instant.parse("2026-01-05T09:00:00Z"))
@@ -91,7 +113,10 @@ internal class WriteHistory<A>(
     private var stopSaid = false
     private var hanging = false
 
-    private val runIds = linkedSetOf<String>()
+    private val runs = LinkedHashMap<String, Run>()
+    private val asked = mutableSetOf<Pair<RunPlace, String>>()
+    private val workedOn = HashMap<String, MutableSet<String>>()
+    private var changedNow = mutableSetOf<String>()
     private val writes = mutableListOf<Write>()
     private val expiries = HashMap<StepKey, Instant>()
     private val lastEffect = HashMap<String, Instant>()
@@ -121,7 +146,8 @@ internal class WriteHistory<A>(
         }
         return HistoryResult(
             faults, steps, broken, misuse, events, candidates, fired, system.effects, effectsOutsideWrites,
-            writes.map { it.step.id }.toSet(), answers,
+            writes.map { it.step.id }.toSet(), answers, runs.values.map { it.place }.toSet(), asked,
+            made.groupingBy { it.from.call }.eachCount(),
         )
     }
 
@@ -313,6 +339,7 @@ internal class WriteHistory<A>(
     private fun begin(name: String): Arrival {
         callName = name
         callNumber++
+        changedNow = mutableSetOf()
         return arrive(name)
     }
 
@@ -370,7 +397,7 @@ internal class WriteHistory<A>(
         for (late in landing) {
             clock.set(late.landsAt)
             say("Meanwhile the outside system carries out the earlier call with key \"${late.key}\"")
-            takeEffect(late.key, late.answer, late.write)
+            takeEffect(late.key, late.answer, late.from)
         }
         clock.set(end)
     }
@@ -406,13 +433,18 @@ internal class WriteHistory<A>(
     }
 
     override fun stored(change: StoreChange): Unit = synchronized(lock) {
-        runIds += change.runId
+        val run = runs.getOrPut(change.runId) {
+            Run(change.runId, RunPlace(callName, 1 + runs.values.count { it.place.call == callName }), callNumber)
+        }
+        changedNow += change.runId
+        workedOn.getOrPut(callName) { mutableSetOf() } += change.runId
         val step = change.step
         when (change.point) {
             StorePoint.StepStart -> if (step != null) {
                 expiries -= step
-                val write = Write(change.runId, step, callName, callNumber, change.until)
+                val write = Write(run, step, callName, callNumber, change.until, workOf(step, change.intent))
                 writes += write
+                asked += run.place to step.id
                 say("The start of $write is stored")
             }
             StorePoint.StepEnd -> if (step != null) {
@@ -421,6 +453,7 @@ internal class WriteHistory<A>(
             }
             StorePoint.ApprovalRequest -> if (step != null) {
                 change.until?.let { expiries[step] = it }
+                asked += run.place to step.id
                 say("Run \"${change.runId}\" stores a request for a person's approval of step \"${step.id}\"")
             }
             StorePoint.ApprovalDecision, StorePoint.RunFinish ->
@@ -483,13 +516,14 @@ internal class WriteHistory<A>(
         if (misuse != null) return Reply.Stops("This history was given up")
         val write = runningWrite()
         write?.keys?.add(key)
+        val from = if (write == null) Origin(null, callName, callNumber) else Origin(write, write.run.place.call, write.run.callNumber)
         offer(at, FaultKind.Lost, FaultKind.Unsent, FaultKind.Late, FaultKind.StopInFlight)
         if (virtualTime) offer(at, FaultKind.Hang)
         val call = "The outside system gets a call with key \"$key\""
         when (faultAt(at, FaultKind.Lost, FaultKind.Unsent, FaultKind.Late, FaultKind.StopInFlight, FaultKind.Hang)) {
             FaultKind.Lost -> {
                 say(call)
-                takeEffect(key, answer, write)
+                takeEffect(key, answer, from)
                 sayFault("Its answer is lost: the application sees an IOException")
                 Reply.Broke(IOException("The connection dropped before the answer came."))
             }
@@ -499,23 +533,23 @@ internal class WriteHistory<A>(
             }
             FaultKind.Late -> {
                 sayFault("$call. The connection breaks, the application sees an IOException, and the outside system goes on working")
-                landLater(key, answer, write)
+                landLater(key, answer, from)
                 Reply.Broke(IOException("The connection dropped before the answer came."))
             }
             FaultKind.Hang -> {
                 sayFault("$call and does not answer; it goes on working")
-                landLater(key, answer, write)
+                landLater(key, answer, from)
                 hanging = true
                 Reply.Never
             }
             FaultKind.StopInFlight -> {
                 stops("$call. The process stops while it waits, and the outside system goes on working")
-                landLater(key, answer, write)
+                landLater(key, answer, from)
                 Reply.Stops("The process of this FaultyStore stopped while the outside system worked on key \"$key\"")
             }
             else -> {
                 say(call)
-                Reply.Text(takeEffect(key, answer, write))
+                Reply.Text(takeEffect(key, answer, from))
             }
         }
     }
@@ -541,13 +575,14 @@ internal class WriteHistory<A>(
         return here.singleOrNull { it.keys.isEmpty() } ?: here.singleOrNull()
     }
 
-    private fun landLater(key: String, answer: String, write: Write?) {
-        val left = write?.lease?.let { java.time.Duration.between(clock.instant(), it).toKotlinDuration() / 2 } ?: LATE_AFTER
+    private fun landLater(key: String, answer: String, from: Origin) {
+        val left = from.write?.lease?.let { java.time.Duration.between(clock.instant(), it).toKotlinDuration() / 2 } ?: LATE_AFTER
         val wait = if (left > Duration.ZERO) minOf(left, LATE_AFTER) else LATE_AFTER
-        pending += Pending(key, answer, write, clock.instant().plus(wait.toJavaDuration()))
+        pending += Pending(key, answer, from, clock.instant().plus(wait.toJavaDuration()))
     }
 
-    private fun takeEffect(key: String, answer: String, write: Write?): String {
+    private fun takeEffect(key: String, answer: String, from: Origin): String {
+        val write = from.write
         val now = clock.instant()
         val first = system.firstAnswer(key)
         val remembered = plan.keyLifetime?.let { life -> lastEffect[key]?.plus(life.toJavaDuration())?.let { now <= it } } == true
@@ -560,7 +595,7 @@ internal class WriteHistory<A>(
         if (write == null) effectsOutsideWrites++ else write.effects++
         val times = system.effects.count { it == key }
         say("The write with key \"$key\" takes effect" + if (times > 1) ", for the ${if (times == 2) "second" else "${times}th"} time" else "")
-        made += Made(key, system.calls.size, steps.size)
+        made += Made(key, system.calls.size, steps.size, from)
         if (times > 1) {
             breaks(
                 "One idempotency key takes effect once",
@@ -590,15 +625,28 @@ internal class WriteHistory<A>(
 
     // ---- What the caller is told, and the end ----
 
+    /**
+     * Whether an answer of [call] that is as usual tells its caller "done" of [write], which has no stored end. Not when
+     * the usual answer was given while a run waited for a person, as it says that the work is not over; and not when this
+     * call left the run of [write] alone and made the writes of a run it started itself, as the answer is about those.
+     */
+    private fun saysDone(usual: Answer, write: Write): Boolean = usual.writesEnded && !usual.paused &&
+        (write.runId in changedNow || writes.none { it.end != null && it.run.callNumber == callNumber })
+
+    /** Whether a run that [call] worked on waits for a person's approval. */
+    private suspend fun waitsForPerson(call: String): Boolean =
+        workedOn[call].orEmpty().any { storage.loadRun(it)?.run?.status == RunStatus.Waiting }
+
     private suspend fun checkAnswer(call: WritePlan.Call<A>, value: Any?) {
         val said = saying(value)
         val left = writes.filter { it.call == call.name && it.end == null }
-        if (call.name !in answers) answers[call.name] = Answer(said, left.isEmpty())
+        if (call.name !in answers) answers[call.name] = Answer(said, left.isEmpty(), waitsForPerson(call.name))
         val usual = clean?.answers?.get(call.name)
-        if (left.isNotEmpty() && usual != null && usual.writesEnded && usual.said == said) {
+        val open = left.firstOrNull { usual != null && usual.said == said && saysDone(usual, it) }
+        if (open != null) {
             breaks(
                 "A call is answered as done only when the end of its write is stored",
-                "\"${call.name}\" returned ${said.take(120)}, as it does without a fault, while ${left.first()} has no stored end",
+                "\"${call.name}\" returned ${said.take(120)}, as it does without a fault, while $open has no stored end",
                 "The caller cannot tell this answer from a success. Let the exception of the turn pass, or return another value for a write " +
                     "whose outcome is unknown.",
             )
@@ -616,7 +664,7 @@ internal class WriteHistory<A>(
     }
 
     private suspend fun checkEnd() {
-        val left = runIds.flatMap { id -> storage.loadRun(id)?.steps.orEmpty().filterIsInstance<StepRecord.Started>().map { it.step.id to id } }
+        val left = runs.keys.flatMap { id -> storage.loadRun(id)?.steps.orEmpty().filterIsInstance<StepRecord.Started>().map { it.step.id to id } }
         if (left.isNotEmpty() && lastThrown.values.none { it != null && reports(it) }) {
             breaks(
                 "A started write ends as completed or failed, or is reported as unknown",
@@ -625,16 +673,7 @@ internal class WriteHistory<A>(
             )
         }
         endIfOver()
-        val usual = clean?.effects
-        if (usual != null && system.effects.size > usual.size) {
-            breaks(
-                "No history makes more effects than the one without a fault",
-                "${system.effects.size} effects, ${quoted(system.effects)}, where ${usual.size} belong: ${quoted(usual)}",
-                "The same business write went out under two keys. Make the key from the business id, such as the order or invoice, and not " +
-                    "from the run, the attempt or a random value." + otherCallHint(),
-                rank = 0,
-            )
-        }
+        if (clean != null && system.effects.size > clean.effects.size) checkKeys(clean)
         endIfOver()
         system.watch = null
         for (invariant in plan.invariants) {
@@ -642,6 +681,46 @@ internal class WriteHistory<A>(
             breaksInvariant(invariant, error)
             endIfOver()
         }
+    }
+
+    /** Reports a business write that went out under two keys; this history made more effects than [clean]. */
+    private fun checkKeys(clean: HistoryResult) {
+        val effects = made.filter { it.from.write?.work?.name !in plan.repeatable }
+        for ((index, second) in effects.withIndex()) {
+            val first = effects.take(index).filter { it.key != second.key }
+            val same = first.firstOrNull { sameWork(it.from.write, second.from.write, clean) }
+            val again = if (same == null) first.lastOrNull { madeAgain(it.from, second.from, clean) } else null
+            val other = same ?: again ?: continue
+            val name = second.from.write?.work?.name
+            breaks(
+                "The same business write is not made under two keys",
+                (if (same != null) "\"$name\" took effect twice with the same arguments" else "call \"${second.from.call}\" was made again after its writes had taken effect, and wrote again") +
+                    ", under the keys ${quoted(listOf(other.key, second.key))}. ${system.effects.size} effects in all, ${clean.effects.size} without a fault",
+                "Make the key from the business id, such as the order or invoice, and not from the run, the attempt or a random value: then a " +
+                    "request that is made again finds the first write." +
+                    (if (name == null) "" else " If making this write again changes nothing, as setting the same address does, say so in the scenario: repeatable(\"$name\").") +
+                    otherCallHint(),
+                rank = 0,
+            )
+            return
+        }
+    }
+
+    /** Whether [one] and [other] do the same with the same arguments, and are not two writes that [clean] asks for as well. */
+    private fun sameWork(one: Write?, other: Write?, clean: HistoryResult): Boolean {
+        if (one == null || other == null || one.work != other.work) return false
+        return listOf(one, other).any { if (one.run === other.run) it.run.place to it.step.id !in clean.asked else it.run.place !in clean.runs }
+    }
+
+    /**
+     * Whether [later] is the write of [earlier] made by the same call, made again: it had made as many effects as in
+     * [clean] before that, and the same step of another run writes now. The arguments may differ, as a new id does.
+     */
+    private fun madeAgain(earlier: Origin, later: Origin, clean: HistoryResult): Boolean {
+        if (earlier.call != later.call || earlier.callNumber >= later.callNumber) return false
+        if (earlier.write?.step != later.write?.step || earlier.write?.work?.name != later.write?.work?.name) return false
+        val usual = clean.effectsOfCall[later.call] ?: return false
+        return made.count { it.from.call == later.call && it.from.callNumber < later.callNumber } >= usual
     }
 
     /** What [invariant] throws on a new process that sees the outside system as [seen]; null when it holds. */
@@ -730,6 +809,12 @@ internal class WriteHistory<A>(
             "StepOutcomeUnknown with startedHere false: ask again there."
 
         val identity = Regex("[\\w.$]+@[0-9a-f]+")
+
+        /** The work that [intent] records for [step]: a tool call's tool and arguments, or a step's name and what it is bound to. */
+        fun workOf(step: StepKey, intent: JsonElement?): Work {
+            fun text(field: String) = ((intent as? JsonObject)?.get(field) as? JsonPrimitive)?.content
+            return Work(text("tool") ?: step.id, text("argumentsHash") ?: text("boundTo") ?: intent.toString())
+        }
 
         /** What a caller is told by [value], in a form that is alike for the same answer in two histories. */
         fun saying(value: Any?): String = when (value) {

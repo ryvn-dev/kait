@@ -218,7 +218,7 @@ public class ApprovalDecision internal constructor(
         public fun approve(approvalId: String, by: String, arguments: JsonObject): ApprovalDecision {
             requireDecider(approvalId, by)
             argumentsOverLimit(arguments)?.let {
-                throw KaitConfigurationException("KAIT-E142", "The decision was not made: it has $it. Send smaller arguments.")
+                throw KaitConfigurationException("KAIT-E142", "Approval '$approvalId' was not decided: the decision has $it. Send smaller arguments.")
             }
             return ApprovalDecision(approvalId, approved = true, decidedBy = by, message = null, arguments = arguments)
         }

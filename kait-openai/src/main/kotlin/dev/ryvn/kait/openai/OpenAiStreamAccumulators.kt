@@ -35,12 +35,7 @@ internal class ChatStreamAccumulator(
         }
         val parsed = runCatching { json.parseToJsonElement(trimmedData) }
         val root = parsed.getOrNull().objectOrNull()
-            ?: throw ProviderException(
-                null,
-                "Provider sent a malformed streaming chunk " +
-                    "(${errors.bodyDescription(trimmedData, parsed.exceptionOrNull() as? Exception)}). " +
-                    "Check the provider status and request, then retry.",
-            )
+            ?: throw errors.malformedChunk(trimmedData, parsed.exceptionOrNull() as? Exception)
         root["error"]?.takeUnless { it is JsonNull }
             ?.let { throw errors.providerError(it) }
         root["usage"]?.takeUnless { it is JsonNull }?.let {
@@ -88,12 +83,7 @@ internal class ChatStreamAccumulator(
     override fun finish(): ModelChunk? {
         if (emittedFinal) return null
         if (!isDone && finishReason == null) {
-            throw ProviderException(
-                null,
-                "Provider stream ended before a finish_reason or [DONE] was " +
-                    "received, so the reply may be incomplete. Retry the " +
-                    "request; if it repeats, check the provider connection.",
-            )
+            throw errors.cutStream("a finish_reason or [DONE]")
         }
         return finalChunk()
     }
@@ -138,12 +128,7 @@ internal class ResponsesStreamAccumulator(
         }
         val parsed = runCatching { json.parseToJsonElement(trimmedData) }
         val root = parsed.getOrNull().objectOrNull()
-            ?: throw ProviderException(
-                null,
-                "Provider sent a malformed streaming chunk " +
-                    "(${errors.bodyDescription(trimmedData, parsed.exceptionOrNull() as? Exception)}). " +
-                    "Check the provider status and request, then retry.",
-            )
+            ?: throw errors.malformedChunk(trimmedData, parsed.exceptionOrNull() as? Exception)
         return when (root["type"].stringOrNull()) {
             "response.refusal.delta" -> {
                 val delta = root["delta"].let { delta ->
@@ -303,13 +288,7 @@ internal class ResponsesStreamAccumulator(
         if (emittedFinal) return null
         emittedFinal = true
         if (terminalChunk == null) {
-            throw ProviderException(
-                null,
-                "Provider stream ended before response.completed or " +
-                    "response.incomplete was received, so the reply may be " +
-                    "incomplete. Retry the request; if it repeats, check " +
-                    "the provider connection.",
-            )
+            throw errors.cutStream("response.completed or response.incomplete")
         }
         return null
     }

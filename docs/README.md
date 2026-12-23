@@ -47,6 +47,8 @@ One task each, in the order most projects need them:
 ## Errors
 
 - [Errors](errors.md): every `KAIT-E` code, what it means, and what to do
+- [Completed tool calls](completed-tool-calls.md): which tool calls KAIT-E101 says ran before the step limit, and
+  what that does not say
 - [Ktor error mapping](ktor-errors.md): how `kait-ktor` maps errors to HTTP responses
 
 ## Reference
@@ -60,4 +62,5 @@ One task each, in the order most projects need them:
 - [Architecture](architecture.md): the module graph and the path of one approved write
 - [Tool call states](tool-operation-states.md): every state of a call and every move between them
 - API reference: on the site it is the last item of the menu; `./gradlew apiDocs` writes it alone to
-  `build/api-docs/index.html`
+  `build/api-docs/index.html`. After 0.2.0-alpha.2 each jar and sources jar also holds its public API as text,
+  `META-INF/kait/<artifactId>.api.txt` (`kait-api.api.txt` in `kait-api`)

@@ -373,7 +373,7 @@ public sealed interface ToolAdmission {
             if (!used.compareAndSet(false, true)) {
                 throw KaitConfigurationException(
                     "KAIT-E134",
-                    "This tool admission was already executed, so the handler was not run again. An admission runs " +
+                    "The admission of tool '${tool.name}' was already executed, so the handler was not run again. An admission runs " +
                         "once; to retry, call Tool.admit again, which checks the call again, and execute the new " +
                         "admission with the same idempotency key.",
                 )
@@ -608,7 +608,10 @@ public class ToolsBuilder<C> public constructor() {
      * If the handler throws, the model reads that the call failed and may call again: a [ToolException]'s own
      * message, or else a fixed text with the tool's name and KAIT-E104 (`toolErrorText` changes it); one WARN line is
      * logged (`onToolError` replaces it), and with `throwOnToolError = true` the run fails instead. Arguments that do
-     * not decode never reach the handler. Cancellation propagates.
+     * not decode never reach the handler, but scalars decode leniently: a number sent for a string field arrives as its
+     * text, and a numeric string for a number field is parsed. Cancellation propagates. Declare a tool that changes
+     * anything with [writeTool]: Kait does not notice a write declared here, gives it no key and no unknown outcome, and
+     * does not refuse it in a [KaitRunScope.readStep].
      *
      * Kait does not switch dispatcher: the handler runs in the coroutine context of the `invoke` call, or of the
      * coroutine collecting `stream`, under the run's timeout. Consecutive reads of one model step run concurrently, up
@@ -805,6 +808,8 @@ public class ToolsBuilder<C> public constructor() {
      * execution store (`executionStore` in `createAgent { }`), and only `start`, `resume` and `streamTurn` run it:
      * `invoke` and `stream` fail with KAIT-E135 before any tool of the step runs, and so does a run scope's tool port,
      * where `callAfterApproval` calls it. [allow] runs before the approval is requested and again before the call runs.
+     * A null [approval] asks no one: the tool is then the [writeTool] without one, so a function that registers tools can
+     * hand on the approval, or the null, that its caller gave it.
      */
     @OptIn(ExperimentalSerializationApi::class)
     @ExperimentalKaitApi
@@ -813,7 +818,7 @@ public class ToolsBuilder<C> public constructor() {
         description: String,
         noinline allow: suspend (Input, C) -> ToolDecision,
         noinline idempotencyKey: (Input, C) -> String,
-        approval: ToolApproval<Input, C>,
+        approval: ToolApproval<Input, C>?,
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
         parallel: Boolean = false,
         timeout: Duration? = null,
@@ -826,7 +831,7 @@ public class ToolsBuilder<C> public constructor() {
 
     /**
      * Experimental: the [writeTool] with an approval, for a write with no idempotency key derived from the call:
-     * [repeat] is [WriteRepeat.NewWrite], as in the [writeTool] that takes `repeat`.
+     * [repeat] is [WriteRepeat.NewWrite], as in the [writeTool] that takes `repeat`. A null [approval] asks no one.
      */
     @OptIn(ExperimentalSerializationApi::class)
     @ExperimentalKaitApi
@@ -835,7 +840,7 @@ public class ToolsBuilder<C> public constructor() {
         description: String,
         noinline allow: suspend (Input, C) -> ToolDecision,
         repeat: WriteRepeat,
-        approval: ToolApproval<Input, C>,
+        approval: ToolApproval<Input, C>?,
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
         parallel: Boolean = false,
         timeout: Duration? = null,
@@ -1077,7 +1082,7 @@ public class ToolsBuilder<C> public constructor() {
         serializer: KSerializer<Input>,
         allow: suspend (Input, C) -> ToolDecision,
         idempotencyKey: (Input, C) -> String,
-        approval: ToolApproval<Input, C>,
+        approval: ToolApproval<Input, C>?,
         retry: ToolRetryPolicy,
         parallel: Boolean,
         timeout: Duration?,
@@ -1143,7 +1148,7 @@ public class ToolsBuilder<C> public constructor() {
         serializer: KSerializer<Input>,
         allow: suspend (Input, C) -> ToolDecision,
         @Suppress("UNUSED_PARAMETER") repeat: WriteRepeat,
-        approval: ToolApproval<Input, C>,
+        approval: ToolApproval<Input, C>?,
         retry: ToolRetryPolicy,
         parallel: Boolean,
         timeout: Duration?,
@@ -1219,6 +1224,7 @@ public class ToolsBuilder<C> public constructor() {
 
     /**
      * Experimental: registers an external tool from a JSON [parameters] schema.
+     * Calls are not checked against [parameters], which only the model reads: the handler gets the arguments as sent.
      * External metadata is not authorization: [writes] defaults to true and a
      * write requires [allow] and an [idempotencyKey] function, or the overload
      * that takes `repeat`, else KAIT-E211; declare `writes = false` only from
@@ -1437,7 +1443,7 @@ private fun checkToolTimeout(name: String, timeout: Duration?) {
     )
 }
 
-private val toolNamePattern = Regex("^[a-zA-Z0-9_-]{1,64}$")
+internal val toolNamePattern = Regex("^[a-zA-Z0-9_-]{1,64}$")
 
 /** KAIT-E135: tool [toolName] needs a person's approval and [path] cannot pause for one, so it did not run. */
 internal fun approvalNeeded(toolName: String, path: String): KaitConfigurationException =

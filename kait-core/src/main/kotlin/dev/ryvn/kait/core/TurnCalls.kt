@@ -141,8 +141,7 @@ internal class TurnCalls<C>(
         val durable = DurableRunState(store, runId, currentCoroutineContext())
         durable.version = stored.run.version
         val decoded = TurnCheckpoint.decodeTurn(runId, stored.run.state)
-        val checkpoint = decoded.checkpoint
-        requireFinishable(runId, checkpoint)
+        val checkpoint = requireFinishable(checkpointer, runId, decoded.checkpoint)
         requireEarlierStepsEnded(store, checkpoint, stored)
         requireSameTools(toolsByName, runId, checkpoint, stored)
         val current = requireSameHistory(checkpointer, runId, checkpoint)

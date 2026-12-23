@@ -21,7 +21,8 @@ test file, so the ledger never claims coverage the tree does not have.
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 78 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 139 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
-| L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 49 |
+| L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 51 |
+| M | SQL tools: a connection that cannot write, limits on rows, characters and time, paging, tool descriptions, the tools' contract | `kait-tools-sql/src/test` | 38 |
 
 Sections B, C and D share `kait-core/src/test` (1523 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
@@ -413,7 +414,9 @@ this page is about behaviour coverage, not scenario closure.
   the store's reference, the agent resolves it, and another store's or
   an evicted run's resolves to nothing (`TurnApprovalReferenceTest`); a pause reaches no `afterAgent`
   (`TurnHooksTest`); limits, usage and provider attempts count the
-  whole turn (`TurnLimitsTest`); damaged or older state, an unknown
+  whole turn (`TurnLimitsTest`), a write in flight at a stop included,
+  while a rule that reads each call alone is told of no write in flight
+  (`WriteInFlightLimitsTest`); damaged or older state, an unknown
   approval and a missing store are coded refusals (`TurnErrorsTest`);
   a turn that ends drops its history from the run's state
   (`TurnDataTest`); and only the runtime creates turn types, with
@@ -476,6 +479,11 @@ this page is about behaviour coverage, not scenario closure.
   add up over resumes, and a stop around the history save or among the
   `afterAgent` hooks repeats neither; a write with an unknown outcome is
   reconciled before a failed model call is resumed (`TurnRecoveryTest`);
+  a turn whose finish was not stored is finished by a resume, in memory
+  and over SQLite, unless an `afterAgent` hook may have run
+  (`FailedFinishTest`), and a run that 0.2.0-alpha.2 left stuck there
+  is told by its record and ended with `finishRun`
+  (`EarlierVersionStuckRunTest`);
   format 5 of the turn state is pinned and formats 2, 3 and 4 still read
   (`TurnFormatThreeTest`, `ConditionalApprovalTest`,
   `ShortenedHistoryTest`); an `onlyWhen`

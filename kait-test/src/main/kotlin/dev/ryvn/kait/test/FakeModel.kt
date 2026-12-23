@@ -244,11 +244,13 @@ private fun hasUnquotedText(element: JsonElement): Boolean = when (element) {
 }
 
 /**
- * Scripted [ChatModel] for offline tests; records every request in [requests]. Prefer [scripted] for plain replies and
- * [ofSteps] for tool calls, errors or usage; use the list constructor when the steps are built as a list, and the
- * handler constructor only when a reply depends on the request. Safe to share across concurrent calls, but scripted
- * steps are then assigned in arrival order and a handler may run concurrently: script calls that run side by side with
- * [byPrompt], and a run that is stopped and resumed with [byRound].
+ * Scripted [ChatModel] for offline tests; records every request in [requests]. Each model call takes the next step,
+ * and a call past the last one throws IllegalStateException: script one step for each round, so a tool call and then
+ * the reply that follows it, and assert that [remainingSteps] is 0 to show the run used the whole script. Prefer
+ * [scripted] for plain replies and [ofSteps] for tool calls, errors or usage; use the list constructor when the steps
+ * are built as a list, and the handler constructor only when a reply depends on the request. Safe to share across
+ * concurrent calls, but scripted steps are then assigned in arrival order and a handler may run concurrently: script
+ * calls that run side by side with [byPrompt], and a run that is stopped and resumed with [byRound].
  */
 @OptIn(ExperimentalKaitApi::class)
 public class FakeModel private constructor(

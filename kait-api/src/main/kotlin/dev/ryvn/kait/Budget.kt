@@ -72,6 +72,11 @@ public class BudgetExceededException internal constructor(
 
 private fun budgetMessage(usage: Usage, maxTokens: Int?, cost: Double?, maxCost: Double?, scoped: Boolean = false): String {
     val where = if (scoped) "withBudget" else "budgetMiddleware"
+    val stopped = if (scoped) {
+        "The withBudget scope around this run reached its limit, so the run was stopped"
+    } else {
+        "The run reached its budgetMiddleware limit, so it was stopped"
+    }
     val reached = mutableListOf<String>()
     val parameters = mutableListOf<String>()
     if (maxTokens != null && usage.totalTokens >= maxTokens) {
@@ -83,10 +88,10 @@ private fun budgetMessage(usage: Usage, maxTokens: Int?, cost: Double?, maxCost:
         parameters += "maxCost"
     }
     if (reached.isEmpty()) {
-        return "Run budget reached after ${usage.totalTokens} tokens. Raise the limits in $where or shorten the task."
+        return "$stopped: used ${usage.totalTokens} tokens. Shorten the task or its history, or raise the limits in $where."
     }
-    return "Run budget reached: used ${reached.joinToString(" and ")}. " +
-        "Raise ${parameters.joinToString(" and ")} in $where or shorten the task."
+    return "$stopped: used ${reached.joinToString(" and ")}. " +
+        "Shorten the task or its history, or raise ${parameters.joinToString(" and ")} in $where."
 }
 
 /** Counts in Long and costs in Double, so a scope past [Int.MAX_VALUE] tokens still trips; the exception's usage saturates. */

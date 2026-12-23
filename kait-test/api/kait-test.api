@@ -276,5 +276,6 @@ public final class dev/ryvn/kait/test/WriteScenario {
 	public final fun call (Ljava/lang/String;Lkotlin/jvm/functions/Function3;)V
 	public final fun invariant (Ljava/lang/String;Lkotlin/jvm/functions/Function3;)V
 	public final fun recover (Lkotlin/jvm/functions/Function3;)V
+	public final fun repeatable (Ljava/lang/String;)V
 }
 

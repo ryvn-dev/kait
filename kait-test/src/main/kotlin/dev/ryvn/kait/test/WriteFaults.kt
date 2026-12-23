@@ -67,8 +67,18 @@ internal class HistoryResult(
     val effectsOutsideWrites: Int,
     /** The id of each step that was started. */
     val stepIds: Set<String>,
-    /** What each call answered at first, and whether its writes had ended by then. */
+    /** What each call answered at first, and what was open by then. */
     val answers: Map<String, Answer>,
+    /** The runs that the calls started. */
+    val runs: Set<RunPlace>,
+    /** The id of each step of [runs] that was started, or that a person was asked about. */
+    val asked: Set<Pair<RunPlace, String>>,
+    /** How many effects came of what each call started. */
+    val effectsOfCall: Map<String, Int>,
 ) {
-    class Answer(val said: String, val writesEnded: Boolean)
+    /** [paused] when a run that the call worked on waited for a person. */
+    class Answer(val said: String, val writesEnded: Boolean, val paused: Boolean)
+
+    /** The [nth] run that the call named [call] started, which is the same run in two histories whatever its id is. */
+    data class RunPlace(val call: String, val nth: Int)
 }

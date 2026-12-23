@@ -39,7 +39,10 @@ class SingleUseAdmissionTest {
 
         assertEquals("KAIT-E134", again.code)
         assertEquals(listOf("r1"), runs)
-        assertTrue(again.message!!.startsWith("KAIT-E134: "), again.message)
+        assertTrue(
+            again.message!!.startsWith("KAIT-E134: The admission of tool 'transfer' was already executed, so the handler was not run again. "),
+            again.message,
+        )
     }
 
     @Test
