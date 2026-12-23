@@ -289,7 +289,7 @@ internal class WriteHistory<A>(
                 "The outside system did not answer and the application waits for it without a limit. Put a timeout around the outside call.",
             )
         } else {
-            misuse = "\"$callName\" did not end within $limit. The clock of the store stands still while a call runs and moves on between " +
+            misuse = "\"$callName\" did not end within $limit. Waiting does not move the clock of the store; it moves on between " +
                 "calls, so do not wait in a call until a lease ends: throw, or return, and let recover or the next call go on. If the " +
                 "application works on threads of its own, such as Dispatchers.IO, run the test in runBlocking and not in runTest."
         }
@@ -316,8 +316,8 @@ internal class WriteHistory<A>(
         counts[event] = nth
         events += "$event#$nth"
         if (events.size > MAX_EVENTS && misuse == null) {
-            misuse = "one history made more than $MAX_EVENTS store changes and outside calls. End the loop that makes them: the clock of " +
-                "the store stands still while a call runs, so waiting in a loop for a lease to end never ends."
+            misuse = "one history made more than $MAX_EVENTS store changes and outside calls. End the loop that makes them: waiting " +
+                "does not move the clock of the store, so a loop that waits for a lease to end never ends."
         }
         return Arrival(event, nth, ++position, change && afterChange).also { afterChange = change }
     }

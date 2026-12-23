@@ -228,7 +228,7 @@ internal class WriteSearch<A>(
 
     private fun notSearched(left: Pair<Int, Int>?): String = buildString {
         appendLine("Not searched:")
-        if (left != null && left.first > 0) appendLine("  - ${left.first} histories with one fault, beyond budget = $budget")
+        if (left != null && left.first > 0 && budget > 0) appendLine("  - ${left.first} histories with one fault, beyond budget = $budget")
         if (left != null && left.second > 0) {
             appendLine(
                 "  - ${left.second} histories with two faults, " +
