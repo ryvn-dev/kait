@@ -9,11 +9,15 @@ import dev.ryvn.kait.DurableStepFailedException
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelChunk
+import dev.ryvn.kait.ModelPortRequest
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
@@ -28,6 +32,7 @@ import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.core.childAgent
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.finishRun
 import dev.ryvn.kait.core.reconcileCompleted
@@ -42,8 +47,10 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -66,6 +73,7 @@ import org.junit.jupiter.api.Test
 import java.io.IOException
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -884,5 +892,138 @@ abstract class RunRecordsRuntimeContract {
         assertTrue(refused is IllegalArgumentException, "$refused")
         assertTrue("was never started" in refused!!.message!! && "same call again under that key" in refused.message!!, refused.message)
         assertEquals("reconcile", next(store.runRecord("no-step")))
+    }
+
+    @Test
+    fun `a tool call under way when its scope's run is created leaves the record readable`() = runBlocking {
+        for (tool in listOf("find_hotel" to buildJsonObject { put("city", "Oslo") }, "book_hotel" to buildJsonObject { put("hotel", "Grand") })) {
+            val store = runtimeStore()
+            val entered = CompletableDeferred<Unit>()
+            val held = CompletableDeferred<Unit>()
+            val agent = agent(store, FakeModel.ofSteps(), approve = false, ending = {
+                entered.complete(Unit)
+                held.await()
+            })
+
+            agent.runScope(store, "scope", Unit) {
+                coroutineScope {
+                    val call = async { tools.call(ToolCall("c1", tool.first, tool.second), 0, 0) }
+                    entered.await()
+                    durableStep<String>("plan", 1, boundTo = "plan") { "plan" }
+                    held.complete(Unit)
+                    assertEquals(ToolCallOutcome.Completed, call.await().outcome)
+                }
+            }
+
+            assertEquals(listOf("run.created", "step.started", "step.completed", "run.returned"), kinds(store.runRecord("scope")), tool.first)
+        }
+    }
+
+    @Test
+    fun `a model call under way when its scope's run is created leaves the record readable`() = runBlocking {
+        val store = runtimeStore()
+        val entered = CompletableDeferred<Unit>()
+        val held = CompletableDeferred<Unit>()
+        val answers = AtomicInteger()
+        val model = FakeModel { _ ->
+            entered.complete(Unit)
+            held.await()
+            if (answers.incrementAndGet() == 1) throw ProviderException(503, "busy")
+            ModelResponse(Message.Assistant("Planned."))
+        }
+
+        agent(store, model, approve = false).runScope(store, "scope", Unit) {
+            val port = this.model
+            coroutineScope {
+                val asked = async { port.complete(ModelPortRequest(listOf(Message.User("Plan it.")))) }
+                entered.await()
+                durableStep<String>("plan", 1, boundTo = "plan") { "plan" }
+                held.complete(Unit)
+                asked.await()
+            }
+        }
+
+        assertEquals(2, answers.get())
+        assertEquals(listOf("run.created", "step.started", "step.completed", "run.returned"), kinds(store.runRecord("scope")))
+    }
+
+    @Test
+    fun `a delegation given out through a store without records leaves the record readable once a resume ends it`() = runBlocking {
+        for (refused in listOf(false, true)) {
+            val store = runtimeStore()
+            val leases = store as RunLeases
+            val withoutRecords = object : RunLeases by leases {}
+            val asked = AtomicInteger()
+            fun desk(over: RunLeases) = createAgent<Unit> {
+                model = FakeModel { _ ->
+                    if (asked.incrementAndGet() == 1) throw ProviderException(503, "busy")
+                    ModelResponse(Message.Assistant("The Grand."))
+                }
+                executionStore = over
+                maxRetries = 0
+            }
+            fun parent(over: RunLeases, decision: ToolDecision) = createAgent<Unit> {
+                model = FakeModel { request ->
+                    if (request.messages.any { it is Message.ToolOutput }) {
+                        ModelResponse(Message.Assistant("Done."))
+                    } else {
+                        ModelResponse(Message.Assistant("", listOf(ToolCall("p1", "desk", buildJsonObject { put("message", "Find a hotel") }))))
+                    }
+                }
+                executionStore = over
+                childAgent("desk", desk(over), "Finds hotels") { _, _ -> decision }
+            }
+            val stopped = runCatching { parent(withoutRecords, ToolDecision.Allow).start("Go", Unit, "trip", owner = owner) }
+            assertTrue(stopped.exceptionOrNull() is ProviderException, "$stopped")
+
+            val decision = if (refused) ToolDecision.Deny("not now") else ToolDecision.Allow
+            assertTrue(parent(leases, decision).resume("trip", Unit, owner) is Turn.Completed)
+
+            val record = store.runRecord("trip")
+            assertEquals(emptyList<String>(), kinds(record).filter { it.startsWith("tool.") }, "refused: $refused")
+            assertEquals("finished", text(summary(record), "status"))
+        }
+    }
+
+    @Test
+    fun `a resume records the end of a delegation though its version cannot read the record`() = runBlocking {
+        val store = runtimeStore()
+        val leases = store as RunLeases
+        val readable = AtomicBoolean()
+        val older = object : RunRecords by store, RunLeases {
+            override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = leases.withRunLease(runId, block)
+
+            override suspend fun checkRunLease(runId: String) = leases.checkRunLease(runId)
+
+            override suspend fun runRecord(runId: String): JsonObject =
+                if (runId != "trip" || readable.get()) store.runRecord(runId) else throw KaitConfigurationException("KAIT-E228", "written by a newer version")
+        }
+        val asked = AtomicInteger()
+        fun parent(over: RunLeases) = createAgent<Unit> {
+            model = FakeModel { request ->
+                if (request.messages.any { it is Message.ToolOutput }) {
+                    ModelResponse(Message.Assistant("Done."))
+                } else {
+                    ModelResponse(Message.Assistant("", listOf(ToolCall("p1", "desk", buildJsonObject { put("message", "Find a hotel") }))))
+                }
+            }
+            executionStore = over
+            val desk = createAgent<Unit> {
+                model = FakeModel { _ ->
+                    if (asked.incrementAndGet() == 1) throw ProviderException(503, "busy")
+                    ModelResponse(Message.Assistant("The Grand."))
+                }
+                executionStore = over
+                maxRetries = 0
+            }
+            childAgent("desk", desk, "Finds hotels") { _, _ -> ToolDecision.Allow }
+        }
+        assertTrue(runCatching { parent(leases).start("Go", Unit, "trip", owner = owner) }.exceptionOrNull() is ProviderException)
+
+        assertTrue(parent(older).resume("trip", Unit, owner) is Turn.Completed)
+        readable.set(true)
+
+        val ends = events(store.runRecord("trip")).filter { text(it, "from") == "Executing" }
+        assertEquals(listOf<String?>("Completed"), ends.map { text(it, "outcome") })
     }
 }

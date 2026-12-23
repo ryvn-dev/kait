@@ -65,7 +65,8 @@ internal class RunRecorder(
     @Volatile
     var finished: Boolean = false
 
-    private val enabled: Boolean get() = !finished && created()
+    /** Whether an event is recorded now: the run exists and is not finished. */
+    val enabled: Boolean get() = !finished && created()
 
     /**
      * Records event [kind] with [fields] (nulls left out), for a call or step its private source key [op], and the
@@ -136,6 +137,20 @@ internal class RunRecorder(
      */
     suspend fun endOf(ids: CallIds): ToolCallOutcome? {
         if (!enabled) return null
+        return eventsOf(ids)?.firstOrNull { it.text("from") == OperationState.Executing.name }?.text("outcome")?.let(ToolCallOutcome::valueOf)
+    }
+
+    /**
+     * Whether the record shows the call of [ids] being handled, so that it can take the call's end; taken as so when it
+     * is of a format this version cannot read. It reads the whole record.
+     */
+    suspend fun showsHandled(ids: CallIds): Boolean {
+        if (!enabled) return false
+        return eventsOf(ids)?.any { it.text("to") == OperationState.Executing.name } ?: true
+    }
+
+    /** The events of the call of [ids]; null when the record is of a format this version cannot read. */
+    private suspend fun eventsOf(ids: CallIds): List<JsonObject>? {
         val record = storeFailures.noting {
             try {
                 withContext(leaseContext) { records.runRecord(runId) }
@@ -143,11 +158,10 @@ internal class RunRecorder(
                 null
             }
         } ?: return null
-        fun JsonObject.text(field: String): String? = (this[field] as? JsonPrimitive)?.content
-        return record.getValue("events").jsonArray.asSequence().map { it.jsonObject }
-            .firstOrNull { it.text("traversal") == ids.traversal && it.text("from") == OperationState.Executing.name }
-            ?.text("outcome")?.let(ToolCallOutcome::valueOf)
+        return record.getValue("events").jsonArray.map { it.jsonObject }.filter { it.text("traversal") == ids.traversal }
     }
+
+    private fun JsonObject.text(field: String): String? = (this[field] as? JsonPrimitive)?.content
 
     /**
      * Records how one run of a scope or turn ended at run [version]: returned, or failed or cancelled with [failure]. A
@@ -186,6 +200,10 @@ private fun refusedAsFull(failure: Throwable): Boolean = failure is IllegalState
 
 /** The ids a tool call has in its run's record: the [call], and its [traversal] of the transition table. */
 internal class CallIds(val call: String = UUID.randomUUID().toString(), val traversal: String = UUID.randomUUID().toString()) {
+    /** Set once this process recorded the call's proposal; not known of a call read back from a checkpoint. */
+    @Volatile
+    var proposed: Boolean = false
+
     /** The id of this call's one event of [kind], the same whenever a resume records it again. */
     fun eventId(kind: String): String = UUID.nameUUIDFromBytes("$traversal:$kind".toByteArray()).toString()
 }
@@ -193,7 +211,8 @@ internal class CallIds(val call: String = UUID.randomUUID().toString(), val trav
 /**
  * The events of one managed tool call under [op], the private source key of its step or operation: its proposal,
  * each move of its [ToolOperation] after the move was made, and its attempts. Once an event of the call was not
- * recorded, none of its later events is, so the record never shows a move from a state it did not reach. A call made in
+ * recorded, none of its later events is, so the record never shows a move from a state it did not reach; a call made
+ * before its run exists is left out whole, though the run is created while the call runs. A call made in
  * the block of a durable step names that step, [within]. A call that has its own step ([ownStep]) records an end that
  * is known though it is cancelled meanwhile. A full record takes the end of a step but no other event, so an end it
  * refuses is left out when a step still records it.
@@ -232,9 +251,11 @@ internal class ToolTrace(
 
     /**
      * Records the end of a call handed over while Executing, with [outcome]; once, however often a resume repeats it. A
-     * record that is full goes without it, so the turn can still end.
+     * record that is full goes without it, so the turn can still end; so does one that does not show the call, whose
+     * delegation began over a store object that keeps no records.
      */
     suspend fun ended(outcome: ToolCallOutcome) {
+        if (!ids.proposed && !recorder.showsHandled(ids)) return
         val event = endedWith(outcome)
         val move = OperationMove(OperationState.Executing, event, transition(OperationState.Executing, event))
         try {
@@ -269,10 +290,17 @@ internal class ToolTrace(
         if (!recorder.appendQuietly(primary, kind, listOf("call" to call) + fields, opOf(kind))) broken = true
     }
 
-    suspend fun proposed() = append(
-        "tool.proposed", "traversal" to traversal, "write" to write,
-        refs = within?.let { mapOf("within" to stepSource(it)) } ?: emptyMap(),
-    )
+    suspend fun proposed() {
+        if (!recorder.enabled) {
+            broken = true
+            return
+        }
+        append(
+            "tool.proposed", "traversal" to traversal, "write" to write,
+            refs = within?.let { mapOf("within" to stepSource(it)) } ?: emptyMap(),
+        )
+        ids.proposed = true
+    }
 
     /** Records a call refused before it had a tool: proposed, then moved to Denied. */
     suspend fun refused() {
@@ -355,7 +383,8 @@ internal class ModelCallTrace(val trace: ModelTrace?) : AbstractCoroutineContext
 
 /**
  * The events of one logical model call of model step [step]: its start, each provider attempt, the retries
- * [RetryMiddleware] schedules, and its end. Once an event of the call was not recorded, none of its later events is.
+ * [RetryMiddleware] schedules, and its end. Once an event of the call was not recorded, none of its later events is, and
+ * a call made before its run exists is left out whole.
  */
 internal class ModelTrace(private val recorder: RunRecorder, private val step: Int) {
     private val call = UUID.randomUUID().toString()
@@ -379,7 +408,9 @@ internal class ModelTrace(private val recorder: RunRecorder, private val step: I
         if (!recorder.appendQuietly(primary, kind, listOf("call" to call) + fields)) broken = true
     }
 
-    suspend fun started() = append("model.started", "step" to step)
+    suspend fun started() {
+        if (recorder.enabled) append("model.started", "step" to step) else broken = true
+    }
 
     /** Runs one provider attempt, [send], recording its start before it and its end after it. */
     suspend fun <T> attempt(send: suspend () -> T): T {

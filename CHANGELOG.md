@@ -78,6 +78,15 @@ pre-release: the API may change in any 0.x version.
   The write that was running keeps its outcome.
   [docs/production.md](docs/production.md#tool-timeouts-output-limits-and-write-checks)
   shows how to make a blocking handler stop at once.
+- Two ways a run's record became unreadable for good, with KAIT-E228 on
+  every later read, are closed. A delegation that began while the agent
+  was given a store object without `RunRecords`, and that a `resume` with
+  the store itself ended, recorded the end of a call the record did not
+  show. A model or tool call under way in a `runScope` while its first
+  durable step created the run recorded its end without its start. Such a
+  call is now left out of the record whole. 0.2.0-alpha.1 and
+  0.2.0-alpha.2 have both; a record already written this way stays
+  unreadable.
 - When the store does not take the end of a write's step, the run's
   record says `Unknown` like everyone else. It said `Completed`.
 - The step and the run's record of a read after approval give it the

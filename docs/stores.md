@@ -1240,7 +1240,9 @@ fails when you pass it. It loses, silently:
 - without `RunRecords`, everything the agent records. The record the
   wrapped store keeps then holds only that store's own changes, such as
   a step started or completed, and no model call, tool call, retry or
-  failure.
+  failure. When a `resume` with the store itself continues such a run,
+  its record holds what happens from then on, and leaves out a
+  delegation that began before.
 
 Only an agent with [child agents](guide/delegation.md) needs leases to
 be built at all, so it alone is refused, with KAIT-E216. So a wrapper

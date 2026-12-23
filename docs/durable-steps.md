@@ -663,8 +663,9 @@ written, a write with a step of its own, whose end that step already
 holds, keeps that end and the turn fails with what the store threw; any
 other write ends with KAIT-E123, since it may have landed. One that a [full record](stores.md#run-records) refuses is left
 out instead when a step records the end of the call, or of the block it
-ran in. Not recorded: model calls a `runScope` makes before its run
-exists, the step and index of a tool call, and anything an agent
+ran in. Not recorded: model and tool calls a `runScope` begins before
+its run exists, left out whole even when the run is created while they
+run; the step and index of a tool call, and anything an agent
 called inside a tool does, which goes to that agent's own record when
 its run keeps one. A child agent's run has its own record, whose
 `recordId` is the `childRecordId` of the events above; neither record
