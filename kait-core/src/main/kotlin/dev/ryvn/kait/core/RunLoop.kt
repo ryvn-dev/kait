@@ -222,8 +222,11 @@ internal class RunLoop<C>(
         val loopRun = currentCoroutineContext()[KaitRun] as? LoopRun
         val storeFailures = session?.durable?.storeFailures ?: StoreFailures()
 
+        // The limits that count over the turn, each with this run's counter for it.
+        val turnLimits = middlewareLimits(middleware).mapNotNull { limit -> limit.counter?.let { limit to it } }
+
         fun limitCounts(): Map<String, Int> =
-            limitCounters(middleware).mapValues { (_, name) -> loopRun?.counter(name)?.get() ?: 0 }
+            turnLimits.associate { (limit, counter) -> limit.storedKey to (loopRun?.counter(counter)?.get() ?: 0) }
 
         /** How far the turn came, for the checkpoint it saves next. */
         fun progress(limits: Map<String, Int> = limitCounts()): TurnProgress {
@@ -305,7 +308,8 @@ internal class RunLoop<C>(
                 tokens.set(TokenTotals(progress.inputTokens, progress.outputTokens))
                 // Limits count the whole turn: the counts before it stopped go on, whichever process resumes it.
                 loopRun?.providerAttempts?.set(progress.providerAttempts)
-                for ((key, name) in limitCounters(middleware)) loopRun?.counter(name)?.set(progress.limitCounts[key] ?: 0)
+                val counted = limitCountsByName(progress.limitCounts)
+                for ((limit, counter) in turnLimits) loopRun?.counter(counter)?.set(counted[limit.name] ?: 0)
                 loadedVersion = progress.conversationVersion
                 versionedStore = (checkpointer?.versioning as? CheckpointVersioning.CompareAndSet)?.store
             } else {

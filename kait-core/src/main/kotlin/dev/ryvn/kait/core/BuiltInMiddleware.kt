@@ -170,7 +170,7 @@ public class ModelCallLimitMiddleware<C>(
     /** Most model calls allowed per run, the first included; must be positive. */
     public val maxModelCalls: Int,
 ) : AgentMiddleware<C> {
-    /** This instance's per-run counter; a paused turn keeps its count by the middleware's position instead. */
+    /** This instance's per-run counter; a paused turn keeps its count by the limit's name instead. */
     internal val counterName = "kait.modelCallLimit#" + limitInstances.incrementAndGet()
 
     init {
@@ -201,7 +201,7 @@ public class ToolCallLimitMiddleware<C> internal constructor(
 ) : AgentMiddleware<C> {
     public constructor(maxToolCalls: Int) : this(maxToolCalls, null)
 
-    /** This instance's per-run counter; a paused turn keeps its count by the middleware's position instead. */
+    /** This instance's per-run counter; a paused turn keeps its count by the limit's name instead. */
     internal val counterName = "kait.toolCallLimit#" + limitInstances.incrementAndGet()
 
     init {

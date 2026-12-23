@@ -155,11 +155,11 @@ class ManifestTest {
     fun `the limits of the middleware are declared with what they are set to`() {
         assertEquals(
             listOf(
-                Triple("modelCalls", "turn", "9"),
-                Triple("toolCalls", "turn", "12"),
-                Triple("toolCalls:search_hotels", "turn", "3"),
-                Triple("budgetTokens", "turn", "5000"),
-                Triple("budgetCost", "turn", "0.5"),
+                Triple("modelCalls#1", "turn", "9"),
+                Triple("toolCalls#1", "turn", "12"),
+                Triple("toolCalls:search_hotels#1", "turn", "3"),
+                Triple("budgetTokens#1", "turn", "5000"),
+                Triple("budgetCost#1", "turn", "0.5"),
                 Triple("toolCalls#2", "turn", "20"),
             ),
             declared(limited(InMemoryExecutionStore())).takeLast(6),
@@ -174,8 +174,8 @@ class ManifestTest {
 
         assertEquals(
             table,
-            declared(limited(InMemoryExecutionStore())).filter { '#' !in it.first }
-                .associate { (name, scope) -> name.replace(":search_hotels", ":<tool>") to scope },
+            declared(limited(InMemoryExecutionStore()))
+                .associate { (name, scope) -> name.replace(":search_hotels", ":<tool>").replace(Regex("#[0-9]+$"), "#n") to scope },
         )
     }
 

@@ -3,10 +3,15 @@
 package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.limitCountsByName
 import dev.ryvn.kait.core.modelCallLimitMiddleware
 import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.core.toolCallLimitMiddleware
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -61,6 +66,59 @@ class TurnLimitsTest {
 
         assertTrue("limit of 2 for tool 'search_hotels'" in over.message!!, over.message)
         assertEquals(listOf("search", "book hotel-1", "search", "note found"), desk.ops)
+    }
+
+    @Test
+    fun `a limit goes on counting when another middleware was added before it`() = runBlocking {
+        val limits = listOf<() -> AgentMiddleware<Customer>>(
+            { modelCallLimitMiddleware(1) }, { toolCallLimitMiddleware(1) }, { toolCallLimitMiddleware("search_hotels", 1) },
+        )
+        for (limit in limits) {
+            val store = InMemoryExecutionStore(clock = clock)
+            val desk = TurnDesk()
+            val script = TurnScript(calls(search("c1"), book("c2")), calls(search("c3")))
+            val id = assertIs<Turn.AwaitingApproval>(
+                desk.agent(script.model(), store, use = listOf(limit())).start("Book it", alice, "r1", owner = aliceOwner),
+            ).approvals.single().approvalId
+
+            val added = object : AgentMiddleware<Customer> {}
+            assertFailsWith<LimitExceededException> {
+                desk.agent(script.model(), store, use = listOf(added, limit()))
+                    .resume("r1", alice, aliceOwner, ApprovalDecision.approve(id, by = "manager-bob"))
+            }
+        }
+    }
+
+    @Test
+    fun `a turn's counts go by the names the manifest gives its limits`() = runBlocking {
+        val use = listOf<AgentMiddleware<Customer>>(
+            toolCallLimitMiddleware("search_hotels", 9), modelCallLimitMiddleware(9), toolCallLimitMiddleware(9),
+            toolCallLimitMiddleware("add_note", 9), toolCallLimitMiddleware("search_hotels", 8), toolCallLimitMiddleware(8),
+        )
+        val agent = desk.agent(TurnScript(calls(search("c1"), book("c2"))).model(), store, use = use)
+        assertIs<Turn.AwaitingApproval>(agent.start("Book it", alice, "r1", owner = aliceOwner))
+
+        val stored = store.loadRun("r1")!!.run.state.jsonObject.getValue("limitCounts").jsonObject.mapValues { it.value.jsonPrimitive.int }
+        // Format 5, which 0.2 reads too: a key it does not find there starts its limit from zero.
+        assertEquals(
+            setOf("toolCalls:search_hotels@0", "modelCalls@1", "toolCalls@2", "toolCalls:add_note@3", "toolCalls:search_hotels@4", "toolCalls@5"),
+            stored.keys,
+        )
+        val declared = agent.manifest().getValue("limits").jsonObject.getValue("declared").jsonArray
+            .map { it.jsonObject.getValue("name").jsonPrimitive.content }.filter { "Calls" in it && it != "retries" }
+        assertEquals(
+            listOf("toolCalls:search_hotels#1", "modelCalls#1", "toolCalls#1", "toolCalls:add_note#1", "toolCalls:search_hotels#2", "toolCalls#2"),
+            declared,
+        )
+        assertEquals(declared.toSet(), limitCountsByName(stored).keys)
+    }
+
+    @Test
+    fun `the counts of one name are numbered in the order of their middleware`() {
+        assertEquals(
+            mapOf("modelCalls#1" to 7, "modelCalls#2" to 1, "toolCalls:add_note#1" to 4),
+            limitCountsByName(mapOf("modelCalls@10" to 1, "modelCalls@2" to 7, "toolCalls:add_note@11" to 4)),
+        )
     }
 
     @Test

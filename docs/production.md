@@ -240,7 +240,9 @@ every pause and restart; for `invoke` and `stream` it is the
 invocation. `agent.manifest()` (experimental) lists the limits that
 are set in `limits.declared`, each with its `scope` and `max`, and
 says for each tool in `tools[].approval` whether a person is needed
-and whether the rule counts over the `call` or the `turn`.
+and whether the rule counts over the `call` or the `turn`. The limit of
+a middleware has a number after its name, from 1 in the order they
+were added: the second cap on `search` is `toolCalls:search#2`.
 
 | Limit | Scope | In the manifest |
 |---|---|---|
@@ -254,11 +256,11 @@ and whether the rule counts over the `call` or the `turn`.
 | `maxRetries` | `call` | `retries` |
 | `modelCallTimeout`, each attempt | `call` | `modelCallTimeoutSeconds` |
 | `toolCallTimeout`, each attempt | `call` | `toolCallTimeoutSeconds` |
-| `modelCallLimitMiddleware(maxModelCalls)` | `turn` | `modelCalls` |
-| `toolCallLimitMiddleware(maxToolCalls)` | `turn` | `toolCalls` |
-| `toolCallLimitMiddleware(tool, maxToolCalls)` | `turn` | `toolCalls:<tool>` |
-| `budgetMiddleware(maxTokens)`, child agents included | `turn` | `budgetTokens` |
-| `budgetMiddleware(maxCost)`, child agents included | `turn` | `budgetCost` |
+| `modelCallLimitMiddleware(maxModelCalls)` | `turn` | `modelCalls#n` |
+| `toolCallLimitMiddleware(maxToolCalls)` | `turn` | `toolCalls#n` |
+| `toolCallLimitMiddleware(tool, maxToolCalls)` | `turn` | `toolCalls:<tool>#n` |
+| `budgetMiddleware(maxTokens)`, child agents included | `turn` | `budgetTokens#n` |
+| `budgetMiddleware(maxCost)`, child agents included | `turn` | `budgetCost#n` |
 | `requireApproval(onlyWhen)` | `call` | under the tool |
 | `requireApproval(because, onlyWhen)`, one tool's calls | `turn` | under the tool |
 | `ToolRetryPolicy.Transient(maxAttempts)` and a tool's own `timeout` | `call` | under the tool |

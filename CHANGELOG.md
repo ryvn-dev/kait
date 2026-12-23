@@ -109,6 +109,10 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
+- `modelCallLimitMiddleware` and `toolCallLimitMiddleware` keep their
+  count when an agent with another middleware added before them resumes
+  the turn. The count was found by the middleware's position, so it
+  started from zero and the turn could go over the limit.
 - `toolCallLimitMiddleware` counts a write that ran right before the
   process stopped. A resume read the write back from its step without
   counting it, so the turn could make one call more for each.

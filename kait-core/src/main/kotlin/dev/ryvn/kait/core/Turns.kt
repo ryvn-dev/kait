@@ -657,19 +657,6 @@ internal class TurnSession(
 internal class DecodedTurn(val checkpoint: TurnCheckpoint, val lineage: TurnLineage)
 
 /**
- * The per-run counter of each built-in limit middleware in [middleware], by a key that names its position, so a turn
- * resumed by another agent instance, whose middleware were numbered otherwise, counts on from the same numbers.
- */
-internal fun limitCounters(middleware: List<AgentMiddleware<*>>): Map<String, String> =
-    middleware.withIndex().mapNotNull { (index, mw) ->
-        when (mw) {
-            is ModelCallLimitMiddleware<*> -> "modelCalls@$index" to mw.counterName
-            is ToolCallLimitMiddleware<*> -> (mw.tool?.let { "toolCalls:$it@$index" } ?: "toolCalls@$index") to mw.counterName
-            else -> null
-        }
-    }.toMap()
-
-/**
  * Counts in [run] the calls of the resumed step [at] that reached their handler after the turn's last save. They are read
  * back from their steps in [stored] without the middleware, so the limits in [middleware] would not see them again.
  */

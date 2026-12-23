@@ -634,13 +634,16 @@ turn's checkpoint, format 5, with the turn's owner:
   calls that already have one (the reads, the denied calls), which calls
   an [`onlyWhen`](#asking-only-for-some-calls) needed no person for, the
   step number, usage, provider attempts, the count of each
-  `modelCallLimitMiddleware` and `toolCallLimitMiddleware` (by its
-  position in the agent's middleware, and its tool if it caps one) and the conversation version it
-  was loaded at. A resumed turn counts on from them, so the step limit,
-  usage, provider attempts and those two limits apply to the whole
-  turn, not to each call of `start` and `resume`. Other counters a
-  middleware keeps with `KaitRun.counter(name)` start from zero on a
-  resume;
+  `modelCallLimitMiddleware` and `toolCallLimitMiddleware` and the
+  conversation version it was loaded at. A resumed turn counts on from
+  them, so the step limit, usage, provider attempts and those two limits
+  apply to the whole turn, not to each call of `start` and `resume`. A
+  limit finds its count by its place among the limits of its kind (a cap
+  on one tool, among the caps on that tool), so another middleware added
+  before it does not reset the count. A new limit of the same kind goes
+  after those already there: put first, it takes the count of the old
+  one, which then starts from zero. Other counters a middleware keeps
+  with `KaitRun.counter(name)` start from zero on a resume;
 - while a step's call works through a [child
   agent](guide/delegation.md), the link to the child's run: its run id,
   the tool and call, how the approvals it waits for are named in this
