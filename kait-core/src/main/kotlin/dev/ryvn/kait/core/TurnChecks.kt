@@ -2,6 +2,7 @@
 
 package dev.ryvn.kait.core
 
+import dev.ryvn.kait.ApprovalBinding
 import dev.ryvn.kait.CheckpointException
 import dev.ryvn.kait.CheckpointVersioning
 import dev.ryvn.kait.Checkpointer
@@ -9,6 +10,7 @@ import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
 
@@ -91,6 +93,21 @@ internal suspend fun requireSameHistory(checkpointer: Checkpointer?, runId: Stri
     if (actual != expected) throw ConversationVersionConflictException(conversationId, expected, actual)
 }
 
+/** Which parts of this binding differ in [called], by name and never by value. */
+internal fun ApprovalBinding.differencesFrom(called: ApprovalBinding): List<String> = listOfNotNull(
+    "tool".takeIf { toolName != called.toolName },
+    "arguments".takeIf { argumentsHash != called.argumentsHash },
+    "principal".takeIf { principal != called.principal },
+    "tenant".takeIf { tenant != called.tenant },
+    "domain version".takeIf { domainVersion != called.domainVersion },
+)
+
+/** ExecutionConflictException `ApprovalBindingMismatch`, whose suppressed exception names the [differences]. */
+internal fun bindingMismatch(runId: String, step: StepKey, approvalId: String?, differences: List<String>): ExecutionConflictException =
+    ExecutionConflictException(runId, ExecutionConflictReason.ApprovalBindingMismatch, step = step, approvalId = approvalId).apply {
+        addSuppressed(IllegalStateException("What differs from the recorded call: ${differences.joinToString()}."))
+    }
+
 /**
  * ExecutionConflictException `ApprovalBindingMismatch` unless every call of the paused step that needs a person and has
  * not started derives, now, the binding settled at the pause: the step is refused before any decision is recorded or
@@ -110,10 +127,11 @@ internal suspend fun <C> requireSettledBindings(
         val call = checkpoint.calls[index]
         val tool = toolsByName[call.name] ?: continue
         val now = bindingOf(runId, tool, call, context, checkpoint.progress.step, index) ?: continue
-        if (now != if (stored.wroteIn(settled.step)) settled.withDomainVersion(now.domainVersion) else settled) {
-            throw ExecutionConflictException(
-                runId, ExecutionConflictReason.ApprovalBindingMismatch, step = settled.step,
-                approvalId = stored.approvals.lastOrNull { it.binding.step == settled.step }?.approvalId,
+        val expected = if (stored.wroteIn(settled.step)) settled.withDomainVersion(now.domainVersion) else settled
+        if (now != expected) {
+            throw bindingMismatch(
+                runId, settled.step, stored.approvals.lastOrNull { it.binding.step == settled.step }?.approvalId,
+                expected.differencesFrom(now),
             )
         }
     }

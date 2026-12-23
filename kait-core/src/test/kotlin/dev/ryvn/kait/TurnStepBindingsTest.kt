@@ -30,6 +30,22 @@ class TurnStepBindingsTest {
         val refused = assertFailsWith<ExecutionConflictException> { desk.agent(script.model(), store).resume("r1", alice, aliceOwner) }
 
         assertEquals(ExecutionConflictReason.ApprovalBindingMismatch, refused.reason)
+        assertEquals("What differs from the recorded call: domain version.", refused.suppressed.single().message)
+        assertEquals(emptyList(), desk.ops)
+    }
+
+    @Test
+    fun `resuming with the approver's context books nothing and names the principal as what differs`() = runBlocking {
+        val script = TurnScript(calls(book("c1", hotel = "hotel-1"), book("c2", hotel = "hotel-2")))
+        approvedPair(script)
+
+        val refused = assertFailsWith<ExecutionConflictException> {
+            desk.agent(script.model(), store).resume("r1", Customer("manager-bob"), aliceOwner)
+        }
+
+        assertEquals(ExecutionConflictReason.ApprovalBindingMismatch, refused.reason)
+        assertEquals("What differs from the recorded call: principal.", refused.suppressed.single().message)
+        assertTrue("not of the approver" in refused.message!!, refused.message)
         assertEquals(emptyList(), desk.ops)
     }
 

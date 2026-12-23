@@ -134,7 +134,7 @@ internal class LoopRunScope<C>(
             if (record != null) {
                 val recorded = ((record.intent as? JsonObject)?.get("boundTo") as? JsonPrimitive)
                     ?.takeIf { it.isString }?.content
-                if (recorded != bound) throw boundToConflict(state.runId, key, recorded, bound)
+                if (recorded != bound) throw boundToConflict(state.runId, record, recorded, bound)
             }
             when (record) {
                 is StepRecord.Completed -> {
@@ -366,15 +366,26 @@ private fun unknownWriteInStep(runId: String, step: StepKey, unknown: UnknownEff
     )
 
 @OptIn(ExperimentalKaitApi::class)
-private fun boundToConflict(runId: String, step: StepKey, recorded: String?, requested: String): KaitConfigurationException =
-    KaitConfigurationException(
+private fun boundToConflict(runId: String, record: StepRecord, recorded: String?, requested: String): KaitConfigurationException {
+    val step = record.step
+    val open = record is StepRecord.Started
+    return KaitConfigurationException(
         "KAIT-E133",
         "Durable step '${step.id}' version ${step.version} of run '$runId' is recorded for other input " +
             "(recorded boundTo ${recorded ?: "missing"}, this call $requested), so the block did not run and no " +
-            "recorded result was returned. A step id and version are one piece of work on one input: for new input " +
-            "use a new step id or version, or a new run id; a step left started must be reconciled first. A record " +
-            "without boundTo was written by hand or by an earlier alpha, which this alpha does not migrate.",
+            "recorded result was returned. " +
+            (if (open) {
+                "That step was started and its outcome is not recorded, so its call may already have happened. First ask " +
+                    "the other system by your idempotency key and record what it says with reconcileCompleted or " +
+                    "reconcileFailed: until then, the same work under another step id, version or run id can repeat it. "
+            } else {
+                ""
+            }) +
+            "A step id and version are one piece of work on one input: for new input use a new step id or version, or a " +
+            "new run id${if (open) ", once the open step is reconciled" else ""}. A record without boundTo was written " +
+            "by hand or by an earlier alpha, which this alpha does not migrate.",
     )
+}
 
 @OptIn(ExperimentalKaitApi::class)
 private fun <T> recordedResult(runId: String, step: StepKey, payload: JsonElement, serializer: KSerializer<T>): T {

@@ -382,9 +382,7 @@ internal class ApprovalCalls(
         val approval = stored.approvals.lastOrNull { it.binding.step == step }
         if (settled != null && requested != settled) {
             if (mayRequest && !stored.wroteIn(step)) {
-                throw ExecutionConflictException(
-                    state.runId, ExecutionConflictReason.ApprovalBindingMismatch, step = step, approvalId = approval?.approvalId,
-                )
+                throw bindingMismatch(state.runId, step, approval?.approvalId, settled.differencesFrom(requested))
             }
             return refuse(
                 state, stored, step, callId,
@@ -564,10 +562,11 @@ internal class ApprovalCalls(
     private fun requireSameCall(runId: String, record: StepRecord, call: ToolCall) {
         val intent = record.intent as? JsonObject
         fun text(key: String) = (intent?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
-        if (text("tool").let { it != null && it != call.name } ||
-            text("argumentsHash").let { it != null && it != canonicalArgumentsHash(call.arguments) }
-        ) {
-            throw ExecutionConflictException(runId, ExecutionConflictReason.ApprovalBindingMismatch, step = record.step)
+        val otherTool = text("tool").let { it != null && it != call.name }
+        val otherArguments = text("argumentsHash").let { it != null && it != canonicalArgumentsHash(call.arguments) }
+        if (otherTool || otherArguments) {
+            val differences = listOfNotNull("tool".takeIf { otherTool }, "arguments".takeIf { otherArguments })
+            throw bindingMismatch(runId, record.step, null, differences)
         }
     }
 
@@ -590,9 +589,10 @@ internal class ApprovalCalls(
                 text("argumentsHash").let { it == null || it == binding.argumentsHash }
         }
         if (!matches) {
-            throw ExecutionConflictException(
-                runId, ExecutionConflictReason.ApprovalBindingMismatch, step = record.step, approvalId = approvalId,
-            )
+            val recorded = approval?.binding
+                ?: binding.withToolName(text("tool") ?: binding.toolName).withArgumentsHash(text("argumentsHash") ?: binding.argumentsHash)
+            // An intent that holds other arguments than its approval has the same binding as this call.
+            throw bindingMismatch(runId, record.step, approvalId, recorded.differencesFrom(binding).ifEmpty { listOf("arguments") })
         }
     }
 

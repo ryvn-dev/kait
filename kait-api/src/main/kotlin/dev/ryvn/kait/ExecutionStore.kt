@@ -694,7 +694,8 @@ public enum class ExecutionConflictReason {
 
     /**
      * The step was recorded for a call approved under another binding (principal, tenant, domain version or arguments),
-     * so its record is not handed to this call and the tool did not run.
+     * so its record is not handed to this call and the tool did not run. The runtime's exception has a suppressed one
+     * that names the parts that differ, without their values.
      */
     ApprovalBindingMismatch,
 
@@ -828,10 +829,14 @@ private fun conflictMessage(
             "Approval '$approvalId' of run '$runId' may not be decided by this decider: the application's approver " +
                 "rule refused them, and the approval stays pending. Ask an approver the rule accepts to decide it."
         ExecutionConflictReason.ApprovalBindingMismatch ->
-            "$stepName belongs to a call approved, or paused for approval, under approval '$approvalId', whose " +
-                "binding (principal, tenant, domain version or arguments) is not this call's now; no record was returned, " +
-                "nothing was recorded and the tool did not run. A step id and version are one approved call: use a new " +
-                "step id, version or run id for this one, or start the turn again on current data."
+            "$stepName belongs to another call than this one" +
+                (approvalId?.let { ", approved or paused for approval under approval '$it'" } ?: "") +
+                ": the tool, the arguments, the principal, the tenant or the domain version differs, and a suppressed " +
+                "exception of the runtime names which. No record was returned, nothing was recorded and the tool did not " +
+                "run. In a turn, principal and tenant come from the context: resume with the context of the user who " +
+                "started the turn, not of the approver; when the domain version moved, start a new turn on current " +
+                "data. For callAfterApproval, pass the values the approval was requested with, or use a new step id, " +
+                "version or run id for another call."
         ExecutionConflictReason.StepRunning -> if (step == null) {
             "Run '$runId' is held by another worker whose run lease has not ended; nothing was run or written. Try " +
                 "again later: a lease ends at most 30 seconds after its worker stops renewing it."

@@ -14,6 +14,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -58,6 +59,7 @@ class DurableStepBindingTest {
         assertEquals("KAIT-E133", conflict.code)
         assertEquals(RunOutcome.ConfigurationError, conflict.outcome)
         assertTrue("'charge' version 1 of run 'run-e1'" in conflict.message!!, conflict.message)
+        assertFalse("may already have happened" in conflict.message!!, conflict.message)
         assertEquals(listOf("charge:acme:1000"), remote.toList(), "the 99_900 charge never ran")
         assertIs<StepRecord.Completed>(store.loadRun("run-e1")!!.stepRecord(StepKey("charge", 1)))
     }
@@ -101,6 +103,7 @@ class DurableStepBindingTest {
             }
         }
         assertEquals("KAIT-E133", conflict.code)
+        assertTrue("may already have happened. First ask" in conflict.message!!, conflict.message)
         assertTrue(remote.isEmpty())
     }
 
