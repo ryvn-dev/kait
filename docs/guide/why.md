@@ -1,5 +1,7 @@
 # Why Kait, and when not to use it
 
+**Build freely. Verify by design.**
+
 Kait is the Kotlin AI Toolkit. The name is pronounced "kite".
 
 This page helps you decide whether to use Kait: the design behind it, when to use it and when not to, and what is
