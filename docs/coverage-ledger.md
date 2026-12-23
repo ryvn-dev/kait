@@ -10,20 +10,20 @@ test file, so the ledger never claims coverage the tree does not have.
 
 | Section | Area | Where | Tests |
 |---|---|---|---:|
-| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 113 |
+| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 114 |
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | — |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | — |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
-| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 220 |
+| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 221 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 218 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 216 |
-| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 81 |
+| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 82 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 78 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 133 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 136 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 49 |
 
-Sections B, C and D share `kait-core/src/test` (1353 tests)
+Sections B, C and D share `kait-core/src/test` (1400 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
 adds 158 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
@@ -31,7 +31,7 @@ adds 158 tests, of which the PostgreSQL ones only run when
 `gradle/run-records-contract` (34 tests: 12 on the store and 22 on
 the agent's own events), run in both modules, and the
 correctness report tool, `gradle/correctness-report`, has 26 tests of
-its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2721 `@Test`
+its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2920 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
@@ -109,7 +109,12 @@ behaviour coverage, not scenario closure.
   collector's emit of its `ToolStarted` returned, in 200 cancelled
   streams with fast and slow collectors, never when the collector is
   cancelled first, and each parallel write after its own
-  (`StreamWriteHandshakeTest`); a custom stream that ends without a
+  (`StreamWriteHandshakeTest`); a run cancelled, or past its timeout,
+  while a handler, an `allow` check, a hook, a middleware or a model
+  call blocks its thread starts no other handler, retry, hook or model
+  request, saves no answer and keeps the outcome of a write that
+  returned, from `invoke`, `stream`, `start`, `resume`, a child agent
+  and a run scope's ports (`BlockingCancelTest`); a custom stream that ends without a
   finish reason completes as `Stop` (`StreamCorrectnessTest`). A run scope's streamed
   model port call goes through the same wrap chain, budget checks,
   deadline, `modelCallTimeout` and attempt cap, is not retried after

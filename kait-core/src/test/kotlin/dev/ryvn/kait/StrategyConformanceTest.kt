@@ -5,17 +5,22 @@ package dev.ryvn.kait
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -290,6 +295,29 @@ abstract class StrategyConformanceTest {
         advanceUntilIdle()
         assertTrue(cancelled, "the in-flight tool was not cancelled")
         assertTrue(executed.isEmpty(), "the cancelled tool completed: $executed")
+        assertEquals(requestsAtCancel, model.requests.size)
+    }
+
+    @Test
+    open fun `cancellation - a tool that blocks its thread is the last thing a cancelled strategy runs`() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val tools = orderTools { input ->
+            entered.complete(Unit)
+            check(release.await(30, TimeUnit.SECONDS)) { "nobody released the tool" }
+            "ordered ${input.item}"
+        }
+        val model = ConformanceModel(
+            listOf(validStructuredReply), toolCalls = listOf("create_order" to "chicken", "create_order" to "salt"),
+        )
+        val job = async(Dispatchers.Default) { runStrategy(model, tools) }
+        withTimeout(30.seconds) { entered.await() }
+        val requestsAtCancel = model.requests.size
+        job.cancel()
+        release.countDown()
+        assertFailsWith<CancellationException> { job.await() }
+        job.join()
+        assertEquals(listOf("chicken"), executed.toList())
         assertEquals(requestsAtCancel, model.requests.size)
     }
 

@@ -2,6 +2,10 @@
 
 package dev.ryvn.kait
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -37,6 +41,20 @@ class ToolAdmissionTest {
             "paid"
         }
     }.buildManaged().single()
+
+    @Test
+    fun `managed tool call cancelled during its allow check does not run`() = runTest {
+        var runs = 0
+        val tool = ToolsBuilder<Unit>().apply {
+            externalTool(
+                "pay", "Pay", schema,
+                allow = { _, _ -> currentCoroutineContext().cancel(); ToolDecision.Allow },
+                repeat = WriteRepeat.NewWrite,
+            ) { _, _, _ -> "paid".also { runs++ } }
+        }.buildManaged().single()
+        assertFailsWith<CancellationException> { coroutineScope { tool.call(arguments, Unit) } }
+        assertEquals(0, runs)
+    }
 
     @Test
     fun `managed tool call rejects a blank idempotency key and does not run`() = runTest {

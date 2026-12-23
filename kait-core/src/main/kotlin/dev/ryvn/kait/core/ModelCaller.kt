@@ -22,6 +22,7 @@ import dev.ryvn.kait.Usage
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -94,6 +95,7 @@ internal class ModelCaller<C>(
         val trace = (currentCoroutineContext()[KaitRun] as? LoopRun)?.recorder?.let { ModelTrace(it, request.step) }
         trace?.started()
         val provider: suspend (ModelRequest) -> ModelResponse = { req ->
+            currentCoroutineContext().ensureActive()
             onSent(req)
             RunBudget.check()
             // A child run asks its model only while every run above it is still held by this worker.

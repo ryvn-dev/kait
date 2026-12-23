@@ -136,6 +136,7 @@ internal suspend fun executeWithRetry(
                 throw ending(e)
             }
             if (settled()) throw unknownWrite(request, watch, e)
+            currentCoroutineContext().ensureActive()
             null
         }
         if (returned != null) {

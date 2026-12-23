@@ -63,6 +63,21 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
+- A cancelled run starts nothing new after code that blocked its thread
+  without suspending, as a JDBC or a blocking HTTP call does (stable API
+  behaviour). When the caller left, or the run's `timeout` ended, while a
+  tool of `invoke` blocked, the next write of the same reply still ran and
+  the model was asked again. 0.1.0-alpha.1, 0.2.0-alpha.1 and
+  0.2.0-alpha.2 have this defect. `stream`, `start` and `resume` stopped
+  after the first write, and so did `invoke` with a `toolCallTimeout`.
+  The same now holds after a blocking `allow` check, hook, middleware or
+  model call, on a run scope's and an unmanaged port, for
+  `ManagedTool.call` and for a tool exported over MCP; an answer that came
+  after the cancellation is no longer saved to its conversation, and
+  `afterAgent` gets `RunEnd.Cancelled` for it, not `RunEnd.Completed`.
+  The write that was running keeps its outcome.
+  [docs/production.md](docs/production.md#tool-timeouts-output-limits-and-write-checks)
+  shows how to make a blocking handler stop at once.
 - When the store does not take the end of a write's step, the run's
   record says `Unknown` like everyone else. It said `Completed`.
 - The step and the run's record of a read after approval give it the

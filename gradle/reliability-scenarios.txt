@@ -171,6 +171,7 @@ class dev.ryvn.kait.PortCancellationTest = cancellation
 class dev.ryvn.kait.ToolOwnCancellationTest = cancellation
 class dev.ryvn.kait.StreamCollectorCancellationTest = cancellation
 class dev.ryvn.kait.StreamWriteHandshakeTest = cancellation
+class dev.ryvn.kait.BlockingCancelTest = cancellation
 class dev.ryvn.kait.MiddlewareBuilderHookNamesTest = hook authority
 class dev.ryvn.kait.DurableStepUndecodableResultTest = matched only
 class dev.ryvn.kait.DurableStepNestedWriteTest = matched only
