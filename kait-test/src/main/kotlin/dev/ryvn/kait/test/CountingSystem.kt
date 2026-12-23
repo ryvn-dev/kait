@@ -1,0 +1,126 @@
+package dev.ryvn.kait.test
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import kotlinx.coroutines.awaitCancellation
+import java.io.IOException
+
+/**
+ * Stand-in for the outside system a write tool talks to, such as a payment or booking service. Call [act] from the
+ * tool's handler with the idempotency key the handler got; the system counts what took effect for each key, so a test
+ * can say how often a write really happened:
+ *
+ * `writeTool<Booking>("book", "Book a room", allow = ..., idempotencyKey = ...) { booking, _, key -> system.act(key, "booked") }`
+ *
+ * It does not drop a call whose key it has seen, as a real system that honours idempotency keys would: every call that
+ * gets through counts, so a write that ran twice shows. The same business write under two different keys is one effect
+ * of each key, which [assertNoDuplicateEffects] cannot see: check [effects] as a whole, or the keys with
+ * [assertSameWriteKey].
+ *
+ * [failNext], [hangNext] and [loseNextAnswer] each change one later call, in the order they were asked for. Safe to
+ * use from concurrent calls.
+ */
+@ExperimentalKaitApi
+public class CountingSystem {
+    private sealed interface Fault {
+        val key: String?
+
+        class Fail(override val key: String?, val error: Throwable) : Fault
+
+        class Hang(override val key: String?) : Fault
+
+        class LoseAnswer(override val key: String?, val error: Throwable) : Fault
+    }
+
+    private val lock = Any()
+    private val called = mutableListOf<String>()
+    private val done = mutableListOf<Pair<String, String>>()
+    private val faults = mutableListOf<Fault>()
+
+    /** The key of every call to [act] so far, in arrival order, whether or not it took effect. */
+    public val calls: List<String>
+        get() = synchronized(lock) { called.toList() }
+
+    /** The key of every effect so far, in order; a key is listed once for each time its write took effect. */
+    public val effects: List<String>
+        get() = synchronized(lock) { done.map { it.first } }
+
+    /**
+     * Makes one effect under [key] and returns [answer], unless a fault was asked for this call. A blank [key] throws
+     * IllegalArgumentException.
+     */
+    public suspend fun act(key: String, answer: String = "done"): String {
+        require(key.isNotBlank()) { "CountingSystem.act got a blank key. Pass the idempotency key the tool's handler received." }
+        val fault = synchronized(lock) {
+            called += key
+            faults.firstOrNull { it.key == null || it.key == key }?.also { faults.remove(it) }
+                .also { if (it == null || it is Fault.LoseAnswer) done += key to answer }
+        }
+        return when (fault) {
+            null -> answer
+            is Fault.Fail -> throw fault.error
+            is Fault.Hang -> awaitCancellation()
+            is Fault.LoseAnswer -> throw fault.error
+        }
+    }
+
+    /**
+     * What the system says when it is asked about [key]: the answer of the first effect under it, or null when nothing
+     * took effect. This is how an application settles a write whose outcome it does not know.
+     */
+    public fun find(key: String): String? = synchronized(lock) { done.firstOrNull { it.first == key }?.second }
+
+    /**
+     * The next call, or the next one with [key] when given, throws [error] and nothing takes effect. Pass a
+     * `ToolException` for a refusal, such as a sold-out room: from a write handler it says that nothing happened, and any
+     * other exception leaves the write's outcome unknown to Kait.
+     */
+    public fun failNext(error: Throwable, key: String? = null): Unit = add(Fault.Fail(key, error))
+
+    /** The next call, or the next one with [key] when given, never answers, and nothing takes effect; it ends when it is cancelled. */
+    public fun hangNext(key: String? = null): Unit = add(Fault.Hang(key))
+
+    /**
+     * The next call, or the next one with [key] when given, takes effect and then throws [error] instead of answering,
+     * as a connection that drops after the request went through does.
+     */
+    public fun loseNextAnswer(
+        error: Throwable = IOException("The connection dropped before the answer came."),
+        key: String? = null,
+    ): Unit = add(Fault.LoseAnswer(key, error))
+
+    /** Throws AssertionError unless exactly [times] effects were made under [key]; 0 says the write never happened. */
+    public fun assertEffects(key: String, times: Int) {
+        require(times >= 0) { "assertEffects(\"$key\", $times): the number of effects cannot be negative." }
+        val made = effects
+        val found = made.count { it == key }
+        if (found != times) {
+            throw AssertionError(
+                "Expected $times ${effectWord(times)} for key \"$key\", but there ${if (found == 1) "was" else "were"} $found. ${listed(made)}",
+            )
+        }
+    }
+
+    /**
+     * Throws AssertionError when some key has more than one effect. It passes when nothing took effect at all: say how
+     * often a write must happen with [assertEffects].
+     */
+    public fun assertNoDuplicateEffects() {
+        val made = effects
+        val twice = made.groupingBy { it }.eachCount().filterValues { it > 1 }
+        if (twice.isNotEmpty()) {
+            throw AssertionError(
+                "Expected at most 1 effect for each key, but " +
+                    twice.entries.joinToString { (key, count) -> "\"$key\" has $count" } + ". ${listed(made)}",
+            )
+        }
+    }
+
+    private fun add(fault: Fault) {
+        synchronized(lock) { faults += fault }
+    }
+
+    private fun effectWord(count: Int): String = if (count == 1) "effect" else "effects"
+
+    private fun listed(made: List<String>): String =
+        if (made.isEmpty()) "Nothing took effect; the system was called ${calls.size} times." else "Effects in order: ${made.map { "\"$it\"" }}."
+}
