@@ -5,8 +5,6 @@ plugins {
 
 kotlin {
     explicitApi()
-    @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
-    abiValidation()
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
@@ -20,14 +18,14 @@ java {
 dependencies {
     api(project(":kait-api"))
     api(libs.mcp.kotlin.sdk)
-    implementation(libs.kotlinx.serialization.json)
+    // JsonObject is in the signatures of mcpTools and pinnedMcpTools.
+    api(libs.kotlinx.serialization.json)
 
     testImplementation(project(":kait-core"))
     testImplementation(project(":kait-test"))
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)
 }
-
 
 // RunRecordsReplayExtension: every run record these tests leave replays.
 kotlin.sourceSets.named("test") { kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/run-records-replay/kotlin")) }

@@ -116,6 +116,10 @@ tasks.register("checkPublishedDependencies") {
             "kait-ktor" to listOf("io.ktor:ktor-server-core"),
             "kait-test" to emptyList(),
             "kait-store-jdbc" to emptyList(),
+            "kait-mcp" to listOf("io.modelcontextprotocol:kotlin-sdk"),
+            "kait-otel" to listOf("$kaitGroup:kait-middleware", "io.opentelemetry:opentelemetry-api"),
+            "kait-rag" to emptyList(),
+            "kait-tools-sql" to emptyList(),
         )
         adapters.forEach { (artifact, ownApi) ->
             val compile = modules(artifact, "compileClasspath")
@@ -125,15 +129,31 @@ tasks.register("checkPublishedDependencies") {
         expect("kait-test", "compile", modules("kait-test", "compileClasspath"), emptyList(), listOf("org.junit.jupiter:junit-jupiter-api"))
         expect("kait-test", "runtime", modules("kait-test", "runtimeClasspath"), emptyList(), listOf("org.junit.jupiter:junit-jupiter-api"))
         val jdbcDrivers = listOf("org.xerial:sqlite-jdbc", "org.postgresql:postgresql")
-        expect("kait-store-jdbc", "compile", modules("kait-store-jdbc", "compileClasspath"), emptyList(), jdbcDrivers)
-        expect("kait-store-jdbc", "runtime", modules("kait-store-jdbc", "runtimeClasspath"), emptyList(), jdbcDrivers)
+        val leftToTheApplication = mapOf(
+            "kait-store-jdbc" to jdbcDrivers,
+            "kait-tools-sql" to jdbcDrivers,
+            "kait-otel" to listOf("io.opentelemetry:opentelemetry-sdk"),
+            "kait-rag" to listOf("org.junit.jupiter:junit-jupiter-api"),
+            "kait-mcp" to listOf("io.ktor:ktor-client-cio", "io.ktor:ktor-server-cio"),
+        )
+        leftToTheApplication.forEach { (artifact, absent) ->
+            listOf("compile", "runtime").forEach { expect(artifact, it, modules(artifact, "${it}Classpath"), emptyList(), absent) }
+        }
         expect("kait-openai", "compile", modules("kait-openai", "compileClasspath"), emptyList(), listOf("io.ktor:ktor-client-cio"))
         expect("kait-openai", "runtime", modules("kait-openai", "runtimeClasspath"), listOf("io.ktor:ktor-client-cio"), emptyList())
         expect("kait-api", "compile", modules("kait-api", "compileClasspath"), kaitApiExports - "$kaitGroup:kait-api", listOf("$kaitGroup:kait-core"))
         expect("kait-core", "compile", modules("kait-core", "compileClasspath"), kaitApiExports, emptyList())
         val umbrella = listOf("kait-core", "kait-middleware", "kait-openai").map { "$kaitGroup:$it" }
         expect("kait", "compile", modules("kait", "compileClasspath"), umbrella + kaitApiExports, listOf("$kaitGroup:kait-ktor", "$kaitGroup:kait-test"))
+        // What a Maven build gets from importing the BOM in dependencyManagement: the version of an artifact named without one.
+        val managed = configurations.detachedConfiguration(
+            dependencies.platform("$kaitGroup:kait-bom:$kaitVersion"),
+            dependencies.create("$kaitGroup:kait-ktor"),
+            dependencies.create("$kaitGroup:kait-tools-sql"),
+        ).incoming.resolutionResult
+        managed.allDependencies.filterIsInstance<org.gradle.api.artifacts.result.UnresolvedDependencyResult>()
+            .forEach { problems += "kait-bom: ${it.requested.displayName} did not resolve with the version of the BOM's POM." }
         if (problems.isNotEmpty()) throw GradleException("Published POMs expose the wrong dependencies:\n" + problems.joinToString("\n"))
-        logger.lifecycle("Published POMs (Kait variants $kaitVariants): kait-api and its kotlinx dependencies reach the compile classpath of every adapter; kait-core never does, and kait-store-jdbc brings no JDBC driver.")
+        logger.lifecycle("Published POMs (Kait variants $kaitVariants): kait-api and its kotlinx dependencies reach the compile classpath of every adapter; kait-core never does; ${leftToTheApplication.keys.joinToString()} bring no driver, SDK, engine or test library of the application's; and the POM of kait-bom gives kait-ktor and kait-tools-sql their version.")
     }
 }

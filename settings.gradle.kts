@@ -2,6 +2,7 @@ rootProject.name = "kait"
 
 include(":kait")
 include(":kait-api")
+include(":kait-bom")
 include(":kait-core")
 include(":kait-middleware")
 include(":kait-openai")

@@ -13,12 +13,13 @@ for the experimental parts.
 | `kait-middleware` | Optional middleware: guardrails, tool timeouts and output limits, run listeners, summarization |
 | `kait-openai` | OpenAI provider: Chat Completions (OpenAI-compatible servers) and Responses API modes |
 | `kait-ktor` | Ktor plugin: JSON + SSE chat routes, auth-namespaced history; turn routes (`kaitTurns`), run observation routes (`kaitRuns`) and a route that answers one typed value (`kaitStructuredOutput`), all opt-in and subject to change before 1.0 |
-| `kait-mcp` | Experimental MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. Experimental and unpublished for the alpha; not in the default `kait` artifact |
-| `kait-otel` | Experimental OpenTelemetry listener: one span per run, model call and tool call, without prompts, arguments or results; depends on the OpenTelemetry API only. Experimental and unpublished for the alpha; not in the default `kait` artifact ([tracing](guide/tracing.md)) |
-| `kait-rag` | Experimental retrieval: `searchTools` over an index of your own or a small in-memory one, with a scope for each caller and citations you can check. No embeddings or vector store. Experimental and unpublished for the alpha; not in the default `kait` artifact ([guide](guide/retrieval.md)) |
+| `kait-mcp` | Experimental MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. Needs a Kotlin 2.3 compiler or newer. On Maven Central after 0.2.0-alpha.2; not in the default `kait` artifact ([MCP tools](guide/tools.md#mcp-tools-experimental)) |
+| `kait-otel` | Experimental OpenTelemetry listener: one span per run, model call and tool call, without prompts, arguments or results; depends on the OpenTelemetry API only. On Maven Central after 0.2.0-alpha.2; not in the default `kait` artifact ([tracing](guide/tracing.md)) |
+| `kait-rag` | Experimental retrieval: `searchTools` over an index of your own or a small in-memory one, with a scope for each caller and citations you can check. No embeddings or vector store. On Maven Central after 0.2.0-alpha.2; not in the default `kait` artifact ([guide](guide/retrieval.md)) |
 | `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL) for conversations and for turns that pause for a person, so a paused turn resumes after a restart. Not in the default `kait` artifact; bring your own JDBC driver. On Maven Central from 0.2.0-alpha.2 ([stores](stores.md)) |
-| `kait-tools-sql` | Experimental SQL tools: the model lists the tables of a SQLite database, describes them and runs a SELECT; it cannot write. Experimental and unpublished for the alpha; not in the default `kait` artifact ([SQL tools](guide/sql-tools.md)) |
+| `kait-tools-sql` | Experimental SQL tools: the model lists the tables of a SQLite database, describes them and runs a SELECT; it cannot write; bring your own JDBC driver. On Maven Central after 0.2.0-alpha.2; not in the default `kait` artifact ([SQL tools](guide/sql-tools.md)) |
 | `kait-test` | `FakeModel` for offline tests; `ExecutionStoreContract` (opt-in) for authors of an execution store |
+| `kait-bom` | The versions of all the others in one place, no code ([below](#one-version-for-all-modules)). On Maven Central after 0.2.0-alpha.2 |
 
 How they depend on each other: [Architecture](architecture.md).
 
@@ -30,13 +31,32 @@ fixed name: `kait` is `dev.ryvn.kait`, the others `dev.ryvn.kait.<suffix>`
 (`kait-api` is `dev.ryvn.kait.api`, `kait-core` is `dev.ryvn.kait.core`, and
 so on), declared as `Automatic-Module-Name` in the jar manifest.
 
+## One version for all modules
+
+All Kait modules of a release have the same version; do not mix two. With several of them in a build, the BOM names it once:
+
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
+```kotlin
+dependencies {
+    implementation(platform("io.github.ryvn-dev:kait-bom:$kaitVersion"))
+    implementation("io.github.ryvn-dev:kait")
+    implementation("io.github.ryvn-dev:kait-rag")
+    testImplementation("io.github.ryvn-dev:kait-test")
+}
+```
+
+`kaitVersion` is a value of your build script: the release you use. The BOM lists every published Kait module, the
+experimental ones included, and nothing else: the versions of Ktor, a JDBC driver or the OpenTelemetry SDK stay your
+build's. With Maven, import it in `dependencyManagement` with type `pom` and scope `import`.
+
 ## Requirements
 
 - Java 17 bytecode; the release gates run on JDK 21 (`preflight`) and
   JDK 17 (`rehearseRelease`)
 - Kotlin in your build: Oldest consumer Kotlin tested: 2.2.0 (the quickstart
   compiles and runs with it). Kait is built and tested with 2.5.0; other
-  versions are not checked by the gate.
+  versions are not checked by the gate. `kait-mcp` needs 2.3 or newer
+  ([why](compatibility.md#kait-mcp-needs-kotlin-23)).
 - Gradle (Kotlin DSL recommended). [With Maven](compatibility.md#with-maven),
   also declare `kotlin-stdlib`.
 

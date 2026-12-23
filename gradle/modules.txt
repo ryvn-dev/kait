@@ -1,17 +1,19 @@
 # Kait library modules: publication and API stability.
 # Checked by `./gradlew checkModuleManifest` (part of preflight) against
-# settings.gradle.kts, the publishedModules map in build.gradle.kts, and
+# settings.gradle.kts, publishedArtifacts in build.gradle.kts, and
 # the module lists in docs/modules.md, AGENTS.md, llms.txt and llms-full.txt.
+# kait-bom has no code: it is the platform that lists the other published modules.
 # Format: <module> <published|unpublished> <stable|experimental>
 kait             published    stable
 kait-api         published    stable
+kait-bom         published    stable
 kait-core        published    stable
 kait-middleware  published    stable
 kait-openai      published    stable
 kait-ktor        published    stable
 kait-test        published    stable
-kait-mcp         unpublished  experimental
-kait-otel        unpublished  experimental
-kait-rag         unpublished  experimental
+kait-mcp         published    experimental
+kait-otel        published    experimental
+kait-rag         published    experimental
 kait-store-jdbc  published    experimental
-kait-tools-sql   unpublished  experimental
+kait-tools-sql   published    experimental

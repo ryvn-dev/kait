@@ -249,14 +249,16 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 | `kait-rag` | Experimental retrieval as read tools: mandatory scope, checkable sources, in-memory keyword index | kait-api |
 | `kait-store-jdbc` | Experimental JDBC conversation and execution stores (SQLite, PostgreSQL) | kait-api |
 | `kait-tools-sql` | Experimental tools that list, describe and query a SQLite database read-only | kait-api (the JDBC driver is the application's) |
+| `kait-bom` | Every published module at one version, no code | none; constrains Kait's own modules only |
 | `examples/` | live-test and benchmark runners (not published) | — |
 
 Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 `kait` / `kait-api` / `kait-core` / `kait-middleware` / `kait-openai` /
-`kait-ktor` / `kait-test` / `kait-store-jdbc` (`gradle/modules.txt` is
-the checked list; `kait-store-jdbc` is experimental and on Maven
-Central from 0.2.0-alpha.2, and `kait-mcp`, `kait-otel`, `kait-tools-sql` and
-`kait-rag` stay experimental and unpublished for the alpha). Package:
+`kait-ktor` / `kait-test` / `kait-store-jdbc` / `kait-mcp` /
+`kait-otel` / `kait-rag` / `kait-tools-sql` / `kait-bom`
+(`gradle/modules.txt` is the checked list; `kait-store-jdbc` is on Maven
+Central from 0.2.0-alpha.2 and the five after it from the release that
+follows; `kait-bom` apart, these are experimental). Package:
 `dev.ryvn.kait` for kait-api, `dev.ryvn.kait.core` for the runtime;
 every other artifact has its own subpackage
 (`dev.ryvn.kait.middleware`, `.openai`, `.ktor`, `.test`,
@@ -496,9 +498,10 @@ every other artifact has its own subpackage
   pause and resume in a run scope (`callAfterApproval`) and in the
   built-in loop (`start`, `decide`, `resume`), durable steps, SQLite
   and PostgreSQL stores for conversations and execution state
-  (kait-store-jdbc, on Maven Central from 0.2.0-alpha.2), an MCP tool bridge
-  (kait-mcp, unpublished), an OpenTelemetry listener (kait-otel,
-  unpublished), and retrieval as read tools (kait-rag, unpublished).
+  (kait-store-jdbc, on Maven Central from 0.2.0-alpha.2), and, published
+  after 0.2.0-alpha.2, an MCP tool bridge (kait-mcp), an OpenTelemetry
+  listener (kait-otel), read-only SQL tools (kait-tools-sql) and
+  retrieval as read tools (kait-rag).
 - Planned, not in 0.2.0-alpha.2: Anthropic and Gemini providers;
   PII-redaction middleware.
 - v0.3: minimal RAG — embeddings, chunking, vector store interface
@@ -626,12 +629,13 @@ kait/
 ├── kait-openai/
 ├── kait-ktor/
 ├── kait-test/
-├── kait-mcp/          experimental, unpublished
-├── kait-otel/         experimental, unpublished
-├── kait-rag/          experimental, unpublished
-├── kait-store-jdbc/   experimental, published from 0.2.0-alpha.2
-├── kait-tools-sql/    experimental, unpublished
-├── examples/          sixteen example projects
+├── kait-mcp/          experimental
+├── kait-otel/         experimental
+├── kait-rag/          experimental
+├── kait-store-jdbc/   experimental
+├── kait-tools-sql/    experimental
+├── kait-bom/          the versions of all of the above, no code
+├── examples/          seventeen example projects
 ├── proofs/
 │   └── koog-bridge/   unpublished proof over Koog primitives
 ├── preflight/         consumer builds run by ./gradlew preflight

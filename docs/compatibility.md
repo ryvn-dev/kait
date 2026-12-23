@@ -12,7 +12,7 @@ Oldest consumer Kotlin tested: 2.2.0
 |---|---|---|
 | JVM bytecode | Java 17 target (`jvmTarget = 17`) in every module | JDK 21 (Temurin) for the release gate `preflight`, and JDK 17 (Temurin) for `rehearseRelease` before each release, both run by hand while GitHub Actions is switched off; `.github/workflows/ci.yml` holds the gate on JDK 17 and 21 for when it is switched on (see RELEASING.md) |
 | Kotlin, library | Kotlin 2.5.0 compiler; the published modules' main code uses `languageVersion` and `apiVersion` 2.2, so their class metadata is version 2.2.0 | Every module's tests run on Kotlin 2.5.0 |
-| Kotlin, consumer | | `preflight/kotlin-floor` with the Kotlin Gradle and serialization plugins 2.2.0; `preflight/consumer`, `preflight/api-consumer` and `preflight/maven-consumer` with 2.5.0 |
+| Kotlin, consumer | | `preflight/kotlin-floor` with the Kotlin Gradle and serialization plugins 2.2.0; `preflight/consumer`, `preflight/api-consumer`, `preflight/bom-consumer` and `preflight/maven-consumer` with 2.5.0 |
 | kotlin-stdlib | POMs declare 2.2.0, the floor for compiling against Kait. Kait's own dependencies need a newer one at run time: kotlinx-serialization-json 1.11.0 declares 2.3.20 and Ktor 3.6.3 declares 2.3.21 | Resolved by each build: the 2.2.0 consumer compiles with 2.2.0 and runs on 2.3.21, because Gradle takes the newest. Maven takes the 2.2.0 of Kait's POMs, so a Maven project declares its own ([With Maven](#with-maven)) |
 | Ktor (`kait-openai`, `kait-ktor`) | 3.6.3 | Ktor 3.6.3 client and test host |
 | kotlinx.coroutines | 1.11.0 | The catalog version in the repository's builds; not pinned, so a dependency may raise it, and no check fails then |
@@ -76,6 +76,21 @@ newer than its own.
   lower declaration would not reach `kait` users, and its metadata
   (2.2.0) does not limit the floor.
 
+### kait-mcp needs Kotlin 2.3
+
+`kait-mcp` exposes the MCP Kotlin SDK 0.16.0, which requires
+kotlin-stdlib 2.4.21. A Kotlin 2.2 compiler cannot read that library, so
+a build with `kait-mcp` needs Kotlin 2.3 or newer: tried once by hand,
+2.2.0 fails with "Module was compiled with an incompatible version of
+Kotlin" and 2.3.21 compiles and runs. The other modules compile and run
+with 2.2.0; `kait-otel`, `kait-rag` and `kait-tools-sql` were tried by
+hand too.
+
+The SDK is a 0.x library and may break its API in any minor release, so
+keep the version `kait-mcp` names and upgrade the two together. The
+OpenTelemetry API that `kait-otel` names (1.69.1) keeps its stable API
+within 1.x, so a newer 1.x in your build is fine.
+
 ### With Maven
 
 Declare `kotlin-stdlib` yourself, at the version of your Kotlin
@@ -117,18 +132,22 @@ version by itself and needs nothing here.
 `gradle/modules.txt` lists every library module, whether it is
 published, and whether the whole module is experimental. The published
 modules are `kait`, `kait-api`, `kait-core`, `kait-middleware`,
-`kait-openai`, `kait-ktor`, `kait-test`, and the experimental
-`kait-store-jdbc`. `kait-api` holds the
+`kait-openai`, `kait-ktor`, `kait-test`, the experimental
+`kait-store-jdbc`, `kait-mcp`, `kait-otel`, `kait-rag` and
+`kait-tools-sql`, and `kait-bom`, which
+[names one version for all of them](modules.md#one-version-for-all-modules).
+`kait-api` holds the
 contracts (package `dev.ryvn.kait`); `kait-core` is the default
 runtime (package `dev.ryvn.kait.core`) and brings `kait-api` in.
 Providers, middleware, stores, Ktor routes and the test kit depend
 on `kait-api` alone in their main code, so depending on `kait-api`
 alone is enough to write a provider, middleware, store or runtime.
-`kait-mcp`, `kait-otel`, `kait-tools-sql` and `kait-rag` are experimental and unpublished: they
-exist only as source in this repository, and everything in them may
-change or be removed. `kait-store-jdbc` is experimental and published with the
-other modules from 0.2.0-alpha.2; everything in it may change in a
-minor release, and its POM names no JDBC driver. It holds
+
+Everything in an experimental module may change or be removed in a
+minor release. `kait-store-jdbc` is published from 0.2.0-alpha.2; the
+other four and `kait-bom` after it. The POMs of `kait-store-jdbc` and
+`kait-tools-sql` name no JDBC driver, and that of `kait-otel` no
+OpenTelemetry SDK or exporter. `kait-store-jdbc` holds
 `JdbcConversationStore` behind the versioned `ConversationStore` port and `JdbcExecutionStore` for runs, durable
 steps and approvals, so a paused turn resumes after a restart.
 
@@ -224,8 +243,8 @@ version stopped. What 0.2.0-alpha.2 does with what it does not have:
   (`<module>/api/<module>.api`). `checkKotlinAbi` runs in `preflight` and
   fails when the public API differs from the dump, so an API change
   cannot be released without an explicit dump update in its own commit
-  (see RELEASING.md). `kait-mcp`, `kait-otel`, `kait-tools-sql` and `kait-rag` have one too, checked
-  by each module's own `check`.
+  (see RELEASING.md). The test fixtures of `kait-rag`, which hold
+  `PassageSearchContract`, are the one published jar without a dump.
 - `checkCoreBudget` (for `kait-api` and `kait-core`),
   `checkMiddlewareBudget`, `checkStoreJdbcBudget`, `checkToolsSqlBudget`,
   `checkOpenTelemetryBudget` and `checkRagBudget` hold the size of
@@ -249,7 +268,9 @@ version stopped. What 0.2.0-alpha.2 does with what it does not have:
 - The consumer projects in `preflight/consumer` and
   `preflight/api-consumer` build against the locally published
   artifacts, as an application and as a `kait-api`-only runtime
-  would. `preflight/kotlin-floor` builds the quickstart with the
+  would. `preflight/bom-consumer` takes every Kait version from
+  `kait-bom` and runs an agent with the four modules published after
+  0.2.0-alpha.2. `preflight/kotlin-floor` builds the quickstart with the
   oldest consumer Kotlin stated above, and `checkKotlinFloor` keeps
   that statement equal to the version it uses.
 

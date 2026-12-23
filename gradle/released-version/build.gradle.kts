@@ -17,10 +17,16 @@ java {
 }
 
 val released: String = libs.versions.kait.released.get()
+
+/** Modules first published in the release after the named one, so not on Maven Central at that version. */
+val firstPublishedAfter = mapOf(
+    "0.2.0-alpha.2" to setOf("kait-mcp", "kait-otel", "kait-rag", "kait-tools-sql"),
+)
 val publishedModules: List<String> = rootProject.file("gradle/modules.txt").readLines()
     .map { it.trim().split(Regex("\\s+")) }
     .filter { it.size == 3 && it[1] == "published" }
     .map { it[0] }
+    .filter { it != "kait-bom" && it !in firstPublishedAfter[released].orEmpty() }
 
 dependencies {
     publishedModules.forEach { implementation("io.github.ryvn-dev:$it:$released") }
@@ -46,7 +52,7 @@ tasks.test { useJUnitPlatform() }
 
 val checkReleasedModules = tasks.register("checkReleasedModules") {
     group = "verification"
-    description = "Checks that every published module resolves from Maven Central at the released version (kait-released in gradle/libs.versions.toml) and that no module of this build takes its place."
+    description = "Checks that every module the released version has resolves from Maven Central at the released version (kait-released in gradle/libs.versions.toml) and that no module of this build takes its place."
     val artifacts = configurations.runtimeClasspath.flatMap { it.incoming.artifacts.resolvedArtifacts }
     val expected = publishedModules.map { "io.github.ryvn-dev:$it:$released" }.toSet()
     val version = released

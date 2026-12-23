@@ -5,17 +5,13 @@
 @Suppress("UNCHECKED_CAST")
 val publishedPurposes = rootProject.extra["publishedModuleDescriptions"] as Map<String, String>
 
-val unpublishedPurposes = mapOf(
-    ":kait-mcp" to "Experimental MCP adapter: imports a server's tools into an agent and exports Kait tools to an MCP server.",
-    ":kait-otel" to "Experimental OpenTelemetry listener: one span per run, model call and tool call, without content.",
-    ":kait-rag" to "Experimental retrieval: search tools over your documents, scoped by the run's context, with sources and citation checks.",
-    ":kait-tools-sql" to "Experimental read-only SQL tools: the model reads a SQLite database and cannot write to it.",
-)
+/** The purpose line of each library module that is not published yet; a published one uses its POM description. */
+val unpublishedPurposes = emptyMap<String, String>()
 
 val apiTextModules = file("gradle/modules.txt").readLines()
     .map { it.trim() }
     .filter { it.isNotEmpty() && !it.startsWith("#") }
-    .map { ":" + it.substringBefore(' ') }
+    .map { ":" + it.substringBefore(' ') } - rootProject.extra["platformModulePath"] as String
 val apiTextTool = "dev.ryvn.kait.correctness.ApiTextKt"
 
 fun Project.apiTextClasspath(): Configuration = configurations.create("apiTextClasspath") {

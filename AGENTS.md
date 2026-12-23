@@ -91,17 +91,18 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
 - `kait-test`
 - `kait-mcp`: experimental MCP adapter on the official Kotlin SDK;
   imported tools are read-only only when declared in code, others
-  write-gated deny-by-default. Experimental and unpublished for the
-  alpha, not in the default artifact.
+  write-gated deny-by-default. Published after 0.2.0-alpha.2, not in
+  the default artifact. The SDK is 0.x and brings kotlin-stdlib 2.4, so
+  a consumer needs a Kotlin 2.3 compiler.
 - `kait-otel`: experimental `openTelemetryListener` for
   `listenerMiddleware`; OpenTelemetry API only on the main classpath
-  (`checkOpenTelemetryBudget`), never content in a span. Experimental
-  and unpublished for the alpha, not in the default artifact.
+  (`checkOpenTelemetryBudget`), never content in a span.
+  Published after 0.2.0-alpha.2, not in the default artifact.
 - `kait-rag`: experimental retrieval: `searchTools` over a
   `PassageSearch`, `InMemoryDocumentIndex`, `sources` and
   `citationsWithoutSource`; depends on `kait-api` only
-  (`checkRagBudget`). Experimental and unpublished for the alpha, not
-  in the default artifact.
+  (`checkRagBudget`). Published after 0.2.0-alpha.2 with its test
+  fixtures (`PassageSearchContract`), not in the default artifact.
 - `kait-store-jdbc`: experimental JDBC conversation and execution
   stores, SQLite/PostgreSQL, published with the other modules from
   0.2.0-alpha.2, not in the default artifact. JDBC drivers stay the
@@ -109,9 +110,11 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
 - `kait-tools-sql`: experimental read-only SQL tools (`sqlTools`,
   `ReadOnlyDatabase`), SQLite. The connection enforces read-only, never
   a check of the SQL text; the driver is compile-only
-  (`checkToolsSqlBudget`). Experimental and unpublished for the alpha,
-  not in the default artifact.
-- `examples/*`, `proofs/*`, `preflight/consumer`, `preflight/api-consumer`, `preflight/kotlin-floor`, `preflight/maven-consumer`, `preflight/maven-project`, `gradle/release-guard`, `gradle/correctness-report`, `gradle/released-version`: not published.
+  (`checkToolsSqlBudget`). Published after 0.2.0-alpha.2, not in the
+  default artifact.
+- `kait-bom`: a `java-platform` that constrains every published module to
+  the build's version and names no third-party artifact. No code.
+- `examples/*`, `proofs/*`, `preflight/consumer`, `preflight/api-consumer`, `preflight/kotlin-floor`, `preflight/bom-consumer`, `preflight/maven-consumer`, `preflight/maven-project`, `gradle/release-guard`, `gradle/correctness-report`, `gradle/released-version`: not published.
 
 ## Module boundaries
 
@@ -321,5 +324,5 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   client has no request timeout, only a 10 s connect limit and a
   10 min limit on a silent connection, so the invoke timeout
   governs. Override in the builder only with a reason.
-- Honest limits to tell users: alpha API (0.2.0-alpha.2 on Maven Central), no RAG beyond the experimental, unpublished `kait-rag` (no embeddings, no vector store), no multi-agent beyond the experimental `childAgent`, no
+- Honest limits to tell users: alpha API (0.2.0-alpha.2 on Maven Central), no RAG beyond the experimental `kait-rag` (no embeddings, no vector store), no multi-agent beyond the experimental `childAgent`, no
   human-in-the-loop pause and resume in `invoke`/`stream` (asking a person inside `allow` is bounded by the run timeout; the experimental `start`/`resume` pause a turn for a write tool declared with `requireApproval`, and a store-backed run scope can wait with the experimental `callAfterApproval`), and the experimental `kaitStructuredOutput` route does not stream or pause.
