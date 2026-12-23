@@ -147,9 +147,12 @@ internal class ChildReceipt(
 
 /**
  * A write step [step] of child run [runId], a call of tool [tool], as its record says: Completed when it took effect,
- * Unknown when it was started and may have, Failed when it did not. It never holds the call's arguments or key.
+ * Unknown when it was started and may have, Failed or Rejected when it did not. It never holds the call's arguments or
+ * key.
  */
-internal class ChildWrite(val runId: String, val tool: String, val step: String, val outcome: ToolCallOutcome)
+internal class ChildWrite(val runId: String, val tool: String, val step: String, val outcome: ToolCallOutcome) {
+    val mayHaveTakenEffect: Boolean get() = outcome == ToolCallOutcome.Completed || outcome == ToolCallOutcome.Unknown
+}
 
 /**
  * The write steps of this run's tool calls, whatever they came to. A refused or denied call never started, so its step
@@ -160,7 +163,7 @@ private fun StoredRun.ownWrites(): List<ChildWrite> = steps.mapNotNull { record 
     val outcome = when (record) {
         is StepRecord.Started -> ToolCallOutcome.Unknown
         is StepRecord.Completed -> ToolCallOutcome.Completed
-        is StepRecord.Failed -> ToolCallOutcome.Failed
+        is StepRecord.Failed -> recordedResult(tool, record.error, completed = false).outcome
     }
     ChildWrite(run.runId, tool, record.step.id, outcome)
 }

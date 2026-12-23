@@ -35,7 +35,9 @@ import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.childAgent
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.resume
 import dev.ryvn.kait.runScope
+import dev.ryvn.kait.start
 import dev.ryvn.kait.streamResume
 import dev.ryvn.kait.streamTurn
 import dev.ryvn.kait.test.FakeModel
@@ -698,7 +700,6 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("The run's record leaves out a call whose model reply was cut off, though the stream and the model hear of it.")
     fun `the run's record holds a call whose reply was cut off`() = runTest {
         val told = ended(Case(finishReason = FinishReason.Length)).told()
 
@@ -794,20 +795,49 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("completedToolCalls names a write that a middleware answered without calling its handler.")
     fun `a write a middleware answered is not named among the calls that ran`() = runTest {
-        val agent = createAgent {
-            model = FakeModel { calls(ToolCall("call-1", "book", room("r-7"))) }
-            maxSteps = 2
-            tools {
-                writeTool<Room>("book", "Books a room.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { room, _ -> "book:${room.id}" }) { _, _, _ ->
-                    error("The handler ran.")
+        for (stored in listOf(false, true)) {
+            val agent = createAgent {
+                model = FakeModel { calls(ToolCall("call-1", "book", room("r-7")), ToolCall("call-2", "look", room("r-7")), ToolCall("call-3", "look", room("r-8"))) }
+                maxSteps = 2
+                if (stored) executionStore = kept
+                tools {
+                    writeTool<Room>("book", "Books a room.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { room, _ -> "book:${room.id}" }) { _, _, _ ->
+                        error("The handler ran.")
+                    }
+                    readTool<Room>("look", "Looks at a room.") { "seen" }
+                }
+                middleware {
+                    wrapToolCall { request, handler ->
+                        if (request.call.id == "call-3") handler(request) else ToolResult(request.call.id, "answered from a cache")
+                    }
                 }
             }
-            middleware { wrapToolCall { request, _ -> ToolResult(request.call.id, "answered from a cache") } }
+            val stopped = runCatching { if (stored) agent.start("go", "r1", owner = owner) else agent.invoke("go", Unit) }.exceptionOrNull()
+            assertEquals(listOf("look"), assertIs<MaxStepsExceededException>(stopped).completedToolCalls, "stored: $stored")
         }
-        val stopped = assertIs<MaxStepsExceededException>(runCatching { agent.invoke("go", Unit) }.exceptionOrNull())
-        assertEquals(emptyList(), stopped.completedToolCalls)
+    }
+
+    @Test
+    @Ignore("A paused turn keeps the result of a read, and not that a middleware answered it.")
+    fun `a read a middleware answered is not named among the calls that ran after its turn paused`() = runTest {
+        val agent = createAgent {
+            model = FakeModel { calls(ToolCall("call-1", "look", room("r-7")), ToolCall("call-2", "book", room("r-7"))) }
+            maxSteps = 2
+            executionStore = kept
+            tools {
+                book(Case(), Person.Approves)
+                readTool<Room>("look", "Looks at a room.") { error("The handler ran.") }
+            }
+            middleware {
+                wrapToolCall { request, handler ->
+                    if (request.call.name == "book") handler(request) else ToolResult(request.call.id, "answered from a cache")
+                }
+            }
+        }
+        val waiting = assertIs<Turn.AwaitingApproval>(agent.start("go", "r1", owner = owner)).approvals.single()
+        val stopped = runCatching { agent.resume("r1", owner, approval(waiting.approvalId, Person.Approves)) }.exceptionOrNull()
+        assertEquals(listOf("book"), assertIs<MaxStepsExceededException>(stopped).completedToolCalls)
     }
 
     @Test

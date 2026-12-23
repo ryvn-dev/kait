@@ -105,6 +105,38 @@ class ChildUnsettledWritesTest {
         val read = output(parent().start("Reserve", alice, "r1", owner = aliceOwner))
 
         assertTrue("nothing more of it will run" in read.text, read.text)
+        assertEquals(emptyList(), childWrites("r1"))
+    }
+
+    @Test
+    fun `a child whose write its handler refused and that then failed stays a plain failure`() = runBlocking {
+        var tried = false
+        shop.onReserve = {
+            tried = true
+            throw ToolDeniedException("reserve", "not this lamp")
+        }
+        shop.onChildModel = { if (tried) throw ProviderException(400, "bad request") }
+
+        val read = output(parent().start("Reserve", alice, "r1", owner = aliceOwner))
+
+        assertTrue("nothing more of it will run" in read.text, read.text)
+        assertEquals(emptyList(), childWrites("r1"))
+    }
+
+    @Test
+    fun `a write its handler refused is Rejected in the parent's record when the child is resumed`() = runBlocking {
+        var tried = false
+        shop.onReserve = {
+            tried = true
+            throw ToolDeniedException("reserve", "not this lamp")
+        }
+        shop.onChildModel = { if (tried) throw ProviderException(503, "unavailable") }
+        assertFailsWith<ProviderException> { parent().start("Reserve", alice, "r1", owner = aliceOwner) }
+        shop.onChildModel = {}
+
+        assertIs<Turn.Completed>(parent().resume("r1", alice, aliceOwner))
+
+        assertEquals(listOf(listOf(child, "reserve", step.id, "Rejected")), childWrites("r1"))
     }
 
     @Test

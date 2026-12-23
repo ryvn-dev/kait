@@ -631,7 +631,7 @@ internal class TurnSession(
      */
     suspend fun writes(lastStep: Int): List<ChildWrite> =
         durable.store.writesOf(durable.mutex.withLock { durable.loadOrCreate() }, lastStep)
-            .filter { it.outcome != ToolCallOutcome.Failed }
+            .filter { it.mayHaveTakenEffect }
 
     /**
      * Marks the run finished: its answer was returned and its history saved; it cannot be resumed again. A child run

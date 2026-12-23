@@ -126,6 +126,14 @@ pre-release: the API may change in any 0.x version.
     started until it is reconciled.
   - A call that a person denied is streamed also when another call of the
     same reply still waits and the turn pauses again. No stream had it.
+  - The run's record has every call of a reply that was cut off, or that
+    calls a child agent beside other tools, as `Rejected`. It had none of
+    them.
+  - `MaxStepsExceededException.completedToolCalls` and its message leave
+    out a call that a `wrapToolCall` middleware answered without calling
+    the tool.
+  - The parent's run record names a child agent's write that its own
+    handler refused `Rejected`, not `Failed`.
 - A write that a cancellation or a time limit stops before its handler is
   called ends `Cancelled`, not `Unknown` (stable API behaviour): it did
   not start. It is still `Unknown` when the store may hold its start.

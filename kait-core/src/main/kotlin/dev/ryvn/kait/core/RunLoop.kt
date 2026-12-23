@@ -262,10 +262,13 @@ internal class RunLoop<C>(
                 ?: TurnCheckpoint.Model(now, prefix)
         }
 
+        fun operationId(index: Int): String = operationIdFor(loopRun?.runId ?: "", step, index)
+
         fun appendToolResults(toolCalls: List<ToolCall>, toolResults: List<ToolResult>) {
-            completedToolCalls += toolCalls.zip(toolResults)
-                .filter { (_, result) -> result.outcome != ToolCallOutcome.Rejected }
-                .map { (call, _) -> call.name }
+            toolCalls.forEachIndexed { index, call ->
+                val answered = loopRun?.answeredByMiddleware?.remove(operationId(index)) == true
+                if (!answered && toolResults[index].outcome != ToolCallOutcome.Rejected) completedToolCalls += call.name
+            }
             for ((call, toolResult) in toolCalls.zip(toolResults)) {
                 messages.append(
                     Message.ToolOutput(
@@ -514,9 +517,10 @@ internal class RunLoop<C>(
                 }
                 unsettled = null
                 val toolResults = if (response.finishReason == FinishReason.Length) {
-                    toolCalls.map { call ->
-                        toolPipeline.toolError(
+                    toolCalls.mapIndexed { index, call ->
+                        toolPipeline.refuse(
                             call,
+                            operationId(index),
                             "Model output was truncated (finishReason=LENGTH) during " +
                                 "tool call '${call.name}', so it was not executed. " +
                                 "Call the tool again with complete arguments.",

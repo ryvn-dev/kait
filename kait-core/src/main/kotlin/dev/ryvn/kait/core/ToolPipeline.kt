@@ -122,9 +122,7 @@ internal class ToolPipeline<C>(
         val call = input.call
         val recorder = (currentCoroutineContext()[KaitRun] as? LoopRun)?.recorder
         val known = toolsByName[call.name]
-        if (call.argumentsError != null || known == null) {
-            recorder?.let { ToolTrace(it, input.recordSource, write = known?.writes == true).refused() }
-        }
+        if (call.argumentsError != null || known == null) recordRefused(call, input.recordSource)
         if (call.argumentsError != null) {
             return toolError(
                 call,
@@ -532,6 +530,11 @@ internal class ToolPipeline<C>(
         } else {
             child.keep(settle(factsOf(frame, end), StoredEnd.Stored)) ?: return end.answer ?: throw end.failure!!
         }
+        // A child agent that a resume does not reach again ran before.
+        val ran = settled.handler != HandlerEnd.NotCalled || child?.resumed == true
+        if (!ran && frame.approved != null && frame.input.origin is ToolCallOrigin.Loop) {
+            (currentCoroutineContext()[KaitRun] as? LoopRun)?.answeredByMiddleware?.add(frame.input.operationId)
+        }
         val failure = tell(frame, request, end, settled) ?: return settled.result(call.id)
         val sent = frame.approved?.request
         if (frame.input.recordsInterruptedWrite && failure is CancellationException && frame.tool.writes &&
@@ -727,12 +730,23 @@ internal class ToolPipeline<C>(
         }
     }
 
+    /** Refuses [call], a call of the model under [operationId], before anything is asked about it, with [message]. */
+    suspend fun refuse(call: ToolCall, operationId: String, message: String, emit: (suspend (AgentEvent) -> Unit)?): ToolResult {
+        recordRefused(call, "call:$operationId")
+        return toolError(call, message, emit, throwOnToolError)
+    }
+
+    private suspend fun recordRefused(call: ToolCall, source: String) {
+        val recorder = (currentCoroutineContext()[KaitRun] as? LoopRun)?.recorder ?: return
+        ToolTrace(recorder, source, write = toolsByName[call.name]?.writes == true).refused()
+    }
+
     /** Refuses a call that never had a tool to run, with [message] for the model and the stream; throws it instead when [throwErrors]. */
-    suspend fun toolError(
+    private suspend fun toolError(
         call: ToolCall,
         message: String,
         emit: (suspend (AgentEvent) -> Unit)?,
-        throwErrors: Boolean = throwOnToolError,
+        throwErrors: Boolean,
     ): ToolResult {
         val outcome = ToolOperation().end(OperationEvent.Refused)
         val refused = ToolResult(call.id, "Error: $message", isError = true).withOutcome(outcome)

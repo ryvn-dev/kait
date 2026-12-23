@@ -159,7 +159,8 @@ public class MaxStepsExceededException(
     /**
      * Names of the tool calls that ran before the step limit, failed ones included. A call refused before it ran
      * (outcome `Rejected`: from a truncated reply, unknown, with invalid arguments, denied, or over a call limit) is
-     * left out, and so is not counted in the message.
+     * left out, and so is one that a `wrapToolCall` middleware answered without calling the tool. Neither is counted in
+     * the message.
      */
     public val completedToolCalls: List<String> = emptyList(),
 ) : KaitException(

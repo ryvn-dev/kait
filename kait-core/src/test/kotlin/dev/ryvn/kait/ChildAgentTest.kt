@@ -264,6 +264,8 @@ class ChildAgentTest {
         val refusals = turn.result.messages.filterIsInstance<Message.ToolOutput>()
         assertEquals(2, refusals.size)
         assertTrue(refusals.all { it.isError && "KAIT-E135" in it.text }, refusals.toString())
+        val moves = store.runRecord("r2")["events"]!!.jsonArray.map { it.jsonObject }.filter { it["kind"]!!.jsonPrimitive.content == "tool.moved" }
+        assertEquals(listOf("Rejected", "Rejected"), moves.map { it["outcome"]!!.jsonPrimitive.content })
         assertEquals(emptyList(), shop.reserved)
         assertEquals(0, shop.childRequests.get())
     }

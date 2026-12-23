@@ -538,6 +538,10 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   model only. When the process stopped after the store took that end and
   before the stream and a listener were told, they never hear of it; the
   step and the run's record have it ([streamed events](events.md)).
+- `MaxStepsExceededException.completedToolCalls` names a read that a
+  `wrapToolCall` middleware answered without calling it when the turn
+  paused for a person in that step and was then resumed: the paused turn
+  keeps the read's result, not where it came from.
 - When a call to a child agent ended with an exception and the process
   stopped before the turn was finished, the next `resume` streams that
   call's `ToolStarted` and `ToolFinished` again, with the recorded

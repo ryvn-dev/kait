@@ -156,7 +156,10 @@ internal class ChildCalls<C>(
             val refusal = "KAIT-E135: $names hands work to another agent and must be the only tool call of its step, so " +
                 "none of the ${calls.size} calls of this step ran. Call $names again on its own, and the other tools " +
                 "in a later step."
-            return calls.mapIndexed { index, call -> known[index]?.withToolCallId(call.id) ?: pipeline.toolError(call, refusal, emit) }
+            return calls.mapIndexed { index, call ->
+                known[index]?.withToolCallId(call.id)
+                    ?: pipeline.refuse(call, operationIdFor(turn.durable.runId, step, index), refusal, emit)
+            }
         }
         val call = calls.single()
         turn.delegated = null
@@ -472,7 +475,7 @@ internal class ChildCalls<C>(
                 val state = open.run.state
                 open.outcomeUnknown.firstOrNull()?.let { throw startedConflict(store, childId, it) }
                 TurnCheckpoint.childOf(state)?.let { finishBelow(childId, it, code) }
-                val writes = store.writesOf(open, TurnCheckpoint.stepOf(state)).filter { it.outcome != ToolCallOutcome.Failed }
+                val writes = store.writesOf(open, TurnCheckpoint.stepOf(state)).filter { it.mayHaveTakenEffect }
                 val receipt = ChildReceipt(completed = false, "", code, TurnCheckpoint.spentIn(childId, state), writes)
                 ancestry.check()
                 store.saveRun(childId, RunStatus.Finished, TurnCheckpoint.abandoned(state, receipt), open.run.version)
@@ -587,7 +590,7 @@ internal class ChildCalls<C>(
     /** [receipt] of the [finished] run of [child] with its writes, which one saved before receipts held them reads from the run. */
     private suspend fun withWrites(receipt: ChildReceipt, finished: StoredRun, child: LoopAgent<C>): ChildReceipt {
         if (receipt.writes != null) return receipt
-        val writes = store.writesOf(finished, child.lastDelegatingStep).filter { it.outcome != ToolCallOutcome.Failed }
+        val writes = store.writesOf(finished, child.lastDelegatingStep).filter { it.mayHaveTakenEffect }
         return ChildReceipt(receipt.completed, receipt.text, receipt.code, receipt.charge, writes)
     }
 

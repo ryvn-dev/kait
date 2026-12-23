@@ -9,6 +9,7 @@ import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.TokenPricing
 import dev.ryvn.kait.Usage
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -46,6 +47,9 @@ internal class LoopRun(
     /** Counts what a child run spends against the runs above it; null for any other run. */
     val above: ChildTally? = null,
 ) : KaitRun(runId) {
+    /** The operation ids of the model's calls that a middleware answered without calling their handler. */
+    val answeredByMiddleware: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** What this run spent so far, its own child runs included. */
     val spent: ChildCharge
         get() = tokens.get().let { ChildCharge(providerAttempts.get(), it.input, it.output) }
