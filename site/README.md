@@ -41,6 +41,10 @@ Coding agents get the same pages in another form:
 - `<page>/index.md` beside each page is its Markdown, with full addresses in the links.
 - `llms-full.txt` is the repository's `llms-full.txt`, followed by the parts of its `llms.txt` about modules, API and routes.
 
+The row above the title of a page is `theme/partials/actions.html`: the page's Markdown, and links that open a
+conversation about it. The address of the documentation server is `docsServer` in `gradle/site.gradle.kts`; to change it, change
+it there and in `docs/guide/coding-agents.md`. The build fails while the two differ.
+
 `gradle/site.gradle.kts` copies the pages to `build/site-sources`. On the way it points links to other files of the
 repository to GitHub, at the tag `v<version>` of the version in `build.gradle.kts`, and fails if such a file does not
 exist. Then it builds the pages, checks that they load nothing from another host, and checks every link and anchor inside

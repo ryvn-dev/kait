@@ -8,6 +8,36 @@
   color: var(--md-default-fg-color--light);
 }
 
+/* The row above the title of a page: partials/actions.html. */
+.kait-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.8rem;
+  margin-bottom: 0.6rem;
+  font-size: 0.64rem;
+}
+
+.kait-actions a,
+.kait-actions button {
+  padding: 0.1rem 0;
+  font: inherit;
+  color: var(--md-default-fg-color--light);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.kait-actions a:hover,
+.kait-actions button:hover {
+  color: var(--md-typeset-a-color);
+  text-decoration: underline;
+}
+
+@media print {
+  .kait-actions {
+    display: none;
+  }
+}
+
 /* Below the header with its tabs, and close enough to it for "On this page" to mark the heading a link leads to. */
 @media screen and (min-width: 76.25em) {
   .md-header--lifted ~ .md-container .md-typeset :target {

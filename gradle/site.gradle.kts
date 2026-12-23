@@ -25,6 +25,9 @@ val publishedSite = "https://ryvn-dev.github.io/kait/"
 val siteUrl = providers.gradleProperty("siteUrl").orElse(publishedSite).map { it.trimEnd('/') + "/" }
 val sitePython = providers.gradleProperty("sitePython").orElse("python3")
 
+/** The server that lets a coding agent read the site. docs/guide/coding-agents.md states it in full, and the build checks that it is this one. */
+val docsServer = "https://ryvn-dev.gitmcp.io/kait"
+
 // Built under the path it is served from, so that build/site can be served as it is.
 val siteOutput = layout.buildDirectory.dir(siteUrl.map { "site/" + URI(it).path.trim('/') })
 val siteSourcesDir = layout.buildDirectory.dir("site-sources")
@@ -66,6 +69,8 @@ val siteSources = tasks.register("siteSources") {
     val home = file("site/home.md")
     val index = file("docs/README.md")
     val agentsHead = file("site/llms-head.md")
+    val agentsPage = file("docs/guide/coding-agents.md")
+    val server = docsServer
     val shortSummary = file("llms.txt")
     val fullSummary = file("llms-full.txt")
     val settings = file("site/mkdocs.yml")
@@ -82,6 +87,7 @@ val siteSources = tasks.register("siteSources") {
     inputs.dir(theme)
     inputs.property("url", url)
     inputs.property("release", release)
+    inputs.property("server", server)
     outputs.dir(target)
     doLast {
         val problems = linkedSetOf<String>()
@@ -172,6 +178,9 @@ val siteSources = tasks.register("siteSources") {
             }
         }
         (made.values + pages.values - descriptions.keys).forEach { problems += "docs/README.md: no item starts with a link to $it, so the site's menu would miss it." }
+
+        val servers = agentsPage.readText().split("```").filterIndexed { at, _ -> at % 2 == 1 }.flatMap { Regex("""https?://[^\s"]+""").findAll(it).map { match -> match.value } }
+        if (servers.toSet() != setOf(server)) problems += "${name(agentsPage)}: the settings name ${servers.toSet()}, and docsServer in gradle/site.gradle.kts is $server."
 
         services.files.delete { delete(target) }
         val output = target.get().asFile
