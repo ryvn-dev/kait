@@ -134,6 +134,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   failure; Kait takes that word and cannot check it. Any other failure
   of a block leaves the step started, so an operator has to reconcile
   it ([durable-steps.md](durable-steps.md#when-the-block-throws)).
+- A read after approval (`callAfterApproval`) that fails, or whose
+  `wrapToolCall` middleware throws after it ran, has its step recorded
+  as failed: a read has no effect to look for. Every later call of that
+  step reads the failure, the read does not run again under it, and what
+  it had returned is not kept (`ApprovalCallTest`).
 - An approval step started by `callAfterApproval`, and every write of
   a turn of `start` and `resume`, carries an owner and a lease end
   (`owner`, `leaseUntil`) in its intent. Four things follow. First,
@@ -359,6 +364,15 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   throw while the rest of a write's call still runs. When the listener's
   part of that call ends just as the runtime reports the recorded end,
   `onToolCall` may never be called for it.
+- When recording the start of a write, or of any call after approval,
+  fails in a way that may have stored it, the call ends `Unknown` though
+  its handler did not run, and a listener is told `Unknown` too, for a
+  read as well (`ListenerCutOffToolTest`). Look at the step with
+  `loadRun`: one that is started has to be reconciled.
+- When a `wrapToolCall` middleware ends while the start of a write's
+  first attempt is being recorded, the handler never runs, but the step
+  was already recorded as started: the write ends `Unknown` and has to be
+  reconciled, although nothing ran (`LeftBehindWriteTest`).
 - A resumed turn reads a write you reconciled as you recorded it, except
   in two cases, where what a hook made of the unknown result stays. The
   hook turned it into a result that is no error. Or its text no longer
@@ -372,6 +386,11 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   middle of the history, an earlier result can keep its old text, unless
   that text names the key the write was recorded under. It can also read
   the end of the same call made in a neighbouring step.
+- When two calls of one reply share an id, as from a server that sends
+  none, that resume finds a write you reconciled only by the key in the
+  text the model read. A result whose text names no key of the step,
+  because the tool threw `UnknownToolOutcomeException` with a key of its
+  own or a hook replaced the text, stays as the model was told.
 - An imported MCP write that the server answers with `isError` is
   reported `Failed`, on the server's word, so the model may call it
   again under a new key. It is `Unknown` when the call throws (a lost
@@ -520,7 +539,12 @@ uses the tables stopped
   the call is reported `Unknown`, though no step was started and there is
   nothing to reconcile. When the start took the last event, the handler
   is not called and the step stays started: the record shows no
-  `HandlerCalled` for the call, so reconcile the step as failed.
+  `HandlerCalled` for the call, so reconcile the step as failed. Only the
+  step of a read after approval is ended as failed by itself, when the
+  event of its handler call is the first one that finds no room.
+- A full run record also goes without the end event of a delegation that
+  a `resume` refused, so that the child's run can still be finished
+  (`RevokedDelegationTest`).
 - On a full run record, a model call in the block of a `durableStep`
   fails and leaves that step started, and a write that a `runScope` calls
   outside any step ends `Unknown` (KAIT-E123), since nothing else records
