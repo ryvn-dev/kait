@@ -82,7 +82,8 @@ public class PdfDocument internal constructor(
  * **Limits.** At most [maxFileBytes] bytes, [maxPages] pages, [maxPageChars] characters on one page and [maxChars] in
  * all. Compressed data that has to be unpacked may grow to [maxDecodedBytes] in all and a quarter of that in one
  * stream; images are not unpacked. The call returns within about [timeout]: a parser that does not stop then is left
- * behind on its own daemon thread. These limits do not add up to an exact bound on memory.
+ * behind on its own daemon thread, and nothing limits how many there are. These limits do not bound memory: a hostile
+ * file of a kilobyte can fill the heap, so read files of people you do not trust in a process of its own.
  *
  * A file that cannot be opened at all throws the [java.io.IOException] of the file system. Limits below 1 are refused with
  * [IllegalArgumentException].
