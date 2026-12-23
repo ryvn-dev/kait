@@ -1,11 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="225 120 560 560">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="132 89 720 720">
   <g stroke-linejoin="round" stroke-linecap="round">
-    <path d="M440 535 C 430 575, 400 600, 372 604 C 344 608, 334 584, 352 574 C 372 564, 386 590, 370 616 C 352 644, 312 656, 276 650" fill="none" stroke="#a3abb5" stroke-width="22"/>
-    <path d="M612 150 L388 260 L537 318 Z" fill="#a9cfe3"/>
-    <path d="M612 150 L690 378 L537 318 Z" fill="#f3cf62"/>
-    <path d="M690 378 L440 535 L537 318 Z" fill="#a9cfe3"/>
-    <path d="M388 260 L440 535 L537 318 Z" fill="#f3cf62"/>
-    <path d="M612 150 L440 535 M388 260 L690 378" fill="none" stroke="#2f3b4c" stroke-width="16"/>
-    <path d="M612 150 L690 378 L440 535 L388 260 Z" fill="none" stroke="#2f3b4c" stroke-width="28"/>
+    <path d="M378 560 C 350 620, 362 682, 432 690 C 502 698, 548 642, 600 678 C 642 708, 662 760, 692 792" fill="none" stroke="#a9c8ea" stroke-width="36"/>
+    <path d="M551 108 L293 243 L477 294 Z" fill="#a9c8ea"/>
+    <path d="M551 108 L672 352 L477 294 Z" fill="#f5dd8f"/>
+    <path d="M672 352 L378 560 L477 294 Z" fill="#a9c8ea"/>
+    <path d="M293 243 L378 560 L477 294 Z" fill="#f5dd8f"/>
+    <path d="M551 108 L672 352 L378 560 L293 243 Z" fill="none" stroke="#6f7b8a" stroke-width="16"/>
+    <path d="M551 108 L378 560 M293 243 L672 352" fill="none" stroke="#8c9199" stroke-width="20"/>
   </g>
 </svg>
