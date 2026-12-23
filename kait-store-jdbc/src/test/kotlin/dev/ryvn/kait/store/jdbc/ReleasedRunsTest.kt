@@ -15,19 +15,17 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
-import org.junit.jupiter.api.Timeout
 import java.io.File
 import java.time.Duration
-import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 
 /**
  * This build on databases a released version wrote (`:released-version:writeStoredRuns`): it reads every run as that
  * version read it, and continues it to the same answers, rows, events and writes outside.
  */
-@Timeout(value = 300, unit = TimeUnit.SECONDS)
 abstract class ReleasedRunsTest {
 
     protected abstract val dialect: JdbcDialect
@@ -42,7 +40,9 @@ abstract class ReleasedRunsTest {
         return releases().flatMap { release ->
             val manifest = Json.parseToJsonElement(File(release, "$fileName.json").readText()).jsonObject
             manifest.getValue("runs").jsonArray.map { it.jsonObject }.map { expected ->
-                DynamicTest.dynamicTest("${release.name}: ${expected.text("run")}") { compare(release, expected) }
+                DynamicTest.dynamicTest("${release.name}: ${expected.text("run")}") {
+                    assertTimeoutPreemptively(Duration.ofSeconds(60)) { compare(release, expected) }
+                }
             }
         }
     }
