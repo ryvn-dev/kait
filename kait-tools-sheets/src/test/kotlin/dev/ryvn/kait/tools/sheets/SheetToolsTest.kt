@@ -199,6 +199,14 @@ class SheetToolsTest {
     }
 
     @Test
+    fun `reading rows stops at the limit on them too`() = runBlocking {
+        val rows = SheetFile.open(directory.text("n.csv", "n\n" + "1\n".repeat(20)), maxRows = 10)
+
+        assertContains(failure { Kit(Unit) { sheetTools { rows } }.read("data", fromRow = 15) }, "a sheet has more than 10 rows")
+        assertContains(Kit(Unit) { sheetTools(maxRows = 5) { rows } }.read("data"), "Rows 1 to 5; more follow.")
+    }
+
+    @Test
     fun `in a run a refused file is an error result and a path without a file ends it`() = runBlocking<Unit> {
         val broken = directory.text("broken.csv", "a\n\"open\n")
         val fake = FakeModel.ofSteps(FakeStep.toolCall("sheet_list"), FakeStep.toolCall("sheet_describe", """{"sheet":"data"}"""), FakeStep.reply("It is broken."))

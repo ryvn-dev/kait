@@ -211,12 +211,14 @@ private class SheetReader(private val source: SheetSource, private val maxRows: 
         }
         chosen?.let { width = it.max() + 1 }
         var header: Header? = null
+        var rows = 0L
         source.rows(sheet) { row ->
             val known = header
             if (known == null) {
                 header = Header(row).also(::makeRoom)
                 true
             } else {
+                budget.requireRows(++rows)
                 if (chosen == null && row.size > maxOf(width, known.width)) {
                     width = row.size
                     makeRoom(known)
