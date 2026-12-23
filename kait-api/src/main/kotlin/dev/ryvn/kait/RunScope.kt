@@ -209,7 +209,8 @@ public abstract class KaitRunScope<C> {
 
     /**
      * Experimental: calls tool [toolName] with [arguments] as durable step [id] at [version], only once a person approved
-     * exactly this call. Each call first runs the tool's allow check and the agent's restrictions with this scope's
+     * exactly this call. Only this call asks for the approval: declare the tool with `requireApproval` too, or a model of
+     * the same agent that calls it runs it with no approval. Each call first runs the tool's allow check and the agent's restrictions with this scope's
      * context, so authority comes from the current process, never from the store; a rejection there is returned and
      * not recorded. Then, by the step's approval:
      * - none, expired, or bound to other arguments, [principal], [tenant] or [domainVersion]: the old approval is never

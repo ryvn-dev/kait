@@ -15,8 +15,10 @@ Three phases, each safe to repeat with the same `runId`:
    quietly change what will be paid. `callAfterApproval` then requests
    approval for exactly that draft as the `pay_invoice` write tool: the
    binding hashes the payout arguments and pins the principal, tenant, and
-   invoice version. The run is left `Waiting`.
-2. **Decide** — an approver approves or denies through the store. Approvers
+   invoice version. The tool is also declared with `requireApproval`, so a
+   model that calls it by itself pays nothing. The run is left `Waiting`.
+2. **Decide** — an approver approves or denies through the store; the
+   requester is refused. Approvers
    act outside the run and need no run version. A decision is final, and an
    approval that expires undecided can no longer be decided or used.
 3. **Execute** — calls `callAfterApproval` again with the same draft,
@@ -46,7 +48,8 @@ process.
 
 Tests cover proposing twice across a reopened SQLite store with one model
 call, paying once across restarts and repeats, pending and denied approvals
-paying nothing, an approval not covering another tenant or a newer invoice
+paying nothing, the requester refused as approver, a model calling the
+payment tool by itself paying nothing, an approval not covering another tenant or a newer invoice
 version, expiry blocking both decision and payment, a model draft that
 changes the amount never reaching approval (the failed step is final for
 that `runId` — use a new one for a corrected proposal), and a pay step left

@@ -523,14 +523,22 @@ throws `IllegalArgumentException`.
 
 `callAfterApproval` (experimental, on a store-backed run scope) runs a
 write tool only after a person approved exactly that call, and keeps
-working across restarts. The first process, and any process that
-resumes the run later, runs the same code:
+working across restarts. Declare the tool with `requireApproval` all
+the same: `callAfterApproval` guards its own call only, and a model
+that calls a tool declared without it, in `invoke`, `stream`, `start`
+or the scope's tool port, runs it with no approval. The declared
+principal, tenant and domain version must give the values you pass to
+`callAfterApproval`, or the approved call is refused. The first
+process, and any process that resumes the run later, runs the same
+code:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/approval/ApprovalResume.kt#approval -->
 ```kotlin
-val store = JdbcExecutionStore(dataSource, JdbcDialect.PostgreSql)
+val store = JdbcExecutionStore(dataSource, JdbcDialect.Sqlite) // PostgreSql when several hosts share it
+val managers: suspend (ApprovalRecord, String) -> Boolean = { _, decidedBy -> decidedBy.startsWith("manager-") }
 val agent = createAgent<Session> {
     model = chatModel
+    executionStore = store
     tools {
         writeTool<Refund>(
             "refund",
@@ -539,6 +547,14 @@ val agent = createAgent<Session> {
                 if (session.canRefund) ToolDecision.Allow else ToolDecision.Deny("no refund authority")
             },
             idempotencyKey = { refund, _ -> "refund:${refund.orderId}" },
+            // Without this, a model that calls the tool in a turn or in `invoke` runs it with no approval.
+            approval = requireApproval(
+                principal = { _, session -> session.user },
+                tenant = { _, _ -> "acme" },
+                domainVersion = { refund, _ -> orderVersion(refund.orderId) },
+                approvers = managers,
+                expiresIn = 1.hours,
+            ),
         ) { refund, _, idempotencyKey -> issueRefund(refund, idempotencyKey) }
     }
 }
@@ -555,8 +571,9 @@ val call = agent.runScope(store, "refund-o-1", session) {
         },
         principal = session.user,
         tenant = "acme",
-        domainVersion = "order-o-1@3",
+        domainVersion = orderVersion("o-1"),
         expiresAt = Instant.now().plus(Duration.ofHours(1)),
+        approvers = managers,
     )
 }
 when (call) {

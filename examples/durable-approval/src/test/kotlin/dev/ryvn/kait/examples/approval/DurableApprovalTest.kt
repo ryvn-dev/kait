@@ -11,6 +11,7 @@ import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -47,12 +48,10 @@ class DurableApprovalTest {
         model: FakeModel,
         payouts: Payouts = Payouts(),
         clock: Clock = MutableClock(start),
-    ): DurablePayouts = DurablePayouts(
-        payoutAgent(model, payouts),
-        openSqliteStore(db, clock),
-        clock = clock,
-        approvalTtl = Duration.ofHours(1),
-    )
+    ): DurablePayouts {
+        val store = openSqliteStore(db, clock)
+        return DurablePayouts(payoutAgent(model, payouts, store), store, clock = clock, approvalTtl = Duration.ofHours(1))
+    }
 
     @Test
     fun `propose resumes from SQLite without calling the model again`() = runBlocking {
@@ -120,6 +119,35 @@ class DurableApprovalTest {
             PayoutOutcome.NotApproved(ApprovalState.Denied),
             flow.execute("run-denied", invoice, "alice", "acme"),
         )
+        assertEquals(0, payouts.paidCount)
+    }
+
+    @Test
+    fun `the requester cannot approve the payout they asked for`() = runBlocking {
+        val payouts = Payouts()
+        val flow = flow(dbFile(), FakeModel.scripted(draftJson), payouts)
+        flow.propose("run-1", invoice, principal = "alice", tenant = "acme")
+
+        val refused = assertFailsWith<ExecutionConflictException> {
+            flow.decide("run-1", approved = true, decidedBy = "alice")
+        }
+
+        assertEquals(ExecutionConflictReason.ApproverRefused, refused.reason)
+        assertEquals(ApprovalState.Pending, flow.approval("run-1")?.state)
+        assertEquals(0, payouts.paidCount)
+    }
+
+    @Test
+    fun `a model that calls the payment tool by itself pays nothing`() = runBlocking {
+        val payouts = Payouts()
+        val model = FakeModel.ofSteps(FakeStep.toolCall("pay_invoice", draftJson))
+        val agent = payoutAgent(model, payouts, openSqliteStore(dbFile()))
+
+        val refused = assertFailsWith<KaitConfigurationException> {
+            agent.invoke("Pay invoice-42", PayoutRequest("alice", "acme", "v1"))
+        }
+
+        assertEquals("KAIT-E135", refused.code)
         assertEquals(0, payouts.paidCount)
     }
 

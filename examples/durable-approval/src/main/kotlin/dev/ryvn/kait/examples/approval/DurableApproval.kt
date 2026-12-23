@@ -2,6 +2,7 @@
 
 package dev.ryvn.kait.examples.approval
 
+import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ApprovalCall
 import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.ApprovalState
@@ -10,7 +11,6 @@ import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelPortRequest
-import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
@@ -30,6 +30,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import org.sqlite.SQLiteDataSource
+import kotlin.time.Duration.Companion.hours
 
 /** The business object a payout is about; [version] changes whenever the invoice changes. */
 @Serializable
@@ -38,6 +39,9 @@ data class Invoice(val id: String, val payee: String, val amountUsd: Int, val ve
 /** What the model proposes. It is checked against the invoice before anyone is asked to approve it. */
 @Serializable
 data class PayoutDraft(val invoiceId: String, val payee: String, val amountUsd: Int, val memo: String)
+
+/** Who asks for a payout, for which tenant, and the version of the invoice they saw. */
+class PayoutRequest(val principal: String, val tenant: String, val invoiceVersion: String)
 
 @Serializable
 data class PayoutReceipt(val receiptId: String, val invoiceId: String, val amountUsd: Int, val idempotencyKey: String)
@@ -61,6 +65,10 @@ sealed interface PayoutOutcome {
     data class Refused(val reason: String) : PayoutOutcome
 }
 
+/** Who may approve a payout: anyone but the principal who asked for it. */
+val notTheRequester: suspend (ApprovalRecord, String) -> Boolean =
+    { approval, decidedBy -> decidedBy != approval.binding.principal }
+
 /**
  * Propose, wait for a human decision, then pay exactly once, with every phase
  * recorded in [store] so a new process can pick the run up where the last one
@@ -68,7 +76,7 @@ sealed interface PayoutOutcome {
  * never reuse it for a different payout.
  */
 class DurablePayouts(
-    private val agent: SimpleAgent,
+    private val agent: Agent<PayoutRequest>,
     private val store: ExecutionStore,
     private val clock: Clock = Clock.systemUTC(),
     private val approvalTtl: Duration = Duration.ofHours(1),
@@ -81,7 +89,8 @@ class DurablePayouts(
      * KAIT-E133.
      */
     suspend fun propose(runId: String, invoice: Invoice, principal: String, tenant: String): PayoutDraft {
-        val draft = agent.runScope(store, runId) {
+        val request = PayoutRequest(principal, tenant, invoice.version)
+        val draft = agent.runScope(store, runId, request) {
             durableStep<PayoutDraft>("draft-payout", 1, boundTo = Json.encodeToJsonElement(invoice)) {
                 val prompt = "Draft a payout for invoice ${invoice.id}: pay ${invoice.amountUsd} USD to " +
                     "${invoice.payee}. Reply with JSON only: " +
@@ -105,7 +114,7 @@ class DurablePayouts(
         }
         val existing = approval(runId)
         if (existing == null) {
-            agent.runScope(store, runId) {
+            agent.runScope(store, runId, request) {
                 callAfterApproval(
                     id = "pay",
                     version = 1,
@@ -115,6 +124,7 @@ class DurablePayouts(
                     tenant = tenant,
                     domainVersion = invoice.version,
                     expiresAt = clock.instant().plus(approvalTtl),
+                    approvers = notTheRequester,
                 )
             }
         } else {
@@ -133,9 +143,9 @@ class DurablePayouts(
     suspend fun approval(runId: String): ApprovalRecord? =
         store.loadRun(runId)?.approvals?.firstOrNull { it.binding.step.id == "pay" }
 
-    /** Records the human decision. The approver acts outside the run and needs no run version. */
+    /** Records the human decision, refused for the requester. The approver acts outside the run and needs no run version. */
     suspend fun decide(runId: String, approved: Boolean, decidedBy: String): ApprovalRecord? =
-        approval(runId)?.let { store.decideApproval(runId, it.approvalId, approved, decidedBy) }
+        approval(runId)?.let { store.decideApproval(runId, it.approvalId, approved, decidedBy, notTheRequester) }
 
     /**
      * Pays only when the stored approval permits exactly the draft for
@@ -166,12 +176,13 @@ class DurablePayouts(
         ) {
             return PayoutOutcome.NotApproved(ApprovalState.Expired)
         }
-        val draft = agent.runScope(store, runId) {
+        val request = PayoutRequest(principal, tenant, domainVersion)
+        val draft = agent.runScope(store, runId, request) {
             durableStep<PayoutDraft>("draft-payout", 1, boundTo = Json.encodeToJsonElement(invoice)) {
                 error("run '$runId' has no stored draft; propose the payout first")
             }
         }
-        val call = agent.runScope(store, runId) {
+        val call = agent.runScope(store, runId, request) {
             callAfterApproval(
                 id = "pay",
                 version = 1,
@@ -181,6 +192,7 @@ class DurablePayouts(
                 tenant = tenant,
                 domainVersion = domainVersion,
                 expiresAt = clock.instant().plus(approvalTtl),
+                approvers = notTheRequester,
             )
         }
         return when (call) {
@@ -203,9 +215,11 @@ private fun payoutArguments(draft: PayoutDraft): JsonObject = buildJsonObject {
     put("memo", draft.memo)
 }
 
-fun payoutAgent(chatModel: ChatModel, payouts: Payouts): SimpleAgent =
-    createAgent {
+/** The tool is declared with `requireApproval`, so a model that calls it by itself pays nothing. */
+fun payoutAgent(chatModel: ChatModel, payouts: Payouts, store: ExecutionStore): Agent<PayoutRequest> =
+    createAgent<PayoutRequest> {
         model = chatModel
+        executionStore = store
         systemPrompt = "You draft payout instructions as JSON. You never pay anything yourself."
         tools {
             writeTool<PayoutDraft>(
@@ -213,6 +227,13 @@ fun payoutAgent(chatModel: ChatModel, payouts: Payouts): SimpleAgent =
                 "Pay an approved invoice payout",
                 allow = { _, _ -> ToolDecision.Allow },
                 idempotencyKey = { draft, _ -> "payout:${draft.invoiceId}" },
+                approval = requireApproval(
+                    principal = { _, request -> request.principal },
+                    tenant = { _, request -> request.tenant },
+                    domainVersion = { _, request -> request.invoiceVersion },
+                    approvers = notTheRequester,
+                    expiresIn = 1.hours,
+                ),
             ) { draft, _, idempotencyKey ->
                 Json.encodeToString(PayoutReceipt.serializer(), payouts.payOnce(draft, idempotencyKey))
             }
@@ -246,7 +267,8 @@ suspend fun main(args: Array<String>) {
     val runId = "payout-invoice-42"
     val invoice = Invoice(id = "invoice-42", payee = "Acme Supplies", amountUsd = 1200, version = "v1")
     val payouts = Payouts()
-    val flow = DurablePayouts(payoutAgent(modelFromEnvironment(), payouts), openSqliteStore(dbPath))
+    val store = openSqliteStore(dbPath)
+    val flow = DurablePayouts(payoutAgent(modelFromEnvironment(), payouts, store), store)
 
     when (command) {
         "propose" -> println("draft=${flow.propose(runId, invoice, principal = "alice", tenant = "acme")}")

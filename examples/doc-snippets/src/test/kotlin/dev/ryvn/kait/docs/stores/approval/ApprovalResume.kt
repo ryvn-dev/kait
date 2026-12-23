@@ -2,7 +2,9 @@
 
 package dev.ryvn.kait.docs.stores.approval
 
+import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ApprovalCall
+import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.ToolDecision
@@ -16,21 +18,32 @@ import kotlinx.serialization.json.put
 import java.time.Duration
 import java.time.Instant
 import javax.sql.DataSource
+import kotlin.time.Duration.Companion.hours
 
 @Serializable
 data class Refund(val orderId: String, val amount: Int)
 
 class Session(val user: String, val canRefund: Boolean)
 
-fun issueRefund(refund: Refund, idempotencyKey: String): String = "refunded ${refund.orderId} ($idempotencyKey)"
+val refunds: MutableList<String> = mutableListOf()
+
+fun issueRefund(refund: Refund, idempotencyKey: String): String {
+    refunds += idempotencyKey
+    return "refunded ${refund.orderId} ($idempotencyKey)"
+}
+
+/** The version of the order as an approver sees it; it changes whenever the order does. */
+fun orderVersion(orderId: String): String = "order-$orderId@3"
 
 fun askApprover(approvalId: String) = println("approve $approvalId")
 
-suspend fun refundAfterApproval(chatModel: ChatModel, dataSource: DataSource, session: Session) {
+suspend fun refundAfterApproval(chatModel: ChatModel, dataSource: DataSource, session: Session): Agent<Session> {
     // region approval
-    val store = JdbcExecutionStore(dataSource, JdbcDialect.PostgreSql)
+    val store = JdbcExecutionStore(dataSource, JdbcDialect.Sqlite) // PostgreSql when several hosts share it
+    val managers: suspend (ApprovalRecord, String) -> Boolean = { _, decidedBy -> decidedBy.startsWith("manager-") }
     val agent = createAgent<Session> {
         model = chatModel
+        executionStore = store
         tools {
             writeTool<Refund>(
                 "refund",
@@ -39,6 +52,14 @@ suspend fun refundAfterApproval(chatModel: ChatModel, dataSource: DataSource, se
                     if (session.canRefund) ToolDecision.Allow else ToolDecision.Deny("no refund authority")
                 },
                 idempotencyKey = { refund, _ -> "refund:${refund.orderId}" },
+                // Without this, a model that calls the tool in a turn or in `invoke` runs it with no approval.
+                approval = requireApproval(
+                    principal = { _, session -> session.user },
+                    tenant = { _, _ -> "acme" },
+                    domainVersion = { refund, _ -> orderVersion(refund.orderId) },
+                    approvers = managers,
+                    expiresIn = 1.hours,
+                ),
             ) { refund, _, idempotencyKey -> issueRefund(refund, idempotencyKey) }
         }
     }
@@ -55,8 +76,9 @@ suspend fun refundAfterApproval(chatModel: ChatModel, dataSource: DataSource, se
             },
             principal = session.user,
             tenant = "acme",
-            domainVersion = "order-o-1@3",
+            domainVersion = orderVersion("o-1"),
             expiresAt = Instant.now().plus(Duration.ofHours(1)),
+            approvers = managers,
         )
     }
     when (call) {
@@ -64,4 +86,5 @@ suspend fun refundAfterApproval(chatModel: ChatModel, dataSource: DataSource, se
         is ApprovalCall.Done -> println(call.result.text)
     }
     // endregion
+    return agent
 }
