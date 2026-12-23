@@ -103,8 +103,10 @@ public class ToolCallRecord internal constructor(
      * middleware registered inside the listener returned, or for a thrown [error] `Unknown`
      * ([UnknownToolOutcomeException]), `Rejected` ([ToolDeniedException], or [LimitExceededException] from a
      * call limit that refused the call), for a call that was cut off `Unknown` for a write and `Cancelled` for a read,
-     * or else `Failed`. When a middleware inside the listener throws after it called a write's handler, the outcome is
-     * the one [dev.ryvn.kait.AgentEvent.ToolFinished] carries: `Completed` once the handler returned.
+     * or else `Failed`. A write, or a call after approval, reads included, whose start may be stored although recording
+     * it failed or was cut off is `Unknown` whatever was thrown. When a middleware inside the listener throws after it
+     * called a write's handler, the outcome is the one [dev.ryvn.kait.AgentEvent.ToolFinished] carries: `Completed` once
+     * the handler returned.
      */
     public val outcome: ToolCallOutcome,
     /** Exception the tool threw, or null when it returned a result (even an error result). */
