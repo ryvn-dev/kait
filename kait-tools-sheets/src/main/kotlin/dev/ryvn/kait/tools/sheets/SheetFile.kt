@@ -40,8 +40,8 @@ public class SheetFile private constructor(private val file: Path, private val l
      *   when it is complete. Who opens or copies [database] at any moment gets the old complete file, or none, or the new
      *   complete one. When this throws, [database] is as it was; when it is cancelled, it is as it was or complete.
      * - **Never twice into one table.** Each call writes a new database. When [database] exists the call is refused,
-     *   unless [replace] is true: then the whole file is replaced. Two calls at the same time for one [database] each
-     *   write a complete file, and the later one stays.
+     *   unless [replace] is true: then the whole file is replaced. Of two calls at the same time for one new [database]
+     *   one is refused; where the file system has no hard links, or with [replace], the later complete file stays.
      * - **Names.** Every run of characters of a sheet or column name that are not letters or digits becomes one `_`; a
      *   leading digit gets a `_` in front, a name is cut to 63 characters, and a second use of a name (whatever its case)
      *   gets `_2`. A column without a header is `column_` and its position. A CSV file's table is `data`.

@@ -43,8 +43,10 @@ The code above is compiled and run by `ReadmeTest`.
   reading the old one.
 - **Never twice into one table.** Every call writes a new database. If the
   target exists the call is refused (KAIT-E234); `replace = true` replaces
-  the whole file. Two calls at the same time for one new target each write
-  a complete file, and the later one stays.
+  the whole file. Of two calls at the same time for one new target one is
+  done and the other refused. That takes hard links: on a file system
+  without them (FAT, some network drives), and with `replace = true`,
+  both are done and the later complete file stays.
 - **The result says what happened**: for each table the sheet, the table's
   name, the number of rows, each column whose name differs from its
   header, and how many cells had no value to store.

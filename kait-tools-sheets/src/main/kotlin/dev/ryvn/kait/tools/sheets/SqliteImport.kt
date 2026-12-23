@@ -7,6 +7,7 @@ import dev.ryvn.kait.KaitConfigurationException
 import org.sqlite.SQLiteConfig
 import java.io.IOException
 import java.nio.channels.FileChannel
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -18,13 +19,14 @@ import java.sql.SQLException
 /**
  * Writes a new database beside [database] and moves it into place when it is complete. One transaction in the final
  * file would hide the rows from a reader as well, but not from a copy of the file, and it would lock readers out
- * or need files beside the database that a copy misses. A move within a directory is one step for both.
+ * or need files beside the database that a copy misses. A move or a new link within a directory is one step for both.
  */
 internal class SqliteImport(
     private val database: Path,
     private val replace: Boolean,
     private val budget: Budget,
     private val beforeCommit: () -> Unit = {},
+    private val link: (Path, Path) -> Unit = { name, existing -> Files.createLink(name, existing) },
 ) {
     fun run(upload: Path, source: SheetSource): List<SheetImport> {
         requireTarget(upload)
@@ -35,7 +37,7 @@ internal class SqliteImport(
             FileChannel.open(file, StandardOpenOption.WRITE).use { it.force(true) }
             budget.check()
             requireTarget(upload)
-            Files.move(file, database, StandardCopyOption.ATOMIC_MOVE)
+            place(file)
             return imports
         } catch (e: SQLException) {
             throw notImported("SQLite could not write it", "The cause says what SQLite answered; try again when it is fixed.", e)
@@ -48,8 +50,28 @@ internal class SqliteImport(
                 e,
             )
         } finally {
-            temporary?.let(Files::deleteIfExists)
+            try {
+                temporary?.let(Files::deleteIfExists)
+            } catch (_: IOException) {
+                // The import is done or has failed already; a temporary file that stays must not change which.
+            }
         }
+    }
+
+    /** A move replaces whatever is there by now; a link is made only when nothing is, so one of two imports is refused. */
+    private fun place(file: Path) {
+        if (!replace) {
+            try {
+                return link(database, file)
+            } catch (e: FileAlreadyExistsException) {
+                throw targetExists(e)
+            } catch (_: UnsupportedOperationException) {
+                // No hard links here: move it.
+            } catch (_: IOException) {
+                // Nor here, as some file systems say it. When it was the disk, the move fails too and says so.
+            }
+        }
+        Files.move(file, database, StandardCopyOption.ATOMIC_MOVE)
     }
 
     private fun requireTarget(upload: Path) {
@@ -62,7 +84,7 @@ internal class SqliteImport(
             )
         }
         if (Files.exists(database)) {
-            if (!replace) throw notImported("there is a file at its path already", "Pass replace = true to replace it, or another path.")
+            if (!replace) throw targetExists()
             if (Files.isSameFile(database, upload)) throw notImported("its path is the uploaded file itself", "Pass another path.")
         }
         // SQLite would apply a journal left by the old database to the new one.
@@ -132,6 +154,9 @@ internal class SqliteImport(
             else -> setString(at, value.toString())
         }
     }
+
+    private fun targetExists(cause: Exception? = null) =
+        notImported("there is a file at its path already", "Pass replace = true to replace it, or another path.", cause)
 
     private fun changed() = notImported("the uploaded file changed while it was read", "Import it again.")
 

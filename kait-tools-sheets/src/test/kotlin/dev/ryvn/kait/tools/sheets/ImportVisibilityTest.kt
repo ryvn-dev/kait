@@ -72,7 +72,7 @@ class ImportVisibilityTest {
         val upload = directory.text("upload.csv", "n\n" + "2\n".repeat(NEW_ROWS))
         val limits = Limits(100_000_000, 100_000_000, 1_000_000)
         val budget = Budget(limits, 1.minutes, EmptyCoroutineContext)
-        SqliteImport(database, replace = true, budget, beforeCommit = whileOpen).run(upload, CsvFile(upload, budget))
+        SqliteImport(database, replace = database.exists(), budget, beforeCommit = whileOpen).run(upload, CsvFile(upload, budget))
     }
 
     private fun inPlace(journal: String) = Design { whileOpen ->

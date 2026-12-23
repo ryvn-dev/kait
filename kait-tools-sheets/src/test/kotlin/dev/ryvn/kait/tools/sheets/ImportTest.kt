@@ -5,6 +5,8 @@ package dev.ryvn.kait.tools.sheets
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -12,6 +14,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
 import java.net.URLClassLoader
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.coroutines.EmptyCoroutineContext
@@ -134,6 +137,38 @@ class ImportTest {
         assertEquals(1, import(directory.text("b.csv", "m\n7\n"), replace = true).single().rows)
         assertEquals(listOf(listOf<Any?>(7)), database.query("SELECT * FROM data"))
         assertEquals(1, schema().size)
+    }
+
+    @Test
+    fun `of two imports to one new target at the same time one is done and the other refused`() = runBlocking<Unit> {
+        val uploads = listOf(1, 2).map { value -> value to SheetFile.open(directory.text("$value.csv", "n\n" + "$value\n".repeat(200))) }
+        repeat(100) { round ->
+            val target = directory.resolve("round$round.db")
+
+            val outcomes = uploads.map { (value, upload) -> async(Dispatchers.IO) { value to runCatching { upload.importTo(target) } } }.awaitAll()
+
+            val done = outcomes.filter { (_, outcome) -> outcome.isSuccess }.map { (value, _) -> value }
+            assertEquals(1, done.size, "round $round: $outcomes")
+            val refused = outcomes.firstNotNullOf { (_, outcome) -> outcome.exceptionOrNull() }
+            assertContains(refused.message.orEmpty(), "KAIT-E234: The database was not written: there is a file at its path already")
+            assertEquals(listOf(listOf<Any?>(200, done.single(), done.single())), target.query("SELECT count(*), min(n), max(n) FROM data"))
+        }
+        assertFalse(directory.names().any { it.startsWith(".kait-import-") })
+    }
+
+    @Test
+    fun `a file system without hard links gets the database by a move`() {
+        val file = directory.text("a.csv", "a\n1\n")
+        val budget = Budget(Limits(1_000, 1_000, 100), 1.minutes, EmptyCoroutineContext)
+        val withoutLinks = listOf(UnsupportedOperationException(), FileSystemException("out.db", null, "Operation not permitted"))
+        withoutLinks.forEachIndexed { position, answer ->
+            val target = directory.resolve("out$position.db")
+
+            SqliteImport(target, false, budget, link = { _, _ -> throw answer }).run(file, CsvFile(file, budget))
+
+            assertEquals(listOf(listOf<Any?>(1)), target.query("SELECT a FROM data"))
+        }
+        assertEquals(listOf("a.csv", "out0.db", "out1.db"), directory.names())
     }
 
     @Test
