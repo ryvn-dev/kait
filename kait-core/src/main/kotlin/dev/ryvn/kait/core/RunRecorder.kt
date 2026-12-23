@@ -5,6 +5,7 @@ package dev.ryvn.kait.core
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RunRecords
@@ -21,6 +22,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -125,6 +128,25 @@ internal class RunRecorder(
             primary?.addSuppressed(e)
             false
         }
+    }
+
+    /**
+     * The outcome that the record gives the call of [ids], which [ToolTrace.ended] recorded the end of; null when it has
+     * no end, or is of a format this version cannot read. It reads the whole record.
+     */
+    suspend fun endOf(ids: CallIds): ToolCallOutcome? {
+        if (!enabled) return null
+        val record = storeFailures.noting {
+            try {
+                withContext(leaseContext) { records.runRecord(runId) }
+            } catch (unreadable: KaitConfigurationException) {
+                null
+            }
+        } ?: return null
+        fun JsonObject.text(field: String): String? = (this[field] as? JsonPrimitive)?.content
+        return record.getValue("events").jsonArray.asSequence().map { it.jsonObject }
+            .firstOrNull { it.text("traversal") == ids.traversal && it.text("from") == OperationState.Executing.name }
+            ?.text("outcome")?.let(ToolCallOutcome::valueOf)
     }
 
     /**

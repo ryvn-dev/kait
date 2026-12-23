@@ -10,16 +10,20 @@ import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -45,9 +49,14 @@ class RevokedDelegationTest {
     private fun allowing(child: Agent<Customer>, over: ExecutionStore = store) = shop.parent(over, child)
 
     /** The parent whose own check, its `allow` or a restriction, now refuses every delegation. */
-    private fun refusing(child: Agent<Customer>, byRestriction: Boolean = false, configure: AgentBuilder<Customer>.() -> Unit = {}): Agent<Customer> {
+    private fun refusing(
+        child: Agent<Customer>,
+        byRestriction: Boolean = false,
+        over: ExecutionStore = store,
+        configure: AgentBuilder<Customer>.() -> Unit = {},
+    ): Agent<Customer> {
         val deny: suspend (String, Customer) -> ToolDecision = { _, _ -> ToolDecision.Deny("no more delegation") }
-        if (!byRestriction) return shop.parent(store, child, allow = deny, configure = configure)
+        if (!byRestriction) return shop.parent(over, child, allow = deny, configure = configure)
         return shop.parent(store, child) { restrictTools("desk") { _, _ -> ToolDecision.Deny("no more delegation") } }
     }
 
@@ -304,5 +313,206 @@ class RevokedDelegationTest {
 
         assertEquals(ToolCallOutcome.Rejected, outcome)
         assertEquals(emptyList(), shop.reserved)
+    }
+
+    /** Where a process dies: a change of run r1 or of its child run that is not stored. */
+    private enum class Lost { ChildCreated, ChildFinished, EndRecorded, TurnFinished }
+
+    /** The recording [store] as a process sees it that dies at [at], or at its save of run r1 after [saves] others. */
+    private fun dying(at: Lost?, saves: Int = Int.MAX_VALUE): RunLeases = object : RunRecords by store, RunLeases {
+        private val saved = AtomicInteger()
+
+        override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = store.withRunLease(runId, block)
+
+        override suspend fun checkRunLease(runId: String) = store.checkRunLease(runId)
+
+        override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long {
+            val change = when {
+                runId == child && expectedVersion == RunSnapshot.NO_VERSION -> Lost.ChildCreated
+                status != RunStatus.Finished -> null
+                else -> if (runId == child) Lost.ChildFinished else Lost.TurnFinished
+            }
+            if (change != null && change == at || runId == "r1" && saved.getAndIncrement() == saves) throw IOException("died")
+            return store.saveRun(runId, status, state, expectedVersion)
+        }
+
+        override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
+            val from = event["data"]!!.jsonObject["from"]?.jsonPrimitive?.content
+            if (at == Lost.EndRecorded && runId == "r1" && from == "Executing") throw IOException("died")
+            store.appendRunEvent(runId, eventId, event)
+        }
+    }
+
+    /** Resumes r1, whose [agent] throws tool errors: what it threw, and how each event said that the delegation ended. */
+    private suspend inline fun <reified T : Throwable> thrownBy(agent: Agent<Customer>): Pair<T, List<ToolCallOutcome>> {
+        val events = mutableListOf<TurnEvent>()
+        val thrown = assertFailsWith<T> { agent.streamResume("r1", alice, aliceOwner).collect { events += it } }
+        return thrown to events.mapNotNull { ((it as? TurnEvent.Progress)?.event as? AgentEvent.ToolFinished)?.outcome }
+    }
+
+    /** Middleware of a parent that throws [error] instead of handing its work on, or [after] the child returned. */
+    private fun AgentBuilder<Customer>.throwing(after: Boolean = false, error: () -> Exception) = middleware {
+        wrapToolCall { request, handler ->
+            if (after) handler(request)
+            throw error()
+        }
+    }
+
+    @Test
+    fun `a refusal that could not finish the child run does not end the call, and a resume that is allowed runs it`() = runBlocking {
+        val decision = approval(allowing(shop.child(store, approval = true)).start("Buy", alice, "r1", owner = aliceOwner))
+        val dying = dying(Lost.ChildFinished)
+        val refused = refusing(shop.child(dying, approval = true), over = dying) { throwOnToolError = true }
+        assertFailsWith<IOException> { refused.resume("r1", alice, aliceOwner) }
+
+        val told = told(allowing(shop.child(store, approval = true)).streamResume("r1", alice, aliceOwner, decision).toList())
+
+        assertEquals(ToolCallOutcome.Completed to "reserved the lamp", told)
+        assertEquals(listOf("lamp"), shop.reserved)
+    }
+
+    @Test
+    fun `a refusal that could not finish the child run is the call's end once a resume refuses it again`() = runBlocking {
+        allowing(shop.child(store, approval = true)).start("Buy", alice, "r1", owner = aliceOwner)
+        val dying = dying(Lost.ChildFinished)
+        val first = shop.parent(dying, shop.child(dying, approval = true)) { throwing { IllegalStateException("closed") } }
+        assertFailsWith<IOException> { first.resume("r1", alice, aliceOwner) }
+
+        val (_, told) = thrownBy<ToolDeniedException>(refusing(shop.child(store, approval = true)) { throwOnToolError = true })
+
+        assertEquals(listOf(ToolCallOutcome.Rejected) to "Rejected", told to recordedEnd("r1"))
+        assertGivenUp("refused again", "r1", child)
+    }
+
+    @Test
+    fun `a delegation refused by a middleware stays refused when its turn could not be finished`() = runBlocking {
+        val refusals = listOf(ToolDeniedException("stock", "closed"), LimitExceededException("one task a day"), IllegalStateException("closed"))
+        for (refusal in refusals) {
+            val case = refusal::class.simpleName!!
+            val ended = if (refusal is IllegalStateException) ToolCallOutcome.Failed else ToolCallOutcome.Rejected
+            RevokedDelegationTest().run {
+                allowing(shop.child(store, approval = true)).start("Buy", alice, "r1", owner = aliceOwner)
+                val dying = dying(Lost.TurnFinished)
+                val refused = shop.parent(dying, shop.child(dying, approval = true)) { throwing { refusal } }
+                assertEquals(refusal::class, runCatching { refused.resume("r1", alice, aliceOwner) }.exceptionOrNull()!!::class)
+                assertEquals(listOf(RunStatus.Waiting, RunStatus.Finished), listOf("r1", child).map { store.loadRun(it)!!.run.status }, case)
+                assertEquals(ended.name, recordedEnd("r1"), case)
+
+                val (outcome, text) = told(allowing(shop.child(store, approval = true)).streamResume("r1", alice, aliceOwner).toList())
+
+                assertEquals(ended, outcome, case)
+                assertTrue("nothing more of it will run" in text, "$case: $text")
+                assertEquals(emptyList(), shop.reserved, case)
+                assertGivenUp(case, "r1", child)
+            }
+        }
+    }
+
+    @Test
+    fun `a delegation that stays refused has one end wherever the resume that says so stops`() = runBlocking {
+        for (saves in 0..20) {
+            val stopped = RevokedDelegationTest().run {
+                allowing(shop.child(store, approval = true)).start("Buy", alice, "r1", owner = aliceOwner)
+                val first = dying(Lost.TurnFinished)
+                val refused = shop.parent(first, shop.child(first, approval = true)) { throwing { ToolDeniedException("stock", "closed") } }
+                assertFailsWith<ToolDeniedException> { refused.resume("r1", alice, aliceOwner) }
+                val second = dying(null, saves)
+                val stop = runCatching { allowing(shop.child(second, approval = true), second).resume("r1", alice, aliceOwner) }.exceptionOrNull()
+                if (stop != null) {
+                    assertIs<IOException>(stop)
+                    val turn = assertIs<Turn.Completed>(allowing(shop.child(store, approval = true)).resume("r1", alice, aliceOwner))
+                    assertTrue("nothing more of it will run" in turn.result.text, "$saves: ${turn.result.text}")
+                }
+                assertEquals("Rejected", recordedEnd("r1"), "$saves")
+                assertEquals(emptyList(), shop.reserved, "$saves")
+                assertGivenUp("$saves", "r1", child)
+                stop != null
+            }
+            if (!stopped) {
+                assertTrue(saves >= 2, "the resume stopped at $saves of its saves")
+                return@runBlocking
+            }
+        }
+        error("no resume finished the turn")
+    }
+
+    @Test
+    fun `a refusal that ends a turn that could not be finished ends it again on the next resume, which is allowed`() = runBlocking {
+        allowing(shop.child(store, approval = true)).start("Buy", alice, "r1", owner = aliceOwner)
+        val dying = dying(Lost.TurnFinished)
+        val refused = refusing(shop.child(dying, approval = true), over = dying) { throwOnToolError = true }
+        assertFailsWith<ToolDeniedException> { refused.resume("r1", alice, aliceOwner) }
+        assertEquals("Rejected", recordedEnd("r1"))
+
+        val again = shop.parent(store, shop.child(store, approval = true)) { throwOnToolError = true }
+        val (_, told) = thrownBy<ToolDeniedException>(again)
+
+        assertEquals(listOf(ToolCallOutcome.Rejected) to "Rejected", told to recordedEnd("r1"))
+        assertEquals(emptyList(), shop.reserved)
+        assertGivenUp("ended again", "r1", child)
+    }
+
+    @Test
+    fun `a refusal that finished the child run and was not recorded is recorded by the next resume, whatever that says`() = runBlocking {
+        val next: List<Pair<ToolCallOutcome, RevokedDelegationTest.() -> Agent<Customer>>> = listOf(
+            ToolCallOutcome.Failed to { allowing(shop.child(store, approval = true)) },
+            ToolCallOutcome.Failed to { refusing(shop.child(store, approval = true)) },
+            ToolCallOutcome.Failed to { refusing(shop.child(store, approval = true)) { throwOnToolError = true } },
+            ToolCallOutcome.Rejected to { refusing(shop.child(store, approval = true)) { throwing { ToolDeniedException("stock", "closed") } } },
+        )
+        for ((case, resumed) in next.withIndex()) {
+            RevokedDelegationTest().run {
+                allowing(shop.child(store, approval = true)).start("Buy", alice, "r1", owner = aliceOwner)
+                val dying = dying(Lost.EndRecorded)
+                val refused = refusing(shop.child(dying, approval = true), over = dying) { throwOnToolError = true }
+                assertFailsWith<IOException> { refused.resume("r1", alice, aliceOwner) }
+                assertNull(recordedEnd("r1"), "$case")
+                assertEquals(RunStatus.Finished, store.loadRun(child)!!.run.status, "$case")
+
+                val events = mutableListOf<TurnEvent>()
+                val thrown = runCatching { resumed.second(this).streamResume("r1", alice, aliceOwner).collect { events += it } }.exceptionOrNull()
+
+                val told = events.mapNotNull { ((it as? TurnEvent.Progress)?.event as? AgentEvent.ToolFinished)?.outcome }
+                assertEquals(listOf(resumed.first) to resumed.first.name, told to recordedEnd("r1"), "$case: $thrown")
+                assertEquals(listOf(false, false, true, true)[case], thrown is KaitException, "$case: $thrown")
+                assertEquals(emptyList(), shop.reserved, "$case")
+                assertGivenUp("$case", "r1", child)
+            }
+        }
+    }
+
+    @Test
+    fun `a delegation refused before its child run was created creates none on the next resume, which is allowed`() = runBlocking {
+        val creating = dying(Lost.ChildCreated)
+        assertFailsWith<IOException> { allowing(shop.child(creating), creating).start("Buy", alice, "r1", owner = aliceOwner) }
+        val dying = dying(Lost.TurnFinished)
+        val refused = refusing(shop.child(dying), over = dying) { throwOnToolError = true }
+        assertFailsWith<ToolDeniedException> { refused.resume("r1", alice, aliceOwner) }
+        assertEquals("Rejected", recordedEnd("r1"))
+
+        val (outcome, _) = told(allowing(shop.child(store)).streamResume("r1", alice, aliceOwner).toList())
+
+        assertEquals(ToolCallOutcome.Rejected, outcome)
+        assertNull(store.loadRun(child))
+        assertEquals(0 to emptyList<String>(), shop.childRequests.get() to shop.reserved)
+        assertGivenUp("never created", "r1")
+    }
+
+    @Test
+    fun `a child that failed for good keeps that end when its turn could not be finished and a middleware refuses it later`() = runBlocking {
+        shop.onChildModel = { throw ProviderException(400, "bad request") }
+        val dying = dying(Lost.TurnFinished)
+        val failed = shop.parent(dying, shop.child(dying)) { throwing(after = true) { IllegalStateException("the audit log is down") } }
+        assertFailsWith<IllegalStateException> { failed.start("Buy", alice, "r1", owner = aliceOwner) }
+        assertEquals("Failed", recordedEnd("r1"))
+        val spent = store.loadRun(child)!!.run.version
+
+        val later = shop.parent(store, shop.child(store)) { throwing { ToolDeniedException("stock", "closed") } }
+        val events = later.streamResume("r1", alice, aliceOwner).toList()
+
+        assertEquals(ToolCallOutcome.Failed, told(events).first)
+        assertEquals(3, assertIs<Turn.Completed>(events.last()).result.providerAttempts, "the child's one attempt is counted once")
+        assertEquals(spent, store.loadRun(child)!!.run.version)
+        assertGivenUp("failed", "r1", child)
     }
 }

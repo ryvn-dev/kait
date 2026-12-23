@@ -3,6 +3,7 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.Agent
+import dev.ryvn.kait.AgentBuilder
 import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ConversationStore
@@ -15,10 +16,12 @@ import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RunLeases
+import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.Usage
@@ -136,7 +139,12 @@ abstract class JdbcChildAgentTest {
     }
 
     /** The parent and its child agent over one [store], as one process builds them. */
-    private fun parent(store: RunLeases, approval: Boolean = false, history: ConversationStore? = null): Agent<String> {
+    private fun parent(
+        store: RunLeases,
+        approval: Boolean = false,
+        history: ConversationStore? = null,
+        configure: AgentBuilder<String>.() -> Unit = {},
+    ): Agent<String> {
         val child = createAgent<String> {
             model = childModel()
             executionStore = store
@@ -177,6 +185,7 @@ abstract class JdbcChildAgentTest {
             executionStore = store
             maxRetries = 0
             if (history != null) checkpointer = ConversationStoreCheckpointer(history)
+            configure()
             childAgent("stock", child, "Reserves items in stock") { _, _ -> ToolDecision.Allow }
         }
     }
@@ -358,6 +367,32 @@ abstract class JdbcChildAgentTest {
 
         assertTrue("took effect: 'reserve'" in turn.result.text, turn.result.text)
         assertEquals("done", process().runRecord("r1")["summary"]!!.jsonObject["next"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `a refusal recorded by a process that could not finish the turn is what the next process answers with`(): Unit = runBlocking {
+        assertIs<Turn.AwaitingApproval>(parent(process(), approval = true).start("Reserve", context = "alice", runId = "r1", owner = owner))
+        val store = process()
+        val dying = object : RunRecords by store, RunLeases {
+            override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = store.withRunLease(runId, block)
+
+            override suspend fun checkRunLease(runId: String) = store.checkRunLease(runId)
+
+            override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long {
+                if (runId == "r1" && status == RunStatus.Finished) throw java.io.IOException("died")
+                return store.saveRun(runId, status, state, expectedVersion)
+            }
+        }
+        val refusing = parent(dying, approval = true) { middleware { wrapToolCall { _, _ -> throw ToolDeniedException("stock", "closed") } } }
+        assertFailsWith<ToolDeniedException> { refusing.resume("r1", "alice", owner) }
+
+        val turn = assertIs<Turn.Completed>(parent(process(), approval = true).resume("r1", "alice", owner))
+
+        assertTrue("tool call denied" in turn.result.text, turn.result.text)
+        val ends = process().runRecord("r1")["events"]!!.jsonArray.map { it.jsonObject }.filter { it["from"]?.jsonPrimitive?.content == "Executing" }
+        assertEquals(listOf("Rejected"), ends.map { it["outcome"]!!.jsonPrimitive.content })
+        assertEquals(emptyList(), reserved)
+        assertEquals(listOf(RunStatus.Finished, RunStatus.Finished), listOf("r1", child).map { process().loadRun(it)!!.run.status })
     }
 
     @Test

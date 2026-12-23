@@ -7,6 +7,7 @@ import dev.ryvn.kait.ApprovalBinding
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.Message
@@ -20,6 +21,7 @@ import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.UnknownToolOutcomeException
@@ -172,11 +174,18 @@ internal class ChildCalls<C>(
         val ids = link?.ids ?: CallIds()
         // The turn may have stopped after it created the child and before it saved that it did. A child that is gone is
         // refused where it is resumed.
-        val authorized = link != null &&
-            (turn.durable.store.loadRun(link.childId)?.let { !turn.durable.store.hasUnstartedWork(it) } ?: link.created)
+        val stopped = link?.let { turn.durable.store.loadRun(it.childId) }
+        val authorized = link != null && (stopped?.let { !turn.durable.store.hasUnstartedWork(it) } ?: link.created)
         var current = link
         val run = currentCoroutineContext()[KaitRun] as? LoopRun ?: throw IllegalStateException("A child agent call runs in a turn's run.")
         val tally = ChildTally(run, maxProviderAttempts, budgets, link?.charged ?: ChildCharge.NONE)
+        // A call that threw has its end in the record alone until its turn is finished: that end stands. It is recorded
+        // only once no child is open, so an open one spares reading the record.
+        if (link != null && (stopped == null || stopped.run.status == RunStatus.Finished)) {
+            turn.durable.recorder?.endOf(link.ids)?.let { ended ->
+                return listOf(resultOfEnded(turn, step, call, link, stopped, ended, tally, emit, checkpoint))
+            }
+        }
         // How a call a resume made again ended without reaching its child, told once what the child did before is read.
         var unsent: AgentEvent.ToolFinished? = null
         // A paused call has not finished: its ToolFinished is sent when the resumed child returns.
@@ -251,8 +260,9 @@ internal class ChildCalls<C>(
                 }
                 tellEnd(null, e)
                 try {
-                    recordEnd(turn, step, link, thrownOutcome(e, writes = true, ran = null, handlerCalled = false, ownStep = false))
+                    // Until its child is finished a later resume may still run it, so the call has not ended before that.
                     giveUp(turn, link, recordCode(e))
+                    recordEnd(turn, step, link, thrownOutcome(e, writes = true, ran = null, handlerCalled = false, ownStep = false))
                 } catch (open: Exception) {
                     throw open.apply { addSuppressed(e) }
                 }
@@ -319,6 +329,38 @@ internal class ChildCalls<C>(
         }
     }
 
+    /**
+     * The result of [call], which the record of [turn] says ended with [ended] though the turn holds no result of it: the
+     * call threw, and the turn stopped before it was finished. Nothing is asked or run again. [child] is the finished run
+     * of [link], null when there is none.
+     */
+    private suspend fun resultOfEnded(
+        turn: TurnSession,
+        step: Int,
+        call: ToolCall,
+        link: ParentLink,
+        child: StoredRun?,
+        ended: ToolCallOutcome,
+        tally: ChildTally,
+        emit: (suspend (AgentEvent) -> Unit)?,
+        checkpoint: (Map<Int, ToolResult>, Map<Int, ApprovalBinding>) -> TurnCheckpoint.Tools,
+    ): ToolResult {
+        val receipt = child?.let { receiptIn(link, it) } ?: ChildReceipt(completed = false, "", null, ChildCharge.NONE)
+        tally.count(receipt.charge)
+        emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
+        val result = try {
+            resultOf(turn.durable.runId, step, call, receipt, ended)
+        } catch (e: KaitException) {
+            emit?.let { pipeline.sendFinished(it, AgentEvent.ToolFinished(call.id, call.name, "Error: ${e.message}", isError = true, outcome = ended), e) }
+            throw e
+        }
+        emit?.invoke(AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError, result.outcome))
+        val answered = checkpoint(mapOf(0 to result), emptyMap()).withLink(link.withCharged(tally.charged))
+        turn.save(answered, RunStatus.Running)
+        turn.delegated = answered
+        return result
+    }
+
     /** What the caller gets when a middleware ended the call of a child that was still running. */
     private fun stillRunning(call: ToolCall, parentId: String, step: Int) = UnknownToolOutcomeException(
         call.name, operationIdFor(parentId, step, 0),
@@ -360,11 +402,22 @@ internal class ChildCalls<C>(
 
     /**
      * The parent's result of [call], call 0 of model step [step] of run [parentId], from [receipt]: the child's answer,
-     * or its failure's code, with the names of the write tools that took effect or may have.
+     * or its failure's code, with the names of the write tools that took effect or may have. [outcome] is what the
+     * receipt says, unless the call ended otherwise, as one that was refused did.
      */
-    private fun resultOf(parentId: String, step: Int, call: ToolCall, receipt: ChildReceipt): ToolResult {
-        val outcome = outcomeOf(receipt)
+    private fun resultOf(
+        parentId: String,
+        step: Int,
+        call: ToolCall,
+        receipt: ChildReceipt,
+        outcome: ToolCallOutcome = outcomeOf(receipt),
+    ): ToolResult {
         if (outcome == ToolCallOutcome.Completed) return ToolResult(call.id, receipt.text)
+        if (outcome == ToolCallOutcome.Rejected) {
+            val refused = "the call was refused before this turn was resumed, and nothing more of it will run"
+            if (failures == ToolFailureMode.Throw) throw ToolDeniedException(call.name, refused)
+            return ToolResult(call.id, "Error: tool call denied: $refused", isError = true).withOutcome(outcome)
+        }
         val failed = "Agent '${call.name}' could not finish the task (${receipt.code ?: "OTHER"})"
         val text = when {
             outcome == ToolCallOutcome.Failed -> "$failed; nothing more of it will run."
@@ -556,9 +609,13 @@ internal class ChildCalls<C>(
     /** The [writesToTell] of the child of [link], which returned the result the turn holds. */
     private suspend fun writesReturned(link: ParentLink): List<ChildWrite> {
         val finished = store.loadRun(link.childId)?.takeIf { it.run.status == RunStatus.Finished } ?: return emptyList()
-        val (_, receipt) = TurnCheckpoint.finishedChild(link.childId, finished.run.state) ?: return emptyList()
-        return writesToTell(withWrites(receipt, finished, children.getValue(link.name)))
+        return receiptIn(link, finished)?.let(::writesToTell).orEmpty()
     }
+
+    /** The receipt [finished], the child run of [link], keeps, with its writes; null when it keeps none. */
+    private suspend fun receiptIn(link: ParentLink, finished: StoredRun): ChildReceipt? =
+        TurnCheckpoint.finishedChild(link.childId, finished.run.state)
+            ?.let { (_, receipt) -> withWrites(receipt, finished, children.getValue(link.name)) }
 
     /** The writes of open child run [stored] of agent [child] and of the runs below it. */
     private suspend fun writesUnder(child: LoopAgent<C>, stored: StoredRun): List<ChildWrite> =
