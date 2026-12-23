@@ -459,7 +459,8 @@ How to build it: [Approval by a person](approval.md), or [the shortest whole pro
 ## Tools in a library (experimental)
 
 A library of tools depends on `kait-api` alone and offers one function that registers them. Beside it, publish a
-`ToolContract`: which tools read and which write, what the library guarantees, and what it does not.
+`ToolContract`: which tools read and which write, what the library guarantees, and what it does not. `OrderBook` stands
+for your own service:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderTools.kt#order-tools -->
 ```kotlin
@@ -470,6 +471,7 @@ import dev.ryvn.kait.ToolApproval
 import dev.ryvn.kait.ToolContract
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolsBuilder
+import kotlinx.serialization.Serializable
 
 @Serializable
 class OrderId(val id: String)
@@ -542,7 +544,7 @@ The guarantees themselves are the library's word: Kait prints them and does not 
 
 Every `KaitException` carries a stable diagnostic `code`:
 `KAIT-E1xx` runtime, `KAIT-E2xx` configuration/registration,
-`KAIT-E3xx` provider (full table in the [error reference](../errors.md), from DESIGN.md). `KaitException` is
+`KAIT-E3xx` provider (every one in the [error reference](../errors.md)). `KaitException` is
 sealed but gains subclasses in minor releases, so a `when` over it
 needs an `else` branch. And
 `agent.manifestJson()` returns a versioned, machine-readable
