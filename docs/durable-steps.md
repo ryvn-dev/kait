@@ -514,9 +514,9 @@ of the step does:
 | ends, and the store does not take the record | nothing | `ReadStepNotStoredException` (KAIT-E147) | runs the block again |
 
 The last row is an ending of its own: done, not stored, and it may run
-again. Kait tries the save three times and then reads the run back, so a
-save whose answer was lost still counts, and only the save is repeated,
-never the block. When a failure of the block is what the store did not
+again. When the store fails, Kait repeats the save, up to three tries,
+and never the block. Before it says "not stored" it reads the run back,
+so a save whose answer was lost still counts. When a failure of the block is what the store did not
 take, you get that failure with the KAIT-E147 suppressed into it. To run
 a step that is recorded as failed again, fix the cause and raise its
 version (`ReadStepTest`).
