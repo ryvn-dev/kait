@@ -149,11 +149,13 @@ internal class Survey(val header: Header, val columns: List<Column>, val rows: L
             fun widen(width: Int) {
                 while (columns.size < width) columns += Column(source.typed, examples)
             }
-            val header = source.table(sheet) { row ->
-                budget.requireRows(++rows)
-                widen(row.size)
-                row.forEachIndexed { position, cell -> if (cell != null) columns[position].add(cell) }
-                true
+            val header = budget.before {
+                source.table(sheet) { row ->
+                    budget.requireRows(++rows)
+                    widen(row.size)
+                    row.forEachIndexed { position, cell -> if (cell != null) columns[position].add(cell) }
+                    true
+                }
             } ?: return null
             widen(header.width)
             return Survey(header, columns, rows)

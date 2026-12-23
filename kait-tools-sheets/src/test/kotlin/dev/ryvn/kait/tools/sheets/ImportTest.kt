@@ -17,6 +17,7 @@ import java.net.URLClassLoader
 import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.zip.ZipFile
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.io.path.exists
 import kotlin.random.Random
@@ -185,6 +186,23 @@ class ImportTest {
         assertContains(refusal { import(directory.text("none.csv", "\n\n"), replace = true) }.message.orEmpty(), "holds no value in any sheet")
         assertEquals(before, Files.readAllBytes(database).toList())
         assertEquals(listOf("good.csv", "late.csv", "none.csv", "out.db", "rows.csv"), directory.names())
+    }
+
+    @Test
+    fun `a file at the limit on its unpacked size is imported, though each sheet is read twice`() {
+        val file = directory.zip("book.xlsx", parts("<row><c><v>1</v></c></row>".repeat(2_000)))
+        val unpacked = ZipFile(file.toFile()).use { zip -> zip.entries().asSequence().sumOf { it.size } }
+
+        runBlocking { SheetFile.open(file, maxUnpackedBytes = unpacked).importTo(database) }
+
+        assertEquals(listOf<Any?>(1_999), database.query("SELECT count(*) FROM S").single())
+        val tooLarge = refusal { runBlocking { SheetFile.open(file, maxUnpackedBytes = unpacked / 2).importTo(database, replace = true) } }
+        assertContains(tooLarge.message.orEmpty(), "unpacks to more than ${unpacked / 2} bytes")
+
+        // An empty sheet is read once, so it counts: here three sheets are one part.
+        val sheets = "<sheets>${(1..3).joinToString("") { "<sheet name=\"s$it\" r:id=\"r1\"/>" }}</sheets>"
+        val empty = directory.zip("empty.xlsx", parts("<row></row>".repeat(2_000), workbook = sheets))
+        assertEquals("KAIT-E233", refusal { runBlocking { SheetFile.open(empty, maxUnpackedBytes = 40_000).importTo(database, replace = true) } }.code)
     }
 
     @Test

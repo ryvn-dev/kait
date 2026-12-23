@@ -33,6 +33,15 @@ internal class Budget(private val limits: Limits, private val timeout: Duration,
         step()
     }
 
+    /**
+     * Runs [reading], a first look at what is read again afterwards: each of the two may use what is left. When it gives
+     * null there is nothing to read again, and it counts.
+     */
+    fun <T : Any> before(reading: () -> T?): T? {
+        val spentBefore = spent
+        return reading()?.also { spent = spentBefore }
+    }
+
     fun step() {
         if (++steps % STEPS_BETWEEN_CHECKS == 0) check()
     }
