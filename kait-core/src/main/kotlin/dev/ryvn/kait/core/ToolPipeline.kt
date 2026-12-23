@@ -53,9 +53,10 @@ internal class ToolPipeline<C>(
 
     /**
      * One call of [tool] past its first checks: what the gate and the approval runtime settle, read when its handler
-     * runs, and [trace], the call's events in its run's record when the run keeps one.
+     * runs, [trace], the call's events in its run's record when the run keeps one, and the [context] its middleware
+     * gives back to its handler.
      */
-    private class CallFrame<C>(val input: ToolInvocation<C>, val tool: Tool, val trace: ToolTrace?) {
+    private class CallFrame<C>(val input: ToolInvocation<C>, val tool: Tool, val trace: ToolTrace?, val context: CallContext) {
         val operation = ToolOperation()
         var approved: GateApproval? = null
         var atHandler: (suspend (StepStart) -> LeaseDeadline)? = null
@@ -130,7 +131,7 @@ internal class ToolPipeline<C>(
             )
         }
         trace?.proposed()
-        val frame = CallFrame(input, tool, trace)
+        val frame = CallFrame(input, tool, trace, CallContext(currentCoroutineContext()))
         validate(frame)?.let { return it }
         val handler = wrap(frame)
         val runId = currentCoroutineContext()[KaitRun]?.runId ?: ""
@@ -198,7 +199,7 @@ internal class ToolPipeline<C>(
                         layer.inside.incrementAndGet()
                         try {
                             if (layer.ended.get()) throw calledLate(tool.name)
-                            next(inner)
+                            frame.context.run { next(inner) }
                         } finally {
                             layer.inside.decrementAndGet()
                         }

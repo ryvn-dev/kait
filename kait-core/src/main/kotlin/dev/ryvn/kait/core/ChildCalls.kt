@@ -174,20 +174,20 @@ internal class ChildCalls<C>(
                 if (!(event is AgentEvent.ToolFinished && event.id == call.id && ended.get() is ChildEnd.Paused)) send(event)
             }
         }
+        // How the call ends while its child runs: a middleware may leave the child running, whose end then comes too late.
+        val running = ChildEnd.Kept(stillRunning(call, parentId, step))
         val invocation = ToolInvocation.loop(
             call, context, operationIdFor(parentId, step, 0), failures, visible, shown,
             ToolDispatch.Child(ids, resumed = link != null, entered) { _ ->
+                ended.set(running)
                 val end = try {
                     delegate(turn, call, context, step, current, ids, tally, { current = it }, checkpoint)
                 } catch (e: Throwable) {
-                    // Set first, so whatever a middleware makes of the failure, the turn keeps the child it left open.
-                    turn.childOpen = true
-                    ended.set(ChildEnd.Kept(e))
+                    ended.compareAndSet(running, ChildEnd.Kept(e))
                     if (!isFatal(e)) current?.let { recordOpenWrites(turn, step, it, e) }
                     throw e
                 }
-                turn.childOpen = end is ChildEnd.Paused
-                ended.set(end)
+                ended.compareAndSet(running, end)
                 when (end) {
                     is ChildEnd.Returned -> resultOf(parentId, step, call, end.receipt)
                     is ChildEnd.Paused -> ToolResult(call.id, "Waiting for a person's approval.")
@@ -195,10 +195,14 @@ internal class ChildCalls<C>(
                 }
             },
         )
+        /** How the child ended, decided once its call has; the turn stays open over a child that did not finish. */
+        fun settledEnd(): ChildEnd? =
+            ended.updateAndGet { if (it === running) ChildEnd.Kept(running.error) else it }
+                .also { turn.childOpen = it is ChildEnd.Kept || it is ChildEnd.Paused }
         val result = try {
             pipeline.execute(invocation)
         } catch (e: Throwable) {
-            val end = ended.get()
+            val end = settledEnd()
             if (end is ChildEnd.Kept && !isFatal(e)) throw stopOf(call, end.error, e)
             if (end == null && link != null && !isFatal(e) && !keepsTurn(e)) {
                 try {
@@ -220,7 +224,7 @@ internal class ChildCalls<C>(
             }
             throw e
         }
-        return when (val end = ended.get()) {
+        return when (val end = settledEnd()) {
             // The gate refused the call, or a middleware answered it: this pass entered no child.
             null -> {
                 val told = link?.let { settled ->
@@ -263,6 +267,13 @@ internal class ChildCalls<C>(
             }
         }
     }
+
+    /** What the caller gets when a middleware ended the call of a child that was still running. */
+    private fun stillRunning(call: ToolCall, parentId: String, step: Int) = UnknownToolOutcomeException(
+        call.name, operationIdFor(parentId, step, 0),
+        "Agent '${call.name}' was still running when a middleware ended its call, so what it did is not known. Its run keeps " +
+            "its state: resume this run to continue it.",
+    )
 
     /**
      * What stops a turn whose child stopped with [error] and stays open, when the call threw [thrown] or a middleware

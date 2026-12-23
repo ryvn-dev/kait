@@ -93,7 +93,7 @@ internal class ModelCaller<C>(
         // The call's events in its run's record, when the run keeps one; recorded before the provider is asked.
         val trace = (currentCoroutineContext()[KaitRun] as? LoopRun)?.recorder?.let { ModelTrace(it, request.step) }
         trace?.started()
-        var handler: suspend (ModelRequest) -> ModelResponse = { req ->
+        val provider: suspend (ModelRequest) -> ModelResponse = { req ->
             onSent(req)
             RunBudget.check()
             // A child run asks its model only while every run above it is still held by this worker.
@@ -134,19 +134,24 @@ internal class ModelCaller<C>(
             lastProvider.set(response)
             response
         }
-        for (mw in chain.asReversed()) {
-            val next = handler
-            handler = { req ->
-                onSent(req)
-                mw.wrapModelCall(req, context, next)
+        val ask: suspend () -> ModelResponse = {
+            val entered = CallContext(currentCoroutineContext())
+            var handler = provider
+            for (mw in chain.asReversed()) {
+                val next = handler
+                handler = { req ->
+                    onSent(req)
+                    mw.wrapModelCall(req, context) { inner -> entered.run { next(inner) } }
+                }
             }
+            handler(request)
         }
         var callContext: CoroutineContext = EmptyCoroutineContext
         // The retry middleware reads the call's trace here; a call that records nothing hides an outer call's trace.
         if (trace != null || currentCoroutineContext()[ModelCallTrace] != null) callContext += ModelCallTrace(trace)
         if (emit != null) callContext += StreamEmission()
         val returned = try {
-            if (callContext == EmptyCoroutineContext) handler(request) else withContext(callContext) { handler(request) }
+            if (callContext == EmptyCoroutineContext) ask() else withContext(callContext) { ask() }
         } catch (e: Throwable) {
             trace?.failed(e)
             throw ownFailure(e, "A model call, in its ChatModel or a wrapModelCall middleware,")
