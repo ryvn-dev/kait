@@ -9,5 +9,7 @@ public final class dev/ryvn/kait/tools/sql/ReadOnlyDatabase$Companion {
 public final class dev/ryvn/kait/tools/sql/SqlToolsKt {
 	public static final fun sqlTools-45ZY6uE (Ldev/ryvn/kait/ToolsBuilder;IIJILjava/lang/String;Lkotlin/jvm/functions/Function2;)V
 	public static synthetic fun sqlTools-45ZY6uE$default (Ldev/ryvn/kait/ToolsBuilder;IIJILjava/lang/String;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public static final fun sqlToolsContract (Ljava/lang/String;)Ldev/ryvn/kait/ToolContract;
+	public static synthetic fun sqlToolsContract$default (Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ToolContract;
 }
 
