@@ -17,5 +17,8 @@
     "@modelcontextprotocol/server": "2.6.0",
     "minisearch": "7.3.0",
     "zod": "4.2.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
   }
 }
