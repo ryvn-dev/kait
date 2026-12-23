@@ -211,6 +211,7 @@ public abstract interface class dev/ryvn/kait/AgentMiddleware {
 	public fun beforeAgent (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun beforeModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getMiddlewareName ()Ljava/lang/String;
+	public fun getRunsAfterAgent ()Z
 	public fun getTools ()Ljava/util/List;
 	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -224,6 +225,7 @@ public final class dev/ryvn/kait/AgentMiddleware$DefaultImpls {
 	public static fun beforeAgent (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun beforeModel (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun getMiddlewareName (Ldev/ryvn/kait/AgentMiddleware;)Ljava/lang/String;
+	public static fun getRunsAfterAgent (Ldev/ryvn/kait/AgentMiddleware;)Z
 	public static fun getTools (Ldev/ryvn/kait/AgentMiddleware;)Ljava/util/List;
 	public static fun onToolRejected (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun wrapModelCall (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

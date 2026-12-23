@@ -107,6 +107,7 @@ public final class dev/ryvn/kait/core/ModelCallLimitMiddleware : dev/ryvn/kait/A
 	public fun beforeModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getMaxModelCalls ()I
 	public fun getMiddlewareName ()Ljava/lang/String;
+	public fun getRunsAfterAgent ()Z
 	public fun getTools ()Ljava/util/List;
 	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -132,6 +133,7 @@ public final class dev/ryvn/kait/core/RetryMiddleware : dev/ryvn/kait/AgentMiddl
 	public final fun getMaxRetries ()I
 	public final fun getMaxRetryAfter-UwyO8pc ()J
 	public fun getMiddlewareName ()Ljava/lang/String;
+	public fun getRunsAfterAgent ()Z
 	public fun getTools ()Ljava/util/List;
 	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -147,6 +149,7 @@ public final class dev/ryvn/kait/core/ToolCallLimitMiddleware : dev/ryvn/kait/Ag
 	public fun beforeModel (Ldev/ryvn/kait/AgentState;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getMaxToolCalls ()I
 	public fun getMiddlewareName ()Ljava/lang/String;
+	public fun getRunsAfterAgent ()Z
 	public fun getTools ()Ljava/util/List;
 	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
