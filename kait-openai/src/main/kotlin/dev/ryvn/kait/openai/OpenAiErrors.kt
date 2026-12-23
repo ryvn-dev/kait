@@ -73,19 +73,41 @@ internal class OpenAiErrors(
             } else if (exhausted) {
                 QUOTA_HINT
             } else if (status == 429) {
-                " The provider said not to retry this rate limit."
+                " The provider said not to retry this rate limit: send fewer requests, or raise the limit with the provider."
             } else {
-                ""
+                nextStep(status, shouldRetry)
             }
             providerFailure(
                 statusCode = status,
-                message = "Provider error (HTTP $status) from $source: $summary$hint",
+                message = "Provider error (HTTP $status) from $source: ${if (hint.isEmpty()) summary else summary.asSentence()}$hint",
                 retryAfter = retryAfter?.takeIf { shouldRetry == true || !exhausted && (status >= 500 || status == 408 || status == 409 || status == 429) },
                 shouldRetry = shouldRetry,
                 requestId = requestId,
             )
         }
     }
+
+    /**
+     * What to do about a refusal with [status], read from it and the provider's [shouldRetry] alone. A 400 must not name
+     * the native response format here: [OpenAiChatModel.complete] looks for it in the message to drop the native schema.
+     */
+    private fun nextStep(status: Int, shouldRetry: Boolean?): String = when {
+        status == 400 -> " The provider refused the request as it was sent. Unless its text above names the cause, check in " +
+            "this order: the model name, a parameter that this model or endpoint does not accept (reasoningEffort, " +
+            "extraBody), a conversation longer than the model's context window, and the schemas of the tools and of the " +
+            "output type."
+        status == 404 -> " The provider has no such endpoint or no such model, and the status alone does not say which. " +
+            "Check that baseUrl is the API root, to which Kait adds ${api.path}, then the model name (on some hosts a " +
+            "deployment name), and whether the model or host needs api = OpenAiApi." +
+            "${OpenAiApi.entries.first { it != api }}."
+        status >= 500 -> " The provider failed to handle the request.${laterStep(shouldRetry)}"
+        status == 408 || status == 409 -> laterStep(shouldRetry)
+        else -> ""
+    }
+
+    private fun laterStep(shouldRetry: Boolean?): String =
+        (if (shouldRetry == false) " The provider said not to retry this now, so a Kait agent does not." else AGENT_RETRIES) +
+            " Send the request again later; a turn from start keeps its state, so resume it."
 
     /** A call that got no response, or whose response [requestId] names broke off. */
     @OptIn(ExperimentalKaitApi::class)
@@ -260,7 +282,20 @@ internal fun ProviderException.withRequestId(requestId: String?): ProviderExcept
     return named
 }
 
+/** What Kait adds to `baseUrl` to call this API. */
+internal val OpenAiApi.path: String
+    get() = when (this) {
+        OpenAiApi.ChatCompletions -> "/chat/completions"
+        OpenAiApi.Responses -> "/responses"
+    }
+
+private fun String.asSentence(): String =
+    trimEnd().let { if (it.isEmpty() || it.last() in ".!?") it else "$it." }
+
 private const val OK_STATUS = 200
+
+private const val AGENT_RETRIES = " A Kait agent retries this status up to maxRetries times before it throws, with each " +
+    "earlier attempt as a suppressed exception; a direct model call is not retried."
 
 private const val RETRY_AFTER_MS = "retry-after-ms"
 

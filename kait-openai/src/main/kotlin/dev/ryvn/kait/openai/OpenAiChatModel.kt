@@ -176,10 +176,7 @@ public class OpenAiChatModel internal constructor(
     /** Provider kind reported in the agent manifest; always `openai`. */
     override val providerKind: String = "openai"
 
-    private val endpoint: String = baseUrl.trimEnd('/') + when (api) {
-        OpenAiApi.ChatCompletions -> "/chat/completions"
-        OpenAiApi.Responses -> "/responses"
-    }
+    private val endpoint: String = baseUrl.trimEnd('/') + api.path
     private val messageEndpoint: String = endpoint
         .substringBefore('?')
         .substringBefore('#')

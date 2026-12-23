@@ -143,6 +143,10 @@ pre-release: the API may change in any 0.x version.
   run. Message texts are not part of the
   [compatibility promise](docs/compatibility.md#not-covered): a program
   compares `code`.
+- The KAIT-E301 of `openAi(...)` for an HTTP 400, 404, 408, 409 or 5xx, or
+  a 429 the provider said not to retry, names the next step: what to check
+  in the request, `baseUrl` or the model name, or that an agent retries
+  the status and the request can be sent again later.
 - [docs/completed-tool-calls.md](docs/completed-tool-calls.md) says what
   `MaxStepsExceededException.completedToolCalls` names and what it does
   not: a failed call and a write with an unknown outcome are in it.
