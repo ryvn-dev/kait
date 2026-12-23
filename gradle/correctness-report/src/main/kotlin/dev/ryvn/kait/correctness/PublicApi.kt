@@ -334,12 +334,13 @@ private class ApiReader(private val file: KotlinSource) {
     }
 }
 
-/** The first sentence of a KDoc text, as plain text on one line. */
+/** The first sentence of a KDoc text, as plain text on one line; a name it starts with keeps its case. */
 internal fun summary(kdoc: String): String {
     val paragraph = kdoc.substringBefore("\n\n").substringBefore("\n@").replace(Regex("""\s+"""), " ").trim()
     val end = Regex("""(?<!\be\.g)(?<!\bi\.e)(?<!\bvs)[.!?](?=\s+[A-Z`\[(]|$)""").find(paragraph)?.range?.last ?: (paragraph.length - 1)
-    return paragraph.take(end + 1)
+    val sentence = paragraph.take(end + 1).removePrefix("Experimental: ")
+    val plain = sentence
         .replace(Regex("""\[([^\]]+)]\([^)]*\)"""), "$1")
         .replace(Regex("""\[([\w.]+)]"""), "$1")
-        .removePrefix("Experimental: ").replaceFirstChar(Char::uppercase)
+    return if (sentence.startsWith("[")) plain else plain.replaceFirstChar(Char::uppercase)
 }

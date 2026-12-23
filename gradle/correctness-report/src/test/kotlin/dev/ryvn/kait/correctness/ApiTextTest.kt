@@ -45,6 +45,84 @@ class ApiTextTest {
     }
 
     @Test
+    fun `kait-api lists the names of read steps, turn-wide rules and their failures from the sources alone`() {
+        val lines = apiText(repository, ApiModule("kait-api", "1", true, "Contracts.", emptyList())).lines().map { it.substringBefore("  // ") }
+        fun members(owner: String) = lines.dropWhile { it != owner }.drop(1).takeWhile { it.startsWith("  ") }.map(String::trim)
+        fun assertListed(expected: List<String>, held: List<String>) = assertEquals(emptyList(), expected - held.toSet())
+
+        assertListed(
+            listOf(
+                "[experimental] open suspend fun <T> readStep(id: String, version: Int, boundTo: JsonElement, serializer: KSerializer<T>, " +
+                    "retry: ToolRetryPolicy = ToolRetryPolicy.Never, block: suspend KaitRunScope<C>.() -> T): T",
+                "[experimental] suspend fun <reified T> readStep(id: String, version: Int, boundTo: JsonElement, " +
+                    "retry: ToolRetryPolicy = ToolRetryPolicy.Never, block: suspend KaitRunScope<C>.() -> T): T",
+                "[experimental] suspend fun <reified T> readStep(id: String, version: Int, boundTo: String, " +
+                    "retry: ToolRetryPolicy = ToolRetryPolicy.Never, block: suspend KaitRunScope<C>.() -> T): T",
+            ),
+            members("[experimental] abstract class KaitRunScope<C>()"),
+        )
+        assertEquals(
+            listOf("transient(error: Throwable)", "keepsTurn(error: Throwable)", "resumeMayPass(code: String)").map { "[experimental] fun $it: Boolean" },
+            members("[experimental] object FailureRules"),
+        )
+        val approval = "[experimental] fun <Input> requireApproval(principal: (Input, C) -> String, tenant: (Input, C) -> String, " +
+            "domainVersion: (Input, C) -> String, approvers: suspend (approval: ApprovalRecord, decidedBy: String) -> Boolean, " +
+            "expiresIn: Duration, lease: Duration? = null, editable: Boolean = false, "
+        assertListed(
+            listOf(
+                "${approval}onlyWhen: suspend (Input, C) -> Boolean): ToolApproval<Input, C>",
+                "${approval}because: (input: Input, earlier: List<Input>) -> String, " +
+                    "onlyWhen: suspend (input: Input, context: C, earlier: List<Input>) -> Boolean): ToolApproval<Input, C>",
+            ),
+            members("class ToolsBuilder<C>()"),
+        )
+        assertListed(listOf("[experimental] val because: String?"), members("[experimental] class PendingApproval"))
+        assertListed(
+            listOf(
+                "class KaitConfigurationException(code: String, message: String, cause: Throwable? = null) : KaitException",
+                "[experimental] class ReadStepNotStoredException(runId: String, step: StepKey, cause: Throwable) : KaitException",
+                "[experimental] class ReadStepFailedException(runId: String, step: StepKey, failure: ReadStepFailure, recordedMessage: String) : KaitException",
+            ),
+            lines,
+        )
+    }
+
+    @Test
+    fun `kait-core lists the call limit over all tools and the one over a single tool`() {
+        val lines = apiText(repository, ApiModule("kait-core", "1", true, "Runtime.", listOf("kait-api"))).lines()
+        assertEquals(
+            listOf(
+                "fun <C> toolCallLimitMiddleware(maxToolCalls: Int): AgentMiddleware<C>",
+                "[experimental] fun <C> toolCallLimitMiddleware(tool: String, maxToolCalls: Int): AgentMiddleware<C>",
+            ),
+            lines.filter { " toolCallLimitMiddleware(" in it.substringBefore("  // ") }.map { it.substringBefore("  // ") },
+        )
+        assertTrue(lines.any { "  // toolCallLimitMiddleware for the calls of tool alone" in it }, "a summary keeps the case of a name it starts with")
+    }
+
+    @Test
+    fun `a summary keeps the case of a name it starts with and capitalises a word`() {
+        assertEquals("toolLimit for one tool.", summary("Experimental: [toolLimit] for one tool."))
+        assertEquals("`limit` of a tool.", summary("Experimental: `limit` of a tool."))
+        assertEquals("Hold the text.", summary("Experimental: hold the text."))
+    }
+
+    @Test
+    fun `a new class is listed from its source, and an API dump that has it alone is a problem`() {
+        val contract = "@ExperimentalKaitApi\npublic class Contract<Input, C>(\n    public val name: String,\n    public val approve: (suspend (Input, C) -> Boolean)? = null,\n)"
+        assertEquals(
+            listOf(
+                "[experimental] class Contract<Input, C>(name: String, approve: (suspend (Input, C) -> Boolean)? = null)",
+                "  [experimental] val name: String",
+                "  [experimental] val approve: (suspend (Input, C) -> Boolean)?",
+            ),
+            render(contract),
+        )
+        val dump = "public final class demo/Contract {\n\tpublic final fun getName ()Ljava/lang/String;\n}\n"
+        assertContains(dumpProblems(dump, listOf(publicApi("package demo\n"))).single(), "the API dump has demo.Contract")
+    }
+
+    @Test
     fun `the head names the module, the purpose, the opt-in and the docs of this version within the first screen`() {
         render("public class A")
         val head = apiText(root, module).toByteArray().take(1536).toByteArray().decodeToString()
