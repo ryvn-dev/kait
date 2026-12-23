@@ -23,6 +23,7 @@ test file, so the ledger never claims coverage the tree does not have.
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 51 |
 | M | SQL tools: a connection that cannot write, limits on rows, characters and time, paging, tool descriptions, the tools' contract | `kait-tools-sql/src/test` | 38 |
+| N | Strategies: `readChildren` keeps all, the first n or at least n; failures, timeouts and cancelled branches; writes refused; stops between the stored rows; refused calls; two workers without a lease. Each case on the in-memory store, SQLite and PostgreSQL (`ReadChildrenCases`, 24 cases, 72 runs) | `kait-strategies/src/test` | 24 |
 
 Sections B, C and D share `kait-core/src/test` (1523 tests)
 and are split by file name rather than by module; `kait-store-jdbc`

@@ -31,6 +31,8 @@ one line in the builder:
 | `install(Kait)` request body (experimental) | 1 MiB, then 413 | `maxRequestBytes` |
 | `install(Kait)` chat message (experimental) | 100000 characters, then 413 | `maxMessageChars` |
 | Messages kept per conversation, in-memory stores / `JdbcConversationStore` (experimental) | 100 / all | `maxMessages` |
+| Branches of one `readChildren` call (experimental, `kait-strategies`) | 16, then KAIT-E239; not measured | fixed |
+| `readChildren` wait for a cancelled branch to end (experimental) | 10 seconds, then KAIT-E103; not measured | fixed |
 | `summarizationMiddleware` history in one summary request | `triggerTokens` | `maxSummaryInputTokens` (experimental) |
 
 ## Time limits and retries

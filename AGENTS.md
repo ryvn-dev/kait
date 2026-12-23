@@ -106,6 +106,11 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   stores, SQLite/PostgreSQL, published with the other modules from
   0.2.0-alpha.2, not in the default artifact. JDBC drivers stay the
   application's dependency, never transitive.
+- `kait-strategies`: experimental strategies that keep their position
+  in the execution store: `readChildren` with `Keep`, built from
+  `readStep`; depends on `kait-api` only (`checkStrategiesBudget`).
+  Experimental and unpublished for the alpha, not in the default
+  artifact.
 - `kait-tools-sql`: experimental read-only SQL tools (`sqlTools`,
   `ReadOnlyDatabase`), SQLite. The connection enforces read-only, never
   a check of the SQL text; the driver is compile-only
@@ -140,7 +145,7 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   their types and implementations, the run registry, the Ktor helpers
   (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`/`kaitRuns`/
   `runIdFor`/`kaitTurns`/`turnOwnerFor`/`turnRunIdFor`/`tenantOf`), the MCP adapter,
-  `openTelemetryListener`, and the SQL tools. Do not add new public API without explicit visibility and return types.
+  `openTelemetryListener`, the SQL tools, and `readChildren`/`Keep`. Do not add new public API without explicit visibility and return types.
 - A public type that may gain fields is a plain class, not a data
   class: value `equals`, `hashCode` and `toString`, a constructor with
   only the base fields, a `withX(...)` for each of its properties

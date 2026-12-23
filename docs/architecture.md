@@ -22,6 +22,7 @@ flowchart TD
     kait_otel["kait-otel<br/>experimental, unpublished"]
     kait_rag["kait-rag<br/>experimental, unpublished"]
     kait_store_jdbc["kait-store-jdbc<br/>experimental"]
+    kait_strategies["kait-strategies<br/>experimental, unpublished"]
     kait_test["kait-test"]
     kait_tools_sql["kait-tools-sql<br/>experimental, unpublished"]
     kait --> kait_core
@@ -35,6 +36,7 @@ flowchart TD
     kait_otel --> kait_middleware
     kait_rag --> kait_api
     kait_store_jdbc --> kait_api
+    kait_strategies --> kait_api
     kait_test --> kait_api
     kait_tools_sql --> kait_api
 ```
@@ -50,6 +52,8 @@ flowchart TD
   PostgreSQL stores; `kait-mcp` imports tools from MCP servers and
   offers yours to MCP clients; `kait-tools-sql` lets the model read a
   SQLite database; `kait-rag` searches your documents;
+  `kait-strategies` asks several read-only branches at once and stores
+  which answers were kept;
   `kait-test` has `FakeModel` and the
   execution store contract.
 - `kait` is the one dependency most applications name.
