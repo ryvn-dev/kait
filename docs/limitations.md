@@ -157,23 +157,20 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   end, the call fails although a listener has already heard `Completed`.
   The step stays started, and later calls of that step fail with
   KAIT-E126 until it is reconciled.
-- When a read after approval fails and a `wrapToolCall` middleware then
-  throws an exception of another kind, the step and the run record can
-  disagree: after a failed read and a refusal thrown over it the step
-  says `Failed` and the record `Rejected`, and after a refused read and
-  another exception it is the other way round. Both are final, and the
-  read does not run again under that step.
 - A call after approval stores the start of its step and then, when it
   changed, the run's status. If the store took the start and refuses the
   status (KAIT-E126, such as `StaleVersion`), the call ends `Failed`,
   for a listener too, and not `Unknown`. Its handler did not run, but
   the step stays started, and later calls of that step fail with
   KAIT-E126 until it is reconciled.
-- When a write's handler returned and the store then fails to take the
-  run record's event of that, the call ends `Unknown` (KAIT-E123)
-  although the write ran, and its step stays started. Later calls of that
-  step, and a `resume` of the turn, fail with KAIT-E126 until it is
-  reconciled: as completed, when the other system has the write.
+- A call with a step of its own, a write of a turn or any call after
+  approval, has its end stored in that step first and copied to the
+  run's record after it. When the store takes the step and fails to take
+  the event, the call keeps the end its step holds, `Completed` for a
+  write that returned, and the turn or the call still fails with what
+  the store threw. A `resume` or a later call reads the step and goes
+  on; the run's record has no event of that end
+  (`CancelledBeforeRecordTest`).
 - An approval step started by `callAfterApproval`, and every write of
   a turn of `start` and `resume`, carries an owner and a lease end
   (`owner`, `leaseUntil`) in its intent. Four things follow. First,

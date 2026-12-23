@@ -56,6 +56,17 @@ pre-release: the API may change in any 0.x version.
   script by a text in the prompt, for branches that run at the same time.
   All three are experimental.
 
+### Changed
+
+- A call with a step of its own, a write of a turn or a call after
+  approval, has its end stored in that step before the run's record is
+  told of it. When the store takes the step and then fails to take the
+  record's event, the call keeps its known end, `Completed` for a write
+  that returned, and the run stops with the exception the store threw; a
+  `resume` reads the step and goes on. Such a write used to end `Unknown`
+  with KAIT-E123, and its run could not go on until the step was
+  reconciled.
+
 ### Fixed
 
 - The documentation described `StepOutcomeUnknown` only as what another
@@ -64,6 +75,10 @@ pre-release: the API may change in any 0.x version.
   working on it. A "not found" from that system is not yet an answer
   then: never record "not sent" on the first one. See
   [durable steps](docs/durable-steps.md#when-the-other-system-has-no-record-of-it).
+- When the store does not take the end of a write's step, the run's
+  record says `Unknown` like everyone else. It said `Completed`.
+- The step and the run's record of a read after approval give it the
+  same outcome when a `wrapToolCall` middleware throws after it failed.
 - Everyone who says how a tool call ended now copies one answer (stable
   API behaviour). In these cases they used to differ:
   - When the run's time limit ends while a listener is told of a tool

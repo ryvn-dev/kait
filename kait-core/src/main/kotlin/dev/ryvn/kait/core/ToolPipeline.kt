@@ -590,7 +590,8 @@ internal class ToolPipeline<C>(
 
     /**
      * Stores how a call that came to [end] ended, and settles it with what the store said. The step of a call that has one
-     * is where its end is kept, and the run's record for any other; an end that is not taken there is lost.
+     * is where its end is kept, before the run's record copies it; the record keeps that of any other. An end that is not
+     * taken where it is kept is lost, and a copy that is not taken stops the run.
      */
     private suspend fun store(frame: CallFrame<C>, request: ToolCallRequest, end: CallEnd): Settlement {
         val facts = factsOf(frame, end)
@@ -603,31 +604,28 @@ internal class ToolPipeline<C>(
             ends -> StoredEnd.Stored
             else -> StoredEnd.NothingToStore
         }
-        if (end.failure != null && hasStep && ends) {
-            closeStep(frame, known.outcome, end.failure)?.let { unstored ->
-                return settle(facts.failed(unstored), StoredEnd.Lost).also { record(frame, it) }
+        if (hasStep && ends) {
+            val unstored = if (end.failure == null) {
+                failureOf { frame.stepEnd?.invoke(known.result(frame.input.call.id)) }
+            } else {
+                closeStep(frame, known.outcome, end.failure)
+            }
+            if (unstored != null) {
+                return settle(facts.failed(callFailure(frame, request, unstored)), StoredEnd.Lost).also { record(frame, it) }
             }
         }
         val settled = settle(facts, stored)
-        val unrecorded = record(frame, settled)
-        if (unrecorded != null) {
-            val keptElsewhere = end.failure != null && (hasStep || frame.trace?.keepsEnd != true)
-            return if (ends && !keptElsewhere) lostInRecord(frame, request, facts, unrecorded) else settled.failed(unrecorded)
-        }
-        if (end.failure == null && hasStep && ends) {
-            failureOf { frame.stepEnd?.invoke(settled.result(frame.input.call.id)) }?.let { unstored ->
-                return settle(facts.failed(callFailure(frame, request, unstored)), StoredEnd.Lost)
-            }
-        }
-        return settled
+        val unrecorded = record(frame, settled) ?: return settled
+        val lost = ends && !hasStep && (end.failure == null || frame.trace?.keepsEnd == true)
+        return if (lost) lostInRecord(frame, request, facts, unrecorded) else settled.failed(callFailure(frame, request, unrecorded))
     }
 
-    /** How a call of [facts] ended whose handler ended, when the run's record did not take that end for [failure]. */
+    /** How a call of [facts] ended whose handler ended, when the run's record, which alone keeps that end, did not take it for [failure]. */
     private suspend fun lostInRecord(frame: CallFrame<C>, request: ToolCallRequest, facts: CallFacts, failure: Throwable): Settlement {
         val cutOff = failure is CancellationException && !cancelledInside(failure)
         if (!frame.tool.writes) {
             // A read that the run's own end cut off here is cancelled like any other: the store refused nothing.
-            return settle(facts.failed(callFailure(frame, request, failure)), if (cutOff && !facts.hasStep) StoredEnd.NothingToStore else StoredEnd.Lost)
+            return settle(facts.failed(callFailure(frame, request, failure)), if (cutOff) StoredEnd.NothingToStore else StoredEnd.Lost)
         }
         val sent = frame.approved?.request ?: request
         val unknown = if (facts.failure != null || cutOff || isFatal(failure)) {

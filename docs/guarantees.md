@@ -400,7 +400,10 @@ that landed before the handler failed. A write whose handler ended, but
 whose end the store did not take, is `Unknown` as well: its
 `ToolFinished` event and the listener say so, the message of a run
 `timeout` that expired names it, and the call fails instead of
-returning its result. A `durableStep` whose block
+returning its result. The end of a write with a step of its own is kept
+in that step: a store that takes the step and then refuses the run
+record's copy of it stops the run, and the write keeps its known
+outcome. A `durableStep` whose block
 failed without saying that nothing took effect, or that ran an inner
 durable step with no recorded end, stays started. Once the outcome is
 `Unknown`, Kait never runs that operation again on its own: no resume,
@@ -421,7 +424,8 @@ failure is unknown.
 and once a middleware left the handler running.
 [`ToolPipeline.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt):
 `leftRunning()` ends a call whose middleware left its handler running,
-and `finish()` stores a call's end before anyone is told of it.
+`store()` stores a call's end, in its step before the run's record, and
+`finish()` tells everyone only after that.
 [`EffectWatch.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/EffectWatch.kt):
 `EffectWatch` sees the writes and durable steps that run inside a
 handler or a block.

@@ -658,9 +658,10 @@ tool call, the same for its attempts and retries:
 
 A plain read tool call adds six events and a model call four. When an
 event before a handler cannot be written the call fails and its
-handler does not run; when one after a write's handler cannot be
-written the call ends with KAIT-E123, since the write may have
-landed. One that a [full record](stores.md#run-records) refuses is left
+handler does not run. When one after a write's handler cannot be
+written, a write with a step of its own, whose end that step already
+holds, keeps that end and the turn fails with what the store threw; any
+other write ends with KAIT-E123, since it may have landed. One that a [full record](stores.md#run-records) refuses is left
 out instead when a step records the end of the call, or of the block it
 ran in. Not recorded: model calls a `runScope` makes before its run
 exists, the step and index of a tool call, and anything an agent

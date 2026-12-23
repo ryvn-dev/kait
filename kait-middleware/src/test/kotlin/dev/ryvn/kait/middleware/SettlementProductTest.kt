@@ -503,7 +503,10 @@ class SettlementProductTest {
             "the store refused its start" to ({ Case(store = { startStep = { conflict() } }) } to story(ToolCallOutcome.Failed, step = "none", runGoesOn = false)),
             "the store took its start and lost the answer" to ({ Case(store = { startStep = { start -> start(); reset() } }) } to unknown),
             "the store lost its start" to ({ Case(store = { startStep = { reset() } }) } to unknown.copy(step = "none", uncertain = 0)),
-            "the run's record did not take its end" to ({ Case(store = { endEvent = { reset() } }) } to unknown.copy(record = emptyList())),
+            "the run's record did not take its end" to (
+                { Case(store = { endEvent = { reset() } }) } to
+                    story(ToolCallOutcome.Completed, isError = true, runGoesOn = false).copy(heard = listOf("Completed"), record = emptyList())
+                ),
             "the run's time limit cut it off" to ({ Case(handler = { awaitCancellation() }, limit = 5.minutes) } to unknown),
             "the run's time limit ended before it ran" to (
                 { Case(around = { _, handler -> delay(10.minutes); handler() }, limit = 5.minutes) } to
@@ -654,7 +657,6 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("The run's record says Completed of a write whose step the store did not close, while everyone else says Unknown.")
     fun `everyone tells the same of a write whose step the store did not close`() {
         val unknown = story(ToolCallOutcome.Unknown, runGoesOn = false)
         for (person in Person.entries) {

@@ -226,10 +226,18 @@ class CancelledBeforeRecordTest {
         return assertIs<Throwable>(thrown, runId)
     }
 
+    /** Every write of these tests: named by what the store does not take, asked about or not, and returning or refused. */
+    private suspend fun eachWrite(vararg slow: String, check: suspend (name: String, slow: String, approval: Boolean, refused: Boolean) -> Unit) {
+        for (event in slow) for (approval in listOf(false, true)) for (refused in listOf(false, true)) {
+            // A failed attempt is recorded on a failure path, which never takes the failure's place.
+            if (event == "the attempt's end" && refused) continue
+            check("$event, approval: $approval, refused: $refused", event, approval, refused)
+        }
+    }
+
     @Test
-    fun `a write whose end the store does not take before the limit is unknown to everyone`() = runTest {
-        for (slow in listOf("the call's end", "the step's end")) for (approval in listOf(false, true)) for (refused in listOf(false, true)) {
-            val runId = "$slow, approval: $approval, refused: $refused"
+    fun `a write whose step the store does not close before the limit is unknown to everyone`() = runTest {
+        eachWrite("the step's end") { runId, slow, approval, refused ->
             val cut = agent(SlowStore(memory, slow, takes = 1.hours), approval, limit = 500.milliseconds, refused = refused)
 
             val thrown = assertIs<KaitTimeoutException>(lost(runId, approval, cut), runId)
@@ -240,17 +248,32 @@ class CancelledBeforeRecordTest {
     }
 
     @Test
-    fun `a write whose end the store fails to take is unknown to everyone`() = runTest {
-        for (slow in listOf("the call's end", "the step's end")) for (approval in listOf(false, true)) for (refused in listOf(false, true)) {
-            val runId = "$slow, approval: $approval, refused: $refused"
+    fun `a write whose step the store fails to close is unknown to everyone`() = runTest {
+        eachWrite("the step's end") { runId, slow, approval, refused ->
+            assertIs<DriverFailure>(lost(runId, approval, agent(SlowStore(memory, slow, fails = true), approval, refused = refused)), runId)
+        }
+    }
 
-            val thrown = lost(runId, approval, agent(SlowStore(memory, slow, fails = true), approval, refused = refused))
+    @Test
+    fun `a write whose step is closed keeps its end when the run's record does not take it, and the run stops`() = runTest {
+        for (fails in listOf(false, true)) eachWrite("the attempt's end", "the call's end") { name, slow, approval, refused ->
+            val runId = "$name, fails: $fails"
+            val store = SlowStore(memory, slow, takes = 1.hours, fails = fails)
+            val finished = mutableListOf<ToolCallOutcome>()
+            val thrown = runCatching {
+                stream(agent(store, approval, limit = 500.milliseconds, refused = refused), runId, approval).collect { event ->
+                    ((event as? TurnEvent.Progress)?.event as? AgentEvent.ToolFinished)?.let { finished += it.outcome }
+                }
+            }.exceptionOrNull()
 
-            if (slow == "the step's end") {
-                assertIs<DriverFailure>(thrown, runId)
-            } else {
-                assertIs<DriverFailure>(assertIs<UnknownToolOutcomeException>(thrown, runId).cause, runId)
-            }
+            if (fails) assertIs<DriverFailure>(thrown, runId) else assertTrue("unknown" !in assertIs<KaitTimeoutException>(thrown, runId).message!!, "$runId: $thrown")
+            assertEquals(listOf(if (refused) ToolCallOutcome.Failed else ToolCallOutcome.Completed), finished, runId)
+            assertEquals(emptyList(), recorded(runId), runId)
+            assertEquals(emptyList(), memory.runRecord(runId).getValue("summary").jsonObject.getValue("uncertain").jsonArray.toList(), runId)
+            val ran = payments.get()
+            assertIs<Turn.Completed>(agent(memory, approval).resume(runId, Unit, owner), runId)
+            assertEquals(ran, payments.get(), runId)
+            assertTrue((if (refused) "the card was refused" else "paid order-7") in read.last(), "$runId: ${read.last()}")
         }
     }
 

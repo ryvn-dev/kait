@@ -506,7 +506,7 @@ abstract class RunRecordsRuntimeContract {
 
         assertEquals(1, bookings.get())
         assertTrue(kinds(record).contains("attempt.completed"), kinds(record).toString())
-        assertTrue(moves(record).contains("Executing EndedCompleted Confirmed"), moves(record).toString())
+        assertFalse(moves(record).any { it.startsWith("Executing") }, moves(record).toString())
         // Its owner's step lease is live, so the record says wait; the write stays uncertain either way.
         assertEquals("wait", text(summary(record), "next"))
         assertEquals(1, summary(record)["uncertain"]!!.jsonArray.size)

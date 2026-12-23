@@ -217,6 +217,10 @@ internal class ToolTrace(
     @Volatile
     private var broken = false
 
+    /** What kept the end of the call's attempt from the record; the call goes on with it until its step holds its end. */
+    @Volatile
+    private var lostAttempt: Throwable? = null
+
     /** The [keySource] of the call's idempotency key, set before its handler is called when its tool's key function made one. */
     @Volatile
     var key: String? = null
@@ -287,15 +291,17 @@ internal class ToolTrace(
     private fun moveRefs(move: OperationMove): Map<String, String> =
         key?.takeIf { move.to == OperationState.Executing }?.let { mapOf("key" to it) } ?: emptyMap()
 
-    /** Records the moves [operation] made since the last call, in order. */
+    /** Records the moves [operation] made since the last call, in order; throws what kept its attempt's end from the record. */
     suspend fun moved(operation: ToolOperation) {
         for (move in operation.takeMoves()) {
+            if (move.from == OperationState.Executing) lostAttempt?.let { throw it }
             append("tool.moved", *moveFields(move), refs = moveRefs(move), ended = move.from == OperationState.Executing)
         }
     }
 
     /** [moved] on the way of failure [primary], which holds why a move was not recorded; false when one of them was not. */
     suspend fun movedQuietly(operation: ToolOperation, primary: Throwable): Boolean {
+        lostAttempt?.let { if (it !== primary) primary.addSuppressed(it) }
         if (broken) return true
         for (move in operation.takeMoves()) appendQuietly(primary, "tool.moved", *moveFields(move))
         return !broken
@@ -310,11 +316,21 @@ internal class ToolTrace(
         return TimeSource.Monotonic.markNow()
     }
 
-    suspend fun attemptCompleted(attempt: Int, started: TimeSource.Monotonic.ValueTimeMark) =
-        append(
-            "attempt.completed", "attempt" to attempt, "target" to "tool",
-            "durationMs" to started.elapsedNow().inWholeMilliseconds, ended = true,
-        )
+    /**
+     * Records that attempt [attempt] returned. When the record does not take it, a call with a step of its own goes on, so
+     * that its step still holds how it ended, and stops at [moved].
+     */
+    suspend fun attemptCompleted(attempt: Int, started: TimeSource.Monotonic.ValueTimeMark) {
+        try {
+            append(
+                "attempt.completed", "attempt" to attempt, "target" to "tool",
+                "durationMs" to started.elapsedNow().inWholeMilliseconds, ended = true,
+            )
+        } catch (e: Throwable) {
+            if (!ownStep || isFatal(e)) throw e
+            lostAttempt = e
+        }
+    }
 
     suspend fun attemptFailed(attempt: Int, started: TimeSource.Monotonic.ValueTimeMark, error: Throwable) = appendQuietly(
         error, "attempt.failed", "attempt" to attempt, "target" to "tool",

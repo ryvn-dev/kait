@@ -207,15 +207,13 @@ class ListenerCutOffToolTest {
     }
 
     @Test
-    fun `a listener is told that a write is unknown when the end of the write is not recorded`() = runTest {
-        for (step in listOf(false, true)) {
-            val cut = toldOfTurn(step) { delay(1.hours) }
-            assertEquals(ToolCallOutcome.Unknown, cut.outcome, "step: $step")
-            assertTrue(cut.isError)
-            assertIs<TimeoutCancellationException>(cut.error)
+    fun `a listener is told that a write is unknown when its step does not hold its end`() = runTest {
+        val cut = toldOfTurn(step = true) { delay(1.hours) }
+        assertEquals(ToolCallOutcome.Unknown, cut.outcome)
+        assertTrue(cut.isError)
+        assertIs<TimeoutCancellationException>(cut.error)
 
-            assertEquals(ToolCallOutcome.Unknown, toldOfTurn(step) { throw IOException("reset") }.outcome, "step: $step")
-        }
+        assertEquals(ToolCallOutcome.Unknown, toldOfTurn(step = true) { throw IOException("reset") }.outcome)
         assertEquals(ToolCallOutcome.Unknown, toldOfTurn(step = true, inner = { error("the audit log is full") }) { throw IOException("reset") }.outcome)
     }
 
@@ -246,6 +244,13 @@ class ListenerCutOffToolTest {
             assertTrue(ended.isFailure, "throws: $throws")
             assertEquals(ToolCallOutcome.Unknown, heard.calls.single().outcome, "throws: $throws")
             assertEquals(1, kept.runRecord("r1").getValue("summary").jsonObject.getValue("uncertain").jsonArray.size, "throws: $throws")
+        }
+    }
+
+    @Test
+    fun `a listener is told how a write ended when only the run's record does not take the end`() = runTest {
+        for (end in listOf(suspend { delay(1.hours) }, suspend { throw IOException("reset") })) {
+            assertEquals(ToolCallOutcome.Completed, toldOfTurn(step = false, end = end).outcome)
         }
     }
 
