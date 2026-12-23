@@ -10,6 +10,7 @@ sqlite-jdbc = "3.55.0.0"
 postgresql = "42.7.15"
 maven-publish = "0.37.0"
 dokka = "2.3.1"
+mermaid = "12.3.0"
 koog = "1.4.0"
 opentelemetry = "1.69.1"
 junit-jupiter = "5.10.1"
@@ -39,6 +40,7 @@ sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
 dokka-core = { module = "org.jetbrains.dokka:dokka-core", version.ref = "dokka" }
 dokka-base = { module = "org.jetbrains.dokka:dokka-base", version.ref = "dokka" }
+mermaid = { module = "org.webjars.npm:mermaid", version.ref = "mermaid" }
 koog-prompt-executor-model = { module = "ai.koog:prompt-executor-model", version.ref = "koog" }
 koog-prompt-executor-clients = { module = "ai.koog:prompt-executor-clients", version.ref = "koog" }
 koog-prompt-model = { module = "ai.koog:prompt-model", version.ref = "koog" }
