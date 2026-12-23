@@ -5,8 +5,8 @@ Every Kait failure is a `KaitException` whose message starts with a stable code,
 the error body. `KAIT-E1xx` codes come from a run, `KAIT-E2xx` from configuration or registration, and `KAIT-E3xx`
 from the model provider.
 
-The "Meaning" column is the error table of [DESIGN.md](../DESIGN.md), word for word; a test fails when the two
-differ. How the Ktor routes answer each failure over HTTP: [ktor-errors.md](ktor-errors.md).
+The "Meaning" column is the error table of the [design document](../DESIGN.md), word for word; a test fails when the two
+differ. How the Ktor routes answer each failure over HTTP: [Ktor error mapping](ktor-errors.md).
 
 | Code | Meaning | What to do |
 |---|---|---|

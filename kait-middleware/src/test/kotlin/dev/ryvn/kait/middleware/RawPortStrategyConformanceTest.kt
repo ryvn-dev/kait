@@ -24,14 +24,19 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -224,6 +229,32 @@ class RawPortStrategyConformanceTest {
         job.cancel()
         assertFailsWith<CancellationException> { job.await() }
         assertTrue(cancelled.isCompleted)
+        assertEquals(RunEnd.Cancelled, ends.single().end)
+    }
+
+    @Test
+    fun `cancelling the caller while a tool blocks its thread ends the strategy after that tool`() = runBlocking {
+        val chat = happyModel()
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val blocking = agent(chat) {
+            middleware {
+                wrapToolCall { request, handler ->
+                    handler(request).also {
+                        entered.complete(Unit)
+                        check(release.await(30, TimeUnit.SECONDS)) { "nobody released the tool" }
+                    }
+                }
+            }
+        }
+        val job = async(Dispatchers.Default) { blocking.runScope { draftCritiqueRevise("note") } }
+        withTimeout(30.seconds) { entered.await() }
+        job.cancel()
+        release.countDown()
+        assertFailsWith<CancellationException> { job.await() }
+        job.join()
+        assertEquals(1, factChecks.get())
+        assertEquals(2, chat.requests.size)
         assertEquals(RunEnd.Cancelled, ends.single().end)
     }
 }

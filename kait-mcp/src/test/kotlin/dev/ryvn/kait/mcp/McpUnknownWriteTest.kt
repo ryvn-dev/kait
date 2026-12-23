@@ -34,6 +34,10 @@ import io.modelcontextprotocol.kotlin.sdk.types.McpJson
 import io.modelcontextprotocol.kotlin.sdk.types.RequestMeta
 import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -132,6 +136,20 @@ class McpUnknownWriteTest {
         }
         val finished = agent.stream("book").toList().filterIsInstance<AgentEvent.ToolFinished>().single()
         assertEquals(ToolCallOutcome.Unknown, finished.outcome)
+    }
+
+    @Test
+    fun `a write whose request was cancelled during its allow check does not run`() = runTest {
+        val server = server {
+            writeTool<Booking>(
+                "book", "Book a room",
+                allow = { _, _ -> currentCoroutineContext().cancel(); ToolDecision.Allow },
+                repeat = WriteRepeat.NewWrite,
+            ) { _, _, key -> "booked".also { keys += key } }
+        }
+
+        assertFailsWith<CancellationException> { coroutineScope { server.answer("book") } }
+        assertEquals(emptyList(), keys.toList())
     }
 
     @Test

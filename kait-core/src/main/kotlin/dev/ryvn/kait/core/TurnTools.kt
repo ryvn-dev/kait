@@ -18,6 +18,8 @@ import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import java.time.Instant
@@ -55,6 +57,7 @@ internal class TurnTools<C>(
         val refused = mutableSetOf<Int>()
         val earlier = if (at.calls.any(::counts)) earlierCalls(turn, at, refused) else null
         return at.calls.indices.filterTo(mutableSetOf()) { index ->
+            currentCoroutineContext().ensureActive()
             val call = at.calls[index]
             val tool = toolsByName[call.name]?.takeIf { call.argumentsError == null && it.approval?.conditional == true }
                 ?: return@filterTo false
@@ -78,6 +81,7 @@ internal class TurnTools<C>(
         if (!stored.wroteIn(turnStep(step, 0))) {
             val earlier = EarlierCalls(stored, at, turn.durable.store.now())
             for (index in counted - asked) {
+                currentCoroutineContext().ensureActive()
                 val tool = toolsByName.getValue(at.calls[index].name)
                 // One the tool's own check refuses now is refused where it would run.
                 val admission = tool.admit(at.calls[index].arguments, context) as? ToolAdmission.NeedsApproval ?: continue
@@ -245,6 +249,7 @@ internal class TurnTools<C>(
         if (pending.keys.none { counts(at.calls[it]) }) return pending.values.toList()
         val earlier = earlierCalls(turn, at)
         return pending.map { (index, approval) ->
+            currentCoroutineContext().ensureActive()
             val tool = toolsByName[at.calls[index].name]
             approval.withBecause(approvalReason(turn.durable.runId, tool, at, index, earlier.before(index), reasonOf))
         }

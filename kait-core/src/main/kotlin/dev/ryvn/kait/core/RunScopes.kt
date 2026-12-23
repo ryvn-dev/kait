@@ -28,6 +28,7 @@ import dev.ryvn.kait.Usage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.Mutex
@@ -156,7 +157,11 @@ internal class RunScopes<C>(
         var failure: Throwable? = null
         var value: T? = null
         try {
-            for (mw in middleware) mw.beforeAgent(snapshot(), context)
+            for (mw in middleware) {
+                currentCoroutineContext().ensureActive()
+                mw.beforeAgent(snapshot(), context)
+            }
+            currentCoroutineContext().ensureActive()
             value = block()
         } catch (e: Throwable) {
             failure = ownFailure(e, "The run scope's block, a store call or a beforeAgent, beforeModel or afterModel hook")
@@ -209,6 +214,7 @@ internal class RunScopes<C>(
         var reasksUsed = 0
         while (true) {
             for (mw in middleware) {
+                currentCoroutineContext().ensureActive()
                 messages = mw.beforeModel(AgentState(messages, callStep ?: step.get(), usageOf()), context).messages
             }
             val thisStep = callStep ?: step.getAndIncrement().also { callStep = it }
@@ -240,6 +246,7 @@ internal class RunScopes<C>(
             var state = AgentState(answered, thisStep, usageOf())
             val turn = LoopTurn()
             for (mw in middleware.asReversed()) {
+                currentCoroutineContext().ensureActive()
                 try {
                     state = AgentState(mw.afterModel(turn, state, context).messages, thisStep, usageOf())
                 } catch (_: Reasked) {

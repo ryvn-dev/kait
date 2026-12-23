@@ -41,6 +41,7 @@ import dev.ryvn.kait.Usage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -319,6 +320,7 @@ internal class RunLoop<C>(
             // A turn's beforeAgent runs once, before its first model request; a resume after it continues the same turn.
             if (restored == null) {
                 for (mw in middleware) {
+                    currentCoroutineContext().ensureActive()
                     val before = snapshot()
                     adopt(mw.beforeAgent(before, context), before)
                 }
@@ -343,6 +345,7 @@ internal class RunLoop<C>(
             }
 
             while (!paused && result == null) {
+                currentCoroutineContext().ensureActive()
                 if (step >= maxSteps) {
                     countModelCalls()
                     throw MaxStepsExceededException(
@@ -351,6 +354,7 @@ internal class RunLoop<C>(
                 }
                 val again = prepared.also { prepared = null }
                 for (mw in if (again == null) middleware else emptyList()) {
+                    currentCoroutineContext().ensureActive()
                     countModelCalls()
                     val before = AgentState(
                         java.util.Collections.unmodifiableList(messages.visible),
@@ -416,6 +420,7 @@ internal class RunLoop<C>(
                 val preHookMessages = messages.toList()
                 val turn = LoopTurn()
                 for (mw in middleware.asReversed()) {
+                    currentCoroutineContext().ensureActive()
                     val before = snapshot()
                     try {
                         adopt(mw.afterModel(turn, before, context), before)
@@ -581,6 +586,9 @@ internal class RunLoop<C>(
             if (paused) {
                 countModelCalls()
                 result = AgentResult(text = "", messages = messages.toList(), usage = usage(), finishReason = FinishReason.ToolCalls)
+            } else {
+                // An answer that came after the cancellation is not saved: the caller never gets it.
+                currentCoroutineContext().ensureActive()
             }
         } catch (e: Throwable) {
             failure = ownFailure(e, RUN_CODE)

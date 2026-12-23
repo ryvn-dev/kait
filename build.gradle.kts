@@ -219,6 +219,7 @@ apply(from = "gradle/reports.gradle.kts")
 extra["publishedModulePaths"] = publishedModules.keys.toList()
 apply(from = "gradle/docs-checks.gradle.kts")
 apply(from = "gradle/data-classes.gradle.kts")
+apply(from = "gradle/site.gradle.kts")
 
 val preflightRequested = gradle.startParameter.taskNames.any { it == "preflight" || it.endsWith(":preflight") }
 

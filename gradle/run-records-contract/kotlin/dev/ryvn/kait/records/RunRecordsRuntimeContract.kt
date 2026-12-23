@@ -9,11 +9,15 @@ import dev.ryvn.kait.DurableStepFailedException
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelChunk
+import dev.ryvn.kait.ModelPortRequest
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
@@ -28,6 +32,7 @@ import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.core.childAgent
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.finishRun
 import dev.ryvn.kait.core.reconcileCompleted
@@ -41,14 +46,19 @@ import dev.ryvn.kait.streamTurn
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.selects.select
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -66,6 +76,7 @@ import org.junit.jupiter.api.Test
 import java.io.IOException
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -884,5 +895,331 @@ abstract class RunRecordsRuntimeContract {
         assertTrue(refused is IllegalArgumentException, "$refused")
         assertTrue("was never started" in refused!!.message!! && "same call again under that key" in refused.message!!, refused.message)
         assertEquals("reconcile", next(store.runRecord("no-step")))
+    }
+
+    @Test
+    fun `a tool call under way when its scope's run is created leaves the record readable`() = runBlocking {
+        for (tool in listOf("find_hotel" to buildJsonObject { put("city", "Oslo") }, "book_hotel" to buildJsonObject { put("hotel", "Grand") })) {
+            val store = runtimeStore()
+            val entered = CompletableDeferred<Unit>()
+            val held = CompletableDeferred<Unit>()
+            val agent = agent(store, FakeModel.ofSteps(), approve = false, ending = {
+                entered.complete(Unit)
+                held.await()
+            })
+
+            agent.runScope(store, "scope", Unit) {
+                coroutineScope {
+                    val call = async { tools.call(ToolCall("c1", tool.first, tool.second), 0, 0) }
+                    entered.await()
+                    durableStep<String>("plan", 1, boundTo = "plan") { "plan" }
+                    held.complete(Unit)
+                    assertEquals(ToolCallOutcome.Completed, call.await().outcome)
+                }
+            }
+
+            assertEquals(listOf("run.created", "step.started", "step.completed", "run.returned"), kinds(store.runRecord("scope")), tool.first)
+        }
+    }
+
+    @Test
+    fun `a model call under way when its scope's run is created leaves the record readable`() = runBlocking {
+        val store = runtimeStore()
+        val entered = CompletableDeferred<Unit>()
+        val held = CompletableDeferred<Unit>()
+        val answers = AtomicInteger()
+        val model = FakeModel { _ ->
+            entered.complete(Unit)
+            held.await()
+            if (answers.incrementAndGet() == 1) throw ProviderException(503, "busy")
+            ModelResponse(Message.Assistant("Planned."))
+        }
+
+        agent(store, model, approve = false).runScope(store, "scope", Unit) {
+            val port = this.model
+            coroutineScope {
+                val asked = async { port.complete(ModelPortRequest(listOf(Message.User("Plan it.")))) }
+                entered.await()
+                durableStep<String>("plan", 1, boundTo = "plan") { "plan" }
+                held.complete(Unit)
+                asked.await()
+            }
+        }
+
+        assertEquals(2, answers.get())
+        assertEquals(listOf("run.created", "step.started", "step.completed", "run.returned"), kinds(store.runRecord("scope")))
+    }
+
+    @Test
+    fun `a delegation given out through a store without records leaves the record readable once a resume ends it`() = runBlocking {
+        for (refused in listOf(false, true)) {
+            val store = runtimeStore()
+            val leases = store as RunLeases
+            val withoutRecords = object : RunLeases by leases {}
+            val asked = AtomicInteger()
+            fun desk(over: RunLeases) = createAgent<Unit> {
+                model = FakeModel { _ ->
+                    if (asked.incrementAndGet() == 1) throw ProviderException(503, "busy")
+                    ModelResponse(Message.Assistant("The Grand."))
+                }
+                executionStore = over
+                maxRetries = 0
+            }
+            fun parent(over: RunLeases, decision: ToolDecision) = createAgent<Unit> {
+                model = FakeModel { request ->
+                    if (request.messages.any { it is Message.ToolOutput }) {
+                        ModelResponse(Message.Assistant("Done."))
+                    } else {
+                        ModelResponse(Message.Assistant("", listOf(ToolCall("p1", "desk", buildJsonObject { put("message", "Find a hotel") }))))
+                    }
+                }
+                executionStore = over
+                childAgent("desk", desk(over), "Finds hotels") { _, _ -> decision }
+            }
+            val stopped = runCatching { parent(withoutRecords, ToolDecision.Allow).start("Go", Unit, "trip", owner = owner) }
+            assertTrue(stopped.exceptionOrNull() is ProviderException, "$stopped")
+
+            val decision = if (refused) ToolDecision.Deny("not now") else ToolDecision.Allow
+            assertTrue(parent(leases, decision).resume("trip", Unit, owner) is Turn.Completed)
+
+            val record = store.runRecord("trip")
+            assertEquals(emptyList<String>(), kinds(record).filter { it.startsWith("tool.") }, "refused: $refused")
+            assertEquals("finished", text(summary(record), "status"))
+        }
+    }
+
+    @Test
+    fun `a resume records the end of a delegation though its version cannot read the record`() = runBlocking {
+        val store = runtimeStore()
+        val leases = store as RunLeases
+        val readable = AtomicBoolean()
+        val older = object : RunRecords by store, RunLeases {
+            override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = leases.withRunLease(runId, block)
+
+            override suspend fun checkRunLease(runId: String) = leases.checkRunLease(runId)
+
+            override suspend fun runRecord(runId: String): JsonObject =
+                if (runId != "trip" || readable.get()) store.runRecord(runId) else throw KaitConfigurationException("KAIT-E228", "written by a newer version")
+        }
+        val asked = AtomicInteger()
+        fun parent(over: RunLeases) = createAgent<Unit> {
+            model = FakeModel { request ->
+                if (request.messages.any { it is Message.ToolOutput }) {
+                    ModelResponse(Message.Assistant("Done."))
+                } else {
+                    ModelResponse(Message.Assistant("", listOf(ToolCall("p1", "desk", buildJsonObject { put("message", "Find a hotel") }))))
+                }
+            }
+            executionStore = over
+            val desk = createAgent<Unit> {
+                model = FakeModel { _ ->
+                    if (asked.incrementAndGet() == 1) throw ProviderException(503, "busy")
+                    ModelResponse(Message.Assistant("The Grand."))
+                }
+                executionStore = over
+                maxRetries = 0
+            }
+            childAgent("desk", desk, "Finds hotels") { _, _ -> ToolDecision.Allow }
+        }
+        assertTrue(runCatching { parent(leases).start("Go", Unit, "trip", owner = owner) }.exceptionOrNull() is ProviderException)
+
+        assertTrue(parent(older).resume("trip", Unit, owner) is Turn.Completed)
+        readable.set(true)
+
+        val ends = events(store.runRecord("trip")).filter { text(it, "from") == "Executing" }
+        assertEquals(listOf<String?>("Completed"), ends.map { text(it, "outcome") })
+    }
+
+    /** The events of the run's model calls, each with the number of its attempt. */
+    private fun modelEvents(record: JsonObject): List<String> = events(record)
+        .filter { event -> listOf("model.", "attempt.", "retry.").any { text(event, "kind")!!.startsWith(it) } && text(event, "target") != "tool" }
+        .map { listOfNotNull(text(it, "kind"), text(it, "attempt"), text(it, "code")).joinToString(" ") }
+
+    @Test
+    fun `provider attempts that run side by side in one model call are recorded one after the other`() = runBlocking {
+        val store = runtimeStore()
+        val asked = AtomicInteger()
+        val both = CompletableDeferred<Unit>()
+        val hedging = createAgent<Unit> {
+            model = FakeModel { _ ->
+                if (asked.incrementAndGet() == 2) both.complete(Unit)
+                both.await()
+                ModelResponse(Message.Assistant("Done."))
+            }
+            executionStore = store
+            middleware {
+                wrapModelCall { request, handler -> coroutineScope { List(2) { async { handler(request) } }.map { it.await() }.first() } }
+            }
+        }
+
+        assertTrue(hedging.start("Go", Unit, "hedged", owner = owner) is Turn.Completed)
+
+        assertEquals(
+            listOf("model.started", "attempt.started 1", "attempt.completed 1", "attempt.started 2", "attempt.completed 2", "model.completed"),
+            modelEvents(store.runRecord("hedged")),
+        )
+    }
+
+    @Test
+    fun `a hedged attempt that lost is recorded as cancelled, whichever of the two it was`() = runBlocking {
+        val store = runtimeStore()
+        for (winner in listOf(1, 2)) {
+            val asked = AtomicInteger()
+            val both = CompletableDeferred<Unit>()
+            val hedging = createAgent<Unit> {
+                model = FakeModel { _ ->
+                    val mine = asked.incrementAndGet()
+                    if (mine == 2) both.complete(Unit)
+                    both.await()
+                    if (mine != winner) awaitCancellation()
+                    ModelResponse(Message.Assistant("Done."))
+                }
+                executionStore = store
+                middleware {
+                    wrapModelCall { request, handler ->
+                        coroutineScope {
+                            val calls = List(2) { async { handler(request) } }
+                            select { calls.forEach { call -> call.onAwait { it } } }.also { calls.forEach { it.cancelAndJoin() } }
+                        }
+                    }
+                }
+            }
+
+            assertTrue(hedging.start("Go", Unit, "won-by-$winner", owner = owner) is Turn.Completed)
+
+            val events = modelEvents(store.runRecord("won-by-$winner"))
+            assertEquals(listOf("model.started", "attempt.started 1"), events.take(2), "$events")
+            assertEquals(1, events.count { it.startsWith("attempt.completed") }, "$events")
+            assertEquals(1, events.count { it.startsWith("attempt.failed") && it.endsWith("CANCELLED") }, "$events")
+            assertEquals("model.completed", events.last())
+            assertEquals(6, events.size, "$events")
+        }
+    }
+
+    @Test
+    fun `a hedged attempt cancelled while it is recorded is recorded all the same, and so is the end of its call`() = runBlocking {
+        for (cutAt in listOf("attempt.started", "attempt.completed")) {
+            val store = runtimeStore()
+            val appending = CompletableDeferred<Unit>()
+            val stalling = object : RunRecords by store {
+                override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
+                    if (text(event, "kind") == cutAt && text(event["data"]!!.jsonObject, "attempt") == "2" && appending.complete(Unit)) awaitCancellation()
+                    store.appendRunEvent(runId, eventId, event)
+                }
+            }
+            val asked = AtomicInteger()
+            val both = CompletableDeferred<Unit>()
+            val hedging = createAgent<Unit> {
+                model = FakeModel { _ ->
+                    if (asked.incrementAndGet() == 2) both.complete(Unit)
+                    both.await()
+                    ModelResponse(Message.Assistant("Done."))
+                }
+                executionStore = stalling
+                middleware {
+                    wrapModelCall { request, handler ->
+                        coroutineScope {
+                            val calls = List(2) { async { handler(request) } }
+                            appending.await()
+                            select { calls.forEach { call -> call.onAwait { it } } }.also { calls.forEach { it.cancelAndJoin() } }
+                        }
+                    }
+                }
+            }
+
+            assertTrue(hedging.start("Go", Unit, "cut", owner = owner) is Turn.Completed)
+
+            assertEquals(
+                listOf("model.started", "attempt.started 1", "attempt.completed 1", "attempt.started 2", "attempt.completed 2", "model.completed"),
+                modelEvents(store.runRecord("cut")), "cut at $cutAt",
+            )
+        }
+    }
+
+    @Test
+    fun `a retry beside another attempt names the attempt that failed`() = runBlocking {
+        val store = runtimeStore()
+        val asked = AtomicInteger()
+        val firstAsked = CompletableDeferred<Unit>()
+        val retried = CompletableDeferred<Unit>()
+        val hedging = createAgent<Unit> {
+            model = FakeModel { _ ->
+                when (asked.incrementAndGet()) {
+                    1 -> { firstAsked.complete(Unit); retried.await() }
+                    2 -> throw ProviderException(503, "busy")
+                    else -> retried.complete(Unit)
+                }
+                ModelResponse(Message.Assistant("Done."))
+            }
+            executionStore = store
+            maxRetries = 0
+            middleware {
+                wrapModelCall { request, handler ->
+                    coroutineScope {
+                        val first = async { handler(request) }
+                        firstAsked.await()
+                        handler(request).also { first.await() }
+                    }
+                }
+                use(retryMiddleware(maxRetries = 1, initialBackoff = 1.milliseconds))
+            }
+        }
+
+        assertTrue(hedging.start("Go", Unit, "retried", owner = owner) is Turn.Completed)
+
+        val events = modelEvents(store.runRecord("retried"))
+        val failed = events.single { it.startsWith("attempt.failed") }.split(" ")[1]
+        val retry = events.single { it.startsWith("retry.scheduled") }
+        assertEquals(failed, retry.split(" ")[1], "$events")
+        assertEquals(events.indexOfFirst { it.startsWith("attempt.failed") } + 1, events.indexOf(retry), "$events")
+        assertEquals(listOf("1", "2", "3"), events.filter { it.startsWith("attempt.started") }.map { it.split(" ")[1] })
+        assertEquals(2, events.count { it.startsWith("attempt.completed") }, "$events")
+    }
+
+    @Test
+    fun `an attempt that outlives its model call leaves the record readable`() = runBlocking {
+        val store = runtimeStore()
+        for (startsLate in listOf(false, true)) {
+            val asked = AtomicInteger()
+            val under = CompletableDeferred<Unit>()
+            val answered = CompletableDeferred<Unit>()
+            val outside = CoroutineScope(Dispatchers.Default)
+            var left: Job? = null
+            val agent = createAgent<Unit> {
+                model = FakeModel { request ->
+                    if (request.messages.any { it is Message.ToolOutput }) return@FakeModel ModelResponse(Message.Assistant("Done."))
+                    if (asked.incrementAndGet() == (if (startsLate) 2 else 1)) {
+                        under.complete(Unit)
+                        answered.await()
+                    }
+                    ModelResponse(Message.Assistant("", listOf(ToolCall("c1", "wait", buildJsonObject { }))))
+                }
+                executionStore = store
+                maxRetries = 0
+                middleware {
+                    wrapModelCall { request, handler ->
+                        if (left != null) return@wrapModelCall handler(request)
+                        left = outside.launch {
+                            if (startsLate) answered.await()
+                            runCatching { handler(request) }
+                        }
+                        if (!startsLate) under.await()
+                        handler(request)
+                    }
+                }
+                tools {
+                    readTool("wait", "Waits for the attempt that was left behind") {
+                        answered.complete(Unit)
+                        left!!.join()
+                        "waited"
+                    }
+                }
+            }
+
+            assertTrue(agent.start("Go", Unit, "left-$startsLate", owner = owner) is Turn.Completed)
+
+            val events = modelEvents(store.runRecord("left-$startsLate"))
+            assertEquals(2, events.count { it == "model.completed" }, "$events")
+        }
     }
 }

@@ -8,7 +8,7 @@ generates the JSON schema the model sees from that class. There are two kinds:
   check that decides whether each call may run, and a decision about what happens when a call is repeated.
 
 Every snippet on this page compiles in the repository's build. Error codes are explained in
-[docs/errors.md](../errors.md).
+the [error reference](../errors.md).
 
 ## A read tool
 
@@ -514,7 +514,7 @@ approve it and resumes.
 
 Every `KaitException` carries a stable diagnostic `code`:
 `KAIT-E1xx` runtime, `KAIT-E2xx` configuration/registration,
-`KAIT-E3xx` provider (full table in [docs/errors.md](../errors.md), from DESIGN.md). `KaitException` is
+`KAIT-E3xx` provider (full table in the [error reference](../errors.md), from DESIGN.md). `KaitException` is
 sealed but gains subclasses in minor releases, so a `when` over it
 needs an `else` branch. And
 `agent.manifestJson()` returns a versioned, machine-readable

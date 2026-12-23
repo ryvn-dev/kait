@@ -55,12 +55,13 @@ is never run again, and in a durable turn leaves its step started,
 because it may have landed. The run's `timeout`, cancelling the caller
 and a lost lease end the call as they would without the bound, even
 when they come at the same instant, and a timeout the handler runs into
-itself stays the tool's own failure. One case differs: a write whose
-handler returns at the instant its caller is cancelled is reported as
-completed without the bound, and with the bound its result is dropped
-and its outcome is unknown. It must be from 1 millisecond to
-24 hours (KAIT-E216). `toolTimeoutMiddleware` bounds the whole call,
-retries and waits included.
+itself stays the tool's own failure. A write whose handler returns within
+the bound is completed, with or without a bound, also when its caller was
+cancelled while the handler ran; one whose handler the cancellation
+stopped, or that returned after the bound, has an unknown outcome. The
+bound must be from 1 millisecond to 24 hours (KAIT-E216).
+`toolTimeoutMiddleware` bounds the whole call, retries and waits
+included.
 
 A model call made by middleware or a tool during a run, such as a
 judge model asked by a guardrail, goes through
@@ -489,11 +490,12 @@ and the overshoot is bounded by the calls in flight, one call when
 they are sequential — and it composes with per-invoke
 `budgetMiddleware` limits; either can stop the work. Both count
 what a failed attempt is known to have used: the usage the provider
-reported before it broke, or an estimate when it had begun to answer
+reported before it broke or with an answer that came after the run was
+cancelled, or an estimate when it had begun to answer
 or a timeout or a cancellation cut it off. An attempt the provider
 refused, or that never reached it, counts nothing, and a retry is
 checked against the budgets again before it is sent
-(`FailedAttemptBudgetTest`). The other bounds
+(`FailedAttemptBudgetTest`, `BlockingCancelTest`). The other bounds
 are not overshot by parallel calls: `modelCallLimitMiddleware`, the
 tool-call limit and `maxProviderAttempts` count a call before it
 starts, and the run deadline cancels the calls in flight
@@ -573,6 +575,37 @@ successful (`outcome = Completed`), truncated (`Truncate`) or replaced
 (`ErrorResult`) by a notice that the write completed and its output
 was too large, and neither notice nor a truncated write error asks
 the model to call the tool again (`ToolOutputLimitMiddlewareTest`).
+
+A handler that blocks its thread, as a JDBC or a blocking HTTP call
+does, runs to its end after a cancellation; only then does the run
+stop, and it starts nothing after it (`BlockingCancelTest`). Run such a
+call in `runInterruptible(Dispatchers.IO)`, and a cancellation or a
+timeout interrupts its thread:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/BlockingHandler.kt#interruptible-handler -->
+```kotlin
+fun invoiceAgent(chatModel: ChatModel, ledger: Ledger) = createAgent {
+    model = chatModel
+    tools {
+        writeTool<Invoice>(
+            "book_invoice",
+            "Book an invoice in the ledger",
+            allow = { input, _ ->
+                if (ledger.isOpen(input.id)) ToolDecision.Allow
+                else ToolDecision.Deny("the invoice is closed")
+            },
+            idempotencyKey = { input, _ -> "book:${input.id}" },
+        ) { input, _, key ->
+            runInterruptible(Dispatchers.IO) { ledger.book(input.id, key) }
+        }
+    }
+}
+```
+
+A write interrupted this way has an unknown outcome: the ledger may
+have booked it. A driver that ignores the interrupt still runs to its
+end, so give it a timeout of its own as well, such as JDBC's
+`setQueryTimeout`.
 
 The gate, not middleware, is the authorization boundary: a
 `wrapToolCall` can short-circuit a call it was allowed to see, but
@@ -924,7 +957,7 @@ without running it, and a durable step bound to other input than the
 call's `boundTo` throws KAIT-E133 instead of returning it. A Failed
 durable step does not run again either,
 but a Failed record does not show that the effect did not happen
-([docs/durable-steps.md](durable-steps.md)). The block of a `readStep` runs
+([Durable steps](durable-steps.md)). The block of a `readStep` runs
 again until its end is recorded, so a write in it is refused (KAIT-E146).
 Everything else above runs again, and the key is the only defence: reconcile an `Unknown`
 by its key before you try again.
@@ -933,7 +966,7 @@ A Started step may belong to a process that is still running it:
 outside a run lease an execution store records no owner, lease or
 heartbeat, so a run listed by `listResumableRuns` may be in progress
 elsewhere. A run created inside `withRunLease` (experimental,
-[durable-steps.md](durable-steps.md#run-leases)) is held by one
+see [Run leases](durable-steps.md#run-leases)) is held by one
 worker at a time, and a later lease never enters a step an earlier
 one left started. A
 recovery job that reconciles such a step (asks the other system,

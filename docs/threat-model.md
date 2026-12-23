@@ -3,7 +3,7 @@
 What Kait protects, what it relies on you for, and where it falls
 short today. Read it before an agent of yours can change something that
 matters. The long form, part by part, is in
-[threat-model-details.md](threat-model-details.md).
+[Threat model details](threat-model-details.md).
 
 ## Scope
 
@@ -31,7 +31,7 @@ and structured-output routes.
 
 ## What the runtime guarantees
 
-Each line is an entry of [guarantees.md](guarantees.md), which says
+Each line is an entry of [Guarantees](guarantees.md), which says
 where it is enforced, which tests exercise it, which premises it rests
 on and what it leaves out.
 
@@ -52,6 +52,7 @@ on and what it leaves out.
 - [A leased run's started step is never entered again](guarantees.md#a-leased-runs-started-step-is-never-entered-again)
 - [The owner holds a lease while it runs a call](guarantees.md#the-owner-holds-a-lease-while-it-runs-a-call)
 - [The lease is the handler's deadline](guarantees.md#the-lease-is-the-handlers-deadline)
+- [Nothing new starts once a run is cancelled](guarantees.md#nothing-new-starts-once-a-run-is-cancelled)
 - [A recorded result is replayed only under its own binding](guarantees.md#a-recorded-result-is-replayed-only-under-its-own-binding)
 - [A paused turn resumes only with the same owner, tool shape and call binding](guarantees.md#a-paused-turn-resumes-only-with-the-same-owner-tool-shape-and-call-binding)
 - [A resumed turn finds its child run and never repeats the child's write](guarantees.md#a-resumed-turn-finds-its-child-run-and-never-repeats-the-childs-write)
@@ -106,7 +107,7 @@ What only your application can do:
 ## Known holes
 
 Things Kait does not stop today, each described in
-[limitations.md](limitations.md).
+[Limitations](limitations.md).
 
 - A write tool can run more than once, and only the system it calls can
   drop the repeat: [writes that can run twice](limitations.md#writes-that-can-run-twice).

@@ -10,31 +10,33 @@ test file, so the ledger never claims coverage the tree does not have.
 
 | Section | Area | Where | Tests |
 |---|---|---|---:|
-| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 113 |
+| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 115 |
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | — |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | — |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
-| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 220 |
+| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 227 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 218 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 216 |
-| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 81 |
+| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 82 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 78 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 133 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 139 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 49 |
 
-Sections B, C and D share `kait-core/src/test` (1353 tests)
+Sections B, C and D share `kait-core/src/test` (1523 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 158 tests, of which the PostgreSQL ones only run when
+adds 164 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
 `gradle/run-leases-contract` (16 tests), and the run record contract,
-`gradle/run-records-contract` (34 tests: 12 on the store and 22 on
+`gradle/run-records-contract` (43 tests: 12 on the store and 31 on
 the agent's own events), run in both modules, and the
 correctness report tool, `gradle/correctness-report`, has 26 tests of
-its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2721 `@Test`
-annotations. Acceptance scenarios have their own ledger in
-[acceptance-scenarios.md](acceptance-scenarios.md); this page is about
-behaviour coverage, not scenario closure.
+its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 3066 `@Test`
+annotations. After each test of the modules that open a store,
+`gradle/run-records-replay` reads back the record of every run the
+test recorded and fails the test when one does not replay
+(`RunRecordsReplayTest`). [Acceptance scenarios](acceptance-scenarios.md) have their own ledger;
+this page is about behaviour coverage, not scenario closure.
 
 ## What is checked where
 
@@ -109,7 +111,16 @@ behaviour coverage, not scenario closure.
   collector's emit of its `ToolStarted` returned, in 200 cancelled
   streams with fast and slow collectors, never when the collector is
   cancelled first, and each parallel write after its own
-  (`StreamWriteHandshakeTest`); a custom stream that ends without a
+  (`StreamWriteHandshakeTest`); a run cancelled, or past its timeout,
+  while a handler, an `allow` check, an `onlyWhen` rule, a hook, a
+  middleware or a model call blocks its thread starts no other handler,
+  rule, read step, retry, hook or model request, saves no answer but
+  counts its tokens, and keeps the outcome of a write that returned, which
+  a resume counts once against a tool call limit, from `invoke`,
+  `stream`, `start`, `resume`, a child agent, a
+  call after approval and a run scope's ports, under no bound, a
+  `toolCallTimeout` or the tool's own `timeout` (`BlockingCancelTest` and
+  its two subclasses); a custom stream that ends without a
   finish reason completes as `Stop` (`StreamCorrectnessTest`). A run scope's streamed
   model port call goes through the same wrap chain, budget checks,
   deadline, `modelCallTimeout` and attempt cap, is not retried after
@@ -140,7 +151,9 @@ behaviour coverage, not scenario closure.
   KAIT-E123 with a KAIT-E113 cause and its step started, a write with
   it repeats with the same key, and the run timeout at the same
   instant, a cancelled caller, a lease ending at the same instant and
-  a handler's own timeout all keep their own outcome
+  a handler's own timeout all keep their own outcome, and a write that
+  returned as its caller left is completed within the bound and unknown
+  past it
   (`ToolCallTimeoutTest`; on SQLite and PostgreSQL
   `JdbcToolCallTimeoutTest`); a tool's own `timeout` replaces it for
   that tool, longer or shorter, with the same outcomes
@@ -441,7 +454,7 @@ behaviour coverage, not scenario closure.
   a fatal error or a throw after an unknown write leaves the step
   started (`DurableStepSettlementTest`). Tenant context alone does not namespace history —
   namespaced conversation ids do (see
-  [production.md](production.md)).
+  [Production controls](production.md)).
   A child agent's delegation is stopped after each store write in turn:
   the child's write runs at most once, neither model is asked again for
   a recorded answer, usage is charged once (`ChildAgentTest`, and over
@@ -684,7 +697,7 @@ becomes a fix; the test flips when the behaviour changes.
 - Tenant isolation is the application's: context, principal and
   approval bindings carry the tenant, but nothing namespaces history,
   run ids or idempotency keys automatically. See the tenant note in
-  [production.md](production.md).
+  [Production controls](production.md).
 - JDBC conversation versions after a delete are kept only while the
   high-water table is changed by the store alone: rows of it deleted or
   lowered by hand, or a conversation table restored without it, are not
@@ -702,7 +715,7 @@ becomes a fix; the test flips when the behaviour changes.
   write, not between the two. Real process kills are not used: a stop
   is a cancellation right after a store write, or a store that fails.
 - Disabled acceptance tests: child runs with a chosen ownership, the only one left.
-  See [acceptance-scenarios.md](acceptance-scenarios.md).
+  See [Acceptance scenarios](acceptance-scenarios.md).
 - Repeated writes: the suite records that a write runs again under a
   transient retry policy (`UnknownWriteOutcomeTest`), on a second
   stream request (`RunObservationTest`), in two concurrent turns

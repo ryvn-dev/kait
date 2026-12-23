@@ -21,13 +21,13 @@ Every entry has the same five parts:
   whose name starts with `Postgres` run only when
   `KAIT_TEST_POSTGRES_URL` is set.
 - **Evidence level.** One of three:
-  - `Tested`: the tests named exercise the promise in this repository;
-    `checkGuarantees`, below, confirms that those test classes ran and
-    passed, not what they assert.
-  - `Trusted`: it holds only if something outside Kait behaves as
-    stated there.
-  - `Unverified`: the code is written to keep it, and no test checks
-    it yet.
+    - `Tested`: the tests named exercise the promise in this repository;
+      `checkGuarantees`, below, confirms that those test classes ran and
+      passed, not what they assert.
+    - `Trusted`: it holds only if something outside Kait behaves as
+      stated there.
+    - `Unverified`: the code is written to keep it, and no test checks
+      it yet.
 - **Outside the guarantee.** What the promise does not cover.
 
 A level can go on with `; rests on:` and one or more premises. The
@@ -644,7 +644,7 @@ records no failure once the lease is lost.
 
 **Evidence level.** Tested; rests on: store compare-and-set, store
 clock. The design is also checked with TLC within
-stated bounds ([verification/README.md](../verification/README.md)).
+stated bounds ([Verification](../verification/README.md)).
 
 **Outside the guarantee.** Runs created outside any lease, which keep
 the behaviour above. An effect a block sent before its lease ended may
@@ -720,6 +720,55 @@ cancellation: such a handler runs on past the lease end, and its
 effect may land after another process reported the call unknown (see
 [Trusted boundaries](#trusted-boundaries)). A `toolTimeoutMiddleware`
 shorter than the lease ends the call first, with its own outcome.
+
+### Nothing new starts once a run is cancelled
+
+**Guarantee.** Once a run is cancelled, by its caller or by its
+`timeout`, it starts no other tool handler, handler retry, `onlyWhen`
+rule of an approval, block of a read step or repeat of one, model request
+or `before` or `after` model hook, also when the code that was running
+blocked its thread and returned only after the cancellation; a write that
+returned that way keeps its outcome, `Completed`, in the run's record and
+its step.
+
+**Enforcement boundary.** `kait-core`,
+[`ToolPipeline.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt):
+`execute()` checks for a cancellation before a call and again before
+its handler;
+[`ToolAttempts.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):
+`executeWithRetry()` before a retry;
+[`ModelCaller.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ModelCaller.kt):
+`callModel()` before each provider attempt;
+[`TurnTools.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt):
+`unasked()` and `stillUnasked()` before each rule, and `explained()`
+before each `because`;
+[`RunLoop.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/RunLoop.kt):
+`runLoop()` before each step, each hook and the save of the answer;
+[`RunScopes.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/RunScopes.kt):
+`scopeRun()` and `scopeModelCall()` before each hook and the scope's
+block;
+[`ReadSteps.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ReadSteps.kt):
+`requireOpen()` before the block of a read step and each repeat.
+`kait-api`,
+[`Ports.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/Ports.kt): the
+ports of `asUnmanagedPort` before a handler or a model request.
+
+**Verification boundary.** `BlockingCancelTest`,
+`AgentLoopConformanceTest`, `PlanExecuteConformanceTest`,
+`ReflectionConformanceTest`, `RawPortStrategyConformanceTest`.
+
+**Evidence level.** Tested; rests on: cancellation stops the effect.
+Only what was already running rests on it; nothing new starts either
+way.
+
+**Outside the guarantee.** What was running when the cancellation came,
+calls that ran beside it included: a handler that blocks its thread
+runs to its end, and a second effect inside that same handler is its
+own to guard ([how to make it stoppable](production.md#tool-timeouts-output-limits-and-write-checks)).
+`afterAgent` hooks, listeners and the store calls that record how the
+run ended still run. A write whose handler the cancellation stopped, or
+that returned only after its `toolCallTimeout`, its own `timeout` or its
+lease had ended, is recorded `Unknown`, not `Completed`.
 
 ### A recorded result is replayed only under its own binding
 

@@ -1,0 +1,4 @@
+# The two tools of the documentation site. requirements.txt pins them and what they need, with hashes:
+#   uv pip compile site/requirements.in --universal --python-version 3.11 --python python3 --no-python-downloads --generate-hashes --no-header --output-file site/requirements.txt
+zensical==0.1.7     # static site generator, MIT
+lychee-bin==0.24.2  # link checker, Apache-2.0 OR MIT

@@ -20,6 +20,7 @@ import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.records.RunRecordsReplayExtension
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
 import dev.ryvn.kait.test.FakeModel
@@ -92,6 +93,7 @@ abstract class JdbcToolCallTimeoutTest {
     // Store calls run on the test's scheduler, so virtual time does not move while the database answers.
     private fun TestScope.store(): JdbcExecutionStore =
         JdbcExecutionStore(newDataSource(), dialect, tablePrefix, clock, StandardTestDispatcher(testScheduler))
+            .also { RunRecordsReplayExtension.advance = testScheduler::runCurrent }
 
     private fun agent(
         store: JdbcExecutionStore,

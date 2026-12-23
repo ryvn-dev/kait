@@ -27,6 +27,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -123,6 +124,8 @@ internal class ToolPipeline<C>(
     }
 
     suspend fun execute(input: ToolInvocation<C>): ToolResult {
+        // What ran before this call may have blocked its thread through a cancellation without noticing it.
+        currentCoroutineContext().ensureActive()
         val call = input.call
         val recorder = (currentCoroutineContext()[KaitRun] as? LoopRun)?.recorder
         val known = toolsByName[call.name]
@@ -288,6 +291,7 @@ internal class ToolPipeline<C>(
         }
         // An approval call records that it is executing here, after every middleware, so a middleware answer or a
         // throw before this point leaves the approval unused and no step started.
+        currentCoroutineContext().ensureActive()
         askingStore(frame) {
             currentCoroutineContext()[RunLeaseCheck]?.check()
             currentCoroutineContext()[ChildAncestry]?.check()

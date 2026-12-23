@@ -2,6 +2,8 @@
 
 package dev.ryvn.kait
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -485,10 +487,12 @@ public class ManagedTool<C> internal constructor(
         when (val admission = tool.admit(arguments, context)) {
             is ToolAdmission.Denied -> throw admission.error
             is ToolAdmission.NeedsApproval -> throw approvalNeeded(tool.name, "a ManagedTool call")
-            is ToolAdmission.Admitted ->
+            is ToolAdmission.Admitted -> {
+                currentCoroutineContext().ensureActive()
                 admission.execute(
                     admission.declaredIdempotencyKey ?: "external:${tool.name}:${java.util.UUID.randomUUID()}",
                 )
+            }
         }
 }
 

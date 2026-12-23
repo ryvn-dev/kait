@@ -9,10 +9,13 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -320,6 +323,34 @@ class ToolCallTimeoutTest {
             assertTrue(run.isCancelled, during)
             assertEquals(1, attempts, during)
         }
+    }
+
+    @Test
+    fun `cancelMatrix - a write that returned as its caller left is completed within its limit and unknown past it`() = runTest {
+        suspend fun stepAfter(takes: Duration): StepRecord? {
+            val clock = TestTimeSource()
+            val store = InMemoryExecutionStore()
+            lateinit var run: Job
+            val agent = createAgent {
+                model = calling("pay")
+                toolCallTimeout = 20.milliseconds
+                executionStore = store
+                tools {
+                    writeTool<TimedLookup>(
+                        "pay", "Pay", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> "pay:${input.item}" },
+                    ) { _, _, _ ->
+                        clock += takes
+                        run.cancel()
+                        "paid"
+                    }
+                }
+            }
+            run = launch(ToolAttemptClock(clock), start = CoroutineStart.LAZY) { agent.start("go", "left") }
+            run.join()
+            return store.loadRun("left")!!.stepRecord(StepKey("tool-call:0:0", 0))
+        }
+        assertIs<StepRecord.Completed>(stepAfter(19.milliseconds))
+        assertIs<StepRecord.Started>(stepAfter(21.milliseconds))
     }
 
     @Test

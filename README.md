@@ -3,7 +3,7 @@
 AI agents in ordinary Kotlin.
 
 > Status: alpha. `0.2.0-alpha.2` is on Maven Central, and the API may change before 1.0.
-> This page describes that version; [CHANGELOG.md](CHANGELOG.md) lists what to change when you upgrade.
+> This page describes that version; the [changelog](CHANGELOG.md) lists what to change when you upgrade.
 
 ## Your first agent
 
@@ -71,7 +71,7 @@ If the key is wrong, the first call fails with HTTP 401:
 Exception in thread "main" dev.ryvn.kait.ProviderException: KAIT-E301: Provider error (HTTP 401) from https://api.openai.com/v1/chat/completions: <message from OpenAI> The server refused the key: check OPENAI_API_KEY or the apiKey you passed.
 ```
 
-Every error code, and what to do about it, is in [docs/errors.md](docs/errors.md). A model on your own machine, such
+Every error code, and what to do about it, is in the [error reference](docs/errors.md). A model on your own machine, such
 as Ollama, takes `baseUrl = "http://localhost:11434/v1"` and no key: see [Models](docs/guide/models.md).
 
 ## Give it a tool
@@ -176,7 +176,7 @@ so on), declared as `Automatic-Module-Name` in the jar manifest.
   versions are not checked by the gate.
 - Gradle (Kotlin DSL recommended)
 
-See [docs/compatibility.md](docs/compatibility.md) for what is tested
+See [Compatibility](docs/compatibility.md) for what is tested
 and what the API promises.
 
 ## Contributing

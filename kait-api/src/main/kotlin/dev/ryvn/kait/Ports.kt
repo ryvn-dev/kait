@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -254,9 +255,13 @@ private class UnmanagedModelPort(
 
     override val guarantees: ExecutionGuarantees = ExecutionGuarantees.Unmanaged
 
-    override suspend fun complete(request: ModelPortRequest): ModelResponse = model.complete(modelRequest(request))
+    override suspend fun complete(request: ModelPortRequest): ModelResponse {
+        currentCoroutineContext().ensureActive()
+        return model.complete(modelRequest(request))
+    }
 
     override fun stream(request: ModelPortRequest): Flow<ModelChunk> = flow {
+        currentCoroutineContext().ensureActive()
         emitAll(model.stream(modelRequest(request)))
     }
 
@@ -328,6 +333,7 @@ private class UnmanagedToolPort(
                     .withOutcome(ToolCallOutcome.Rejected)
             is ToolAdmission.Admitted -> admission
         }
+        currentCoroutineContext().ensureActive()
         val key = admitted.declaredIdempotencyKey ?: "${operationIdPart(runId)}:$step:$index"
         if (tool.writes) currentCoroutineContext()[WriteCallRecorder]?.record(tool.name, key)
         return try {

@@ -136,6 +136,7 @@ internal suspend fun executeWithRetry(
                 throw ending(e)
             }
             if (settled()) throw unknownWrite(request, watch, e)
+            currentCoroutineContext().ensureActive()
             null
         }
         if (returned != null) {
@@ -171,7 +172,7 @@ internal class ToolAttemptClock(val source: TimeSource) : AbstractCoroutineConte
  * the attempt is cancelled and fails with [ToolTimeoutException] (KAIT-E113), and whatever it returns or throws from
  * then on is dropped, a handler that blocked without suspending included. A cancellation of the caller, such as the
  * run timeout, the caller's own cancellation or a lost lease, is never turned into the timeout, and neither is a
- * timeout the handler ran into itself.
+ * timeout the handler ran into itself; it takes nothing from what the attempt returned within the limit.
  */
 internal suspend fun withinAttemptLimit(limit: Duration?, toolName: String, attempt: suspend () -> String): String {
     if (limit == null) return attempt()
@@ -179,23 +180,25 @@ internal suspend fun withinAttemptLimit(limit: Duration?, toolName: String, atte
     val started = (caller[ToolAttemptClock]?.source ?: TimeSource.Monotonic).markNow()
     val cut = AtomicBoolean(false)
     fun over(): Boolean = cut.get() || started.elapsedNow() >= limit
+    var result: String? = null
     val returned = try {
         withTimeoutOrNull(limit) {
             try {
-                attempt()
+                attempt().also { result = it }
             } finally {
                 if (!isActive && caller.isActive) cut.set(true)
             }
         }
     } catch (e: Throwable) {
         if (isFatal(e)) throw e
+        if (e is CancellationException && !caller.isActive) result?.takeUnless { over() }?.let { return it }
         caller.ensureActive()
         if (!over()) throw e
         throw ToolTimeoutException(toolName, limit).apply { addSuppressed(e) }
     }
+    if (returned != null && !over()) return returned
     caller.ensureActive()
-    if (returned == null || over()) throw ToolTimeoutException(toolName, limit)
-    return returned
+    throw ToolTimeoutException(toolName, limit)
 }
 
 /** KAIT-E123 for the write [request], ended by [cause] or by what [watch] saw of the writes its handler ran. */

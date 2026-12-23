@@ -2,7 +2,7 @@
 
 The long form of the [threat model](threat-model.md): for each part of
 Kait, what can go wrong there, what the code does about it, and what is
-left to you. Where this page and [guarantees.md](guarantees.md) differ,
+left to you. Where this page and [Guarantees](guarantees.md) differ,
 the guarantees page is the promise.
 
 Contents: [the model](#the-model-and-what-it-reads) ·
@@ -268,6 +268,6 @@ Tests whose class name starts with `Postgres` run only when
 ## Not yet covered here
 
 - **Child agents:** the guarantee is listed in
-  [threat-model.md](threat-model.md#what-the-runtime-guarantees); this
+  the [threat model](threat-model.md#what-the-runtime-guarantees); this
   page has no section on them yet.
 - **Pinned MCP tools:** not covered by this page yet.

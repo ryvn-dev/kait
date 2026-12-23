@@ -109,6 +109,42 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
+- A cancelled run starts nothing new after code that blocked its thread
+  without suspending, as a JDBC or a blocking HTTP call does (stable API
+  behaviour). When the caller left, or the run's `timeout` ended, while a
+  tool of `invoke` blocked, the next write of the same reply still ran and
+  the model was asked again. 0.1.0-alpha.1, 0.2.0-alpha.1 and
+  0.2.0-alpha.2 have this defect. `stream`, `start` and `resume` stopped
+  after the first write, and so did `invoke` with a `toolCallTimeout`.
+  The same now holds after a blocking `allow` check, `onlyWhen` rule,
+  hook, middleware or model call, on a run scope's and an unmanaged port,
+  for `ManagedTool.call` and for a tool exported over MCP; an answer that
+  came after the cancellation is no longer saved to its conversation,
+  `afterAgent` gets `RunEnd.Cancelled` for it, not `RunEnd.Completed`, and
+  a turn that is resumed counts the tokens it used.
+  The write that was running keeps its outcome.
+  On 0.2.0-alpha.2, run an agent with such a tool with `stream` or
+  `start`, or put the blocking call of its handler in
+  `runInterruptible(Dispatchers.IO) { ... }`, which also stops it at once:
+  [docs/production.md](docs/production.md#tool-timeouts-output-limits-and-write-checks).
+- A write whose handler returned within its `toolCallTimeout`, or the
+  tool's own `timeout` (both experimental), while its caller was cancelled
+  is `Completed`, as it is without a bound. It was `Unknown` in
+  0.2.0-alpha.1 and 0.2.0-alpha.2, and a turn could not go on until the
+  step was reconciled. A write that returns after its bound is still
+  `Unknown`.
+- Three ways a run's record became unreadable for good, with KAIT-E228 on
+  every later read, are closed. A delegation that began while the agent
+  was given a store object without `RunRecords`, and that a `resume` with
+  the store itself ended, recorded the end of a call the record did not
+  show. A model or tool call under way in a `runScope` while its first
+  durable step created the run recorded its end without its start. Such a
+  call is now left out of the record whole. A `wrapModelCall` middleware
+  that called its handler twice at once recorded the start of the second
+  attempt while the first was open. The second is now recorded once the
+  first has ended, and a retry names the attempt that failed.
+  0.2.0-alpha.1 and 0.2.0-alpha.2 have all three; a record already
+  written this way stays unreadable.
 - `modelCallLimitMiddleware` and `toolCallLimitMiddleware` keep their
   count when an agent with another middleware added before them resumes
   the turn. The count was found by the middleware's position, so it

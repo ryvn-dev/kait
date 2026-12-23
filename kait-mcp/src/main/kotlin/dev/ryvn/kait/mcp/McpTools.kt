@@ -32,6 +32,8 @@ import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.ToolAnnotations
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -457,11 +459,14 @@ private suspend fun Tool.callOnce(arguments: JsonObject, context: Any?, received
     when (val admission = admit(arguments, context)) {
         is ToolAdmission.Denied -> throw admission.error
         is ToolAdmission.NeedsApproval -> throw approvalNotExported(name)
-        is ToolAdmission.Admitted -> admission.execute(
-            admission.declaredIdempotencyKey
-                ?: receivedKey?.takeIf { writes }?.let { "$name:$it" }
-                ?: "external:$name:${UUID.randomUUID()}",
-        )
+        is ToolAdmission.Admitted -> {
+            currentCoroutineContext().ensureActive()
+            admission.execute(
+                admission.declaredIdempotencyKey
+                    ?: receivedKey?.takeIf { writes }?.let { "$name:$it" }
+                    ?: "external:$name:${UUID.randomUUID()}",
+            )
+        }
     }
 
 /** The idempotency key this request carries in the form [sentKey] makes, or null. */
