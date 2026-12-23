@@ -2,7 +2,7 @@
 
 The settings that bound a run, what a call returns, and the controls to add before real users arrive. The full
 contract of each control, with its middleware hooks, is in the [production reference](../production.md); every
-error code is in [docs/errors.md](../errors.md).
+error code is in the [error reference](../errors.md).
 
 ## Defaults
 
@@ -106,7 +106,7 @@ call with its retries and the waits between them, add
 [`toolTimeoutMiddleware`](../production.md#tool-timeouts-output-limits-and-write-checks).
 
 Which errors are retried, where the retry sits among your middleware,
-and timeouts you write yourself: [docs/production.md](../production.md#time-limits-and-retries).
+and timeouts you write yourself: [Time limits and retries](../production.md#time-limits-and-retries).
 
 ## What a call returns
 
@@ -136,7 +136,7 @@ Where a typed answer is expected, a reply cut by a content filter
 
 ## Production controls
 
-Opt in to each control in the builder; [docs/production.md](../production.md) has the full contract.
+Opt in to each control in the builder; the [production reference](../production.md) has the full contract.
 
 - **Budgets:** `budgetMiddleware` and `withBudget { }` set a soft ceiling on tokens or cost, checked before each model call and charged after it, so every call already in flight when the limit is crossed completes (the overshoot is bounded by the calls in flight, one call when they are sequential); it is kept in memory per process, so another process starts from zero (your wallet has been warned), for one run or several invokes together ([details](../production.md#cost-and-content-guardrails)).
 - **Call limits:** `modelCallLimitMiddleware(maxModelCalls)` and `toolCallLimitMiddleware(maxToolCalls)` stop runaway loops ([details](../production.md#advanced-middleware-hooks)).
@@ -147,5 +147,5 @@ Opt in to each control in the builder; [docs/production.md](../production.md) ha
 - **Summarization:** `summarizationMiddleware` replaces older history with one summary from a model you pass ([details](../production.md#long-conversations)).
 - **Custom hooks:** `beforeAgent`, `beforeModel`, `wrapModelCall`, `wrapToolCall`, `afterModel`, `afterAgent`, and the observer `onToolRejected` cover anything else ([details](../production.md#advanced-middleware-hooks)).
 
-Before you deploy, also read what Kait does not do in this release: [docs/limitations.md](../limitations.md), and
-each guarantee with the tests behind it: [docs/guarantees.md](../guarantees.md).
+Before you deploy, also read what Kait does not do in this release: [Limitations](../limitations.md), and
+each guarantee with the tests behind it: [Guarantees](../guarantees.md).

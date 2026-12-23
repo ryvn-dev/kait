@@ -134,7 +134,7 @@ This registers two routes:
   `completed` (same shape as the JSON response), and a terminal
   `error` event (below). The `token`, `tool_*` and `completed` bodies
   also carry the envelope `runId`, `eventId` (`runId:sequence`), `sequence` (from 0 in the
-  run) and `schemaVersion` (2); see [docs/events.md](../events.md).
+  run) and `schemaVersion` (2); see [Streamed events](../events.md).
   Tool arguments and results stay on the
   server (`null`) by default; set `exposeToolPayloads = true` in
   `install(Kait)` to send them. `: heartbeat` comment lines are sent every
@@ -193,7 +193,7 @@ or reload before sending again),
 experimental run routes add `execution_conflict`, `run_conflict` and
 `run_cancelled` (409), `event_gap` (410), `not_found` (404) and
 `run_capacity` (503, retryable). The full table, with which types are
-retryable, is in [docs/ktor-errors.md](../ktor-errors.md); on the
+retryable, is in [Ktor error mapping](../ktor-errors.md); on the
 built-in routes, once a write tool ran in the request, no failure is
 marked retryable (a route of your own has to say so itself, see
 [below](#writing-your-own-route)). A 429
@@ -210,7 +210,7 @@ cookie-based authentication, also install Ktor's CSRF plugin
 (`io.ktor:ktor-server-csrf`) around the routes. Rate limits stay with
 your application (Ktor plugins or your gateway), as do CORS and TLS.
 
-What each `KAIT-E` code means and what to do about it: [docs/errors.md](../errors.md).
+What each `KAIT-E` code means and what to do about it: the [error reference](../errors.md).
 
 ## Test it
 

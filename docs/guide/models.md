@@ -86,7 +86,7 @@ val responsesAgent = createAgent {
 The provider module speaks the OpenAI-compatible Chat Completions API
 by default; set `baseUrl` to the API root including `/v1`. Ollama is
 live-checked; vLLM, OpenRouter and other servers are untested (see
-[docs/limitations.md](../limitations.md)). For OpenAI keys
+[Limitations](../limitations.md)). For OpenAI keys
 that grant only the Responses API, pass `api = OpenAiApi.Responses`.
 Provider-specific options (for example `reasoningEffort` or arbitrary
 `extraBody` fields) live in the provider module and do not leak into
@@ -129,7 +129,7 @@ reason; and a Responses `response.completed` or `response.incomplete`
 without output items after text or calls were streamed. Any other
 deviation is a `ProviderException` (KAIT-E301), which is not retried when
 the reply is in another format, or is passed through as
-documented in [docs/limitations.md](../limitations.md). Live-checked servers are OpenAI (Responses API) and Ollama (Chat
+documented in [Limitations](../limitations.md). Live-checked servers are OpenAI (Responses API) and Ollama (Chat
 Completions); vLLM, OpenRouter and every other server are untested.
 
 ## What the provider bounds and says about itself
@@ -163,4 +163,4 @@ It reads `KAIT_MODEL` (default `gpt-6-luna`), `KAIT_API`
 `HTTPS_PROXY` from the environment. The same probe runs against
 either API. It runs from a clone of this repository.
 
-A failing call names its `KAIT-E` code; what each means and what to do: [docs/errors.md](../errors.md).
+A failing call names its `KAIT-E` code; what each means and what to do: the [error reference](../errors.md).

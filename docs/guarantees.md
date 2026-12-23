@@ -577,7 +577,7 @@ records no failure once the lease is lost.
 
 **Evidence level.** Tested; rests on: store compare-and-set, store
 clock. The design is also checked with TLC within
-stated bounds ([verification/README.md](../verification/README.md)).
+stated bounds ([Verification](../verification/README.md)).
 
 **Outside the guarantee.** Runs created outside any lease, which keep
 the behaviour above. An effect a block sent before its lease ended may

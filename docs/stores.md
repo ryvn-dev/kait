@@ -346,15 +346,15 @@ and have callers load again.
 - Execution state in the conversation store. It holds messages
   only; runs in flight, step outcomes and pending approvals belong
   in the execution store below; the experimental `durableStep`
-  writes step records there (see [docs/durable-steps.md](durable-steps.md)).
+  writes step records there (see [Durable steps](durable-steps.md)).
 
 ## Execution store
 
 Experimental. `durableStep` and `callAfterApproval` on a run scope
 opened with `runScope(executionStore, runId, context)` write to it
-(see [docs/durable-steps.md](durable-steps.md)), and so do the
+(see [Durable steps](durable-steps.md)), and so do the
 turns of `start` and `resume` in the built-in loop (see
-[docs/approval-in-the-loop.md](approval-in-the-loop.md)); `invoke`
+[Approval in the agent loop](approval-in-the-loop.md)); `invoke`
 and `stream` do not. An execution store records a run in flight so that another process can
 resume it: the run's own state, the intent and outcome of each
 external step, and pending approvals. Through `durableStep` and
@@ -368,7 +368,7 @@ budget starts from zero (see
 A run scope runs the agent's middleware hooks, the input guardrail,
 summarization and a listener's run start and end included, but keeps
 no conversation history and has no checkpointer
-([docs/durable-steps.md](durable-steps.md)).
+([Durable steps](durable-steps.md)).
 
 `TwoProcessTest` checks this with two JVMs on one SQLite file, and on
 PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:
@@ -1331,7 +1331,7 @@ checks three things:
   conversation tables, 6 for the execution tables. Conversation
   version 2 adds the high-water table. Execution version 2
   is the first whose durable step intents carry a `boundTo` hash
-  ([docs/durable-steps.md](durable-steps.md#binding-a-step-to-its-input));
+  ([Binding a step to its input](durable-steps.md#binding-a-step-to-its-input));
   version 3 adds `run_version` to the approvals table, the run version
   that requested each approval, which orders a run's approvals as
   `callAfterApproval` reads them; version 4 adds the approval columns
