@@ -266,8 +266,9 @@ internal class WriteHistory<A>(
                 make(call)
             }
             FaultKind.AgainLater -> {
-                advance(maxOf(1.days, plan.keyLifetime ?: Duration.ZERO) + 1.seconds)
-                sayFault("${maxOf(1.days, plan.keyLifetime ?: Duration.ZERO)} pass, and the caller who got the answer asks once more")
+                val wait = maxOf(1.days, plan.keyLifetime?.takeIf { it.isFinite() } ?: Duration.ZERO)
+                advance(wait + 1.seconds)
+                sayFault("$wait pass, and the caller who got the answer asks once more")
                 make(call)
             }
             else -> Unit
@@ -368,7 +369,8 @@ internal class WriteHistory<A>(
     private fun deadlines(): Map<FaultKind, Instant> {
         val now = clock.instant()
         val leases = writes.filter { it.end == null }.mapNotNull { it.lease }
-        val keys = plan.keyLifetime?.let { life -> lastEffect.values.map { it.plus(life.toJavaDuration()) } }.orEmpty()
+        // A key that is kept for ever has no moment at which it is forgotten.
+        val keys = plan.keyLifetime?.takeIf { it.isFinite() }?.let { life -> lastEffect.values.map { it.plus(life.toJavaDuration()) } }.orEmpty()
         return listOf(FaultKind.LeaseOver to leases, FaultKind.ApprovalOver to expiries.values, FaultKind.KeyOver to keys)
             .mapNotNull { (kind, ends) -> ends.maxOrNull()?.takeIf { it >= now }?.let { kind to it } }
             .toMap()
@@ -585,7 +587,7 @@ internal class WriteHistory<A>(
         val write = from.write
         val now = clock.instant()
         val first = system.firstAnswer(key)
-        val remembered = plan.keyLifetime?.let { life -> lastEffect[key]?.plus(life.toJavaDuration())?.let { now <= it } } == true
+        val remembered = plan.keyLifetime?.let { life -> lastEffect[key]?.let { !life.isFinite() || now <= it.plus(life.toJavaDuration()) } } == true
         if (first != null && remembered) {
             say("It knows the key and answers as before: no new effect")
             return first

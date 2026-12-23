@@ -56,7 +56,8 @@ import kotlin.time.Duration
  *
  * [budget] is how many histories the search may run, those with one fault first; what it leaves out is reported. [seed]
  * decides which pairs of faults come first; the same arguments give the same search. [keyLifetime] is how long the real
- * outside system drops a repeated idempotency key; leave it null when it does not, and every repeated call counts.
+ * outside system drops a repeated idempotency key; leave it null when it does not, and every repeated call counts. Pass
+ * `Duration.INFINITE` when it keeps a key for ever: then no history lets the clock pass the lifetime.
  *
  * Run it in `runTest`, where delays take no time. In `runBlocking`, which an application that works on real threads or a
  * real database needs, every retry really waits: no pair of faults is begun after 60 seconds, no call that is never
@@ -73,8 +74,9 @@ public suspend fun <A> verifyWrites(
     seed: Long = 0,
     scenario: WriteScenario<A>.() -> Unit,
 ) {
-    require(keyLifetime == null || (keyLifetime.isFinite() && keyLifetime.isPositive())) {
-        "keyLifetime is $keyLifetime. Pass how long the outside system drops a repeated key, such as 24.hours, or leave it out."
+    require(keyLifetime == null || keyLifetime.isPositive()) {
+        "keyLifetime is $keyLifetime. Pass how long the outside system drops a repeated key, such as 24.hours, " +
+            "Duration.INFINITE when it keeps a key for ever, or leave it out."
     }
     require(budget >= 0) { "budget is $budget. Pass how many histories to run at most; 0 runs only those of replay." }
     val plan = WriteScenario<A>().apply(scenario).plan(createStore, app, keyLifetime)

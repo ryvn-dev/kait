@@ -277,7 +277,8 @@ again.
 ## What it checks
 
 - One idempotency key takes effect once. Pass `keyLifetime = 24.hours` when the real system drops a repeated key for that
-  long; without it every repeated call counts.
+  long; without it every repeated call counts. Pass `keyLifetime = Duration.INFINITE` when it keeps a key for ever: no
+  history then has a `key-over`.
 - The same business write is not made under two keys. A history with more effects than the one without a fault breaks this
   when a tool or durable step takes effect again with the same arguments, where the history without a fault does not ask
   for that write, or when a call that is made again after its writes took effect writes again in another run. Say
