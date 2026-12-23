@@ -483,9 +483,9 @@ and `withRecordedEnds()` gives the model the recorded end of a write;
 
 **Outside the guarantee.** The answer the model gave over the unknown
 write: it is neither returned nor saved, and the resume after the write
-is reconciled asks the model again. An unknown result that a hook
-changed, in two cases ([limitations](limitations.md#tools-and-concurrency)).
-A run that
+is reconciled asks the model again. An unknown result, or a history,
+that a hook changed, in the cases on
+[limitations](limitations.md#tools-and-concurrency). A run that
 `finishRun(runId, evenWithStartedSteps = true)` ended anyway: a turn
 that called such a child reads that its write's outcome is unknown, and
 can complete. A `runScope`, which never finishes its run itself.

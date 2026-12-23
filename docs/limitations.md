@@ -355,12 +355,23 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   throws after such a write completed and the store does not take the
   event of its end, `ToolFinished` and the listener still say
   `Completed`, while the run's record lists the write as uncertain.
+- A `wrapToolCall` middleware outside `listenerMiddleware` can return or
+  throw while the rest of a write's call still runs. When the listener's
+  part of that call ends just as the runtime reports the recorded end,
+  `onToolCall` may never be called for it.
 - A resumed turn reads a write you reconciled as you recorded it, except
   in two cases, where what a hook made of the unknown result stays. The
   hook turned it into a result that is no error. Or its text no longer
   says that the outcome is unknown, and something other than a step's end
   was recorded in the run since the write was reconciled, such as the
-  start of another write by a resume that then stopped.
+  start of another write by a resume that then stopped. With
+  `InMemoryExecutionStore`, a change of another run between two
+  reconciles of this run counts as such a record for the first of them.
+- That resume finds the step of a result by counting the model's answers
+  back from the last one. After a hook removed or added an answer in the
+  middle of the history, an earlier result can keep its old text, unless
+  that text names the key the write was recorded under. It can also read
+  the end of the same call made in a neighbouring step.
 - An imported MCP write that the server answers with `isError` is
   reported `Failed`, on the server's word, so the model may call it
   again under a new key. It is `Unknown` when the call throws (a lost
@@ -502,9 +513,15 @@ uses the tables stopped
 - A run record is full at 100,000 events. A change that would record one
   more is refused, except the end of a started step, a reconcile and the
   finish, so end what is started, finish the run and go on under a new
-  run id ([stores](stores.md#run-records)). A step can still stay started
-  over a full record. The handler of its tool call does not run when the
-  record fills up between the start of the step and that handler, and a
-  model call in the block of a `durableStep` fails. A write that a
-  `runScope` calls outside any step ends `Unknown` (KAIT-E123), since
-  nothing else records its end.
+  run id ([stores](stores.md#run-records)).
+- A turn's write or a call after approval that a full run record kept
+  from running looks as if it may have run. When the record has no room
+  for the start of its step, which takes two events after an approval,
+  the call is reported `Unknown`, though no step was started and there is
+  nothing to reconcile. When the start took the last event, the handler
+  is not called and the step stays started: the record shows no
+  `HandlerCalled` for the call, so reconcile the step as failed.
+- On a full run record, a model call in the block of a `durableStep`
+  fails and leaves that step started, and a write that a `runScope` calls
+  outside any step ends `Unknown` (KAIT-E123), since nothing else records
+  its end.
