@@ -100,7 +100,7 @@ class ApprovalLeaseTest {
     }
 
     @Test
-    fun `after the lease ended a resumer sees an unknown outcome and the first process does not run the tool`() = runBlocking {
+    fun `after the lease ended a resumer sees an unknown outcome and the first process does not run the tool`(): Unit = runBlocking {
         withTimeout(30.seconds) {
             approved()
             val a = PausedAfterStart(store)
