@@ -30,7 +30,7 @@ collection runs the agent (and its tools) again. Tool events carry
 the provider call `id` so parallel calls of one tool can be paired.
 
 `AgentEvent.Completed` carries `text`, `usage` and `finishReason`, and nothing else from `AgentResult`
-([what a call returns](production.md#what-a-call-returns)). The envelope every event carries (`runId`, `eventId`,
+([what a call returns](../production.md#what-a-call-returns)). The envelope every event carries (`runId`, `eventId`,
 `sequence`, `schemaVersion`), ordering and de-duplication: [Streamed events](../events.md).
 
 ## When a stream fails
