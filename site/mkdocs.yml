@@ -1,8 +1,7 @@
-# Settings of the documentation site. `./gradlew site` adds site_url, copyright
-# and nav; the nav comes from docs/README.md. How to build: site/README.md.
+# Settings of the documentation site. `./gradlew site` adds the addresses, the
+# release and nav; the nav comes from docs/README.md. How to build: site/README.md.
 site_name: Kait
 site_description: AI agents in ordinary Kotlin.
-repo_url: https://github.com/ryvn-dev/kait
 repo_name: ryvn-dev/kait
 docs_dir: docs
 site_dir: out
@@ -17,6 +16,8 @@ theme:
     - content.code.copy
     - navigation.footer
     - navigation.sections
+    - navigation.tabs
+    - navigation.tabs.sticky
     - navigation.top
     - search.highlight
     - toc.follow
@@ -31,6 +32,9 @@ theme:
       toggle:
         icon: lucide/moon
         name: Switch to light mode
+
+extra_css:
+  - assets/site.css
 
 plugins:
   - search

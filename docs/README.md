@@ -15,7 +15,8 @@ One task each, in the order most projects need them:
 
 - [Tools](guide/tools.md): read tools, write tools with a check, approval by a person, MCP tools
 - [Structured output](guide/structured-output.md): a data class back instead of text
-- [Conversation memory and per-request context](guide/memory.md)
+- [Conversation memory and per-request context](guide/memory.md): what an agent remembers between turns, and what your
+  tools know about the caller
 - [Streaming](guide/streaming.md): events as the run goes, failures, cancellation
 - [Ktor](guide/ktor.md): serve an agent over HTTP with JSON and server-sent events
 - [Testing](guide/testing.md): offline tests with `FakeModel`

@@ -22,13 +22,18 @@ Then open <http://127.0.0.1:8000/kait/>. The site is not part of `preflight`, an
 There is no text to edit here:
 
 - The home page is `README.md`, and every other page is a file under `docs/`.
-- The menu is the list in `docs/README.md`. A page that the list misses fails the build.
+- The menu is the list in `docs/README.md`. The sentence after a link is the page's description for search engines. A page
+  that the list misses, or that has no sentence of its own, fails the build.
 - The API reference is what `./gradlew apiDocs` writes from the KDoc.
 - `llms.txt` and `llms-full.txt` are served as they are.
 
 `gradle/site.gradle.kts` copies the pages to `build/site-sources`. On the way it points links to other files of the
-repository to GitHub, on `main`, and fails if such a file does not exist. Then it builds the pages, checks that they load
-nothing from another host, and checks every link and anchor inside the site. Links to other hosts are not checked.
+repository to GitHub, at the tag `v<version>` of the version in `build.gradle.kts`, and fails if such a file does not
+exist. Then it builds the pages, checks that they load nothing from another host, and checks every link and anchor inside
+the site. Links to other hosts are not checked. The version stands in the header of every page.
+
+The build writes `robots.txt` too. Crawlers read that file only at the root of a host, so it takes effect when the site has
+a host of its own.
 
 Indent a list or a code block inside a list by four spaces: GitHub nests it with two as well, the site does not, so
 the build fails on fewer.
@@ -38,7 +43,8 @@ the build fails on fewer.
 
 ## Publish it
 
-By hand, from the commit of a release on `main`, to the branch `gh-pages`. That branch holds only the built site.
+By hand, from the commit of a release on `main`, to the branch `gh-pages`. That branch holds only the built site. Push the
+tag of the release first: the site's links to GitHub point at it.
 
 1. Build it. For an address other than `https://ryvn-dev.github.io/kait/`, add `-PsiteUrl=https://example.com/docs/`;
    the output then goes to `build/site/docs`.

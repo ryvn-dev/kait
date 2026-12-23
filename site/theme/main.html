@@ -1,5 +1,19 @@
 {% extends "base.html" %}
 
+{% block htmltitle %}
+  {% if page.title and page.url not in ["", ".", "./", "index.html"] %}
+    <title>{{ page.title | striptags }} - {{ config.site_name }}</title>
+  {% else %}
+    <title>{{ config.site_name }}: {{ config.site_description | trim(".") }}</title>
+  {% endif %}
+{% endblock %}
+
+{% block header %}
+  {% set palette = '<form class="md-header__option" data-md-component="palette">' %}
+  {% set release %}<a class="kait-release" href="{{ config.extra.changelog }}" title="What changed in this release">{{ config.extra.release }}</a>{% endset %}
+  {{ super() | replace(palette, release ~ palette) | safe }}
+{% endblock %}
+
 {% block scripts %}
   {% if 'class="mermaid"' in page.content %}
     {# Served with the site; without it the theme loads Mermaid from a CDN. #}

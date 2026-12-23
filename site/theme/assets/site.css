@@ -1,0 +1,9 @@
+/* What the site adds to the theme's own styles. */
+
+.kait-release {
+  flex-shrink: 0;
+  padding: 0 0.4rem;
+  font-family: var(--md-code-font-family);
+  font-size: 0.6rem;
+  color: var(--md-default-fg-color--light);
+}
