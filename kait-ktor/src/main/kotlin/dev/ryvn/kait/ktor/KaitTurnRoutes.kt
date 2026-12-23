@@ -13,6 +13,7 @@ import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.ReadStepNotStoredException
 import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
@@ -573,7 +574,7 @@ private fun turnConflict(reason: ExecutionConflictReason): TurnConflict? = when 
 internal fun keepsTurn(error: Throwable): Boolean =
     error is KaitTimeoutException || error is ExecutionConflictException || error is StoreConnectionException ||
         error is UnknownToolOutcomeException || error is ConversationVersionConflictException ||
-        error is CheckpointException || transientProvider(error) || canPass(error) ||
+        error is CheckpointException || error is ReadStepNotStoredException || transientProvider(error) || canPass(error) ||
         (error is ProviderException && (error.statusCode == 401 || error.statusCode == 403))
 
 /**

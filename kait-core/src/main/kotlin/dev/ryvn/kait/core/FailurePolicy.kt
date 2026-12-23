@@ -9,6 +9,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
+import dev.ryvn.kait.ReadStepNotStoredException
 import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.UnknownToolOutcomeException
 import kotlinx.coroutines.CancellationException
@@ -49,19 +50,20 @@ internal fun credentialsRefused(error: Throwable): Boolean =
 /**
  * True when a turn that failed with [error] keeps its state for a resume, a reconciler or the application: a
  * cancellation or timeout, a refused store change (KAIT-E126), a store that failed (KAIT-E143), a write whose outcome
- * is unknown (KAIT-E123), a conversation that moved on (KAIT-E124) or could not be saved (KAIT-E106), a provider
- * failure that is retried ([transientProvider]) or [canPass] later though the provider said not to retry it now, or
- * [credentialsRefused], which a resume after the credentials are fixed goes on from. So does code the run called that
- * was cut off by its own time limit ([CutOffException]). A store call that throws another
- * type keeps the turn too, which its [StoreFailures] know and the type cannot say. Any other failure finishes the turn.
+ * is unknown (KAIT-E123), a conversation that moved on (KAIT-E124) or could not be saved (KAIT-E106), a read step whose
+ * end the store did not take (KAIT-E147), a provider failure that is retried ([transientProvider]) or [canPass] later
+ * though the provider said not to retry it now, or [credentialsRefused], which a resume after the credentials are fixed
+ * goes on from. So does code the run called that was cut off by its own time limit ([CutOffException]). A store call
+ * that throws another type keeps the turn too, which its [StoreFailures] know and the type cannot say. Any other failure
+ * finishes the turn.
  * kait-ktor keeps a copy for its error bodies, without the cancellation its routes rethrow first; its
  * FailurePolicyParityTest runs both over the same failures.
  */
 internal fun keepsTurn(error: Throwable): Boolean =
     error is CancellationException || error is CutOffException || error is KaitTimeoutException ||
         error is ExecutionConflictException || error is StoreConnectionException || error is UnknownToolOutcomeException ||
-        error is ConversationVersionConflictException || error is CheckpointException || transientProvider(error) ||
-        canPass(error) || credentialsRefused(error)
+        error is ConversationVersionConflictException || error is CheckpointException ||
+        error is ReadStepNotStoredException || transientProvider(error) || canPass(error) || credentialsRefused(error)
 
 /**
  * True when [error] is a cancellation of something the current coroutine called and not of the coroutine itself, which

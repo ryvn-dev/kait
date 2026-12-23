@@ -121,6 +121,7 @@ internal class LoopRunScope<C>(
         retry: ToolRetryPolicy,
         block: suspend KaitRunScope<C>.() -> T,
     ): T {
+        refuseInReadStep("Durable step '$id'")
         val state = durable ?: throw KaitConfigurationException(
             "KAIT-E210",
             "durableStep '$id' needs an execution store, but this run scope has none, so nothing " +
@@ -169,6 +170,29 @@ internal class LoopRunScope<C>(
         } finally {
             state.leave(key)
             if (!element.recorded) element.noteLeftStarted()
+        }
+    }
+
+    @ExperimentalKaitApi
+    override suspend fun <T> readStep(
+        id: String,
+        version: Int,
+        boundTo: JsonElement,
+        serializer: KSerializer<T>,
+        retry: ToolRetryPolicy,
+        block: suspend KaitRunScope<C>.() -> T,
+    ): T {
+        val state = durable ?: throw KaitConfigurationException(
+            "KAIT-E210",
+            "readStep '$id' needs an execution store, but this run scope has none, so its result would be recorded " +
+                "nowhere and the block did not run. Open the scope with runScope(executionStore, runId, context) using a " +
+                "stable run id.",
+        )
+        val key = StepKey(id, version)
+        return ReadStepCall(state, key, boundToHash(boundTo), serializer).run(retry) {
+            refusingWrites({ tool -> writeInReadStep(state.runId, key, "Write tool '$tool'") }) {
+                withContext(ReadStepElement(state, key)) { block() }
+            }
         }
     }
 
@@ -275,8 +299,8 @@ internal class LoopRunScope<C>(
         tenant: String,
         domainVersion: String,
         expiresAt: java.time.Instant,
-    ): ApprovalCall = approvalCalls.call(
-        durable, id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt, approvers = null, lease = null,
+    ): ApprovalCall = callAfterApproval(
+        id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt, approvers = null, lease = null,
     )
 
     @ExperimentalKaitApi
@@ -291,9 +315,12 @@ internal class LoopRunScope<C>(
         expiresAt: java.time.Instant,
         approvers: (suspend (approval: ApprovalRecord, decidedBy: String) -> Boolean)?,
         lease: Duration?,
-    ): ApprovalCall = approvalCalls.call(
-        durable, id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt, approvers, lease,
-    )
+    ): ApprovalCall {
+        refuseInReadStep("callAfterApproval '$id'")
+        return approvalCalls.call(
+            durable, id, version, toolName, arguments, principal, tenant, domainVersion, expiresAt, approvers, lease,
+        )
+    }
 }
 
 /**
@@ -439,7 +466,7 @@ private fun failurePayload(e: KaitException): JsonObject =
     durableFailurePayload(e::class.qualifiedName ?: "Throwable", e.code, e.message)
 
 /** The recorded message, or for a failure recorded without one its type, or else the whole record. */
-private fun recordedMessage(error: JsonElement): String {
+internal fun recordedMessage(error: JsonElement): String {
     val fields = error as? JsonObject
     val type = (fields?.get("type") as? JsonPrimitive)?.contentOrNull
     return (fields?.get("message") as? JsonPrimitive)?.contentOrNull
@@ -639,8 +666,12 @@ internal class DurableRunState(
         }
     }
 
-    /** Records the start of [step] with [intent]; the caller holds [mutex]. */
+    /**
+     * Records the start of [step] with [intent]; the caller holds [mutex]. A read step whose block runs in this process
+     * has no record yet, so nothing starts under its id: its result would end that other work.
+     */
     suspend fun startStep(step: StepKey, intent: JsonElement) {
+        if (inFlight(step)) throw stepConflict(runId, ExecutionConflictReason.StepRunning, step, startedHere = false, leaseUntil = null)
         version = store.startStep(runId, step, intent, version)
         startedSteps += step
     }
@@ -658,6 +689,29 @@ internal class DurableRunState(
     /** Records [step] as failed with [error], by [recordOutcome]; the caller holds [mutex]. */
     suspend fun failStep(step: StepKey, error: JsonElement) {
         version = recordOutcome(runId, step, "failed") { store.failStep(runId, step, error, version) }
+    }
+
+    /** Records the end [payload] of read step [step], by [recordReadEnd]; the caller holds [mutex]. */
+    suspend fun recordRead(step: StepKey, payload: JsonElement, completed: Boolean) {
+        version = recordReadEnd(runId, step) {
+            if (completed) store.completeStep(runId, step, payload, version) else store.failStep(runId, step, payload, version)
+        }
+    }
+
+    /**
+     * Whether the store holds [payload] as the end of read step [step] though the call that recorded it failed; false when
+     * the store cannot say. The caller holds [mutex].
+     */
+    suspend fun tookRead(step: StepKey, payload: JsonElement): Boolean {
+        val record = try {
+            withTimeoutOrNull(QUIET_BOUND) { store.loadRun(runId) }?.readRecord(step)
+        } catch (unread: Exception) {
+            if (unread is CancellationException && !cancelledInside(unread)) throw unread
+            null
+        }
+        if (record == null || record.end != payload) return false
+        version = record.runVersion
+        return true
     }
 
     /** Whether step [key] of this run, in this store, is running in a block of this process now. */
