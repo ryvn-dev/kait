@@ -138,7 +138,26 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `wrapToolCall` middleware throws after it ran, has its step recorded
   as failed: a read has no effect to look for. Every later call of that
   step reads the failure, the read does not run again under it, and what
-  it had returned is not kept (`ApprovalCallTest`).
+  it had returned is not kept (`ApprovalCallTest`). A read that is still
+  running when its run is cancelled or the run's time limit ends has no
+  end recorded: its step stays started, and later calls of that step
+  fail with KAIT-E126 until it is reconciled.
+- When a read after approval returned and the store does not take its
+  end, the call fails although a listener has already heard `Completed`.
+  The step stays started, and later calls of that step fail with
+  KAIT-E126 until it is reconciled.
+- When a read after approval fails and a `wrapToolCall` middleware then
+  throws an exception of another kind, the step and the run record can
+  disagree: after a failed read and a refusal thrown over it the step
+  says `Failed` and the record `Rejected`, and after a refused read and
+  another exception it is the other way round. Both are final, and the
+  read does not run again under that step.
+- A call after approval stores the start of its step and then, when it
+  changed, the run's status. If the store took the start and refuses the
+  status (KAIT-E126, such as `StaleVersion`), the call ends `Failed`,
+  for a listener too, and not `Unknown`. Its handler did not run, but
+  the step stays started, and later calls of that step fail with
+  KAIT-E126 until it is reconciled.
 - An approval step started by `callAfterApproval`, and every write of
   a turn of `start` and `resume`, carries an owner and a lease end
   (`owner`, `leaseUntil`) in its intent. Four things follow. First,
@@ -449,6 +468,21 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   set and a write of the child took effect (`RevokedDelegationTest`). A
   parent's `modelCallLimitMiddleware` and `toolCallLimitMiddleware` do
   not count the child's calls.
+- Once the end of a refused delegation is recorded, lifting the refusal
+  does not bring that call back: a later `resume` of the turn keeps the
+  end, and the task needs a new call (`RevokedDelegationTest`,
+  `JdbcChildAgentTest`). When the call ended with an exception, that end
+  is in the parent's run record alone until the turn is finished. If it
+  is missing there, because the process stopped after it finished the
+  child's run, the record was full or the store keeps no run records,
+  the next `resume` reads the finished child as `Failed`, also when
+  `allow` refuses again, unless a middleware ends the call itself. A
+  child run that had not been created yet can then be started if the
+  call is now allowed.
+- When a child agent returned its answer and a `wrapToolCall` middleware
+  of the parent then ends the turn with an exception, the parent's run
+  record has neither the child's return nor the end of the call, though
+  `ToolFinished` says `Completed`. The child's own run is finished.
 - Child work your own code starts is cancelled with its parent
   (`ChildRunCancellationTest`); there are no detached child runs.
 - A child run scope (experimental) keys tool calls by the root scope's operation ids

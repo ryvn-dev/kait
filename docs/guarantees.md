@@ -457,7 +457,10 @@ again in the same way, inside one recorded start, and the block's own
 key is what keeps that safe. The model calling the tool again is a
 new operation. Reconciling an unknown outcome is the application's. A
 write of a run scope outside any step whose lost end is reported
-`Completed` ([limitations](limitations.md#tools-and-concurrency)).
+`Completed` ([limitations](limitations.md#tools-and-concurrency)). A
+call after approval whose start the store took before it refused the
+run's status ends `Failed`, though its step stays started and is not run
+again ([limitations](limitations.md#unknown-outcomes-and-owners)).
 
 ### A turn does not end while a write of it has no known outcome
 
@@ -718,9 +721,10 @@ run by the link the parent recorded before it started: it goes on in it,
 or reads the answer it returned, and never runs again a write the child
 recorded as started. It asks the parent's `allow` and `restrictTools`
 rules again while the child has work it has not started. When they
-refuse, the child's run and the runs below it are finished once the
-refusal is saved, and an approval they waited for can no longer be
-decided. A process whose
+refuse, the child's run and the runs below it are finished, and an
+approval they waited for can no longer be decided. Once the end of the
+refused call is recorded, no later resume runs the child, although the
+rules would allow it by then. A process whose
 lease on any run above the child ended cannot settle the child, and an
 approval of the child is decided once, through the root run.
 

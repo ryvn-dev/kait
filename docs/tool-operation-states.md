@@ -71,13 +71,16 @@ called, after every `wrapToolCall` middleware. A call that ends before
 that point, Substituted, Failed from Authorized, or Expired because the
 approval expired while middleware ran, started no step, so the
 approval stays usable and the next call can still run the tool. A write
-whose start the store may have recorded never ends Failed from
+whose start the store may have recorded does not end Failed from
 Authorized, although its handler did not run: when the store fails in
 that one write, or when the lease the write recorded has already ended
 by the time it returns, the call moves from Authorized to Unknown, and
 a step the store did record as started is an unknown outcome for every
-later call until it is reconciled (`StoreChangeOnceTest`). A handler
-still running when that lease ends is cancelled there, retries
+later call until it is reconciled (`StoreChangeOnceTest`). One case
+differs: when the store took the start and then refuses the run's
+status, the call does end Failed from Authorized, though its step stays
+started ([limitations](limitations.md#unknown-outcomes-and-owners)).
+A handler still running when that lease ends is cancelled there, retries
 included, and the call moves from Executing to Unknown, the move a
 cancelled write already takes, whatever the handler then returns or
 throws; the step stays started, an unknown outcome for every later
