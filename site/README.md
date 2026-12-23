@@ -19,16 +19,44 @@ Then open <http://127.0.0.1:8000/kait/>. The site is not part of `preflight`, an
 
 ## Where the text comes from
 
-There is no text to edit here:
+Every page is a file under `docs/`, plain Markdown that reads the same on GitHub. Two texts are here, and the build puts
+the version in for `@version@` and the site's address for `@site@`:
 
-- The home page is `README.md`, and every other page is a file under `docs/`.
-- The menu is the list in `docs/README.md`. A page that the list misses fails the build.
+- `home.md` is the home page. It may use the theme's tabs, since GitHub does not show it to readers.
+- `llms-head.md` is the start of the site's `llms.txt`.
+
+The rest comes from the repository:
+
+- The menu is the list in `docs/README.md`: `##` is a tab, `###` a group in it. The sentence after a link is the page's
+  description for search engines. A page that the list misses, or that has no sentence of its own, fails the build.
+- The site's search leaves out the pages of the group "Evidence", which are long lists of tests.
+- A link from a page to `https://ryvn-dev.github.io/kait/...` is one to a page that only the site has, such as the API
+  reference. The build checks it like any other link of the site.
 - The API reference is what `./gradlew apiDocs` writes from the KDoc.
-- `llms.txt` and `llms-full.txt` are served as they are.
+- "API by name" is written by the task `siteApiNames` from that reference: one heading per name you import or write in
+  `createAgent { }` and `tools { }`, with the first sentence of its KDoc, so that a search for a name finds it. The page it
+  leads to is the section of `docs/` whose code uses the name most, unless `explainedIn` in `gradle/site.gradle.kts`
+  names another. Write a link to a declaration as `https://ryvn-dev.github.io/kait/api/...`: the build turns it into a
+  link to its own copy and fails when that page does not exist.
+
+Coding agents get the same pages in another form:
+
+- `llms.txt` is a short list in the format of <https://llmstxt.org/>: `llms-head.md`, then the menu with the address and
+  the sentence of each page. It is not the `llms.txt` of the repository.
+- `<page>/index.md` beside each page is its Markdown, with full addresses in the links.
+- `llms-full.txt` is the repository's `llms-full.txt`, followed by the parts of its `llms.txt` about modules, API and routes.
+
+The row above the title of a page is `theme/partials/actions.html`: the page's Markdown, and links that open a
+conversation about it. The address of the documentation server is `docsServer` in `gradle/site.gradle.kts`; to change it, change
+it there and in `docs/guide/coding-agents.md`. The build fails while the two differ.
 
 `gradle/site.gradle.kts` copies the pages to `build/site-sources`. On the way it points links to other files of the
-repository to GitHub, on `main`, and fails if such a file does not exist. Then it builds the pages, checks that they load
-nothing from another host, and checks every link and anchor inside the site. Links to other hosts are not checked.
+repository to GitHub, at the tag `v<version>` of the version in `build.gradle.kts`, and fails if such a file does not
+exist. Then it builds the pages, checks that they load nothing from another host, and checks every link and anchor inside
+the site. Links to other hosts are not checked. The version stands in the header of every page.
+
+The build writes `robots.txt` too. Crawlers read that file only at the root of a host, so it takes effect when the site has
+a host of its own.
 
 Indent a list or a code block inside a list by four spaces: GitHub nests it with two as well, the site does not, so
 the build fails on fewer.
@@ -38,7 +66,8 @@ the build fails on fewer.
 
 ## Publish it
 
-By hand, from the commit of a release on `main`, to the branch `gh-pages`. That branch holds only the built site.
+By hand, from the commit of a release on `main`, to the branch `gh-pages`. That branch holds only the built site. Push the
+tag of the release first: the site's links to GitHub point at it.
 
 1. Build it. For an address other than `https://ryvn-dev.github.io/kait/`, add `-PsiteUrl=https://example.com/docs/`;
    the output then goes to `build/site/docs`.

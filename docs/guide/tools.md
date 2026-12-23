@@ -3,8 +3,8 @@
 A tool is a function the model can ask Kait to call. Its arguments are a `@Serializable` data class, and Kait
 generates the JSON schema the model sees from that class. There are two kinds:
 
-- a **read tool** (`readTool`) only looks something up, so it needs nothing else;
-- a **write tool** (`writeTool`) changes something outside the agent, such as an order or a booking, so it needs a
+- a **read tool** ([`readTool`](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-tools-builder/read-tool.html)) only looks something up, so it needs nothing else;
+- a **write tool** ([`writeTool`](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-tools-builder/write-tool.html)) changes something outside the agent, such as an order or a booking, so it needs a
   check that decides whether each call may run, and a decision about what happens when a call is repeated.
 
 Every snippet on this page compiles in the repository's build. Error codes are explained in
@@ -449,76 +449,18 @@ exists. [`examples/booking`](../../examples/booking) is the complete app.
 
 ## Approval by a person (experimental)
 
-A write tool can wait for a person. Declare it with
-`approval = requireApproval(principal, tenant, domainVersion, approvers, expiresIn)`,
-give the agent an `executionStore`, and run the turn with `start`
-instead of `invoke`. When the model calls the tool, the step's reads
-run, none of its writes does, and `start` returns
-`Turn.AwaitingApproval`. Record the decision with `decide`, then go on
-with `resume`, in this process or another one over the same store:
+A write tool can wait for a person. Declare it with `approval = requireApproval(...)`, give the agent an
+`executionStore`, and run the turn with `start` instead of `invoke`. The turn pauses before the write, and `resume` goes
+on once someone decided, in this process or another one. `invoke` and `stream` refuse a step that calls such a tool
+(`KAIT-E135`) before any of its tools runs.
 
-<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/TurnShape.kt#turn-shape -->
-```kotlin
-@file:OptIn(ExperimentalKaitApi::class)
-
-import dev.ryvn.kait.ApprovalDecision
-import dev.ryvn.kait.ExperimentalKaitApi
-import dev.ryvn.kait.Turn
-import dev.ryvn.kait.TurnOwner
-import dev.ryvn.kait.decide
-import dev.ryvn.kait.resume
-import dev.ryvn.kait.start
-
-val owner = TurnOwner(principal = staff.user, tenant = "acme") // from your authenticated session
-var turn = agent.start("Book the Grand for two nights", context = staff, runId = "order-42", owner = owner)
-if (turn is Turn.AwaitingApproval) {
-    // A manager sees turn.approvals and decides, in this request or a later one:
-    agent.decide("order-42", owner, ApprovalDecision.approve(turn.approvals.single().approvalId, by = "manager-ann"))
-    // The turn goes on in this process or another one with the same execution store:
-    turn = agent.resume("order-42", staff, owner)
-}
-val answer = (turn as Turn.Completed).result.text
-```
-
-A `checkpointer` keeps the conversation; an `executionStore` keeps a
-paused or recoverable run. Approval and
-[delegation](delegation.md) need only the second. Add a checkpointer
-when a later turn should remember this one.
-
-An approval lets one call run once: that run, step, tool and
-arguments, for that principal, tenant and domain version, before its
-expiry, decided by someone the `approvers` rule accepts. A write whose
-start was recorded is never run again on resume, and a turn does not
-complete while one has no known outcome: `resume` throws KAIT-E126
-naming the step, and `store.runRecord(runId)` says what happened to the
-run ([what happened to this run](../durable-steps.md#what-happened-to-this-run)). `invoke` and `stream`
-refuse such a step with `KAIT-E135` before any of its tools runs. Kait
-authenticates no one: the owner and a decision's `by` must come from
-your authenticated session.
-
-To ask only for some calls, such as those over a limit, add
-`onlyWhen = { input, context -> ... }` to `requireApproval`; see
-[asking only for some calls](../approval-in-the-loop.md#asking-only-for-some-calls).
-For a limit on the total of a turn, such as refunds of more than 100,
-use the form that also gets the turn's earlier calls and tells the
-approver why; see [a limit over the turn](../approval-in-the-loop.md#a-limit-over-the-turn).
-`approval = null` asks no one, so a function that registers tools can
-hand on what its caller chose.
-
-The full declaration, what pauses, what is stored and what is enforced
-where: [approval in the loop](../approval-in-the-loop.md). Each
-guarantee with the tests behind it: [Guarantees](../guarantees.md).
-Over HTTP, `kaitTurns` in `kait-ktor` serves start, decide and resume
-routes for the owner and an approver;
-[`examples/approval-ktor-postgres`](../../examples/approval-ktor-postgres)
-is a Ktor service on the JDBC execution store (SQLite or PostgreSQL)
-that pauses a booking, survives a restart, lets a second person
-approve it and resumes.
+How to build it: [Approval by a person](approval.md), or [the shortest whole program](../recipes/approve-a-tool-call.md).
 
 ## Tools in a library (experimental)
 
 A library of tools depends on `kait-api` alone and offers one function that registers them. Beside it, publish a
-`ToolContract`: which tools read and which write, what the library guarantees, and what it does not.
+`ToolContract`: which tools read and which write, what the library guarantees, and what it does not. `OrderBook` stands
+for your own service:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderTools.kt#order-tools -->
 ```kotlin
@@ -529,6 +471,7 @@ import dev.ryvn.kait.ToolApproval
 import dev.ryvn.kait.ToolContract
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolsBuilder
+import kotlinx.serialization.Serializable
 
 @Serializable
 class OrderId(val id: String)
@@ -601,7 +544,7 @@ The guarantees themselves are the library's word: Kait prints them and does not 
 
 Every `KaitException` carries a stable diagnostic `code`:
 `KAIT-E1xx` runtime, `KAIT-E2xx` configuration/registration,
-`KAIT-E3xx` provider (full table in the [error reference](../errors.md), from DESIGN.md). `KaitException` is
+`KAIT-E3xx` provider (every one in the [error reference](../errors.md)). `KaitException` is
 sealed but gains subclasses in minor releases, so a `when` over it
 needs an `else` branch. And
 `agent.manifestJson()` returns a versioned, machine-readable
@@ -724,7 +667,7 @@ The functions of `requireApproval` read the call's arguments as a
 `JsonObject`, and that object is what the approver sees. `allow` still
 decides first. Give the agent an `executionStore` and run its turns
 with `start` and `resume`, as for
-[any tool a person approves](#approval-by-a-person-experimental). An
+[any tool a person approves](approval.md). An
 approval for a tool in `readOnly` is refused at import with
 `KAIT-E211`. `externalTool` takes the same `approval` for a tool you
 register from a JSON schema yourself.

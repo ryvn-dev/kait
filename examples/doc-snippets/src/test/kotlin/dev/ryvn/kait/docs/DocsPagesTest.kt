@@ -1,5 +1,6 @@
 package dev.ryvn.kait.docs
 
+import dev.ryvn.kait.KaitConfigurationException
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,36 +16,57 @@ class DocsPagesTest {
     @Test
     fun `errors page has every code of the design table with its meaning and a step to take`() {
         val design = tableRows(page("DESIGN.md"), "  | KAIT-E")
-        val errors = tableRows(page("docs/errors.md"), "| KAIT-E")
+        val errors = errorEntries()
         assertEquals(
             design.map { it[0] },
-            errors.map { it[0] },
-            "docs/errors.md must list the codes of the error table in DESIGN.md, in the same order",
+            errors.map { it.code },
+            "docs/errors.md must have a `### KAIT-E...` heading for each code of the error table in DESIGN.md, in the same order",
         )
-        val problems = design.zip(errors).flatMap { (designRow, errorsRow) ->
+        val problems = design.zip(errors).flatMap { (row, entry) ->
             listOfNotNull(
-                "${designRow[0]}: the meaning must be the text in DESIGN.md: ${designRow[1]}"
-                    .takeIf { errorsRow.getOrNull(1) != designRow[1] },
-                "${designRow[0]}: the 'What to do' cell is empty".takeIf { errorsRow.getOrNull(2).isNullOrBlank() },
+                "${entry.code}: the first paragraph must be the text in DESIGN.md: ${row[1]}"
+                    .takeIf { entry.paragraphs.first().removeSuffix(".") != row[1].removeSuffix(".") },
+                "${entry.code}: the second paragraph, and only that one, must start with '$WHAT_TO_DO' and say it"
+                    .takeIf { entry.paragraphs.size != 2 || entry.paragraphs[1].substringAfter(WHAT_TO_DO, "").isBlank() },
             )
         }
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
     }
 
     @Test
+    fun `errors page has every code of the source and no other`() {
+        val inSource = root.listFiles { file -> file.isDirectory && file.name.startsWith("kait") }.orEmpty()
+            .flatMap { module -> module.resolve("src/main").walkTopDown().filter { it.extension == "kt" } }
+            .flatMapTo(sortedSetOf()) { file -> CODE.findAll(file.readText()).map { it.value }.toList() }
+        val reserved = errorEntries().filter { it.paragraphs.first().startsWith("Reserved;") }.map { it.code }
+        assertEquals(listOf("KAIT-E100"), reserved, "only this code has an entry although no Kait exception carries it")
+        assertEquals(inSource.toList(), errorEntries().map { it.code } - reserved, "codes in kait*/src/main and in docs/errors.md")
+    }
+
+    @Test
+    fun `the address an exception prints is the one of its code's entry on the site`() {
+        val site = Regex("""^val publishedSite = "(.+)"$""", RegexOption.MULTILINE)
+            .find(page("gradle/site.gradle.kts").readText())?.groupValues?.get(1)
+        val anchors = headingAnchors(page("docs/errors.md"))
+        val printed = errorEntries().map { KaitConfigurationException(it.code, "Refused.").toString().substringAfter(" See ", "") }
+        val wrong = printed.filterNot { it.startsWith("${site}errors/#") && it.substringAfter('#') in anchors }
+        assertTrue(printed.isNotEmpty() && wrong.isEmpty(), "not an entry of ${site}errors/: $wrong")
+    }
+
+    @Test
     fun `the KDoc of KaitConfigurationException names every code the errors page gives it`() {
         val source = page("kait-api/src/main/kotlin/dev/ryvn/kait/Errors.kt").readText()
         val kdoc = source.substringBefore("public class KaitConfigurationException(").substringAfterLast("/**")
-        val missing = tableRows(page("docs/errors.md"), "| KAIT-E")
-            .filter { "KaitConfigurationException" in it[1] }
-            .map { it[0].removePrefix("KAIT-") }
+        val missing = errorEntries()
+            .filter { "KaitConfigurationException" in it.paragraphs.first() }
+            .map { it.code.removePrefix("KAIT-") }
             .filterNot { it in kdoc }
         assertTrue(missing.isEmpty(), "KaitConfigurationException's KDoc must name $missing")
     }
 
     @Test
     fun `every relative link in the README, docs and llms files resolves, anchors included`() {
-        val pages = listOf("README.md", "AGENTS.md", "llms.txt", "llms-full.txt", "examples/README.md").map(::page) +
+        val pages = listOf("README.md", "AGENTS.md", "llms.txt", "llms-full.txt", "examples/README.md", "site/home.md").map(::page) +
             page("docs").walkTopDown().filter { it.isFile && it.extension == "md" }.sorted()
         val problems = pages.flatMap(::linkProblems)
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
@@ -82,23 +104,46 @@ class DocsPagesTest {
     }
 
     @Test
-    fun `the README runs a program first and keeps its first screen in plain words`() {
+    fun `the pages a newcomer opens first run a program first and use plain words`() {
+        val problems = listOf("README.md", "docs/quickstart.md", "site/home.md").flatMap { name ->
+            val lines = page(name).readLines()
+            val firstCompiledBlock = lines.indexOfFirst { it.startsWith("<!-- snippet:") } + 2
+            val words = lines.take(150).withIndex().flatMap { (index, line) ->
+                LOOK_UP_TERMS.findAll(line).map { "$name:${index + 1}: ${it.value} needs a glossary" }.toList()
+            }
+            words + listOfNotNull(
+                "$name: the first compiled Kotlin block must start by line 40; it starts at line $firstCompiledBlock"
+                    .takeIf { firstCompiledBlock !in 2..40 },
+            )
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
         val lines = page("README.md").readLines()
-        val firstCompiledBlock = lines.indexOfFirst { it.startsWith("<!-- snippet:") } + 2
-        assertTrue(
-            firstCompiledBlock in 2..40,
-            "the first compiled Kotlin block must start by line 40; it starts at line $firstCompiledBlock",
-        )
         val readNext = lines.indexOf("## What to read next")
         assertTrue(readNext >= 0, "README.md needs a '## What to read next' section")
         val nextHeading = (readNext + 1 until lines.size).firstOrNull { lines[it].startsWith("## ") } ?: lines.size
         val lastLine = (nextHeading - 1 downTo readNext).first { lines[it].isNotBlank() } + 1
         assertTrue(lastLine < 150, "'What to read next' must end before line 150; it ends at line $lastLine")
-        val found = lines.take(150).withIndex().flatMap { (index, line) ->
-            LOOK_UP_TERMS.findAll(line).map { "line ${index + 1}: ${it.value}" }.toList()
-        }
-        assertTrue(found.isEmpty(), "the first 150 README lines need a glossary:\n" + found.joinToString("\n"))
     }
+
+    @Test
+    fun `the modules page and the site's list for agents state the Kotlin floor the build tests`() {
+        val floor = Regex("""^kotlin-consumer-floor = "(.+)"$""", RegexOption.MULTILINE)
+            .find(page("gradle/libs.versions.toml").readText())?.groupValues?.get(1)
+        listOf("docs/modules.md", "site/llms-head.md").forEach { name ->
+            val stated = Regex("""Oldest consumer Kotlin tested: (\d+(?:\.\d+)+)""").findAll(page(name).readText())
+            assertEquals(listOf(floor), stated.map { it.groupValues[1] }.toList(), name)
+        }
+    }
+
+    private class ErrorEntry(val code: String, val paragraphs: List<String>)
+
+    private fun errorEntries(): List<ErrorEntry> =
+        page("docs/errors.md").readText().split(Regex("""^(?=#{2,3} )""", RegexOption.MULTILINE))
+            .filter { it.startsWith("### ") }
+            .map { entry ->
+                val parts = entry.trim().split(Regex("""\n\s*\n""")).map { it.replace('\n', ' ').trim() }
+                ErrorEntry(parts.first().removePrefix("### "), parts.drop(1).ifEmpty { listOf("") })
+            }
 
     private fun tableRows(file: File, prefix: String): List<List<String>> =
         file.readLines().filter { it.startsWith(prefix) }.map { line ->
@@ -147,6 +192,8 @@ class DocsPagesTest {
             .replace(' ', '-')
 
     private companion object {
+        const val WHAT_TO_DO = "**What to do:** "
+        val CODE = Regex("""KAIT-E\d{3}""")
         val LINK = Regex("""\[(?:[^\[\]]|\[[^\]]*\])*\]\(([^)\s]+)(?:\s+"[^"]*")?\)""")
         val LINK_TEXT = Regex("""\[([^\]]*)\]\([^)]*\)""")
         val SCHEME = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*:""")

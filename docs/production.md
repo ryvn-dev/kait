@@ -1,14 +1,16 @@
-# Production controls
+# Limits, retries and middleware
 
 What a running agent needs beyond a first working one: the full retry
-and timeout contract, custom middleware hooks, and the built-in
-budgets, guardrails, tool limits, listeners, and summarization. The
-[README](../README.md) and the [guides](README.md#guides) cover getting started.
+and timeout contract, custom middleware hooks, the built-in budgets,
+guardrails, tool limits, listeners, and summarization, and what a call
+returns. The
+[quickstart](quickstart.md) and the [guides](README.md#guides) cover getting started.
 
 ## Time limits and retries
 
-The [production guide](guide/production.md#time-limits-and-retries) shows how to set
-`timeout`, `modelCallTimeout`, and `maxRetries`; this is what each one does.
+[Go to production](guide/production.md#time-limits-and-retries) says
+which of these to set, and lists the
+[defaults](guide/production.md#defaults). This is what each one does.
 
 | | Behaviour |
 |---|---|
@@ -60,7 +62,11 @@ the bound is completed, with or without a bound, also when its caller was
 cancelled while the handler ran; one whose handler the cancellation
 stopped, or that returned after the bound, has an unknown outcome. The
 bound must be from 1 millisecond to 24 hours (KAIT-E216).
-`toolTimeoutMiddleware` bounds the whole call, retries and waits
+
+The agent applies a tool's own `timeout`, so a tool exported through
+`kait-mcp` and called from outside an agent runs without it, and a tool
+added with `externalTool` or taken from an MCP server has none:
+`toolCallTimeout` bounds that one. `toolTimeoutMiddleware` bounds the whole call, retries and waits
 included.
 
 A model call made by middleware or a tool during a run, such as a
@@ -636,8 +642,8 @@ person and wait for the answer; the wait counts against the run
 does not bound that wait. `invoke` and `stream` cannot be paused,
 stored, and continued later; the experimental turns of `start` and
 `resume` can, for a write tool declared with `requireApproval`
-([approval in the loop](approval-in-the-loop.md)), and in a run scope
-the experimental durable step (docs/durable-steps.md) is the
+([approval by a person](guide/approval.md)), and in a run scope
+the experimental [durable step](durable-steps.md) is the
 resumable boundary. Side-effecting
 tools can dedupe retried runs on a key derived from the call
 (`ToolCallRequest.idempotencyKey`); under `WriteRepeat.NewWrite` the key is the
@@ -860,6 +866,32 @@ still over the trigger, the run does not compact again while it
 stays over; it compacts again once history drops under and grows
 back. Token counts are estimates (`TokenEstimator.Approximate` by
 default); pass your own `estimator` for an exact tokenizer.
+
+## What a call returns
+
+| Type | Field | Notes |
+|---|---|---|
+| `AgentResult` (`invoke`) | `text` | Final answer, after `afterModel` and `afterAgent` hooks |
+| | `messages: List<Message>` | Loaded history plus this run, without system prompts |
+| | `usage: Usage` | Tokens for the run: `inputTokens`, `outputTokens`, `totalTokens` |
+| | `finishReason` | `Stop`, `Length`, `ContentFilter`, or `Unknown`; never `ToolCalls` |
+| | `runId`, `providerAttempts` | Run id; provider requests sent, retries included |
+| `ModelResponse` (`handler` result in `wrapModelCall`) | `message: Message.Assistant` | One model reply |
+| | `usage: Usage?` | `null` when the provider reports none |
+| | `finishReason` | `Stop`, `ToolCalls`, `Length`, `ContentFilter`, or `Unknown` |
+| | `refusal: String?` | Set on a refusal; the run then throws `ModelRefusalException` |
+| `Message.Assistant` | `text`, `toolCalls: List<ToolCall>` | `ToolCall` has `id`, `name`, `arguments: JsonObject`, `argumentsError: String?` |
+| `AgentEvent.Completed` | `text`, `usage`, `finishReason` | Nothing else from `AgentResult` |
+
+If the provider truncates output (`finishReason = Length`), plain
+`invoke` returns the partial text with `result.finishReason ==
+FinishReason.Length` — check it before treating the text as complete.
+The tool calls of a reply that ended with `Length` are not executed;
+the model gets an error result instead. No other finish reason marks a
+reply as cut off, and a call that a strategy of your own builds from a
+cut-off reply runs ([limitations](limitations.md#tools-and-concurrency)).
+Where a typed answer is expected, a reply cut by a content filter
+[ends the run](guide/structured-output.md#how-the-reply-is-checked).
 
 ## When a write can run twice
 

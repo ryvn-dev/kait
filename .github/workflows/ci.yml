@@ -1,6 +1,6 @@
 # The Linux gate from RELEASING.md ("Every release", step 3).
-# GitHub Actions is switched off for this repository; until the owner turns it on,
-# the same gate is run by hand. This workflow needs no secrets and publishes nothing.
+# The same gate is also run by hand before every push to main.
+# This workflow needs no secrets and publishes nothing.
 name: CI
 
 on:
@@ -10,6 +10,11 @@ on:
 
 permissions:
   contents: read
+
+# A newer push to the same branch or pull request replaces the run that is still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   gate:

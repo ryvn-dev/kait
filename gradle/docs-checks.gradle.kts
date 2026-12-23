@@ -1,6 +1,6 @@
 // Marker syntax for checkDocSnippets is described in AGENTS.md.
 
-val docSnippetPages = files("README.md", "llms.txt", "llms-full.txt") + fileTree("docs") { include("**/*.md") }
+val docSnippetPages = files("README.md", "llms.txt", "llms-full.txt", "site/home.md", "site/llms-head.md") + fileTree("docs") { include("**/*.md") }
 val docSnippetSources = fileTree(rootDir) {
     include("examples/*/src/*/kotlin/**/*.kt", "*/src/test/kotlin/**/*.kt")
     exclude("**/build/**")
@@ -8,7 +8,7 @@ val docSnippetSources = fileTree(rootDir) {
 
 tasks.register("checkDocSnippets") {
     group = "verification"
-    description = "Checks that every Kotlin block in README.md, llms.txt, llms-full.txt and the pages under docs/ matches a region of a compiled source file or is marked illustrative."
+    description = "Checks that every Kotlin block in README.md, llms.txt, llms-full.txt, the pages under docs/ and those in site/ matches a region of a compiled source file or is marked illustrative."
     inputs.files(docSnippetPages).withPropertyName("pages")
     inputs.files(docSnippetSources).withPropertyName("sources")
     val stamp = layout.buildDirectory.file("doc-snippets/checked.txt")
@@ -154,7 +154,7 @@ tasks.register("checkDocSnippets") {
 }
 
 val moduleManifest = file("gradle/modules.txt")
-val moduleListPages = files("README.md", "AGENTS.md", "llms.txt", "llms-full.txt")
+val moduleListPages = files("docs/modules.md", "AGENTS.md", "llms.txt", "llms-full.txt")
 val releasingPage = file("RELEASING.md")
 
 /** Each library module of the build with the library modules its main code depends on. */
@@ -227,7 +227,7 @@ tasks.matching { it.name == "preflight" }.configureEach {
 
 tasks.register("checkModuleManifest") {
     group = "verification"
-    description = "Checks gradle/modules.txt against settings.gradle.kts, the published modules, the module lists in README.md, AGENTS.md, llms.txt and llms-full.txt, and the published artifacts listed in RELEASING.md."
+    description = "Checks gradle/modules.txt against settings.gradle.kts, the published modules, the module lists in docs/modules.md, AGENTS.md, llms.txt and llms-full.txt, and the published artifacts listed in RELEASING.md."
     inputs.file(moduleManifest).withPropertyName("manifest")
     inputs.file(releasingPage).withPropertyName("releasing")
     inputs.files(moduleListPages).withPropertyName("pages")

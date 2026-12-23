@@ -60,4 +60,4 @@ val answer = try {
   ([production](production.md)).
 - What a turn of `start` did, with its writes and what to do next:
   [`runRecord(runId)`](durable-steps.md#what-happened-to-this-run).
-- Why the run reached the limit: the KAIT-E101 row of [errors](errors.md).
+- Why the run reached the limit, and what to do: [KAIT-E101](errors.md#kait-e101).

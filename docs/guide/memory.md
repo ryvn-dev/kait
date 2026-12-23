@@ -1,4 +1,4 @@
-# Conversation memory and per-request context
+# Memory and per-request context
 
 An agent remembers a conversation when you give it a store for history (a checkpointer) and pass the same
 `conversationId` on each call. Per-request facts, such as who is calling, travel as a typed context value instead.

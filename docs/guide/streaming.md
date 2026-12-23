@@ -3,7 +3,7 @@
 `agent.stream(message)` returns a `Flow<AgentEvent>`: `Token` for each piece of text, `ToolStarted` and
 `ToolFinished` around each tool call, and `Completed` at the end of a successful run. Every snippet on this page
 compiles in the repository's build; `agent` is an agent from `createAgent { }` as in the
-[README](../../README.md#your-first-agent).
+[quickstart](../quickstart.md#your-first-agent).
 
 ## Stream tokens and tool events
 
@@ -30,7 +30,7 @@ collection runs the agent (and its tools) again. Tool events carry
 the provider call `id` so parallel calls of one tool can be paired.
 
 `AgentEvent.Completed` carries `text`, `usage` and `finishReason`, and nothing else from `AgentResult`
-([what a call returns](production.md#what-a-call-returns)). The envelope every event carries (`runId`, `eventId`,
+([what a call returns](../production.md#what-a-call-returns)). The envelope every event carries (`runId`, `eventId`,
 `sequence`, `schemaVersion`), ordering and de-duplication: [Streamed events](../events.md).
 
 ## When a stream fails

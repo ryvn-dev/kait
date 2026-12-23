@@ -1,0 +1,12 @@
+{# In place of the theme's buttons: the page for people who read it with a coding agent. Plain links; nothing here loads by itself. #}
+{% if page.title and page.url not in ["", ".", "./", "index.html"] %}
+  {% set markdown = config.site_url ~ page.url ~ "index.md" %}
+  {% set question = ("Read " ~ markdown ~ " so I can ask you about it.") | urlencode %}
+  <nav class="kait-actions" aria-label="This page for a coding agent">
+    <button type="button" data-md-copy-url="{{ (page.url ~ 'index.md') | url }}">Copy as Markdown</button>
+    <a href="{{ (page.url ~ 'index.md') | url }}">View as Markdown</a>
+    <a href="https://claude.ai/new?q={{ question }}" target="_blank" rel="noopener noreferrer">Open in Claude</a>
+    <a href="https://chatgpt.com/?q={{ question }}" target="_blank" rel="noopener noreferrer">Open in ChatGPT</a>
+    <a href="{{ 'guide/coding-agents/' | url }}">Connect your agent</a>
+  </nav>
+{% endif %}

@@ -354,7 +354,7 @@ Experimental. `durableStep` and `callAfterApproval` on a run scope
 opened with `runScope(executionStore, runId, context)` write to it
 (see [Durable steps](durable-steps.md)), and so do the
 turns of `start` and `resume` in the built-in loop (see
-[Approval in the agent loop](approval-in-the-loop.md)); `invoke`
+[Approval turns](approval-in-the-loop.md)); `invoke`
 and `stream` do not. An execution store records a run in flight so that another process can
 resume it: the run's own state, the intent and outcome of each
 external step, and pending approvals. Through `durableStep` and

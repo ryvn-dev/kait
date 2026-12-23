@@ -89,7 +89,7 @@ class ScriptedDelegationTest {
 ```
 
 A `checkpointer` keeps the conversation; an `executionStore` keeps a paused or recoverable run. Delegation and
-[approval](tools.md#approval-by-a-person-experimental) need only the second. Add a checkpointer to the parent when a
+[approval](approval.md) need only the second. Add a checkpointer to the parent when a
 later turn should remember this one ([memory](memory.md)).
 
 ## When to use it

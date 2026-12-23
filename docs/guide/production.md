@@ -1,8 +1,8 @@
-# Production
+# Go to production
 
-The settings that bound a run, what a call returns, and the controls to add before real users arrive. The full
-contract of each control, with its middleware hooks, is in the [production reference](../production.md); every
-error code is in the [error reference](../errors.md).
+What to decide before real users arrive: the defaults you have already, the time limits to set, and the controls to add.
+The rules of each limit and control are in [Limits, retries and middleware](../production.md); every error code is in
+the [error reference](../errors.md).
 
 ## Defaults
 
@@ -35,21 +35,15 @@ one line in the builder:
 
 ## Time limits and retries
 
-`timeout` bounds the whole run (model calls, retries, tools, structured
-repair) and throws `KaitTimeoutException` on expiry; `modelCallTimeout`
-bounds each provider request, and one that runs over is retried;
-`maxRetries` retries 408, 409, 429, 5xx, and network failures with jittered
-backoff, or after the wait the provider named in `Retry-After`; a wait
-over 60 seconds, or longer than the run has left, ends the call at once
-with the provider's error;
-an OpenAI 429 for an exhausted quota (`insufficient_quota`) is a
-`ProviderException` and is not retried, and neither is a protocol,
-certificate or interrupted-I/O failure; a provider's `x-should-retry`
-header overrides the status rule both ways. `toolCallTimeout`
-(experimental) bounds each run of a tool's handler: a read that runs
-over retries under its tool's `ToolRetryPolicy.Transient`, a write
-retries with the same idempotency key only under `Transient`, and any
-other write that runs over ends as an unknown outcome (KAIT-E123).
+- **How long may a user wait?** That is `timeout`, for the whole run with every retry and tool in it. 120 seconds unless
+  you set it.
+- **How long may one request to the model take?** Set `modelCallTimeout` well below `timeout`, so that a request that hangs
+  leaves time to ask again. There is none unless you set it.
+- **How long may a tool take?** Set `toolCallTimeout` (experimental), for the same reason. A write that runs over may have
+  taken effect, so Kait does not retry it unless its tool has a retry policy, and the model reads that the outcome is
+  unknown ([what a tool's limit does](../production.md#time-limits-and-retries)).
+- **Do you retry yourself?** Kait already retries requests to the model that failed for a passing reason. Around a retry
+  loop of your own, set `maxRetries = 0`.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/timelimits/TimeLimits.kt#time-limits -->
 ```kotlin
@@ -98,54 +92,36 @@ val agent = createAgent {
 }
 ```
 
-A tool's own `timeout` follows the rules of `toolCallTimeout`: 1 millisecond to 24 hours (else KAIT-E216), each retry
-with its own bound, and a write that runs over without `Transient` ends as an unknown outcome (KAIT-E123). The agent
-applies it, so a tool exported through `kait-mcp` and called from outside an agent runs without it, and a tool added
-with `externalTool` or taken from an MCP server has none: `toolCallTimeout` bounds that one. To bound a whole
-call with its retries and the waits between them, add
+To bound a whole call with its retries and the waits between them, add
 [`toolTimeoutMiddleware`](../production.md#tool-timeouts-output-limits-and-write-checks).
 
-Which errors are retried, where the retry sits among your middleware,
+Which errors are retried, how long the waits are, where the retry sits among your middleware,
 and timeouts you write yourself: [Time limits and retries](../production.md#time-limits-and-retries).
-
-## What a call returns
-
-| Type | Field | Notes |
-|---|---|---|
-| `AgentResult` (`invoke`) | `text` | Final answer, after `afterModel` and `afterAgent` hooks |
-| | `messages: List<Message>` | Loaded history plus this run, without system prompts |
-| | `usage: Usage` | Tokens for the run: `inputTokens`, `outputTokens`, `totalTokens` |
-| | `finishReason` | `Stop`, `Length`, `ContentFilter`, or `Unknown`; never `ToolCalls` |
-| | `runId`, `providerAttempts` | Run id; provider requests sent, retries included |
-| `ModelResponse` (`handler` result in `wrapModelCall`) | `message: Message.Assistant` | One model reply |
-| | `usage: Usage?` | `null` when the provider reports none |
-| | `finishReason` | `Stop`, `ToolCalls`, `Length`, `ContentFilter`, or `Unknown` |
-| | `refusal: String?` | Set on a refusal; the run then throws `ModelRefusalException` |
-| `Message.Assistant` | `text`, `toolCalls: List<ToolCall>` | `ToolCall` has `id`, `name`, `arguments: JsonObject`, `argumentsError: String?` |
-| `AgentEvent.Completed` | `text`, `usage`, `finishReason` | Nothing else from `AgentResult` |
-
-If the provider truncates output (`finishReason = Length`), plain
-`invoke` returns the partial text with `result.finishReason ==
-FinishReason.Length` — check it before treating the text as complete.
-The tool calls of a reply that ended with `Length` are not executed;
-the model gets an error result instead. No other finish reason marks a
-reply as cut off, and a call that a strategy of your own builds from a
-cut-off reply runs ([limitations](../limitations.md#tools-and-concurrency)).
-Where a typed answer is expected, a reply cut by a content filter
-[ends the run](structured-output.md#how-the-reply-is-checked).
 
 ## Production controls
 
-Opt in to each control in the builder; the [production reference](../production.md) has the full contract.
+None of these is on unless you add it.
 
-- **Budgets:** `budgetMiddleware` and `withBudget { }` set a soft ceiling on tokens or cost, checked before each model call and charged after it, so every call already in flight when the limit is crossed completes (the overshoot is bounded by the calls in flight, one call when they are sequential); `budgetMiddleware` counts a turn over its pauses and restarts, and `withBudget` counts several invokes together in one process, in memory ([details](../production.md#cost-and-content-guardrails)).
-- **Call limits:** `modelCallLimitMiddleware(maxModelCalls)` and `toolCallLimitMiddleware(maxToolCalls)` stop runaway loops, and `toolCallLimitMiddleware(tool, maxToolCalls)` (experimental) caps one tool ([details](../production.md#advanced-middleware-hooks); [what each limit counts over](../production.md#what-each-limit-counts-over)).
-- **Guardrails:** `inputGuardrailMiddleware` and `outputGuardrailMiddleware` fail the run when your check trips ([details](../production.md#cost-and-content-guardrails)).
-- **Tool timeouts and output limits:** `toolTimeoutMiddleware` and `toolOutputLimitMiddleware` bound each tool call and the result the model sees ([details](../production.md#tool-timeouts-output-limits-and-write-checks)).
-- **Run observability:** `listenerMiddleware` reports every model call the loop makes, every tool call, and the run's end to your `AgentListener`, but not a model call a tool or middleware makes through `KaitRun.callModel`, such as the summary call; in an experimental run scope the listener also sees the scope's start and end, under the scope's run id ([details](../production.md#run-observability)). For spans, see [Tracing with OpenTelemetry](tracing.md).
-- **After a failure:** for a turn or run scope over an execution store, `store.runRecord(runId)` (experimental) says what the run did, which writes may have taken effect and what to do next ([details](../durable-steps.md#what-happened-to-this-run)).
-- **Summarization:** `summarizationMiddleware` replaces older history with one summary from a model you pass ([details](../production.md#long-conversations)).
-- **Custom hooks:** `beforeAgent`, `beforeModel`, `wrapModelCall`, `wrapToolCall`, `afterModel`, `afterAgent`, and the observer `onToolRejected` cover anything else ([details](../production.md#advanced-middleware-hooks)).
+- **A run must not cost more than you allow:** `budgetMiddleware`, or `withBudget { }` around several runs. It is a soft
+  ceiling: a call that has started is paid for ([recipe](../recipes/cap-the-cost-of-a-run.md),
+  [rules](../production.md#cost-and-content-guardrails)).
+- **A loop must end sooner than `maxSteps`:** `modelCallLimitMiddleware(maxModelCalls)` and
+  `toolCallLimitMiddleware(maxToolCalls)`, or `toolCallLimitMiddleware(tool, maxToolCalls)` (experimental) for one tool
+  ([what each limit counts over](../production.md#what-each-limit-counts-over)).
+- **Some text must never reach the model, or the user:** `inputGuardrailMiddleware` and `outputGuardrailMiddleware` fail
+  the run when your check trips ([rules](../production.md#cost-and-content-guardrails)).
+- **A tool can hang, or return too much:** `toolTimeoutMiddleware` and `toolOutputLimitMiddleware`
+  ([rules](../production.md#tool-timeouts-output-limits-and-write-checks)).
+- **You need numbers or an audit log:** `listenerMiddleware` reports each model call of the loop, each tool call and the
+  run's end to your `AgentListener` ([rules](../production.md#run-observability)). For spans, see
+  [Tracing with OpenTelemetry](tracing.md).
+- **A run stopped, and you must know what it did:** for a turn or run scope over an execution store,
+  `store.runRecord(runId)` (experimental) says which writes may have taken effect and what to do next
+  ([what happened to a run](../durable-steps.md#what-happened-to-this-run)).
+- **Conversations get long:** `summarizationMiddleware` replaces older history with one summary from a model you pass
+  ([rules](../production.md#long-conversations)).
+- **Something else at every step:** `beforeAgent`, `beforeModel`, `wrapModelCall`, `wrapToolCall`, `afterModel`,
+  `afterAgent`, and the observer `onToolRejected` ([hooks](../production.md#advanced-middleware-hooks)).
 
 Before you deploy, also read what Kait does not do in this release: [Limitations](../limitations.md), and
 each guarantee with the tests behind it: [Guarantees](../guarantees.md).

@@ -48,6 +48,25 @@ class ErrorCodesTest {
     }
 
     @Test
+    fun `a stack trace prints the address of the code's entry and the message does not have it`() {
+        val address = "https://ryvn-dev.github.io/kait/errors/#kait-e"
+        val refused = KaitConfigurationException("KAIT-E133", "The agent has no executionStore.")
+        assertEquals("KAIT-E133: The agent has no executionStore.", refused.message)
+        val printed = "dev.ryvn.kait.KaitConfigurationException: KAIT-E133: The agent has no executionStore. See ${address}133"
+        assertEquals(printed, refused.toString())
+        assertEquals(printed, refused.stackTraceToString().lines().first())
+        assertTrue("Caused by: $printed" in IllegalStateException("outer", refused).stackTraceToString().lines())
+        assertEquals("dev.ryvn.kait.LimitExceededException: KAIT-E102: limit. See ${address}102", LimitExceededException("limit").toString())
+    }
+
+    @Test
+    fun `a code that is not Kait's own prints no address`() {
+        val own = KaitConfigurationException("SHOP-E133", "no stock")
+        assertEquals("dev.ryvn.kait.KaitConfigurationException: SHOP-E133: no stock", own.toString())
+        assertEquals("dev.ryvn.kait.KaitConfigurationException: KAIT-E1333: x", KaitConfigurationException("KAIT-E1333", "x").toString())
+    }
+
+    @Test
     fun `every exception carries a stable code in its band`() {
         val result = AgentResult("done", emptyList(), Usage(), FinishReason.Stop)
         val codes = listOf(

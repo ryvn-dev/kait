@@ -146,6 +146,10 @@ pre-release: the API may change in any 0.x version.
 - [docs/completed-tool-calls.md](docs/completed-tool-calls.md) says what
   `MaxStepsExceededException.completedToolCalls` names and what it does
   not: a failed call and a write with an unknown outcome are in it.
+- `toString()` of a Kait exception, and so its stack trace, ends with the
+  address of the entry of its code in [docs/errors.md](docs/errors.md), as
+  in `See https://ryvn-dev.github.io/kait/errors/#kait-e133`. `message` stays
+  as it was.
 
 ### Fixed
 
@@ -211,7 +215,7 @@ pre-release: the API may change in any 0.x version.
   When the agent had no `afterAgent` hook, nothing is left to do for it:
   end it with `finishRun`, which drops the run's own copy of the history
   and refuses every later `resume` of it. Steps and conversation stay.
-  [docs/production.md](docs/production.md#a-run-that-0-2-left-answered-and-unfinished)
+  [docs/production.md](docs/production.md#a-run-that-02-left-answered-and-unfinished)
 - One step id and version is one kind of step, and every reader of a
   stored step checks it. `callAfterApproval` under the id and version of a
   recorded `durableStep` throws KAIT-E133. It used to return that step's

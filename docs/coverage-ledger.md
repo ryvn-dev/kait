@@ -10,29 +10,29 @@ test file, so the ledger never claims coverage the tree does not have.
 
 | Section | Area | Where | Tests |
 |---|---|---|---:|
-| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 115 |
+| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 136 |
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | — |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | — |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
-| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 227 |
-| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 218 |
+| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 231 |
+| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 221 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 216 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 82 |
-| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 78 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 139 |
+| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 163 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 153 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 51 |
 | M | SQL tools: a connection that cannot write, limits on rows, characters and time, paging, tool descriptions, the tools' contract | `kait-tools-sql/src/test` | 38 |
 
-Sections B, C and D share `kait-core/src/test` (1523 tests)
+Sections B, C and D share `kait-core/src/test` (1575 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 164 tests, of which the PostgreSQL ones only run when
+adds 171 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
 `gradle/run-leases-contract` (16 tests), and the run record contract,
 `gradle/run-records-contract` (43 tests: 12 on the store and 31 on
 the agent's own events), run in both modules, and the
-correctness report tool, `gradle/correctness-report`, has 26 tests of
-its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 3066 `@Test`
+correctness report tool, `gradle/correctness-report`, has 42 tests of
+its own, 12 of them on the documentation checks and 12 on the API text. The whole tree outside `proofs/` holds 3204 `@Test`
 annotations. After each test of the modules that open a store,
 `gradle/run-records-replay` reads back the record of every run the
 test recorded and fails the test when one does not replay
@@ -51,6 +51,8 @@ this page is about behaviour coverage, not scenario closure.
   that differ only in it do not share a schema (`DescriptionTest`);
   the 17 exception classes `ErrorCodesTest` lists carry a stable
   code in their band, and their messages start with that code once;
+  what a stack trace prints ends with the address of the code's entry in
+  [errors](errors.md), and the message does not have it;
   the other 8 `KaitException` subclasses
   (`ConversationVersionConflictException`, `ExecutionConflictException`,
   `DurableStepFailedException`, `RunEventGapException`,
@@ -457,7 +459,7 @@ this page is about behaviour coverage, not scenario closure.
   a fatal error or a throw after an unknown write leaves the step
   started (`DurableStepSettlementTest`). Tenant context alone does not namespace history —
   namespaced conversation ids do (see
-  [Production controls](production.md)).
+  [Limits, retries and middleware](production.md)).
   A child agent's delegation is stopped after each store write in turn:
   the child's write runs at most once, neither model is asked again for
   a recorded answer, usage is charged once (`ChildAgentTest`, and over
@@ -666,14 +668,18 @@ this page is about behaviour coverage, not scenario closure.
   doc snippets); the tools guide's result check replaces an implausible
   read before the model reads it (`CheckedResultTest`); the same
   restart scenario over PostgreSQL (`PostgresApprovalServiceTest`)
-  runs only with `KAIT_TEST_POSTGRES_URL`. The README's first test
-  (`HelloAgentTest`, 1 test) runs on `FakeModel`; `DocsPagesTest`
-  (6 tests) checks that docs/errors.md has the codes and meanings of
-  the DESIGN.md error table, that the KDoc of
+  runs only with `KAIT_TEST_POSTGRES_URL`. The testing guide's first test
+  (`HelloAgentTest`, 1 test) and the quickstart's (`FirstAgentTest`,
+  1 test) run on `FakeModel`, and so does every program of the
+  recipes (`RecipesTest`, 7 tests, and `WeatherAgentTest`, 1 test), except
+  that the local model's asks a stub server; `DocsPagesTest`
+  (8 tests) checks that docs/errors.md has the codes and meanings of
+  the DESIGN.md error table and every code of the source, that the KDoc of
   `KaitConfigurationException` names its codes, that every relative link and anchor in
-  the README, docs, examples/README.md and llms files resolves, that
-  compiled code has every import of the llms files' import table, and
-  the README's first-screen rules.
+  the README, docs, examples/README.md, the site's home page and llms files resolves, that
+  compiled code has every import of the llms files' import table,
+  that docs/modules.md and the site's `llms.txt` state the tested Kotlin floor, and
+  the first-screen rules of the README, the quickstart and the home page.
 - K: a run is one root span with one child per model call and per tool
   call that ran, retries counted on the model call's span and the run's
   token totals on its own; no message, argument, result, id or
@@ -705,7 +711,7 @@ becomes a fix; the test flips when the behaviour changes.
 - Tenant isolation is the application's: context, principal and
   approval bindings carry the tenant, but nothing namespaces history,
   run ids or idempotency keys automatically. See the tenant note in
-  [Production controls](production.md).
+  [Limits, retries and middleware](production.md).
 - JDBC conversation versions after a delete are kept only while the
   high-water table is changed by the store alone: rows of it deleted or
   lowered by hand, or a conversation table restored without it, are not

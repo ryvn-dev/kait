@@ -1,0 +1,34 @@
+package dev.ryvn.kait.docs.recipes.offline
+
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@Serializable
+data class City(val name: String)
+
+// Your application's agent. The model and the weather service come in as arguments.
+fun weatherAgent(model: ChatModel, weather: (String) -> String) = createAgent(model) {
+    tools { readTool<City>("weather", "Weather in a city") { weather(it.name) } }
+}
+
+class WeatherAgentTest {
+    @Test
+    fun `the agent looks the weather up and answers`() = runBlocking {
+        val model = FakeModel.ofSteps(
+            FakeStep.toolCall("weather", """{"name":"Oslo"}"""),
+            FakeStep.reply("It is sunny in Oslo."),
+        )
+        val agent = weatherAgent(model) { if (it == "Oslo") "sunny" else "unknown" }
+
+        assertEquals("It is sunny in Oslo.", agent.invoke("How is Oslo today?").text)
+        val sent = model.requests.last().messages
+        assertEquals("sunny", sent.filterIsInstance<Message.ToolOutput>().single().text)
+    }
+}
