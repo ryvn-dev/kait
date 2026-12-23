@@ -157,6 +157,7 @@ internal class Workbook(file: Path, private val budget: Budget) : SheetSource {
                 val target = xml.attribute("Target")
                 if (xml.name == "Relationship" && id != null && target != null && xml.attribute("TargetMode") != "External") {
                     found[id] = Relation(xml.attribute("Type").orEmpty().substringAfterLast('/'), resolved(directory, target))
+                    if (found.size > MAX_PARTS) throw overLimit("the workbook has more than $MAX_PARTS relationships")
                 }
                 true
             }
@@ -214,6 +215,7 @@ internal class Workbook(file: Path, private val budget: Budget) : SheetSource {
                         found += if (id in own) own[id] else DateFormat.builtIn(id.toIntOrNull() ?: 0)
                     }
                 }
+                if (own.size > MAX_FORMATS || found.size > MAX_FORMATS) throw overLimit("the workbook has more than $MAX_FORMATS formats")
             }
             found
         }
@@ -252,6 +254,7 @@ internal class Workbook(file: Path, private val budget: Budget) : SheetSource {
         const val MAX_PARTS = 2_000
         const val MAX_SHEETS = 1_000
         const val MAX_SHEET_NAME = 255
+        const val MAX_FORMATS = 100_000
         const val MAX_SHARED_TEXTS = 500_000
         const val MAX_SHARED_CHARACTERS = 32_000_000L
         const val MAX_RATIO = 100

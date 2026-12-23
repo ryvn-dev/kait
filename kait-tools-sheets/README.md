@@ -141,7 +141,7 @@ ends with KAIT-E233 when it goes over.
 | rows in a sheet | `maxRows`, 1,000,000 |
 | time | 10 s for a tool call, 1 minute for an import; both are parameters |
 | one part of the archive against its packed size | 100 times, from 1 MB on |
-| parts, sheets | 2,000 and 1,000 |
+| parts, sheets, formats of cells or numbers | 2,000, 1,000 and 100,000 |
 | columns, characters in a cell | 2,000 and 100,000 |
 | different texts in a workbook | 500,000 with 32,000,000 characters |
 

@@ -313,6 +313,19 @@ class WorkbookTest {
     }
 
     @Test
+    fun `relationships and formats are bounded`() {
+        val base = parts("<row><c s=\"0\"><v>1</v></c></row>")
+        fun many(part: String, count: Int, start: String, element: (Int) -> String, end: String) =
+            directory.zip("many.xlsx", base, mapOf(part to sequenceOf(start) + (1..count).asSequence().map(element) + end))
+        val relations = "xl/_rels/workbook.xml.rels"
+        val kept = base.getValue(relations).removeSuffix("</Relationships>")
+
+        overLimit(many(relations, 2_000, kept, { "<Relationship Id=\"x$it\" Target=\"$it\"/>" }, "</Relationships>"), "more than 2000 relationships")
+        overLimit(many("xl/styles.xml", 100_001, "<styleSheet><cellXfs>", { "<xf/>" }, "</cellXfs></styleSheet>"), "more than 100000 formats")
+        overLimit(many("xl/styles.xml", 100_001, "<styleSheet><numFmts>", { "<numFmt numFmtId=\"$it\"/>" }, "</numFmts></styleSheet>"), "more than 100000 formats")
+    }
+
+    @Test
     fun `comments, instructions and formatted empty cells to the last column are fine`() {
         val rows = "<!-- a > b --><?x y > ?><row><c r=\"A1\" s=\"0\"><v>1</v></c><c r=\"XFD1\" s=\"0\"/></row><row><c r=\"B2\"/></row><row><c><v><![CDATA[2]]></v></c></row>"
 
