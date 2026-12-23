@@ -268,7 +268,9 @@ behaviour.
   approved one started once (its attempts follow the tool's retry
   policy), after every read of the step ran. A rejection's message
   reaches the model as that call's result, without the name of who
-  denied it; an expired approval is never used, and the turn goes on.
+  denied it; an approval that has expired when its call is about to
+  start is not used, and the turn goes on (docs/limitations.md names the
+  short window after that check).
   `Agent.streamTurn` and `Agent.streamResume` are the streaming forms
   and end with the same two cases; only the runtime creates a `Turn`,
   `TurnEvent.Progress` or `PendingApproval`, and an approval that

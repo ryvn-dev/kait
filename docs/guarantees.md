@@ -196,7 +196,11 @@ clock, authenticated principal.
 comes from the application, and so does the rule: one that accepts
 everyone lets the requester approve. A decision recorded with the
 store's `decideApproval` without a rule is checked only when the call
-starts. A step the model calls again with the same
+starts. An approval that expires in the moment between the last check of
+its expiry and the start of the step: `start()` reads the store's time,
+asks the approver rule and then starts the step in a second store call,
+which does not look at the expiry, so the call still runs. Closing that
+window is planned. A step the model calls again with the same
 arguments under a new call is a new operation and needs its own
 approval. A tool's own transient retries of the one approved call run
 under that approval with the same key.

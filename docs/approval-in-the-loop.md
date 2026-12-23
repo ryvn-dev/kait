@@ -432,11 +432,18 @@ time, as `loadApproval` reads it. The JDBC store answers from an index
 on the expiry; a store that does not override it reads every run
 `listResumableRuns` lists.
 
-An expired approval never lets its call run, and neither does one
-whose turn nobody resumed before it expired. Such a turn still holds
-its history, calls and arguments, and a later `resume` would end those
-calls as expired and ask the model again. To end the turns nobody will
-come back to, as other runtimes time out a task nobody completes, call
+An approval found expired does not let its call run, and neither does
+one whose turn nobody resumed before it expired. The expiry is checked
+on the store's time immediately before the call's step is started, and
+starting the step is a store call of its own. An approval that expires
+between the two, while the `approvers` rule is asked and the store
+takes the start, still lets its call run
+([limitations](limitations.md#paused-turns-and-approvals)).
+
+A turn whose approvals expired still holds its history, calls and
+arguments, and a later `resume` would end those calls as expired and
+ask the model again. To end the turns nobody will come back to, as
+other runtimes time out a task nobody completes, call
 `store.finishExpiredTurns(grace, limit)` from kait-core:
 
 - It finishes each turn that waits (no `resume` holds it), none of
