@@ -53,7 +53,7 @@ internal class WriteHistory<A>(
     private class Over : Exception()
 
     /** A step of a run that was stored as started. */
-    private class Write(val runId: String, val step: StepKey, val call: String, val callNumber: Int, val lease: Instant?) {
+    private class Write(val runId: String, val step: StepKey, val call: String, val callNumber: Int, var lease: Instant?) {
         val keys = mutableSetOf<String>()
         var effects = 0
         var end: String? = null
@@ -213,6 +213,7 @@ internal class WriteHistory<A>(
                     true
                 }
                 is Outcome.Threw -> {
+                    learnLease(outcome.error)
                     if (clean == null && misuse == null) {
                         misuse = "${if (recovering) "recover" else "call(\"${call.name}\")"} throws without any fault: " +
                             "${thrown(outcome.error)}. Make the scenario succeed first; if this call must fail, put assertFailsWith into its block."
@@ -652,9 +653,15 @@ internal class WriteHistory<A>(
     }
 
     /** Whether [error] tells a caller that a write is open: any exception but a conflict that is about something else. */
-    private fun reports(error: Exception): Boolean = generateSequence<Throwable>(error) { it.cause }.take(10)
-        .filterIsInstance<ExecutionConflictException>().firstOrNull()
+    private fun reports(error: Exception): Boolean = conflictIn(error)
         ?.let { it.reason == ExecutionConflictReason.StepOutcomeUnknown || it.reason == ExecutionConflictReason.StepRunning } ?: true
+
+    /** From here on the lease end of a write is what Kait says of it in [error], not what was read from its intent. */
+    private fun learnLease(error: Throwable) {
+        val conflict = conflictIn(error) ?: return
+        val until = conflict.leaseUntil ?: return
+        writes.lastOrNull { it.runId == conflict.runId && it.step == conflict.step }?.lease = until
+    }
 
     private fun breaks(rule: String, found: String, advice: String, rank: Int = 2) {
         if (broken == null) broken = Broken(rule, found, advice, steps.size, rank)
@@ -670,9 +677,10 @@ internal class WriteHistory<A>(
     private companion object {
         const val MAX_EVENTS = 3000
         val LATE_AFTER = 60.seconds
-        const val TOO_EARLY = "The application took \"not found\" for \"did not happen\" while the first call was still in flight. Leave such a " +
-            "write started and report it as unknown. Ask about it in a later resume: one that finds it already started throws StepRunning " +
-            "until its lease is over and StepOutcomeUnknown after that. The resume or start that sent the write throws StepOutcomeUnknown at once."
+        const val TOO_EARLY = "The application took \"not found\" for \"did not happen\" while the first call was still in flight. Look at " +
+            "startedHere of the ExecutionConflictException: when it is true, this start or resume sent the call itself, so leave the write " +
+            "started and report it as unknown. A later resume throws StepRunning until the lease is over, at leaseUntil, and then " +
+            "StepOutcomeUnknown with startedHere false: ask again there."
 
         val identity = Regex("[\\w.$]+@[0-9a-f]+")
 
@@ -685,9 +693,13 @@ internal class WriteHistory<A>(
             else -> value.toString().let { text -> if (identity.matches(text)) text.substringBefore('@').substringAfterLast('.') else text }
         }
 
-        /** The class and first sentence of [error], and the reason of a conflict, short enough for one line. */
+        /** The conflict that [error] is or was caused by. */
+        fun conflictIn(error: Throwable): ExecutionConflictException? =
+            generateSequence(error) { it.cause }.take(10).filterIsInstance<ExecutionConflictException>().firstOrNull()
+
+        /** The class and first sentence of [error], and what a conflict is about, short enough for one line. */
         fun thrown(error: Throwable): String {
-            val reason = (error as? ExecutionConflictException)?.let { " (${it.reason})" }.orEmpty()
+            val reason = (error as? ExecutionConflictException)?.let { " (${it.reason}${if (it.startedHere) ", startedHere" else ""})" }.orEmpty()
             val sentence = error.message.orEmpty().lineSequence().first().substringBefore(". ").trimEnd('.')
             return "${error::class.simpleName}$reason: " + if (sentence.length > 200) sentence.take(197).trimEnd() + "..." else sentence
         }

@@ -38,6 +38,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -74,6 +75,16 @@ class FaultyStoreTest {
     private val system = CountingSystem()
     private val first = StepKey("tool-call:0:0", 0)
     private val second = StepKey("tool-call:0:1", 0)
+
+    /** What a search reads from the intent when a step starts is what Kait says once it throws. */
+    @Test
+    fun `the lease end read at the start of a step is the one its exception names`() = runTest {
+        system.loseNextAnswer()
+        val unknown = assertFailsWith<ExecutionConflictException> { bookingAgent(store, system).start("Book", runId = "r1") }
+
+        assertEquals(store.changes.first { it.point == StorePoint.StepStart }.until, unknown.leaseUntil)
+        assertNotNull(unknown.leaseUntil)
+    }
 
     /** The wrapper loses nothing: the store contract passes over it, leases and records included. */
     @Nested

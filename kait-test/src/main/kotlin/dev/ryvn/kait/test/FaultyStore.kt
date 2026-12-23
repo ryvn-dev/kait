@@ -394,7 +394,11 @@ internal interface StoreWatch {
     fun stored(change: StoreChange)
 }
 
-/** The lease end in the [intent] of a step Kait started (docs/stores.md, "The approval lease"); null for any other. */
+/**
+ * The lease end in the [intent] of a step Kait started (docs/stores.md, "The approval lease"); null for any other. It is
+ * read here because a search needs it from the start of the step on, to let the clock pass it and to time a late effect,
+ * and nothing was thrown by then. Once Kait throws, `ExecutionConflictException.leaseUntil` says it.
+ */
 private fun leaseEnd(intent: JsonElement): Instant? =
     ((intent as? JsonObject)?.get("leaseUntil") as? JsonPrimitive)?.contentOrNull?.let {
         try {

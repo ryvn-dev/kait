@@ -112,7 +112,11 @@ class VerifyWritesTest {
         val report = found("A write stored as failed took no effect", { PayoutsAskingTooEarly(store, system) })
 
         assertEquals("late@act#1", replayIn(report.text))
-        assertContains(report.text, "What to do: The application took \"not found\" for \"did not happen\" while the first call was still in flight.")
+        assertContains(
+            report.text.take(1500),
+            "What to do: The application took \"not found\" for \"did not happen\" while the first call was still in flight. " +
+                "Look at startedHere of the ExecutionConflictException",
+        )
         val steps = historyIn(report.text).map { it.trim().substringAfter(". ") }
         val told = listOf(
             "The caller calls \"approve\".",
@@ -193,14 +197,12 @@ class VerifyWritesTest {
     fun `two writes of one reply are each made once`() = runTest {
         suspend fun CrashTest.Process.book(agent: SimpleAgent) {
             while (true) {
-                val stored = store.loadRun("r1")
-                val before = stored?.outcomeUnknown.orEmpty().map { it.step }
                 try {
-                    if (stored == null) agent.start("Book", runId = "r1") else agent.resume("r1", owner = null)
+                    if (store.loadRun("r1") == null) agent.start("Book", runId = "r1") else agent.resume("r1", owner = null)
                     return
                 } catch (e: ExecutionConflictException) {
                     if (e.reason == ExecutionConflictReason.RunFinished) return
-                    val step = e.step.takeIf { e.reason == ExecutionConflictReason.StepOutcomeUnknown && it in before } ?: throw e
+                    val step = e.step.takeIf { e.reason == ExecutionConflictReason.StepOutcomeUnknown && !e.startedHere } ?: throw e
                     val answer = system.find(if (step.id.endsWith(":0")) "room-101" else "room-102")
                     if (answer != null) store.reconcileCompleted("r1", step, answer) else store.reconcileFailed("r1", step, "not booked")
                 }

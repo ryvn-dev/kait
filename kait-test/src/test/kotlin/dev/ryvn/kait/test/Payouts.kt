@@ -30,7 +30,8 @@ internal class Payout(val id: String)
 
 /**
  * A small application: it pays a payout once a person approved it. A write whose outcome is unknown stays open until its
- * lease is over; only then it asks the outside system. The subclasses below each hold one fault.
+ * lease is over; only then it asks the outside system, which has nothing in flight any more by then. The subclasses below
+ * each hold one fault.
  */
 internal open class Payouts(protected val store: ExecutionStore, protected val system: CountingSystem) {
     private val owner = TurnOwner(principal = "shop", tenant = "acme")
@@ -85,18 +86,16 @@ internal open class Payouts(protected val store: ExecutionStore, protected val s
 
     /**
      * Resumes run [id] and settles the writes that were open before: Kait calls one of those unknown only when its lease
-     * is over. A write that this very call sent is left open, as the outside system may still be working on it.
+     * is over. A write that this very resume sent is left open, as the outside system may still be working on it.
      */
     protected open suspend fun goOn(id: String) {
         while (true) {
-            val before = store.loadRun(id)?.outcomeUnknown.orEmpty().map { it.step }
             try {
                 agent.resume(id, owner)
                 return
             } catch (e: ExecutionConflictException) {
-                val step = e.step
-                if (e.reason != ExecutionConflictReason.StepOutcomeUnknown || step == null || step !in before) throw e
-                settle(id, step)
+                if (e.reason != ExecutionConflictReason.StepOutcomeUnknown || e.startedHere) throw e
+                settle(id, e.step!!)
             }
         }
     }
@@ -125,7 +124,7 @@ internal class PayoutsAskingTooEarly(store: ExecutionStore, system: CountingSyst
     }
 }
 
-/** Asks about every unknown payment it meets while it recovers, also about one that it sent itself a moment ago. */
+/** Asks about every unknown payment it meets while it recovers and does not look at `startedHere`: also about one it has just sent. */
 internal class PayoutsAskingAboutItsOwn(store: ExecutionStore, system: CountingSystem) : Payouts(store, system) {
     override suspend fun goOn(id: String) {
         try {
