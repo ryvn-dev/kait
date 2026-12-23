@@ -126,15 +126,16 @@ internal class ModelCaller<C>(
                 val answer = if (emit != null) {
                     collectStream(req, emit, bound, received)
                 } else if (bound == null) {
-                    req.model.complete(req)
+                    req.model.complete(req).also(received::whole)
                 } else {
-                    withTimeoutOrNull(bound) { req.model.complete(req) }
+                    withTimeoutOrNull(bound) { req.model.complete(req).also(received::whole) }
                         ?: throw KaitTimeoutException(bound, perModelCall = true)
                 }
                 withinArgumentLimits(answer)
             }
             val answered = try {
-                whileRunning(MODEL_CALL_RUNNING) { trace?.attempt(send) ?: send() }
+                // An answer that came after the cancellation is never used, so what it used is charged as a failed attempt's.
+                whileRunning(MODEL_CALL_RUNNING) { trace?.attempt(send) ?: send() }.also { currentCoroutineContext().ensureActive() }
             } catch (e: Throwable) {
                 if (chargeFailed(run, budgets, received, e, req.messages)) charged.set(true)
                 throw e
@@ -269,8 +270,9 @@ internal class ModelCaller<C>(
     }
 }
 
-/** What a streamed answer brought so far, which stays readable when the attempt fails. */
+/** What an answer brought so far, all of one that was not streamed, which stays readable when the attempt fails. */
 private class ReceivedAnswer {
+    private var whole: ModelResponse? = null
     private val text = StringBuilder()
     private val refusal = StringBuilder()
     private var toolCalls: List<ToolCall> = emptyList()
@@ -278,7 +280,7 @@ private class ReceivedAnswer {
     private var finishReason = FinishReason.Stop
 
     /** True once the provider sent anything of the answer or reported usage; an empty heartbeat is neither. */
-    val begun: Boolean get() = usage != null || text.isNotEmpty() || refusal.isNotEmpty() || toolCalls.isNotEmpty()
+    val begun: Boolean get() = whole != null || usage != null || text.isNotEmpty() || refusal.isNotEmpty() || toolCalls.isNotEmpty()
 
     fun add(chunk: ModelChunk) {
         text.append(chunk.textDelta)
@@ -288,7 +290,12 @@ private class ReceivedAnswer {
         chunk.finishReason?.let { finishReason = it }
     }
 
+    fun whole(answer: ModelResponse) {
+        whole = answer
+    }
+
     fun response(): ModelResponse {
+        whole?.let { return it }
         val ended = if (toolCalls.isNotEmpty() && finishReason == FinishReason.Stop) FinishReason.ToolCalls else finishReason
         return ModelResponse(Message.Assistant(text.toString(), toolCalls), usage, ended)
             .withRefusal(refusal.toString().takeIf { it.isNotEmpty() })

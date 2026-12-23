@@ -490,11 +490,12 @@ and the overshoot is bounded by the calls in flight, one call when
 they are sequential — and it composes with per-invoke
 `budgetMiddleware` limits; either can stop the work. Both count
 what a failed attempt is known to have used: the usage the provider
-reported before it broke, or an estimate when it had begun to answer
+reported before it broke or with an answer that came after the run was
+cancelled, or an estimate when it had begun to answer
 or a timeout or a cancellation cut it off. An attempt the provider
 refused, or that never reached it, counts nothing, and a retry is
 checked against the budgets again before it is sent
-(`FailedAttemptBudgetTest`). The other bounds
+(`FailedAttemptBudgetTest`, `BlockingCancelTest`). The other bounds
 are not overshot by parallel calls: `modelCallLimitMiddleware`, the
 tool-call limit and `maxProviderAttempts` count a call before it
 starts, and the run deadline cancels the calls in flight
