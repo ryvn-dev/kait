@@ -73,8 +73,9 @@ public class AgentBuilder<C> internal constructor() {
     public var maxRetries: Int = 3
 
     /**
-     * Cap on provider attempts across the whole run, retries and [KaitRun.callModel] calls included; default 64.
-     * Reaching it throws [LimitExceededException] even when [maxRetries] would allow another attempt.
+     * Cap on provider attempts across the whole run, retries, [KaitRun.callModel] calls and the requests of its child
+     * agents included; default 64. Reaching it throws [LimitExceededException] even when [maxRetries] would allow
+     * another attempt.
      */
     public var maxProviderAttempts: Int = 64
 

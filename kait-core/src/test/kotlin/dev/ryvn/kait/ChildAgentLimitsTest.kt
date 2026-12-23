@@ -4,7 +4,9 @@ package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.budgetMiddleware
+import dev.ryvn.kait.core.childAgent
 import dev.ryvn.kait.core.childRunId
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
@@ -34,6 +36,30 @@ class ChildAgentLimitsTest {
         assertEquals(listOf("lamp"), shop.reserved)
         assertEquals(RunStatus.Finished, store.loadRun("r1")!!.run.status)
         assertEquals(RunStatus.Finished, store.loadRun(child)!!.run.status)
+    }
+
+    @Test
+    fun `by default a parent whose child never stops calling tools is stopped at 64 requests in total`() = runBlocking {
+        val childModel = FakeModel { request ->
+            calls(ToolCall("c${request.messages.size}", "search_hotels", buildJsonObject { put("city", "Oslo") }))
+        }
+        val endless = createAgent<Customer> {
+            model = childModel
+            executionStore = store
+            tools { readTool<HotelSearch>("search_hotels", "Find hotels") { _ -> "none" } }
+        }
+        val parentModel = FakeModel { request -> calls(delegate("p${request.messages.size}", "search", "find a hotel")) }
+        val parent = createAgent<Customer> {
+            model = parentModel
+            executionStore = store
+            maxSteps = 20
+            childAgent("search", endless, "Finds hotels") { _, _ -> ToolDecision.Allow }
+        }
+
+        val stopped = assertFailsWith<LimitExceededException> { parent.start("Find a hotel", alice, "r1", owner = aliceOwner) }
+
+        assertTrue("limit of 64" in stopped.message!!, stopped.message)
+        assertEquals(64, parentModel.requests.size + childModel.requests.size)
     }
 
     @Test

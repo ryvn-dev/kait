@@ -172,7 +172,9 @@ parent's; the child has no `Turn` and no `Completed` of its own.
 - Both agents come from `createAgent { }` (KAIT-E219) and share one execution store with run leases (KAIT-E216).
 - The child sees the task, not the parent's conversation, and has no conversation memory. Each delegation is a new run.
 - The parent's `timeout` and the child's both hold: the earlier one ends the turn, and it can be resumed.
-- The parent's `maxProviderAttempts` and `budgetMiddleware` count what the child sends and uses as well.
+- The parent's `maxProviderAttempts` and `budgetMiddleware` count what the child sends and uses as well. By default the
+  whole tree stops at 64 model requests, retries included; the parent's `maxProviderAttempts` changes that. An agent
+  you call with `invoke` inside a tool has its own count.
   `modelCallLimitMiddleware` and `toolCallLimitMiddleware` count each agent's own calls only.
 - The child's answer is stored as plain text in the child's run, and stays there until you remove that run from the
   store, also after the parent finished. Treat it as you treat the conversation. See
