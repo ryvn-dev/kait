@@ -5,7 +5,7 @@ Every Kotlin snippet on this page compiles in the repository's build.
 
 ## Dependencies
 
-The snippets below use the Ktor CIO engine and, for the second one, Ktor's authentication plugin:
+The snippets on this page use the Ktor CIO engine and, for the authenticated one, Ktor's authentication plugin:
 
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
@@ -17,8 +17,8 @@ dependencies {
 }
 ```
 
-`kait-ktor` depends on Ktor server core only; your application keeps
-its own engine (CIO, Netty, ...) and its own authentication. Kait is built with Ktor 3.6.3.
+`kait-ktor` depends on Ktor server core only. Your application keeps its own engine (CIO, Netty, ...) and its own
+authentication. Kait is built with Ktor 3.6.3.
 
 ## Run it locally first
 
@@ -61,16 +61,14 @@ curl -sN http://localhost:8080/chat/stream -H 'Content-Type: application/json' \
   -d '{"message": "What is my name?", "conversationId": "c1"}'
 ```
 
-`allowAnonymous = true` opts into one shared anonymous namespace for local single-user apps only: every caller
-shares the same conversations. Anything other people can reach needs authentication, as below.
+`allowAnonymous = true` opts into one shared anonymous namespace, for local single-user apps only: every caller shares
+the same conversations. Anything other people can reach needs authentication, as in the next section.
 
 ## With your authentication
 
-Without a checkpointer on the agent, omit `conversationId` for a
-stateless Ktor request. Supplying a `conversationId` without a
-checkpointer fails with `KAIT-E210` instead of silently losing history. Add
-`checkpointer = InMemoryCheckpointer()` (as below) for multi-turn
-history namespaced under the authenticated principal.
+For a stateless Ktor request, omit `conversationId`. Supplying one without a checkpointer on the agent fails with
+`KAIT-E210` instead of silently losing history. For multi-turn history namespaced under the authenticated principal, add
+`checkpointer = InMemoryCheckpointer()`, as this snippet does.
 
 Install your `Authentication` provider as usual, then Kait:
 
@@ -116,105 +114,104 @@ fun main() {
 
 ## The two routes
 
-This registers two routes:
+`kaitAgent("/chat")` registers two routes.
 
-- `POST /chat` — JSON in, JSON out:
-  `{"message": "...", "conversationId": "support-1"}` →
+`POST /chat` takes JSON and answers with JSON:
+
+- The request is `{"message": "...", "conversationId": "support-1"}`.
+- The answer is
   `{"text": "...", "finishReason": "STOP", "usage": {"inputTokens": 10, "outputTokens": 5}, "runId": "...", "eventId": "", "sequence": 0, "schemaVersion": 2}`.
-  Check `finishReason`: `"LENGTH"` means the answer was truncated.
-  `usage` is `null` when the run recorded no tokens (the provider
-  reported none and no budget estimated them), never zeros.
-  `runId` is the id of the run that answered; `eventId` and `sequence`
-  are for streamed events, so they are empty and 0 here.
-- `POST /chat/stream` — Server-Sent Events. The stream opens with a
-  `: connected` comment line, which SSE clients ignore. Event names are `token`
-  (`{"text": "..."}`), `tool_started` (`{"id": "call_1", "name": "get_weather", "arguments": null}`),
-  `tool_finished` (`{"id": "call_1", "name": "get_weather", "result": null, "isError": false, "outcome": "Completed"}`,
-  where `outcome` is `Completed`, `Failed`, `Rejected`, `Cancelled`, or `Unknown`),
-  `completed` (same shape as the JSON response), and a terminal
-  `error` event (below). The `token`, `tool_*` and `completed` bodies
-  also carry the envelope `runId`, `eventId` (`runId:sequence`), `sequence` (from 0 in the
-  run) and `schemaVersion` (2); see [Streamed events](../events.md).
-  Tool arguments and results stay on the
-  server (`null`) by default; set `exposeToolPayloads = true` in
-  `install(Kait)` to send them. `: heartbeat` comment lines are sent every
-  15 seconds while waiting (`heartbeatInterval` in `install(Kait)`;
-  set it to `null` to disable) so proxies do not kill idle streams.
-  Client disconnect cancels the model call and asks running tools to
-  stop; a handler that blocks, or a request it already sent, can still
-  take effect.
+- Check `finishReason`: `"LENGTH"` means the answer was truncated.
+- `usage` is `null`, never zeros, when the run recorded no tokens (the provider reported none and no budget estimated
+  them).
+- `runId` is the id of the run that answered. `eventId` and `sequence` are for streamed events, so they are empty and 0
+  here.
+
+`POST /chat/stream` answers with Server-Sent Events. The stream opens with a `: connected` comment line, which SSE
+clients ignore. The events are:
+
+- `token`: `{"text": "..."}`
+- `tool_started`: `{"id": "call_1", "name": "get_weather", "arguments": null}`
+- `tool_finished`:
+  `{"id": "call_1", "name": "get_weather", "result": null, "isError": false, "outcome": "Completed"}`, where `outcome`
+  is `Completed`, `Failed`, `Rejected`, `Cancelled`, or `Unknown`
+- `completed`: the same shape as the JSON response
+- `error`: the terminal event of a run that failed (see [Errors](#errors))
+
+The `token`, `tool_*` and `completed` bodies also carry the envelope `runId`, `eventId` (`runId:sequence`), `sequence`
+(from 0 in the run) and `schemaVersion` (2). See [Streamed events](../events.md).
+
+Tool arguments and results stay on the server (`null`) by default. To send them, set `exposeToolPayloads = true` in
+`install(Kait)`. So that proxies do not kill idle streams, `: heartbeat` comment lines are sent every 15 seconds while
+waiting. To change that, set `heartbeatInterval` in `install(Kait)`, or set it to `null` to disable them.
+
+Client disconnect cancels the model call and asks running tools to stop. A handler that blocks, or a request it already
+sent, can still take effect.
 
 ## Conversation ids are not identity
 
-The thread that history is stored under is derived from the
-authenticated principal, never from the request body. The client's
-`conversationId` only selects a conversation *within* that
-principal. So when `principalId` comes from your authentication, two
-users sending the same `conversationId` get isolated histories, and
-guessing another user's `conversationId` reveals nothing. Kait
-authenticates nobody: whoever can set the principal reads that
-principal's history. Omitting `conversationId` is stateless; supplying one requires a
-checkpointer or the run fails with `KAIT-E210`. Do not key history by a
-client-supplied id alone, and do not derive `principalId` from a
-request header or body field — return your authenticated principal's
-stable id (user id, tenant + user, API-key id), or `null` when
-unauthenticated, which returns `401`. Registration fails fast if no
-`principalId` resolver is set (`KAIT-E226`); `allowAnonymous = true` opts into one
-shared anonymous namespace for local single-user apps only. When a
-principal id is unique only within a tenant, also set the experimental
-`tenantOf = { call -> ... }` from the same authenticated session: every
-built-in route then namespaces conversation and run ids under the
-tenant too, and a request without a tenant is `401`.
+The thread that history is stored under is derived from the authenticated principal, never from the request body. The
+client's `conversationId` only selects a conversation within that principal. When `principalId` comes from your
+authentication, two users who send the same `conversationId` therefore get isolated histories, and guessing another
+user's `conversationId` reveals nothing. Kait authenticates nobody: whoever can set the principal reads that principal's
+history.
+
+Do not key history by a client-supplied id alone, and do not derive `principalId` from a request header or body field.
+Return your authenticated principal's stable id (user id, tenant + user, API-key id), or `null` when unauthenticated,
+which returns `401`. Registration fails fast if no `principalId` resolver is set (`KAIT-E226`), unless
+`allowAnonymous = true` is, for local single-user apps only.
+
+When a principal id is unique only within a tenant, also set the experimental `tenantOf = { call -> ... }` from the same
+authenticated session. Every built-in route then namespaces conversation and run ids under the tenant too, and a request
+without a tenant is `401`.
 
 ## Errors
 
-Failures return a structured body, with provider internals kept
-server-side:
+Failures return a structured body, and provider internals stay on the server:
 
 ```json
 {"error": {"type": "provider_error", "message": "The model provider request failed. Retry later.", "retryable": true, "code": "KAIT-E301"}}
 ```
 
-A tool call that is denied is not such a failure by default: the denial goes back to the model, which answers, and the
+A tool call that is denied is not such a failure by default. The denial goes back to the model, which answers, and the
 route answers `200`. On the stream, its `tool_finished` event has the outcome `Rejected`. Only an agent built with
-`throwOnToolError = true` ends the run at the denial; the JSON route then answers `403` `tool_denied` (`KAIT-E114`).
+`throwOnToolError = true` ends the run at the denial. The JSON route then answers `403` `tool_denied` (`KAIT-E114`).
 
-Kait failures are mapped by their `KAIT-E*` code, which the body
-carries in `code`. Chat route types: `bad_request` (400), `unauthorized` (401),
-`rate_limited` (429), `provider_error` (502), `structured_output`
-(502), `timeout` (504), `limit_exceeded` (422), `budget_exceeded`,
-`guardrail_tripwire`, `model_refusal`, `answer_rejected` (422),
-`tool_denied` (403), `unknown_outcome` and
-`conversation_version_conflict` (409, both not retryable: a write may
-already have happened, or another turn was saved first, so reconcile
-or reload before sending again),
-`tool_timeout` (504), `tool_error`, `checkpoint_failed`,
-`configuration_error`, `kait_error`, and `internal_error` (500). The
-experimental run routes add `execution_conflict`, `run_conflict` and
-`run_cancelled` (409), `event_gap` (410), `not_found` (404) and
-`run_capacity` (503, retryable). The full table, with which types are
-retryable, is in [Ktor error mapping](../ktor-errors.md); on the
-built-in routes, once a write tool ran in the request, no failure is
-marked retryable (a route of your own has to say so itself, see
-[below](#writing-your-own-route)). A 429
-carries `Retry-After` when the provider gave a delay and a 503 always
-does; once a run exists, the body names it in `runId`. On the stream route every run failure,
-also one before any model call, arrives as the same body in the
-terminal `error` event of a `200` response, instead of `completed`. A
-request body over 1 MiB or a `message` over 100000 characters is
-refused with `413` `payload_too_large` (`KAIT-E141`) before anything
-runs; set `maxRequestBytes` and `maxMessageChars` in `install(Kait)`
-to change them (experimental). Every built-in POST route answers
-`415` unless the request's Content-Type is `application/json`. With
-cookie-based authentication, also install Ktor's CSRF plugin
-(`io.ktor:ktor-server-csrf`) around the routes. Rate limits stay with
-your application (Ktor plugins or your gateway), as do CORS and TLS.
+Kait failures are mapped by their `KAIT-E*` code, which the body carries in `code`. The chat routes answer with these
+types:
 
-What each `KAIT-E` code means and what to do about it: the [error reference](../errors.md).
+- 400: `bad_request`
+- 401: `unauthorized`
+- 403: `tool_denied`
+- 409: `unknown_outcome` and `conversation_version_conflict`. Both are not retryable: a write may already have happened,
+  or another turn was saved first, so reconcile or reload before sending again.
+- 422: `limit_exceeded`, `budget_exceeded`, `guardrail_tripwire`, `model_refusal`, `answer_rejected`
+- 429: `rate_limited`
+- 500: `tool_error`, `checkpoint_failed`, `configuration_error`, `kait_error`, `internal_error`
+- 502: `provider_error`, `structured_output`
+- 504: `timeout`, `tool_timeout`
+
+The experimental run routes add `execution_conflict`, `run_conflict` and `run_cancelled` (409), `event_gap` (410),
+`not_found` (404) and `run_capacity` (503, retryable). The full table, with which types are retryable, is in
+[Ktor error mapping](../ktor-errors.md). On the built-in routes, once a write tool ran in the request, no failure is
+marked retryable. A route of your own has to say so itself (see [Writing your own route](#writing-your-own-route)).
+
+A 429 carries `Retry-After` when the provider gave a delay, and a 503 always does. Once a run exists, the body names it
+in `runId`. On the stream route every run failure, even one before any model call, arrives as the same body in the
+terminal `error` event of a `200` response, instead of `completed`.
+
+A request body over 1 MiB or a `message` over 100000 characters is refused with `413` `payload_too_large` (`KAIT-E141`)
+before anything runs. To change these limits, set `maxRequestBytes` and `maxMessageChars` in `install(Kait)`
+(experimental). Every built-in POST route answers `415` unless the request's Content-Type is `application/json`.
+
+With cookie-based authentication, also install Ktor's CSRF plugin (`io.ktor:ktor-server-csrf`) around the routes. Rate
+limits stay with your application (Ktor plugins or your gateway), as do CORS and TLS.
+
+For what each `KAIT-E` code means and what to do about it, see the [error reference](../errors.md).
 
 ## Test it
 
-Test a route without a server, a network or an API key, with Ktor's test host and the
+You can test a route without a server, a network or an API key, with Ktor's test host and the
 [fake model](testing.md). Add both to the test dependencies:
 
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
@@ -226,7 +223,7 @@ dependencies {
 }
 ```
 
-Give your application function the agent as a parameter, so a test can pass one with a fake model. The identity comes
+Give your application function the agent as a parameter, so that a test can pass one with a fake model. The identity comes
 from your application's own login, here Basic authentication, and the test signs in as a user would:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/ktor/ChatRouteTest.kt -->
@@ -326,16 +323,15 @@ install(Kait) {
 }
 ```
 
-To serve several agents from one application, pass the agent at the
-route instead: `kaitAgent(supportAgent, path = "/support")` or
-`kaitAgent(billingAgent, context = { call -> context }, path = "/billing")`. The
-installed `principalId` and heartbeat settings apply to every route.
-For a typed answer instead of text, see the next section.
+To serve several agents from one application, pass the agent at the route instead:
+`kaitAgent(supportAgent, path = "/support")` or
+`kaitAgent(billingAgent, context = { call -> context }, path = "/billing")`. The installed `principalId` and heartbeat
+settings apply to every route. For a typed answer instead of text, see [One typed value](#one-typed-value).
 
 ## One typed value
 
-The experimental `kaitStructuredOutput` serves an agent at one `POST`
-route that answers with a value of the type the server registered:
+The experimental `kaitStructuredOutput` serves an agent at one `POST` route that answers with a value of the type the
+server registered:
 
 <!-- snippet: kait-ktor/src/test/kotlin/dev/ryvn/kait/ktor/StructuredOutputRouteTest.kt#structured-output-route -->
 ```kotlin
@@ -356,8 +352,7 @@ fun Route.orderLookup(agent: SimpleAgent) {
 }
 ```
 
-The request is the chat request; the answer carries the value, the
-run id and, when the run recorded tokens, its usage:
+The request is the chat request. The answer carries the value, the run id and, when the run recorded tokens, its usage:
 
 ```bash
 curl -s http://localhost:8080/orders/lookup -H 'Content-Type: application/json' \
@@ -365,39 +360,29 @@ curl -s http://localhost:8080/orders/lookup -H 'Content-Type: application/json' 
 # {"value":{"id":7,"status":"shipped"},"runId":"...","usage":{"inputTokens":12,"outputTokens":3}}
 ```
 
-- Register it inside your `authenticate { }` block, after
-  `install(Kait)`. The path defaults to `/structured-output`; for an
-  `Agent<C>`, pass `context = { call -> ... }`, resolved once per
-  accepted request.
-- The server alone picks the type: a client cannot send a schema or a
-  serializer, and unknown request fields are ignored. Repairs of an
-  invalid reply happen inside the run (`structuredRepairAttempts`).
-- A reply still invalid after them is `502` `structured_output`
-  (`KAIT-E105`, not retryable), and no failure body carries model
-  text. The other failures answer as `POST /chat` does, never retryable
-  once a write tool ran; every answer is `Cache-Control: no-store`.
-- The route does not stream, resume approvals or deduplicate requests:
-  a repeated `POST` is a new run, so give writes a business key.
+- Register it inside your `authenticate { }` block, after `install(Kait)`. The path defaults to `/structured-output`. For
+  an `Agent<C>`, pass `context = { call -> ... }`, resolved once per accepted request.
+- The server alone picks the type. A client cannot send a schema or a serializer, and unknown request fields are ignored.
+- Repairs of an invalid reply happen inside the run (`structuredRepairAttempts`). A reply still invalid after them is
+  `502` `structured_output` (`KAIT-E105`, not retryable), and no failure body carries model text.
+- The other failures answer as `POST /chat` does, never retryable once a write tool ran. Every answer is
+  `Cache-Control: no-store`.
+- The route does not stream, resume approvals or deduplicate requests. A repeated `POST` is a new run, so give writes a
+  business key.
 
 ## Writing your own route
 
-Three public helpers (experimental, opt-in; see
-[API stability](../compatibility.md#stable-and-experimental-api)) give a route you write yourself the
-same behaviour as `kaitAgent`, without `install(Kait)`:
+Three public helpers (experimental, opt-in; see [API stability](../compatibility.md#stable-and-experimental-api)) give a
+route you write yourself the same behaviour as `kaitAgent`, without `install(Kait)`:
 
-- `conversationIdFor(principalId, conversationId)` namespaces the
-  client's conversation id under the authenticated principal, exactly
-  as the built-in routes do. A null or blank id returns null, a
-  stateless turn with no saved history, never a shared default
-  conversation; a blank `principalId` is rejected. With the plugin's
-  `tenantOf` set, the routes also namespace it under the tenant, as
-  `conversationIdFor(principalId, conversationId, tenant)` does.
-- `writeAgentSse(flow, heartbeatInterval = 15.seconds, exposeToolPayloads = false) { chunk -> }`
-  writes an `AgentEvent` flow as the same SSE events, `: heartbeat`
-  comments, and terminal `error` event; you supply the write.
-- `kaitHttpError(error)` returns the status and `KaitErrorResponse`
-  the built-in routes send for a failure; unknown failures become a
-  `500` with no internal detail.
+- `conversationIdFor(principalId, conversationId)` namespaces the client's conversation id under the authenticated
+  principal, exactly as the built-in routes do. A null or blank id returns null, a stateless turn with no saved history,
+  never a shared default conversation. A blank `principalId` is rejected. With the plugin's `tenantOf` set, the routes
+  also namespace it under the tenant, as `conversationIdFor(principalId, conversationId, tenant)` does.
+- `writeAgentSse(flow, heartbeatInterval = 15.seconds, exposeToolPayloads = false) { chunk -> }` writes an `AgentEvent`
+  flow as the same SSE events, `: heartbeat` comments, and terminal `error` event. You supply the write.
+- `kaitHttpError(error)` returns the status and `KaitErrorResponse` the built-in routes send for a failure. Unknown
+  failures become a `500` with no internal detail.
 
 <!-- snippet: kait-ktor/src/test/kotlin/dev/ryvn/kait/ktor/ReadmeKtorExampleTest.kt#support-routes -->
 ```kotlin
@@ -461,21 +446,16 @@ fun Route.supportRoutes(agent: SimpleAgent) {
 }
 ```
 
-Register it inside `authenticate { supportRoutes(agent) }`. On the
-stream, a failure after the `200` arrives as the terminal `error`
-event, so only the JSON route needs `kaitHttpError`. Neither route
-knows whether a write tool ran, so a rate limit after one is still
-marked retryable: for an agent with write tools, run the agent under a
-`WriteCallRecorder` and answer with `kaitHttpError(error, afterWrite)`.
-Request validation is yours: the built-in routes also reject a blank
-`message` and a `conversationId` over 128 characters.
+Register it inside `authenticate { supportRoutes(agent) }`. On the stream, a failure after the `200` arrives as the
+terminal `error` event, so only the JSON route needs `kaitHttpError`.
+
+Neither route knows whether a write tool ran, so a rate limit after one is still marked retryable. For an agent with write
+tools, run the agent under a `WriteCallRecorder` and answer with `kaitHttpError(error, afterWrite)`. Request validation is
+yours: the built-in routes also reject a blank `message` and a `conversationId` over 128 characters.
 
 ## In short
 
-Install the
-`kait-ktor` plugin (`install(Kait) { agent = ...; principalId = ... }`)
-and register `kaitAgent("/chat")` inside your `authenticate` block.
-You get a JSON endpoint and an SSE streaming endpoint; conversation
-history is namespaced under the authenticated principal, heartbeats
-keep proxies from killing idle streams, and client disconnect
+Install the `kait-ktor` plugin (`install(Kait) { agent = ...; principalId = ... }`) and register `kaitAgent("/chat")`
+inside your `authenticate` block. You get a JSON endpoint and an SSE streaming endpoint. Conversation history is
+namespaced under the authenticated principal, heartbeats keep proxies from killing idle streams, and client disconnect
 cancels the model call and asks running tools to stop.
