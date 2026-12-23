@@ -341,7 +341,10 @@ public enum class ToolCallOutcome {
     Completed,
     /** Tool execution failed. */
     Failed,
-    /** Tool call was denied at the gate, or refused by a tool call limit, and never executed. */
+    /**
+     * Tool call was denied at the gate or refused by a tool call limit, and never executed; or its handler started
+     * and refused it by throwing [ToolDeniedException].
+     */
     Rejected,
     /** Tool call was cancelled before completing. */
     Cancelled,

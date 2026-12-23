@@ -305,7 +305,12 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   reads the server's time; on SQLite, and for a store given a
   `clock`, each process reads its own host's clock, and processes on
   different hosts disagree by their clock skew: an approval expires,
-  and a lease ends, that much earlier or later in one of them.
+  and a lease ends, that much earlier or later in one of them. One
+  exception: the lease of a started approval step is written at the
+  store's time, and a `JdbcExecutionStore` compares it with the
+  database's time when another worker asks whether it is still live.
+  The two differ only for a store given a `clock`, by the difference
+  between that clock and the database's.
 - An approval's expiry is last checked immediately before its call's
   step is started, and the start is a second store call that does not
   check it again. An approval that expires between the two, while the
