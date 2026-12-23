@@ -1,9 +1,9 @@
 # Limitations
 
 What Kait does not do in this release. Each item comes from a disabled
-acceptance test (see [acceptance-scenarios.md](acceptance-scenarios.md)
+acceptance test (see [Acceptance scenarios](acceptance-scenarios.md)
 and the "Known gaps" part of `./gradlew reliabilityTable`), from the
-known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
+known limitations in `CHANGELOG.md`, or from [Conversation and execution stores](stores.md).
 
 ## Scope
 
@@ -115,9 +115,9 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   recorded: after a restart a plain
   `tools.call(...)` of a write with a key function runs again with
   that key, model calls run and are billed again, and the budget
-  starts from zero (`TwoProcessTest`, [durable-steps.md](durable-steps.md)).
+  starts from zero (`TwoProcessTest`, [Durable steps](durable-steps.md)).
 - Outside a run lease (experimental `RunLeases`,
-  [durable-steps.md](durable-steps.md#run-leases)) a durable step has
+  see [Run leases](durable-steps.md#run-leases)) a durable step has
   no owner, lease or heartbeat (an approval step has a lease; see the
   next item). A Started step may belong
   to a process that is still running its block, and
@@ -128,7 +128,7 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   say Failed for an effect that happened. Reconcile only runs whose
   owner you know is gone, or steps whose `startedAt` is older than a
   bound longer than your longest step, and keep the idempotency key
-  on any retry ([durable-steps.md](durable-steps.md#reconciling-a-started-step),
+  on any retry ([Reconciling a started step](durable-steps.md#reconciling-a-started-step),
   `SqliteLiveOwnerReconcileTest`, `PostgresLiveOwnerReconcileTest`).
 - Inside a run lease the store refuses only writers that do not hold it.
   A coroutine of the same lease can reconcile a step whose block or
@@ -154,7 +154,7 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   (`ToolException`, or a refusal by Kait) or someone recorded a
   failure; Kait takes that word and cannot check it. Any other failure
   of a block leaves the step started, so an operator has to reconcile
-  it ([durable-steps.md](durable-steps.md#when-the-block-throws)).
+  it ([When the block throws](durable-steps.md#when-the-block-throws)).
 - A read after approval (`callAfterApproval`) that fails, or whose
   `wrapToolCall` middleware throws after it ran, has its step recorded
   as failed: a read has no effect to look for. Every later call of that

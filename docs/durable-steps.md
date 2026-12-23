@@ -2,7 +2,7 @@
 
 Experimental: `durableStep` and the execution store need
 `@OptIn(ExperimentalKaitApi::class)` and may change before 1.0.
-See [docs/stores.md](stores.md) for the stores themselves.
+See [Conversation and execution stores](stores.md) for the stores themselves.
 
 A durable step records one unit of work in an execution store before
 it runs, and its confirmed result or failure after. Re-entering the
@@ -62,7 +62,7 @@ a new step id or version, or a new run id; reconcile a Started step
 first. This alpha does not migrate records from an earlier one:
 the JDBC execution tables are schema version 6, version 3, 4 and 5
 tables are moved to it by `migrateSchema()`, and version 1 and 2 tables are
-refused with KAIT-E217 ([docs/stores.md](stores.md#schema-checks)).
+refused with KAIT-E217 ([Schema checks](stores.md#schema-checks)).
 
 ## What it guarantees
 
@@ -280,7 +280,7 @@ runs a block again whose outcome it does not know, except within the
 one call of a step you gave a [retry policy](#retrying-the-block). (The JDBC store does
 re-run its own SQL when the database aborts the transaction for
 contention; no block runs in between. See
-[docs/stores.md](stores.md#runs-and-versions).) A child scope
+[Runs and versions](stores.md#runs-and-versions).) A child scope
 (`childScope`) records its durable steps in the same store run as the
 scope that opened it. Its own `runId` is a new random id that labels
 its model and tool calls; it is not the store run id. Its tool calls
@@ -630,7 +630,7 @@ began. For a step `callAfterApproval` started, the store refuses the
 record with `StepRunning` until the approval lease in its intent
 (`leaseUntil`) ended as well. The bounded model of this design and
 what it checks are in
-[verification/README.md](../verification/README.md).
+[Verification](../verification/README.md).
 
 ## Finishing a run
 
@@ -887,7 +887,7 @@ the new code does not run for that run.
   steps never read or change it (`DurableStepTest`).
   `callAfterApproval` only switches the status between `Running` and
   `Waiting` and keeps its approvals beside the state
-  ([stores.md](stores.md)).
+  ([Conversation and execution stores](stores.md)).
 - It does not coordinate two scopes racing the same step in
   different processes beyond the store's version check: one writer
   wins, the other gets KAIT-E126 or, once the winner completed, the
@@ -902,17 +902,17 @@ the new code does not run for that run.
   lease the run ([Run leases](#run-leases)).
 - It does not carry anything else across a restart. A run scope
   records only durable steps and approval calls. In a new process:
-  - the budget starts again from zero, because usage and the budget
-    meters live in memory, so a run split across a restart can spend
-    up to the budget in each process;
-  - model calls run again and are billed again;
-  - a plain `tools.call(...)` runs again, and two processes running
-    one scope both run it; a `WriteRepeat.NewWrite` write is refused
-    there outside a durable step (KAIT-E218), since its key
-    `<run id>:<step>:<index>` could name a different write after a
-    restart, so it runs again only under the key its key function
-    derives (see
-    [When a write can run twice](production.md#when-a-write-can-run-twice)).
+    - the budget starts again from zero, because usage and the budget
+      meters live in memory, so a run split across a restart can spend
+      up to the budget in each process;
+    - model calls run again and are billed again;
+    - a plain `tools.call(...)` runs again, and two processes running
+      one scope both run it; a `WriteRepeat.NewWrite` write is refused
+      there outside a durable step (KAIT-E218), since its key
+      `<run id>:<step>:<index>` could name a different write after a
+      restart, so it runs again only under the key its key function
+      derives (see
+      [When a write can run twice](production.md#when-a-write-can-run-twice)).
 - The in-memory execution store loses everything on restart. Use
   the JDBC store for anything that must actually survive one; it is
   experimental and on Maven Central from 0.2.0-alpha.2.

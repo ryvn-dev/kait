@@ -31,7 +31,7 @@ the provider call `id` so parallel calls of one tool can be paired.
 
 `AgentEvent.Completed` carries `text`, `usage` and `finishReason`, and nothing else from `AgentResult`
 ([what a call returns](production.md#what-a-call-returns)). The envelope every event carries (`runId`, `eventId`,
-`sequence`, `schemaVersion`), ordering and de-duplication: [docs/events.md](../events.md).
+`sequence`, `schemaVersion`), ordering and de-duplication: [Streamed events](../events.md).
 
 ## When a stream fails
 
@@ -63,7 +63,7 @@ call's `ToolFinished` is not delivered, so treat a write with a
 `ToolStarted` and no `ToolFinished` as `Unknown`. A write tool's
 handler starts only after your collector took its `ToolStarted`, so a
 write you got no `ToolStarted` for never started
-([docs/events.md](../events.md));
+([Streamed events](../events.md));
 `afterAgent` hooks still run to completion for cleanup, so keep
 them fast. The default provider HTTP client sets no engine request
 timeout, so the invoke `timeout` ([defaults](production.md#defaults)) is the governing deadline;

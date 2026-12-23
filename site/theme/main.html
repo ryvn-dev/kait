@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block scripts %}
+  {% if 'class="mermaid"' in page.content %}
+    {# Served with the site; without it the theme loads Mermaid from a CDN. #}
+    <script src="{{ 'assets/mermaid.min.js' | url }}"></script>
+    {# A wide diagram shrinks to two thirds of its own size at most, so that its text stays readable, and then scrolls. #}
+    <style>.mermaid { overflow-x: auto; }</style>
+    <script>
+      const render = mermaid.render
+      mermaid.render = async (...source) => {
+        const drawing = await render(...source)
+        const svg = drawing.svg.replace(/max-width: ([\d.]+)px/, (style, width) => `${style}; min-width: ${Math.round(width * 2 / 3)}px`)
+        return { ...drawing, svg }
+      }
+    </script>
+  {% endif %}
+  {{ super() }}
+{% endblock %}

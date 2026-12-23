@@ -157,7 +157,7 @@ plus heartbeat comments and one terminal `error` event on failure.
 Tool arguments and results are hidden in SSE unless
 `exposeToolPayloads = true`. On the `kaitAgent` chat routes a
 disconnect cancels the run and the client cannot reconnect to it.
-See [docs/ktor-errors.md](ktor-errors.md) for the error event shape.
+See [Ktor error mapping](ktor-errors.md) for the error event shape.
 
 ## Starting a run once and observing it
 

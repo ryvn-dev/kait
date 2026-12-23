@@ -27,7 +27,7 @@ of it, and the Kotlin code is not checked against a model. What exists
 is narrower: three TLA+ models of the design, of one tool operation,
 of durable steps under a run lease and of a child run under two leases,
 checked with TLC within stated
-bounds. [verification/](../../verification/README.md)
+bounds. [Verification](../../verification/README.md)
 names the properties, the bounds, the assumptions and how to rerun
 them. No trace of the implementation has been replayed into any
 model yet, so for the code the verification boundary is still tests.
@@ -247,10 +247,10 @@ pauses, is saved in an execution store and resumes after a
 restart), Ktor routes for it, a [child agent](delegation.md) a turn
 can hand a task to, and the JDBC store as a published
 module. A model of the tool operation design is checked in
-[verification/](../../verification/README.md); it is not yet tied to the
+the [verification folder](../../verification/README.md); it is not yet tied to the
 code. See [Approval by a person](tools.md#approval-by-a-person-experimental),
 [Guarantees](../guarantees.md) and [Roadmap](#roadmap).
-`0.2.0-alpha.2` also changes some stable calls of `0.1.0-alpha.1`; [CHANGELOG.md](../../CHANGELOG.md) lists each
+`0.2.0-alpha.2` also changes some stable calls of `0.1.0-alpha.1`; the [changelog](../../CHANGELOG.md) lists each
 change with the call before and after.
 
 Kait is an independent project.
@@ -284,7 +284,7 @@ handler, an approval never authorises a different call, arguments
 other than the ones its approver approved, or the same call twice,
 the expiry sweep finishes only runs whose approvals expired, a confirmed write is not run again on resume, and an
 unknown outcome is never retried automatically. See
-[verification/](../../verification/README.md) for bounds and assumptions.
+[Verification](../../verification/README.md) for bounds and assumptions.
 Next, not shipped: tying those results to the Kotlin code by
 conformance tests that replay traces of the runtime into the model.
 

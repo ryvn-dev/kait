@@ -35,9 +35,8 @@ its own, 8 of them on the documentation checks. The whole tree outside `proofs/`
 annotations. After each test of the modules that open a store,
 `gradle/run-records-replay` reads back the record of every run the
 test recorded and fails the test when one does not replay
-(`RunRecordsReplayTest`). Acceptance scenarios have their own ledger in
-[acceptance-scenarios.md](acceptance-scenarios.md); this page is about
-behaviour coverage, not scenario closure.
+(`RunRecordsReplayTest`). [Acceptance scenarios](acceptance-scenarios.md) have their own ledger;
+this page is about behaviour coverage, not scenario closure.
 
 ## What is checked where
 
@@ -455,7 +454,7 @@ behaviour coverage, not scenario closure.
   a fatal error or a throw after an unknown write leaves the step
   started (`DurableStepSettlementTest`). Tenant context alone does not namespace history —
   namespaced conversation ids do (see
-  [production.md](production.md)).
+  [Production controls](production.md)).
   A child agent's delegation is stopped after each store write in turn:
   the child's write runs at most once, neither model is asked again for
   a recorded answer, usage is charged once (`ChildAgentTest`, and over
@@ -698,7 +697,7 @@ becomes a fix; the test flips when the behaviour changes.
 - Tenant isolation is the application's: context, principal and
   approval bindings carry the tenant, but nothing namespaces history,
   run ids or idempotency keys automatically. See the tenant note in
-  [production.md](production.md).
+  [Production controls](production.md).
 - JDBC conversation versions after a delete are kept only while the
   high-water table is changed by the store alone: rows of it deleted or
   lowered by hand, or a conversation table restored without it, are not
@@ -716,7 +715,7 @@ becomes a fix; the test flips when the behaviour changes.
   write, not between the two. Real process kills are not used: a stop
   is a cancellation right after a store write, or a store that fails.
 - Disabled acceptance tests: child runs with a chosen ownership, the only one left.
-  See [acceptance-scenarios.md](acceptance-scenarios.md).
+  See [Acceptance scenarios](acceptance-scenarios.md).
 - Repeated writes: the suite records that a write runs again under a
   transient retry policy (`UnknownWriteOutcomeTest`), on a second
   stream request (`RunObservationTest`), in two concurrent turns

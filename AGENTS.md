@@ -61,6 +61,10 @@ machine-readable summary.
   show `@ExperimentalKaitApi`. It is not part of `preflight`; each
   published module's javadoc jar holds its own Dokka HTML, which
   `rehearseRelease` checks.
+- Documentation site: `./gradlew site` builds README.md, `docs/` and
+  the API reference into `build/site` and checks the links; it needs
+  Python 3.11 or newer and is not part of `preflight`. Its menu is the
+  list in docs/README.md, so add a new page there. See `site/README.md`.
 - `examples/live-test` needs a real API key via `OPENAI_API_KEY`
   env; never commit keys, never print them.
 - Benchmarks: see `benchmarks/README.md`. Do not publish benchmark

@@ -957,7 +957,7 @@ without running it, and a durable step bound to other input than the
 call's `boundTo` throws KAIT-E133 instead of returning it. A Failed
 durable step does not run again either,
 but a Failed record does not show that the effect did not happen
-([docs/durable-steps.md](durable-steps.md)). The block of a `readStep` runs
+([Durable steps](durable-steps.md)). The block of a `readStep` runs
 again until its end is recorded, so a write in it is refused (KAIT-E146).
 Everything else above runs again, and the key is the only defence: reconcile an `Unknown`
 by its key before you try again.
@@ -966,7 +966,7 @@ A Started step may belong to a process that is still running it:
 outside a run lease an execution store records no owner, lease or
 heartbeat, so a run listed by `listResumableRuns` may be in progress
 elsewhere. A run created inside `withRunLease` (experimental,
-[durable-steps.md](durable-steps.md#run-leases)) is held by one
+see [Run leases](durable-steps.md#run-leases)) is held by one
 worker at a time, and a later lease never enters a step an earlier
 one left started. A
 recovery job that reconciles such a step (asks the other system,
