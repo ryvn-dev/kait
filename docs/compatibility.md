@@ -177,7 +177,8 @@ hash types, the in-memory and JDBC store implementations,
 `ConversationStoreCheckpointer`, and `ExecutionStoreContract`; the
 crash tests of `kait-test` (`FakeStep.toolCalls`, `FakeModel.byRound`,
 `FakeModel.byPrompt`, `CountingSystem`, `FaultyStore`, `StorePoint`,
-`ProcessStopped`, `CrashTest`, `WriteRequest`, `assertSameWriteKey`); the run
+`ProcessStopped`, `CrashTest`, `WriteRequest`, `assertSameWriteKey`,
+`verifyWrites`, `WriteScenario`); the run
 registry (`RunRegistry` and its conflict, gap, and cancellation
 exceptions); the Ktor helpers (`conversationIdFor`, `writeAgentSse`,
 `kaitHttpError`, `kaitRuns`, `runIdFor`, `kaitTurns`, `turnOwnerFor`, `turnRunIdFor`, `tenantOf`); the MCP adapter

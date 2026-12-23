@@ -30,6 +30,15 @@ pre-release: the API may change in any 0.x version.
   null. The message of `StepOutcomeUnknown` says which of the two it is
   and what to do next. The constructor without them still works and
   leaves them false and null.
+- `verifyWrites` in `kait-test` (experimental) searches your application
+  for a history that writes twice, drops a write or reports one wrongly.
+  It takes how to build the application on a store and what its callers
+  do. It then stops the process at every stored change, loses, delays
+  and repeats outside calls, moves the clock past leases and expiries,
+  and tries pairs of these up to a budget. A counterexample comes with
+  the broken rule, the history as numbered steps and an id to replay it;
+  both a failure and a pass list what was not searched.
+  [docs/guide/verify.md](docs/guide/verify.md) has the test to copy.
 - `kait-test` can stop a turn that writes and restart it (all
   experimental). `CrashTest.atEveryPoint` runs a scenario once for each
   change its run stores, stops the process before or after that change or
