@@ -116,11 +116,12 @@ pre-release: the API may change in any 0.x version.
   the model was asked again. 0.1.0-alpha.1, 0.2.0-alpha.1 and
   0.2.0-alpha.2 have this defect. `stream`, `start` and `resume` stopped
   after the first write, and so did `invoke` with a `toolCallTimeout`.
-  The same now holds after a blocking `allow` check, hook, middleware or
-  model call, on a run scope's and an unmanaged port, for
-  `ManagedTool.call` and for a tool exported over MCP; an answer that came
-  after the cancellation is no longer saved to its conversation, and
-  `afterAgent` gets `RunEnd.Cancelled` for it, not `RunEnd.Completed`.
+  The same now holds after a blocking `allow` check, `onlyWhen` rule,
+  hook, middleware or model call, on a run scope's and an unmanaged port,
+  for `ManagedTool.call` and for a tool exported over MCP; an answer that
+  came after the cancellation is no longer saved to its conversation,
+  `afterAgent` gets `RunEnd.Cancelled` for it, not `RunEnd.Completed`, and
+  a turn that is resumed counts the tokens it used.
   The write that was running keeps its outcome.
   On 0.2.0-alpha.2, run an agent with such a tool with `stream` or
   `start`, or put the blocking call of its handler in

@@ -724,11 +724,12 @@ shorter than the lease ends the call first, with its own outcome.
 ### Nothing new starts once a run is cancelled
 
 **Guarantee.** Once a run is cancelled, by its caller or by its
-`timeout`, it starts no other tool handler, handler retry, block of a
-read step or repeat of one, model request or `before` or `after` model
-hook, also when the code that was running blocked its thread and returned
-only after the cancellation; a write that returned that way keeps its
-outcome, `Completed`, in the run's record and its step.
+`timeout`, it starts no other tool handler, handler retry, `onlyWhen`
+rule of an approval, block of a read step or repeat of one, model request
+or `before` or `after` model hook, also when the code that was running
+blocked its thread and returned only after the cancellation; a write that
+returned that way keeps its outcome, `Completed`, in the run's record and
+its step.
 
 **Enforcement boundary.** `kait-core`,
 [`ToolPipeline.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt):
@@ -738,6 +739,9 @@ its handler;
 `executeWithRetry()` before a retry;
 [`ModelCaller.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ModelCaller.kt):
 `callModel()` before each provider attempt;
+[`TurnTools.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt):
+`unasked()` and `stillUnasked()` before each rule, and `explained()`
+before each `because`;
 [`RunLoop.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/RunLoop.kt):
 `runLoop()` before each step, each hook and the save of the answer;
 [`RunScopes.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/RunScopes.kt):

@@ -4,9 +4,11 @@ package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.budgetMiddleware
 import dev.ryvn.kait.core.childAgent
 import dev.ryvn.kait.core.childRunId
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.toolCallLimitMiddleware
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException
@@ -33,6 +35,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -111,8 +114,12 @@ open class BlockingCancelTest {
         handler()
     }
 
-    private fun ToolsBuilder<Unit>.approvedWrite(name: String, handler: suspend () -> String) = writeTool<NoInput>(
-        name, "Writes", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { _, _ -> "$name-7" },
+    private fun ToolsBuilder<Unit>.approvedWrite(
+        name: String,
+        allow: suspend () -> ToolDecision = { ToolDecision.Allow },
+        handler: suspend () -> String,
+    ) = writeTool<NoInput>(
+        name, "Writes", allow = { _, _ -> allow() }, idempotencyKey = { _, _ -> "$name-7" },
         approval = requireApproval(
             principal = { _, _ -> "ana" }, tenant = { _, _ -> "acme" }, domainVersion = { _, _ -> "v1" },
             approvers = { _, by -> by == "boss" }, expiresIn = 30.minutes,
@@ -609,11 +616,216 @@ open class BlockingCancelTest {
     }
 
     @Test
+    fun `an answer whose last hook blocked through the cancel is not saved`() {
+        val asked = model(FakeStep.reply("done"))
+        val memory = InMemoryCheckpointer()
+        val agent = createAgent<Unit> {
+            model = asked
+            checkpointer = memory
+            middleware { afterModel { state -> state.also { block() } } }
+        }
+
+        assertIs<CancellationException>(cancelled { agent.invoke("go", Unit, conversationId = "c1") })
+
+        assertEquals(emptyList(), runBlocking { memory.load("c1") })
+    }
+
+    @Test
     fun `hooks are told that a run whose answer came after the cancel was cancelled`() {
         val asked = FakeModel { block(); ModelResponse(Message.Assistant("late")) }
 
         assertStopped(cancelled { agent(asked).invoke("go", Unit) }, asked, ran = emptyList())
     }
+
+    /** How the rule of each tool of [ruled] answers, and what its approver is told; both note the tool in [rules]. */
+    private val rules = CopyOnWriteArrayList<String>()
+    private var asks: suspend (String) -> Boolean = { false }
+    private var tells: (String) -> String = { "$it needs a person" }
+
+    /** An agent of a turn with writes `first`, `second` and `third`, each with a rule; [counting] rules see the earlier calls. */
+    private fun ruled(chatModel: ChatModel, counting: Boolean = false, allow: suspend (String) -> ToolDecision = { ToolDecision.Allow }): Agent<Unit> =
+        createAgent<Unit> {
+            model = chatModel
+            maxRetries = 0
+            toolCallTimeout = callLimit
+            executionStore = store
+            middleware { use(Observer()) }
+            tools {
+                for (name in listOf("first", "second", "third")) {
+                    writeTool<NoInput>(
+                        name, "Writes", allow = { _, _ -> checked += name; allow(name) }, idempotencyKey = { _, _ -> "$name-7" },
+                        approval = if (counting) {
+                            requireApproval(
+                                principal = { _, _ -> "ana" }, tenant = { _, _ -> "acme" }, domainVersion = { _, _ -> "v1" },
+                                approvers = { _, by -> by == "boss" }, expiresIn = 30.minutes,
+                                because = { _, _ -> rules += "because $name"; tells(name) },
+                                onlyWhen = { _, _, _ -> rules += name; asks(name) },
+                            )
+                        } else {
+                            requireApproval(
+                                principal = { _, _ -> "ana" }, tenant = { _, _ -> "acme" }, domainVersion = { _, _ -> "v1" },
+                                approvers = { _, by -> by == "boss" }, expiresIn = 30.minutes,
+                                onlyWhen = { _, _ -> rules += name; asks(name) },
+                            )
+                        },
+                        timeout = ownLimit,
+                    ) { _, _, _ ->
+                        ran += name
+                        "$name done"
+                    }
+                }
+            }
+        }
+
+    /** A turn cancelled while the rule of its write [at] is in [rule] asks no other rule, runs nothing and can go on. */
+    private fun assertRuleStops(at: String = "first", rule: suspend () -> Boolean) {
+        val asked = model()
+        val reached = if (at == "first") listOf("first") else listOf("first", "second")
+        asks = { name -> if (name == at) rule() else false }
+
+        assertStopped(cancelled { ruled(asked).start("go", Unit, "r1", owner = owner) }, asked, ran = emptyList())
+
+        assertEquals(reached, rules.toList(), "rules that were asked")
+        assertEquals(reached, checked.toList(), "allow checks that ran")
+        val kept = runBlocking { store.loadRun("r1")!! }
+        assertEquals(RunStatus.Running, kept.run.status)
+        assertEquals(emptyList(), kept.approvals)
+        assertEquals(emptyList(), kept.steps)
+        asks = { false }
+        assertIs<Turn.Completed>(runBlocking { ruled(asked).resume("r1", Unit, owner) })
+        assertEquals(listOf("first", "second"), ran.toList())
+    }
+
+    @Test
+    fun `a turn cancelled while a rule waits asks no other rule and starts no write`() =
+        assertRuleStops { entered.complete(Unit); awaitCancellation() }
+
+    @Test
+    fun `a turn cancelled while a rule blocks asks no other rule and starts no write`() = assertRuleStops { block(); false }
+
+    @Test
+    fun `a turn cancelled while a rule blocks requests no approval though it asks for a person`() = assertRuleStops { block(); true }
+
+    @Test
+    fun `a turn cancelled while its last rule blocks requests no approval and starts no write`() {
+        assertRuleStops(at = "second") { block(); true }
+    }
+
+    @Test
+    fun `a rule that turns the cancellation into an exception of its own is followed by no other`() = assertRuleStops {
+        entered.complete(Unit)
+        try {
+            awaitCancellation()
+        } catch (e: CancellationException) {
+            throw IllegalStateException("the limit service did not answer", e)
+        }
+    }
+
+    @Test
+    fun `an allow check that blocked and denied is followed by no rule`() {
+        val asked = model()
+        val agent = ruled(asked) { name -> if (name == "first") ToolDecision.Deny("closed").also { block() } else ToolDecision.Allow }
+
+        assertStopped(cancelled { agent.start("go", Unit, "r1", owner = owner) }, asked, ran = emptyList())
+
+        assertEquals(emptyList(), rules.toList())
+        assertEquals(listOf("first"), checked.toList())
+    }
+
+    @Test
+    fun `an allow check that blocked and denied a call for a person is followed by no other`() {
+        val asked = model(FakeStep.toolCalls(FakeStep.toolCall("shut"), FakeStep.toolCall("open")), FakeStep.reply("done"))
+        val agent = agent(asked, stored = true) {
+            tools {
+                approvedWrite("shut", allow = { checked += "shut"; block(); ToolDecision.Deny("closed") }) { "shut done" }
+                approvedWrite("open", allow = { checked += "open"; ToolDecision.Allow }) { "open done" }
+            }
+        }
+
+        assertStopped(cancelled { agent.start("go", Unit, "r1", owner = owner) }, asked, ran = emptyList())
+
+        assertEquals(listOf("shut"), checked.toList())
+        assertEquals(emptyList(), runBlocking { store.loadRun("r1")!! }.approvals)
+    }
+
+    @Test
+    fun `a resume cancelled while it asks a counting rule again asks no other and starts no write`() {
+        val asked = model(FakeStep.toolCalls(FakeStep.toolCall("first"), FakeStep.toolCall("second"), FakeStep.toolCall("third")), FakeStep.reply("done"))
+        asks = { it == "first" }
+        val waiting = runBlocking { assertIs<Turn.AwaitingApproval>(ruled(asked, counting = true).start("go", Unit, "r1", owner = owner)) }
+        val approved = ApprovalDecision.approve(waiting.approvals.single().approvalId, by = "boss")
+        assertEquals(listOf("first", "second", "third", "because first"), rules.toList())
+        rules.clear()
+        asks = { false.also { block() } }
+
+        assertStopped(cancelled { ruled(asked, counting = true).resume("r1", Unit, owner, approved) }, asked, ran = emptyList())
+
+        assertEquals(listOf("second"), rules.toList())
+        asks = { false }
+        assertIs<Turn.Completed>(runBlocking { ruled(asked, counting = true).resume("r1", Unit, owner) })
+        assertEquals(listOf("first", "second", "third"), ran.toList())
+    }
+
+    @Test
+    fun `a turn cancelled while the reason of one approval is told tells no other`() {
+        val asked = model()
+        asks = { true }
+        tells = { "$it needs a person".also { block() } }
+
+        assertStopped(cancelled { ruled(asked, counting = true).start("go", Unit, "r1", owner = owner) }, asked, ran = emptyList())
+
+        assertEquals(listOf("first", "second", "because first"), rules.toList())
+    }
+
+    /** A turn whose first write is recorded as its caller leaves reaches a limit of [limit] at its fourth counted call. */
+    private fun assertCountedOnce(limit: () -> AgentMiddleware<Unit>, approved: Boolean = false, again: String, left: List<String>) {
+        val asked = model(twoWrites, FakeStep.toolCall(again), FakeStep.toolCall(again), FakeStep.reply("done"))
+        fun limited() = agent(asked, stored = true, approved = approved) { middleware { use(limit()) } }
+        val decisions = if (!approved) emptyList() else runBlocking {
+            val waiting = assertIs<Turn.AwaitingApproval>(limited().start("go", Unit, "r1", owner = owner))
+            listOf(ApprovalDecision.approve(waiting.approvals.single().approvalId, by = "boss"))
+        }
+
+        val thrown = cancelled {
+            if (approved) limited().resume("r1", Unit, owner, *decisions.toTypedArray()) else limited().start("go", Unit, "r1", owner = owner)
+        }
+
+        assertStopped(thrown, asked)
+        assertFirstRecorded("r1")
+        assertFailsWith<LimitExceededException> { runBlocking { limited().resume("r1", Unit, owner) } }
+        assertEquals(left, ran.toList())
+    }
+
+    @Test
+    fun `a write recorded as completed after the cancel counts once against a limit on all calls`() =
+        assertCountedOnce({ toolCallLimitMiddleware(3) }, again = "first", left = listOf("first", "second", "first"))
+
+    @Test
+    fun `a write recorded as completed after the cancel counts once against its own tool's limit`() =
+        assertCountedOnce({ toolCallLimitMiddleware("first", 2) }, again = "first", left = listOf("first", "second", "first"))
+
+    @Test
+    fun `an approved write recorded as completed after the cancel counts once against a limit`() =
+        assertCountedOnce({ toolCallLimitMiddleware(3) }, approved = true, again = "second", left = listOf("first", "second", "second"))
+
+    /** A turn whose answer came after its caller left counts that answer's tokens when it is resumed. */
+    private fun assertLateAnswerCounted(configure: AgentBuilder<Unit>.() -> Unit) {
+        val asked = FakeModel { block(); ModelResponse(Message.Assistant("late"), Usage(50, 7)) }
+        val agent = agent(asked, stored = true, configure = configure)
+
+        assertStopped(cancelled { agent.start("go", Unit, "r1", owner = owner) }, asked, ran = emptyList())
+
+        val result = assertIs<Turn.Completed>(runBlocking { agent.resume("r1", Unit, owner) }).result
+        assertEquals(100 to 14, result.usage.inputTokens to result.usage.outputTokens)
+        assertEquals(2, result.providerAttempts)
+    }
+
+    @Test
+    fun `a resumed turn counts what an answer that came after the cancel used`() = assertLateAnswerCounted {}
+
+    @Test
+    fun `a resumed turn counts what an answer that came after the cancel used against its budget`() =
+        assertLateAnswerCounted { middleware { use(budgetMiddleware(maxTokens = 10_000)) } }
 
     @Serializable
     private class Typed(val answer: String)
