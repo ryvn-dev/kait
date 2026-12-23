@@ -26,7 +26,11 @@ fun shopAgent(store: RunLeases, warehouse: Agent<Customer>, model: ChatModel): A
 }
 ```
 
-`allow` sees each task before anything runs, as a write tool's check does, because the other agent may write.
+`allow` sees each task before anything runs, as a write tool's check does, because the other agent may write. A `resume`
+asks `allow` and your `restrictTools` rules again while the other agent has work it has not started. It does not ask
+when every call of the step the other agent stopped at is started or has its result. It does not ask either when the
+other agent had started a write and stopped at a later model call. That is a limit: such an agent goes on and can start
+further writes, which only the checks of its own tools decide.
 `warehouse` is an ordinary agent from `createAgent { }`; both agents use the same execution store, such as one
 `JdbcExecutionStore`.
 
