@@ -229,6 +229,16 @@ behaviour coverage, not scenario closure.
   inside its one recorded start, never after a definite failure, an
   unknown write or a cancellation (`DurableStepRetryTest`), and never
   after its lease is lost (`DurableStepLeaseTest`);
+  a `readStep` records only its end, runs its block again until one is
+  stored and never after, tells its stored failures and an end the store
+  did not take apart (`ReadStepTest`), after a crash at every store call
+  too (`ReadStepCrashTest`), checks its lease before the block and at the
+  save (`ReadStepLeaseTest`), refuses a managed write in the block by every
+  path before its allow check (`ReadStepWriteTest`), and does the same
+  over the JDBC store (`SqliteReadStepTest`, `PostgresReadStepTest`); the
+  record of a read step, a durable step or a tool call is refused with
+  KAIT-E133 by the readers of the other kinds, and records written by
+  0.2.0-alpha.2 are read as before (`StepKindTest`);
   `reconcileCompleted` and `reconcileFailed` record a started step's
   outcome as the runtime does and refuse any other step
   (`ReconcileStepsTest`); `finishRun` ends a run, refuses one with a

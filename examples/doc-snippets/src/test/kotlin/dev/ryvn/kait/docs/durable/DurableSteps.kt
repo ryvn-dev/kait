@@ -93,6 +93,16 @@ suspend fun draftAgain(agent: SimpleAgent, store: ExecutionStore, draft: suspend
     // endregion
 }
 
+suspend fun sendLetter(agent: SimpleAgent, store: ExecutionStore, send: suspend (key: String, text: String) -> String): String =
+    // region read-step
+    agent.runScope(store, "letter-7") {
+        val draft = readStep<String>("draft", 1, boundTo = "customer-7") {
+            agent.invoke("Write the renewal letter for customer 7.").text
+        }
+        durableStep<String>("send", 1, boundTo = draft) { send("letter-7", draft) }
+    }
+    // endregion
+
 suspend fun finishBooking(store: ExecutionStore, runId: String) {
     // region finish-run
     store.finishRun(runId)

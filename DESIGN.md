@@ -337,8 +337,8 @@ every other artifact has its own subpackage
   | KAIT-E129 | Run id already started with a different request; this request not run (`RunStartConflictException`, experimental, outcome `ConfigurationError`) |
   | KAIT-E130 | Run cancelled before it finished; started tools may have taken effect (`RunCancelledException`, experimental, outcome `UnknownOutcome`) |
   | KAIT-E131 | Run registry full of unfinished runs, or closed for a shutdown; this run not started, retry later (`RunCapacityException`, experimental, outcome `BudgetExceeded`) |
-  | KAIT-E132 | Durable step's recorded result is not `{"v":1,"result":...}` or does not decode with the step's serializer; not returned and the step not run again, correct the record. Or the block returned a value the serializer cannot encode: no result recorded, the step stays started and its effect may have happened (`KaitConfigurationException`, experimental) |
-  | KAIT-E133 | Durable step's record is bound to other input than this call's `boundTo`, or has no binding (an earlier alpha's or a hand-written record); the block not run and no recorded result returned, reconcile a step left started first, then use a new step id, version or run id for new input (`KaitConfigurationException`, experimental) |
+  | KAIT-E132 | Durable step's recorded result is not `{"v":1,"result":...}` or does not decode with the step's serializer; not returned and the step not run again, correct the record. Or the block returned a value the serializer cannot encode: no result recorded, the step stays started and its effect may have happened. The same two for a read step, whose record names its kind, version and input too; there a value that cannot be encoded is recorded as a failure (`KaitConfigurationException`, experimental) |
+  | KAIT-E133 | Durable step's record is bound to other input than this call's `boundTo`, or has no binding (an earlier alpha's or a hand-written record); the block not run and no recorded result returned, reconcile a step left started first, then use a new step id, version or run id for new input. The same for a read step, and for a step id and version whose record another kind of step wrote: a read step, a durable step or a tool call (`KaitConfigurationException`, experimental) |
   | KAIT-E134 | `ToolAdmission.Admitted.execute` called a second time; the handler not run again, call `Tool.admit` again to retry (`KaitConfigurationException`, experimental) |
   | KAIT-E135 | A tool declared with `requireApproval` reached by a call that cannot pause for a person: `invoke` or `stream` (before any tool of the step runs), a run scope's tool port, `ManagedTool.call` or `asUnmanagedPort` (its result); or a `childAgent` called by `invoke`, `stream` or a run scope's tool port, or beside another call of its step (its result); not run, use `start` and `resume`, or `callAfterApproval` in a run scope; or a tool declared with `requireApproval` given to kait-mcp's `kaitTools`, which then exports no tool (`KaitConfigurationException`, experimental) |
   | KAIT-E137 | `resume` or `streamResume` of a run no turn started (a run scope's run, say); nothing recorded or run (`KaitConfigurationException`, experimental) |
@@ -348,6 +348,9 @@ every other artifact has its own subpackage
   | KAIT-E141 | Request body over the Ktor plugin's `maxRequestBytes`, by its Content-Length or while it is read, or a chat `message` over `maxMessageChars`; answered 413 `payload_too_large` by the built-in routes, nothing run (kait-ktor, experimental; no exception carries it) |
   | KAIT-E142 | Tool-call arguments over 1048576 characters or nesting objects and arrays deeper than 64 levels, whichever model or MCP client sent them: the tool does not run, the call keeps no arguments, and the model reads why as the call's `argumentsError`; `ApprovalDecision.approve` with such arguments fails (`KaitConfigurationException`, experimental), and the `kaitTurns` decision routes answer 400 `bad_request` and record nothing |
   | KAIT-E143 | The execution store failed in a call for one run: it lost its connection, could not open one, or its database failed, so the change may or may not be stored; a turn keeps its state. The record of a step's outcome or of a run event is tried three times, any other call once; with a `step`, what the step did is recorded nowhere unless `loadRun` shows it, and a step left started is never run again (`StoreConnectionException`, experimental) |
+  | KAIT-E146 | A write in the block of a read step, which may run again: a write tool or child agent called there by any path, `durableStep` or `callAfterApproval`; it did not run and its allow check was not asked (`KaitConfigurationException`, experimental) |
+  | KAIT-E147 | The block of a read step ended and the store refused or failed to record how: done, not stored, and it may run again; no result returned, and a turn keeps its state (`ReadStepNotStoredException`, experimental) |
+  | KAIT-E148 | Read step recorded as failed: its block threw `ToolException` or `ToolDeniedException`, failed on every attempt of its retry policy, or returned a value that cannot be encoded; not run again (`ReadStepFailedException`, experimental) |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E209 | Write tool declares tool retry with `repeat = WriteRepeat.NewWrite` |
   | KAIT-E210 | conversationId passed without a checkpointer; history would be lost. Also `callAfterApproval` or `durableStep` in a run scope without an execution store (experimental) |
@@ -438,8 +441,10 @@ every other artifact has its own subpackage
   `ToolPort`, both `asUnmanagedPort` overloads, `ToolRestriction`,
   `Tool.admit`, `ToolAdmission`, `ManagedTool`,
   `ToolsBuilder.buildManaged`/`externalTool`/`addAll`); the run scope
-  (`KaitRunScope` with `childScope`/`durableStep`/`callAfterApproval`/
-  `withDeadline`, `ApprovalCall`, `DurableStepFailedException`); the
+  (`KaitRunScope` with `childScope`/`durableStep`/`readStep`/
+  `callAfterApproval`/`withDeadline`, `ApprovalCall`,
+  `DurableStepFailedException`, `ReadStepNotStoredException`,
+  `ReadStepFailedException`, `ReadStepFailure`); the
   stores (`ConversationStore`, `VersionedConversation`,
   `CheckpointVersioning.CompareAndSet`,
   `ConversationVersionConflictException`, `ExecutionStore`,
