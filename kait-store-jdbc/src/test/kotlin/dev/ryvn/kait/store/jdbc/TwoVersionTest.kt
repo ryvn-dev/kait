@@ -28,7 +28,8 @@ import kotlin.test.assertTrue
 /**
  * A process on the released version and one on this build work on one database, as they do while an application is
  * upgraded one process at a time. Whoever pauses, answers, dies or goes on, every write reaches the outside once and the
- * turn ends the same. A build that is too old for what the other stored refuses and changes nothing ([Turn.does]).
+ * turn ends the same. A build that is too old for what the other stored refuses and changes nothing ([Turn.does]). What the
+ * released version does with what only this build can store, docs/compatibility.md tells its users.
  */
 @Timeout(value = 300, unit = TimeUnit.SECONDS)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -40,6 +41,9 @@ abstract class TwoVersionTest {
 
     private lateinit var storage: WorkerDatabase
     private lateinit var workers: Map<Build, WorkerProcess>
+
+    /** A process on this build whose application uses what the released version does not have. */
+    private lateinit var newest: WorkerProcess
     private lateinit var victims: Map<Build, Iterator<WorkerProcess>>
     private var turns = 0
 
@@ -48,6 +52,7 @@ abstract class TwoVersionTest {
         prepareStorage()
         storage = WorkerDatabase(dialect)
         workers = Build.entries.associateWith { storage.process(it, it.name.lowercase()) }
+        newest = storage.process(Current, "newest", mainClass = NewestWorker::class.java.name)
         victims = Build.entries.associateWith { storage.victims(it) }
         worker(Released).must("createSchema")
         worker(Released).must("createOutside")
@@ -158,6 +163,59 @@ abstract class TwoVersionTest {
         childReturned.assertFinished("done: done: noted a", "note:${childReturned.run}:a")
     }
 
+    @TestFactory
+    fun aCallLimitGoesOnCountingWhereTheOtherBuildPaused() = forEveryPair({ pauses, goesOn -> "$pauses pauses, $goesOn goes on counting" }) { pauses, goesOn ->
+        val turn = Turn(Errand.Capped)
+        val asked = turn.pausedBy(pauses)
+        assertEquals("KAIT-E102", turn.does(goesOn, "resume", "approve" to asked).text("refused"), "the third call of a turn that may make two")
+        assertEquals(listOf("pay:${turn.run}:a"), turn.arrivals())
+    }
+
+    @TestFactory
+    fun aTurnWhoseRunHasAReadStepGoesOnWithEitherBuild() = Build.entries.map { goesOn ->
+        DynamicTest.dynamicTest("$goesOn goes on") {
+            val turn = Turn(Errand.Payment)
+            val asked = turn.pausedBy(Current)
+            assertEquals("3 of a left", newest.must("readStep", turn.run).text("read"))
+            val before = turn.view(Current)
+            assertEquals("KAIT-E133", worker(goesOn).ask("scope", turn.run).text("refused"), "a durable step under the read step's id")
+            assertEquals(before.getValue("run"), turn.view(Current).getValue("run"), "a refused step changes only the run's record")
+
+            val finished = worker(goesOn).must("resume", turn.run, "errand" to turn.errand, "approve" to asked)
+
+            assertEquals("completed", finished.text("turn"), "as docs/compatibility.md says")
+            turn.assertFinished("done: paid a", "pay:${turn.run}:a")
+            assertEquals(before.step("reserve@1"), turn.view(Current).step("reserve@1"), "the record of the read step")
+        }
+    }
+
+    @Test
+    fun theReleasedVersionFinishesATurnPausedByARuleOverTheTurnsTotalWithoutThatRule() {
+        val turn = Turn(Errand.Installments)
+        val asked = newest.ask("start", turn.run, "errand" to turn.errand).approvalIds()
+        assertEquals(1, asked.size, "60 and 60 are over the total, and only the second is")
+        assertEquals(asked, worker(Released).must("pending", turn.run, "errand" to turn.errand).approvalIds())
+
+        val finished = worker(Released).must("resume", turn.run, "errand" to turn.errand, "approve" to asked)
+
+        assertEquals("completed", finished.text("turn"), "as docs/compatibility.md says")
+        turn.assertFinished("done: paid a; paid b; paid c", "pay:${turn.run}:a", "pay:${turn.run}:b", "pay:${turn.run}:c")
+    }
+
+    @Test
+    fun aRuleOverTheTurnsTotalCountsWhatTheReleasedVersionAnswered() {
+        val turn = Turn(Errand.Installments)
+        val asked = newest.ask("start", turn.run, "errand" to turn.errand).approvalIds()
+        worker(Released).must("decide", turn.run, "errand" to turn.errand, "approve" to asked)
+
+        val askedAgain = newest.ask("resume", turn.run, "errand" to turn.errand).approvalIds()
+
+        assertEquals(1, askedAgain.size, "the third payment is over the total too")
+        assertEquals(listOf("pay:${turn.run}:a", "pay:${turn.run}:b"), turn.arrivals())
+        newest.must("resume", turn.run, "errand" to turn.errand, "approve" to askedAgain)
+        turn.assertFinished("done: paid a; paid b; paid c", "pay:${turn.run}:a", "pay:${turn.run}:b", "pay:${turn.run}:c")
+    }
+
     @Test
     fun theReleasedVersionRefusesATurnOfALaterFormatAndChangesNothing() {
         val turn = Turn(Errand.Payment)
@@ -224,12 +282,14 @@ abstract class TwoVersionTest {
             state?.get("kaitTurn")?.jsonPrimitive?.int ?: 0
         }
 
+        fun arrivals(): List<String> = worker(Current).ask("story", run).getValue("arrivals").jsonArray.map { it.jsonPrimitive.content }
+
         fun assertFinished(text: String, vararg writes: String) {
             val story = worker(Current).ask("story", run)
             assertEquals("Finished", story.text("status"), "$story")
             val said = story.getValue("conversation").jsonArray.last().jsonObject
             assertEquals(text, said.text("text")?.replace(APPROVAL_ID, "ID"))
-            assertEquals(writes.toList(), story.getValue("arrivals").jsonArray.map { it.jsonPrimitive.content })
+            assertEquals(writes.toList(), arrivals())
             if (storedFormat() <= Released.turnFormat) assertEquals(view(Current), view(Released), "what each build reads of $run")
         }
     }
@@ -237,6 +297,9 @@ abstract class TwoVersionTest {
     private fun worker(build: Build): WorkerProcess = workers.getValue(build)
 
     private fun JsonObject.text(key: String): String? = get(key)?.jsonPrimitive?.contentOrNull
+
+    private fun JsonObject.step(name: String): JsonObject =
+        getValue("run").jsonObject.getValue("steps").jsonArray.map { it.jsonObject }.single { it.text("step") == name }
 
     private fun JsonObject.approvalIds(): List<String> =
         checkNotNull(get("pending")) { "Not a paused turn: $this" }.jsonArray.map { it.jsonObject.text("approvalId")!! }

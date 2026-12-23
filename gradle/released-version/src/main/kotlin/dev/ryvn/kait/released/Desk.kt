@@ -14,14 +14,17 @@ import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.ToolApproval
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.ToolsBuilder
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.VersionedConversation
 import dev.ryvn.kait.core.ConversationStoreCheckpointer
 import dev.ryvn.kait.core.childAgent
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.toolCallLimitMiddleware
 import dev.ryvn.kait.middleware.AgentListener
 import dev.ryvn.kait.middleware.ModelCallRecord
 import dev.ryvn.kait.middleware.RunSummary
@@ -49,6 +52,12 @@ enum class Errand(val delegated: Boolean = false) {
 
     /** A read, a write too small to ask about, and two writes a person approves, all in one step. */
     Payments,
+
+    /** Two payments too small to ask about alone, and once both are done a third. */
+    Installments,
+
+    /** A read and a write a person approves, which are all the calls the turn may make, and once both are done one more. */
+    Capped,
 
     /** [Note], done by a child agent. */
     DelegatedNote(delegated = true),
@@ -79,8 +88,8 @@ class Stops(private val at: () -> String?, private val reached: (String) -> Unit
  * The agents every worker builds, over [store] and [conversations]. The model answers from the messages alone, so any
  * worker continues a turn another one left; a tool's arguments name the root run, so its writes are counted there.
  */
-class Desk(
-    private val store: RunLeases,
+open class Desk(
+    protected val store: RunLeases,
     private val conversations: ConversationStore,
     private val outside: Outside,
     private val worker: String,
@@ -90,7 +99,17 @@ class Desk(
 
     val owner: TurnOwner = TurnOwner(principal = PRINCIPAL, tenant = TENANT)
 
-    fun agentFor(errand: Errand): Agent<String> = if (errand.delegated) delegating() else working { keepsHistory() }
+    fun agentFor(errand: Errand): Agent<String> = when {
+        errand.delegated -> delegating()
+        errand == Errand.Capped -> working {
+            keepsHistory()
+            middleware { use(toolCallLimitMiddleware(2)) }
+        }
+        else -> working { keepsHistory() }
+    }
+
+    /** Does [what], which only a desk of a later version knows, with run [runId]. */
+    open suspend fun does(what: String, runId: String): JsonObject = error("Unknown command '$what'.")
 
     private fun delegating(): Agent<String> = createAgent<String> {
         basics()
@@ -112,17 +131,19 @@ class Desk(
                 "pay", "Pay for an item",
                 allow = { _, _ -> ToolDecision.Allow },
                 idempotencyKey = { price, _ -> "pay:${price.run}:${price.item}" },
-                approval = requireApproval(
-                    principal = { _, principal -> principal },
-                    tenant = { _, _ -> TENANT },
-                    domainVersion = { price, _ -> "price@${price.amount}" },
-                    approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
-                    expiresIn = APPROVAL_LIFE,
-                    onlyWhen = { price, _ -> price.amount > SMALL },
-                ),
+                approval = approvalOfPayments(),
             ) { price, _, key -> write("paid", price.run, price.item, key) }
         }
     }
+
+    internal open fun ToolsBuilder<String>.approvalOfPayments(): ToolApproval<Price, String> = requireApproval(
+        principal = { _, principal -> principal },
+        tenant = { _, _ -> TENANT },
+        domainVersion = { price, _ -> "price@${price.amount}" },
+        approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
+        expiresIn = APPROVAL_LIFE,
+        onlyWhen = { price, _ -> price.amount > SMALL },
+    )
 
     private fun AgentBuilder<String>.basics() {
         model = model()
@@ -149,10 +170,11 @@ class Desk(
         stops.pass("model ${modelCalls.incrementAndGet()}")
         val (errand, runId) = request.messages.filterIsInstance<Message.User>().last().text.split(' ')
         val outputs = request.messages.takeLastWhile { it !is Message.User }.filterIsInstance<Message.ToolOutput>()
-        if (outputs.isEmpty()) {
-            ModelResponse(Message.Assistant("", callsOf(Errand.valueOf(errand), runId)), Usage(10, 1), FinishReason.ToolCalls)
-        } else {
+        val calls = if (outputs.isEmpty()) callsOf(Errand.valueOf(errand), runId) else laterCallsOf(Errand.valueOf(errand), runId, outputs.size)
+        if (calls.isEmpty()) {
             ModelResponse(Message.Assistant("done: ${outputs.joinToString("; ") { it.text }}"), Usage(10, 1))
+        } else {
+            ModelResponse(Message.Assistant("", calls), Usage(10, 1), FinishReason.ToolCalls)
         }
     }
 
@@ -161,8 +183,17 @@ class Desk(
         Errand.Notes -> listOf(entry("note", runId, "a"), entry("note", runId, "b"))
         Errand.Payment -> listOf(price(runId, "a", 900))
         Errand.Payments -> listOf(entry("quote", runId, "a"), price(runId, "small", 5), price(runId, "a", 900), price(runId, "b", 700))
+        Errand.Installments -> listOf(price(runId, "a", 60), price(runId, "b", 60))
+        Errand.Capped -> listOf(entry("quote", runId, "a"), price(runId, "a", 900))
         Errand.DelegatedNote -> listOf(delegation(Errand.Note, runId))
         Errand.DelegatedPayment -> listOf(delegation(Errand.Payment, runId))
+    }
+
+    /** What the model asks for once [done] calls of [errand] are answered. */
+    private fun laterCallsOf(errand: Errand, runId: String, done: Int): List<ToolCall> = when {
+        errand == Errand.Installments && done == 2 -> listOf(price(runId, "c", 60))
+        errand == Errand.Capped && done == 2 -> listOf(entry("note", runId, "b"))
+        else -> emptyList()
     }
 
     private fun entry(tool: String, runId: String, item: String) =
@@ -177,10 +208,10 @@ class Desk(
     companion object {
         const val PRINCIPAL: String = "alice"
         const val TENANT: String = "acme"
-        private const val SMALL = 100
+        internal const val SMALL = 100
 
         /** Longer than any stored file is kept, so its approvals can still be decided whenever a test reads it. */
-        private val APPROVAL_LIFE = 36_500.days
+        internal val APPROVAL_LIFE = 36_500.days
     }
 }
 

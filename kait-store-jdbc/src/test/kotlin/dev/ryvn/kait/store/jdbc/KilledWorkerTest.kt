@@ -78,7 +78,7 @@ abstract class KilledWorkerTest {
             val asked = pausedAsking(run)
             val watched = Worker(
                 storage.database, "whole", Duration.ZERO, { error("Nothing stops this worker: $it") },
-                { source, _ -> storeWrites(source) { if (!it.startsWith("before")) changes += it } },
+                watch = { source, _ -> storeWrites(source) { if (!it.startsWith("before")) changes += it } },
             )
             val child = childOf(run)
             watched.must(if (asked.isEmpty()) "start" else "resume", run, "errand" to errand, "approve" to asked)

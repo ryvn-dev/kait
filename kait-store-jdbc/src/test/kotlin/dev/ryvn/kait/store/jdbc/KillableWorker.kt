@@ -1,5 +1,8 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.store.jdbc
 
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.released.Worker
 import java.sql.Connection
 import java.util.concurrent.ConcurrentHashMap

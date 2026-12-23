@@ -97,7 +97,7 @@ abstract class KilledMigrationTest {
 
     private fun migrator(ran: (Int, String) -> Unit = { _, _ -> }) = Worker(
         storage.database, "migrator", Duration.ZERO, { error("Nothing stops this worker: $it") },
-        { source, _ -> KillableMigration.statements(source, ran) },
+        watch = { source, _ -> KillableMigration.statements(source, ran) },
     )
 
     /** Stores the runs 0.2.0-alpha.2 wrote, in tables taken back by hand to [version]. */

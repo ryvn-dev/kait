@@ -3,6 +3,7 @@
 package dev.ryvn.kait.released
 
 import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ConversationStore
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitException
@@ -54,6 +55,7 @@ class Worker(
     private val name: String,
     behind: Duration,
     private val answer: (JsonObject) -> Unit,
+    desk: (RunLeases, ConversationStore, Outside, String, Stops) -> Desk = ::Desk,
     watch: (DataSource, Stops) -> DataSource = { source, _ -> source },
 ) : Commanded {
     @Volatile
@@ -66,7 +68,7 @@ class Worker(
     private val jdbcStore = JdbcExecutionStore(source, database.dialect, database.prefix, clock)
     private val jdbcConversations = database.conversations(source)
     private val store: RunLeases = StoppingStore(jdbcStore, stops)
-    private val desk = Desk(store, StoppingConversations(jdbcConversations, stops), outside, name, stops)
+    private val desk = desk(store, StoppingConversations(jdbcConversations, stops), outside, name, stops)
 
     override fun handle(command: JsonObject): JsonObject = runBlocking {
         stop = command["stop"]?.jsonPrimitive?.contentOrNull
@@ -89,7 +91,7 @@ class Worker(
                 "deleteFinished" -> buildJsonObject { put("deleted", jdbcStore.deleteFinishedRuns(Instant.now().plusSeconds(CLOCK_SKEW_SECONDS), limit = 1000)) }
                 "view" -> view(runId)
                 "story" -> story(runId)
-                else -> error("Unknown command '$what'.")
+                else -> desk.does(what, runId)
             }
         } catch (failure: Exception) {
             failure.printStackTrace()
@@ -276,11 +278,15 @@ class Worker(
          * Reads commands until the input ends. [args]: the dialect, the table prefix, the worker's name and how many
          * seconds its store's clock is behind the database's.
          */
-        fun serve(args: Array<String>, watch: (DataSource, Stops) -> DataSource = { source, _ -> source }) {
+        fun serve(
+            args: Array<String>,
+            desk: (RunLeases, ConversationStore, Outside, String, Stops) -> Desk = ::Desk,
+            watch: (DataSource, Stops) -> DataSource = { source, _ -> source },
+        ) {
             val out: PrintStream = System.out
             System.setOut(System.err)
             val database = Database(JdbcDialect.valueOf(args[0]), System.getenv(URL_VARIABLE), args[1])
-            val worker = Worker(database, args[2], Duration.ofSeconds(args[3].toLong()), { line -> out.println(line); out.flush() }, watch)
+            val worker = Worker(database, args[2], Duration.ofSeconds(args[3].toLong()), { line -> out.println(line); out.flush() }, desk, watch)
             generateSequence(::readlnOrNull).forEach { line ->
                 val answer = worker.handle(Json.parseToJsonElement(line).jsonObject)
                 out.println(answer)
