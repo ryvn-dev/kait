@@ -37,6 +37,19 @@ Every page, by kind. New here? Start with the [quickstart](quickstart.md).
 - [Tracing with OpenTelemetry](guide/tracing.md): one span per run, model call and tool call, without content (experimental)
 - [Go to production](guide/production.md): the defaults, and what to decide about time limits, retries, budgets and guardrails
 
+## Recipes
+
+- [Retry a tool call](recipes/retry-a-tool-call.md): run a failed tool again before the model hears of it
+- [Approve a tool call](recipes/approve-a-tool-call.md): stop before a write until a person says yes (experimental)
+- [Get a data class from text](recipes/data-class-from-text.md): structured output with `invoke<T>`
+- [A chat endpoint with memory](recipes/chat-endpoint-with-memory.md): a Ktor route that remembers each user's
+  conversation
+- [Run on a local model with Ollama](recipes/local-model-with-ollama.md): the same agent, with no key
+- [Test without a network](recipes/test-without-a-network.md): script the model with `FakeModel`
+- [Cap the cost of a run](recipes/cap-the-cost-of-a-run.md): stop a run when its tokens cost more than you allow
+- [Answer from your own documents](recipes/answers-from-your-documents.md): search as a tool, and the pages an answer
+  was given (experimental)
+
 ## Reference
 
 - [Errors](errors.md): every `KAIT-E` code, what it means, and what to do

@@ -38,6 +38,7 @@ suspend fun main() {
 
 - [**Quickstart**](../docs/quickstart.md): from an empty directory to an answer, then a first tool
 - [**Use Kait with a coding agent**](../docs/guide/coding-agents.md): give it this documentation to read
+- [**Recipes**](../docs/README.md#recipes): one task, one whole program: retry a tool call, approve one, a chat endpoint
 - [**Tools**](../docs/guide/tools.md): let the model call your code, and keep control of the calls that change something
 - [**Errors**](../docs/errors.md): what a `KAIT-E` code means, and what to do
 - [**All pages**](../docs/README.md), with one sentence each

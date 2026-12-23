@@ -103,6 +103,7 @@ val siteApiNames = tasks.register("siteApiNames") {
         "stream" to "guide/streaming.md#stream-tokens-and-tool-events",
         "systemPrompt" to "quickstart.md#your-first-agent",
         "ToolCallRecord" to "production.md#production-middleware",
+        "ToolRetryPolicy" to "recipes/retry-a-tool-call.md",
         "tools" to "guide/tools.md",
         "verifyWrites" to "guide/verify.md",
         "writeTool" to "guide/tools.md#a-write-tool",

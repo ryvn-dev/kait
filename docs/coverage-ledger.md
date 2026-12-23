@@ -660,7 +660,9 @@ this page is about behaviour coverage, not scenario closure.
   restart scenario over PostgreSQL (`PostgresApprovalServiceTest`)
   runs only with `KAIT_TEST_POSTGRES_URL`. The testing guide's first test
   (`HelloAgentTest`, 1 test) and the quickstart's (`FirstAgentTest`,
-  1 test) run on `FakeModel`; `DocsPagesTest`
+  1 test) run on `FakeModel`, and so does every program of the
+  recipes (`RecipesTest`, 7 tests, and `WeatherAgentTest`, 1 test), except
+  that the local model's asks a stub server; `DocsPagesTest`
   (8 tests) checks that docs/errors.md has the codes and meanings of
   the DESIGN.md error table and every code of the source, that the KDoc of
   `KaitConfigurationException` names its codes, that every relative link and anchor in

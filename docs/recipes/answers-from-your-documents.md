@@ -1,0 +1,60 @@
+# Answer from your own documents, with sources
+
+`searchTools` gives the model a search over documents you index, and `sources()` tells you which passages it was given.
+Experimental: `kait-rag` is not published, so use it from this repository with `implementation(project(":kait-rag"))`.
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/recipes/documents/DocumentAnswers.kt -->
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.openAi
+import dev.ryvn.kait.rag.DocumentPart
+import dev.ryvn.kait.rag.InMemoryDocumentIndex
+import dev.ryvn.kait.rag.PassageSearch
+import dev.ryvn.kait.rag.SearchScope
+import dev.ryvn.kait.rag.searchTools
+import dev.ryvn.kait.rag.sources
+
+class User(val tenant: String)
+
+fun leaseIndex() = InMemoryDocumentIndex().apply {
+    put(
+        documentId = "lease-7",
+        parts = listOf(
+            DocumentPart("The rent is due on the first of the month.", locator = "page 1"),
+            DocumentPart("Ending the lease takes three months' notice.", locator = "page 2"),
+        ),
+        scope = SearchScope("tenant" to "acme"),
+    )
+}
+
+fun documentAgent(model: ChatModel, index: PassageSearch) = createAgent<User>(model) {
+    systemPrompt = "Answer from the documents only. Say so when they do not hold it."
+    tools {
+        searchTools(index, about = "the user's contracts") { user ->
+            SearchScope("tenant" to user.tenant)
+        }
+    }
+}
+
+suspend fun main() {
+    val model = openAi("gpt-6-luna", reasoningEffort = "none")
+    val agent = documentAgent(model, leaseIndex())
+    val result = agent.invoke("How much notice does the lease need?", User("acme"))
+    println(result.text)
+    result.sources().forEach { println("- ${it.documentId}, ${it.locator}") }
+}
+```
+
+- The scope decides what a caller can find. Build it from the signed-in user, never from what the model or the request
+  says.
+- `sources()` lists what the search returned, not what the answer rests on. To have the model name the passages it used,
+  and to check them, see [Chat with a PDF](../guide/retrieval.md#chat-with-a-pdf).
+- `InMemoryDocumentIndex` matches words, for tests and small data. For more, implement
+  [`PassageSearch`](../guide/retrieval.md#your-own-index) over your own search service.
+- Kait reads no PDF: extract the text yourself, page by page.
+
+The full page: [Answers from your documents](../guide/retrieval.md).

@@ -64,6 +64,8 @@ answer, and a test that needs no key.
 
 - [Quickstart](docs/quickstart.md): this program step by step, then a first tool, streaming, and a test without a key
 - [Use Kait with a coding agent](docs/guide/coding-agents.md): give it the documentation to read
+- [Recipes](docs/README.md#recipes): one task and one whole program each, such as a chat endpoint or a tool call a person
+  approves
 - [Guides](docs/README.md#guides): tools, structured output, memory, streaming, models, Ktor, testing, production
 - [Errors](docs/errors.md): every `KAIT-E` code and what to do about it
 - [Modules and requirements](docs/modules.md): what each artifact holds
