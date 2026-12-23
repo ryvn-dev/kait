@@ -5,6 +5,7 @@ package dev.ryvn.kait.ktor
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FailureRules
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.KaitTimeoutException
@@ -600,7 +601,7 @@ private fun kaitErrorByCode(
     )
     "KAIT-E301" -> HttpStatusCode.BadGateway to errorResponse(
         "provider_error", "The model provider request failed. Retry later.",
-        retryable = error !is ProviderException || transientProvider(error),
+        retryable = error !is ProviderException || FailureRules.transient(error),
         code = code,
     )
     "KAIT-E103" -> HttpStatusCode.GatewayTimeout to errorResponse(

@@ -99,6 +99,12 @@ public class PendingApproval private constructor(
      * else, for the person who should decide; null when the store issues none. See [ExecutionStore.approvalReference].
      */
     public val reference: String?,
+    /**
+     * Experimental: why this call needs a person, with what the turn did so far, as the tool's
+     * `requireApproval(because = ...)` says at the moment the approval is read; null for a tool that declares none. It is
+     * built from arguments the model wrote, as [arguments] are, so escape it before you show it.
+     */
+    public val because: String?,
 ) {
     internal constructor(
         approvalId: String,
@@ -107,46 +113,50 @@ public class PendingApproval private constructor(
         arguments: JsonObject,
         binding: ApprovalBinding,
         expiresAt: Instant,
-    ) : this(approvalId, toolCallId, toolName, arguments, binding, expiresAt, null)
+    ) : this(approvalId, toolCallId, toolName, arguments, binding, expiresAt, null, null)
 
     /** Returns a copy with [approvalId] replaced. */
     public fun withApprovalId(approvalId: String): PendingApproval =
-        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference)
+        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference, because)
 
     /** Returns a copy with [toolCallId] replaced. */
     public fun withToolCallId(toolCallId: String): PendingApproval =
-        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference)
+        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference, because)
 
     /** Returns a copy with [toolName] replaced. */
     public fun withToolName(toolName: String): PendingApproval =
-        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference)
+        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference, because)
 
     /** Returns a copy with [arguments] replaced. */
     public fun withArguments(arguments: JsonObject): PendingApproval =
-        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference)
+        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference, because)
 
     /** Returns a copy with [binding] replaced. */
     public fun withBinding(binding: ApprovalBinding): PendingApproval =
-        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference)
+        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference, because)
 
     /** Returns a copy with [expiresAt] replaced. */
     public fun withExpiresAt(expiresAt: Instant): PendingApproval =
-        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference)
+        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference, because)
 
     /** Experimental: returns a copy with [reference] replaced. */
     public fun withReference(reference: String?): PendingApproval =
-        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference)
+        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference, because)
+
+    /** Experimental: returns a copy with [because] replaced. */
+    public fun withBecause(because: String?): PendingApproval =
+        PendingApproval(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference, because)
 
     override fun equals(other: Any?): Boolean =
         other is PendingApproval && approvalId == other.approvalId && toolCallId == other.toolCallId &&
             toolName == other.toolName && arguments == other.arguments && binding == other.binding &&
-            expiresAt == other.expiresAt && reference == other.reference
+            expiresAt == other.expiresAt && reference == other.reference && because == other.because
 
-    override fun hashCode(): Int = listOf(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference).hashCode()
+    override fun hashCode(): Int = listOf(approvalId, toolCallId, toolName, arguments, binding, expiresAt, reference, because).hashCode()
 
     override fun toString(): String =
         "PendingApproval(approvalId=$approvalId, toolCallId=$toolCallId, toolName=$toolName, arguments=$arguments, " +
-            "binding=$binding, expiresAt=$expiresAt, reference=$reference)"
+            "binding=$binding, expiresAt=$expiresAt, reference=$reference, because=$because)"
 }
 
 /**

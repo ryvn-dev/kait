@@ -138,7 +138,8 @@ any approval is requested. Every resume, in any process, follows the
 saved answer: a call saved as needing no person runs without an
 approval, and every other call of the tool runs only under one. A
 condition that throws, and a turn saved without an answer, need a
-person.
+person. A condition with `because` is asked again on a resume, as the
+next entry says, and only adds a person.
 
 **Enforcement boundary.** `kait-core`,
 [`TurnTools.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt):
@@ -162,6 +163,70 @@ it. A model step that stopped before its calls were saved is asked for
 again, and its new calls are asked about anew. A call that needed no
 person runs on a later resume even when the condition would ask by
 then; `allow` runs again there and can refuse it.
+
+### A limit over a turn's calls counts every call that may have taken effect
+
+**Guarantee.** For a tool declared with `requireApproval(...,
+because = ..., onlyWhen = ...)`, the condition gets the inputs of every
+earlier call of that tool in the turn that completed, is running, has
+no known outcome, or was let through or waits for a person before it in
+the same reply, each with the arguments it runs with. So does every
+resume, in any process. When one of these calls cannot be told, the
+call needs a person. Until a write of the step was started, a resume
+asks the condition again for the calls it let through; its answer can
+add a person and never removes one.
+
+**Enforcement boundary.** `kait-core`,
+[`EarlierCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/EarlierCalls.kt):
+`before()` reads the calls from the turn's step records, approvals and
+messages;
+[`TurnTools.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt):
+`unasked()` asks the condition in call order before any tool of the
+step runs, and `stillUnasked()` asks it again on a resume. The save
+that enters the step and the start of each write are a compare-and-set
+on the run's version, so a process that counted from an older state
+starts no write.
+
+**Verification boundary.** `CumulativeApprovalTest`,
+`CumulativeLimitCrashTest`, `VerifyWritesTest`,
+`EarlierVersionTurnTest`.
+
+**Evidence level.** Tested; rests on: store compare-and-set.
+
+**Outside the guarantee.** What the condition adds up and compares: a
+negative amount that `allow` lets through makes room for others. Calls
+of another tool, a child agent, another turn, or a turn that runs at the
+same time. A write its handler reported as failed though it took effect.
+An approval given for a call stays valid when an approver raises an
+earlier one afterwards.
+
+### The limits of a turn go on after a pause or a restart
+
+**Guarantee.** The step limit, `maxReasks`, `maxProviderAttempts`,
+`modelCallLimitMiddleware`, `toolCallLimitMiddleware` over all tools or
+one, and `budgetMiddleware` count a turn from its start to its end. A
+resume, in any process, goes on from the turn's last save, and a write
+whose start was recorded after that save counts too.
+
+**Enforcement boundary.** `kait-core`,
+[`Turns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
+`save()` writes the counts with the turn's state, with a
+compare-and-set on the run's version, and `countRecorded()` adds the
+calls a crash left recorded;
+[`ModelCaller.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ModelCaller.kt):
+`callModel()` counts an attempt before it is sent, and `chargeFailed()`
+charges what a failed one is known to have used.
+
+**Verification boundary.** `LimitScopesTest`, `TurnLimitsTest`,
+`ChildAgentLimitsTest`, `FailedAttemptBudgetTest`.
+
+**Evidence level.** Tested; rests on: store compare-and-set.
+
+**Outside the guarantee.** `withBudget`, a run scope's budget and a
+middleware's own counters, which are in memory. The tokens of an answer
+that came while the process stopped. A read that ran before a crash and
+runs again counts once. A budget is checked between model calls, so the
+call that crosses it completes.
 
 ### An approval authorises one operation once, for exact arguments
 
@@ -381,7 +446,9 @@ without its step records. `kait-api`,
 processes were tested for `durableStep`; turns and `callAfterApproval`
 were tested with fresh agents and stores in one process.
 
-**Outside the guarantee.** `invoke` and `stream` keep no step
+**Outside the guarantee.** The block of a `readStep` runs again until its
+end is recorded; a write tool in it is refused with KAIT-E146
+([read steps](durable-steps.md#read-steps)). `invoke` and `stream` keep no step
 records, and neither does a plain write tool called in a run scope: a
 process that dies after such a write and runs again runs it again
 (`SqliteTwoProcessTest` pins this as current behaviour). A run whose rows were deleted
@@ -825,15 +892,18 @@ that kept the turn says to resume it.
 **Enforcement boundary.** `kait-ktor`,
 [`KaitTurnRoutes.kt`](../kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitTurnRoutes.kt):
 `turnHttpError()` with the `afterWrite` that a `WritesInRequest` of
-the request reports, the start route's `onStart`, and `keepsTurn()`.
+the request reports, and the start route's `onStart`. `kait-api`,
+[`FailureRules.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/FailureRules.kt):
+`keepsTurn()`, the one rule that the runtime and the routes both ask.
 
-**Verification boundary.** `TurnRoutesRetryableTest`, `TurnRoutesTest`.
+**Verification boundary.** `TurnRoutesRetryableTest`, `TurnRoutesTest`,
+`FailurePolicyParityTest`.
 
 **Evidence level.** Tested.
 
 **Outside the guarantee.** The same as for the JSON and SSE routes.
-`keepsTurn()` mirrors which failures the agent runtime keeps a turn
-for; an agent of your own that decides otherwise is outside it.
+An agent of your own that keeps a turn for other failures than
+`keepsTurn()` says is outside it.
 
 ### A timeout is reported by the bound that owns it
 

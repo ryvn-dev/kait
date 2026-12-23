@@ -192,7 +192,7 @@ Where the most used names are imported from. Experimental names need `@file:OptI
 - Middleware hooks: beforeAgent, beforeModel, wrapModelCall,
   wrapToolCall, afterModel, afterAgent. Built-in factories:
   `retryMiddleware()`, `modelCallLimitMiddleware(n)`,
-  `toolCallLimitMiddleware(n)`.
+  `toolCallLimitMiddleware(n)`, `toolCallLimitMiddleware(tool, n)`.
 - Production middleware factories: `budgetMiddleware(maxTokens,
   maxCost, pricing)` (soft ceiling: calls in flight when it is
   crossed complete, so the overshoot is bounded by the calls in
@@ -302,7 +302,7 @@ before 1.0): the runtime seam (AgentSpec/AgentRuntime/KaitRuntime/
 AgentCalls, subclassing Agent), maxReasks/streamOnlyAcceptedText/clock, reask,
 subclassing KaitRun, KaitRun.attributes/callModel, manifest,
 invokeStructuredOutput, stream(..., runId), runScope/KaitRunScope
-(childScope/durableStep/callAfterApproval/withDeadline/ApprovalCall),
+(childScope/durableStep/readStep/callAfterApproval/withDeadline/ApprovalCall),
 StructuredOutput/StructuredCheck/RunBudget, the content part JSON
 helpers (ContentPart.toJson/contentPartFromJson) and event envelopes,
 ports and gated tools (ModelPort/ToolPort/
@@ -610,7 +610,14 @@ context -> Boolean }) asks a person only for the calls it is true for:
 a turn asks it once per call, after allow, and keeps the answer with
 the step, so a resume never asks it again; a call it is false for runs
 as an ordinary write of the turn, a condition that throws needs a
-person, and invoke, stream and callAfterApproval never read it.
+person, and invoke, stream and callAfterApproval never read it. For a
+limit on a turn's total, requireApproval(..., because = { input, earlier
+-> String }, onlyWhen = { input, context, earlier -> Boolean }):
+earlier is the turn's earlier calls of the same tool that completed, are
+running, have an unknown outcome, or come before this one in the reply,
+as they run, also after a restart; because is what the approver reads
+(PendingApproval.because); a resume asks again before it writes and only
+adds a person; refuse negative or huge amounts in allow.
 ExecutionStore.listApprovals(limit, after,
 runId, tenant, principal, expiresBefore) lists approvals of unfinished
 runs by expiry, in every state (pending past expiry reads Expired);
@@ -891,7 +898,7 @@ StepKey(id, version) is the identity: bump
 the version when the step means something new, knowing a bumped
 version has no record and runs again. It does not make the external
 call idempotent, resume arbitrary Kotlin code, or finish the run.
-Only durable steps and approval calls are recorded: after a restart a
+Only durable steps, read steps and approval calls are recorded: after a restart a
 plain tools.call runs again with the same key, model calls run and are
 billed again, and the budget starts from zero; a store-backed scope's
 tool port refuses a write tool declared with repeat =
@@ -930,10 +937,46 @@ scopes included, in one gapless sequence under the root scope's run
 id; there is no terminal event, and nested runs, callAfterApproval and
 KaitRun.callModel send nothing to it. A write tool can run
 more than once: see docs/production.md, "When a write can run twice".
-A step whose block only reads or asks a model has no effect to ask
+A durableStep whose block only reads or asks a model has no effect to ask
 about: once its owner is gone, store.reconcileFailed(runId, step, "no
-outside effect"), then call durableStep with the version raised.
+outside effect"), then call durableStep with the version raised. Write
+such work as a readStep instead.
 See docs/durable-steps.md and docs/stores.md.
+
+### Read steps (experimental)
+
+agent.runScope(store, runId) { readStep<T>("draft", 1, boundTo = input)
+{ ... } } is for work without an outside effect, a model call or a
+lookup. It records only how the block ended, no start. A recorded result
+is returned without running the block, also after the run finished; until
+an end is recorded every call runs the block again. The model may be
+billed again at every crash, without a bound across process deaths.
+retry = ToolRetryPolicy.Transient() bounds the attempts of one call
+(default: one attempt).
+Recorded as failed, so that later calls throw ReadStepFailedException
+(KAIT-E148) and never run the block: ToolException or ToolDeniedException
+from the block (failure Permanent), every attempt of Transient failed
+(RetriesUsedUp), a result the serializer cannot encode
+(ResultNotEncodable, this call throws KAIT-E132). Raise the version once
+the cause is fixed. Recorded nowhere, so that the next call runs the
+block again: any other failure, a cancellation, and an end the store did
+not take, which is its own ending: ReadStepNotStoredException
+(KAIT-E147), done, not stored, may run again.
+A write in the block is refused before its allow check with KAIT-E146: a
+write tool or a child agent through a nested agent, the tools port,
+Tool.admit, ManagedTool or asUnmanagedPort, and durableStep and
+callAfterApproval. Do the write after the read step, in a durableStep,
+with what it returned. Kait does not see an effect of your own code in
+the block, or a tool called from a coroutine without the block's context.
+One id is one kind of step: a readStep that finds the record of a
+durableStep or a tool call throws KAIT-E133, and so do those that find a
+read step's. A read step inside a durableStep keeps its own record; a
+durableStep inside a readStep is refused. Give each parallel branch its
+own id: a second call while the block runs throws KAIT-E126 StepRunning.
+Without a run lease a run has no owner, so two processes may both run the
+block: the end stored first stays and the other gets KAIT-E147. Under
+withRunLease the lease is checked before the block and each repeat, and
+guards the save.
 
 ### Time limits and retries
 
@@ -989,7 +1032,7 @@ choice (a key function or repeat = WriteRepeat.NewWrite) as required parameters;
 ToolDeniedException (KAIT-E114, RunOutcome.Rejected) and never
 execute. The experimental agent.manifestJson() returns the schemaVersion 1 agent
 manifest (kind kait.agent-manifest; per tool writes/allow/
-idempotencyKey/retryMaxAttempts, and timeoutSeconds when set; top-level restrictions).
+idempotencyKey/retryMaxAttempts, and timeoutSeconds and approval when set; top-level restrictions; limits.declared with each limit's scope: call, reply, invocation or turn).
 Exceptions: ProviderException(statusCode),
 RateLimitException(retryAfter: Duration?), ToolException,
 MaxStepsExceededException, LimitExceededException,

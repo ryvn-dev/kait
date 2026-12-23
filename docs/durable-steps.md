@@ -453,9 +453,14 @@ after the other system forgot the key, does the work twice.
 ### A step without an outside effect
 
 A step whose block only reads or asks a model has nothing to ask the
-other system about. Kait cannot tell it from a write, so it stays
-started like any other. When its owner is gone (step 1 above), record it
-as failed and raise its version; the block then runs again:
+other system about. Kait cannot tell a `durableStep` of that sort from a
+write, so it stays started like any other. Write such work as a
+[read step](#read-steps) instead: it records no start, so nothing stays
+open after a crash, and the next call runs the block again.
+
+For a `durableStep` that is already started: when its owner is gone
+(step 1 above), record it as failed and raise its version; the block
+then runs again:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#repeat-no-effect -->
 ```kotlin
@@ -469,6 +474,99 @@ Without the first line the old version stays started, so the run cannot
 be finished and its record keeps asking you to reconcile it
 (`DurableReconcileTest`). Do this only when no tool, request or nested
 agent in the block writes anything.
+
+## Read steps
+
+Experimental. `readStep` is for work that has no outside effect, such as
+a model call or a lookup, and whose result a later step needs. It records
+only how the block ended:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#read-step -->
+```kotlin
+agent.runScope(store, "letter-7") {
+    val draft = readStep<String>("draft", 1, boundTo = "customer-7") {
+        agent.invoke("Write the renewal letter for customer 7.").text
+    }
+    durableStep<String>("send", 1, boundTo = draft) { send("letter-7", draft) }
+}
+```
+
+Once the draft is stored, every later run of this scope sends that
+draft. Until then a restart writes another one, and nothing was sent.
+
+**The model may be billed again at every crash, without a bound across
+process deaths.** Kait keeps no count of the blocks that a process
+started and did not end. Within one call, `retry` bounds the attempts:
+one by default, `maxAttempts` with `ToolRetryPolicy.Transient`. Use
+`durableStep` for a block that must not run twice.
+
+What the block ends with decides what is recorded and what the next call
+of the step does:
+
+| The block | Recorded | This call | The next call |
+|---|---|---|---|
+| returns a value | the result | returns it | returns the recorded result, also after the run finished |
+| throws `ToolException` or `ToolDeniedException` | Failed, `Permanent` | the same exception | `ReadStepFailedException` (KAIT-E148) |
+| fails on every attempt that `Transient` allows | Failed, `RetriesUsedUp`, without the failure's text | the last failure, the earlier ones suppressed | KAIT-E148 |
+| returns a value its serializer cannot encode | Failed, `ResultNotEncodable` | KAIT-E132 | KAIT-E148 |
+| fails in any other way, one attempt without a `retry` policy included | nothing | the same exception | runs the block again |
+| is cancelled, or its process stops | nothing | the cancellation | runs the block again |
+| ends, and the store does not take the record | nothing | `ReadStepNotStoredException` (KAIT-E147) | runs the block again |
+
+The last row is an ending of its own: done, not stored, and it may run
+again. When the store fails, Kait repeats the save, up to three tries,
+and never the block. Before it says "not stored" it reads the run back,
+so a save whose answer was lost still counts. When a failure of the block is what the store did not
+take, you get that failure with the KAIT-E147 suppressed into it. To run
+a step that is recorded as failed again, fix the cause and raise its
+version (`ReadStepTest`).
+
+### No write in the block
+
+A write in a block that may run again would be a repeated write, so Kait
+refuses it with KAIT-E146 before the write's `allow` check is asked: a
+write tool called by a nested agent, through the scope's `tools` port, or
+through `Tool.admit`, `ManagedTool.call` or `asUnmanagedPort`; a
+[child agent](guide/delegation.md), which may write; `durableStep`; and
+`callAfterApproval`. Do the write after the read step, with what it
+returned. The refusal ends the call, not the step: nothing is recorded
+(`ReadStepWriteTest`).
+
+Kait sees the coroutines of the block and those it starts. It does not
+see an effect of your own code, such as an HTTP request the block sends,
+nor a tool called from a coroutine without the block's context:
+`GlobalScope`, `runBlocking`, a `CoroutineScope` of your own, or a run in
+a `RunRegistry`.
+
+### Rules for ids, nesting and owners
+
+- **One id is one kind of step.** The payload carries the kind, the
+  version and the hash of `boundTo`. A `durableStep`, a
+  `callAfterApproval`, a turn or `reconcileCompleted` that finds a read
+  step's record under its id throws KAIT-E133, and so does a `readStep`
+  that finds theirs. Nothing runs and the record stays as it is
+  (`StepKindTest`).
+- **Give each parallel branch its own id**, such as `"summary-$index"`. A
+  second call of a step whose block is running in this process throws
+  KAIT-E126 `StepRunning`.
+- **Inside a `durableStep`** a read step keeps its own record. When the
+  outer block then fails and you raise the outer step's version, the
+  read step returns what it recorded. What a read step throws ends the
+  outer block by [its own rule](#when-the-block-throws), so KAIT-E147,
+  KAIT-E148 and a failed model call leave the outer step started.
+- **Inside a `readStep`** other read steps are allowed, a `durableStep`
+  is not.
+- **Without a run lease a run has no owner.** Kait checks that the run is
+  open and still at the version the scope knows, before the block and
+  before each repeat, but two processes may both run the block. The end
+  that is stored first stays, and the other process gets KAIT-E147. Under
+  a [run lease](#run-leases) the lease is checked at the same places and
+  guards the save, so a worker whose lease ended stores nothing
+  (`ReadStepLeaseTest`, `SqliteReadStepTest`).
+- A result that is returned from the record adds nothing to the scope's
+  `usage`: its tokens counted in the run that made it.
+- A version of Kait without read steps does not know these records. Do
+  not go back to one while a run with read steps is open.
 
 ## Run leases
 
@@ -607,8 +705,8 @@ reconcile in that run, while `uncertain` names the call that delegated.
   running it again repeats, so read the events and that code's row in
   [errors](errors.md) before you act. The same goes for a run that
   failed after one of its durable steps was recorded failed, whatever
-  the code: running it again throws that step's KAIT-E127 without
-  running the block. A failed write call of a turn and a denied approval
+  the code: running it again throws that step's KAIT-E127, or KAIT-E148
+  for a read step, without running the block. A failed write call of a turn and a denied approval
   do not count: a resume reads those back as the tool's result.
 - `decide`: the run waits for a person, so decide its pending approval
   (`decide`, or `decideApproval` on the store) and then resume it.
@@ -629,7 +727,7 @@ commit or roll back together:
 | `run.created` | `version`, `epoch` when leased | the run is created |
 | `run.checkpoint`, `run.paused`, `run.resumed` | `version` | the run is saved: paused when it starts to wait, resumed when it stops waiting |
 | `run.finished` | `version` | the run is saved finished; the record is sealed and refuses later events |
-| `step.started`, `step.completed`, `step.failed` | `op`, `version`, `write` | a step's start, result or failure is recorded |
+| `step.started`, `step.completed`, `step.failed` | `op`, `version`, `write` (false for the end of a [read step](#read-steps), which has no start) | a step's start, result or failure is recorded |
 | `approval.requested`, `approval.approved`, `approval.denied`, `approval.expired`, `approval.used` | `op`, `approval`, `version` | an approval is requested, decided, decided after it expired, or used by the step it approved |
 | `lease.acquired`, `lease.lost`, `lease.released` | `epoch` | a run lease is taken, taken over from a lease that was not given up, or given up |
 
@@ -709,6 +807,13 @@ explicitly. `durableStep` records:
 | intent (`startStep`) | `{"step":<id>,"version":<version>,"boundTo":"sha256:<hex>"}` |
 | result (`completeStep`) | `{"v":1,"result":<the result as the step's serializer encodes it>}` |
 | failure (`failStep`) | `{"v":1,"type":<exception class>,"code":<its KAIT-E code>,"message":<its message>}` |
+
+`readStep` records no intent, so the end says what it is of:
+
+| Record | Payload |
+|---|---|
+| result (`completeStep`) | `{"v":1,"kind":"read","version":<version>,"boundTo":"sha256:<hex>","result":<the encoded result>}` |
+| failure (`failStep`) | `{"v":1,"kind":"read","version":<version>,"boundTo":"sha256:<hex>","end":<`Permanent`, `RetriesUsedUp` or `ResultNotEncodable`>,"type":<exception class>,"code":<its KAIT-E code>,"message":<its message, not for `RetriesUsedUp`>,"attempts":<runs of the block>}` |
 
 `reconcileCompleted` records the same result, and `reconcileFailed` the
 same failure with the type `Reconciled` and no code.

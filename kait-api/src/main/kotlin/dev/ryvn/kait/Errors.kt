@@ -303,10 +303,10 @@ public class AnswerRejectedException(
  *
  * - Misuse during a run: KAIT-E118 (blank idempotency key), E119 (a call changed after the gate), E120 (a handler
  *   called twice), E122 (reask misuse), E125 (`callModel` or a run scope port outside its run), E134 (an admitted call
- *   executed twice), E215 (an operation id reused for a different call), E218 (a `WriteRepeat.NewWrite` tool called
- *   outside a durable step of a scope with a store).
- * - Durable steps: E132 (a recorded result that cannot be read, or a result that cannot be encoded), E133 (a record
- *   bound to other input than the call's `boundTo`).
+ *   executed twice), E146 (a write in the block of a read step), E215 (an operation id reused for a different call),
+ *   E218 (a `WriteRepeat.NewWrite` tool called outside a durable step of a scope with a store).
+ * - Durable and read steps: E132 (a recorded result that cannot be read, or a result that cannot be encoded), E133 (a
+ *   record bound to other input than the call's `boundTo`, or of another kind of step).
  * - Turns and approvals: E135 (a tool that needs a person's approval reached by a call that cannot pause), E137 (a
  *   resume of a run no turn started), E138 (turn state that cannot be read), E139 (a decision for an approval the run
  *   does not have or no longer waits for), E140 and E142 (changed arguments the approval cannot take, or over the
@@ -408,4 +408,62 @@ public class DurableStepFailedException(
         "idempotency key before you run the work again.",
     outcome = RunOutcome.ToolFailure,
     code = "KAIT-E127",
+)
+
+/**
+ * The block of a read step ended, and the execution store refused or failed to record how (KAIT-E147): done, not stored,
+ * and it may run again. This call returns no result, and unless [ExecutionStore.loadRun] shows the step as ended, the
+ * next `readStep` call of it runs the block again, with every model call in it. The [cause] is what the store threw: a [StoreConnectionException], or an
+ * [ExecutionConflictException] when another process moved the run on, finished it or holds its lease.
+ */
+@ExperimentalKaitApi
+public class ReadStepNotStoredException(
+    /** Run the step belongs to. */
+    public val runId: String,
+    /** Step whose end is not stored. */
+    public val step: StepKey,
+    cause: Throwable,
+) : KaitException(
+    "Read step '${step.id}' version ${step.version} of run '$runId' ran its block, but the execution store refused or " +
+        "failed to record how it ended (${cause::class.simpleName}), so no result was returned. Unless loadRun shows the " +
+        "step as ended, its next call runs the block again, model calls included. Find out from the cause what the store " +
+        "said, then open the run again under the same run id.",
+    cause,
+    outcome = RunOutcome.CheckpointFailure,
+    code = "KAIT-E147",
+)
+
+/** Why a read step is recorded as failed, for [ReadStepFailedException]. */
+@ExperimentalKaitApi
+public enum class ReadStepFailure {
+    /** The block threw [ToolException] or [ToolDeniedException], which say that another attempt ends the same way. */
+    Permanent,
+
+    /** Every attempt the step's [ToolRetryPolicy.Transient] allows failed. */
+    RetriesUsedUp,
+
+    /** The block returned a value that the step's serializer cannot encode. */
+    ResultNotEncodable,
+}
+
+/**
+ * A read step has a recorded failure in the execution store (KAIT-E148), so its block is not run again. The call that
+ * recorded it threw the block's own exception; every later call of the step throws this one.
+ */
+@ExperimentalKaitApi
+public class ReadStepFailedException(
+    /** Run the step belongs to. */
+    public val runId: String,
+    /** Step that failed. */
+    public val step: StepKey,
+    /** Why the step was recorded as failed. */
+    public val failure: ReadStepFailure,
+    /** What was recorded of the failure: a Kait exception's message, or the class of any other exception. */
+    public val recordedMessage: String,
+) : KaitException(
+    "Read step '${step.id}' version ${step.version} of run '$runId' is recorded as failed ($failure), so its block was " +
+        "not run again. A read step has no outside effect: once the cause is fixed, raise the step's version to run it " +
+        "again. It failed with: $recordedMessage",
+    outcome = RunOutcome.ToolFailure,
+    code = "KAIT-E148",
 )

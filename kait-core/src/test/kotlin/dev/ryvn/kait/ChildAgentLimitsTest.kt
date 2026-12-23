@@ -7,6 +7,7 @@ import dev.ryvn.kait.core.budgetMiddleware
 import dev.ryvn.kait.core.childAgent
 import dev.ryvn.kait.core.childRunId
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.toolCallLimitMiddleware
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
@@ -116,6 +117,56 @@ class ChildAgentLimitsTest {
         assertEquals(4, turn.result.providerAttempts)
         assertEquals(2, shop.childRequests.get())
         assertEquals(listOf("lamp"), shop.reserved)
+    }
+
+    @Test
+    fun `a delegation that pauses counts once against a tool call limit, however often it is resumed`() = runBlocking {
+        for (cap in listOf<() -> AgentMiddleware<Customer>>({ toolCallLimitMiddleware(1) }, { toolCallLimitMiddleware("stock", 1) })) {
+            val shop = Shop()
+            val store = InMemoryExecutionStore()
+            val parent = { shop.parent(store, shop.child(store, approval = true)) { middleware { use(cap()) } } }
+            val alias = assertIs<Turn.AwaitingApproval>(parent().start("Reserve", alice, "r1", owner = aliceOwner)).approvals.single().approvalId
+            repeat(2) { assertIs<Turn.AwaitingApproval>(parent().resume("r1", alice, aliceOwner)) }
+
+            assertIs<Turn.Completed>(parent().resume("r1", alice, aliceOwner, ApprovalDecision.approve(alias, by = "manager-bob")))
+
+            assertEquals(listOf("lamp"), shop.reserved)
+        }
+    }
+
+    @Test
+    fun `a second delegation is over a limit of one, after a pause of the first`() = runBlocking {
+        val twice = TurnScript(calls(delegate("p1")), calls(delegate("p2")))
+        val parent = {
+            shop.parent(store, shop.child(store, approval = true), model = twice.model()) { middleware { use(toolCallLimitMiddleware(1)) } }
+        }
+        val alias = assertIs<Turn.AwaitingApproval>(parent().start("Reserve", alice, "r1", owner = aliceOwner)).approvals.single().approvalId
+
+        assertFailsWith<LimitExceededException> {
+            parent().resume("r1", alice, aliceOwner, ApprovalDecision.approve(alias, by = "manager-bob"))
+        }
+
+        assertEquals(listOf("lamp"), shop.reserved)
+    }
+
+    @Test
+    fun `a delegation counted before a pause stays counted when a middleware answers it on the resume`() = runBlocking {
+        val twice = TurnScript(calls(delegate("p1")), calls(delegate("p2")))
+        var answers = false
+        val parent = {
+            shop.parent(store, shop.child(store, approval = true), model = twice.model()) {
+                middleware {
+                    wrapToolCall { request, handler -> if (answers && twice.requests.size == 1) ToolResult(request.call.id, "skipped") else handler(request) }
+                    use(toolCallLimitMiddleware(1))
+                }
+            }
+        }
+        assertIs<Turn.AwaitingApproval>(parent().start("Reserve", alice, "r1", owner = aliceOwner))
+        answers = true
+
+        assertFailsWith<LimitExceededException> { parent().resume("r1", alice, aliceOwner) }
+
+        assertEquals(emptyList(), shop.reserved)
     }
 
     @Test

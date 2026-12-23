@@ -62,6 +62,10 @@ internal class TurnDesk {
     @Volatile
     var bookingChangesCatalog: Boolean = false
 
+    /** Runs before a note is written, with its text. */
+    @Volatile
+    var onNote: suspend (String) -> Unit = {}
+
     /** A new agent over [store], as a new process would build it. */
     fun agent(
         model: ChatModel,
@@ -72,7 +76,9 @@ internal class TurnDesk {
         noteNeedsPerson: Boolean = false,
         use: List<AgentMiddleware<Customer>> = emptyList(),
         editable: Boolean = false,
+        settings: AgentBuilder<Customer>.() -> Unit = {},
     ): Agent<Customer> = createAgent<Customer> {
+        settings()
         this.model = model
         executionStore = store
         this.checkpointer = checkpointer
@@ -117,6 +123,7 @@ internal class TurnDesk {
                 BookingTool.Missing -> Unit
             }
             val addNote: suspend (TurnNote, Customer, String) -> String = { note, _, _ ->
+                onNote(note.text)
                 ops += "note ${note.text}"
                 "noted"
             }

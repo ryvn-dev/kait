@@ -202,7 +202,7 @@ internal suspend fun ExecutionStore.hasUnstartedWork(stored: StoredRun): Boolean
         is TurnCheckpoint.Committing -> false
         is TurnCheckpoint.Tools -> checkpoint.calls.indices.any { index ->
             when {
-                index in checkpoint.results || stored.stepRecord(turnStep(checkpoint.progress.step, index)) != null -> false
+                index in checkpoint.results || stored.hasRecord(turnStep(checkpoint.progress.step, index)) -> false
                 checkpoint.link?.index == index -> loadRun(checkpoint.link.childId)?.let { hasUnstartedWork(it) } ?: true
                 else -> true
             }

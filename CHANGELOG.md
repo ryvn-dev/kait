@@ -8,6 +8,15 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- `readStep` on a run scope (experimental) is a step for work without an
+  outside effect, such as a model call. It records only how its block
+  ended, so nothing stays started after a crash and the block runs again
+  until its end is stored; the model may be billed again at every crash,
+  without a bound across process deaths. A write in the block is refused
+  before its allow check (KAIT-E146). An end the store did not take is
+  `ReadStepNotStoredException` (KAIT-E147), and a step recorded as failed
+  throws `ReadStepFailedException` (KAIT-E148) until its version is raised.
+  [Read steps](docs/durable-steps.md#read-steps) has the rules.
 - `verifyWrites` in `kait-test` (experimental) searches your application
   for a history that writes twice, drops a write or reports one wrongly.
   It takes how to build the application on a store and what its callers
@@ -33,9 +42,46 @@ pre-release: the API may change in any 0.x version.
   resumed turn goes on where it was, and `FakeModel.byPrompt` picks the
   script by a text in the prompt, for branches that run at the same time.
   All three are experimental.
+- An approval rule over a whole turn (experimental):
+  `requireApproval(..., because = { input, earlier -> text },
+  onlyWhen = { input, context, earlier -> Boolean })`. `earlier` is the
+  turn's earlier calls of the tool, so two refunds of 60 no longer pass a
+  limit of 100, in one reply, over several, or after a restart. A call
+  whose outcome is unknown keeps counting until it is reconciled, and an
+  approver's changed arguments count as changed.
+  [A limit over the turn](docs/approval-in-the-loop.md#a-limit-over-the-turn)
+- `PendingApproval.because` (experimental) tells the approver why the call
+  needs a person. The `kaitTurns` routes send it as `because`, null where
+  they send no arguments.
+- `toolCallLimitMiddleware(tool, maxToolCalls)` (experimental) caps the
+  calls of one tool over a whole turn. An agent without that tool is not
+  built (KAIT-E216).
+- The agent manifest (experimental) says for each tool with an approval
+  whether it is conditional, counts over the call or the turn, and is
+  editable (`tools[].approval`), and lists every limit that is set with
+  its scope: `call`, `reply`, `invocation` or `turn` (`limits.declared`).
+- `FailureRules` (experimental, for runtimes) is the one place that says
+  which failures are transient, which keep a turn, and after which codes
+  a resume may pass.
 
 ### Changed
 
+- `onlyWhen` of `requireApproval` (experimental) is a `suspend` function,
+  so it can read a limit from a database or a service. Source stays the
+  same; code compiled against 0.2.0-alpha.2 or earlier that calls
+  `requireApproval` with `onlyWhen` must be compiled again. A
+  cancellation or the run's timeout while it waits leaves the turn as it
+  was, with nothing of the reply run.
+- The protected `Agent.needsPerson` (experimental, for runtimes) suspends
+  and takes the turn's earlier calls.
+- A model attempt that failed counts in `usage`, `budgetMiddleware` and
+  `withBudget` with what it is known to have used: what the provider
+  reported before it broke, or, for a budget, an estimate when it had
+  begun to answer or was cut off. A retry is checked against the budgets
+  before it is sent. So a run whose attempts fail can reach its budget
+  earlier than before.
+- `ExecutionStoreContract` has one more test: an end recorded without a
+  start is final, and repeating it is idempotent.
 - A call with a step of its own, a write of a turn or a call after
   approval, has its end stored in that step before the run's record is
   told of it. When the store takes the step and then fails to take the
@@ -63,6 +109,23 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
+- `modelCallLimitMiddleware` and `toolCallLimitMiddleware` keep their
+  count when an agent with another middleware added before them resumes
+  the turn. The count was found by the middleware's position, so it
+  started from zero and the turn could go over the limit.
+- `toolCallLimitMiddleware` counts a write that ran right before the
+  process stopped. A resume read the write back from its step without
+  counting it, so the turn could make one call more for each.
+- A call to a child agent counts once against `toolCallLimitMiddleware`
+  when its turn pauses and is resumed. It counted again on every resume,
+  so the turn could fail at its limit with calls left.
+- One step id and version is one kind of step, and every reader of a
+  stored step checks it. `callAfterApproval` under the id and version of a
+  recorded `durableStep` throws KAIT-E133. It used to return that step's
+  record as the tool's own result, `Completed` for a completed step,
+  though the approved call never ran. `durableStep` over the record of a
+  tool call throws KAIT-E133 as before, and the message now names the
+  kinds. Records written by earlier versions are read as before.
 - When the store does not take the end of a write's step, the run's
   record says `Unknown` like everyone else. It said `Completed`.
 - The step and the run's record of a read after approval give it the

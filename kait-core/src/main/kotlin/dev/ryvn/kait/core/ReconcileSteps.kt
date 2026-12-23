@@ -10,7 +10,6 @@ import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolCallOutcome
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.serializer
 
@@ -26,8 +25,9 @@ import kotlinx.serialization.serializer
  *
  * Only a started step is changed. A step that ended throws KAIT-E126 (`StepCompleted` or `StepFailed`), a step still
  * started in a finished run `RunFinished`, a run another writer changed meanwhile `StaleVersion`, a run this store does
- * not hold `RunNotFound`, and a step without a record, or one your own code started with `startStep` in a form of its
- * own, [IllegalArgumentException]; nothing is recorded then.
+ * not hold `RunNotFound`, a step that `readStep` recorded, which is never left started, KAIT-E133, and a step without a
+ * record, or one your own code started with `startStep` in a form of its own, [IllegalArgumentException]; nothing is
+ * recorded then.
  * A leased run is reconciled inside [dev.ryvn.kait.RunLeases.withRunLease], as with [ExecutionStore.completeStep].
  */
 @ExperimentalKaitApi
@@ -47,6 +47,7 @@ public suspend fun <T> ExecutionStore.reconcileCompleted(
     val payload = when (started.kind) {
         StepKind.Durable -> durableResultPayload(encoded)
         StepKind.Tool -> toolStepPayload(ToolCallOutcome.Completed, textOf(encoded))
+        StepKind.Read -> throw neverStarted(step)
     }
     recordOutcome(runId, step, "completed") { completeStep(runId, step, payload, started.runVersion) }
 }
@@ -66,14 +67,13 @@ public suspend fun ExecutionStore.reconcileFailed(runId: String, step: StepKey, 
     val payload = when (started.kind) {
         StepKind.Durable -> durableFailurePayload(RECONCILED, code = null, message = reason)
         StepKind.Tool -> toolStepPayload(ToolCallOutcome.Failed, reason)
+        StepKind.Read -> throw neverStarted(step)
     }
     recordOutcome(runId, step, "failed") { failStep(runId, step, payload, started.runVersion) }
 }
 
 /** The failure type a step reconciled by [reconcileFailed] records, where the runtime records an exception's class. */
 private const val RECONCILED = "Reconciled"
-
-private enum class StepKind { Durable, Tool }
 
 /** A started step to reconcile: which of the runtime's calls started it, and the run version it was read at. */
 private class StartedStep(val kind: StepKind, val runVersion: Long)
@@ -82,7 +82,7 @@ private class StartedStep(val kind: StepKind, val runVersion: Long)
 private suspend fun ExecutionStore.startedStep(runId: String, step: StepKey): StartedStep {
     val stored = loadRun(runId) ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
     val name = "Step '${step.id}' version ${step.version} of run '$runId'"
-    val intent = when (val record = stored.stepRecord(step)) {
+    val intent = when (val record = stored.reconcilableRecord(step)) {
         is StepRecord.Started -> {
             if (stored.run.status == RunStatus.Finished) {
                 throw ExecutionConflictException(
@@ -101,22 +101,15 @@ private suspend fun ExecutionStore.startedStep(runId: String, step: StepKey): St
                 "write did not take effect; the run record lists it as uncertain until such a call completed.",
         )
     }
-    val kind = kindOf(intent) ?: throw IllegalArgumentException(
+    val kind = kindOfIntent(intent) ?: throw IllegalArgumentException(
         "$name was not started by durableStep or by a tool call that runs after approval, so its record is in a form " +
             "only your code knows. Record it with completeStep or failStep in that form.",
     )
     return StartedStep(kind, stored.run.version)
 }
 
-/** Which of the runtime's calls wrote [intent]; null for one written by the application. */
-private fun kindOf(intent: JsonElement): StepKind? {
-    fun names(key: String) = ((intent as? JsonObject)?.get(key) as? JsonPrimitive)?.isString == true
-    return when {
-        names("tool") -> StepKind.Tool
-        names("step") && names("boundTo") -> StepKind.Durable
-        else -> null
-    }
-}
+@OptIn(ExperimentalKaitApi::class)
+private fun neverStarted(step: StepKey) = IllegalStateException("Read step '${step.id}' has a start, and readStep records none.")
 
 /** What a tool call reads of a result [encoded] as JSON: a string's content, and the JSON of anything else. */
 private fun textOf(encoded: JsonElement): String =

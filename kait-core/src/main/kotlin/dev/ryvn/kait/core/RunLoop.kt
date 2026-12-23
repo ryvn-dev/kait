@@ -26,6 +26,7 @@ import dev.ryvn.kait.ModelRefusalException
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.StructuredCheck
 import dev.ryvn.kait.StructuredOutput
 import dev.ryvn.kait.StructuredOutputException
@@ -221,8 +222,11 @@ internal class RunLoop<C>(
         val loopRun = currentCoroutineContext()[KaitRun] as? LoopRun
         val storeFailures = session?.durable?.storeFailures ?: StoreFailures()
 
+        // The limits that count over the turn, each with this run's counter for it.
+        val turnLimits = middlewareLimits(middleware).mapNotNull { limit -> limit.counter?.let { limit to it } }
+
         fun limitCounts(): Map<String, Int> =
-            limitCounters(middleware).mapValues { (_, name) -> loopRun?.counter(name)?.get() ?: 0 }
+            turnLimits.associate { (limit, counter) -> limit.storedKey to (loopRun?.counter(counter)?.get() ?: 0) }
 
         /** How far the turn came, for the checkpoint it saves next. */
         fun progress(limits: Map<String, Int> = limitCounts()): TurnProgress {
@@ -304,7 +308,8 @@ internal class RunLoop<C>(
                 tokens.set(TokenTotals(progress.inputTokens, progress.outputTokens))
                 // Limits count the whole turn: the counts before it stopped go on, whichever process resumes it.
                 loopRun?.providerAttempts?.set(progress.providerAttempts)
-                for ((key, name) in limitCounters(middleware)) loopRun?.counter(name)?.set(progress.limitCounts[key] ?: 0)
+                val counted = limitCountsByName(progress.limitCounts)
+                for ((limit, counter) in turnLimits) loopRun?.counter(counter)?.set(counted[limit.name] ?: 0)
                 loadedVersion = progress.conversationVersion
                 versionedStore = (checkpointer?.versioning as? CheckpointVersioning.CompareAndSet)?.store
             } else {
@@ -321,9 +326,11 @@ internal class RunLoop<C>(
             // The turn had its answer when it stopped: only its conversation is still to be saved.
             if (restored is TurnCheckpoint.Committing) result = restored.result(loopRun?.runId ?: "")
             if (resumed != null) {
+                val stored = session!!.durable.let { durable -> durable.mutex.withLock { durable.loadOrCreate() } }
+                loopRun?.let { countRecorded(it, middleware, resumed, stored) }
                 val visible = resumed.visibleTools?.let { toolsByName.keys intersect it }
                 val toolResults = turnTools.execute(
-                    session!!, resumed.calls, context, emit, visible, step, resumed.results, resumed.bindings, resumed.link,
+                    session, resumed.calls, context, emit, visible, step, resumed.results, resumed.bindings, resumed.link,
                     resumed.unasked,
                 ) { results, bindings -> toolsCheckpoint(resumed.calls, resumed.visibleTools, results, bindings, resumed.unasked) }
                 if (toolResults == null) {
@@ -367,12 +374,31 @@ internal class RunLoop<C>(
                 // Each attempt is counted in the turn before it is sent, so an attempt whose answer never came is not lost.
                 // The limits count the model call once, however many resumes it takes, so the turn keeps them as they were.
                 val limits = limitCounts()
+                var savedTokens: Long? = null
                 val beforeSend: (suspend () -> Unit)? = session?.let { kept ->
-                    { kept.save(RunStatus.Running) { modelCheckpoint(limits, prefix) } }
+                    {
+                        savedTokens = null
+                        kept.save(RunStatus.Running) { modelCheckpoint(limits, prefix) }
+                        savedTokens = tokens.get().total
+                    }
                 }
-                val (response, providerUsage) = modelCaller.callModel(request, context, emit, beforeSend = beforeSend) { sent ->
-                    val shown = sent.tools.map { it.name }.toSet()
-                    visibleTools.updateAndGet { current -> if (current == null) shown else shown intersect current }
+                val (response, providerUsage) = try {
+                    modelCaller.callModel(request, context, emit, beforeSend = beforeSend) { sent ->
+                        val shown = sent.tools.map { it.name }.toSet()
+                        visibleTools.updateAndGet { current -> if (current == null) shown else shown intersect current }
+                    }
+                } catch (e: Throwable) {
+                    // The turn goes on after this failure, so what the last attempt used is saved with it; after a store that
+                    // failed or refused, nothing more is changed.
+                    val used = savedTokens?.let { tokens.get().total > it } == true
+                    if (session != null && used && keepsTurn(e) && e !is StoreConnectionException && e !is ExecutionConflictException) {
+                        try {
+                            despiteCancellation(cleanupTimeout) { session.save(RunStatus.Running) { modelCheckpoint(limits, prefix) } }
+                        } catch (unsaved: Exception) {
+                            e.addSuppressed(unsaved)
+                        }
+                    }
+                    throw e
                 }
                 response.refusal?.takeIf { it.isNotBlank() }?.let {
                     throw ModelRefusalException(it)
@@ -529,8 +555,9 @@ internal class RunLoop<C>(
                     }
                 } else if (session != null) {
                     val visible = visibleTools.get()
-                    val unasked = turnTools.unasked(session.durable.runId, toolCalls, context)
-                    val entered = toolsCheckpoint(toolCalls, visible, emptyMap(), emptyMap(), unasked)
+                    val asked = toolsCheckpoint(toolCalls, visible, emptyMap(), emptyMap(), unasked = emptySet())
+                    val unasked = turnTools.unasked(session, asked, context)
+                    val entered = asked.withUnasked(unasked)
                     session.save(entered, RunStatus.Running)
                     turnTools.execute(session, toolCalls, context, emit, visible, step, emptyMap(), emptyMap(), null, unasked) { results, bindings ->
                         toolsCheckpoint(toolCalls, visible, results, bindings, unasked)
