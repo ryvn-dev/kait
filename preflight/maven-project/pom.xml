@@ -10,7 +10,7 @@
     <name>Kait release rehearsal with Apache Maven</name>
 
     <properties>
-        <kait.version>0.1.0-alpha.1</kait.version>
+        <!-- No default for kait.version: pass -Dkait.version with the version in build.gradle.kts (RELEASING.md, step 3). -->
         <kait.repository>file://${project.basedir}/../../build/preflight-repo</kait.repository>
         <kotlin.version>2.5.0</kotlin.version>
         <kotlin.compiler.jvmTarget>17</kotlin.compiler.jvmTarget>
@@ -28,6 +28,12 @@
     </repositories>
 
     <dependencies>
+        <!-- At the compiler's version: Maven would otherwise take the 2.2.0 that Kait's POMs declare. -->
+        <dependency>
+            <groupId>org.jetbrains.kotlin</groupId>
+            <artifactId>kotlin-stdlib</artifactId>
+            <version>${kotlin.version}</version>
+        </dependency>
         <dependency>
             <groupId>io.github.ryvn-dev</groupId>
             <artifactId>kait</artifactId>

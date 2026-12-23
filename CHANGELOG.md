@@ -515,6 +515,9 @@ behaviour.
   out, with a `WriteCallRecorder`, whether a failed `invoke` called a
   write (docs/guide/tools.md); that an `eventId` is unique within one
   stream (docs/events.md).
+- Docs: a Maven project declares `kotlin-stdlib` at the version of its
+  Kotlin compiler, since Maven otherwise takes the 2.2.0 that Kait's
+  POMs name (docs/compatibility.md).
 
 ### Changed
 - A call to a tool that does not exist is answered with the tools the

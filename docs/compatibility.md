@@ -13,7 +13,7 @@ Oldest consumer Kotlin tested: 2.2.0
 | JVM bytecode | Java 17 target (`jvmTarget = 17`) in every module | JDK 21 (Temurin) for the release gate `preflight`, and JDK 17 (Temurin) for `rehearseRelease` before each release, both run by hand while GitHub Actions is switched off; `.github/workflows/ci.yml` holds the gate on JDK 17 and 21 for when it is switched on (see RELEASING.md) |
 | Kotlin, library | Kotlin 2.5.0 compiler; the published modules' main code uses `languageVersion` and `apiVersion` 2.2, so their class metadata is version 2.2.0 | Every module's tests run on Kotlin 2.5.0 |
 | Kotlin, consumer | | `preflight/kotlin-floor` with the Kotlin Gradle and serialization plugins 2.2.0; `preflight/consumer`, `preflight/api-consumer` and `preflight/maven-consumer` with 2.5.0 |
-| kotlin-stdlib | POMs declare 2.2.0, the floor for compiling against Kait. Kait's own dependencies need a newer one at run time: kotlinx-serialization-json 1.11.0 declares 2.3.20 and Ktor 3.6.3 declares 2.3.21 | Resolved by each build: the 2.2.0 consumer compiles with 2.2.0 and runs on 2.3.21 |
+| kotlin-stdlib | POMs declare 2.2.0, the floor for compiling against Kait. Kait's own dependencies need a newer one at run time: kotlinx-serialization-json 1.11.0 declares 2.3.20 and Ktor 3.6.3 declares 2.3.21 | Resolved by each build: the 2.2.0 consumer compiles with 2.2.0 and runs on 2.3.21, because Gradle takes the newest. Maven takes the 2.2.0 of Kait's POMs, so a Maven project declares its own ([With Maven](#with-maven)) |
 | Ktor (`kait-openai`, `kait-ktor`) | 3.6.3 | Ktor 3.6.3 client and test host |
 | kotlinx.coroutines | 1.11.0 | The catalog version in the repository's builds; not pinned, so a dependency may raise it, and no check fails then |
 | kotlinx.serialization | 1.11.0 | The catalog version in the repository's builds; not pinned, so a dependency may raise it, and no check fails then |
@@ -74,6 +74,28 @@ newer than its own.
 - kotlinx-coroutines stays at 1.11.0: Ktor 3.6.3 requires 1.11.0, so a
   lower declaration would not reach `kait` users, and its metadata
   (2.2.0) does not limit the floor.
+
+### With Maven
+
+Declare `kotlin-stdlib` yourself, at the version of your Kotlin
+compiler:
+
+```xml
+<dependency>
+    <groupId>org.jetbrains.kotlin</groupId>
+    <artifactId>kotlin-stdlib</artifactId>
+    <version>${kotlin.version}</version>
+</dependency>
+```
+
+Maven takes the nearest declaration of a library, not the newest, so
+without this one it takes the 2.2.0 that Kait's POMs declare. A program
+compiled by Kotlin 2.5.0 then fails with `NoClassDefFoundError` when it
+runs. With `kait-ktor` the version must also be 2.3.21 or newer,
+whatever compiler you use: `ktor-server-core` 3.6.3 brings
+`kotlin-reflect` 2.3.21, which needs classes that 2.2.0 does not have,
+and the first model call fails without them. Gradle takes the newest
+version by itself and needs nothing here.
 
 ### Not tested
 

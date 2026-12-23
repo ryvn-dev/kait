@@ -42,7 +42,10 @@ dependencies {
 application { mainClass.set("MainKt") }
 ```
 
-`settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`.
+`settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`. With Maven, also [declare `kotlin-stdlib`](docs/compatibility.md#with-maven).
+
+`openAi("gpt-6-luna")` is the main branch's form. With `0.1.0-alpha.1` write
+`openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")`, here and in the other examples.
 
 Set your OpenAI key and run it (`gradle run` does the same in a directory without the Gradle wrapper):
 

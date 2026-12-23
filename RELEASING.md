@@ -234,12 +234,20 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
 
       ```bash
       docker run --rm -v "$PWD":/w -w /w/preflight/maven-project maven:3-eclipse-temurin-21 \
-        mvn -B -ntp -Dmaven.repo.local=/tmp/m2 verify exec:java
+        mvn -B -ntp -Dmaven.repo.local=/tmp/m2 \
+        -Dkait.version="$(sed -n 's/^ *version = "\(.*\)"$/\1/p' build.gradle.kts)" verify exec:java
       ```
+
+      The version comes from `build.gradle.kts`, so the project tests the
+      artifacts this release built; its `pom.xml` has no version of its
+      own, and Maven stops with an invalid version when the option is
+      missing.
 
       `preflight/maven-project` is a plain `pom.xml` that depends on
       `kait`, `kait-ktor`, and `kait-test`, compiles a quickstart agent
-      with `kotlin-maven-plugin`, runs `ExecutionStoreContract` under
+      with `kotlin-maven-plugin`, declares `kotlin-stdlib` at the
+      compiler's version as a Maven user must
+      ([compatibility](docs/compatibility.md#with-maven)), runs `ExecutionStoreContract` under
       Surefire, and runs the agent with `exec:java`. It must end
       `BUILD SUCCESS`, with Surefire reporting every `ExecutionStoreContract`
       case and the project's own test, 0 failures, and
