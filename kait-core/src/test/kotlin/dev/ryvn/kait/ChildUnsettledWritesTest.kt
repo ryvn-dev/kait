@@ -332,4 +332,28 @@ class ChildUnsettledWritesTest {
         assertEquals(listOf(listOf(child, "reserve", step.id, "Completed")), childWrites("r1"))
         assertEquals("done", summary("r1").next())
     }
+
+    @Test
+    fun `a resume adds the child's write that the record missed when the turn stopped after the answer`() = runBlocking {
+        rejectedAfterTheWrite()
+        var down = true
+        val losing = object : RunRecords by store, RunLeases {
+            override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = store.withRunLease(runId, block)
+
+            override suspend fun checkRunLease(runId: String) = store.checkRunLease(runId)
+
+            override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
+                if (down && event["kind"] == JsonPrimitive("child.write")) throw IOException("connection reset")
+                store.appendRunEvent(runId, eventId, event)
+            }
+        }
+        assertFailsWith<IOException> { parent(losing).start("Reserve", alice, "r1", owner = aliceOwner) }
+        assertEquals(emptyList(), childWrites("r1"))
+
+        down = false
+        assertTold(output(parent(losing).resume("r1", alice, aliceOwner)).text)
+
+        assertEquals(listOf(listOf(child, "reserve", step.id, "Completed")), childWrites("r1"))
+        assertEquals("done", summary("r1").next())
+    }
 }

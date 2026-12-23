@@ -160,7 +160,10 @@ internal class ChildCalls<C>(
         turn.delegated = null
         known[0]?.let { result ->
             // The turn stopped after it saved the result: what its record still misses of the call is added first.
-            link?.let { recordEnd(turn, step, it, result.outcome) }
+            link?.let {
+                if (it.returned) recordWrites(turn, step, it, writesReturned(it))
+                recordEnd(turn, step, it, result.outcome)
+            }
             return listOf(result.withToolCallId(call.id))
         }
         val parentId = turn.durable.runId
@@ -445,13 +448,7 @@ internal class ChildCalls<C>(
         }
         /** The end of a child that finished as [finished] holds it, with everything it spent counted. */
         suspend fun returned(finished: StoredRun): ChildEnd {
-            val read = receiptOf(parentId, childId, finished, expected)
-            val receipt = if (read.writes != null) {
-                read
-            } else {
-                val writes = store.writesOf(finished, child.lastDelegatingStep).filter { it.outcome != ToolCallOutcome.Failed }
-                ChildReceipt(read.completed, read.text, read.code, read.charge, writes)
-            }
+            val receipt = withWrites(receiptOf(parentId, childId, finished, expected), finished, child)
             tally.count(receipt.charge)
             return ChildEnd.Returned(receipt)
         }
@@ -506,6 +503,20 @@ internal class ChildCalls<C>(
             throw changedSetup(parentId, "child run of agent '${expected.name}' was linked to another call or agent setup")
         }
         return receipt
+    }
+
+    /** [receipt] of the [finished] run of [child] with its writes, which one saved before receipts held them reads from the run. */
+    private suspend fun withWrites(receipt: ChildReceipt, finished: StoredRun, child: LoopAgent<C>): ChildReceipt {
+        if (receipt.writes != null) return receipt
+        val writes = store.writesOf(finished, child.lastDelegatingStep).filter { it.outcome != ToolCallOutcome.Failed }
+        return ChildReceipt(receipt.completed, receipt.text, receipt.code, receipt.charge, writes)
+    }
+
+    /** The [writesToTell] of the child of [link], which returned the result the turn holds. */
+    private suspend fun writesReturned(link: ParentLink): List<ChildWrite> {
+        val finished = store.loadRun(link.childId)?.takeIf { it.run.status == RunStatus.Finished } ?: return emptyList()
+        val (_, receipt) = TurnCheckpoint.finishedChild(link.childId, finished.run.state) ?: return emptyList()
+        return writesToTell(withWrites(receipt, finished, children.getValue(link.name)))
     }
 
     /** The writes of open child run [stored] of agent [child] and of the runs below it. */
