@@ -12,6 +12,7 @@ One task each, in the order most projects need them:
 - [Streaming](guide/streaming.md): events as the run goes, failures, cancellation
 - [Ktor](guide/ktor.md): serve an agent over HTTP with JSON and server-sent events
 - [Testing](guide/testing.md): offline tests with `FakeModel`
+- [Search for a history that writes twice](guide/verify.md): `verifyWrites` stops your application at every change it stores and loses or delays its outside calls (experimental)
 - [Models](guide/models.md): OpenAI, the Responses API, Ollama and other compatible servers
 - [Delegating to another agent](guide/delegation.md): one agent hands a task to another, and a stopped turn resumes
 - [Production](guide/production.md): defaults, time limits, retries, budgets, guardrails

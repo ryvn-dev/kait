@@ -1,0 +1,230 @@
+# Search for a history that writes twice
+
+`verifyWrites` in `kait-test` takes your application, stops it at every change it stores, loses and delays its outside
+calls, moves the clock, and looks for a history in which a write is made twice, dropped, or reported wrongly. It is
+experimental. Every Kotlin snippet on this page compiles in the repository's build.
+
+Rules:
+
+1. Build **everything the application keeps in memory inside `app`**. It is called again after every stop.
+2. Give the agent the `store` of that block, and let its write tools call **`system.act(key)`** with the idempotency key
+   the handler got, in place of the real system. Settle an unknown write with `system.find(key)`.
+3. Script the model with `FakeModel.byRound` or `FakeModel.byPrompt`. `FakeModel.ofSteps` begins again after a restart.
+4. Put **one request into each `call`**, with the same business id each time: a caller who got no answer asks again.
+5. A `call` that returns says "done" and one that throws says "not done, or not known". `recover` throws while a write is
+   open whose outcome is unknown.
+6. Run it in `runTest`, where delays take no time. In `runBlocking` every retry really waits, so the search ends after 60
+   seconds with pairs left over; use it only for an application that needs real threads or a real database.
+7. A pass says that no counterexample was found in the histories it counts. Read the list "Not searched" below it.
+
+## The test
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#test -->
+```kotlin
+@Test
+fun `no payout is made twice`() = runTest {
+    verifyWrites(createStore = { clock -> InMemoryExecutionStore(clock = clock) }, app = { payouts() }) {
+        call("request") { it.request("p1") }
+        call("approve") { it.approve("p1", by = "ann") }
+        recover { it.recover() }
+    }
+}
+
+private fun CrashTest.Process.payouts() = Payouts(store, bank(system), payingModel())
+
+private fun bank(system: CountingSystem) = object : Bank {
+    override suspend fun pay(key: String): String = system.act(key, answer = "paid")
+
+    override suspend fun find(key: String): String? = system.find(key)
+}
+
+private fun payingModel() = FakeModel.byRound(FakeStep.toolCall("pay", """{"id":"p1"}"""), FakeStep.reply("Done."))
+```
+
+That is all it needs: how to build the application on a store, what its callers do, and what it does when it comes up.
+It runs some 800 histories in a few seconds.
+
+## A counterexample
+
+It comes as an AssertionError. This one is from the same application with one difference: `approve` asked the bank as
+soon as the outcome of a payment was unknown, and took "not found" for "not paid":
+
+```text
+verifyWrites found a counterexample. Broken rule: A write stored as failed took no effect.
+Found: step "tool-call:0:0" of run "p1" is stored as failed, and "pay-p1" took effect.
+What to do: The application took "not found" for "did not happen" while the first call was still in flight. [...]
+Replay this history alone: add  replay = listOf("late@act#1"), budget = 0  to verifyWrites(...).
+The history, late@act#1:
+  1. The caller calls "request".
+  2. Run "p1" stores a request for a person's approval of step "tool-call:0:0".
+  3. "request" returns "requested".
+  4. The caller calls "approve".
+  5. The person's decision, approved, is stored.
+  6. The start of step "tool-call:0:0" of run "p1" is stored.
+  7. The outside system gets a call with key "pay-p1". The connection breaks, the application sees an IOException, and
+     the outside system goes on working [late@act#1].
+  8. The application asks the outside system about key "pay-p1": not found.
+  9. The end of step "tool-call:0:0" of run "p1", failed, is stored.
+  [...]
+  15. The write with key "pay-p1" takes effect.
+```
+
+Gradle prints only the class of a failed assertion unless you ask for more, and nothing of what a passing test prints:
+
+<!-- illustrative: Gradle test options, not compiled code. -->
+```kotlin
+tasks.test {
+    useJUnitPlatform()
+    testLogging {
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = true
+    }
+}
+```
+
+## Keep a found history as a test
+
+Leave the history in `replay` once the application is corrected. It runs first, and the search goes on after it. With
+`budget = 0` only the replayed histories run, and their steps are printed also when they pass:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#replay -->
+```kotlin
+verifyWrites(
+    createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+    app = { payouts() },
+    replay = listOf("late@act#1"), // runs before the search; with budget = 0 it runs alone
+) {
+    call("request") { it.request("p1") }
+    call("approve") { it.approve("p1", by = "ann") }
+    recover { it.recover() }
+    invariant("at most one payout is made") { assertTrue(system.effects.size <= 1) }
+}
+```
+
+A history names its faults by the event they come at: `late@act#1` is the first outside call, `stop-after@StepStart#2` the
+second start of a write, `again@approve#1` the first `approve`. It stays valid until the scenario no longer has that
+event; then the test fails and says so.
+
+## A recovery that passes
+
+The hard part is the write whose outcome is unknown. The outside system may still be working on it, so its "not found" is
+an answer only once the lease of the write is over. A resume that finds a write already started throws `StepRunning` until
+then and `StepOutcomeUnknown` after. The `start` or `resume` that sent the write throws `StepOutcomeUnknown` at once:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/Payouts.kt#recover -->
+```kotlin
+/** Runs when a process starts and on a timer. It throws while a payment is open whose outcome is unknown. */
+suspend fun recover() {
+    val open = store.listResumableRuns(limit = 100).filterNot { goOn(it.runId) }.map { it.runId }
+    check(open.isEmpty()) { "outcome still unknown: $open" }
+}
+
+/** Resumes run [id]; false when it has a write that must stay open for now. */
+private suspend fun goOn(id: String): Boolean {
+    while (true) {
+        val openBefore = store.loadRun(id)?.outcomeUnknown.orEmpty().map { it.step }
+        try {
+            agent.resume(id, owner)
+            return true
+        } catch (e: ExecutionConflictException) {
+            val step = e.step ?: throw e
+            if (e.reason == ExecutionConflictReason.StepRunning) return false // its lease is not over
+            if (e.reason != ExecutionConflictReason.StepOutcomeUnknown) throw e
+            if (step !in openBefore) return false // this resume sent it, so it may still be on its way
+            val answer = bank.find("pay-$id")
+            if (answer != null) store.reconcileCompleted(id, step, answer) else store.reconcileFailed(id, step, "not paid")
+        }
+    }
+}
+```
+
+The application around it:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/Payouts.kt#application -->
+```kotlin
+class Payouts(private val store: ExecutionStore, private val bank: Bank, chatModel: ChatModel) {
+    private val owner = TurnOwner(principal = "shop", tenant = "acme")
+
+    private val agent = createAgent {
+        model = chatModel
+        executionStore = store
+        tools {
+            writeTool<Payout>(
+                "pay",
+                "Pays a payout.",
+                allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = { payout, _ -> "pay-${payout.id}" },
+                approval = requireApproval(
+                    principal = { _, _ -> "shop" },
+                    tenant = { _, _ -> "acme" },
+                    domainVersion = { _, _ -> "1" },
+                    approvers = { _, decidedBy -> decidedBy == "ann" },
+                    expiresIn = 1.hours,
+                ),
+            ) { _, _, key -> bank.pay(key) } // an exception passes through: the outcome is unknown
+        }
+    }
+
+    suspend fun request(id: String) {
+        if (store.loadRun(id) == null) agent.start("Pay $id.", runId = id, owner = owner)
+    }
+
+    suspend fun approve(id: String, by: String): String {
+        val asked = agent.pendingApprovals(id, owner)
+        if (asked.isNotEmpty()) agent.resume(id, owner, *asked.map { ApprovalDecision.approve(it.approvalId, by) }.toTypedArray())
+        return if (store.loadRun(id)?.steps.orEmpty().any { it is StepRecord.Completed }) "paid" else "not paid"
+    }
+```
+
+## What it tries
+
+First the scenario without a fault, which must succeed. Then every history with one of these faults, then those with two,
+up to `budget` histories in all:
+
+| Fault | What happens |
+|---|---|
+| `stop-before`, `stop-after` | the process stops just before or right after a change is stored; a new one starts, runs `recover`, and the caller asks again |
+| `store-down` | the store takes no change from here until the call ends |
+| `lost` | the outside call takes effect, and its answer is lost |
+| `unsent` | the outside call fails and never arrives |
+| `late` | the outside call fails for the application, and takes effect up to 60 seconds later |
+| `hang` | the outside call is never answered, and takes effect later; only in `runTest` |
+| `stop-in-flight` | the process stops during the outside call, which takes effect later |
+| `find-down` | the question to the outside system fails |
+| `lease-over`, `approval-over`, `key-over` | the clock passes the lease of a started write, the expiry of an approval, or `keyLifetime` |
+| `again`, `again-later` | a caller repeats an answered call, at once or a day later |
+
+After the last call up to eight days pass, in steps. In each step `recover` runs, and callers who got an exception ask
+again.
+
+`seed` decides which pairs come first when the budget does not hold them all. The same arguments give the same search.
+
+## What it checks
+
+- One idempotency key takes effect once. Pass `keyLifetime = 24.hours` when the real system drops a repeated key for that
+  long; without it every repeated call counts.
+- No history makes more effects than the one without a fault. This finds a business write that goes out under two keys. A
+  compensating write, such as a refund, belongs on a `CountingSystem` of your own.
+- A write stored as failed took no effect, and one stored as completed took effect.
+- A started write ends as completed or failed, or the last call or `recover` throws.
+- A call does not give its usual answer while the end of its write is not stored.
+- A call ends although the outside system never answers.
+- Your own rules: `invariant("at most one payout is made") { ... }`, checked at the end of every history.
+
+No rule says that the write must happen: an approval can expire, and a call can get lost. A pass counts the histories with
+fewer writes than usual and names some. Replay one to see what your caller was told, and add an `invariant` when it is
+wrong.
+
+## What it cannot show
+
+- **More faults than two at once**, and pairs beyond the budget. The report counts what it left out.
+- **A real kill of the process.** The stopped code still unwinds here, so its `finally` blocks run. Keep one test that
+  kills a process.
+- **Two processes, or two calls, at the same time.** One call runs after the other.
+- **An outside call that takes effect after the lease of its write.** The search assumes that an outside call is over by
+  then. If yours can take longer, give the tool a longer `lease`.
+- **Other systems.** Faults come at the store and at `system`. What else survives a stop, such as the application's own
+  database, is made in `createStore`, which is called once for each history, and never fails.
+- **The real outside system.** `system` does what this page says. Whether the real one looks up a key as `find` does is for
+  you to check.
+- **What a real model would ask for.** The scripted model asks for the same calls each time.

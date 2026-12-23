@@ -1,0 +1,93 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.docs.guide.verify
+
+import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.reconcileCompleted
+import dev.ryvn.kait.core.reconcileFailed
+import dev.ryvn.kait.pendingApprovals
+import dev.ryvn.kait.resume
+import dev.ryvn.kait.start
+import kotlinx.serialization.Serializable
+import kotlin.time.Duration.Companion.hours
+
+@Serializable
+data class Payout(val id: String)
+
+/** What the application needs of the payment provider; in production a client of it, in a test the stand-in. */
+interface Bank {
+    suspend fun pay(key: String): String
+
+    suspend fun find(key: String): String?
+}
+
+// region application
+class Payouts(private val store: ExecutionStore, private val bank: Bank, chatModel: ChatModel) {
+    private val owner = TurnOwner(principal = "shop", tenant = "acme")
+
+    private val agent = createAgent {
+        model = chatModel
+        executionStore = store
+        tools {
+            writeTool<Payout>(
+                "pay",
+                "Pays a payout.",
+                allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = { payout, _ -> "pay-${payout.id}" },
+                approval = requireApproval(
+                    principal = { _, _ -> "shop" },
+                    tenant = { _, _ -> "acme" },
+                    domainVersion = { _, _ -> "1" },
+                    approvers = { _, decidedBy -> decidedBy == "ann" },
+                    expiresIn = 1.hours,
+                ),
+            ) { _, _, key -> bank.pay(key) } // an exception passes through: the outcome is unknown
+        }
+    }
+
+    suspend fun request(id: String) {
+        if (store.loadRun(id) == null) agent.start("Pay $id.", runId = id, owner = owner)
+    }
+
+    suspend fun approve(id: String, by: String): String {
+        val asked = agent.pendingApprovals(id, owner)
+        if (asked.isNotEmpty()) agent.resume(id, owner, *asked.map { ApprovalDecision.approve(it.approvalId, by) }.toTypedArray())
+        return if (store.loadRun(id)?.steps.orEmpty().any { it is StepRecord.Completed }) "paid" else "not paid"
+    }
+    // endregion
+
+    // region recover
+    /** Runs when a process starts and on a timer. It throws while a payment is open whose outcome is unknown. */
+    suspend fun recover() {
+        val open = store.listResumableRuns(limit = 100).filterNot { goOn(it.runId) }.map { it.runId }
+        check(open.isEmpty()) { "outcome still unknown: $open" }
+    }
+
+    /** Resumes run [id]; false when it has a write that must stay open for now. */
+    private suspend fun goOn(id: String): Boolean {
+        while (true) {
+            val openBefore = store.loadRun(id)?.outcomeUnknown.orEmpty().map { it.step }
+            try {
+                agent.resume(id, owner)
+                return true
+            } catch (e: ExecutionConflictException) {
+                val step = e.step ?: throw e
+                if (e.reason == ExecutionConflictReason.StepRunning) return false // its lease is not over
+                if (e.reason != ExecutionConflictReason.StepOutcomeUnknown) throw e
+                if (step !in openBefore) return false // this resume sent it, so it may still be on its way
+                val answer = bank.find("pay-$id")
+                if (answer != null) store.reconcileCompleted(id, step, answer) else store.reconcileFailed(id, step, "not paid")
+            }
+        }
+    }
+    // endregion
+}

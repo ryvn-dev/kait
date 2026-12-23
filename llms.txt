@@ -462,6 +462,7 @@ roadmap.
 - docs/guide/streaming.md — AgentEvent types, failures from the flow, cancellation
 - docs/guide/ktor.md — dependencies with an engine and auth, a local embeddedServer first, then with authentication; routes, errors, typed context, own routes
 - docs/guide/testing.md — FakeModel tests: scripted replies, tool calls, streams, errors
+- docs/guide/verify.md — experimental verifyWrites: searches an application that writes for a history that writes twice, drops a write or reports one wrongly; the test to copy, a recovery that passes, replaying a found history, what is not searched
 - docs/guide/models.md — OpenAI, the Responses API, Ollama and other compatible servers, reasoningEffort, extraBody, live endpoint check
 - docs/guide/production.md — defaults table, time limits and retries, what a call returns, production controls
 - docs/guide/delegation.md — an agent as a tool with the experimental childAgent: when to use it, resuming, limits

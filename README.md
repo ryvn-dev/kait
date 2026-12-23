@@ -137,6 +137,7 @@ agent.stream("Write a haiku about Kotlin.").collect { event ->
 - [Streaming](docs/guide/streaming.md): events as the run goes, failures, cancellation
 - [Ktor](docs/guide/ktor.md): serve an agent over HTTP
 - [Testing](docs/guide/testing.md): offline tests with `FakeModel`
+- [Search for a history that writes twice](docs/guide/verify.md): stops, lost answers and late effects tried on your application (experimental)
 - [Models](docs/guide/models.md): OpenAI, Ollama and other compatible servers
 - [Production](docs/guide/production.md): defaults, time limits, retries, budgets
 - [Errors](docs/errors.md): every `KAIT-E` code and what to do about it; for a stored run that stopped, `store.runRecord(runId)`: [What happened to this run?](docs/durable-steps.md#what-happened-to-this-run)

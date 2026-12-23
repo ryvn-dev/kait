@@ -160,5 +160,8 @@ Scripted steps go through the full agent loop, middleware included.
 [`examples/fake-model-testing`](../../examples/fake-model-testing) tests an agent offline: tool loop, tool error,
 provider failure, streaming events.
 
+For an application whose tools write, [search for a history that writes twice](verify.md): `verifyWrites` stops it at every
+change it stores and loses or delays its outside calls (experimental).
+
 Authors of an execution store can run `ExecutionStoreContract` (experimental) from `kait-test` against their store;
 see [stores](../stores.md).
