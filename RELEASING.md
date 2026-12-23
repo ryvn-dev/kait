@@ -463,6 +463,14 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
     `build.gradle.kts` stays the released one: Kait has no `-SNAPSHOT`
     or development version (see "No snapshot channel"), and the next
     release commit (step 2) sets the next version.
+    Then set `kait-released` in `gradle/libs.versions.toml` to the
+    released version and, with `KAIT_TEST_POSTGRES_URL` set and
+    `pg_dump` on the `PATH`, run
+    `./gradlew :released-version:writeStoredRuns`. It resolves the new
+    artifacts from Maven Central and has them store runs in every phase
+    under `kait-store-jdbc/src/test/resources/released/<version>`;
+    commit that directory and keep the older ones, which the tests also
+    read and continue.
 
 ## Version policy
 

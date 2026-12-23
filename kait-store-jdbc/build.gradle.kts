@@ -15,6 +15,9 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
+// Where the released modules and the worker compiled against them lie, for the tests that start a JVM on them.
+val releasedClasspath = configurations.create("releasedClasspath") { isCanBeConsumed = false }
+
 dependencies {
     api(project(":kait-api"))
     api(libs.kotlinx.serialization.json)
@@ -27,6 +30,8 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.postgresql)
+    testImplementation(project(":released-version")) { isTransitive = false }
+    releasedClasspath(project(path = ":released-version", configuration = "releasedClasspath"))
 }
 
 // The tests read what the module logs through a capturing SLF4J provider; the published module binds none.
@@ -49,6 +54,9 @@ tasks.test {
     inputs.file(rootProject.layout.projectDirectory.file("kait-core/src/main/kotlin/dev/ryvn/kait/core/RunRecordFormat.kt"))
         .withPropertyName("coreRunRecordFormat")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    val released = files(releasedClasspath)
+    inputs.files(released).withPropertyName("releasedClasspath").withPathSensitivity(PathSensitivity.NONE)
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dkait.released.classpath=${released.singleFile}") })
     inputs.property(
         "postgresContractEnabled",
         providers.environmentVariable("KAIT_TEST_POSTGRES_URL").map { it.isNotBlank() }.orElse(false),
