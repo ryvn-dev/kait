@@ -27,7 +27,22 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.sqlite.jdbc)
     implementation(libs.postgresql)
+    testImplementation(libs.kotlin.test.junit5)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.ktor.server.test.host)
 }
+
+// The tests are compiled against the released modules and run on those of this build, as an application is whose Kait
+// jars were replaced and which was not compiled again. The consumers of preflight are among them.
+sourceSets.test {
+    kotlin.srcDir(rootProject.file("preflight/consumer/src/test/kotlin"))
+}
+configurations.testRuntimeClasspath {
+    resolutionStrategy.dependencySubstitution {
+        publishedModules.forEach { substitute(module("io.github.ryvn-dev:$it")).using(project(":$it")) }
+    }
+}
+tasks.test { useJUnitPlatform() }
 
 val checkReleasedModules = tasks.register("checkReleasedModules") {
     group = "verification"
