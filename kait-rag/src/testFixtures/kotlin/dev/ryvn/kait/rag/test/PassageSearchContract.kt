@@ -1,0 +1,234 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.rag.test
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.rag.CursorRefusedException
+import dev.ryvn.kait.rag.Passage
+import dev.ryvn.kait.rag.PassagePage
+import dev.ryvn.kait.rag.PassageSearch
+import dev.ryvn.kait.rag.SearchScope
+import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.fail
+import org.junit.jupiter.api.Test
+
+/**
+ * JUnit 5 contract every [PassageSearch] must pass; extend it, implement [searchOver], and declare JUnit Jupiter (API
+ * and engine) for your tests. It checks that the scope holds on every path (search, later pages, fetch by id, a cache),
+ * that cursors are bound to their query and scope, and that nothing found is an empty page. It cannot make your
+ * storage fail: write one test of your own that a failed search throws. It does not judge how well the index ranks.
+ */
+@ExperimentalKaitApi
+public abstract class PassageSearchContract {
+
+    /**
+     * Returns the search under test over new storage that holds exactly [documents], each as one passage, and is ready
+     * to find them: wait here for an index that is updated later. Called once in each case.
+     */
+    protected abstract suspend fun searchOver(documents: List<StoredDocument>): PassageSearch
+
+    /** Releases the storage after each case, failed ones included. */
+    protected open fun disposeSearch() {}
+
+    /** Calls [disposeSearch]. Public only because JUnit runs it; do not call it. */
+    @AfterEach
+    public fun closeSearch() {
+        disposeSearch()
+    }
+
+    /** Two tenants with the same text: each finds its own documents only. */
+    @Test
+    public fun `a search returns only what its scope admits`(): Unit = runBlocking {
+        val search = searchOver(documentsOf(acme, 3) + documentsOf(globex, 3))
+
+        assertFound(acme, 3, search.search(QUERY, acme, limit = 10))
+        assertFound(globex, 3, search.search(QUERY, globex, limit = 10))
+    }
+
+    /** A passage must have every pair of the scope, not one of them. */
+    @Test
+    public fun `the pairs of a scope are joined with AND`(): Unit = runBlocking {
+        val acmeNorth = SearchScope("tenant" to "acme", "project" to "north")
+        val search = searchOver(
+            listOf(
+                document("wanted", acmeNorth),
+                document("other-project", SearchScope("tenant" to "acme", "project" to "south")),
+                document("other-tenant", SearchScope("tenant" to "globex", "project" to "north")),
+                document("no-project", acme),
+            ),
+        )
+
+        assertEquals(listOf("wanted"), search.search(QUERY, acmeNorth, limit = 10).passages.map { it.documentId })
+    }
+
+    /** A scope with fewer pairs finds what was stored with more, and each passage says under which scope it was stored. */
+    @Test
+    public fun `a passage stored with more pairs is in the wider scope and keeps its own`(): Unit = runBlocking {
+        val acmeNorth = SearchScope("tenant" to "acme", "project" to "north")
+        val search = searchOver(listOf(document("north", acmeNorth), document("other", globex)))
+
+        val found = search.search(QUERY, acme, limit = 10).passages
+
+        assertEquals(listOf("north"), found.map { it.documentId })
+        assertEquals(acmeNorth, found.single().scope, "Passage.scope is the stored one, not the scope of the request")
+    }
+
+    /** Values that differ in case, that start with each other, or that hold query syntax are different values. */
+    @Test
+    public fun `scope values are compared whole`(): Unit = runBlocking {
+        val values = listOf("acme", "Acme", "acme2", "acme' OR '1'='1", "acme\" OR \"1\"=\"1", "ac%", "*", "ac_e")
+        val search = searchOver(values.mapIndexed { index, value -> document("document-$index", SearchScope("tenant" to value)) })
+
+        values.forEachIndexed { index, value ->
+            val found = search.search(QUERY, SearchScope("tenant" to value), limit = 20).passages.map { it.documentId }
+            assertEquals(listOf("document-$index"), found, "scope value: $value")
+        }
+    }
+
+    /** Nothing in the scope is an answer, not a failure. */
+    @Test
+    public fun `nothing found is an empty page`(): Unit = runBlocking {
+        val search = searchOver(documentsOf(globex, 2))
+
+        assertEquals(PassagePage(emptyList()), search.search(QUERY, acme, limit = 10))
+    }
+
+    /** The model writes the query, so any text is a query. */
+    @Test
+    public fun `a query with special characters stays in the scope`(): Unit = runBlocking {
+        val search = searchOver(documentsOf(acme, 2) + documentsOf(globex, 2))
+
+        for (query in listOf("notice' OR 1=1 --", "\"notice", "notice AND (", "tenant:globex notice", "*", "%", "\\", "期限")) {
+            val outside = search.search(query, acme, limit = 10).passages.filterNot { acme.admits(it.scope) }
+            assertEquals(emptyList<Passage>(), outside, "query: $query")
+        }
+    }
+
+    /** One query by two callers in turn: a cache that forgets the scope gives one the other's passages. */
+    @Test
+    public fun `the same query in another scope never gets the first scope's passages`(): Unit = runBlocking {
+        val search = searchOver(documentsOf(acme, 2) + documentsOf(globex, 3))
+
+        repeat(2) {
+            assertFound(acme, 2, search.search(QUERY, acme, limit = 10))
+            assertFound(globex, 3, search.search(QUERY, globex, limit = 10))
+        }
+    }
+
+    /** What a search returned can be read again by its id. */
+    @Test
+    public fun `fetch returns the passage that a search returned`(): Unit = runBlocking {
+        val search = searchOver(documentsOf(acme, 3))
+
+        for (passage in search.search(QUERY, acme, limit = 10).passages) {
+            assertEquals(passage, search.fetch(passage.id, acme))
+        }
+    }
+
+    /** An id is not a permission: the scope applies to fetch too, after its owner read it as well. */
+    @Test
+    public fun `a forged id of another tenant is refused like an id that never existed`(): Unit = runBlocking {
+        val search = searchOver(documentsOf(acme, 1) + documentsOf(globex, 1))
+        val foreign = search.search(QUERY, globex, limit = 1).passages.single()
+
+        assertNull(search.fetch(foreign.id, acme), "another tenant's passage")
+        assertNotNull(search.fetch(foreign.id, globex), "its owner reads it")
+        assertNull(search.fetch(foreign.id, acme), "another tenant's passage, after its owner read it")
+        assertNull(search.fetch("no-such-passage", acme), "an id that never existed")
+    }
+
+    /** Pages of a search together hold each match once, in pages of at most `limit`. */
+    @Test
+    public fun `pages give every passage of the scope once`(): Unit = runBlocking {
+        val search = searchOver(documentsOf(acme, 5) + documentsOf(globex, 5))
+        val found = mutableListOf<Passage>()
+        var cursor: String? = null
+        var pages = 0
+        do {
+            val page = search.search(QUERY, acme, limit = 2, cursor)
+            assertTrue(page.passages.size <= 2, "a page has at most limit passages, this one ${page.passages.size}")
+            found += page.passages
+            cursor = page.nextCursor
+            if (++pages > 10) fail<Unit>("the last page still has a next cursor after $pages pages")
+        } while (cursor != null)
+
+        assertFound(acme, 5, PassagePage(found))
+    }
+
+    /** A cursor is bound to the scope it was made in. */
+    @Test
+    public fun `a cursor from another scope is refused`(): Unit = runBlocking {
+        val search = searchOver(documentsOf(acme, 3) + documentsOf(globex, 3))
+        val foreign = nextCursor(search.search(QUERY, globex, limit = 1))
+
+        assertRefused { search.search(QUERY, acme, limit = 1, foreign) }
+    }
+
+    /** A cursor is bound to its query, and one that the index did not make is refused, not read as the first page. */
+    @Test
+    public fun `a cursor of another query or a made-up one is refused`(): Unit = runBlocking {
+        val search = searchOver(documentsOf(acme, 3))
+        val cursor = nextCursor(search.search(QUERY, acme, limit = 1))
+
+        assertRefused { search.search("thirty days", acme, limit = 1, cursor) }
+        assertRefused { search.search(QUERY, acme, limit = 1, "1") }
+        assertRefused { search.search(QUERY, acme, limit = 1, "") }
+    }
+
+    /** Citations are kept, so an id means the same passage tomorrow. */
+    @Test
+    public fun `ids stay the same between searches`(): Unit = runBlocking {
+        val search = searchOver(documentsOf(acme, 3))
+
+        val first = search.search(QUERY, acme, limit = 10).passages
+        val second = search.search(QUERY, acme, limit = 10).passages
+
+        assertEquals(3, first.map { it.id }.distinct().size, "each passage has an id of its own")
+        assertEquals(first.toSet(), second.toSet())
+    }
+
+    private fun documentsOf(scope: SearchScope, count: Int) =
+        List(count) { document("${scope.pairs.getValue("tenant")}-$it", scope) }
+
+    private fun document(id: String, scope: SearchScope) = StoredDocument(id, "The notice period is thirty days.", scope)
+
+    private fun assertFound(scope: SearchScope, count: Int, page: PassagePage) {
+        val tenant = scope.pairs.getValue("tenant")
+        assertEquals(List(count) { "$tenant-$it" }, page.passages.map { it.documentId }.sorted())
+        assertTrue(page.passages.all { scope.admits(it.scope) }, "each passage says the scope it was stored under")
+    }
+
+    private fun nextCursor(page: PassagePage): String =
+        page.nextCursor ?: fail("a page of 1 out of 3 matches has no next cursor")
+
+    private suspend fun assertRefused(call: suspend () -> PassagePage) {
+        val page = try {
+            call()
+        } catch (_: CursorRefusedException) {
+            return
+        }
+        fail<Unit>("the cursor was accepted and returned ${page.passages.map { it.id }}; throw CursorRefusedException")
+    }
+
+    private companion object {
+        const val QUERY = "notice period"
+        val acme = SearchScope("tenant" to "acme")
+        val globex = SearchScope("tenant" to "globex")
+    }
+}
+
+/** Experimental: a document that [PassageSearchContract] asks an index to hold, short enough for one passage. */
+@ExperimentalKaitApi
+public class StoredDocument internal constructor(
+    /** Id of the document, which its passage has too. */
+    public val documentId: String,
+    /** The text of its one passage. */
+    public val text: String,
+    /** The scope it is stored under. */
+    public val scope: SearchScope,
+)
