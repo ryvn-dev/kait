@@ -116,7 +116,7 @@ tool follows:
 | `ToolDeniedException` or `KaitConfigurationException`: Kait refused a call before it ran | Failed | the same exception |
 | anything else: an `IOException`, a timeout of the block's own, a model call that failed, a bug | nothing, the step stays Started | `UnknownToolOutcomeException` (KAIT-E123) with the exception as its cause |
 | a Kait exception whose outcome is `UnknownOutcome`, such as KAIT-E123 from a nested run with `throwOnToolError = true` | nothing, the step stays Started | the same exception |
-| cancellation of the caller, or a fatal JVM error | nothing, the step stays Started | the same exception |
+| cancellation of the caller while the block runs, or a fatal JVM error | nothing, the step stays Started | the same exception |
 
 A connection that breaks after the request was sent looks the same
 whether the other system acted or not, so Kait does not guess: the
@@ -205,6 +205,13 @@ whatever result a middleware builds from it, so a redacting
 middleware that rebuilds the result with `ToolResult(id, text,
 isError)` still leaves the step Started, and an approval call records
 the write's own outcome (`WrapToolCallOutcomeTest`).
+
+A durable step inside the block counts as such a write when it has no
+recorded end, however it stopped, also when an earlier attempt left it
+started and this block only called it again. The outer step then stays
+Started and the call throws KAIT-E123, which names the inner step by its
+id and by `<run id>:<step id>@<version>` as `intentId`. Reconcile both
+steps (`InnerStepLeftStartedTest`).
 
 Only `Unknown` keeps the step Started. A nested write that ended
 `Failed` (its handler threw `ToolException`, which says nothing
@@ -310,6 +317,11 @@ the unknown-outcome case above. The same applies to a timeout that
 cancels the block, the run's or one the block sets itself. If you
 need a step to be recorded as failed, the block must throw a
 `ToolException` itself, once it knows nothing took effect.
+
+A cancellation that comes after the block returned, or after it threw
+such an exception, no longer changes what happened, so Kait still records
+that end, for at most 5 seconds. The caller gets the cancellation or the
+run's timeout all the same (`CancelledBeforeRecordTest`).
 
 ## Reconciling a started step
 
@@ -531,8 +543,9 @@ reconcile in that run, while `uncertain` names the call that delegated.
   [Reconciling a started step](#reconciling-a-started-step), instead
   of running it again. A write called through the scope's `tools` port
   outside a durable step has no step to reconcile: ask the other system
-  by its key, or make the same call again under that key, and it leaves
-  `uncertain` once such a call completed.
+  by its key, and make the same call again under that key only once it
+  says that the write did not take effect. The write leaves `uncertain`
+  once such a call completed.
 - `wait`: a live run lease or approval lease means a worker may still
   be running the run, so read the record again once that lease ended.
 - `inspect`: the record cannot tell what is safe, because the run was
