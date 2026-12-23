@@ -3,8 +3,8 @@
 A tool is a function the model can ask Kait to call. Its arguments are a `@Serializable` data class, and Kait
 generates the JSON schema the model sees from that class. There are two kinds:
 
-- a **read tool** (`readTool`) only looks something up, so it needs nothing else;
-- a **write tool** (`writeTool`) changes something outside the agent, such as an order or a booking, so it needs a
+- a **read tool** ([`readTool`](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-tools-builder/read-tool.html)) only looks something up, so it needs nothing else;
+- a **write tool** ([`writeTool`](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-tools-builder/write-tool.html)) changes something outside the agent, such as an order or a booking, so it needs a
   check that decides whether each call may run, and a decision about what happens when a call is repeated.
 
 Every snippet on this page compiles in the repository's build. Error codes are explained in

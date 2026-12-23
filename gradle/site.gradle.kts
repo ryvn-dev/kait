@@ -1,5 +1,6 @@
 // The documentation site, described in site/README.md. Its text is the pages under docs/ and the home page in site/.
 
+import groovy.json.JsonSlurper
 import java.net.URI
 import javax.inject.Inject
 import org.gradle.process.ExecOperations
@@ -14,6 +15,12 @@ interface SiteServices {
     @get:Inject
     val archives: ArchiveOperations
 }
+
+/** A `##` section of a page under docs/, or the text above the first one, with the [code] in it. */
+class DocsSection(val address: String, val title: String, val weight: Int, val code: String)
+
+/** Where the API reference has a name: at the top level of a package, or [inside] a builder's block. */
+class ApiPlace(val module: String, val qualifiedName: String, val inside: String?, val address: String)
 
 val repositoryUrl = "https://github.com/ryvn-dev/kait"
 
@@ -61,6 +68,123 @@ val siteTools = tasks.register("siteTools") {
     }
 }
 
+val siteApiNames = tasks.register("siteApiNames") {
+    description = "Writes the page \"API by name\" from the API reference: one heading for each name, so that a search finds it, with its import, what it is, and the section of docs/ that explains it."
+    dependsOn("apiDocs")
+    val apiReference = layout.buildDirectory.dir("api-docs").get().asFile
+    val docs = file("docs")
+    val published = publishedSite
+    val page = layout.buildDirectory.file("site-api-names/api-by-name.md").get().asFile
+    // Where to read about a name, for those whose best section is not the one whose code has them most often; "" is for none.
+    val explainedIn = mapOf(
+        "add" to "",
+        "Agent" to "guide/memory.md#typed-per-request-context",
+        "AgentListener" to "production.md#production-middleware",
+        "AgentState" to "production.md#advanced-middleware-hooks",
+        "build" to "",
+        "Checkpointer" to "guide/memory.md#conversation-memory",
+        "checkpointer" to "guide/memory.md#conversation-memory",
+        "ChatModel" to "guide/models.md",
+        "clock" to "guide/testing.md",
+        "createAgent" to "quickstart.md#your-first-agent",
+        "ExecutionStore" to "stores.md#execution-store",
+        "executionStore" to "stores.md#execution-store",
+        "ExperimentalKaitApi" to "compatibility.md#stable-and-experimental-api",
+        "FakeModel" to "guide/testing.md",
+        "InMemoryCheckpointer" to "guide/memory.md#conversation-memory",
+        "InMemoryExecutionStore" to "stores.md#execution-store",
+        "listenerMiddleware" to "production.md#production-middleware",
+        "OpenAiChatModel" to "guide/models.md#openai-and-compatible-servers",
+        "pendingApprovals" to "approval-in-the-loop.md#how-to-decide-and-resume",
+        "readTool" to "guide/tools.md#a-read-tool",
+        "requireApproval" to "guide/tools.md#approval-by-a-person-experimental",
+        "resume" to "approval-in-the-loop.md#how-to-decide-and-resume",
+        "SimpleAgent" to "quickstart.md#your-first-agent",
+        "stream" to "guide/streaming.md#stream-tokens-and-tool-events",
+        "systemPrompt" to "quickstart.md#your-first-agent",
+        "ToolCallRecord" to "production.md#production-middleware",
+        "tools" to "guide/tools.md",
+        "verifyWrites" to "guide/verify.md",
+        "writeTool" to "guide/tools.md#a-write-tool",
+    )
+    inputs.dir(apiReference)
+    inputs.dir(docs)
+    inputs.property("explainedIn", explainedIn)
+    outputs.file(page)
+    doLast {
+        // These name much of the API and explain little of it.
+        val listsOfNames = setOf("errors.md", "compatibility.md", "limitations.md", "guarantees.md", "threat-model.md", "threat-model-details.md", "architecture.md", "coverage-ledger.md", "acceptance-scenarios.md")
+        val inCode = Regex("""(?s)```kotlin.*?```|`[^`\n]+`""")
+        val sections = docs.walk().filter { it.extension == "md" && it.name != "README.md" }.sortedBy { it.path }.flatMap { file ->
+            val path = file.relativeTo(docs).invariantSeparatorsPath
+            val weight = if (path in listsOfNames) 0 else if (path.startsWith("guide/") || path.startsWith("recipes/")) 3 else 1
+            val text = file.readText()
+            val title = text.lineSequence().first().removePrefix("# ")
+            text.split(Regex("(?m)^(?=## )")).map { part ->
+                val heading = part.lineSequence().first().takeIf { it.startsWith("## ") }?.removePrefix("## ")
+                val anchor = heading?.lowercase()?.filter { it.isLetterOrDigit() || it in " -_" }?.replace(' ', '-')
+                DocsSection(path + anchor?.let { "#$it" }.orEmpty(), listOfNotNull(title, heading?.replace("`", "")).joinToString(": "), weight, inCode.findAll(part).joinToString("\n") { it.value })
+            }
+        }
+
+        val builders = mapOf("-agent-builder" to "createAgent { }", "-tools-builder" to "tools { }")
+        val topLevel = Regex("""(kait[^/]*)/[^/]+/(?:[^/]+\.html|-[^/]+/index\.html)""")
+        val member = Regex("""(kait[^/]*)/[^/]+/(-agent-builder|-tools-builder)/[a-z][^/]*\.html""")
+        @Suppress("UNCHECKED_CAST")
+        val places = (JsonSlurper().parse(apiReference.resolve("scripts/pages.json")) as List<Map<String, Any>>).mapNotNull { entry ->
+            val address = entry.getValue("location").toString()
+            val name = entry.getValue("description").toString()
+            val builder = member.matchEntire(address)?.groupValues?.get(2)
+            if (builder == null && (!topLevel.matches(address) || address.substringAfterLast('/') == "index.html" && address.count { it == '/' } == 2)) return@mapNotNull null
+            if (builder != null && address.endsWith("/index.html")) return@mapNotNull null
+            name.substringAfterLast('.') to ApiPlace(address.substringBefore('/'), name, builders[builder], address)
+        }.distinct().groupBy({ it.first }, { it.second }).mapValues { (_, found) -> found.distinctBy { it.address } }.toSortedMap(compareBy<String> { it.lowercase() }.thenBy { it })
+
+        fun plain(html: String) = html.replace("</div>", " ").replace(Regex("<[^>]+>"), "").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&nbsp;", " ").replace("&amp;", "&").replace(Regex("\\s+"), " ").trim()
+        fun firstSentence(html: String) = Regex("""<p class="paragraph">(.*?)</p>""", RegexOption.DOT_MATCHES_ALL).find(html)?.groupValues?.get(1)?.let { paragraph ->
+            val marked = plain(paragraph.replace(Regex("""<code[^>]*>(.*?)</code>"""), "`$1`"))
+                .split('`').mapIndexed { index, part -> if (index % 2 == 1) part else part.replace(Regex("[*_\\[]")) { "\\" + it.value } }.joinToString("`")
+                .replace(Regex("^Experimental[:.] (.)")) { it.groupValues[1].uppercase() }
+            Regex("""^.*?[.:!?](?<!e\.g\.|i\.e\.|\.\.\.)(?= |$)""").find(marked)?.value?.replace(Regex(":$"), ".") ?: "$marked."
+        }?.replace(Regex("""KAIT-E\d{3}""")) { "[${it.value}](${docs.relativeTo(page.parentFile).invariantSeparatorsPath}/errors.md#${it.value.lowercase()})" }
+
+        val text = StringBuilder("# API by name\n\nThe names you import, and what you can write inside `createAgent { }` and `tools { }`, from A to Z. Each one leads to the page that explains it and to its entry in the [API reference](${published}api/), which has every member and parameter.\n\n")
+        places.keys.map { it.first().uppercaseChar() }.distinct().joinTo(text, " · ", postfix = "\n") { letter ->
+            "[$letter](#${places.keys.first { it.first().uppercaseChar() == letter }.lowercase()})"
+        }
+        val unexplained = mutableListOf<String>()
+        (explainedIn.keys - places.keys).forEach { throw GradleException("siteApiNames: explainedIn has $it, which is no name of the API reference.") }
+        places.forEach { (name, found) ->
+            text.append("\n## $name\n\n")
+            found.sortedBy { it.module == "kait-api" && found.size > 1 }.forEach { place ->
+                val html = apiReference.resolve(place.address).readText().substringAfter("class=\"cover").substringBefore("<h2")
+                val symbols = html.split("<div class=\"symbol monospace\">").drop(1).map { plain(it.substringBefore("source-link-wrapper").substringBefore("<p class=\"paragraph\">")) }
+                val kind = Regex("""\b(fun|val|var|class|interface|object|typealias)\b(?! ?=)""").find(symbols.first().replace(Regex("""@\w+(\(.*?\))?"""), ""))?.value
+                val what = when (kind) {
+                    "fun" -> "Function"
+                    "val", "var" -> "Property"
+                    "typealias" -> "Type alias"
+                    else -> kind.orEmpty().replaceFirstChar(Char::uppercase)
+                }
+                val where = place.inside?.let { "inside `$it`" } ?: "`import ${place.qualifiedName}`"
+                val experimental = if (symbols.all { "@ExperimentalKaitApi" in it }) ", experimental" else ""
+                text.append("$what in `${place.module}`$experimental, $where. ${firstSentence(html).orEmpty()}".trim()).append("\n\n")
+            }
+            // Inside a builder a name is often an ordinary word, such as `timeout`: count it only where it is set or called.
+            val word = Regex("""(?<![A-Za-z0-9])$name""" + if (found.all { it.inside != null }) """ ?[=({<]""" else "(?![A-Za-z0-9])")
+            val best = sections.map { it to it.weight * word.findAll(it.code).count() }.maxByOrNull { it.second }?.takeIf { it.second > 0 }?.first
+            val wanted = explainedIn[name]
+            val section = if (wanted == null) best else sections.firstOrNull { it.address == wanted }
+            if (section == null && !wanted.isNullOrEmpty()) throw GradleException("siteApiNames: $wanted, for $name, is no section of docs/.")
+            if (section == null) unexplained += name
+            val explained = section?.let { "Explained in [${it.title}](${docs.relativeTo(page.parentFile).invariantSeparatorsPath}/${it.address}). " }.orEmpty()
+            text.append(explained + "Reference: " + found.joinToString(", ") { "[`$name` in ${it.module}](${published}api/${it.address})" } + ".\n")
+        }
+        page.apply { parentFile.mkdirs() }.writeText(text.toString())
+        logger.lifecycle("API by name: ${places.size} names; no page mentions ${unexplained.size} of them: ${unexplained.joinToString()}.")
+    }
+}
+
 val siteSources = tasks.register("siteSources") {
     description = "Writes the site's pages to build/site-sources from site/home.md and docs/, as pages for the site and as Markdown for coding agents, with the menu of docs/README.md and links that leave the site pointing to GitHub."
     val services = objects.newInstance<SiteServices>()
@@ -82,7 +206,8 @@ val siteSources = tasks.register("siteSources") {
     val released = releasedFiles
     val published = publishedSite
     val target = siteSourcesDir
-    inputs.files(home, agentsHead, shortSummary, fullSummary, settings, mermaid)
+    val apiNames = files(siteApiNames)
+    inputs.files(home, agentsHead, shortSummary, fullSummary, settings, mermaid, apiNames)
     inputs.dir(docs)
     inputs.dir(theme)
     inputs.property("url", url)
@@ -93,9 +218,9 @@ val siteSources = tasks.register("siteSources") {
         val problems = linkedSetOf<String>()
         fun name(file: File) = file.relativeTo(root).invariantSeparatorsPath
         val staged = docs.walk().filter { it.isFile }.associateWith { it.relativeTo(docs).invariantSeparatorsPath } +
-            mapOf(home to "index.md", index to "documentation.md")
+            mapOf(home to "index.md", index to "documentation.md", apiNames.singleFile to "api-by-name.md")
         val pages = staged.filterKeys { it.extension == "md" }
-        val made = mapOf(published + "api/" to "api/index.html")
+        val made = mapOf(published + "api/" to "api/index.html", published + "api-by-name/" to "api-by-name.md")
 
         val scheme = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
         val link = Regex("""(?<=]\()([^)\s]+)(?=\))""")
@@ -145,7 +270,7 @@ val siteSources = tasks.register("siteSources") {
             "index.md" to "A Kotlin library for building AI agents: how to install it, a first agent, and where to read on.",
             "documentation.md" to "Every page of the Kait documentation, with one sentence each.",
         )
-        val pageSettings = mutableMapOf("index.md" to "hide: [navigation, toc]\n", "documentation.md" to "search: { exclude: true }\n")
+        val pageSettings = mutableMapOf("index.md" to "hide: [navigation, toc]\n", "documentation.md" to "search: { exclude: true }\n", "api-by-name.md" to "hide: [toc]\n")
         val menu = StringBuilder("nav:\n  - \"Home\": index.md\n")
         val evidence = "Evidence"
         // The same list for coding agents, in the format of https://llmstxt.org/: groups of one level, and "Optional" for what can wait.
@@ -177,7 +302,7 @@ val siteSources = tasks.register("siteSources") {
                 agentsList.append("- [$title](${address(page)}): $sentence\n")
             }
         }
-        (made.values + pages.values - descriptions.keys).forEach { problems += "docs/README.md: no item starts with a link to $it, so the site's menu would miss it." }
+        (made.values + pages.values - descriptions.keys).distinct().forEach { problems += "docs/README.md: no item starts with a link to $it, so the site's menu would miss it." }
 
         val servers = agentsPage.readText().split("```").filterIndexed { at, _ -> at % 2 == 1 }.flatMap { Regex("""https?://[^\s"]+""").findAll(it).map { match -> match.value } }
         if (servers.toSet() != setOf(server)) problems += "${name(agentsPage)}: the settings name ${servers.toSet()}, and docsServer in gradle/site.gradle.kts is $server."

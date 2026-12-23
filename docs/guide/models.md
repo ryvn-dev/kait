@@ -1,7 +1,8 @@
 # Models
 
 Kait talks to a model through a provider. The OpenAI provider comes with `kait` and speaks to OpenAI and to any
-server that speaks the same protocol, such as Ollama. Every Kotlin snippet on this page compiles in the repository's
+server that speaks the same protocol, such as Ollama. The API reference lists every parameter of
+[`openAi`](https://ryvn-dev.github.io/kait/api/kait-openai/dev.ryvn.kait.openai/open-ai.html). Every Kotlin snippet on this page compiles in the repository's
 build.
 
 ## OpenAI and compatible servers

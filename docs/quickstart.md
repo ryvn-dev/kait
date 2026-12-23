@@ -59,6 +59,9 @@ SLF4J logging backend, three `SLF4J(W)` warning lines come first):
 Coroutines let a function pause while it waits, so asynchronous code reads like ordinary sequential code.
 ```
 
+[`createAgent`](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/create-agent.html) builds the agent; everything you can set inside
+its block is listed in [`AgentBuilder`](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-agent-builder/index.html).
+
 ### If it stops with an error
 
 `openAi` reads the key from `OPENAI_API_KEY`, for OpenAI's own host only; a key from elsewhere is

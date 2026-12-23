@@ -40,6 +40,8 @@ Every page, by kind. New here? Start with the [quickstart](quickstart.md).
 ## Reference
 
 - [Errors](errors.md): every `KAIT-E` code, what it means, and what to do
+- [API by name](https://ryvn-dev.github.io/kait/api-by-name/): every name you import or write in a builder, what it is,
+  and the page that explains it
 - [Ktor error mapping](ktor-errors.md): how `kait-ktor` maps errors to HTTP responses
 - [Limits, retries and middleware](production.md): what each limit, retry and hook does, budgets, guardrails, tool
   limits, observability, and long conversations

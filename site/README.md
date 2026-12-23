@@ -33,6 +33,11 @@ The rest comes from the repository:
 - A link from a page to `https://ryvn-dev.github.io/kait/...` is one to a page that only the site has, such as the API
   reference. The build checks it like any other link of the site.
 - The API reference is what `./gradlew apiDocs` writes from the KDoc.
+- "API by name" is written by the task `siteApiNames` from that reference: one heading per name you import or write in
+  `createAgent { }` and `tools { }`, with the first sentence of its KDoc, so that a search for a name finds it. The page it
+  leads to is the section of `docs/` whose code uses the name most, unless `explainedIn` in `gradle/site.gradle.kts`
+  names another. Write a link to a declaration as `https://ryvn-dev.github.io/kait/api/...`: the build turns it into a
+  link to its own copy and fails when that page does not exist.
 
 Coding agents get the same pages in another form:
 
