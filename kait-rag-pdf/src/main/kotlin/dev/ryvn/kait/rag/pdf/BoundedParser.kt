@@ -121,7 +121,7 @@ internal class BoundedStream(
         chain.forEachIndexed { index, filter ->
             val unpacked = Unpacked(guard, keep = index < chain.lastIndex)
             packed.use {
-                if (index == 0 && names.first() == COSName.FLATE_DECODE) inflate(it, unpacked)
+                if (filter == FLATE) inflate(it, unpacked)
                 else filter.decode(it, unpacked, this, index)
             }
             guard.unpacked(unpacked.size)
@@ -147,11 +147,13 @@ internal class BoundedStream(
 }
 
 /**
- * Inflates as the parser does, without the two bytes of the header and the checksum, but fails on damaged data, where
- * the parser stops and keeps what it has.
+ * Inflates as the parser does, without the two bytes of the header and the checksum, but fails on data that is damaged
+ * or ends too early, where the parser stops and keeps what it has.
  */
 private fun inflate(packed: InputStream, unpacked: OutputStream) {
+    if (packed.available() == 0) return
     packed.skipNBytes(minOf(2, packed.available().toLong()))
+    var lastFour = 0
     val inflater = Inflater(true)
     try {
         val input = ByteArray(8_192)
@@ -159,10 +161,14 @@ private fun inflate(packed: InputStream, unpacked: OutputStream) {
         while (!inflater.finished()) {
             val count = inflater.inflate(output)
             unpacked.write(output, 0, count)
-            if (count > 0) continue
+            if (count > 0 || inflater.finished()) continue
             if (inflater.needsDictionary()) throw IOException("The compressed data needs a dictionary.")
             val read = packed.read(input)
-            if (read <= 0) return
+            if (read <= 0) {
+                if (lastFour != END_OF_FLUSH) throw IOException("The compressed data of a stream ends too early.")
+                return
+            }
+            for (i in maxOf(0, read - 4) until read) lastFour = (lastFour shl 8) or (input[i].toInt() and 0xFF)
             inflater.setInput(input, 0, read)
         }
     } catch (e: DataFormatException) {
@@ -190,6 +196,11 @@ private class Unpacked(private val guard: Guard, private val keep: Boolean) : Ou
 
     fun content(): InputStream = ByteArrayInputStream(kept.toByteArray())
 }
+
+private val FLATE = FilterFactory.INSTANCE.getFilter(COSName.FLATE_DECODE)
+
+/** The bytes 00 00 FF FF. A program that never marks the last block ends with them when it wrote all it had. */
+private const val END_OF_FLUSH = 0x0000FFFF
 
 private val IMAGE_FILTERS = setOf(
     COSName.DCT_DECODE,

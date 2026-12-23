@@ -22,12 +22,14 @@ import org.apache.pdfbox.pdmodel.interactive.action.PDActionLaunch
 import org.apache.pdfbox.pdmodel.interactive.action.PDActionURI
 import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink
 import org.junit.jupiter.api.io.TempDir
+import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.util.zip.DeflaterOutputStream
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -200,6 +202,24 @@ class ReadPdfTest {
         refused("KAIT-E236", twoPages("/Filter /FlateDecode", damaged))
         refused("KAIT-E236", twoPages("/Filter /DCTDecode", packed))
         refused("KAIT-E236", twoPages("/Filter /Unknown", packed))
+    }
+
+    @Test
+    fun `compressed data that ends too early is damage, and data that only lacks its end mark is read`() {
+        val text = (1..200).joinToString("") { "BT /F1 9 Tf 50 ${780 - 3 * it} Td (Clause $it: ${it * 7919} euros) Tj ET\n" }.toByteArray()
+        val packed = deflated { it(text) }
+        val inHex = { data: ByteArray -> (data.joinToString("") { "%02x".format(it) } + ">").toByteArray() }
+        fun read(filter: String, data: ByteArray) = runBlocking { readPdf("lease.pdf", file.onePage(stream("/Filter $filter", data))) }.parts.single().text
+        val whole = read("/FlateDecode", packed)
+        assertContains(whole, "Clause 200")
+
+        refused("KAIT-E236", file.onePage(stream("/Filter /FlateDecode", packed.copyOf(packed.size / 2))))
+        refused("KAIT-E236", file.onePage(stream("/Filter [/ASCIIHexDecode /FlateDecode]", inHex(packed.copyOf(packed.size / 2)))))
+
+        assertEquals(whole, read("/FlateDecode", packed.copyOf(packed.size - 4)), "without its checksum")
+        val flushed = ByteArrayOutputStream().also { DeflaterOutputStream(it, true).apply { write(text) }.flush() }.toByteArray()
+        assertEquals(whole, read("/FlateDecode", flushed), "without a last block")
+        assertEquals(whole, read("[/ASCIIHexDecode /FlateDecode]", inHex(packed)))
     }
 
     @Test
