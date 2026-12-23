@@ -53,7 +53,8 @@ internal class OpenAiErrors(
         return if (status == 429 && !exhausted && shouldRetry != false) {
             RateLimitException(
                 retryAfter = retryAfter,
-                message = "Rate limited by provider (HTTP 429) from $source: $summary",
+                message = "Rate limited by provider (HTTP 429) from $source: ${summary.trimEnd('.')}. " +
+                    "Send fewer requests, or raise the limit with the provider.",
             )
         } else {
             val hint = if (
@@ -90,7 +91,8 @@ internal class OpenAiErrors(
     @OptIn(ExperimentalKaitApi::class)
     fun unreachable(e: Exception, requestId: String?): ProviderException = providerFailure(
         statusCode = null,
-        message = "Could not reach provider at $messageEndpoint: ${redact(e.message ?: "")}",
+        message = "Could not reach provider at $messageEndpoint: ${redact(e.message ?: "no detail").trimEnd('.')}. " +
+            "Check the network and baseUrl, and that the server runs.",
         retryAfter = null,
         cause = sanitizedCause(e),
         requestId = requestId,
@@ -203,16 +205,16 @@ internal class OpenAiErrors(
     }
 
     fun malformedField(what: String, body: String): ProviderException =
-        wrongFormat("Provider sent $what (${bodyDescription(body)}). $checkFormat", body)
+        wrongFormat("Provider sent $what from $messageEndpoint (${bodyDescription(body)}). $checkFormat", body)
 
     fun malformedContent(body: String): ProviderException = wrongFormat(
-        "Provider sent message content that is neither text nor a list of parts with string text " +
+        "Provider sent message content that is neither text nor a list of parts with string text from $messageEndpoint " +
             "(${bodyDescription(body)}). $checkFormat",
         body,
     )
 
     fun invalidJson(body: String, cause: Exception? = null): ProviderException =
-        wrongFormat("Provider returned invalid JSON (${bodyDescription(body, cause)}). $checkFormat", body, cause)
+        wrongFormat("Provider returned invalid JSON from $messageEndpoint (${bodyDescription(body, cause)}). $checkFormat", body, cause)
 
     /** A provider that sent more than [limit] bytes as [what], such as "a reply", so the rest was not read. */
     fun tooLarge(what: String, limit: Long): ProviderException {
@@ -229,9 +231,22 @@ internal class OpenAiErrors(
     private fun wrongFormat(message: String, body: String, cause: Exception? = null): ProviderException =
         ProviderException(null, message, ProtocolException(bodyDescription(body, cause)))
 
+    fun malformedChunk(data: String, cause: Exception?): ProviderException = ProviderException(
+        null,
+        "Provider sent a malformed streaming chunk from $messageEndpoint (${bodyDescription(data, cause)}). " +
+            "Check the provider status and request, then retry.",
+    )
+
+    /** A stream that ended before [terminal], the event that ends a whole one. */
+    fun cutStream(terminal: String): ProviderException = ProviderException(
+        null,
+        "Provider stream from $messageEndpoint ended before $terminal was received, so the reply may be incomplete. " +
+            "Retry the request; if it repeats, check the provider connection.",
+    )
+
     fun noOutput(bodyText: String): ProviderException = ProviderException(
         null,
-        "Provider response had no output (${bodyDescription(bodyText)}). " +
+        "Provider response from $messageEndpoint had no output (${bodyDescription(bodyText)}). " +
             "Check the provider status and request, then retry.",
     )
 }

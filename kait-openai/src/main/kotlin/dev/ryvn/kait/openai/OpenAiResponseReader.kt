@@ -31,7 +31,7 @@ internal class OpenAiResponseReader(
         val choice = root["choices"].arrayOrNull()?.firstOrNull().objectOrNull()
             ?: throw ProviderException(
                 null,
-                "Provider response had no choices (${errors.bodyDescription(bodyText)}). " +
+                "Provider response from $messageEndpoint had no choices (${errors.bodyDescription(bodyText)}). " +
                     "Check the provider status and request, then retry.",
             )
         val message = choice["message"].objectOrNull()

@@ -122,6 +122,14 @@ pre-release: the API may change in any 0.x version.
   an error, says how to tell a failing tool, a repeating model and a
   larger task apart, and counts the calls that "ran", not "completed".
   Codes and exception properties are unchanged.
+- More messages name what they are about and whose it is. KAIT-E102 names
+  the run and what may have used its calls (not yet for
+  `toolCallLimitMiddleware`), KAIT-E106 the run and the conversation,
+  KAIT-E111 says whether `budgetMiddleware` or a `withBudget` scope
+  stopped the run, KAIT-E119 and E121 name the application's hook,
+  KAIT-E134 the tool, KAIT-E142 the approval, and every KAIT-E301 of
+  `openAi(...)` the endpoint. A program that compares message texts must
+  use `code` instead.
 
 ### Fixed
 
