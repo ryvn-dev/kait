@@ -719,7 +719,11 @@ messages over that are left out, an earlier summary last, and one WARN
 line says how many. The experimental overload with
 `maxSummaryInputTokens` sets another bound, for a summary model with a
 smaller context window. A summary call that fails fails the run
-and leaves stored history untouched. The summary call goes through
+and leaves stored history untouched. So does a summary that is empty, was
+cut off at the output limit or was stopped by a content filter
+(KAIT-E301): raise the summary model's output limit, lower
+`maxSummaryInputTokens`, or pass another model. A summary whose finish
+reason is `Unknown` is used. The summary call goes through
 the experimental `KaitRun.callModel`, so the agent's `maxRetries`, `modelCallTimeout`,
 `maxProviderAttempts` and `withBudget` apply and `providerAttempts`
 counts it; an attempt over `modelCallTimeout` is retried, then the

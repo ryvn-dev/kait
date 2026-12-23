@@ -673,7 +673,9 @@ of history, oldest left out first (experimental overload:
 maxSummaryInputTokens); at least keepMessages recent messages are kept,
 starting at a user message. Summary usage is added to the run; the
 summary is never streamed; compacted history is what is saved. No
-second compaction in a run while still over the trigger. The summary
+second compaction in a run while still over the trigger. An empty
+summary, or one with finish reason Length or ContentFilter, fails the run
+with KAIT-E301 and replaces nothing. The summary
 request goes through the experimental KaitRun.callModel: the agent's modelCallTimeout,
 maxRetries, maxProviderAttempts and withBudget apply and
 providerAttempts counts it; an attempt over modelCallTimeout is

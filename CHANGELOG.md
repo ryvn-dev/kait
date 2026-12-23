@@ -994,6 +994,12 @@ behaviour.
   run can still be finished, and a run lease can still be taken; all of
   them were refused, so the outcome of a write that had run could not be
   recorded. A change that starts more work is refused as before.
+- `summarizationMiddleware` no longer replaces the history with a summary
+  that was cut short (stable API behaviour). One whose finish reason is
+  `Length` or `ContentFilter` fails the run with `ProviderException`
+  KAIT-E301, as an empty one does, and the stored history stays. Raise
+  the summary model's output limit, lower `maxSummaryInputTokens`, or
+  pass another model. A summary with `Unknown` is used as before.
 - A reply the provider's content filter cut, where a typed answer is
   expected, stops the run with `ModelRefusalException` (KAIT-E117), as a
   refusal does. It used to be read as invalid JSON and spend the repair
