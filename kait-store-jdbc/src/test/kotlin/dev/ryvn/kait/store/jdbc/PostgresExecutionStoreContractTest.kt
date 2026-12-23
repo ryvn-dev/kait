@@ -3,6 +3,7 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.released.Database
 import org.junit.jupiter.api.Test
 import javax.sql.DataSource
 import kotlin.test.assertEquals
@@ -21,7 +22,7 @@ abstract class PostgresExecutionStoreContract(private val isolation: String) : J
     override fun newDataSource(): DataSource = PostgresTestDatabase.dataSource(isolation)
 
     override fun disposeStore() {
-        PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases").map { tablePrefix + it }.toTypedArray())
+        PostgresTestDatabase.dropTables(*Database.storeTables.map { tablePrefix + it }.toTypedArray())
     }
 
     @Test

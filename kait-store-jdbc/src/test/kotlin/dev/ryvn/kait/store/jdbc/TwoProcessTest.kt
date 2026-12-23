@@ -11,6 +11,7 @@ import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.released.Database
 import dev.ryvn.kait.runScope
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.Dispatchers
@@ -58,7 +59,7 @@ abstract class TwoProcessTest {
     fun dropTables() {
         if (dialect == JdbcDialect.PostgreSql && PostgresTestDatabase.databaseUrl != null) {
             tables.drop()
-            PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases").map { prefix + it }.toTypedArray())
+            PostgresTestDatabase.dropTables(*Database.storeTables.map { prefix + it }.toTypedArray())
         }
         directory.deleteRecursively()
     }
