@@ -42,7 +42,7 @@ class ReadStepCrashTest {
     }
 
     @Test
-    fun `wherever the process stops, the draft that was stored is the one that is sent, and it is sent once`() = runBlocking {
+    fun `wherever the process stops, the draft that was stored is the one that is sent, and it is sent once`() = runBlocking<Unit> {
         var drafts = mutableListOf<String>()
         var writtenAgain = 0
         val points = CrashTest.atEveryPoint(

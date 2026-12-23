@@ -37,7 +37,7 @@ class ReadStepLeaseTest {
     }
 
     @Test
-    fun `under a lease that ended the block is not run and no recorded result is returned`() = runBlocking {
+    fun `under a lease that ended the block is not run and no recorded result is returned`() = runBlocking<Unit> {
         val store = store()
         val refusals = store.withRunLease("r1") {
             agent.runScope(store, "r1") {
@@ -56,7 +56,7 @@ class ReadStepLeaseTest {
     }
 
     @Test
-    fun `a lease that ends between two attempts stops the step before the next one`() = runBlocking {
+    fun `a lease that ends between two attempts stops the step before the next one`() = runBlocking<Unit> {
         val store = store()
         val lost = assertFailsWith<ExecutionConflictException> {
             store.withRunLease("r1") {
@@ -76,7 +76,7 @@ class ReadStepLeaseTest {
     }
 
     @Test
-    fun `a worker whose lease ended does not store what its block returned, and the next owner's result stands`() = runBlocking {
+    fun `a worker whose lease ended does not store what its block returned, and the next owner's result stands`() = runBlocking<Unit> {
         val store = store()
         val notStored = assertFailsWith<ReadStepNotStoredException> {
             store.withRunLease("r1") {
@@ -96,7 +96,7 @@ class ReadStepLeaseTest {
     }
 
     @Test
-    fun `a lease lost during the block cancels it and records nothing`() = runBlocking {
+    fun `a lease lost during the block cancels it and records nothing`() = runBlocking<Unit> {
         val store = store(watchdogMillis = 300, renewMillis = 60_000)
         val lost = assertFailsWith<ExecutionConflictException> {
             store.withRunLease("r1") {
@@ -109,7 +109,7 @@ class ReadStepLeaseTest {
     }
 
     @Test
-    fun `the record of a finished leased run is read without a lease`() = runBlocking {
+    fun `the record of a finished leased run is read without a lease`() = runBlocking<Unit> {
         val store = store()
         store.withRunLease("r1") {
             agent.runScope(store, "r1") {
@@ -122,7 +122,7 @@ class ReadStepLeaseTest {
     }
 
     @Test
-    fun `without a lease two workers may both run the block, and the end stored first is the one that stays`() = runBlocking {
+    fun `without a lease two workers may both run the block, and the end stored first is the one that stays`() = runBlocking<Unit> {
         val store = InMemoryExecutionStore()
         val otherProcess = object : ExecutionStore by store {}
         val late = assertFailsWith<ReadStepNotStoredException> {
