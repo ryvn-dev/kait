@@ -97,15 +97,18 @@ pre-release: the API may change in any 0.x version.
   0.2.0-alpha.1 and 0.2.0-alpha.2, and a turn could not go on until the
   step was reconciled. A write that returns after its bound is still
   `Unknown`.
-- Two ways a run's record became unreadable for good, with KAIT-E228 on
+- Three ways a run's record became unreadable for good, with KAIT-E228 on
   every later read, are closed. A delegation that began while the agent
   was given a store object without `RunRecords`, and that a `resume` with
   the store itself ended, recorded the end of a call the record did not
   show. A model or tool call under way in a `runScope` while its first
   durable step created the run recorded its end without its start. Such a
-  call is now left out of the record whole. 0.2.0-alpha.1 and
-  0.2.0-alpha.2 have both; a record already written this way stays
-  unreadable.
+  call is now left out of the record whole. A `wrapModelCall` middleware
+  that called its handler twice at once recorded the start of the second
+  attempt while the first was open. The second is now recorded once the
+  first has ended, and a retry names the attempt that failed.
+  0.2.0-alpha.1 and 0.2.0-alpha.2 have all three; a record already
+  written this way stays unreadable.
 - One step id and version is one kind of step, and every reader of a
   stored step checks it. `callAfterApproval` under the id and version of a
   recorded `durableStep` throws KAIT-E133. It used to return that step's

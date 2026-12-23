@@ -771,6 +771,14 @@ holds the child's text. While the child waits for
 a person the root's summary says `paused` and `resume`, and the child's
 says `decide`: decide through the root run all the same.
 
+A call has one attempt open in the record at a time. When a
+`wrapModelCall` middleware calls its handler twice at once, the attempt
+that found another open is recorded once that one has ended, its start
+and its end together: its `durationMs` is its own, but its place and
+`atMs` say when it was recorded, not when its request was sent. An
+attempt that still runs when its model call ends may lack its end, or be
+missing.
+
 A record holds no model text, prompt, argument, result, user,
 principal, idempotency key, exception message or lease nonce, and no
 conversation or approval id. It holds a run id, a tool name and a step

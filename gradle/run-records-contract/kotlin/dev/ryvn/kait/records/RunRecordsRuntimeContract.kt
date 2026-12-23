@@ -46,7 +46,9 @@ import dev.ryvn.kait.streamTurn
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -56,6 +58,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.selects.select
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -1025,5 +1028,198 @@ abstract class RunRecordsRuntimeContract {
 
         val ends = events(store.runRecord("trip")).filter { text(it, "from") == "Executing" }
         assertEquals(listOf<String?>("Completed"), ends.map { text(it, "outcome") })
+    }
+
+    /** The events of the run's model calls, each with the number of its attempt. */
+    private fun modelEvents(record: JsonObject): List<String> = events(record)
+        .filter { event -> listOf("model.", "attempt.", "retry.").any { text(event, "kind")!!.startsWith(it) } && text(event, "target") != "tool" }
+        .map { listOfNotNull(text(it, "kind"), text(it, "attempt"), text(it, "code")).joinToString(" ") }
+
+    @Test
+    fun `provider attempts that run side by side in one model call are recorded one after the other`() = runBlocking {
+        val store = runtimeStore()
+        val asked = AtomicInteger()
+        val both = CompletableDeferred<Unit>()
+        val hedging = createAgent<Unit> {
+            model = FakeModel { _ ->
+                if (asked.incrementAndGet() == 2) both.complete(Unit)
+                both.await()
+                ModelResponse(Message.Assistant("Done."))
+            }
+            executionStore = store
+            middleware {
+                wrapModelCall { request, handler -> coroutineScope { List(2) { async { handler(request) } }.map { it.await() }.first() } }
+            }
+        }
+
+        assertTrue(hedging.start("Go", Unit, "hedged", owner = owner) is Turn.Completed)
+
+        assertEquals(
+            listOf("model.started", "attempt.started 1", "attempt.completed 1", "attempt.started 2", "attempt.completed 2", "model.completed"),
+            modelEvents(store.runRecord("hedged")),
+        )
+    }
+
+    @Test
+    fun `a hedged attempt that lost is recorded as cancelled, whichever of the two it was`() = runBlocking {
+        val store = runtimeStore()
+        for (winner in listOf(1, 2)) {
+            val asked = AtomicInteger()
+            val both = CompletableDeferred<Unit>()
+            val hedging = createAgent<Unit> {
+                model = FakeModel { _ ->
+                    val mine = asked.incrementAndGet()
+                    if (mine == 2) both.complete(Unit)
+                    both.await()
+                    if (mine != winner) awaitCancellation()
+                    ModelResponse(Message.Assistant("Done."))
+                }
+                executionStore = store
+                middleware {
+                    wrapModelCall { request, handler ->
+                        coroutineScope {
+                            val calls = List(2) { async { handler(request) } }
+                            select { calls.forEach { call -> call.onAwait { it } } }.also { calls.forEach { it.cancelAndJoin() } }
+                        }
+                    }
+                }
+            }
+
+            assertTrue(hedging.start("Go", Unit, "won-by-$winner", owner = owner) is Turn.Completed)
+
+            val events = modelEvents(store.runRecord("won-by-$winner"))
+            assertEquals(listOf("model.started", "attempt.started 1"), events.take(2), "$events")
+            assertEquals(1, events.count { it.startsWith("attempt.completed") }, "$events")
+            assertEquals(1, events.count { it.startsWith("attempt.failed") && it.endsWith("CANCELLED") }, "$events")
+            assertEquals("model.completed", events.last())
+            assertEquals(6, events.size, "$events")
+        }
+    }
+
+    @Test
+    fun `a hedged attempt cancelled while it is recorded is recorded all the same, and so is the end of its call`() = runBlocking {
+        for (cutAt in listOf("attempt.started", "attempt.completed")) {
+            val store = runtimeStore()
+            val appending = CompletableDeferred<Unit>()
+            val stalling = object : RunRecords by store {
+                override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
+                    if (text(event, "kind") == cutAt && text(event["data"]!!.jsonObject, "attempt") == "2" && appending.complete(Unit)) awaitCancellation()
+                    store.appendRunEvent(runId, eventId, event)
+                }
+            }
+            val asked = AtomicInteger()
+            val both = CompletableDeferred<Unit>()
+            val hedging = createAgent<Unit> {
+                model = FakeModel { _ ->
+                    if (asked.incrementAndGet() == 2) both.complete(Unit)
+                    both.await()
+                    ModelResponse(Message.Assistant("Done."))
+                }
+                executionStore = stalling
+                middleware {
+                    wrapModelCall { request, handler ->
+                        coroutineScope {
+                            val calls = List(2) { async { handler(request) } }
+                            appending.await()
+                            select { calls.forEach { call -> call.onAwait { it } } }.also { calls.forEach { it.cancelAndJoin() } }
+                        }
+                    }
+                }
+            }
+
+            assertTrue(hedging.start("Go", Unit, "cut", owner = owner) is Turn.Completed)
+
+            assertEquals(
+                listOf("model.started", "attempt.started 1", "attempt.completed 1", "attempt.started 2", "attempt.completed 2", "model.completed"),
+                modelEvents(store.runRecord("cut")), "cut at $cutAt",
+            )
+        }
+    }
+
+    @Test
+    fun `a retry beside another attempt names the attempt that failed`() = runBlocking {
+        val store = runtimeStore()
+        val asked = AtomicInteger()
+        val firstAsked = CompletableDeferred<Unit>()
+        val retried = CompletableDeferred<Unit>()
+        val hedging = createAgent<Unit> {
+            model = FakeModel { _ ->
+                when (asked.incrementAndGet()) {
+                    1 -> { firstAsked.complete(Unit); retried.await() }
+                    2 -> throw ProviderException(503, "busy")
+                    else -> retried.complete(Unit)
+                }
+                ModelResponse(Message.Assistant("Done."))
+            }
+            executionStore = store
+            maxRetries = 0
+            middleware {
+                wrapModelCall { request, handler ->
+                    coroutineScope {
+                        val first = async { handler(request) }
+                        firstAsked.await()
+                        handler(request).also { first.await() }
+                    }
+                }
+                use(retryMiddleware(maxRetries = 1, initialBackoff = 1.milliseconds))
+            }
+        }
+
+        assertTrue(hedging.start("Go", Unit, "retried", owner = owner) is Turn.Completed)
+
+        val events = modelEvents(store.runRecord("retried"))
+        val failed = events.single { it.startsWith("attempt.failed") }.split(" ")[1]
+        val retry = events.single { it.startsWith("retry.scheduled") }
+        assertEquals(failed, retry.split(" ")[1], "$events")
+        assertEquals(events.indexOfFirst { it.startsWith("attempt.failed") } + 1, events.indexOf(retry), "$events")
+        assertEquals(listOf("1", "2", "3"), events.filter { it.startsWith("attempt.started") }.map { it.split(" ")[1] })
+        assertEquals(2, events.count { it.startsWith("attempt.completed") }, "$events")
+    }
+
+    @Test
+    fun `an attempt that outlives its model call leaves the record readable`() = runBlocking {
+        val store = runtimeStore()
+        for (startsLate in listOf(false, true)) {
+            val asked = AtomicInteger()
+            val under = CompletableDeferred<Unit>()
+            val answered = CompletableDeferred<Unit>()
+            val outside = CoroutineScope(Dispatchers.Default)
+            var left: Job? = null
+            val agent = createAgent<Unit> {
+                model = FakeModel { request ->
+                    if (request.messages.any { it is Message.ToolOutput }) return@FakeModel ModelResponse(Message.Assistant("Done."))
+                    if (asked.incrementAndGet() == (if (startsLate) 2 else 1)) {
+                        under.complete(Unit)
+                        answered.await()
+                    }
+                    ModelResponse(Message.Assistant("", listOf(ToolCall("c1", "wait", buildJsonObject { }))))
+                }
+                executionStore = store
+                maxRetries = 0
+                middleware {
+                    wrapModelCall { request, handler ->
+                        if (left != null) return@wrapModelCall handler(request)
+                        left = outside.launch {
+                            if (startsLate) answered.await()
+                            runCatching { handler(request) }
+                        }
+                        if (!startsLate) under.await()
+                        handler(request)
+                    }
+                }
+                tools {
+                    readTool("wait", "Waits for the attempt that was left behind") {
+                        answered.complete(Unit)
+                        left!!.join()
+                        "waited"
+                    }
+                }
+            }
+
+            assertTrue(agent.start("Go", Unit, "left-$startsLate", owner = owner) is Turn.Completed)
+
+            val events = modelEvents(store.runRecord("left-$startsLate"))
+            assertEquals(2, events.count { it == "model.completed" }, "$events")
+        }
     }
 }
