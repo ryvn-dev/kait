@@ -350,7 +350,7 @@ function's key is passed on unchanged, and its
 uniqueness is the application's. A key built under 0.1.0-alpha.1 from
 an id that contains `%`, `:` or `@` differs from the key built now.
 
-### A completed write is not run again after resume
+### A write whose step was recorded as completed is not run again
 
 **Guarantee.** Once the store records a write of a turn, of
 `callAfterApproval` or of a `durableStep` as completed or failed, a

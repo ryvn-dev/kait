@@ -43,7 +43,7 @@ on and what it leaves out.
 - [The expiry sweep finishes only turns that can run no write](guarantees.md#the-expiry-sweep-finishes-only-turns-that-can-run-no-write)
 - [An approval reference names one approval and reveals nothing](guarantees.md#an-approval-reference-names-one-approval-and-reveals-nothing)
 - [No two operations share an operation id, child scopes excepted](guarantees.md#no-two-operations-share-an-operation-id-child-scopes-excepted)
-- [A completed write is not run again after resume](guarantees.md#a-completed-write-is-not-run-again-after-resume)
+- [A write whose step was recorded as completed is not run again](guarantees.md#a-write-whose-step-was-recorded-as-completed-is-not-run-again)
 - [An unknown outcome is never run again automatically](guarantees.md#an-unknown-outcome-is-never-run-again-automatically)
 - [A turn does not end while a write of it has no known outcome](guarantees.md#a-turn-does-not-end-while-a-write-of-it-has-no-known-outcome)
 - [At most one process starts a call](guarantees.md#at-most-one-process-starts-a-call)
