@@ -321,9 +321,11 @@ internal class RunLoop<C>(
             // The turn had its answer when it stopped: only its conversation is still to be saved.
             if (restored is TurnCheckpoint.Committing) result = restored.result(loopRun?.runId ?: "")
             if (resumed != null) {
+                val stored = session!!.durable.let { durable -> durable.mutex.withLock { durable.loadOrCreate() } }
+                loopRun?.let { countRecorded(it, middleware, resumed, stored) }
                 val visible = resumed.visibleTools?.let { toolsByName.keys intersect it }
                 val toolResults = turnTools.execute(
-                    session!!, resumed.calls, context, emit, visible, step, resumed.results, resumed.bindings, resumed.link,
+                    session, resumed.calls, context, emit, visible, step, resumed.results, resumed.bindings, resumed.link,
                     resumed.unasked,
                 ) { results, bindings -> toolsCheckpoint(resumed.calls, resumed.visibleTools, results, bindings, resumed.unasked) }
                 if (toolResults == null) {

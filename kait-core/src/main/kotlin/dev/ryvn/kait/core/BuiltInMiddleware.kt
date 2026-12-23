@@ -144,6 +144,15 @@ public fun <C> modelCallLimitMiddleware(maxModelCalls: Int): AgentMiddleware<C> 
 public fun <C> toolCallLimitMiddleware(maxToolCalls: Int): AgentMiddleware<C> =
     ToolCallLimitMiddleware(maxToolCalls)
 
+/**
+ * Experimental: [toolCallLimitMiddleware] for the calls of [tool] alone; use one for each tool to cap. It counts like the
+ * limit over all tools: over a whole turn, pauses and restarts included, a failed call too, and not a call that was refused
+ * before the middleware ran or a child agent's own calls. An agent without a tool of that name is not built (KAIT-E216).
+ */
+@ExperimentalKaitApi
+public fun <C> toolCallLimitMiddleware(tool: String, maxToolCalls: Int): AgentMiddleware<C> =
+    ToolCallLimitMiddleware(maxToolCalls, tool)
+
 /** Numbers every limit middleware instance, so each one keeps its own per-run counter. */
 private val limitInstances = AtomicLong()
 
@@ -184,10 +193,14 @@ public class ModelCallLimitMiddleware<C>(
 }
 
 /** Limits tool calls per run; one instance is safe to share across concurrent runs. */
-public class ToolCallLimitMiddleware<C>(
+public class ToolCallLimitMiddleware<C> internal constructor(
     /** Most tool calls allowed per run, the first included; must be positive. */
     public val maxToolCalls: Int,
+    /** The tool whose calls count; null when those of every tool do. */
+    internal val tool: String?,
 ) : AgentMiddleware<C> {
+    public constructor(maxToolCalls: Int) : this(maxToolCalls, null)
+
     /** This instance's per-run counter; a paused turn keeps its count by the middleware's position instead. */
     internal val counterName = "kait.toolCallLimit#" + limitInstances.incrementAndGet()
 
@@ -200,14 +213,25 @@ public class ToolCallLimitMiddleware<C>(
         context: C,
         handler: suspend (ToolCallRequest) -> ToolResult,
     ): ToolResult {
-        if (runCounter(counterName, "toolCallLimitMiddleware").incrementAndGet() > maxToolCalls) {
+        if (!counts(request.call.name)) return handler(request)
+        val counter = runCounter(counterName, "toolCallLimitMiddleware")
+        val counted = (currentCoroutineContext()[KaitRun] as? LoopRun)?.alreadyCounted?.remove(counterName to request.operationId) == true
+        if ((if (counted) counter.get() else counter.incrementAndGet()) > maxToolCalls) {
             throw LimitExceededException(
-                "Tool call limit of $maxToolCalls reached for this run. " +
-                    "Raise toolCallLimitMiddleware(maxToolCalls) or simplify the task.",
+                if (tool == null) {
+                    "Tool call limit of $maxToolCalls reached for this run. " +
+                        "Raise toolCallLimitMiddleware(maxToolCalls) or simplify the task."
+                } else {
+                    "Tool call limit of $maxToolCalls for tool '$tool' reached for this run. " +
+                        "Raise toolCallLimitMiddleware(tool, maxToolCalls) or simplify the task."
+                },
             )
         }
         return handler(request)
     }
+
+    /** Whether a call of tool [name] counts here. */
+    internal fun counts(name: String): Boolean = tool == null || tool == name
 }
 
 internal class StreamEmission :

@@ -4,12 +4,15 @@ package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.modelCallLimitMiddleware
+import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.core.toolCallLimitMiddleware
 import kotlinx.coroutines.runBlocking
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class TurnLimitsTest {
     private val clock = TestClock(at("10:00"))
@@ -44,6 +47,67 @@ class TurnLimitsTest {
                 .resume("r1", alice, aliceOwner, ApprovalDecision.approve(id, by = "manager-bob"))
         }
         assertEquals(listOf("search"), desk.ops)
+    }
+
+    @Test
+    fun `a cap on one tool goes on counting its calls after a pause, and no other tool's`() = runBlocking {
+        val cap = { listOf<AgentMiddleware<Customer>>(toolCallLimitMiddleware("search_hotels", 2)) }
+        val script = TurnScript(calls(search("c1"), book("c2")), calls(search("c3"), note("c4", "found")), calls(search("c5")))
+        val id = paused(script, cap())
+
+        val over = assertFailsWith<LimitExceededException> {
+            desk.agent(script.model(), store, use = cap()).resume("r1", alice, aliceOwner, ApprovalDecision.approve(id, by = "manager-bob"))
+        }
+
+        assertTrue("limit of 2 for tool 'search_hotels'" in over.message!!, over.message)
+        assertEquals(listOf("search", "book hotel-1", "search", "note found"), desk.ops)
+    }
+
+    @Test
+    fun `a cap on one tool counts a write a crash left recorded`() = runBlocking {
+        for (use in listOf<() -> AgentMiddleware<Customer>>({ toolCallLimitMiddleware("add_note", 2) }, { toolCallLimitMiddleware(2) })) {
+            val store = InMemoryExecutionStore()
+            val desk = TurnDesk()
+            val script = TurnScript(calls(note("c1", "one"), note("c2", "two")), calls(note("c3", "three")))
+            // The process stops after both notes were written and before the turn is saved again.
+            var stopped = false
+            val stops = WatchedStore(store) { _, _, _ -> if (desk.ops.size == 2 && !stopped) throw IOException("the process stopped") }
+            assertFailsWith<IOException> { desk.agent(script.model(), stops, use = listOf(use())).start("Note it", alice, "r1", owner = aliceOwner) }
+            stopped = true
+            assertEquals(listOf("note one", "note two"), desk.ops)
+
+            assertFailsWith<LimitExceededException> { desk.agent(script.model(), store, use = listOf(use())).resume("r1", alice, aliceOwner) }
+
+            assertEquals(listOf("note one", "note two"), desk.ops, "a third call got past a cap of 2")
+        }
+    }
+
+    @Test
+    fun `a write whose outcome was unknown counts once, before and after it is reconciled`() = runBlocking {
+        val cap = { listOf<AgentMiddleware<Customer>>(toolCallLimitMiddleware("add_note", 2)) }
+        val script = TurnScript(calls(note("c1", "one")), calls(note("c2", "two")), calls(note("c3", "three")))
+        desk.onNote = { if (it == "one") throw IOException("the connection dropped") }
+
+        // The unknown write is what the caller has to settle first, so it is what the stopped turn reports.
+        val stopped = assertFailsWith<ExecutionConflictException> {
+            desk.agent(script.model(), store, use = cap()).start("Note it", alice, "r1", owner = aliceOwner)
+        }
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, stopped.reason)
+        store.reconcileCompleted("r1", StepKey("tool-call:0:0", 0), "noted")
+
+        assertFailsWith<LimitExceededException> { desk.agent(script.model(), store, use = cap()).resume("r1", alice, aliceOwner) }
+
+        assertEquals(listOf("note two"), desk.ops)
+    }
+
+    @Test
+    fun `a cap on a tool the agent does not have is refused when the agent is built`() {
+        val refused = assertFailsWith<KaitConfigurationException> {
+            desk.agent(TurnScript().model(), store, use = listOf(toolCallLimitMiddleware("search_hotel", 2)))
+        }
+
+        assertEquals("KAIT-E216", refused.code)
+        assertTrue("search_hotels" in refused.message!!, refused.message)
     }
 
     @Test

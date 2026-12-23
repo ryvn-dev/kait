@@ -664,10 +664,37 @@ internal fun limitCounters(middleware: List<AgentMiddleware<*>>): Map<String, St
     middleware.withIndex().mapNotNull { (index, mw) ->
         when (mw) {
             is ModelCallLimitMiddleware<*> -> "modelCalls@$index" to mw.counterName
-            is ToolCallLimitMiddleware<*> -> "toolCalls@$index" to mw.counterName
+            is ToolCallLimitMiddleware<*> -> (mw.tool?.let { "toolCalls:$it@$index" } ?: "toolCalls@$index") to mw.counterName
             else -> null
         }
     }.toMap()
+
+/**
+ * Counts in [run] the calls of the resumed step [at] that reached their handler after the turn's last save. They are read
+ * back from their steps in [stored] without the middleware, so the limits in [middleware] would not see them again.
+ */
+internal fun countRecorded(run: LoopRun, middleware: List<AgentMiddleware<*>>, at: TurnCheckpoint.Tools, stored: StoredRun) {
+    val ran = at.calls.filterIndexed { index, _ ->
+        index !in at.results && stored.stepRecord(turnStep(at.progress.step, index))?.intent != null
+    }
+    for (limit in middleware.filterIsInstance<ToolCallLimitMiddleware<*>>()) {
+        run.counter(limit.counterName).addAndGet(ran.count { limit.counts(it.name) })
+    }
+}
+
+/** Refuses a cap in [middleware] on a tool that is not one of [tools]: it would never count anything. */
+internal fun requireCappedTools(middleware: List<AgentMiddleware<*>>, tools: Set<String>) {
+    for (limit in middleware.filterIsInstance<ToolCallLimitMiddleware<*>>()) {
+        val tool = limit.tool ?: continue
+        if (tool !in tools) {
+            throw KaitConfigurationException(
+                "KAIT-E216",
+                "toolCallLimitMiddleware(\"$tool\", ${limit.maxToolCalls}) caps a tool this agent does not have, so it would never " +
+                    "count a call. Its tools are: ${tools.joinToString().ifEmpty { "none" }}.",
+            )
+        }
+    }
+}
 
 /** True for the middleware Kait adds or provides whose hooks have no effect outside the run, unlike an application's. */
 internal fun AgentMiddleware<*>.isBuiltIn(): Boolean =
