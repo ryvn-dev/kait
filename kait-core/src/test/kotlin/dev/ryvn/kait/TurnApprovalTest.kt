@@ -76,7 +76,9 @@ internal class TurnDesk {
         noteNeedsPerson: Boolean = false,
         use: List<AgentMiddleware<Customer>> = emptyList(),
         editable: Boolean = false,
+        settings: AgentBuilder<Customer>.() -> Unit = {},
     ): Agent<Customer> = createAgent<Customer> {
+        settings()
         this.model = model
         executionStore = store
         this.checkpointer = checkpointer
