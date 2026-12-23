@@ -109,6 +109,11 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   stores, SQLite/PostgreSQL, published with the other modules from
   0.2.0-alpha.2, not in the default artifact. JDBC drivers stay the
   application's dependency, never transitive.
+- `kait-tools-sheets`: experimental tools over an uploaded workbook or
+  CSV file (`sheetTools`, `SheetFile`) and its import into SQLite; the
+  JDK reads the formats, the driver is compile-only
+  (`checkToolsSheetsBudget`). Experimental and unpublished for the alpha,
+  not in the default artifact.
 - `kait-tools-sql`: experimental read-only SQL tools (`sqlTools`,
   `ReadOnlyDatabase`), SQLite. The connection enforces read-only, never
   a check of the SQL text; the driver is compile-only

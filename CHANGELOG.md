@@ -91,6 +91,15 @@ pre-release: the API may change in any 0.x version.
   `withPagesWithoutText` tells the model which pages a search could not
   see. No text recognition. See [its README](kait-rag-pdf/README.md)
   and `examples/pdf-chat`.
+- `kait-tools-sheets`, a new optional, unpublished module (experimental):
+  `SheetFile.open` checks a workbook (`.xlsx`, `.xlsm`) or CSV file a user
+  uploaded, and `importTo` writes its sheets as tables of a new SQLite
+  file for `kait-tools-sql` to query. A failed import leaves no file, and
+  a reader or a copy never sees a partial one. `sheetTools` gives the
+  model three read tools over the file itself. Size, expansion, rows and
+  time are bounded, and formulas give the value the file stores. The
+  codes are KAIT-E149, E150, E151 and E231
+  ([kait-tools-sheets](kait-tools-sheets/README.md)).
 
 ### Changed
 

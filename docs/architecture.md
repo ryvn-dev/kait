@@ -24,6 +24,7 @@ flowchart TD
     kait_rag_pdf["kait-rag-pdf<br/>experimental, unpublished"]
     kait_store_jdbc["kait-store-jdbc<br/>experimental"]
     kait_test["kait-test"]
+    kait_tools_sheets["kait-tools-sheets<br/>experimental, unpublished"]
     kait_tools_sql["kait-tools-sql<br/>experimental, unpublished"]
     kait --> kait_core
     kait --> kait_middleware
@@ -38,6 +39,7 @@ flowchart TD
     kait_rag_pdf --> kait_rag
     kait_store_jdbc --> kait_api
     kait_test --> kait_api
+    kait_tools_sheets --> kait_api
     kait_tools_sql --> kait_api
 ```
 <!-- module-graph:end -->

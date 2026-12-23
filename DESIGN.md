@@ -249,6 +249,7 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 | `kait-rag` | Experimental retrieval as read tools: mandatory scope, checkable sources, in-memory keyword index | kait-api |
 | `kait-rag-pdf` | Experimental import of untrusted PDF files by page, for kait-rag | kait-rag, Apache PDFBox |
 | `kait-store-jdbc` | Experimental JDBC conversation and execution stores (SQLite, PostgreSQL) | kait-api |
+| `kait-tools-sheets` | Experimental tools that list, describe and read an uploaded workbook or CSV file, and its import into SQLite | kait-api (the JDBC driver is the application's) |
 | `kait-tools-sql` | Experimental tools that list, describe and query a SQLite database read-only | kait-api (the JDBC driver is the application's) |
 | `examples/` | live-test and benchmark runners (not published) | — |
 
@@ -352,6 +353,9 @@ every other artifact has its own subpackage
   | KAIT-E146 | A write in the block of a read step, which may run again: a write tool or child agent called there by any path, `durableStep` or `callAfterApproval`; it did not run and its allow check was not asked (`KaitConfigurationException`, experimental) |
   | KAIT-E147 | The block of a read step ended and the store refused or failed to record how: done, not stored, and it may run again; no result returned, and a turn keeps its state (`ReadStepNotStoredException`, experimental) |
   | KAIT-E148 | Read step recorded as failed: its block threw `ToolException` or `ToolDeniedException`, failed on every attempt of its retry policy, or returned a value that cannot be encoded; not run again (`ReadStepFailedException`, experimental) |
+  | KAIT-E149 | An uploaded file that `SheetFile` cannot read, so nothing was read or imported: another format (`.xls`, `.xlsb`, `.ods`), a password, damage, a document type in its XML, or a text that is not UTF-8 (`SheetException`, kait-tools-sheets, experimental) |
+  | KAIT-E150 | An uploaded file over a limit of `SheetFile`: its size, what it unpacks to, its rows, columns, texts or parts, or the time to read it; not read further, and an import wrote no database (`SheetException`, kait-tools-sheets, experimental) |
+  | KAIT-E151 | `SheetFile.importTo` put no database in place, and what was at its path is unchanged: there was a file already, another connection writes the old database, SQLite or the disk failed, or the upload changed meanwhile (`SheetException`, kait-tools-sheets, experimental) |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E209 | Write tool declares tool retry with `repeat = WriteRepeat.NewWrite` |
   | KAIT-E210 | conversationId passed without a checkpointer; history would be lost. Also `callAfterApproval` or `durableStep` in a run scope without an execution store (experimental) |
@@ -360,7 +364,7 @@ every other artifact has its own subpackage
   | KAIT-E213 | Tool name does not match `^[a-zA-Z0-9_-]{1,64}$`, at registration or MCP import (`KaitConfigurationException`) |
   | KAIT-E214 | Retry setting rejected: `initialBackoff`, `maxBackoff` or `maxRetryAfter` not positive and finite, `maxBackoff` under `initialBackoff`, or `maxRetries` negative; the retry middleware or `ToolRetryPolicy.Transient` was not built (`KaitConfigurationException`) |
   | KAIT-E215 | A run scope's operation id reused for a different tool or different arguments; that call not executed (`KaitConfigurationException`) |
-  | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two tools with one name (at registration or build), a tool declared with `requireApproval` and no `executionStore`, a `toolCallLimitMiddleware` for a tool the agent does not have, a `requireApproval` `expiresIn` or `lease` that is not positive and finite, a kait-mcp `callTimeout` or a `sqlTools` limit out of range, or a `childAgent` whose store has no run leases or is not its parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`) |
+  | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two tools with one name (at registration or build), a tool declared with `requireApproval` and no `executionStore`, a `toolCallLimitMiddleware` for a tool the agent does not have, a `requireApproval` `expiresIn` or `lease` that is not positive and finite, a kait-mcp `callTimeout` or a `sqlTools`, `sheetTools` or `SheetFile` limit out of range, or a `childAgent` whose store has no run leases or is not its parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`) |
   | KAIT-E217 | `createSchema()` or `migrateSchema()` of a JDBC store found a table without the columns this version reads and writes (or, for the conversation tables, without `conversation_id` as its key), a schema marker with another version, a run lease table already there before the move to version 5 or a run record table before the move to version 6, a run lease row it cannot read, a conversation table without a marker, or a PostgreSQL conversation table name whose last part is over 56 characters; or a store read a stored row whose payload format, fields or state it does not know; nothing created or changed (`KaitConfigurationException`, kait-store-jdbc, experimental) |
   | KAIT-E218 | Write tool declared with `repeat = WriteRepeat.NewWrite` called through the tool port of a run scope with an execution store, outside `durableStep`; not executed, pass a key function or call it inside `durableStep` (`KaitConfigurationException`, experimental) |
   | KAIT-E219 | `start`, `resume` or `streamTurn` of an `Agent` whose runtime does not override them, or a `childAgent` given an agent that `createAgent { }` did not build; nothing run (`KaitConfigurationException`, experimental) |
@@ -379,6 +383,7 @@ every other artifact has its own subpackage
   | KAIT-E236 | `readPdf` got a file that is not a PDF, is cut off or is damaged, a broken cross-reference table included; no page returned, not even the readable ones (kait-rag-pdf, experimental) |
   | KAIT-E237 | `readPdf` stopped at one of its limits, which the message names: file size, pages, characters, unpacked data or time; no page returned (kait-rag-pdf, experimental) |
   | KAIT-E238 | `readPdf` found no text on any page, as in a scan; nothing to index (kait-rag-pdf, experimental) |
+  | KAIT-E231 | `SheetFile` given a path that is no file, or `importTo` a path outside an existing directory or with a `?`, or no SQLite driver on the class path; nothing read or written (`SheetException`, kait-tools-sheets, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 
@@ -635,8 +640,9 @@ kait/
 ├── kait-otel/         experimental, unpublished
 ├── kait-rag/          experimental, unpublished
 ├── kait-store-jdbc/   experimental, published from 0.2.0-alpha.2
+├── kait-tools-sheets/ experimental, unpublished
 ├── kait-tools-sql/    experimental, unpublished
-├── examples/          sixteen example projects
+├── examples/          seventeen example projects
 ├── proofs/
 │   └── koog-bridge/   unpublished proof over Koog primitives
 ├── preflight/         consumer builds run by ./gradlew preflight
