@@ -699,8 +699,23 @@ unpublished `kait-otel`) to `listenerMiddleware`: see
 Kait also logs through the SLF4J API, with no binding of its own, so
 the lines go wherever the application's logging sends them. Each line
 names the run id when it is known and the KAIT code when there is
-one, and never message text, tool arguments or results, headers or
-keys:
+one. Kait writes no message text, tool arguments or results, headers,
+API keys or idempotency keys into the line itself. Most WARN and ERROR
+lines also attach the exception, which is logged with its own message:
+
+- The message of KAIT-E123 contains the write's idempotency key, since
+  that is what you ask the other system about. If your key function
+  builds keys from customer data, such as a customer number or an email
+  address, that data reaches your logs. Build the key from an opaque id
+  instead, or from a keyed hash (HMAC) of that data, which stays the same
+  when the request is repeated; otherwise protect these logs as customer
+  data.
+- An exception of your own code, of the database driver or with a
+  provider's error text in it says what its author wrote, which can
+  quote an argument. `openAi(...)` removes its API key from a provider's
+  error text.
+
+The lines are:
 
 | Level | Logger | When |
 |---|---|---|

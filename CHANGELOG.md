@@ -451,8 +451,11 @@ behaviour.
   failed on every retry attempt, a store transaction the database
   aborted because of another transaction, a tool failure the model
   is not shown, and the first failure of a listener given no
-  `onListenerError`. DEBUG: each retry. No line
-  carries message text, tool arguments or results, headers or keys.
+  `onListenerError`. DEBUG: each retry. Kait
+  writes no message text, tool arguments or results, headers or keys
+  into a line; an attached exception is logged with its own message, and
+  that of KAIT-E123 contains the write's idempotency key
+  (docs/production.md).
 - Request limits on the built-in Ktor routes: `maxRequestBytes`
   (default 1 MiB) and `maxMessageChars` (default 100000) in
   `install(Kait)`. A body over the first, by its Content-Length or
