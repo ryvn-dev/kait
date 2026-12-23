@@ -14,23 +14,23 @@ test file, so the ledger never claims coverage the tree does not have.
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | — |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | — |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
-| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 159 |
-| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 210 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 204 |
-| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 72 |
-| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 77 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 120 |
+| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 167 |
+| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 218 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 210 |
+| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 74 |
+| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 78 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 129 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 
-Sections B, C and D share `kait-core/src/test` (1134 tests)
+Sections B, C and D share `kait-core/src/test` (1260 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 130 tests, of which the PostgreSQL ones only run when
+adds 147 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
 `gradle/run-leases-contract` (16 tests), and the run record contract,
-`gradle/run-records-contract` (25 tests: 11 on the store and 14 on
+`gradle/run-records-contract` (31 tests: 11 on the store and 20 on
 the agent's own events), run in both modules, and the
 correctness report tool, `gradle/correctness-report`, has 26 tests of
-its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2352 `@Test`
+its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2538 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
