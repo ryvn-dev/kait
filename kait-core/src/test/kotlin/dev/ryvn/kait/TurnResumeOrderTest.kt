@@ -251,7 +251,7 @@ class TurnResumeOrderTest {
     }
 
     @Test
-    fun `a child that waits goes on under a parent that would refuse the call now`() = runBlocking {
+    fun `a child that waits is refused by a parent that refuses the call now`() = runBlocking {
         for ((name, change) in refusals()) {
             val runId = "waits-$name"
             val shop = Shop()
@@ -262,8 +262,8 @@ class TurnResumeOrderTest {
             val done = shop.parent(store, shop.child(store, approval = true), allow = change.first, configure = change.second)
                 .resume(runId, alice, aliceOwner, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob"))
 
-            assertEquals("parent got: reserved the lamp", assertIs<Turn.Completed>(done, name).result.text, name)
-            assertEquals(listOf("lamp"), shop.reserved, name)
+            assertTrue("no more delegation" in assertIs<Turn.Completed>(done, name).result.text, name)
+            assertEquals(emptyList(), shop.reserved, name)
         }
     }
 

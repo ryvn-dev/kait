@@ -21,7 +21,7 @@ internal sealed interface GateOutcome
 
 /**
  * The gate let [request] through; [admission] is the tool's own, Admitted or, for a tool that needs a person,
- * NeedsApproval, and null for a call that goes on to the child run it entered before its turn stopped.
+ * NeedsApproval, and null for a call that goes on to a child run that has started all its work.
  */
 internal class GateApproval(
     val request: ToolCallRequest,

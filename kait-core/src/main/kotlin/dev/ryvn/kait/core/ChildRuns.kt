@@ -4,6 +4,7 @@ package dev.ryvn.kait.core
 
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoredRun
@@ -178,6 +179,32 @@ internal suspend fun ExecutionStore.writesOf(stored: StoredRun, lastStep: Int): 
         writes += receipt?.writes ?: writesOf(below, if (finished) lastStep else TurnCheckpoint.stepOf(below.run.state))
     }
     return writes
+}
+
+/**
+ * True when open turn [stored] can start work it has not started: a call of its step without a result or a record, or,
+ * while it asks its model, any call as long as no write of it or below it was started. A call handed to a child run has
+ * what that run has. State that cannot be read has none: whoever resumes the turn reports it.
+ */
+internal suspend fun ExecutionStore.hasUnstartedWork(stored: StoredRun): Boolean {
+    if (stored.run.status == RunStatus.Finished) return false
+    val checkpoint = try {
+        TurnCheckpoint.decode(stored.run.runId, stored.run.state)
+    } catch (unreadable: KaitConfigurationException) {
+        return false
+    }
+    return when (checkpoint) {
+        is TurnCheckpoint.Started -> true
+        is TurnCheckpoint.Model -> writesOf(stored, checkpoint.progress.step).isEmpty()
+        is TurnCheckpoint.Committing -> false
+        is TurnCheckpoint.Tools -> checkpoint.calls.indices.any { index ->
+            when {
+                index in checkpoint.results || stored.stepRecord(turnStep(checkpoint.progress.step, index)) != null -> false
+                checkpoint.link?.index == index -> loadRun(checkpoint.link.childId)?.let { hasUnstartedWork(it) } ?: true
+                else -> true
+            }
+        }
+    }
 }
 
 /** Where a turn sits: [leased] runs only under a run lease, and [child] is its link when it is a child run. */

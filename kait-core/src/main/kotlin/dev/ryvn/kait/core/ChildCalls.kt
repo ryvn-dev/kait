@@ -99,6 +99,9 @@ internal class ChildTally(
         budgets.firstOrNull()?.estimated(response, sent) ?: parent.above?.estimated(response, sent) ?: response
 }
 
+private const val STAYS_OPEN =
+    "The turn stays open, and a resume reads the same: check what was done, then end its root run with finishRun."
+
 /** How a delegation came out, carried beside the pipeline's result so no middleware can turn it into another. */
 private sealed interface ChildEnd {
     /** The child run finished, completed or failed for good, with [receipt]. */
@@ -163,22 +166,48 @@ internal class ChildCalls<C>(
         val parentId = turn.durable.runId
         val ended = AtomicReference<ChildEnd?>(null)
         val ids = link?.ids ?: CallIds()
-        // The turn may have stopped after it created the child and before it saved that it did.
-        val entered = link != null && (link.created || turn.durable.store.loadRun(link.childId) != null)
+        // The turn may have stopped after it created the child and before it saved that it did. A child that is gone is
+        // refused where it is resumed.
+        val authorized = link != null &&
+            (turn.durable.store.loadRun(link.childId)?.let { !turn.durable.store.hasUnstartedWork(it) } ?: link.created)
         var current = link
         val run = currentCoroutineContext()[KaitRun] as? LoopRun ?: throw IllegalStateException("A child agent call runs in a turn's run.")
         val tally = ChildTally(run, maxProviderAttempts, budgets, link?.charged ?: ChildCharge.NONE)
+        // How a call a resume made again ended without reaching its child, told once what the child did before is read.
+        var unsent: AgentEvent.ToolFinished? = null
         // A paused call has not finished: its ToolFinished is sent when the resumed child returns.
         val shown: (suspend (AgentEvent) -> Unit)? = emit?.let { send ->
             { event ->
-                if (!(event is AgentEvent.ToolFinished && event.id == call.id && ended.get() is ChildEnd.Paused)) send(event)
+                val end = ended.get()
+                when {
+                    !(event is AgentEvent.ToolFinished && event.id == call.id) -> send(event)
+                    end is ChildEnd.Paused -> Unit
+                    end == null && link != null -> unsent = event
+                    else -> send(event)
+                }
             }
         }
+        suspend fun tellEnd(told: ToolResult?, failure: Throwable? = null) {
+            val send = emit ?: return
+            val held = unsent ?: return
+            unsent = null
+            val event = told?.let { AgentEvent.ToolFinished(call.id, call.name, it.text, it.isError, it.outcome) } ?: held
+            if (failure == null) send(event) else pipeline.sendFinished(send, event, failure)
+        }
+        /** What the child of a call that a resume made again wrote before, or what keeps the turn open over it. */
+        suspend fun wroteBefore(settled: ParentLink): List<ChildWrite> = try {
+            writesBelow(turn, step, settled)
+        } catch (open: Exception) {
+            tellEnd(ToolResult(call.id, "Error: ${open.message}", isError = true).withOutcome(ToolCallOutcome.Unknown), open)
+            throw open
+        }
+        fun unfinished(writes: List<ChildWrite>): String =
+            "The task was given before and is not finished. ${whatWasWritten(call.name, writes)}"
         // How the call ends while its child runs: a middleware may leave the child running, whose end then comes too late.
         val running = ChildEnd.Kept(stillRunning(call, parentId, step))
         val invocation = ToolInvocation.loop(
             call, context, operationIdFor(parentId, step, 0), failures, visible, shown,
-            ToolDispatch.Child(ids, resumed = link != null, entered) { _ ->
+            ToolDispatch.Child(ids, resumed = link != null, authorized) { _ ->
                 ended.set(running)
                 val end = try {
                     delegate(turn, call, context, step, current, ids, tally, { current = it }, checkpoint)
@@ -205,12 +234,19 @@ internal class ChildCalls<C>(
             val end = settledEnd()
             if (end is ChildEnd.Kept && !isFatal(e)) throw stopOf(call, end.error, e)
             if (end == null && link != null && !isFatal(e) && !keepsTurn(e)) {
-                try {
-                    writesBelow(turn, step, link)
+                val wrote = try {
+                    wroteBefore(link)
                 } catch (open: Exception) {
                     throw open.apply { addSuppressed(e) }
                 }
+                if (wrote.isNotEmpty()) {
+                    val text = "${e.message} ${unfinished(wrote)} $STAYS_OPEN"
+                    val unknown = UnknownToolOutcomeException(call.name, operationIdFor(parentId, step, 0), text, e)
+                    tellEnd(ToolResult(call.id, "Error: $text", isError = true).withOutcome(ToolCallOutcome.Unknown), unknown)
+                    throw unknown
+                }
             }
+            tellEnd(null, e)
             val receipt = (end as? ChildEnd.Returned)?.receipt
             // A turn that stays open over the failure reads the child again, and its call has not ended yet.
             if (receipt != null && keepsTurn(e)) recordQuietly(turn, step, current!!, writesToTell(receipt), e)
@@ -229,11 +265,11 @@ internal class ChildCalls<C>(
             null -> {
                 val told = link?.let { settled ->
                     // A resume made the call again: what its child wrote before stands, whatever the call is told now.
-                    val wrote = writesBelow(turn, step, settled).takeIf { it.isNotEmpty() }
+                    val wrote = wroteBefore(settled).takeIf { it.isNotEmpty() }
                     val told = wrote?.let {
-                        result.withText("${result.text} The task was given before and is not finished. ${whatWasWritten(call.name, it)}")
-                            .withIsError(true).withOutcome(ToolCallOutcome.Unknown)
+                        result.withText("${result.text} ${unfinished(it)}").withIsError(true).withOutcome(ToolCallOutcome.Unknown)
                     } ?: result
+                    tellEnd(told)
                     turn.save(checkpoint(mapOf(0 to told), emptyMap()).withLink(settled), RunStatus.Running)
                     recordEnd(turn, step, settled, told.outcome)
                     told
@@ -324,7 +360,7 @@ internal class ChildCalls<C>(
             if (outcome == ToolCallOutcome.Failed) throw ToolException(call.name, text)
             throw UnknownToolOutcomeException(
                 call.name, operationIdFor(parentId, step, 0),
-                "$text The turn stays open, and a resume reads the same: check what was done, then end its root run with finishRun.",
+                "$text $STAYS_OPEN",
             )
         }
         return ToolResult(call.id, "Error: $text", isError = true).withOutcome(outcome)

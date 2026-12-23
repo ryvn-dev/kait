@@ -439,7 +439,7 @@ internal class ToolPipeline<C>(
         val call = input.call
         val tool = frame.tool
         val beforeRun = input.beforeRun
-        if ((input.dispatch as? ToolDispatch.Child)?.entered == true) {
+        if ((input.dispatch as? ToolDispatch.Child)?.authorized == true) {
             frame.operation.on(OperationEvent.GateAllowed)
             return Gated.Through(GateApproval(request, admission = null))
         }
@@ -608,17 +608,17 @@ internal class ToolPipeline<C>(
     }
 
     /**
-     * Sends the end of a call that threw [failure] though the call may be cancelled, for at most [FINISHED_BOUND]: a
-     * collector that is gone, or takes no event that long, never holds up the failure.
+     * Sends the end of a call, which threw [failure] if any, though the call may be cancelled, for at most
+     * [FINISHED_BOUND]: a collector that is gone, or takes no event that long, never holds up the failure.
      */
-    private suspend fun sendFinished(emit: suspend (AgentEvent) -> Unit, event: AgentEvent.ToolFinished, failure: Throwable) {
+    suspend fun sendFinished(emit: suspend (AgentEvent) -> Unit, event: AgentEvent.ToolFinished, failure: Throwable?) {
         val sent = try {
             withContext(NonCancellable) { withTimeoutOrNull(FINISHED_BOUND) { emit(event) } }
         } catch (gone: CancellationException) {
             return
         }
         if (sent == null) {
-            failure.addSuppressed(
+            failure?.addSuppressed(
                 IllegalStateException(
                     "The ToolFinished event of tool '${event.name}' was dropped: the collector took no event for $FINISHED_BOUND.",
                 ),
