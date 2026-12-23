@@ -762,9 +762,10 @@ public class ExecutionConflictException(
  * tool's retry: [ExecutionStore.completeStep], [ExecutionStore.failStep] and [RunRecords.appendRunEvent]. When none gets
  * through for the outcome of [step], what the step did is recorded nowhere unless [ExecutionStore.loadRun] shows it, so
  * ask the other system and reconcile the step. Any other call, [ExecutionStore.saveRun] and [ExecutionStore.startStep]
- * included, it makes once, and so should you: load the run and decide from what it holds. A step whose start failed this
- * way was not run by the call that got this, and when the load shows it started it is reconciled, never started again. A store that throws anything else for its own failure gets one try, and
- * its turn keeps its state too.
+ * included, it makes once, and so should you: load the run, or read its record with [RunRecords.runRecord], and decide
+ * from what it holds. A step whose start failed this way was not run by the call that got this, and when the load shows
+ * it started it is reconciled, never started again. A store that throws anything else for its own failure gets one try,
+ * and its turn keeps its state too.
  */
 @ExperimentalKaitApi
 public class StoreConnectionException(

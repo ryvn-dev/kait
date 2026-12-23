@@ -149,7 +149,7 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
   without prompts, arguments, results, ids or error messages.
   OpenTelemetry API only; the SDK and exporter are the application's.
 - `kait-test`: `FakeModel` scripted model for offline tests.
-- `kait-store-jdbc` (experimental, opt-in, not in default artifact; not yet on Maven Central: 0.1.0-alpha.1 does not include it and the next release publishes it, so do not generate a `kait-store-jdbc` dependency on 0.1.0-alpha.1; the JDBC driver is the application's own dependency): `JdbcConversationStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` behind the experimental versioned `ConversationStore` port in kait-api (`ConversationStoreCheckpointer(store)` plugs it into `checkpointer`); stale saves fail with typed `ConversationVersionConflictException` KAIT-E124 and are never re-run; `JdbcExecutionStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` stores runs, durable steps and approvals behind the experimental `ExecutionStore` port. Call `createSchema()` on either store at start-up: it refuses tables of another shape with KAIT-E217.
+- `kait-store-jdbc` (experimental, opt-in, not in default artifact; not yet on Maven Central: 0.1.0-alpha.1 does not include it and the next release publishes it, so do not generate a `kait-store-jdbc` dependency on 0.1.0-alpha.1; the JDBC driver is the application's own dependency): `JdbcConversationStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` behind the experimental versioned `ConversationStore` port in kait-api (`ConversationStoreCheckpointer(store)` plugs it into `checkpointer`); stale saves fail with typed `ConversationVersionConflictException` KAIT-E124 and are never re-run; `JdbcExecutionStore(dataSource, JdbcDialect.Sqlite|PostgreSql)` stores runs, durable steps and approvals behind the experimental `ExecutionStore` port. Call `createSchema()` on either store at start-up: it refuses tables of another shape with KAIT-E217. The execution tables are schema version 6 and `JdbcExecutionStore.migrateSchema()` moves version 3, 4 and 5 tables to it; the conversation tables are version 2 and `JdbcConversationStore.migrateSchema()` moves version 1 tables to it. Stop every process that writes the tables before you call it (docs/stores.md). Its `runRecord(runId)` returns what happened to one run, ending in what to do next, as JSON (docs/durable-steps.md, "What happened to this run?").
 - `kait-ktor`: Ktor plugin and chat routes (JSON + SSE), auth-namespaced
   conversation history. Package `dev.ryvn.kait.ktor`.
 
@@ -569,7 +569,13 @@ context, owner, ApprovalDecision.approve(id, by) or ApprovalDecision.reject(id,
 by, message)) records the
 decisions in the execution store and starts each approved write once,
 in call order after the step's reads (attempts follow the tool's retry
-policy), a rejection reaching the model as the call's result;
+policy), a rejection reaching the model as the call's result; context
+is the requester's, as start took it, never the approver's. A turn
+never completes over a write whose outcome is unknown: start and
+resume throw ExecutionConflictException (KAIT-E126,
+StepOutcomeUnknown) naming the step, the model's answer after it is
+not returned or saved, and once the step is reconciled (below) a
+resume asks the model again;
 agent.streamResume is its streaming form. A tool declared with
 requireApproval(..., editable = true) also takes
 ApprovalDecision.approve(id, by, arguments): the arguments must decode
@@ -644,11 +650,14 @@ runId, so concurrent runs can be told apart. Observes only; callbacks run inline
 One record per model call; built-in retries run inside it. A
 listener failure goes to onListenerError and never changes the run
 (on a failed call it is also added as suppressed) unless
-onListenerFailure = ListenerFailureBehavior.Throw. A call cancelled
-mid-flight is not recorded, the cancellation propagates, and
-onRunEnd reports Cancelled. A model call cut off by the run timeout
-is recorded as failed (error is the TimeoutCancellationException),
-and onRunEnd and afterAgent see RunEnd.Failed(KaitTimeoutException).
+onListenerFailure = ListenerFailureBehavior.Throw. A model call or a
+read cancelled mid-flight is not recorded, the cancellation
+propagates, and onRunEnd reports Cancelled. A model call cut off by
+the run timeout is recorded as failed (error is the
+TimeoutCancellationException), a read as Cancelled, and onRunEnd and
+afterAgent see RunEnd.Failed(KaitTimeoutException). A write cut off by
+a cancellation or the timeout is recorded as Unknown: it may have
+taken effect.
 
 summarizationMiddleware(model, triggerTokens, keepMessages = 20,
 estimator, summaryPrompt): before a model call at or over
@@ -774,9 +783,8 @@ boundTo = Json.encodeToJsonElement(request)) { ... } } binds the step to
 its input: boundTo (a JsonElement, or a String bound as JsonPrimitive)
 is required and its canonicalArgumentsHash of {"boundTo":<value>} is
 stored in the intent; a record bound to other input, or to none (an
-earlier alpha's or a hand-written one; this alpha has no migration and
-the JDBC execution tables are schema version 3), throws
-KaitConfigurationException KAIT-E133 before the block runs or a
+earlier alpha's or a hand-written one, which no schema migration
+changes), throws KaitConfigurationException KAIT-E133 before the block runs or a
 recorded result is returned. Bind a step with no input to a constant
 naming its work. It
 records intent in the execution store before the block runs, then its
@@ -804,8 +812,10 @@ which write the runtime's own record, read the run's version
 themselves, refuse a step that is not started and run inside
 withRunLease for a leased run; never
 retry it under a new step id or version. A Started step may belong to
-a process that is still running it: there is no owner, lease or
-heartbeat. Reconcile by this procedure: 1. know the owner is gone, or
+a process that is still running it: unless the run is leased
+(withRunLease), there is no owner, lease or heartbeat. Read
+store.runRecord(runId) first: it lists the writes that may have landed
+and what to do next. Reconcile by this procedure: 1. know the owner is gone, or
 see that StepRecord.Started.startedAt (the store's clock; null from a
 store that does not record it) is older than a bound you choose that
 exceeds your longest step; 2. ask the other system by your idempotency
@@ -827,7 +837,7 @@ coroutine that does not inherit the block's context (another
 CoroutineScope, GlobalScope, a RunRegistry run) is not seen. Without a store, durableStep fails with KAIT-E210.
 Store writes are version-checked; a stale write is KAIT-E126 and the
 block is never re-run (the JDBC store re-runs only its own SQL when
-the database aborts a transaction for contention). A connection lost
+the database aborts a transaction for contention). A store that fails
 while a step's result or failure or a run event is recorded is tried
 again, 3 tries in all; then StoreConnectionException (KAIT-E143): the
 step stays started and what it did is recorded nowhere unless loadRun
@@ -899,8 +909,10 @@ slow consumer cannot trip it. A request over the bound is retried
 like a network failure, then the run throws KaitTimeoutException
 with perModelCall = true. Do not use
 withTimeout inside wrapModelCall or a ChatModel implementation:
-TimeoutCancellationException is a CancellationException, is not
-retried, and leaves invoke as a cancellation.
+TimeoutCancellationException is a CancellationException, so the call
+is not retried and the run fails with an IllegalStateException that
+says where it was cut off. Use withTimeoutOrNull and throw your own
+exception. A run ends cancelled only when somebody cancelled it.
 
 Retries (maxRetries = 3): RateLimitException (429) and
 ProviderException with status 408, 409 or 5xx, or none (no response, a

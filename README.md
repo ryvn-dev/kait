@@ -143,7 +143,7 @@ agent.stream("Write a haiku about Kotlin.").collect { event ->
 - [Testing](docs/guide/testing.md): offline tests with `FakeModel`
 - [Models](docs/guide/models.md): OpenAI, Ollama and other compatible servers
 - [Production](docs/guide/production.md): defaults, time limits, retries, budgets
-- [Errors](docs/errors.md): every `KAIT-E` code and what to do about it; for a stored run that stopped, [What happened to this run?](docs/durable-steps.md#what-happened-to-this-run)
+- [Errors](docs/errors.md): every `KAIT-E` code and what to do about it; for a stored run that stopped, `store.runRecord(runId)`: [What happened to this run?](docs/durable-steps.md#what-happened-to-this-run)
 - [Why Kait, and when not to use it](docs/guide/why.md): the design, the status and the roadmap
 - [Examples](examples/README.md): small apps that build in this repository
 - [All documentation](docs/README.md), including what Kait guarantees, what it does not do yet, and the [threat model](docs/threat-model.md)

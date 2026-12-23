@@ -8,9 +8,14 @@ import kotlinx.coroutines.flow.Flow
  * `requireApproval`. Then that step's reads run, none of its writes runs, and every approval it needs is
  * requested and listed; [resume] continues the turn, in this process or another one with the same execution
  * store, for the same [owner]. Needs the agent's execution store (KAIT-E220 without one), and an [owner] when the
- * agent has a tool declared with `requireApproval` (KAIT-E222 without one); a [runId] already used throws
- * ExecutionConflictException (KAIT-E126). Kait does not authenticate anyone: [owner] must come from the
- * application's authenticated context. A runtime that does not run turns throws KAIT-E219.
+ * agent has a tool declared with `requireApproval` or a child agent (KAIT-E222 without one); a [runId] already used
+ * throws ExecutionConflictException (KAIT-E126). Kait does not authenticate anyone: [owner] must come from the
+ * application's authenticated context. A turn started without an owner has no owner check, so anyone who can call
+ * [resume] with its run id continues it and has its recorded results read back.
+ *
+ * A turn never completes over a write whose outcome is unknown: it throws ExecutionConflictException with reason
+ * `StepOutcomeUnknown` naming the step, and the model's answer after that write is neither returned nor saved.
+ * Reconcile the step, then [resume]. A runtime that does not run turns throws KAIT-E219.
  */
 @ExperimentalKaitApi
 public suspend fun <C> Agent<C>.start(
@@ -31,7 +36,9 @@ public suspend fun <C> Agent<C>.start(
  * rejected one returns its rejection message to the model, an expired one its expiry, and the turn goes on as
  * [start] does. A write whose start was recorded but not its end is never run
  * again: while its owner's lease is live the call throws ExecutionConflictException with reason `StepRunning`,
- * after it `StepOutcomeUnknown`. A runtime that does not run turns throws KAIT-E219.
+ * after it `StepOutcomeUnknown`, also when the model has answered since. `RunRecords.runRecord` says what happened to
+ * the run and what to do next. [context] is the requester's, as [start] took it: with the approver's, a call that has
+ * not started throws reason `ApprovalBindingMismatch`. A runtime that does not run turns throws KAIT-E219.
  */
 @ExperimentalKaitApi
 public suspend fun <C> Agent<C>.resume(

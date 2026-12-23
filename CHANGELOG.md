@@ -25,10 +25,8 @@ behaviour.
   handler, in place of the agent's `toolCallTimeout` and under its
   rules, from 1 millisecond to 24 hours (KAIT-E216). `Tool.timeout`
   carries it to a runtime, and the manifest names it as
-  `timeoutSeconds` on a tool that has one. A handler passed inside the
-  parentheses right after `retry` or `parallel` now needs its name,
-  `handler = ...`; a trailing lambda does not, and compiled callers
-  keep working.
+  `timeoutSeconds` on a tool that has one. The parameter comes before
+  the handler, which changes one form of call: see Changed.
 - `createAgent(model) { ... }` and `createAgent<Ctx>(model) { ... }`
   take the model as an argument, for a function that a test calls with
   a `FakeModel`; a `model` set in the block replaces it.
@@ -90,10 +88,17 @@ behaviour.
   (KAIT-E123).
 - `Server.kaitTools` sets each exported tool's `readOnlyHint`: true for
   a read tool, false for a write.
-- Turn format 4 of the run state, for the kept answers. Formats 2 and 3
-  are still read, with a person needed for every call of a tool with an
-  approval; a build that knows only an earlier format refuses format 4
+- Turn format 5 of the run state. Format 4 added the kept answers and
+  format 5 the ids of the turn's messages. Formats 2, 3 and 4 are still
+  read, 2 and 3 with a person needed for every call of a tool with an
+  approval; a build that knows only an earlier format refuses format 5
   with KAIT-E138.
+- Upgrade note for turns and run records: upgrade every instance before
+  you resume turns. An instance that still runs an earlier build answers
+  KAIT-E138 for a turn an upgraded one saved, and refuses a run record
+  with an event or field added since with KAIT-E228. Do not follow that
+  build's advice to finish the run or to start the work again: the turn
+  is intact, and an upgraded instance resumes it.
 - `childAgent(name, agent, description, allow)` in `createAgent { }`: the
   model hands a task to another agent as one tool call of a turn. The
   child is a run of its own in the same execution store, under its own
@@ -131,13 +136,14 @@ behaviour.
   retried, a wait that would outlive the run is not started, and the run
   lease is checked before each attempt.
 - `StoreConnectionException` (KAIT-E143, experimental): a store throws
-  it when it loses its connection while it records a step's outcome or a
-  run event. `durableStep`, `callAfterApproval` and a turn's writes then
-  record again on a new connection, 3 tries in all, instead of failing
-  on the first one with the driver's `SQLException` and leaving a step
-  that was done without its result. `JdbcExecutionStore` throws it for
-  SQLState class 08, 57P01 to 57P05 and `SQLTransientConnectionException`.
-  A turn it ends keeps its state for a resume.
+  it when a call for one run failed because it lost its connection, could
+  not open one or its database failed, so the change may or may not be
+  stored. The outcome of a step and a run event are recorded again on a
+  new connection, 3 tries in all, instead of failing on the first one
+  with the driver's `SQLException` and leaving a step that was done
+  without its result; every other call is made once. `JdbcExecutionStore`
+  throws it with the driver's exception as its cause. A turn it ends
+  keeps its state for a resume.
 - `JdbcExecutionStore.deleteFinishedRuns(before, limit)`, experimental:
   deletes finished runs last changed before an instant, oldest first and
   at most `limit` in one transaction, with their steps, approvals, lease
@@ -198,9 +204,12 @@ behaviour.
   each change it makes (run saved, step started and ended, approval
   requested, decided and used, lease taken, lost and given up) in the
   same write as the change; a finished run's record is sealed. Events
-  hold no text, tool names, arguments, user or run ids, error
-  messages or lease nonces: steps and approvals show as per-run
-  aliases such as `o1` and `a1`. The agent records, with no setting,
+  hold no text, arguments, results, user ids, error messages or lease
+  nonces: steps, approvals and idempotency keys show as per-run aliases
+  such as `o1`, `a1` and `k1`. One event names a tool and a run: when a
+  child agent's write has no known outcome, the parent's record holds
+  the child's run id, the tool's name and the step id, and the summary
+  lists it under `childWrites`. The agent records, with no setting,
   its model calls, tool call states, attempts, retries and how a turn
   or run scope ended, each through `appendRunEvent` in a write of its
   own: a plain read tool call adds six events and a model call four.
@@ -529,8 +538,10 @@ behaviour.
   says what it cut off: a model call, with `modelCallTimeout` as the
   limit that bounds it alone, or a tool by its name, with
   `toolCallTimeout`. It names no argument and no message. Of several
-  calls running at once it names the first one started; with none
-  running, the message is as before.
+  calls running at once it names a write before any other, then the
+  first one started; with none running, the message is as before. Of
+  each write it cut off it says that it may have taken effect, with the
+  idempotency key and, when it has one, the step to reconcile.
   `KaitTimeoutException.withStillRunning`, experimental, builds it.
 - `durableStep` records a block's failure only when it says nothing took
   effect, the rule a write tool follows: `ToolException`,
@@ -605,6 +616,47 @@ behaviour.
   key.
   Before: `openAi(model = "gpt-6-luna", apiKey = null)` returns a model that sends no key
   After: `openAi(model = "gpt-6-luna", apiKey = null)` throws KAIT-E225
+- (breaking) A handler passed to `readTool` or `writeTool` inside the
+  parentheses, right after `retry` or `parallel` and without its name,
+  no longer compiles, since `timeout` now stands there (stable API).
+  Name it. A trailing lambda is unchanged, and compiled callers keep
+  working.
+  Before: `readTool("get_weather", "Get weather", allow, retry, loadWeather)`
+  After: `readTool("get_weather", "Get weather", allow, retry, handler = loadWeather)`
+- A turn no longer ends while a write of it has no known outcome.
+  `start`, `resume` and their streaming forms throw KAIT-E126
+  `StepOutcomeUnknown`, which names the step, where they returned
+  `Turn.Completed` with an answer written over it. The answer is not
+  returned and not saved. Ask the other system, reconcile the step, then
+  `resume`: the turn asks the model again. A delegation is held to the
+  same rule: a child agent's run with such a write stays open, and so
+  does its parent's.
+- A callback that runs over a time limit it set itself, with
+  `withTimeout` in a model, a hook, an `allow` or a middleware, fails the
+  run with that callback's failure, an `IllegalStateException` with the
+  timeout as its cause (stable API behaviour). The run used to end
+  `Cancelled` though nobody had cancelled it. Inside a tool's handler it
+  stays the tool's failure.
+- `listenerMiddleware` reports a write tool's call that was cut off, by
+  a time limit or by a cancellation of the run, with the outcome
+  `Unknown`, as its `ToolFinished` event has it; it used to report
+  `Failed`, or nothing (stable API behaviour). A read's call that a
+  timeout of the run cut off is `Cancelled`.
+- A turn keeps its state when a call to its execution store fails,
+  whatever the store threw, so it can be resumed once the store answers;
+  only a lost connection did before. The `kaitTurns` routes answer such
+  a failure with `retryable: false`.
+- A run record holds `run.returned` for a run scope that returned and a
+  turn that paused, no longer for a turn that completed: `run.finished`
+  is its end.
+- Texts about a write without a result say only what is known: that no
+  result was recorded and that it may have taken effect. This holds for
+  `UnknownToolOutcomeException` (KAIT-E123), whose message no longer
+  offers to retry under the same key, and for what `Server.kaitTools`
+  answers for a write that failed without saying that nothing happened.
+  KAIT-E133 says when the recorded step is still open and must be
+  reconciled first, and the message of a refused resume names only the
+  repairs that apply to its cause.
 - (breaking) The `RepeatIsNewWrite` marker is gone (stable API). A
   write tool with no key derived from the call takes
   `repeat = WriteRepeat.NewWrite` in place of the `idempotencyKey`
@@ -899,6 +951,30 @@ behaviour.
 
 ### Fixed
 
+- The numbers of a tool call's arguments and of a recorded JSON result
+  keep the spelling they were written with: `19.90` stays `19.90`, and
+  `1E+2`, `-0` and an integer of any length stay as they are, in a saved
+  conversation, a turn's state, a step's record, the approval a person
+  reads and what `pinnedMcpTools` and `mcpTools` send. A store or a
+  resume used to turn `19.90` into `19.9`, which changed the arguments a
+  person had approved. A turn paused by an earlier build whose numbers
+  were already changed stays refused: end it with `finishRun` and start
+  a new one.
+- A write tool that completed under a `wrapToolCall` middleware which
+  then threw is recorded completed, with its result, where it was
+  recorded failed or left unknown.
+- A turn whose approved write changed its own domain version, or whose
+  approver's or requester's permission changed after the write ran, can
+  be resumed: a call that has a record is answered by it before anything
+  is checked again. Of a step whose earlier write made another call
+  stale, only that call is refused.
+- A turn can be resumed after a `beforeModel` hook shortened its history.
+- A run whose timeout expires while its `afterAgent` hooks run returns
+  what the hooks were told: the answer, or the failure.
+- A store call that may have recorded the start of a write leaves the
+  call `Unknown`, where it was `Failed`, since another process can find
+  the step started. A write retried under its key stays `Unknown` when a
+  later attempt is refused.
 - A reply the provider's content filter cut, where a typed answer is
   expected, stops the run with `ModelRefusalException` (KAIT-E117), as a
   refusal does. It used to be read as invalid JSON and spend the repair

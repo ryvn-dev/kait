@@ -59,9 +59,9 @@ A move marked `*` breaks the order every other move keeps, that a call
 ends Failed or Unknown only after Executing and Denied only before it.
 They are what the runtime does today: a write cancelled before its
 handler ran ends Unknown; a call that throws before its handler runs,
-such as a write refused with KAIT-E218, an error thrown by a
-restriction, or a store write of an approval call that fails, ends
-Failed; and a handler that throws `ToolDeniedException`, or a retry
+such as a write refused with KAIT-E218 or an error thrown by a
+restriction, ends Failed, unless the store may have recorded its start:
+then it ends Unknown; and a handler that throws `ToolDeniedException`, or a retry
 that the tool's allow check or a `restrictTools` restriction denies
 when it is admitted again, ends Denied, reported as `Rejected`.
 
@@ -70,11 +70,13 @@ the one store write that uses its approval, where the handler is
 called, after every `wrapToolCall` middleware. A call that ends before
 that point, Substituted, Failed from Authorized, or Expired because the
 approval expired while middleware ran, started no step, so the
-approval stays usable and the next call can still run the tool. One
-Failed from Authorized comes after that write: when the lease the
-write recorded has already ended by the time it returns, the call
-throws `StepOutcomeUnknown` without calling the handler, and the
-started step is an unknown outcome for every later call. A handler
+approval stays usable and the next call can still run the tool. A write
+whose start the store may have recorded never ends Failed from
+Authorized, although its handler did not run: when the store fails in
+that one write, or when the lease the write recorded has already ended
+by the time it returns, the call moves from Authorized to Unknown, and
+a step the store did record as started is an unknown outcome for every
+later call until it is reconciled (`StoreChangeOnceTest`). A handler
 still running when that lease ends is cancelled there, retries
 included, and the call moves from Executing to Unknown, the move a
 cancelled write already takes, whatever the handler then returns or

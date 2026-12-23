@@ -104,11 +104,18 @@ can succeed (`TurnRoutesRetryableTest`):
   `run_finished`.
 - A failure of a start request (`POST /turns/{runId}` or its stream)
   is not retryable, because the run now exists and starting it again
-  conflicts. A failure after which the turn kept its state (a rate
-  limit, a provider failure with no status, 408, 409 or a 5xx, a timeout,
-  a store whose connection was lost, KAIT-E143) says
-  to resume the turn instead; the resume goes on from the recorded
-  state.
+  conflicts. A failure that can pass and after which the turn kept its
+  state (a rate limit, a provider failure with no status, 408, 409 or a
+  5xx, a timeout) says to resume the turn instead; the resume goes on
+  from the recorded state.
+- A turn also keeps its state after a failure that a repeated request
+  alone does not fix, and the answer, `retryable: false`, does not say
+  so: a failed execution store (KAIT-E143, a 500 `kait_error`), a
+  conversation that could not be saved (KAIT-E106), refused credentials
+  (KAIT-E301 with 401 or 403) and a write with an unknown outcome
+  (KAIT-E123, KAIT-E126). Fix the cause, or reconcile the write, and
+  resume; the server's log and the run's
+  [record](durable-steps.md#what-happened-to-this-run) say which it was.
 - On a resume request, such a failure keeps its `true`: repeating the
   resume goes on from the same state.
 - After a write ran in the request, nothing is retryable, and the

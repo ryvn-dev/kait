@@ -75,8 +75,10 @@ behaviour coverage, not scenario closure.
   does, with and without a typed context (`CreateAgentWithModelTest`);
   the loop bounds steps, provider attempts, retries and timeouts,
   and only the bound that created a timeout reports it as KAIT-E103:
-  an inner or a caller's `withTimeout` passes through unchanged
-  (`DeadlineOwnershipTest`); its message names the model call or the
+  a caller's `withTimeout` passes through unchanged
+  (`DeadlineOwnershipTest`), and one inside a hook, a middleware or a
+  `ChatModel` fails the run with an ordinary exception that has the
+  timeout as its cause (`CallbackTimeoutTest`, `WhoCancelledTest`); its message names the model call or the
   tool it cut off, the first started of several, and no argument
   (`RunTimeoutInFlightTest`); each retry waits within the upper half of
   a window doubling to its cap, for any seed and without overflow
@@ -445,8 +447,9 @@ behaviour coverage, not scenario closure.
   add up over resumes, and a stop around the history save or among the
   `afterAgent` hooks repeats neither; a write with an unknown outcome is
   reconciled before a failed model call is resumed (`TurnRecoveryTest`);
-  format 4 of the turn state is pinned and formats 2 and 3 still read
-  (`TurnFormatThreeTest`, `ConditionalApprovalTest`); an `onlyWhen`
+  format 5 of the turn state is pinned and formats 2, 3 and 4 still read
+  (`TurnFormatThreeTest`, `ConditionalApprovalTest`,
+  `ShortenedHistoryTest`); an `onlyWhen`
   condition is asked once per call, its kept answer holds in the next
   process after it flipped, a condition that throws needs a person, and
   a call `allow` denies is not asked about (`ConditionalApprovalTest`).

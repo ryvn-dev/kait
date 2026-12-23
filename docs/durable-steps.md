@@ -231,10 +231,9 @@ If recording a failure itself fails (for example a stale run
 version), the block's failure is still the one thrown, with the
 store failure attached as suppressed, and the step stays Started.
 
-A store that loses its connection while it records a step's result or
-failure, or an event of the
-[run record](#what-happened-to-this-run), gets the same call again on a
-new connection: 3 tries in all, the first new one after 100 to 200 ms
+A store that fails while it records a step's result or failure, or an
+event of the [run record](#what-happened-to-this-run), gets the same
+call again: 3 tries in all, the first new one after 100 to 200 ms
 and the second after 200 to 400 ms. A repeated
 record changes nothing, so a commit whose answer was lost is not
 recorded twice, and the block does not run again. When no try gets
@@ -243,10 +242,12 @@ through, `durableStep` and `callAfterApproval` throw
 step: the work was done and is recorded nowhere, unless `loadRun`
 shows that the last try did get through. The step stays Started, so
 [reconcile it](#reconciling-a-started-step) once the store answers.
-This covers the stores that throw that exception for a lost
-connection, as `JdbcExecutionStore` does. It does not cover the start
-of a step, which fails before the block runs, or any other store call:
-those throw what the store throws, once.
+This covers the stores that throw that exception for a failure of
+their own, as `JdbcExecutionStore` does for a lost connection and for
+any other failure of the database. It does not cover the start of a
+step, which fails before the block runs, or any other store call:
+those throw what the store throws, once. So does a store that throws an
+exception of its own instead: its call is made once.
 
 Store writes from one scope are serialized and version-checked: the
 scope holds one run version and every write names it. If another
@@ -345,9 +346,11 @@ Reconcile a started step like this:
    that runs after approval, the next call gets them as the tool's
    result or failure. They write the record the runtime itself writes,
    and only for a step that is still started: KAIT-E126 here means
-   another writer recorded first, so load the run and start again at 1.
-   A store connection lost meanwhile is tried again as for the
-   runtime's own records (`ReconcileStepsTest`).
+   another writer recorded first, so load the run and start again at 1,
+   or, with the reason `RunFinished`, that the run was finished over the
+   started step and takes no record any more: keep the other system's
+   answer in your own records. A store that fails meanwhile is tried
+   again as for the runtime's own records (`ReconcileStepsTest`).
 4. Know what happens if step 1 was wrong and the owner was alive.
    Its effect can still happen after you recorded a result. Its own
    record attempt then fails with KAIT-E126 (`StaleVersion`, outcome
@@ -481,8 +484,10 @@ A finished run is left as it is, so a job may call it again. A run with
 a started step is refused with `StepOutcomeUnknown` and the step's name,
 because a finished run takes no record of what that step did: reconcile
 it first, or pass `evenWithStartedSteps = true` to give up on ever
-recording it. Finish a leased run inside `withRunLease`; outside one it
-is refused at once. Tested in `FinishRunTest`.
+recording it. `reconcileCompleted` and `reconcileFailed` then throw
+KAIT-E126 `RunFinished`, which names the step. Finish a leased run
+inside `withRunLease`; outside one it is refused at once. Tested in
+`FinishRunTest`.
 
 ## What happened to this run?
 
@@ -508,14 +513,24 @@ The summary comes first. `status` is `running`, `paused`,
 code of the last failure in the record, a `KAIT-E` code,
 `CANCELLED`, `TIMEOUT` or `OTHER`, or null. `uncertain` lists the
 writes that may have happened without a recorded outcome: here `o1`,
-the step that was started and never ended. `next` says what to do,
-in this order of precedence:
+the step that was started and never ended. An entry leaves it when that
+write ended with a known outcome, when a later call with the same
+idempotency key completed, or when the durable step it ran in ended. A
+repeat that failed or was refused does not take it out, since it says
+nothing about the first call. `childWrites` is there only when a
+[child agent](guide/delegation.md) left a write without an outcome: one
+object for each, with the child's `runId`, the `tool` and the `step` to
+reconcile in that run, while `uncertain` names the call that delegated.
+`next` says what to do, in this order of precedence:
 
 - `reconcile`: a write in `uncertain` may have landed, so ask the
   other system by its idempotency key and record what it says, also
   after a durable step whose block failed with an unknown outcome, as in
   [Reconciling a started step](#reconciling-a-started-step), instead
-  of running it again.
+  of running it again. A write called through the scope's `tools` port
+  outside a durable step has no step to reconcile: ask the other system
+  by its key, or make the same call again under that key, and it leaves
+  `uncertain` once such a call completed.
 - `wait`: a live run lease or approval lease means a worker may still
   be running the run, so read the record again once that lease ended.
 - `inspect`: the record cannot tell what is safe, because the run was
@@ -531,8 +546,9 @@ in this order of precedence:
 - `resume`: nothing is uncertain and the run did not finish, so run it
   again under the same run id, and the steps it recorded do not run
   again.
-- `done`: the run finished, or its last run returned, so there is
-  nothing left to do.
+- `done`: the run finished, or the last scope opened on it returned, so
+  there is nothing left to do. For a turn it is said only once the run
+  is saved finished.
 
 `events` are in sequence order from 0, with no gap, each with the
 store's time in epoch milliseconds (`atMs`). The store records its own
@@ -563,12 +579,13 @@ tool call, the same for its attempts and retries:
 | `model.started`, `model.completed`, `model.failed` | `call`, `step`; token counts when completed, `code` when failed | a model call starts and ends, its retries included |
 | `attempt.started`, `attempt.completed`, `attempt.failed` | `call`, `attempt`, `target` (`model` or `tool`); `durationMs` when ended; `code` and HTTP `status` when failed | one provider request or one handler run starts and ends |
 | `retry.scheduled`, `retry.abandoned` | `call`, `attempt`; `delayMs`, `source` (`policy`, or `header` for a provider's retry hint) and `code` when scheduled | a failed attempt is retried after a wait, or it is not: the retries ran out, or the wait was over `maxRetryAfter` or the run's end |
-| `tool.proposed` | `op`, `call`, `traversal`, `write` | the model's tool call reaches the agent |
-| `tool.moved` | `op`, `call`, `traversal`, `from`, `event`, `to`; `outcome` when it ended | the call moves through its states, as in [tool operation states](tool-operation-states.md); `HandlerCalled` is recorded before the handler runs |
+| `tool.proposed` | `op`, `call`, `traversal`, `write`; `within`, the step's alias, for a call made in the block of a durable step | the model's tool call reaches the agent |
+| `tool.moved` | `op`, `call`, `traversal`, `from`, `event`, `to`; `outcome` when it ended; `key` on the move to `Executing` of a write that has a key function and no step of its own | the call moves through its states, as in [tool operation states](tool-operation-states.md); `HandlerCalled` is recorded before the handler runs |
 | `tool.replayed`, `tool.substituted` | `op`, `call`, `outcome` | a recorded result is returned without the handler, or middleware answered without it |
 | `child.linked`, `child.returned` | `op`, `childRecordId` | a call was given a [child agent's](guide/delegation.md) run, before that run starts; the child's answer became the call's result |
+| `child.write` | `op`, `childRecordId`, `childRun`, `tool`, `childStep`, `outcome` | a write below the call has no known outcome (`Unknown`), or one that had none has been recorded since; for a child that failed, also each write that took effect |
 | `error.raised` | `code`, `op` | a durable step's block threw, on its last attempt |
-| `run.returned`, `run.failed`, `run.cancelled` | `version`; `code` when failed or cancelled | the turn or scope returned, failed or was cancelled |
+| `run.returned`, `run.failed`, `run.cancelled` | `version`; `code` when failed or cancelled | a scope returned or a turn paused; the turn or scope failed or was cancelled. A turn that completed records none of them: `run.finished` is its end |
 
 A plain read tool call adds six events and a model call four. When an
 event before a handler cannot be written the call fails and its
@@ -579,16 +596,29 @@ exists, the step and index of a tool call, and anything an agent
 called inside a tool does, which goes to that agent's own record when
 its run keeps one. A child agent's run has its own record, whose
 `recordId` is the `childRecordId` of the events above; neither record
-holds the other's run id or the child's text. While the child waits for
+holds the child's text. While the child waits for
 a person the root's summary says `paused` and `resume`, and the child's
 says `decide`: decide through the root run all the same.
 
-A record holds no model text, prompt, tool name, argument, result,
-user, principal, exception message or lease nonce, and no run,
-conversation, step or approval id. A step or tool call shows as `o1`,
-`o2`, and an approval as `a1`, numbered in the order the run first
-named them; the store keeps the map from those to the real ids to
-itself. A run that a JDBC store migrated from schema version 5 has
+A record holds no model text, prompt, argument, result, user,
+principal, idempotency key, exception message or lease nonce, and no
+conversation or approval id. It holds a run id, a tool name and a step
+id in one place only: a `child.write` event, and the `childWrites` of
+the summary built from it, name a child agent's write by the child's
+run id, the tool's name and the step id, because that is what you need
+to reconcile it, and never by its arguments or its result. The child's
+run id is a hash (`kait:child:v1:` and 64 hex digits) and the step id
+counts the model step and the call (`tool-call:0:1`), so the tool's
+name is the only word of your own in a record. Every other step or
+tool call shows as `o1`, `o2`, an approval as `a1` and an idempotency
+key as `k1`, numbered in the order the run first named them; the store
+keeps the map from those to the real ids, and to a hash of the key, to
+itself.
+
+An older build refuses a record with a kind or field it does not know,
+such as `child.write`, `within` or `key`, with KAIT-E228, though the
+record's `format` is still 1: read it with this version or a later one.
+A run that a JDBC store migrated from schema version 5 has
 `coverage` `legacyPrefixMissing` and the events since the migration
 only; its summary says `inspect` until it finishes. `runRecord` throws
 KAIT-E126 `RunNotFound` for a run the store does not have, and
@@ -622,6 +652,14 @@ through its serializer — a type that only encodes, or whose shape
 changed since the result was stored, fails this way. Correct the
 record in the store. Keep stored result types small and stable, like
 a confirmation reference, not a whole domain object.
+
+A result that is a `JsonElement` is recorded with every number as it
+was written, `19.90` as `19.90`, and so are the arguments of a tool call
+in a turn: an approval is bound to the spelling of its arguments, so a
+call made from a recorded result still matches it. JSON inside a result
+type of your own is recorded as its serializer writes it, `19.90` as
+`19.9`, and an approval of one spelling does not permit the other
+(`StepResultNumberSpellingTest`).
 
 Two changes are not caught. A new field with a default decodes with
 that default. And the result is encoded with the default `Json`,

@@ -204,16 +204,26 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   background thread, and the sweep leaves a turn being resumed and
   one with an unknown outcome. A turn is marked
   finished in the execution store after its conversation is saved and
-  its `afterAgent` hooks returned; when that last write fails, the
-  call throws and a later `resume` runs the last step's model call
-  again, so with a last-writer-wins checkpointer the answer can be
-  saved twice. `beforeAgent` runs when the turn starts and
+  its `afterAgent` hooks returned. When that last write fails, the call
+  throws. Without a conversation, a later `resume` asks the model for
+  the answer again and runs the hooks again. With one it asks nothing,
+  saves nothing and throws, KAIT-E124 or KAIT-E106 with the answer in
+  `exception.result`, so end the run with `finishRun`. `beforeAgent` runs when the turn starts and
   `afterAgent` when it completes or fails, possibly in another
   process: middleware state kept in memory between them is lost
   across a pause (`TurnHooksTest`). A turn keeps its step count,
   usage, provider attempts and the counts of the built-in model and
   tool call limits across a pause; other `KaitRun.counter(name)`
   counters start from zero on a resume (`TurnLimitsTest`).
+- A turn started without an owner has no owner check: anyone who can
+  call `resume` with its run id continues it and has the results it
+  recorded read to the model. `start` asks for an owner only of an agent
+  with a tool declared with `requireApproval` or a child agent
+  (KAIT-E222); pass one for every turn whose run id a user can name.
+- `resume` compares the principal, tenant and domain version of the
+  context only for a call that has not started. A write that is already
+  recorded is read back whatever they are now
+  (`TurnRecordedWriteTest`).
 - A paused turn's run state holds its history, the step's calls and
   their arguments in plain JSON, and its step records hold result and
   denial texts; Kait encrypts none of it. The state is dropped when
@@ -380,11 +390,13 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `withDeadline` inside the scope cancels nested runs from outside, so
   a stream there loses the `ToolFinished` event of a write in flight.
   A timeout is reported as KAIT-E103 only by the bound that created
-  it: a `withTimeout` inside `withDeadline` or a run that expires
-  first throws its own `TimeoutCancellationException` (inside a tool
-  it is that tool's error result), and a caller's `withTimeout` around
-  `invoke` or `stream` ends the run `Cancelled` for afterAgent
-  (`DeadlineOwnershipTest`).
+  it. A `withTimeout` inside `withDeadline` that expires first throws
+  its own `TimeoutCancellationException`. Inside a run it is the
+  failure of the code that set it: that tool's failure in a handler,
+  and in a hook, a middleware or a `ChatModel` an ordinary exception
+  that fails the run, with the timeout as its cause. A caller's
+  `withTimeout` around `invoke` or `stream` ends the run `Cancelled`
+  for afterAgent (`DeadlineOwnershipTest`, `CallbackTimeoutTest`).
 
 ## OpenAI-compatible endpoints
 

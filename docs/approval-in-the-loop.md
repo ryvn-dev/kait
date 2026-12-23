@@ -172,6 +172,17 @@ store does not have and a run started for another owner both throw
 and the same message, before anything is read from the run, recorded
 or run.
 
+A turn of an agent without such a tool may start with no owner, and then
+has no owner check: anyone who can call `resume` with its run id goes on
+with it and gets the results it recorded. Pass an owner for every turn
+whose run id a user can name.
+
+The `context` of `resume` is the requester's, as `start` took it, also
+when an approver's request resumes the turn: the principal, tenant and
+domain version of each call are derived from it again, so the approver's
+own context changes the binding and is refused with
+`ApprovalBindingMismatch`. Who decided goes into the decision's `by`.
+
 ## What pauses
 
 `agent.start(message, context, runId, conversationId, owner)` runs the
@@ -202,14 +213,22 @@ is one of a tool with an approval, except where its
 [`onlyWhen`](#asking-only-for-some-calls) said no.
 
 The binding of every call of the step that needs a person is derived
-at that point and kept with the paused turn. `resume` derives each
-again before it records any decision; when one differs (the domain
-version moved on while the turn waited), it throws
-`ExecutionConflictException` with reason `ApprovalBindingMismatch` and
-no write of the step runs. Once the step's writes start, the step
-never pauses again: a write whose binding changed after an earlier
-write of the same step ran is refused (its result names KAIT-E126),
-not asked about again.
+at that point and kept with the paused turn. `resume` derives it again
+for each call that has not started, before it records any decision;
+when one differs (the domain version moved on while the turn waited),
+it throws `ExecutionConflictException` with reason
+`ApprovalBindingMismatch` and no write of the step runs. Once the
+step's writes start, the step never pauses again: a write whose binding
+changed after an earlier write of the same step ran is refused (its
+result names KAIT-E126), not asked about again. That holds in a resume
+after a stop between the two writes as well.
+
+A call of the step that has a record is told by that record, before its
+`allow` check, a restriction or its binding is asked again: what a write
+did stands whatever the resuming agent would say of the call now, also
+when the write moved the domain version its approval named. A write
+recorded as started without an end stops the resume before any other
+call of the step runs (`TurnRecordedWriteTest`, `TurnResumeOrderTest`).
 
 If an approval is pending, `start` returns `Turn.AwaitingApproval`
 with the run id and every pending approval of the step, in call order:
@@ -533,7 +552,7 @@ requester and an approver.
 The turn's run is kept in the agent's execution store under the run
 id: `start` creates it (a run id used before fails with
 `ExecutionConflictException`), and the run's opaque state holds the
-turn's checkpoint, format 4, with the turn's owner:
+turn's checkpoint, format 5, with the turn's owner:
 
 - until the first model request, the message and conversation id;
 - before each provider attempt, the request's messages as they are
@@ -564,10 +583,12 @@ model request a resume sends the same messages again without another
 unknown outcome, the turn stays at that step instead: a resume fails with
 KAIT-E126 until the write is reconciled, and then reads that outcome.
 Tools are not kept with the request: they are the resuming agent's own.
-State in format 2 or 3, which earlier builds wrote, is still read, with
-every call of a tool with an approval needing a person, and its next
-save is in format 4; a build that knows only an earlier format refuses
-format 4 with KAIT-E138.
+State in format 2, 3 or 4, which earlier builds wrote, is still read;
+in format 2 and 3 every call of a tool with an approval needs a person.
+Its next save is in format 5, and a build that knows only an earlier
+format refuses format 5 with KAIT-E138, so finish the turns that are
+open, or move every process that resumes them, before you go back to an
+older build.
 
 A turn with a conversation that stopped while it saved it does not ask
 the model again. If the conversation is still at the version the turn
@@ -577,21 +598,42 @@ nothing. A checkpointer without compare-and-set cannot tell the two
 apart, so there the resume fails with KAIT-E106 and saves nothing. A
 turn that stopped while its `afterAgent` hooks ran, with its
 conversation saved, also gives KAIT-E106 with the answer in
-`exception.result`: the hooks do not run twice. KAIT-E106 ends the
-turn.
+`exception.result`: the hooks do not run twice.
+
+KAIT-E106 does not end the turn. After a save that failed under a
+compare-and-set checkpointer, a resume saves the answer, once, without
+asking the model again. In the two cases above every resume gives
+KAIT-E106 again: check the conversation and what the hooks did, then end
+the turn with `finishRun`.
 
 A turn without a conversation, the run of a child agent included, has no
 such step: its answer is recorded only when the run is finished. If it
 stops before that, a resume asks the model for the last answer again and
 runs its `afterAgent` hooks again.
 
+A turn does not end over a write without a known outcome. When the model
+has answered, or the turn has failed for good, while a write step of the
+run is still started, `start` and `resume` throw KAIT-E126 with reason
+`StepOutcomeUnknown`, which names that step (the failure, if there was
+one, is suppressed into it). They do so before the conversation is saved
+and before `afterAgent` runs with a completed answer. The turn keeps its
+state: reconcile the step
+([durable steps](durable-steps.md#reconciling-a-started-step)) and
+resume, and the model reads what you recorded (`UnsettledTurnTest`). So
+a `Turn.Completed` never stands over a write whose outcome Kait does not
+know.
+
 Each call's approval is an approval record of the run, and each write
 of the turn is a step record, `tool-call:<step>:<index>` version 0,
 whose intent holds the tool, the arguments hash, the idempotency key,
 the approval id for a call that needed one, the owner process and the
-lease. The run is `Waiting` while paused and `Finished` once the answer
-was returned and the conversation saved. The conversation is saved
-only when the turn completes, as `invoke` saves it.
+lease. A write whose handler completed is recorded completed, and one
+whose handler said nothing took effect is recorded failed, also when the
+call then throws, as with `throwOnToolError` or a `wrapToolCall`
+middleware that fails after the handler returned. The run is `Waiting`
+while paused and `Finished` once the answer was returned and the
+conversation saved. The conversation is saved only when the turn
+completes, as `invoke` saves it.
 
 ### Data at rest
 
@@ -608,20 +650,33 @@ When the turn completes or fails for good, its run is marked
 `Finished` and its state is replaced by `kaitTurn`, `phase` and the
 owner only, after `afterAgent` returned. The run of a [child
 agent](guide/delegation.md) also keeps the answer it returned, as plain
-text, with its usage and attempts, because the parent's resume reads it
-there. That text stays, also after the root run finished, until the
-application removes the child's run, so treat it as sensitive as the
-conversation.
+text, with its usage and attempts and, for each write under it that took
+effect or may have, the run id, tool name, step id and outcome, because
+the parent's resume reads them there. That text stays, also after the
+root run finished, until the application removes the child's run, so
+treat it as sensitive as the conversation.
 
-Failing for good is any failure but a cancellation or timeout, a
-provider failure that can pass (a rate limit, KAIT-E302, or KAIT-E301
-with no status, 408, 409, a 5xx, any the provider said to retry, or a 429
-it said not to retry now), credentials the provider refused (KAIT-E301
-with 401 or 403, never retried by itself: fix them, then resume),
-`ExecutionConflictException` (KAIT-E126), an unknown write outcome
-(KAIT-E123) or a conversation that moved on (KAIT-E124): after those
-the run keeps its state, for a resume, a reconciler or the
-application. A resume goes on from the recorded state: a write that
+Failing for good is any failure but these, after which the run keeps its
+state for a resume, a reconciler or the application:
+
+- a cancellation or timeout, and a time limit or cancelled job of a
+  callback's own that cut it off
+  ([limitations](limitations.md));
+- a provider failure that can pass: a rate limit, KAIT-E302, or KAIT-E301
+  with no status, 408, 409, a 5xx, any the provider said to retry, or a
+  429 it said not to retry now;
+- credentials the provider refused (KAIT-E301 with 401 or 403, never
+  retried by itself: fix them, then resume);
+- `ExecutionConflictException` (KAIT-E126), an unknown write outcome
+  (KAIT-E123), a conversation that moved on (KAIT-E124) or could not be
+  saved (KAIT-E106);
+- a call of the execution store or of the conversation's checkpointer
+  that failed, whatever exception it threw (KAIT-E143 from
+  `JdbcExecutionStore`);
+- any failure while a write step of the run is still started, or while a
+  child agent's run is still open.
+
+A resume goes on from the recorded state: a write that
 already ran answers from its record and does not run again. The approval and step records
 always stay, as the run's record of what was decided and done.
 
@@ -722,6 +777,8 @@ finished in the execution store after `afterAgent` returned, as
   with KAIT-E135. A [child agent](guide/delegation.md) does pause it.
 - `resume` alone does not complete a turn that stopped while a write
   ran: the write is never run again, so reconcile it first.
+  `runRecord(runId)` lists it under `uncertain`
+  ([what happened to this run](durable-steps.md#what-happened-to-this-run)).
 - There is no structured-output form of `start`.
 - Kait runs no background work: expired turns stay until the
   application calls `finishExpiredTurns`.

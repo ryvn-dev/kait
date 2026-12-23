@@ -276,7 +276,10 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   `repeat = WriteRepeat.NewWrite` only where a repeated call is harmless. The handler always receives the key; pass it to
   the system the tool writes to. In a
   store-backed run scope, a `WriteRepeat.NewWrite` write outside
-  `durableStep` is refused before it runs (KAIT-E218). Read-only tools use
+  `durableStep` is refused before it runs (KAIT-E218). To see what a
+  stored turn or run did and what to do next, read
+  `store.runRecord(runId)` before you resume or reconcile it
+  (docs/durable-steps.md). Read-only tools use
   `readTool<Input>(...)`; there is no bare `tool`. Agent-wide rules
   use `restrictTools(name) { request, context -> ToolDecision }`.
   Denials are `ToolDeniedException` (KAIT-E114,

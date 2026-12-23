@@ -27,9 +27,15 @@ when the retries run out the run throws `KaitTimeoutException` with
 `perModelCall = true`. `timeout` still bounds the whole run. If you
 bound a call yourself, inside `wrapModelCall` or inside your own
 `ChatModel` implementation, use `withTimeoutOrNull` and throw your own
-exception, not `withTimeout`: `TimeoutCancellationException` is a
-`CancellationException`, so it is not retried, `invoke` ends as a
-cancellation, and the Ktor routes skip their error mapping.
+exception, not `withTimeout`: its `TimeoutCancellationException` is a
+`CancellationException`, so the call is not retried, and the run fails
+with an `IllegalStateException` that says where it was cut off and has
+the timeout as its cause (`CallbackTimeoutTest`), which the Ktor routes
+answer with a plain 500. The same holds for a time limit of your own in
+any hook, in a tool's `allow` check and in a `wrapToolCall` middleware.
+A `withTimeout` inside a tool's handler is that tool's failure: the
+model reads a read's as an error result, and a write's outcome is
+unknown (KAIT-E123).
 
 `toolCallTimeout` (experimental, default none) bounds each run of a
 tool's handler, each retry with its own bound; a tool declared with its
@@ -647,11 +653,19 @@ never changes the run (it goes to `onListenerError`, and on a failed
 call it is also attached to the original error as suppressed) unless
 you pass `onListenerFailure = ListenerFailureBehavior.Throw` for a
 mandatory audit sink. Cancellation always propagates and is not
-recorded as a failed model or tool call; `onRunEnd` still reports
-`RunEnd.Cancelled`. The run `timeout` is a failure, not a
+recorded as a failed model call or a failed read; `onRunEnd` still
+reports `RunEnd.Cancelled`. The run `timeout` is a failure, not a
 cancellation: a model call it cuts off is recorded as failed, with
-the `TimeoutCancellationException` as its error, and `onRunEnd` and
-`afterAgent` see `RunEnd.Failed` with a `KaitTimeoutException`.
+the `TimeoutCancellationException` as its error, a read it cuts off is
+recorded as `Cancelled`, and `onRunEnd` and `afterAgent` see
+`RunEnd.Failed` with a `KaitTimeoutException`. A write that either of
+them cuts off is recorded as `Unknown`, because it may have taken
+effect (`ListenerCutOffToolTest`).
+
+To see afterwards what one run did, a turn or a run scope that an
+execution store keeps, print its run record,
+`store.runRecord(runId)`: what may have landed, and what to do next
+([what happened to this run](durable-steps.md#what-happened-to-this-run)).
 
 To send runs, model calls and tool calls to OpenTelemetry as spans
 without content, pass `openTelemetryListener` (experimental,
@@ -671,7 +685,7 @@ keys:
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed on every attempt of its retry policy |
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed and the model reads an error result (it threw, timed out, was cancelled while its run was active, or a write's outcome is unknown), once per call, unless the line above was logged for it or the experimental `onToolError` hook is set; the cause is attached unless it is a `ToolException` |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The block of a durable step with a `retry` policy failed on every attempt, so the step stays started; the cause is attached |
-| WARN | `dev.ryvn.kait.core.DurableSteps` | The store lost its connection while a step's outcome or a run event was recorded, before each new try; the cause is attached |
+| WARN | `dev.ryvn.kait.core.DurableSteps` | The store failed while a step's outcome or a run event was recorded, before each new try; the cause is attached |
 | WARN | `dev.ryvn.kait.store.jdbc.JdbcTransactions` | The database aborted a store transaction because of another one, each time |
 | WARN | `dev.ryvn.kait.middleware.ListenerMiddleware` | The first failure of a listener given no `onListenerError` |
 | WARN | `dev.ryvn.kait.middleware.ToolTimeoutMiddleware` | A `perTool` entry matches no tool offered or called so far, once per middleware, at the first call of a tool without an entry |

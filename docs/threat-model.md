@@ -45,6 +45,7 @@ on and what it leaves out.
 - [No two operations share an operation id, child scopes excepted](guarantees.md#no-two-operations-share-an-operation-id-child-scopes-excepted)
 - [A completed write is not run again after resume](guarantees.md#a-completed-write-is-not-run-again-after-resume)
 - [An unknown outcome is never run again automatically](guarantees.md#an-unknown-outcome-is-never-run-again-automatically)
+- [A turn does not end while a write of it has no known outcome](guarantees.md#a-turn-does-not-end-while-a-write-of-it-has-no-known-outcome)
 - [At most one process starts a call](guarantees.md#at-most-one-process-starts-a-call)
 - [A leased run's started step is never entered again](guarantees.md#a-leased-runs-started-step-is-never-entered-again)
 - [The owner holds a lease while it runs a call](guarantees.md#the-owner-holds-a-lease-while-it-runs-a-call)

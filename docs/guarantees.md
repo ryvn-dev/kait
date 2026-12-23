@@ -143,8 +143,8 @@ person.
 `unasked()` asks the condition, and `execute()` reads only the kept
 answers;
 [`Turns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
-the tools checkpoint keeps them in turn format 4, which `save()`
-writes with a compare-and-set on the run's version;
+the tools checkpoint keeps them in the turn's saved state, which
+`save()` writes with a compare-and-set on the run's version;
 [`TurnChecks.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt):
 `requireSameTools()` refuses a call that needed no person under an
 agent whose tool has no condition (KAIT-E221). `kait-api`,
@@ -391,7 +391,9 @@ not, or whose handler may have taken effect before it failed, ends
 whose block failed without saying that nothing took effect: the step
 stays started. Once the outcome is
 `Unknown`, Kait never runs that operation again on its own: no resume,
-retry or second process runs it.
+retry or second process runs it. A store failure while the start is
+recorded counts the same way: unless the store refused the start, the
+write is `Unknown`, although its handler never ran.
 
 **Enforcement boundary.** `kait-core`,
 [`ToolOperation.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolOperation.kt):
@@ -406,8 +408,8 @@ failure is unknown, and `transition()` has no move out of `Unknown`.
 finds an exception that says nothing took effect.
 [`StoreRecording.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/StoreRecording.kt):
 `recordOutcome()` repeats the record of an outcome, never the work,
-when the store lost its connection, and says so when no try got
-through.
+when the store throws `StoreConnectionException`, and says so when no
+try got through.
 `kait-api`,
 [`ExecutionStore.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
 `startStep()` refuses a step that was already started.
@@ -416,7 +418,8 @@ through.
 `UnknownToolOutcomeTest`, `DurableStepUnknownWriteTest`,
 `DurableStepFailureTest`, `DurableStepRetryTest`, `DurableStepTest`,
 `ApprovalCallTest`, `ApprovalLeaseTest`, `ToolOperationTransitionTest`,
-`SqliteConnectionLossTest`, `PostgresConnectionLossTest`.
+`StoreChangeOnceTest`, `SqliteConnectionLossTest`,
+`PostgresConnectionLossTest`.
 
 **Evidence level.** Tested; rests on: store compare-and-set, idempotent
 downstream.
@@ -430,6 +433,37 @@ one. A `durableStep` given `ToolRetryPolicy.Transient` runs its block
 again in the same way, inside one recorded start, and the block's own
 key is what keeps that safe. The model calling the tool again is a
 new operation. Reconciling an unknown outcome is the application's.
+
+### A turn does not end while a write of it has no known outcome
+
+**Guarantee.** While a step of a turn's own run is recorded as started
+without an end, `start` and `resume` do not return `Turn.Completed` and
+do not finish the run: they throw KAIT-E126 (`StepOutcomeUnknown`) naming
+the step, with the failure the turn would have ended with, if any, as
+suppressed. The run stays open, so `reconcileCompleted` or
+`reconcileFailed` can record what the write did. A child agent's run
+stays open the same way, and the turn that called it with it.
+
+**Enforcement boundary.** `kait-core`,
+[`Turns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
+`settledEnd()` reads the run's started steps before its history is saved
+or an `afterAgent` hook is told how it ended, and `finish()` is the only
+save that finishes a turn: a compare-and-set from the version this
+process last saw, refused once another process changed the run;
+[`FinishRun.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/FinishRun.kt):
+`finishRun()` refuses a run with a started step.
+
+**Verification boundary.** `UnsettledTurnTest`, `TurnStoreFailureTest`,
+`ChildAgentFailureTest`, `FinishRunTest`.
+
+**Evidence level.** Tested; rests on: store compare-and-set.
+
+**Outside the guarantee.** The answer the model gave over the unknown
+write: it is neither returned nor saved, and the resume after the write
+is reconciled asks the model again. A run that
+`finishRun(runId, evenWithStartedSteps = true)` ended anyway: a turn
+that called such a child reads that its write's outcome is unknown, and
+can complete. A `runScope`, which never finishes its run itself.
 
 ### At most one process starts a call
 
@@ -568,24 +602,33 @@ shorter than the lease ends the call first, with its own outcome.
 
 ### A recorded result is replayed only under its own binding
 
-**Guarantee.** A step's recorded result is handed back only to a call
-with the same binding as the approval that started it (principal,
-tenant, domain version, tool and arguments); any other call gets
-`ApprovalBindingMismatch`, no result, and the tool does not run.
+**Guarantee.** `callAfterApproval` hands a step's recorded result back
+only to a call with the same binding as the approval that started it
+(principal, tenant, domain version, tool and arguments). A turn hands
+one back only to the call it was recorded for, with the same tool and
+arguments. Any other call gets `ApprovalBindingMismatch`, no result,
+and the tool does not run.
 
 **Enforcement boundary.** `kait-core`,
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
-`requireBinding()` runs before `replay()`, and `recordedWrite()`
+`requireBinding()` runs before `replay()`, `recorded()` compares a
+turn's call with the binding kept at the pause, and `recordedWrite()`
 compares the tool and arguments hash of a turn's plain write.
 
 **Verification boundary.** `ApprovalReplayBindingTest`,
 `DurableStepBindingTest`, `TurnStepBindingsTest`,
+`TurnRecordedWriteTest`, `TurnResumeOrderTest`,
 `Alpha1AuditApprovalReplayTest`.
 
 **Evidence level.** Tested; rests on: authenticated principal.
 
 **Outside the guarantee.** A record without an approval id, such as a
-denial or one written by hand, is read by every call of the step.
+denial or one written by hand, is read by every call of the step. In a
+turn, the principal, tenant and domain version the context gives now
+are not compared with a recorded call's: the write already happened,
+and it may itself have moved the domain version. Who may resume the
+turn is its owner's check, so a turn started without an owner lets
+anyone who has its run id have a recorded result read to the model.
 
 ### A paused turn resumes only with the same owner, tool shape and call binding
 
@@ -595,7 +638,9 @@ schema, whether it writes or whether it needs a person (or that no
 longer has the `onlyWhen` that needed none for a call), under another
 kind of checkpointer, over a conversation that moved on, or with a
 call binding that changed while it waited; each is refused before any
-decision is recorded or any tool runs.
+decision is recorded or any tool runs. The declaration and the binding
+are checked for the calls that have not started: a call with a result
+or a step record is read back as recorded.
 
 **Enforcement boundary.** `kait-core`,
 [`TurnApprovals.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnApprovals.kt):
@@ -609,13 +654,20 @@ decision is recorded or any tool runs.
 `resumeTurn()` runs all of them first.
 
 **Verification boundary.** `TurnOwnerTest`, `TurnChangedAgentTest`,
-`TurnConversationTest`, `TurnStepBindingsTest`, `TurnDecisionsTest`.
+`TurnConversationTest`, `TurnStepBindingsTest`, `TurnDecisionsTest`,
+`TurnResumeOrderTest`, `TurnNumberSpellingTest`.
 
 **Evidence level.** Tested; rests on: store compare-and-set,
 authenticated principal.
 
 **Outside the guarantee.** The owner value itself comes from the
-application. A conversation kept by a checkpointer without
+application, and a turn started without one has no owner check. A turn
+whose calls are all recorded goes on under the setup of the agent that
+resumes it: its next model call offers that agent's tools. A turn an
+earlier build paused after it had rewritten a number of a call, `19.90`
+as `19.9`, stays refused with `ApprovalBindingMismatch`, since the
+approval names the first spelling; end it with `finishRun`. A
+conversation kept by a checkpointer without
 compare-and-set cannot be checked for having moved on. Other changes
 to a tool's declaration are not detected: its description, approver
 rule, lease, `allow` check, `onlyWhen` condition, expiry or handler can
@@ -718,8 +770,11 @@ for; an agent of your own that decides otherwise is outside it.
 
 **Guarantee.** KAIT-E103 is reported only by the timeout that
 expired: the run's own `timeout`, a run scope's deadline, or a
-`withDeadline` block; a caller's or a tool's own `withTimeout` passes
-through unchanged and is never reported as the run's timeout.
+`withDeadline` block. A caller's own `withTimeout` passes through
+unchanged, a tool's own is that tool's failure, and one inside a hook,
+a middleware, an `allow` check or a store call fails the run with an
+ordinary exception whose cause is the timeout; none is reported as the
+run's timeout.
 
 **Enforcement boundary.** `kait-core`,
 [`RunDeadline.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/RunDeadline.kt):
@@ -729,6 +784,7 @@ through unchanged and is never reported as the run's timeout.
 `withDeadline()` turns only its own expiry into KAIT-E103.
 
 **Verification boundary.** `DeadlineOwnershipTest`, `RunDeadlineTest`,
+`CallbackTimeoutTest`, `WhoCancelledTest`, `ListenerTimeoutTest`,
 `Alpha1AuditDeadlineOwnershipTest`.
 
 **Evidence level.** Tested.

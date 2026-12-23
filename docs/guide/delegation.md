@@ -133,8 +133,8 @@ model requests: 5
 |---|---|
 | The process stopped, the caller cancelled, a time limit ended, or the provider was unavailable, limited the rate or refused the API key (401, 403) | Both runs keep their state. `resume` with the parent's run id finds the same child and goes on from the last recorded point. A 401 or 403 is never retried by itself. |
 | The child had returned, and the parent stopped before it used the answer | `resume` reads the answer from the child's run. The child is not run again. |
-| A write of the child started and its end was not recorded | It may have happened, so it is never run again. `resume` fails with KAIT-E126, `StepRunning` while that write's lease may be live and `StepOutcomeUnknown` after, until the write is [reconciled](../durable-steps.md#reconciling-a-started-step) in the child's run. |
-| The child failed for good, such as a request its provider rejects with 400 | The parent's model reads that the agent failed, with the error code and not the message, and can go on. |
+| A write of the child started and its end was not recorded | It may have happened, so it is never run again. `resume` fails with KAIT-E126, `StepRunning` while that write's lease may be live and `StepOutcomeUnknown` after, until the write is [reconciled](../durable-steps.md#reconciling-a-started-step) in the child's run. `store.runRecord` of the parent's run names the child's run and that write. |
+| The child failed for good, such as a request its provider rejects with 400 | The parent's model reads that the agent failed, with the error code and not the message, and can go on. When write tools of the child took effect, or may have, the text names them, says that the outcome of the task as a whole is unknown and asks not to give the task again; the delegation's outcome is then `Unknown`, not `Failed`. |
 | Two processes resume the same turn | One holds the run's lease and the other gets KAIT-E126 `StepRunning`. A process that lost the lease can no longer finish the child. |
 
 A model request whose response was not recorded before a crash is sent again, and counted again.

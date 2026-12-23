@@ -143,6 +143,7 @@ Opt in to each control in the builder; [docs/production.md](../production.md) ha
 - **Guardrails:** `inputGuardrailMiddleware` and `outputGuardrailMiddleware` fail the run when your check trips ([details](../production.md#cost-and-content-guardrails)).
 - **Tool timeouts and output limits:** `toolTimeoutMiddleware` and `toolOutputLimitMiddleware` bound each tool call and the result the model sees ([details](../production.md#tool-timeouts-output-limits-and-write-checks)).
 - **Run observability:** `listenerMiddleware` reports every model call the loop makes, every tool call, and the run's end to your `AgentListener`, but not a model call a tool or middleware makes through `KaitRun.callModel`, such as the summary call; in an experimental run scope the listener also sees the scope's start and end, under the scope's run id ([details](../production.md#run-observability)). For spans, see [Tracing with OpenTelemetry](tracing.md).
+- **After a failure:** for a turn or run scope over an execution store, `store.runRecord(runId)` (experimental) says what the run did, which writes may have taken effect and what to do next ([details](../durable-steps.md#what-happened-to-this-run)).
 - **Summarization:** `summarizationMiddleware` replaces older history with one summary from a model you pass ([details](../production.md#long-conversations)).
 - **Custom hooks:** `beforeAgent`, `beforeModel`, `wrapModelCall`, `wrapToolCall`, `afterModel`, `afterAgent`, and the observer `onToolRejected` cover anything else ([details](../production.md#advanced-middleware-hooks)).
 

@@ -64,16 +64,23 @@ conversation makes every turn write more. Pass `maxMessages` to
 in-memory store does; the older ones are then deleted from the
 database. By default it keeps them all.
 
-A connection that is lost, or that the pool cannot give in time, ends
-the call that needed it with the driver's `SQLException`. Two kinds of
-call are tried again, because repeating them changes nothing:
-recording a step's result or failure, and recording a run event.
-`JdbcExecutionStore` throws `StoreConnectionException` (KAIT-E143) from
-those for SQLState class 08, 57P01 to 57P05 and
-`SQLTransientConnectionException`, and the runtime makes the call
-again, 3 tries in all
+A database that fails a call, with a lost connection, a pool that
+gives none in time or a full disk, ends that call. Every call of
+`JdbcExecutionStore` that reads or changes one run then throws
+`StoreConnectionException` (KAIT-E143), whose cause is the driver's
+exception; a transaction the database aborted for contention is run
+again instead ([Execution store](#execution-store)). The runtime
+repeats three calls, 3 tries in all, because repeating them changes
+nothing: `completeStep`, `failStep` and `appendRunEvent`
 ([durable steps](durable-steps.md#when-the-block-throws)). With a
-pool, each try gets a connection the pool has checked.
+pool, each try gets a connection the pool has checked. A turn whose
+store failed keeps its state, so `resume` it with its run id once the
+database answers.
+
+The driver's own `SQLException` comes from the calls over many runs
+(`listResumableRuns`, `listApprovals`, `approvalByReference`,
+`deleteFinishedRuns`), from `now`, `withRunLease`, `createSchema` and
+`migrateSchema`, and from every call of `JdbcConversationStore`.
 
 On SQLite the timeout that matters is the busy timeout, `busy_timeout` or
 `SQLiteDataSource.setBusyTimeout`: how long a write waits for another
@@ -500,7 +507,10 @@ Recording an identical `completeStep` or `failStep` again returns
 the version that recorded it; a different result conflicts. So a
 store of your own can throw `StoreConnectionException` from the two
 when it cannot tell whether the record was stored, and the runtime
-records again.
+records again. Throw it from any other call for a run whose database
+failed too: that call is not repeated, and the exception says which
+run to load. Another exception from your store gets one try
+everywhere. The turn it ends keeps its state either way.
 
 ### Approvals
 
@@ -754,11 +764,20 @@ format fails with an error that names the format; it is never
 guessed. The store itself serializes no public Kait class: it keeps
 the payloads it is given. The turns of the experimental `start` and
 `resume` do put Kait's `Message` and `ToolCall` JSON into a paused
-run's state, as turn format 4; a Kait version that cannot read a
-paused turn's state refuses it with KAIT-E138 instead of guessing, so
-finish paused turns before an upgrade that changes the format (see
+run's state, as turn format 5. This version also reads the formats 2,
+3 and 4 of earlier builds; an earlier build refuses format 5 with
+KAIT-E138 instead of guessing, so upgrade every process before a new
+one starts turns an old one may resume (see
 [approval in the loop](approval-in-the-loop.md)). Version your own
 payloads inside them.
+
+A payload comes back with every number spelled as it was given:
+`19.90` is not `19.9`, and `1E+2` is not `100`. An approval is bound to
+the spelling of the call's arguments, so a store that rewrites a number
+makes an approved call another call. The JDBC store keeps payloads as
+text; in a store of your own keep the text too, not a JSON column type
+that normalizes numbers, as PostgreSQL's `jsonb` does with an exponent.
+`ExecutionStoreContract` in kait-test checks it.
 
 ### Cancellation
 
@@ -1139,6 +1158,9 @@ do {
   age. Finish an abandoned one first: a turn whose approvals expired
   with `finishExpiredTurns`, any other run with
   [`finishRun`](durable-steps.md#finishing-a-run).
+- A run finished with `finishRun(evenWithStartedSteps = true)` is a
+  finished run like any other, so its started step goes with it, and
+  that was the only record of a write that may have landed.
 - A deleted run id is a new run to the next `start` or `runScope`: its
   steps run again, and its versions start from 1. The step records are
   what keeps work from running twice, so choose an instant further back
@@ -1255,7 +1277,7 @@ JDBC store a record lives in three tables:
 |---|---|
 | `<prefix>run_record_heads` | one row per run: `record_id`, a random id; `next_seq`, the sequence the next event gets; `coverage`, `fromCreation` or, for a run migrated from version 5, `legacyPrefixMissing`; `sealed`, 1 once the run finished |
 | `<prefix>run_record_events` | one row per event: `seq` from 0 with no gap, `event_id` (random, or the id `appendRunEvent` was given), `at_ms` on the store's time and `payload`, the event's kind and fields as JSON |
-| `<prefix>run_record_aliases` | the private map from a step's id and version, an approval's id, or a tool call's operation id, which holds the run id, to the alias an event shows (`o1`, `a1`); `runRecord` never returns it |
+| `<prefix>run_record_aliases` | the private map from a step's id and version, an approval's id, a tool call's operation id, which holds the run id, or a hash of a tool and its idempotency key to the alias an event shows (`o1`, `a1`, `k1`); `runRecord` never returns it |
 
 A change the store makes, from `saveRun` to a lease taken or given up,
 writes its events in its own transaction: each event is one `INSERT`

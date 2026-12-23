@@ -52,8 +52,9 @@ the model, so without it the spans name no model.
 `chat` and `execute_tool` are children of the run's span. A failure
 sets the span's status to ERROR and `error.type` to the
 [KAIT code](../errors.md), the exception's class name, or the outcome
-of a tool call that returned an error result. A cancelled run keeps
-the status unset. The `gen_ai` names follow the OpenTelemetry semantic
+of a tool call that returned an error result. A cancelled run, and a
+tool call its caller cancelled, keep the status unset; for a write
+that was cut off, `kait.tool.outcome` still says `Unknown`. The `gen_ai` names follow the OpenTelemetry semantic
 conventions for generative AI, which are still in development, so they
 may change.
 

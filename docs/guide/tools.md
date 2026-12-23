@@ -119,7 +119,11 @@ Tool errors are fed back to the model instead of failing the request
 (set `throwOnToolError = true` to change that). That includes
 malformed tool-argument JSON from the provider: the tool is never
 executed with invented input; the model receives an error result and
-can call again with valid arguments. Arguments over 1048576
+can call again with valid arguments. From the handler of a write,
+throw `ToolException` only when nothing took effect: it records the
+call as failed, so the model may try again. Any other exception leaves
+the write's outcome unknown (`KAIT-E123`), which is right whenever the
+other system may have done the work. Arguments over 1048576
 characters, or nested deeper than 64 levels, are treated the same
 way, whichever model sent them (`KAIT-E142`). A call to a tool that
 does not exist is answered with the names it can use, "Unknown tool
@@ -469,7 +473,10 @@ when a later turn should remember this one.
 An approval lets one call run once: that run, step, tool and
 arguments, for that principal, tenant and domain version, before its
 expiry, decided by someone the `approvers` rule accepts. A write whose
-start was recorded is never run again on resume. `invoke` and `stream`
+start was recorded is never run again on resume, and a turn does not
+complete while one has no known outcome: `resume` throws KAIT-E126
+naming the step, and `store.runRecord(runId)` says what happened to the
+run ([what happened to this run](../durable-steps.md#what-happened-to-this-run)). `invoke` and `stream`
 refuse such a step with `KAIT-E135` before any of its tools runs. Kait
 authenticates no one: the owner and a decision's `by` must come from
 your authenticated session.
@@ -558,7 +565,9 @@ registers the same gated tools on an MCP `Server`, and a denied
 write returns an MCP error result without executing. A tool that
 throws a `ToolException` answers with its message; any other failure
 answers only that the tool failed, with the code of a Kait
-exception. An exported
+exception, and for a write, unless the failure is a configuration
+error, that no result was recorded and it may have taken effect. An
+exported
 write declared with `WriteRepeat.NewWrite` gets a new key on every
 MCP call, so declare a derived key when clients may retry. Clients see
 `readOnlyHint` true for a read tool and false for a write. An MCP
