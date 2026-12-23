@@ -6,6 +6,7 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitRunScope
+import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolCall
@@ -18,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.IOException
@@ -217,4 +219,21 @@ class DurableStepLeaseTest {
     }
 
     private suspend fun withTimeoutCheck(block: suspend () -> Unit) = kotlinx.coroutines.withTimeout(5.seconds) { block() }
+
+    @Test
+    fun `a step whose lease ended while its start was recorded does not enter its block`(): Unit = runBlocking {
+        val store = store()
+        val slowStart = object : RunLeases by store {
+            override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
+                store.startStep(runId, step, intent, expectedVersion).also { store.endLease(runId) }
+        }
+        assertFailsWith<ExecutionConflictException> {
+            slowStart.withRunLease("late") {
+                agent.runScope(slowStart, "late", Unit) {
+                    durableStep<String>("charge", 1, boundTo = "charge") { calls.incrementAndGet(); "charged" }
+                }
+            }
+        }
+        assertEquals(0, calls.get(), "the block was entered under a lease that had ended")
+    }
 }

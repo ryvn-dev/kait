@@ -9,16 +9,20 @@ import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** A run timeout that expires while the afterAgent hooks run: the hooks were told how the run ended, and so is the caller. */
 class TimeoutDuringCleanupTest {
@@ -106,5 +110,30 @@ class TimeoutDuringCleanupTest {
         assertFailsWith<KaitTimeoutException> { agent(late).invoke("go", Unit) }
         assertFailsWith<KaitTimeoutException> { agent(late, history = null).invoke("go", Unit) }
         assertFailsWith<KaitTimeoutException> { agent().runScope(Unit) { withContext(NonCancellable) { delay(300) } } }
+    }
+
+    @Test
+    fun `a caller cancelled while a run scope cleans up after its deadline ends cancelled, not failed`() = runTest {
+        val scoped = createAgent { model = FakeModel.scripted("unused"); timeout = 50.milliseconds }
+
+        // The scope's deadline passes at 50 ms, its cleanup takes until 150 ms and the caller is cancelled at 80 ms.
+        val failure = runCatching {
+            coroutineScope {
+                val job = launch {
+                    scoped.runScope {
+                        try {
+                            delay(1.seconds)
+                        } finally {
+                            withContext(NonCancellable) { delay(100.milliseconds) }
+                        }
+                    }
+                }
+                delay(80.milliseconds)
+                job.cancel()
+                job.join()
+            }
+        }.exceptionOrNull()
+
+        assertNull(failure, "the caller's scope failed with $failure although the caller was cancelled")
     }
 }

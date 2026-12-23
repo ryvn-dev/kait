@@ -24,8 +24,9 @@ class ApproverRuleTest {
         decider != approval.binding.principal && decider.startsWith("manager-")
     }
 
-    private val agent: Agent<String> = createAgent<String> {
+    private fun agent(hooks: MiddlewareBuilder<String>.() -> Unit = {}): Agent<String> = createAgent<String> {
         model = FakeModel.ofSteps()
+        middleware(hooks)
         tools {
             writeTool<BookingRequest>(
                 "create_booking",
@@ -39,7 +40,10 @@ class ApproverRuleTest {
         }
     }
 
-    private suspend fun book(approvers: (suspend (ApprovalRecord, String) -> Boolean)? = notTheRequester): ApprovalCall =
+    private suspend fun book(
+        approvers: (suspend (ApprovalRecord, String) -> Boolean)? = notTheRequester,
+        agent: Agent<String> = agent(),
+    ): ApprovalCall =
         agent.runScope(store, RUN, "alice") {
             callAfterApproval(
                 id = BOOK.id, version = BOOK.version, toolName = "create_booking",
@@ -113,5 +117,24 @@ class ApproverRuleTest {
 
     private companion object {
         const val RUN = "booking-approver-rule"
+    }
+
+    @Test
+    fun `an approver whose authority ends while middleware runs no longer counts at the handler`() = runTest {
+        var mayApprove = true
+        val rule: suspend (ApprovalRecord, String) -> Boolean = { _, decidedBy -> decidedBy == "manager-bob" && mayApprove }
+        val revoking = agent {
+            wrapToolCall { request, handler ->
+                mayApprove = false
+                handler(request)
+            }
+        }
+        val pending = assertIs<ApprovalCall.Waiting>(book(rule)).approval
+        store.decideApproval(RUN, pending.approvalId, approved = true, decidedBy = "manager-bob")
+
+        val refused = assertFailsWith<ExecutionConflictException> { book(rule, revoking) }
+
+        assertEquals(ExecutionConflictReason.ApproverRefused, refused.reason)
+        assertEquals(0, bookings.size, "the tool ran on the approval of a person the rule no longer accepts")
     }
 }

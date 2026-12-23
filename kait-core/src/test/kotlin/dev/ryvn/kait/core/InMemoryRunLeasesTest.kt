@@ -9,12 +9,14 @@ import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.leases.RunLeasesContract
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.Test
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -67,5 +69,20 @@ class InMemoryRunLeasesTest : RunLeasesContract() {
             ExecutionConflictReason.StaleVersion,
             assertFailsWith<ExecutionConflictException> { store.saveRun("gone", RunStatus.Running, state, RunSnapshot.NO_VERSION) }.reason,
         )
+    }
+
+    @Test
+    fun `a refused renewal stops the block without waiting for the watchdog`(): Unit = runBlocking {
+        val store = leasedStore(60_000, 100, 59_000) as InMemoryExecutionStore
+        var finished = false
+        assertFailsWith<ExecutionConflictException> {
+            store.withRunLease("lost") {
+                store.saveRun("lost", RunStatus.Running, JsonObject(emptyMap()), RunSnapshot.NO_VERSION)
+                store.endLease("lost")
+                delay(5.seconds)
+                finished = true
+            }
+        }
+        assertFalse(finished, "the block ran on for 5 s after its renewal was refused")
     }
 }

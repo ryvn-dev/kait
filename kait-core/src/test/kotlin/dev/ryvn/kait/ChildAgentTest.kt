@@ -326,4 +326,42 @@ class ChildAgentTest {
         }
         assertTrue("reserved the lamp" !in store.runRecord(child).toString())
     }
+
+    @Test
+    fun `a finished child linked to another message is not read as this call's answer`(): Unit = runBlocking {
+        val shop = Shop()
+        val old = InMemoryExecutionStore()
+        assertIs<Turn.Completed>(shop.parent(old, shop.child(old)).start("Reserve", alice, "r1", owner = aliceOwner))
+        // The parent's run is gone and its child's run is still there, as after a deletion by hand.
+        val fresh = InMemoryExecutionStore()
+        val kept = object : RunLeases by fresh {
+            override suspend fun loadRun(runId: String): StoredRun? = fresh.loadRun(runId) ?: if (runId == child) old.loadRun(child) else null
+        }
+        val again = Shop()
+
+        val refused = assertFailsWith<KaitException> {
+            again.parent(kept, again.child(kept), model = again.parentModel(message = "reserve the sofa"))
+                .start("Reserve", alice, "r1", owner = aliceOwner)
+        }
+
+        assertEquals("KAIT-E221", refused.code)
+    }
+
+    @Test
+    fun `a child's write does not start once the lease of the run above it ended`(): Unit = runBlocking {
+        val shop = Shop()
+        val store = InMemoryExecutionStore()
+        val losing = shop.child(store) {
+            middleware {
+                wrapToolCall { request, handler ->
+                    store.endLease("r1")
+                    handler(request)
+                }
+            }
+        }
+
+        assertFailsWith<ExecutionConflictException> { shop.parent(store, losing).start("Reserve", alice, "r1", owner = aliceOwner) }
+
+        assertEquals(emptyList(), shop.reserved, "the child's write ran under a parent that had lost its lease")
+    }
 }

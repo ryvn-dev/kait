@@ -13,6 +13,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -140,5 +143,40 @@ class LeaseEndOutcomeTest {
             assertEquals(1, started.get())
             assertIs<StepRecord.Started>(store.loadRun("r1")!!.stepRecord(turnStep))
         }
+    }
+
+    @Test
+    fun `a handler that blocks the only thread past its lease end ends the call unknown`(): Unit = runBlocking {
+        val store = InMemoryExecutionStore()
+        val model = bookingModel(CompletableDeferred(Unit))
+        val agent = agent(model, store, 300.milliseconds) { request ->
+            Thread.sleep(900)
+            "booked ${request.hotel}"
+        }
+        pausedAndApproved(agent, store)
+
+        val open = assertFailsWith<ExecutionConflictException> { agent.resume("r1", Customer("alice"), aliceOwner) }
+
+        assertUnknownOutput(open, model)
+    }
+
+    @Test
+    fun `a handler that returns after the recorded lease end ends the call unknown though the store's time arrives late`(): Unit = runBlocking {
+        val store = InMemoryExecutionStore()
+        val slowTime = object : RunLeases by store {
+            override suspend fun now(): Instant = store.now().also { delay(600) }
+        }
+        val model = bookingModel(CompletableDeferred(Unit))
+        val agent = agent(model, slowTime, 3.seconds) {
+            val intent = store.loadRun("r1")!!.stepRecord(turnStep)!!.intent!!.jsonObject
+            val leaseUntil = Instant.parse(intent.getValue("leaseUntil").jsonPrimitive.content)
+            delay(java.time.Duration.between(Instant.now(), leaseUntil).toMillis() + 250)
+            "booked"
+        }
+        pausedAndApproved(agent, slowTime)
+
+        val open = assertFailsWith<ExecutionConflictException> { agent.resume("r1", Customer("alice"), aliceOwner) }
+
+        assertUnknownOutput(open, model)
     }
 }

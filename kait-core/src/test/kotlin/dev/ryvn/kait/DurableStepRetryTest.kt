@@ -291,6 +291,33 @@ class DurableStepRetryTest {
     }
 
     @Test
+    fun `a nested run that could write again under a new key is not run again`() = runTest {
+        val nested = createAgent {
+            // Answers every nested run, so a second attempt of the step would reach the write.
+            model = FakeModel { request ->
+                if (request.messages.none { it is Message.ToolOutput }) calls(charge) else ModelResponse(Message.Assistant("done"))
+            }
+            tools {
+                writeTool<RetryCharge>(
+                    "charge", "Charge an account", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite,
+                ) { _, _, key ->
+                    keys += key
+                    "charged"
+                }
+            }
+        }
+        assertFailsWith<UnknownToolOutcomeException> {
+            agent.runScope(InMemoryExecutionStore(), "nested") {
+                durableStep<String>("charge", 1, boundTo = "acme", retry = transient) {
+                    nested.invoke("Charge acme")
+                    throw IOException("the receipt service is down")
+                }
+            }
+        }
+        assertEquals(1, keys.size, "the account was charged under the keys $keys")
+    }
+
+    @Test
     fun `a wait that would outlive the run is not started`() = runTest {
         val store = InMemoryExecutionStore()
         val bounded = createAgent {
