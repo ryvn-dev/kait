@@ -64,8 +64,10 @@ public interface AgentMiddleware<C> {
      * outcome is what durable steps, approval calls, [AgentEvent.ToolFinished], the unknown-write check and the result
      * an outer middleware's [handler] returns carry. Only a read's error flag and outcome are the middleware's to
      * change. A middleware that throws after a write ran fails the call, and its `ToolFinished` still carries the
-     * write's outcome; a cancelled write is `Unknown`. The result answers the wrapped call whatever
-     * [ToolResult.toolCallId] the middleware returns.
+     * write's outcome; a write cancelled while it ran is `Unknown`. So is a write still running when the middleware
+     * returns or throws, whatever its handler does later, and a handler that has not started by then never starts:
+     * return only after [handler] returned. The result answers the wrapped call whatever [ToolResult.toolCallId] the
+     * middleware returns.
      */
     public suspend fun wrapToolCall(
         request: ToolCallRequest,

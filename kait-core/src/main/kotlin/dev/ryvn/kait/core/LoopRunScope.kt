@@ -340,8 +340,9 @@ private fun unknownStepOutcome(
             } +
             ", so its outcome is unknown. The step stays started, and calling it again throws KAIT-E126 until it is " +
             "reconciled. Ask the other system by your idempotency key, then record what it says with " +
-            "reconcileCompleted or reconcileFailed. Do not repeat the work under a new step id or version. A block " +
-            "that knows nothing took effect throws ToolException, which records the step as failed.",
+            "reconcileCompleted or reconcileFailed. Do not repeat the work under a new step id or version, unless the " +
+            "step has no outside effect. A block that knows nothing took effect throws ToolException, which records " +
+            "the step as failed.",
         cause,
     )
 
