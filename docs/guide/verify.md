@@ -190,6 +190,67 @@ class Payouts(private val store: ExecutionStore, private val bank: Bank, chatMod
     }
 ```
 
+## Adopting it in an existing application
+
+The search needs three things handed in: the store, the outside system and the model. An application that builds them
+itself changes in these lines, and its production code passes what it built before.
+
+**The store.** Every agent of the application uses the one it is given:
+
+```diff
+-class Payouts(private val bank: Bank, chatModel: ChatModel) {
+-    private val store = JdbcExecutionStore(dataSource, JdbcDialect.PostgreSql)
++class Payouts(private val store: ExecutionStore, private val bank: Bank, chatModel: ChatModel) {
+     private val agent = createAgent {
+         executionStore = store
+```
+
+**The outside system.** Put the calls that write, and the question that settles a write, behind an interface; in the test
+they are `system.act(key)` and `system.find(key)`. The key is the one the tool's handler gets:
+
+```diff
++interface Bank {
++    suspend fun pay(key: String): String
++
++    suspend fun find(key: String): String?
++}
+
+-class BankClient(private val http: HttpClient) {
+-    suspend fun pay(key: String): String = http.post(...)
++class BankClient(private val http: HttpClient) : Bank {
++    override suspend fun pay(key: String): String = http.post(...)
+```
+
+If the real system cannot be asked by key, nothing can settle an unknown payment by itself. Leave `find` out, keep the
+write open and let `recover` throw, so that a person looks.
+
+**The model.** Take a `ChatModel`, so that the test can pass a `FakeModel`:
+
+```diff
+-        model = openAi("gpt-6-luna")
++        model = chatModel
+```
+
+The search runs with these three. What it can find, and whether the application passes, also depends on these:
+
+- **The run id comes from the business id.** With a random one, a caller who asks again starts a second run:
+
+  ```diff
+  -agent.start("Pay $id.", runId = UUID.randomUUID().toString(), owner = owner)
+  +if (store.loadRun(id) == null) agent.start("Pay $id.", runId = id, owner = owner)
+  ```
+
+- **Something resumes the runs a stopped process left.** Without a `recover`, a write that was started stays open, and
+  the search reports it.
+- **Its own tables survive a stop.** Make them new in `createStore`, which runs once for each history, and hand them to
+  `app` through a variable of the test. A map made in `app` is lost at every stop.
+- **Its own clock is the store's.** Pass `clock` of the `app` block to code that reads the time, or leases and
+  expiries pass for Kait and not for the application.
+- **Call its service functions, not its routes.** A `call` is what one HTTP request does, without the server.
+- **Real threads or a real database need `runBlocking`** (rule 6). `JdbcExecutionStore` takes the clock too:
+  `JdbcExecutionStore(source, JdbcDialect.Sqlite, clock = clock).also { it.createSchema() }`, over an empty database for
+  each history. Without `clock` its leases and approvals never run out in the search.
+
 ## What it tries
 
 First the scenario without a fault, which must succeed. Then every history with one of these faults, then those with two,
