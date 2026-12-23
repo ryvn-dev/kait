@@ -398,7 +398,7 @@ internal class ApprovalCalls(
                 throw bindingMismatch(state.runId, step, approval?.approvalId, settled.differencesFrom(requested))
             }
             return refuse(
-                state, stored, step, callId,
+                state, stored, step, requested.toolName, callId,
                 "Error: tool call denied: KAIT-E126: the approval of this call no longer matches it: its principal, " +
                     "tenant or domain version changed after an earlier write of this step ran, so it did not run. Ask " +
                     "for it again if it is still wanted.",
@@ -415,13 +415,13 @@ internal class ApprovalCalls(
             // Decided with changed arguments after this pass read the approval: the run pass reads them again.
             edit != null && editable && mayRequest && binding == requested -> Decision.Run(edit)
             edit != null && (!editable || binding.argumentsHash != edit.approvedBinding.argumentsHash) -> refuse(
-                state, stored, step, callId,
+                state, stored, step, requested.toolName, callId,
                 "Error: tool call denied: approval '${edit.approvalId}' was given with changed arguments, but tool " +
                     "'${requested.toolName}' is not declared editable here, so the call did not run. Ask for it again " +
                     "if it is still wanted.",
             )
             edit != null && binding != edit.approvedBinding -> refuse(
-                state, stored, step, callId,
+                state, stored, step, requested.toolName, callId,
                 "Error: tool call denied: the arguments an approver gave in approval '${edit.approvalId}' make " +
                     "the call act for another principal, tenant or domain version than the one approved, so it did " +
                     "not run. Ask for it again if it is still wanted.",
@@ -432,7 +432,7 @@ internal class ApprovalCalls(
                     state.runId, ExecutionConflictReason.ApprovalExpired, step = step, approvalId = approval.approvalId,
                 )
             !mayRequest -> refuse(
-                state, stored, step, callId,
+                state, stored, step, requested.toolName, callId,
                 "Error: tool call denied: KAIT-E126: this call has no approval that permits it now, so it did not run.",
             )
             approval != null && approval.state == ApprovalState.Pending && approval.binding == requested &&
@@ -540,16 +540,23 @@ internal class ApprovalCalls(
     ): Decision {
         withStatus(state, stored, RunStatus.Running)
         val text = denialText(approval.approvalId, message)
-        state.failStep(step, toolStepPayload(ToolCallOutcome.Rejected, text))
+        state.failStep(step, refusedStepPayload(approval.binding.toolName, text))
         return Decision.Settled(
             ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected), OperationEvent.ApprovalDenied,
         )
     }
 
     /** Records that the call was refused with [text] without running, so that a resumed turn reads the same refusal. */
-    private suspend fun refuse(state: DurableRunState, stored: StoredRun, step: StepKey, callId: String, text: String): Decision {
+    private suspend fun refuse(
+        state: DurableRunState,
+        stored: StoredRun,
+        step: StepKey,
+        tool: String,
+        callId: String,
+        text: String,
+    ): Decision {
         withStatus(state, stored, RunStatus.Running)
-        state.failStep(step, toolStepPayload(ToolCallOutcome.Rejected, text))
+        state.failStep(step, refusedStepPayload(tool, text))
         return Decision.Settled(
             ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected), OperationEvent.ApprovalDenied,
         )
