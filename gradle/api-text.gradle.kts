@@ -9,6 +9,7 @@ val unpublishedPurposes = mapOf(
     ":kait-mcp" to "Experimental MCP adapter: imports a server's tools into an agent and exports Kait tools to an MCP server.",
     ":kait-otel" to "Experimental OpenTelemetry listener: one span per run, model call and tool call, without content.",
     ":kait-rag" to "Experimental retrieval: search tools over your documents, scoped by the run's context, with sources and citation checks.",
+    ":kait-strategies" to "Experimental strategies that keep their position in the execution store: several read-only branches at once, with the answers that were kept stored.",
     ":kait-tools-sql" to "Experimental read-only SQL tools: the model reads a SQLite database and cannot write to it.",
 )
 

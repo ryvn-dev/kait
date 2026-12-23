@@ -14,4 +14,5 @@ kait-mcp         unpublished  experimental
 kait-otel        unpublished  experimental
 kait-rag         unpublished  experimental
 kait-store-jdbc  published    experimental
+kait-strategies  unpublished  experimental
 kait-tools-sql   unpublished  experimental
