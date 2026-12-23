@@ -413,7 +413,9 @@ this page is about behaviour coverage, not scenario closure.
   the store's reference, the agent resolves it, and another store's or
   an evicted run's resolves to nothing (`TurnApprovalReferenceTest`); a pause reaches no `afterAgent`
   (`TurnHooksTest`); limits, usage and provider attempts count the
-  whole turn (`TurnLimitsTest`); damaged or older state, an unknown
+  whole turn (`TurnLimitsTest`), a write in flight at a stop included,
+  while a rule that reads each call alone is told of no write in flight
+  (`WriteInFlightLimitsTest`); damaged or older state, an unknown
   approval and a missing store are coded refusals (`TurnErrorsTest`);
   a turn that ends drops its history from the run's state
   (`TurnDataTest`); and only the runtime creates turn types, with
