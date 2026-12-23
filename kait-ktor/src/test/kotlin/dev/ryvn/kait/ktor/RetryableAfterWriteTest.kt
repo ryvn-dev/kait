@@ -30,6 +30,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -39,7 +40,7 @@ import kotlin.test.assertTrue
 private data class Post(val post: String)
 
 class RetryableAfterWriteTest {
-    private fun ApplicationTestBuilder.serve(tool: String) {
+    private fun ApplicationTestBuilder.serve(tool: String, publish: (Post) -> String = { "published ${it.post}" }) {
         application {
             install(Kait) {
                 agent = createAgent {
@@ -53,7 +54,7 @@ class RetryableAfterWriteTest {
                             "publish", "Publish a post",
                             allow = { _, _ -> ToolDecision.Allow },
                             repeat = WriteRepeat.NewWrite,
-                        ) { input, _, _ -> "published ${input.post}" }
+                        ) { input, _, _ -> publish(input) }
                         readTool<Post>("preview", "Preview a post") { input, _ -> "preview of ${input.post}" }
                     }
                 }
@@ -87,6 +88,32 @@ class RetryableAfterWriteTest {
         assertEquals("KAIT-E302", error.getValue("code").jsonPrimitive.content)
         assertFalse(error.getValue("retryable").jsonPrimitive.boolean)
     }
+
+    private fun refusesRetryAfter(path: String, failure: Exception) = testApplication {
+        var called = 0
+        serve("publish") {
+            called++
+            throw failure
+        }
+
+        val error = error(path)
+
+        assertEquals("rate_limited", error.getValue("type").jsonPrimitive.content)
+        assertFalse(error.getValue("retryable").jsonPrimitive.boolean)
+        assertEquals(1, called)
+    }
+
+    @Test
+    fun `the JSON route does not mark a failure retryable after a write whose outcome is unknown`() =
+        refusesRetryAfter("/chat", IOException("read timed out after the post went out"))
+
+    @Test
+    fun `the stream route does not mark a failure retryable after a write whose outcome is unknown`() =
+        refusesRetryAfter("/chat/stream", IOException("read timed out after the post went out"))
+
+    @Test
+    fun `the JSON route does not mark a failure retryable after a write that failed`() =
+        refusesRetryAfter("/chat", ToolException("publish", "the post was refused"))
 
     @Test
     fun `a failure after only a read tool ran stays retryable`() = testApplication {
