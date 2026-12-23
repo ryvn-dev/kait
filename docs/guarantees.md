@@ -21,13 +21,13 @@ Every entry has the same five parts:
   whose name starts with `Postgres` run only when
   `KAIT_TEST_POSTGRES_URL` is set.
 - **Evidence level.** One of three:
-  - `Tested`: the tests named exercise the promise in this repository;
-    `checkGuarantees`, below, confirms that those test classes ran and
-    passed, not what they assert.
-  - `Trusted`: it holds only if something outside Kait behaves as
-    stated there.
-  - `Unverified`: the code is written to keep it, and no test checks
-    it yet.
+    - `Tested`: the tests named exercise the promise in this repository;
+      `checkGuarantees`, below, confirms that those test classes ran and
+      passed, not what they assert.
+    - `Trusted`: it holds only if something outside Kait behaves as
+      stated there.
+    - `Unverified`: the code is written to keep it, and no test checks
+      it yet.
 - **Outside the guarantee.** What the promise does not cover.
 
 A level can go on with `; rests on:` and one or more premises. The

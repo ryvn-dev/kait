@@ -235,10 +235,10 @@ The search runs with these three. What it can find, and whether the application 
 
 - **The run id comes from the business id.** With a random one, a caller who asks again starts a second run:
 
-  ```diff
-  -agent.start("Pay $id.", runId = UUID.randomUUID().toString(), owner = owner)
-  +if (store.loadRun(id) == null) agent.start("Pay $id.", runId = id, owner = owner)
-  ```
+    ```diff
+    -agent.start("Pay $id.", runId = UUID.randomUUID().toString(), owner = owner)
+    +if (store.loadRun(id) == null) agent.start("Pay $id.", runId = id, owner = owner)
+    ```
 
 - **Something resumes the runs a stopped process left.** Without a `recover`, a write that was started stays open, and
   the search reports it.
