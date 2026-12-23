@@ -77,8 +77,9 @@ internal class ModelCaller<C>(
 
     /**
      * Sends [request] through [chain] and returns the response with the usage of every attempt that gave one; what a
-     * failed attempt used is charged to the run when it fails. [onSent] gets the request each layer passes on; [beforeSend] runs once an attempt was counted and within every limit, before the
-     * provider is asked, and what it throws keeps the attempt from being sent.
+     * failed attempt used is charged to the run when it fails. [onSent] gets the request each layer passes on;
+     * [beforeSend] runs once an attempt was counted and within every limit, before the provider is asked, and what it
+     * throws keeps the attempt from being sent.
      */
     suspend fun callModel(
         request: ModelRequest,

@@ -59,9 +59,10 @@ pre-release: the API may change in any 0.x version.
 
 - `onlyWhen` of `requireApproval` (experimental) is a `suspend` function,
   so it can read a limit from a database or a service. Source stays the
-  same; code compiled against 0.2.0-alpha.2 or earlier that calls `requireApproval` with
-  `onlyWhen` must be compiled again. A cancellation or the run's timeout
-  while it waits leaves the turn as it was, with nothing of the reply run.
+  same; code compiled against 0.2.0-alpha.2 or earlier that calls
+  `requireApproval` with `onlyWhen` must be compiled again. A
+  cancellation or the run's timeout while it waits leaves the turn as it
+  was, with nothing of the reply run.
 - The protected `Agent.needsPerson` (experimental, for runtimes) suspends
   and takes the turn's earlier calls.
 - A model attempt that failed counts in `usage`, `budgetMiddleware` and
