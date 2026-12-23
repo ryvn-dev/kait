@@ -716,19 +716,6 @@ internal class ToolPipeline<C>(
         }
     }
 
-    /**
-     * Applied to what every `wrapToolCall` layer returns, so an outer middleware, such as a listener, sees it too.
-     * The runtime owns the outcome of a call that ran: [returned] keeps the text `wrapToolCall` middleware gave it,
-     * but an [executed] `Unknown` stays `Unknown`, and a write keeps the outcome it [executed] with, its error flag
-     * following it. A read's flag and outcome are middleware's to change; a call that never ran keeps [returned].
-     */
-    private fun settleToolResult(returned: ToolResult, executed: ToolCallOutcome?, writes: Boolean): ToolResult = when {
-        executed == null -> returned
-        executed == ToolCallOutcome.Unknown -> returned.withIsError(true).withOutcome(ToolCallOutcome.Unknown)
-        writes -> returned.withIsError(executed != ToolCallOutcome.Completed).withOutcome(executed)
-        else -> returned
-    }
-
     private suspend fun finishTool(
         call: ToolCall,
         emit: (suspend (AgentEvent) -> Unit)?,

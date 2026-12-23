@@ -409,9 +409,11 @@ recorded counts the same way: unless the store refused the start, the
 write is `Unknown`, although its handler never ran.
 
 **Enforcement boundary.** `kait-core`,
-[`ToolOperation.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolOperation.kt):
+[`Settlement.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/Settlement.kt):
 `thrownOutcome()` and `handlerThrewOutcome()` decide when a write's
-failure is unknown, and `transition()` has no move out of `Unknown`.
+failure is unknown.
+[`ToolOperation.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolOperation.kt):
+`transition()` has no move out of `Unknown`.
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `startedConflict()` answers a started step with no end.
 [`ToolAttempts.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt):

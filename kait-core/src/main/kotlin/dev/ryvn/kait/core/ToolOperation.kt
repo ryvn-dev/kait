@@ -5,12 +5,7 @@ package dev.ryvn.kait.core
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
-import dev.ryvn.kait.KaitConfigurationException
-import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.ToolCallOutcome
-import dev.ryvn.kait.ToolDeniedException
-import dev.ryvn.kait.UnknownToolOutcomeException
-import kotlinx.coroutines.CancellationException
 import java.util.concurrent.atomic.AtomicReference
 
 /** Where one managed tool call is; a [terminal] state never changes again. */
@@ -144,44 +139,6 @@ internal fun replayedWith(outcome: ToolCallOutcome): OperationEvent = when (outc
     ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled ->
         throw IllegalStateException("A recorded result is never $outcome: the transition table has no replay for it.")
 }
-
-/**
- * What the tool's own run ended in when its handler threw [error]: null when the throw did not come from running the
- * tool (a misused handler, KAIT-E119 or KAIT-E120) or is fatal to a read, so the call's own rules apply. A write that
- * a fatal error ended may have taken effect first.
- */
-internal fun handlerThrewOutcome(error: Throwable, writes: Boolean): ToolCallOutcome? = when {
-    error is KaitConfigurationException -> null
-    isFatal(error) -> if (writes) ToolCallOutcome.Unknown else null
-    error is UnknownToolOutcomeException -> ToolCallOutcome.Unknown
-    error is CancellationException -> if (writes) ToolCallOutcome.Unknown else ToolCallOutcome.Cancelled
-    error is ToolDeniedException -> ToolCallOutcome.Rejected
-    else -> ToolCallOutcome.Failed
-}
-
-/**
- * The outcome of a call that threw [error]: Unknown once the tool's own run was ([ran]), and for a cancelled write,
- * unless its own step still records what it [ran] with ([ownStep]); Cancelled for a cancelled read; a write that ran
- * keeps what it [ran] with; a denial, or a call limit reached before the handler was called, is Rejected; anything
- * else is Failed.
- */
-internal fun thrownOutcome(
-    error: Throwable,
-    writes: Boolean,
-    ran: ToolCallOutcome?,
-    handlerCalled: Boolean,
-    ownStep: Boolean,
-): ToolCallOutcome =
-    when {
-        ran == ToolCallOutcome.Unknown -> ToolCallOutcome.Unknown
-        error is CancellationException && writes -> ran?.takeIf { ownStep } ?: ToolCallOutcome.Unknown
-        error is CancellationException -> ToolCallOutcome.Cancelled
-        ran != null && writes -> ran
-        error is UnknownToolOutcomeException -> ToolCallOutcome.Unknown
-        error is ToolDeniedException -> ToolCallOutcome.Rejected
-        error is LimitExceededException && !handlerCalled -> ToolCallOutcome.Rejected
-        else -> ToolCallOutcome.Failed
-    }
 
 /**
  * The event a call in [state] that threw [error], classified as [outcome], takes. An approval found expired while it
