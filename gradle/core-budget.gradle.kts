@@ -226,6 +226,16 @@ project(":kait-otel") {
     )
 }
 
+// Retrieval brings no client, embedding model or parser: an index and what reads the files are the application's.
+project(":kait-rag") {
+    runtimeDependencyBudget(
+        "checkRagBudget",
+        coreDependencyBudget + "project :kait-api",
+        "kait-rag may depend only on kait-api and the core dependency budget.",
+        "Implement PassageSearch over the client in the application or in a module of its own.",
+    )
+}
+
 // Providers, middleware, stores and the test kit are written against kait-api;
 // only their tests may run on the default runtime in kait-core.
 val apiOnlyModules = rootProject.subprojects

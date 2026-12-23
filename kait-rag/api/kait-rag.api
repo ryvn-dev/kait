@@ -1,0 +1,155 @@
+public final class dev/ryvn/kait/rag/ChunkingKt {
+	public static final fun chunkPassages (Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/rag/SearchScope;II)Ljava/util/List;
+	public static synthetic fun chunkPassages$default (Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/rag/SearchScope;IIILjava/lang/Object;)Ljava/util/List;
+}
+
+public final class dev/ryvn/kait/rag/Citation {
+	public static final field Companion Ldev/ryvn/kait/rag/Citation$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLocator ()Ljava/lang/String;
+	public final fun getPassageId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withLocator (Ljava/lang/String;)Ldev/ryvn/kait/rag/Citation;
+	public final fun withPassageId (Ljava/lang/String;)Ldev/ryvn/kait/rag/Citation;
+}
+
+public final synthetic class dev/ryvn/kait/rag/Citation$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/ryvn/kait/rag/Citation$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/ryvn/kait/rag/Citation;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/ryvn/kait/rag/Citation;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/rag/Citation$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/rag/CursorRefusedException : java/lang/IllegalArgumentException {
+	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class dev/ryvn/kait/rag/DocumentPart {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLocator ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withLocator (Ljava/lang/String;)Ldev/ryvn/kait/rag/DocumentPart;
+	public final fun withText (Ljava/lang/String;)Ldev/ryvn/kait/rag/DocumentPart;
+}
+
+public final class dev/ryvn/kait/rag/InMemoryDocumentIndex : dev/ryvn/kait/rag/PassageSearch {
+	public fun <init> ()V
+	public fun <init> (II)V
+	public synthetic fun <init> (IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun fetch (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun put (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;)Ljava/util/List;
+	public final fun put (Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/rag/SearchScope;)Ljava/util/List;
+	public final fun remove (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;)Z
+	public final fun removeAll (Ldev/ryvn/kait/rag/SearchScope;)I
+	public fun search (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/rag/Passage {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContentHash ()Ljava/lang/String;
+	public final fun getDocumentId ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getLocator ()Ljava/lang/String;
+	public final fun getScope ()Ldev/ryvn/kait/rag/SearchScope;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withDocumentId (Ljava/lang/String;)Ldev/ryvn/kait/rag/Passage;
+	public final fun withId (Ljava/lang/String;)Ldev/ryvn/kait/rag/Passage;
+	public final fun withLocator (Ljava/lang/String;)Ldev/ryvn/kait/rag/Passage;
+	public final fun withScope (Ldev/ryvn/kait/rag/SearchScope;)Ldev/ryvn/kait/rag/Passage;
+	public final fun withText (Ljava/lang/String;)Ldev/ryvn/kait/rag/Passage;
+}
+
+public final class dev/ryvn/kait/rag/PassageCursor {
+	public static final field INSTANCE Ldev/ryvn/kait/rag/PassageCursor;
+	public final fun of (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;)Ljava/lang/String;
+	public final fun positionOf (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;)Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/rag/PassagePage {
+	public fun <init> (Ljava/util/List;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNextCursor ()Ljava/lang/String;
+	public final fun getPassages ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withNextCursor (Ljava/lang/String;)Ldev/ryvn/kait/rag/PassagePage;
+	public final fun withPassages (Ljava/util/List;)Ldev/ryvn/kait/rag/PassagePage;
+}
+
+public abstract interface class dev/ryvn/kait/rag/PassageSearch {
+	public abstract fun fetch (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun search (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun search$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/rag/PassageSearch$DefaultImpls {
+	public static synthetic fun search$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/rag/SearchScope {
+	public fun <init> (Ljava/util/Map;)V
+	public fun <init> (Lkotlin/Pair;[Lkotlin/Pair;)V
+	public final fun admits (Ldev/ryvn/kait/rag/SearchScope;)Z
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPairs ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/rag/SearchToolsKt {
+	public static final fun searchTools (Ldev/ryvn/kait/ToolsBuilder;Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/functions/Function1;)V
+	public static synthetic fun searchTools$default (Ldev/ryvn/kait/ToolsBuilder;Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public final class dev/ryvn/kait/rag/Source {
+	public static final field Companion Ldev/ryvn/kait/rag/Source$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContentHash ()Ljava/lang/String;
+	public final fun getDocumentId ()Ljava/lang/String;
+	public final fun getLocator ()Ljava/lang/String;
+	public final fun getPassageId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class dev/ryvn/kait/rag/Source$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Ldev/ryvn/kait/rag/Source$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ldev/ryvn/kait/rag/Source;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Ldev/ryvn/kait/rag/Source;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/rag/Source$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class dev/ryvn/kait/rag/SourcesKt {
+	public static final fun citationsWithoutSource (Ljava/lang/Iterable;Ljava/lang/Iterable;)Ljava/util/List;
+	public static final fun sources (Ldev/ryvn/kait/AgentResult;Ljava/util/Set;)Ljava/util/List;
+	public static final fun sources (Ljava/util/List;Ljava/lang/String;Ljava/util/Set;)Ljava/util/List;
+	public static synthetic fun sources$default (Ldev/ryvn/kait/AgentResult;Ljava/util/Set;ILjava/lang/Object;)Ljava/util/List;
+	public static synthetic fun sources$default (Ljava/util/List;Ljava/lang/String;Ljava/util/Set;ILjava/lang/Object;)Ljava/util/List;
+}
+
