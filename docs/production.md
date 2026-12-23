@@ -617,8 +617,8 @@ val retryingAgent = createAgent {
   only when every attempt threw `ToolException`.
 - A write that a `wrapToolCall` middleware left running, because it
   returned or threw before the handler did, has ended `Unknown`: no
-  further attempt is scheduled, and one that was waiting does not start
-  (`LeftBehindWriteTest`).
+  further attempt is scheduled, and one that was waiting, or whose start
+  was being recorded, does not run (`LeftBehindWriteTest`).
 - The retries happen inside the tool call, so `wrapToolCall`
   middleware, `toolCallLimitMiddleware` and listeners see one call
   however many attempts it took. They are separate from the
@@ -678,10 +678,13 @@ outcome when its handler had already ended and that end was recorded.
 For a write whose end an execution store keeps, in its step or in the
 run's record, `onToolCall` is called once that end is recorded, and the
 outcome is `Unknown` when the store did not take it; `duration` does not
-include the recording. When a middleware inside the listener throws
-after it called a write's handler, the record has the outcome that the
-write's `ToolFinished` event has: `Completed` once the handler returned,
-with the exception in `error` (`ListenerCutOffToolTest`).
+include the recording. It is `Unknown` too for a write, or a call after
+approval, whose start may be stored although recording it failed. When a
+middleware inside the listener throws after it called a write's handler,
+the record has the outcome that the write's `ToolFinished` event has:
+`Completed` once the handler returned, with the exception in `error`. A
+read whose middleware fails that way is `Failed`
+(`ListenerCutOffToolTest`).
 
 To see afterwards what one run did, a turn or a run scope that an
 execution store keeps, print its run record,

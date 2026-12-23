@@ -473,8 +473,8 @@ following it) in ToolFinished, durable steps, approval calls and the
 result; only a read's error flag and outcome may change. Return only
 after the handler returned: a write still running when wrapToolCall
 returns or throws ends Unknown (KAIT-E123), whatever it does later, and
-is not retried; a handler that has not started by then never starts. A
-handler called from
+is not retried; a handler that has not started by then never starts, nor
+does an attempt whose start is being recorded. A handler called from
 another coroutine scope keeps the run's budgets, limits, lease checks and
 record. A write whose handler runs another agent or a durable step is
 Unknown too when a write in there is unknown, or took effect before the
@@ -677,9 +677,10 @@ taken effect. A write with a step of its own, as in a turn, keeps its
 known outcome when its handler had already ended and that end was
 recorded. For a write whose end an execution store records, onToolCall
 is called and ToolFinished is sent once that end is recorded, and both
-say Unknown when the store did not take it. When a middleware
-inside the listener throws after it called a write's handler, the record
-has the outcome of the write's ToolFinished, with the exception in error.
+say Unknown when the store did not take it, or when the call's start may
+be stored although recording it failed. When a middleware inside the
+listener throws after it called a write's handler, the record has the
+outcome of the write's ToolFinished, with the exception in error.
 
 summarizationMiddleware(model, triggerTokens, keepMessages = 20,
 estimator, summaryPrompt): before a model call at or over
