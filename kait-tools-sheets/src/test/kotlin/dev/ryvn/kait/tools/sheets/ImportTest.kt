@@ -19,6 +19,7 @@ import java.net.URLClassLoader
 import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
 import java.util.zip.ZipFile
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.io.path.exists
@@ -59,6 +60,13 @@ class ImportTest {
         assertEquals(listOf("CREATE TABLE \"Sales\" (\"region\" TEXT, \"amount\" REAL, \"Unit_Price\" INTEGER) STRICT", "CREATE TABLE \"Notes\" (\"note\" TEXT) STRICT"), schema())
         assertEquals(listOf(listOf<Any?>("North", 10.5, 3), listOf<Any?>("South", 20.0, null), listOf<Any?>("North", 5.0, 7)), database.query("SELECT * FROM Sales"))
         assertEquals(listOf("book.xlsx", "out.db"), directory.names())
+    }
+
+    @Test
+    fun `only the user of the process may read the database`() {
+        import(directory.salesWorkbook())
+
+        assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(database)))
     }
 
     @Test
