@@ -77,6 +77,19 @@ class PdfLimitsTest {
     }
 
     @Test
+    fun `a stream that says its rows are longer than the limit gets no memory for one`() {
+        val packed = deflated { out -> out(shown("The rent is 900.").toByteArray()) }
+        fun rows(columns: String, more: String = "") =
+            file.onePage(stream("/Filter [/FlateDecode] /DecodeParms [<< /Predictor 12 /Columns $columns >>] $more", packed))
+
+        overLimit("maxDecodedBytes") { readPdf("a", rows("200000000")) }
+        overLimit("maxDecodedBytes") { readPdf("a", rows("8000000 /Colors 32 /BitsPerComponent 16")) }
+        // Its length wraps around to 134,217,728 bytes in the parser, which also reads /DP before /DecodeParms.
+        overLimit("maxDecodedBytes") { readPdf("a", rows("-3 /BitsPerComponent 1073741824")) }
+        overLimit("maxDecodedBytes") { readPdf("a", rows("8", "/DP [<< /Predictor 12 /Columns 200000000 >>]")) }
+    }
+
+    @Test
     fun `an object stream that unpacks too far is stopped while the file is opened`() {
         val packed = deflated { out ->
             out("1 0 2 34 ".toByteArray() + "<< /Type /Catalog /Pages 2 0 R >> ".toByteArray() + "<< /Type /Pages /Kids [] /Count 0 >> ".toByteArray())

@@ -20,6 +20,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.DataFormatException
 import java.util.zip.Inflater
+import kotlin.math.abs
 
 /** The parser, with every stream of the file as a [BoundedStream], those it unpacks while it opens the file included. */
 internal class BoundedParser(
@@ -114,6 +115,7 @@ internal class BoundedStream(
         }
         // An image is never unpacked for its text, so one that is asked for here poses as something else.
         if (names.any { it in IMAGE_FILTERS }) throw IOException("A stream that is not an image is packed as one.")
+        requireRowsWithinLimit()
         val chain = names.map { FilterFactory.INSTANCE.getFilter(it) }.distinct()
         var packed: InputStream = super.createRawInputStream()
         chain.forEachIndexed { index, filter ->
@@ -126,6 +128,21 @@ internal class BoundedStream(
             packed = unpacked.content()
         }
         packed.close()
+    }
+
+    /** A filter with a predictor makes room for whole rows, of the length the file states, before it reads any data. */
+    private fun requireRowsWithinLimit() {
+        val parameters = listOf(COSName.DP, COSName.DECODE_PARMS).flatMap { name ->
+            when (val stated = getDictionaryObject(name)) {
+                is COSArray -> (0 until stated.size()).map(stated::getObject)
+                else -> listOf(stated)
+            }
+        }
+        parameters.filterIsInstance<COSDictionary>().filter { it.getInt(COSName.PREDICTOR) > 1 }.forEach {
+            // Not in whole numbers, which wrap around to a short row.
+            val bits = abs(it.getInt(COSName.COLUMNS, 1).toDouble() * it.getInt(COSName.COLORS, 1) * it.getInt(COSName.BITS_PER_COMPONENT, 8))
+            if (bits / 8 > guard.streamAllowance) guard.unpacksTooMuch()
+        }
     }
 }
 
