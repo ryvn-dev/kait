@@ -41,7 +41,8 @@ import kotlin.time.Duration
  *   tool or durable step takes effect again with the same arguments where the history without a fault does not ask for
  *   it, and no call that is made again after its writes took effect writes again in another run;
  * - a write stored as failed took no effect, and one stored as completed took effect;
- * - a started write ends as completed or failed, or the last call or `recover` throws;
+ * - a started write ends as completed or failed, or is reported as unknown: the last call or `recover` throws, and not
+ *   with a conflict about something else, such as a stale version;
  * - a call does not give the answer it gives when all is done while the end of its write is not stored; an answer given
  *   while a run waits for a person is none, nor is one about another run that the call started and whose writes it made;
  * - a call ends although the outside system never answers.
