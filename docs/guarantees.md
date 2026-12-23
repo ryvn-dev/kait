@@ -182,7 +182,10 @@ add a person and never removes one.
 messages;
 [`TurnTools.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt):
 `unasked()` asks the condition in call order before any tool of the
-step runs, and `stillUnasked()` asks it again on a resume.
+step runs, and `stillUnasked()` asks it again on a resume. The save
+that enters the step and the start of each write are a compare-and-set
+on the run's version, so a process that counted from an older state
+starts no write.
 
 **Verification boundary.** `CumulativeApprovalTest`,
 `CumulativeLimitCrashTest`, `VerifyWritesTest`,
@@ -207,8 +210,9 @@ whose start was recorded after that save counts too.
 
 **Enforcement boundary.** `kait-core`,
 [`Turns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
-`save()` writes the counts with the turn's state, and
-`countRecorded()` adds the calls a crash left recorded;
+`save()` writes the counts with the turn's state, with a
+compare-and-set on the run's version, and `countRecorded()` adds the
+calls a crash left recorded;
 [`ModelCaller.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ModelCaller.kt):
 `callModel()` counts an attempt before it is sent, and `chargeFailed()`
 charges what a failed one is known to have used.
@@ -216,7 +220,7 @@ charges what a failed one is known to have used.
 **Verification boundary.** `LimitScopesTest`, `TurnLimitsTest`,
 `ChildAgentLimitsTest`, `FailedAttemptBudgetTest`.
 
-**Evidence level.** Tested.
+**Evidence level.** Tested; rests on: store compare-and-set.
 
 **Outside the guarantee.** `withBudget`, a run scope's budget and a
 middleware's own counters, which are in memory. The tokens of an answer
