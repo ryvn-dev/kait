@@ -1,5 +1,31 @@
 # Durable steps
 
+<!-- first-screen:start -->
+Rules of `durableStep` and `readStep` (experimental):
+
+- A completed step returns its stored result; its block does not run
+  again, in any process on the same store.
+- A `durableStep` left started has an unknown outcome: KAIT-E126, and
+  no later call runs its block. Ask the other system by your
+  idempotency key, then record the answer; until then, use no new step
+  id for the work.
+- In that block, throw `ToolException` only when nothing took effect:
+  the step is then recorded as failed. An exception that does not say
+  so leaves it started (KAIT-E123).
+- `readStep` is for a model call or a lookup. It records only its end:
+  until then every call runs the block again, after a crash too, and the
+  model may be billed again. Without a run lease two processes may both
+  run it. A write tool in it is refused (KAIT-E146); an effect of your
+  own code is not seen.
+- Take the run id from the business operation, not from a request, and
+  pass the input as `boundTo`: a record of other input is refused
+  (KAIT-E133).
+- Only these steps and approval calls are recorded. After a restart a
+  plain `tools.call` and every model call outside them run again.
+- A record is not the effect: send your own idempotency key with a
+  write, so that the other system can drop a repeat.
+<!-- first-screen:end -->
+
 Experimental: `durableStep` and the execution store need
 `@OptIn(ExperimentalKaitApi::class)` and may change before 1.0.
 See [Conversation and execution stores](stores.md) for the stores themselves.

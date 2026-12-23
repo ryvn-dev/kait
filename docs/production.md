@@ -947,8 +947,8 @@ runs leaves it `Unknown` (`LeftBehindWriteTest`).
 
 When the key changes, a system that drops repeated keys cannot tell
 the repeat from a new write. Give a write tool a key derived from the
-business intent (an order id, a confirmed request id), not from the
-run.
+business intent (an order id, the id of a confirmed booking), not from
+the request or the run.
 
 When the key collides, two different writes share one key. The
 `WriteRepeat.NewWrite` key repeats whenever a run id is reused: two different turns
@@ -1013,3 +1013,34 @@ retry. A turn whose own write got no answer throws KAIT-E126 at once,
 while the other system may still be working on the call, so a job that
 then finds nothing
 [records nothing and asks again later](durable-steps.md#when-the-other-system-has-no-record-of-it).
+
+## A run that 0.2 left answered and unfinished
+
+0.2.0-alpha.1 and 0.2.0-alpha.2 could leave a turn stuck for good: the
+turn wrote, saved its conversation with the answer, and then the store
+failed, or the process stopped, before the finish of the run was stored.
+With any middleware of your own, a guardrail or an `afterModel` hook as
+much as an `afterAgent` hook, every `resume` of it throws KAIT-E106.
+Later versions finish such a turn on `resume` unless an `afterAgent`
+hook may have run, but a run that is already stuck stays so, because
+its record says that hooks were running and cannot say that there were
+none. You recognise one by all of these:
+
+- `listResumableRuns` lists it, with status `Running`, long after its
+  caller got the answer or an error;
+- its state has `"phase":"committing"` and `"cleanup":true`, and
+  `StoredRun.outcomeUnknown` is empty, so no write is open;
+- the conversation named in its state ends with the turn's answer, the
+  one in `exception.result` of the KAIT-E106;
+- that exception says "its afterAgent hooks were running".
+
+If the agent had an `afterAgent` hook or a `listenerMiddleware`, first
+check what the hook does and make it right by hand, since it may have
+run in part. If it had none, nothing is missing. Then call
+`store.finishRun(runId)` (experimental). It gives up three things: the
+run's own copy of the history and the answer, of which only the owner
+is kept, so make sure the conversation has them first; every later
+`resume` of the run, which gets `RunFinished`; and any `afterAgent` hook
+that did not run, which will never run for this turn. The run's steps
+and approvals stay readable, the conversation is not touched, and the
+next turn on it starts as usual (`EarlierVersionStuckRunTest`).

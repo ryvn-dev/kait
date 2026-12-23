@@ -7,12 +7,14 @@ import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.retryMiddleware
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 class MiddlewareTest {
@@ -186,6 +188,7 @@ class MiddlewareTest {
         assertFailsWith<RateLimitException> { agent.invoke("Hi") }
     }
 
+    @OptIn(ExperimentalKaitApi::class)
     @Test
     fun `model call limit stops runaway loop`() = runTest {
         val fake = FakeModel.ofSteps(
@@ -200,7 +203,14 @@ class MiddlewareTest {
             }
             middleware { use(ModelCallLimitMiddleware(maxModelCalls = 2)) }
         }
-        assertFailsWith<LimitExceededException> { agent.invoke("Go") }
+        val stopped = assertFailsWith<LimitExceededException> { agent.stream("Go", Unit, "r1", null).toList() }
+        assertTrue(
+            stopped.message!!.startsWith(
+                "KAIT-E102: Model call limit of 2 reached in run 'r1' ('modelCalls#1', set by modelCallLimitMiddleware), so " +
+                    "the next call was not made. ",
+            ),
+            stopped.message,
+        )
     }
 
     @Test

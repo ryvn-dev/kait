@@ -75,6 +75,7 @@ internal class RunLoop<C>(
     private val streamOnlyAcceptedText: Boolean = spec.streamOnlyAcceptedText
     private val cleanupTimeout: Duration? = spec.cleanupTimeout
     private val threadLocks = ThreadLocks()
+    private val limitNames = limitNamesByCounter(middleware)
 
     suspend fun <T> invokeStructuredOutput(
         message: String,
@@ -158,7 +159,7 @@ internal class RunLoop<C>(
         }
         val run = LoopRun(
             runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls,
-            recorder = turn?.durable?.recorder, above = turn?.above,
+            recorder = turn?.durable?.recorder, above = turn?.above, limitNames = limitNames,
         )
         val scoped: suspend () -> AgentResult = {
             try {
@@ -652,16 +653,16 @@ internal class RunLoop<C>(
                 } catch (e: Exception) {
                     commitFailure = if (e is CancellationException && !cancelledInside(e)) e else CheckpointException(
                         committedResult,
-                        "Run completed but saving history for thread '$conversationId' failed: " +
-                            "${e.message}. The outcome is uncertain: tools may already " +
-                            "have run, so it is not safe to rerun the request blindly. " +
-                            "The answer is in exception.result; fix the checkpointer " +
-                            "before the next run on this thread.",
+                        "Run '${run?.runId}' has its answer, but the checkpointer failed to save the history of " +
+                            "conversation '$conversationId': ${e.message}. The outcome of the save is uncertain and tools " +
+                            "may already have run, so it is not safe to rerun the request blindly. The answer is in " +
+                            "exception.result; fix the checkpointer before the next run on this conversation." +
+                            if (session == null) "" else " Then resume run '${run?.runId}', which keeps its state.",
                         e,
                     )
                 }
                 // The hooks may have effects of their own, so a turn that stops among them is not run through them again.
-                if (saved && session != null && middleware.any { !it.isBuiltIn() }) {
+                if (saved && session != null && middleware.any { !it.isBuiltIn() && it.runsAfterAgent }) {
                     try {
                         despiteCancellation(cleanupTimeout) { session.save(RunStatus.Running) { committing(cleanup = true) } }
                     } catch (e: Exception) {

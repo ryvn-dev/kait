@@ -20,17 +20,22 @@ Reserved; no Kait exception carries it, since every subclass names its own code.
 
 Max steps exceeded (`MaxStepsExceededException`).
 
-**What to do:** The model asked for tools in more rounds than `maxSteps` (default 8). Raise `maxSteps` if the task
-needs more rounds; otherwise make the prompt and tool descriptions clearer. `exception.messages` holds the
-conversation so far.
+**What to do:** The model used every round `maxSteps` allows (default 8) without a final answer. The message names the
+tools the last rounds asked for; `exception.messages` holds the conversation so far. Tell the causes apart there
+first: a tool that keeps answering with an error needs its cause fixed; a call repeated after a good result needs a
+clearer tool description or result, or a system prompt that says when to stop. Only when every round made progress,
+split the task or raise `maxSteps`. The calls that ran are not undone: [`completedToolCalls`](completed-tool-calls.md)
+names them.
 
 ### KAIT-E102
 
 Limit exceeded (`LimitExceededException`).
 
 **What to do:** A call limit was reached: `maxProviderAttempts` (64 unless you set it, retries and child agents
-included), or a `modelCallLimitMiddleware` or `toolCallLimitMiddleware` you added. Raise the limit, or find out why
-the run needed that many calls.
+included), or a `modelCallLimitMiddleware` or `toolCallLimitMiddleware` you added, which the message names as
+`limits.declared` of `agent.manifest()` does (`toolCalls:search#1`). Find out first what used the calls: retries of a
+failing provider, a tool that keeps answering with an error, a call repeated after a good result, or child agents.
+Raise the limit only when the task needs more calls.
 
 ### KAIT-E103
 
@@ -68,9 +73,11 @@ Checkpoint save failure, or `resume` of a turn whose answer exists but which sto
 **What to do:** The run has its answer, in `exception.result`, but its history was not saved, or may not have been.
 Check the checkpointer's store. A turn from `start` keeps its state: `resume` it once the store works, which saves the
 history once when the checkpointer checks versions, and not again when it finds that the save had landed. A turn that
-stopped where its save without versions or its `afterAgent` hooks may already have happened runs neither again, and
-every `resume` of it throws this code: check the conversation and what the hooks did, then end the run with
-`finishRun`. See [approval in the loop](approval-in-the-loop.md).
+stopped where its `afterAgent` hooks may already have run, or whose save without versions is not found in the
+conversation, runs neither again, and every `resume` of it throws this code: check the conversation and what the hooks
+did, then end the run with `finishRun`. A middleware class counts as one with an `afterAgent` hook until it overrides
+`runsAfterAgent` with `false`. A run that 0.2.0-alpha.1 or 0.2.0-alpha.2 left this way: [how to tell it and end
+it](production.md#a-run-that-02-left-answered-and-unfinished). See [approval in the loop](approval-in-the-loop.md).
 
 ### KAIT-E107
 
@@ -83,8 +90,8 @@ raise the bound.
 
 Run budget reached (`BudgetExceededException`).
 
-**What to do:** The token or cost ceiling of `budgetMiddleware` or `withBudget` was reached. Raise it, or make the run
-use less.
+**What to do:** The token or cost ceiling of `budgetMiddleware` or `withBudget` was reached; the message says which of
+the two. Make the run use less, or raise the ceiling.
 
 ### KAIT-E112
 
@@ -141,8 +148,9 @@ tool, declare a retry policy on it.
 
 Answer rejected by afterModel, maxReasks exhausted (`AnswerRejectedException`).
 
-**What to do:** Your `afterModel` check rejected more answers than `maxReasks` allows. Raise `maxReasks`, or relax the
-check.
+**What to do:** Your `afterModel` check rejected more answers than `maxReasks` allows. `exception.feedback` has the
+last reason: change the prompt or the check when the model cannot satisfy it, or raise `maxReasks` when more tries
+help.
 
 ### KAIT-E122
 

@@ -278,11 +278,16 @@ again.
 
 - One idempotency key takes effect once. Pass `keyLifetime = 24.hours` when the real system drops a repeated key for that
   long; without it every repeated call counts.
-- No history makes more effects than the one without a fault. This finds a business write that goes out under two keys. A
-  compensating write, such as a refund, belongs on a `CountingSystem` of your own.
+- The same business write is not made under two keys. A history with more effects than the one without a fault breaks this
+  when a tool or durable step takes effect again with the same arguments, where the history without a fault does not ask
+  for that write, or when a call that is made again after its writes took effect writes again in another run. Say
+  `repeatable("change_address")` in the scenario when a second such write changes nothing. Any other additional write is
+  counted in the report of a pass and breaks no rule: add an `invariant` for a limit over several writes.
 - A write stored as failed took no effect, and one stored as completed took effect.
 - A started write ends as completed or failed, or the last call or `recover` throws.
-- A call does not give its usual answer while the end of its write is not stored.
+- A call does not give the answer it gives when all is done while the end of its write is not stored. An answer given
+  while a run waits for a person is not taken for "done", nor for one about a write of an earlier run that the call left
+  alone. What such an answer says of the open write is for an `invariant` to check.
 - A call ends although the outside system never answers.
 - Your own rules: `invariant("at most one payout is made") { ... }`, checked at the end of every history. Put the
   numbers into the check's message, `assertTrue(paid <= 100, "$paid was paid")`: the report prints it, with the write

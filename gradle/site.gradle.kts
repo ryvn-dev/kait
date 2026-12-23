@@ -315,7 +315,13 @@ val siteSources = tasks.register("siteSources") {
             val head = "---\ndescription: \"${descriptions[path].orEmpty().replace("\"", "\\\"")}\"\n${pageSettings[path].orEmpty()}---\n\n"
             write("docs/$path", head + rendered(page, forAgents = false))
             val (title, text) = rendered(page, forAgents = true).split("\n", limit = 2)
-            write("markdown/${markdownPath(path)}", "$title\n\n> Kait $release. Every page, with one sentence each: ${url.get()}llms.txt\n$text")
+            val forAgent = "$title\n\n> Kait $release. All pages: ${url.get()}llms.txt\n$text"
+            // checkFirstScreen measures the file in the repository; here the line above comes on top of it.
+            page.readText().substringBefore("\n<!-- first-screen:end -->", "").lines().last().takeIf(String::isNotEmpty)?.let { lastRule ->
+                val end = forAgent.substringBefore(lastRule).toByteArray().size + lastRule.toByteArray().size
+                if (end > 1536) problems += "${name(page)}: in ${markdownPath(path)} the rules end at byte $end, after the first 1536."
+            }
+            write("markdown/${markdownPath(path)}", forAgent)
         }
         write("docs/llms.txt", rendered(agentsHead, forAgents = true) + agentsList +
             "- [llms-full.txt](${url.get()}llms-full.txt): the API with its rules and examples in one long file\n")

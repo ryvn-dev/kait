@@ -36,10 +36,14 @@ import kotlin.time.Duration
  * `recover` runs and callers who got an exception try again.
  *
  * **What it checks**, besides your own invariants:
- * - one idempotency key takes effect once, and no history makes more effects than the one without a fault;
+ * - one idempotency key takes effect once;
+ * - the same business write is not made under two keys: in a history with more effects than the one without a fault, no
+ *   tool or durable step takes effect again with the same arguments where the history without a fault does not ask for
+ *   it, and no call that is made again after its writes took effect writes again in another run;
  * - a write stored as failed took no effect, and one stored as completed took effect;
  * - a started write ends as completed or failed, or the last call or `recover` throws;
- * - a call does not give its usual answer while the end of its write is not stored;
+ * - a call does not give the answer it gives when all is done while the end of its write is not stored; an answer given
+ *   while a run waits for a person is none, nor is one about another run that the call started and whose writes it made;
  * - a call ends although the outside system never answers.
  *
  * **What it says.** It throws AssertionError with the broken rule, what to do, and the shortest history as numbered steps.
@@ -85,6 +89,7 @@ public class WriteScenario<A> internal constructor() {
     private val calls = mutableListOf<WritePlan.Call<A>>()
     private val invariants = mutableListOf<WritePlan.Invariant<A>>()
     private var recover: WritePlan.Call<A>? = null
+    private val repeatable = mutableSetOf<String>()
 
     /**
      * One thing a caller, or an approver, asks of the application, such as an HTTP request. Calls are made in order. One
@@ -126,6 +131,17 @@ public class WriteScenario<A> internal constructor() {
         invariants += WritePlan.Invariant(rule, check)
     }
 
+    /**
+     * Says that a write changes nothing when it is made again with the same arguments under another key, such as setting
+     * the same address: no built-in rule reports that then. [name] is the tool's, or the id of a durable step. Leave it
+     * out for a payment, a message or a booking, where the second one counts. A key that takes effect twice is reported
+     * all the same.
+     */
+    public fun repeatable(name: String) {
+        require(name.isNotBlank()) { "repeatable got a blank name. Pass the name of the write tool, such as \"change_address\"." }
+        repeatable += name
+    }
+
     internal fun plan(
         createStore: suspend (Clock) -> ExecutionStore,
         app: suspend CrashTest.Process.() -> A,
@@ -134,7 +150,7 @@ public class WriteScenario<A> internal constructor() {
         require(calls.isNotEmpty()) {
             "verifyWrites got no call. Say what a caller does: verifyWrites(...) { call(\"request\") { it.request(\"p1\") } }."
         }
-        return WritePlan(createStore, app, keyLifetime, calls.toList(), recover, invariants.toList())
+        return WritePlan(createStore, app, keyLifetime, calls.toList(), recover, invariants.toList(), repeatable.toSet())
     }
 
     private companion object {

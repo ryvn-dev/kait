@@ -150,8 +150,8 @@ class VerifyWritesTest {
         val report = search({ PayoutsApprovedTwice(store, system) }) { call("approve") { it.approve("p1") } }
 
         assertTrue(report.failed, report.text)
-        assertContains(report.text, "Broken rule: No history makes more effects than the one without a fault.")
-        assertContains(report.text, "2 effects, \"pay-p1-1\", \"pay-p1-2\", where 1 belong: \"pay-p1-1\"")
+        assertContains(report.text, "Broken rule: The same business write is not made under two keys.")
+        assertContains(report.text, "under the keys \"pay-p1-1\", \"pay-p1-2\". 2 effects in all, 1 without a fault")
 
         val twice = search({ PayoutsApprovedTwice(store, system) }, replay = listOf("again@approve#1"), budget = 0) { call("approve") { it.approve("p1") } }
         assertContains(twice.text, "The caller got the answer and asks once more [again@approve#1].")
@@ -514,6 +514,7 @@ class VerifyWritesTest {
         refused("other than act") { call("recover") { } }
         refused("recover { } is there twice") { recover { }; recover { } }
         refused("blank rule") { invariant(" ") { } }
+        refused("repeatable got a blank name") { repeatable(" ") }
         assertFailsWith<IllegalArgumentException> { verifyWrites(memory, { Payouts(store, system) }, budget = -1, scenario = payouts) }
         assertFailsWith<IllegalArgumentException> { verifyWrites(memory, { Payouts(store, system) }, keyLifetime = Duration.ZERO, scenario = payouts) }
     }

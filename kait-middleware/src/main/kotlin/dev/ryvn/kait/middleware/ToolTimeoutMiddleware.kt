@@ -1,6 +1,9 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.middleware
 
 import dev.ryvn.kait.AgentMiddleware
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ToolCallOutcome
@@ -40,6 +43,8 @@ internal class ToolTimeoutMiddleware<C>(
     private val perTool: Map<String, Duration>,
     private val onTimeout: ToolTimeoutBehavior,
 ) : AgentMiddleware<C> {
+    override val runsAfterAgent: Boolean = false
+
     init {
         require(timeout.isPositive()) { "timeout must be positive." }
         val invalid = perTool.filterValues { !it.isPositive() }.keys

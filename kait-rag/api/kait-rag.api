@@ -117,6 +117,8 @@ public final class dev/ryvn/kait/rag/SearchScope {
 public final class dev/ryvn/kait/rag/SearchToolsKt {
 	public static final fun searchTools (Ldev/ryvn/kait/ToolsBuilder;Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/functions/Function1;)V
 	public static synthetic fun searchTools$default (Ldev/ryvn/kait/ToolsBuilder;Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static final fun searchToolsContract (Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ToolContract;
+	public static synthetic fun searchToolsContract$default (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ToolContract;
 }
 
 public final class dev/ryvn/kait/rag/Source {

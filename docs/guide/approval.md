@@ -122,7 +122,8 @@ optional: without them every call of the tool needs a person.
 - `approvers` says who may decide, and `expiresIn` for how long.
 - `because` and the arguments are text from the model: escape control characters and markup before you show them.
 - The idempotency key names every field that makes a request a different one, here the order and the amount.
-- Only this tool in this turn counts. A limit per customer or per day needs a total in your own database.
+- Only this tool in this turn counts. A limit per customer or per day needs a total in your own database, noted before
+  each write is sent: a total read from the other system misses a write that is still in flight.
 
 The rules of the count, such as what an earlier call that failed does to it:
 [a limit over the turn](../approval-in-the-loop.md#a-limit-over-the-turn).
@@ -145,6 +146,9 @@ approval = requireApproval(
 
 A call it is false for runs like any other write: `allow` still decides, and no one is asked. A condition that throws
 asks a person. More: [asking only for some calls](../approval-in-the-loop.md#asking-only-for-some-calls).
+
+`approval = null` asks no one, so a function that registers tools can hand on what its caller chose
+([tools in a library](tools.md#tools-in-a-library-experimental)).
 
 ## When the next message comes first
 

@@ -211,8 +211,13 @@ registerDocsCheck(
     "overclaims",
     "Checks that the README, the pages under docs/ and the llms files use no phrase that claims more than tests show, outside gradle/overclaims-allow.txt.",
 )
+registerDocsCheck(
+    "checkFirstScreen",
+    "first-screen",
+    "Checks that the pages FirstScreen.kt lists, docs/guarantees.md and llms.txt first, state their rules in a marked block within their first 1536 bytes.",
+)
 
-val staticDocsChecks = listOf("checkThreatModel", "checkArchitecture", "checkOverclaims")
+val staticDocsChecks = listOf("checkThreatModel", "checkArchitecture", "checkOverclaims", "checkFirstScreen")
 project(":correctness-report").tasks.matching { it.name == "check" }.configureEach {
     dependsOn(staticDocsChecks.map { ":$it" })
 }

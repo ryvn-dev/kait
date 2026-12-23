@@ -28,7 +28,11 @@ public object KaitRuntime : AgentRuntime {
     }
 }
 
-/** Creates a [SimpleAgent], with no typed context, on the built-in [KaitRuntime] from the builder block; a model is required. */
+/**
+ * Creates a [SimpleAgent], with no typed context, on the built-in [KaitRuntime] from the builder block; a model is
+ * required (KAIT-E216). Unless the block changes them, a run is bounded by 8 model rounds and 120 seconds, a failed model
+ * call is retried 3 times, and no history is kept. One agent is safe to share between concurrent calls.
+ */
 public fun createAgent(block: AgentBuilder<Unit>.() -> Unit): SimpleAgent {
     var built: LoopAgent<Unit>? = null
     val capturing = object : AgentRuntime {

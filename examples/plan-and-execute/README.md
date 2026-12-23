@@ -45,9 +45,10 @@ network or key.
   `ChatModel`s, for example a stronger one for planning.
 - Tune `maxReplans` and `maxTokens`, or pass `maxCost` and `pricing`
   to `withBudget` to cap spend in money.
-- The order tool derives its `idempotencyKey` from the shopper's
-  request id, the item and the quantity, and the store places an
-  order once per key, so a rerun of the same request does not order
-  twice.
+- The order tool derives its `idempotencyKey` from the id of the
+  restock the shopper works on, the item and the quantity, and the
+  store places an order once per key, so a rerun of the same restock
+  does not order twice. A new HTTP request or run for that restock
+  must pass the same id.
 - Tune the whole-strategy bound with `planAndExecute(..., timeout = ...)`;
   it covers planning, every step, and replans together.

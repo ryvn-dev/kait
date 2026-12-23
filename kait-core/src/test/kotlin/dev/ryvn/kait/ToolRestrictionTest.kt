@@ -237,7 +237,12 @@ class GateFreezeTest {
             agent.invoke("go")
         }
         assertEquals("KAIT-E119", error.code)
-        assertTrue(error.message.orEmpty().contains("afterModel"))
+        assertEquals(
+            "KAIT-E119: A wrapToolCall middleware changed the call of tool 'work' after the policy gate approved it, so the " +
+                "tool was not executed. Pass the request on unchanged in wrapToolCall; rewrite tool arguments in afterModel, " +
+                "before the gate runs.",
+            error.message,
+        )
         assertEquals(0, executed)
     }
 

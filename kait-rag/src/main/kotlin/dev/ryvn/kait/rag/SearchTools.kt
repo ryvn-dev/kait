@@ -5,6 +5,7 @@ package dev.ryvn.kait.rag
 import dev.ryvn.kait.Description
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitRun
+import dev.ryvn.kait.ToolContract
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolsBuilder
 import kotlinx.coroutines.currentCoroutineContext
@@ -98,6 +99,30 @@ public fun <C> ToolsBuilder<C>.searchTools(
         renderPassages(listOf(passage), from, next = null, maxChars)
     }
 }
+
+/**
+ * Experimental: what [searchTools] guarantees and what it does not; pass the [name] and [readName] the tools were
+ * registered with.
+ */
+@ExperimentalKaitApi
+public fun searchToolsContract(name: String = DEFAULT_SEARCH_NAME, readName: String = DEFAULT_READ_NAME): ToolContract = ToolContract(
+    module = "kait-rag",
+    reads = listOf(name, readName),
+    guarantees = listOf(
+        "Every call has a scope that the application builds from the run's context. The model cannot set or see it.",
+        "A passage that the index says is stored outside the scope fails the call, and no passage of that page reaches the model.",
+        "Nothing found is a result that says so. A search that throws is an error.",
+        "A passage too long for an answer is cut and marked, never left out.",
+    ),
+    notGuaranteed = listOf(
+        "What your PassageSearch does: that it changes nothing, applies the scope and says truly where a passage is " +
+            "stored. PassageSearchContract tests the scope.",
+        "Who may read a document: the scope carries the application's decision.",
+        "That a passage is safe to follow: a document can hold instructions for the model.",
+        "That an answer cites what was found: compare with citationsWithoutSource, which does not check that a passage " +
+            "supports the sentence.",
+    ),
+)
 
 internal const val DEFAULT_SEARCH_NAME = "search"
 internal const val DEFAULT_READ_NAME = "read_passage"

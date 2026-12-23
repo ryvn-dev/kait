@@ -1,5 +1,38 @@
 # Guarantees
 
+<!-- first-screen:start -->
+Kait's own runtime keeps these; each entry below has the exact terms.
+
+- A handler runs only after the tool's `allow` and every `restrictTools`
+  rule let the call through.
+- A tool with `requireApproval` never runs from `invoke` or `stream`.
+  An approval lets one call start, at most once, with the approved
+  arguments.
+- With `because`, `onlyWhen` gets every earlier call of the tool in the
+  turn that completed, runs or has an unknown outcome, also on a
+  resume. If one cannot be told, a person is asked.
+- Step, call and `budgetMiddleware` limits go on over a turn's resumes.
+- No resume repeats a write recorded as ended by a turn,
+  `callAfterApproval` or `durableStep`, or one that is `Unknown`: it may
+  have taken effect (KAIT-E123).
+- After a write ran in a request, `kaitAgent` and `kaitTurns` answer a
+  failure with `retryable: false`.
+
+Most rest on a store with a correct compare-and-set and clock, and on a
+principal and tenant your application authenticated.
+
+Kait does not:
+
+- make an effect happen once. A new model call, client request or
+  declared retry can write again: the system you write to must drop a
+  repeated idempotency key.
+- record the writes of `invoke` and `stream`, or the start of a
+  `readStep`: its block may run again, so write tools are refused there
+  (KAIT-E146).
+- count over several turns, one customer or one day.
+- authenticate anyone, or stop what a tool started elsewhere.
+<!-- first-screen:end -->
+
 What Kait promises about tool calls, approvals, stores and errors, where
 each promise is enforced in the code, which tests exercise it, and what
 it leaves out. Most of it is experimental API (`@ExperimentalKaitApi`):
@@ -841,7 +874,7 @@ conversation kept by a checkpointer without
 compare-and-set cannot be checked for having moved on. A turn that
 stopped while it saved its conversation does resume when the
 conversation holds exactly the turn's messages: that is read as its own
-save, which had landed (`TurnRecoveryTest`). Other changes
+save, which had landed (`TurnRecoveryTest`, `FailedFinishTest`). Other changes
 to a tool's declaration are not detected: its description, approver
 rule, lease, `allow` check, `onlyWhen` condition, expiry or handler can
 change between pause and resume, and the resumed turn uses the new

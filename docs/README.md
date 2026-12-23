@@ -58,6 +58,8 @@ Every page, by kind. New here? Start with the [quickstart](quickstart.md).
 - [API by name](https://ryvn-dev.github.io/kait/api-by-name/): every name you import or write in a builder, what it is,
   and the page that explains it
 - [Ktor error mapping](ktor-errors.md): how `kait-ktor` maps errors to HTTP responses
+- [Completed tool calls](completed-tool-calls.md): which tool calls KAIT-E101 says ran before the step limit, and
+  what that does not say
 - [Limits, retries and middleware](production.md): what each limit, retry and hook does, budgets, guardrails, tool
   limits, observability, and long conversations
 - [Approval turns](approval-in-the-loop.md): the experimental turns that pause for a person's approval, what is stored

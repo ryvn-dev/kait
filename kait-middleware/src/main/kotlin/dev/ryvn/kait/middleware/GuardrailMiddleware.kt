@@ -84,6 +84,8 @@ internal class InputGuardrailMiddleware<C>(
     private val name: String,
     private val check: suspend (String, C) -> GuardrailResult,
 ) : AgentMiddleware<C> {
+    override val runsAfterAgent: Boolean = false
+
     init {
         require(name.isNotBlank()) { "Guardrail name must not be blank." }
     }
@@ -123,6 +125,8 @@ internal class OutputGuardrailMiddleware<C>(
     private val name: String,
     private val check: suspend (String, C) -> GuardrailResult,
 ) : AgentMiddleware<C> {
+    override val runsAfterAgent: Boolean = false
+
     init {
         require(name.isNotBlank()) { "Guardrail name must not be blank." }
     }

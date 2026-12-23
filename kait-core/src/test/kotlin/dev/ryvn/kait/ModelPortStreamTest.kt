@@ -198,6 +198,13 @@ class ModelPortStreamTest {
             model.stream(hello).toList()
             val error = assertFailsWith<LimitExceededException> { model.stream(hello).toList() }
             assertEquals("KAIT-E102", error.code)
+            assertTrue(
+                error.message!!.startsWith(
+                    "KAIT-E102: Run '$runId' reached its limit of 1 provider attempts (maxProviderAttempts, retries and child " +
+                        "agents included), so the model was not asked again. ",
+                ),
+                error.message,
+            )
         }
         assertEquals(1, capped.requests.size)
     }

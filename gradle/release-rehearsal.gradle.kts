@@ -45,7 +45,7 @@ fun publicClassPages(abiDump: File): List<String> =
 
 val verifyPublishedArtifacts = tasks.register("verifyPublishedArtifacts") {
     group = "verification"
-    description = "Checks every publication in build/preflight-repo: jar, sources jar, javadoc jar with Dokka HTML, POM fields, Gradle module metadata, the pinned module name, that POM and module metadata declare the same dependencies, no test library in a POM scope, and no runtime-scope library in the public API."
+    description = "Checks every publication in build/preflight-repo: jar, sources jar, javadoc jar with Dokka HTML, the API text in jar and sources jar, POM fields, Gradle module metadata, the pinned module name, that POM and module metadata declare the same dependencies, no test library in a POM scope, and no runtime-scope library in the public API."
     dependsOn(publishTasks)
     mustRunAfter(rehearsalBuildTasks)
     outputs.upToDateWhen { false }
@@ -77,6 +77,13 @@ val verifyPublishedArtifacts = tasks.register("verifyPublishedArtifacts") {
 
             val pinned = JarFile(directory.resolve("$base.jar")).use { it.manifest?.mainAttributes?.getValue("Automatic-Module-Name") }
             if (pinned != moduleNames.getValue(artifact)) problems += "$artifact: jar manifest Automatic-Module-Name is ${pinned ?: "missing"}, expected ${moduleNames.getValue(artifact)}"
+            val apiText = "META-INF/kait/$artifact.api.txt"
+            val apiTexts = listOf("$base.jar", "$base-sources.jar").associateWith { name ->
+                JarFile(directory.resolve(name)).use { jar -> jar.getJarEntry(apiText)?.let { jar.getInputStream(it).readBytes().decodeToString() } }
+            }
+            apiTexts.filterValues { it?.startsWith("$artifact $artifactVersion\n") != true }.keys
+                .forEach { problems += "$artifact: $it has no $apiText that starts with `$artifact $artifactVersion`" }
+            if (apiTexts.values.toSet().size != 1) problems += "$artifact: jar and sources jar hold different $apiText files"
             val sources = entries(directory.resolve("$base-sources.jar")).filter { it.endsWith(".kt") }
             if (artifact != "kait" && sources.isEmpty()) problems += "$artifact: sources jar holds no .kt files"
             val javadoc = entries(directory.resolve("$base-javadoc.jar")).toSet()
@@ -174,7 +181,7 @@ val verifyPublishedArtifacts = tasks.register("verifyPublishedArtifacts") {
         }
         if (problems.isNotEmpty()) throw GradleException("Published artifacts in build/preflight-repo are incomplete:\n" + problems.joinToString("\n"))
         logger.lifecycle(
-            "Published artifacts: ${descriptions.size} modules each have jar, sources, javadoc, POM and module metadata with matching dependencies and pinned module names. " +
+            "Published artifacts: ${descriptions.size} modules each have jar, sources, javadoc, POM and module metadata with matching dependencies and pinned module names, and META-INF/kait/<artifactId>.api.txt in jar and sources jar. " +
                 "Javadoc jars hold Dokka HTML with pages for public classes (${documentedClasses.joinToString()}); kait's holds only a manifest.",
         )
     }

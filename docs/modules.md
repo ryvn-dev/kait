@@ -22,6 +22,9 @@ for the experimental parts.
 
 How they depend on each other: [Architecture](architecture.md).
 
+After 0.2.0-alpha.2 each jar and sources jar also holds its public API as text, one declaration per line:
+`META-INF/kait/<artifactId>.api.txt` (`kait-api.api.txt` in `kait-api`). A coding agent can read it without a network.
+
 On the Java module path each published jar is an automatic module with a
 fixed name: `kait` is `dev.ryvn.kait`, the others `dev.ryvn.kait.<suffix>`
 (`kait-api` is `dev.ryvn.kait.api`, `kait-core` is `dev.ryvn.kait.core`, and

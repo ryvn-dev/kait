@@ -2,6 +2,31 @@
 
 > AI agents in ordinary Kotlin. Kait is the Kotlin AI Toolkit,
 > pronounced "kite".
+
+<!-- first-screen:start -->
+- A tool that changes anything is a `writeTool`; one that only reads is
+  a `readTool`. Kait cannot tell when you declare it wrong.
+- A `writeTool` needs `allow` and `idempotencyKey` (or `repeat =
+  WriteRepeat.NewWrite`). Make the key from the business operation, not
+  from a request or run id: Kait drops no repeat, the system you write
+  to must.
+- In its handler throw `ToolException` only when nothing took effect.
+  Another failure of it ends the write `Unknown` (KAIT-E123): ask the
+  other system before you repeat it.
+- User and tenant come from your authenticated session through the
+  `Agent<C>` context, never from the model or a request body.
+- `invoke` and `stream` cannot wait for a person. The experimental
+  `start` and `resume` can, with an `executionStore`.
+- To limit one tool's total in a turn, give `requireApproval` both
+  `because` and `onlyWhen`, and refuse negative amounts in `allow`.
+- In a run scope a write belongs in a `durableStep`, a model call in a
+  `readStep`: that block may run again and refuses write tools.
+- No history is kept without a `checkpointer` and a `conversationId`.
+  By default a run stops after 8 model rounds or 120 s.
+- Test with `FakeModel` from `kait-test`: no network, no key.
+- Experimental names need `@OptIn(ExperimentalKaitApi::class)`.
+<!-- first-screen:end -->
+
 > Build agents that humans and coding agents can reason about. Kait
 > is a pragmatic, verification-native agent runtime for Kotlin:
 > ordinary Kotlin on top, and underneath a runtime that keeps
@@ -134,7 +159,9 @@ fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md
 
 ## Key API
 
-Where the most used names are imported from. Experimental names need `@file:OptIn(ExperimentalKaitApi::class)`.
+Every jar and sources jar holds its module's whole public API as text, one declaration per line with experimental ones marked: `META-INF/kait/<artifactId>.api.txt`, such as `META-INF/kait/kait-api.api.txt` (after 0.2.0-alpha.2).
+
+Where the most used names are imported from. Experimental names need `@file:OptIn(ExperimentalKaitApi::class)`, or for the whole module the compiler option `-opt-in=dev.ryvn.kait.ExperimentalKaitApi`: `kotlin { compilerOptions { optIn.add("dev.ryvn.kait.ExperimentalKaitApi") } }` in `build.gradle.kts`.
 
 | Import from | Names |
 |---|---|
@@ -474,6 +501,7 @@ roadmap.
 - docs/guide/tracing.md — experimental openTelemetryListener: the spans, their attributes, what is never exported
 - docs/guide/why.md — design, when to use Kait and when not to, status, roadmap
 - docs/errors.md — every KAIT-E code, its meaning (from DESIGN.md) and what to do
+- docs/completed-tool-calls.md — MaxStepsExceededException.completedToolCalls: names of the calls that ran before the step limit, failed and unknown ones included; not a proof that a write took effect
 - docs/production.md — reference: retry and timeout contract, middleware hooks, budgets, guardrails, tool limits, listeners, summarization
 - docs/durable-steps.md — experimental durableStep: completed steps never re-run, started steps are unknown outcome, cancellation leaves Started; readStep: model calls and lookups that may run again until their end is recorded
 - docs/events.md — streamed event envelope (runId, eventId, sequence, schemaVersion), ordering, de-duplication, v2 reader reads v1 payloads

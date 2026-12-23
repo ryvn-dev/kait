@@ -65,6 +65,10 @@ machine-readable summary.
   the API reference into `build/site` and checks the links; it needs
   Python 3.11 or newer and is not part of `preflight`. Its menu is the
   list in docs/README.md, so add a new page there. See `site/README.md`.
+- `META-INF/kait/<artifactId>.api.txt` in every library jar and sources
+  jar is the module's public API as text, generated from the sources at
+  build time; `./gradlew checkApiText` (part of `preflight`) checks it,
+  and that no two modules' jars share a path under `META-INF/kait/`.
 - `examples/live-test` needs a real API key via `OPENAI_API_KEY`
   env; never commit keys, never print them.
 - Benchmarks: see `benchmarks/README.md`. Do not publish benchmark
@@ -132,7 +136,7 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   `requireApproval`/`ToolApproval`/`childAgent`/`Agent.start`/`resume`/`streamTurn`/
   `streamResume`/`Turn`/`TurnEvent`/`TurnOwner`/`PendingApproval`/
   `ApprovalDecision.approve`/`ApprovalDecision.reject`/
-  `externalTool`/`addAll`), `Description`, `Tool.timeout`, the conversation/execution stores and
+  `externalTool`/`addAll`/`ToolContract`), `Description`, `Tool.timeout`, `AgentMiddleware.runsAfterAgent`, the conversation/execution stores and
   their types and implementations, the run registry, the Ktor helpers
   (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`/`kaitRuns`/
   `runIdFor`/`kaitTurns`/`turnOwnerFor`/`turnRunIdFor`/`tenantOf`), the MCP adapter,
@@ -190,6 +194,12 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   come from its package. `<!-- illustrative: <reason> -->` exempts a
   block. New snippet sources go in `examples/doc-snippets`; every
   region there must be used by a block.
+- The pages listed in `FirstScreen.kt` (`gradle/correctness-report`),
+  docs/guarantees.md and llms.txt first, state their rules between
+  `<!-- first-screen:start -->` and `<!-- first-screen:end -->` within
+  their first 1536 bytes, checked by `./gradlew checkFirstScreen`.
+  Shorten the block to add a rule; state none more strongly than the
+  page does below it.
 - Error messages must name the fix (what is wrong, what to pass
   instead), so a developer or coding agent can self-correct.
   Every KaitException carries a stable code (E1xx runtime, E2xx

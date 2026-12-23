@@ -158,14 +158,14 @@ subclassing `Agent`); `maxReasks`, `streamOnlyAcceptedText`, `clock`,
 `ModelTurn.reask`, subclassing `KaitRun`, `KaitRun.attributes` and
 `KaitRun.callModel`; the manifest (`manifest()` / `manifestJson()`),
 `invokeStructuredOutput`, `stream(..., runId)`, and `runScope`;
-`Description` and `Tool.timeout`;
+`Description` and `Tool.timeout`; `AgentMiddleware.runsAfterAgent`;
 `StructuredOutput`, `StructuredCheck`, `RunBudget`, and `FailureRules`; content parts
 and event envelopes (`ContentPart.toJson`, `contentPartFromJson`,
 `AgentEvent.Custom`, `encodeAgentEvent` / `decodeAgentEvent`,
 `AgentEventStamper`); the ports and gated tools
 (`ExecutionGuarantees`, `ModelPort`, `ToolPort`, `asUnmanagedPort`,
 `ToolRestriction`, `Tool.admit`, `ToolAdmission`, `ManagedTool`,
-`buildManaged`, `externalTool`, `addAll`); the run scope
+`buildManaged`, `externalTool`, `addAll`, `ToolContract`); the run scope
 (`KaitRunScope`, `childScope`, `durableStep`, `readStep`, `callAfterApproval`,
 `withDeadline`, `ApprovalCall`, `DurableStepFailedException`,
 `ReadStepNotStoredException`, `ReadStepFailedException`, `ReadStepFailure`);
@@ -186,7 +186,7 @@ registry (`RunRegistry` and its conflict, gap, and cancellation
 exceptions); the Ktor helpers (`conversationIdFor`, `writeAgentSse`,
 `kaitHttpError`, `kaitRuns`, `runIdFor`, `kaitTurns`, `turnOwnerFor`, `turnRunIdFor`, `tenantOf`); the MCP adapter
 (`mcpTools`, `pinnedMcpTools`, `Server.kaitTools`);
-`openTelemetryListener` in kait-otel; `sqlTools` and
+`openTelemetryListener` in kait-otel; `sqlTools`, `sqlToolsContract` and
 `ReadOnlyDatabase` in kait-tools-sql; and all of kait-rag.
 Everything else is the stable surface; experimental APIs graduate by
 removing the annotation in a release note, never silently.
@@ -257,3 +257,7 @@ version stopped. What 0.2.0-alpha.2 does with what it does not have:
 
 - Binary compatibility between 0.x releases is not promised for either
   stable or experimental API; recompile when you upgrade.
+- The texts of messages, on an exception or in the error body of a Ktor
+  route, are not part of the promise and may change in any release. A
+  program compares the code: the exception's `code` property, or `code`
+  in the error body. [errors.md](errors.md) lists every code.
