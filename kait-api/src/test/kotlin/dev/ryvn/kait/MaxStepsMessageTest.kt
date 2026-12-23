@@ -17,15 +17,14 @@ class MaxStepsMessageTest {
         MaxStepsExceededException(maxSteps, Usage(10, 5), messages.toList(), listOf("find")).message!!
 
     @Test
-    fun `the message says what the run did, then how to tell the causes apart, and names the limit last`() {
+    fun `the message says what the run did, then what to fix before the limit is raised`() {
         assertEquals(
             "KAIT-E101: The model used all 3 round(s) that maxSteps allows without a final answer, so the run was stopped. " +
                 "The last rounds with tool calls asked for: find (error); find (error); find (no result). " +
                 "1 tool call(s) ran, 15 tokens used. " +
-                "Read exception.messages to tell why: a tool that keeps answering with an error needs its cause fixed; a " +
-                "call repeated after a good result needs a clearer tool description or result, or a system prompt that " +
-                "says when to stop; when every round made progress, split the task or raise maxSteps in createAgent { }. " +
-                "Calls that ran are not undone: read exception.completedToolCalls before you send the request again.",
+                "Read exception.messages: a failing tool or a repeated call needs its cause fixed; raise maxSteps in " +
+                "createAgent { } only when every round made progress. Calls that ran are not undone: see " +
+                "exception.completedToolCalls.",
             message(
                 3,
                 Message.User("Find it"),

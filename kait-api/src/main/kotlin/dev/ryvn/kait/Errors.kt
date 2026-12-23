@@ -178,10 +178,8 @@ private fun maxStepsMessage(maxSteps: Int, usage: Usage, messages: List<Message>
     return "The model used all $maxSteps round(s) that maxSteps allows without a final answer, so the run was stopped. " +
         (if (asked.isEmpty()) "" else "The last rounds with tool calls asked for: $asked. ") +
         "$ran tool call(s) ran, ${usage.totalTokens} tokens used. " +
-        "Read exception.messages to tell why: a tool that keeps answering with an error needs its cause fixed; a call " +
-        "repeated after a good result needs a clearer tool description or result, or a system prompt that says when to " +
-        "stop; when every round made progress, split the task or raise maxSteps in createAgent { }. Calls that ran are " +
-        "not undone: read exception.completedToolCalls before you send the request again."
+        "Read exception.messages: a failing tool or a repeated call needs its cause fixed; raise maxSteps in " +
+        "createAgent { } only when every round made progress. Calls that ran are not undone: see exception.completedToolCalls."
 }
 
 private const val NAMED_ROUNDS = 3

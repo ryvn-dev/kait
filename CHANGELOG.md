@@ -119,8 +119,8 @@ pre-release: the API may change in any 0.x version.
   holds it.
 - The message of KAIT-E101 no longer starts from raising `maxSteps`. It
   names the tools the last rounds asked for and which of those calls got
-  an error, says how to tell a failing tool, a repeating model and a
-  larger task apart, and counts the calls that "ran", not "completed".
+  an error, says to fix a failing tool or a repeated call before the
+  limit is raised, and counts the calls that "ran", not "completed".
   Codes and exception properties are unchanged.
 - More messages name what they are about and whose it is. KAIT-E102 names
   the run, what may have used its calls and the limit as the manifest
