@@ -306,6 +306,7 @@ public class AgentSpec<C> internal constructor(
         timeout = timeout,
         maxProviderAttempts = maxProviderAttempts,
         structuredRepairAttempts = structuredRepairAttempts,
+        maxReasks = maxReasks,
         cleanupTimeout = cleanupTimeout,
         throwOnToolError = throwOnToolError,
         restrictions = restrictions.map { it.name },

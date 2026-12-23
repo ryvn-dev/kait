@@ -230,6 +230,45 @@ Lower-level types a reusable middleware may meet:
   `ToolCallLimitMiddleware` are the classes behind the factories
   below; use the factories.
 
+### What each limit counts over
+
+Every limit counts over one of four scopes. A `call` is one model or
+tool call. A `reply` is the tool calls of one model reply. An
+`invocation` is one `invoke`, `stream`, `start` or `resume`: a
+resume starts it again. A `turn` runs from `start` to its end, over
+every pause and restart; for `invoke` and `stream` it is the
+invocation. `agent.manifest()` (experimental) lists the limits that
+are set in `limits.declared`, each with its `scope` and `max`, and
+says for each tool in `tools[].approval` whether a person is needed
+and whether the rule counts over the `call` or the `turn`.
+
+| Limit | Scope | In the manifest |
+|---|---|---|
+| `maxSteps` | `turn` | `maxSteps` |
+| `maxParallelTools` | `reply` | `maxParallelTools` |
+| `timeout` | `invocation` | `timeoutSeconds` |
+| `maxProviderAttempts`, child agents included | `turn` | `maxProviderAttempts` |
+| `structuredRepairAttempts` | `invocation` | `structuredRepairAttempts` |
+| `maxReasks` | `turn` | `maxReasks` |
+| `cleanupTimeout` | `invocation` | `cleanupTimeoutSeconds` |
+| `maxRetries` | `call` | `retries` |
+| `modelCallTimeout`, each attempt | `call` | `modelCallTimeoutSeconds` |
+| `toolCallTimeout`, each attempt | `call` | `toolCallTimeoutSeconds` |
+| `modelCallLimitMiddleware(maxModelCalls)` | `turn` | `modelCalls` |
+| `toolCallLimitMiddleware(maxToolCalls)` | `turn` | `toolCalls` |
+| `toolCallLimitMiddleware(tool, maxToolCalls)` | `turn` | `toolCalls:<tool>` |
+| `budgetMiddleware(maxTokens)`, child agents included | `turn` | `budgetTokens` |
+| `budgetMiddleware(maxCost)`, child agents included | `turn` | `budgetCost` |
+| `requireApproval(onlyWhen)` | `call` | under the tool |
+| `requireApproval(because, onlyWhen)`, one tool's calls | `turn` | under the tool |
+| `ToolRetryPolicy.Transient(maxAttempts)` and a tool's own `timeout` | `call` | under the tool |
+| `toolTimeoutMiddleware`, `toolOutputLimitMiddleware` | `call` | the middleware's name only |
+| `withBudget { }` | the block, in one process | no |
+
+No limit counts over several turns, one customer or one day: keep
+such a total in your own database, and check it in `allow`, in
+`onlyWhen` or in the tool.
+
 Built-in middleware ships as factory functions, each tied to a
 production need: `retryMiddleware()` (429/5xx/network retries with
 jittered backoff — already on by default via `maxRetries`; never

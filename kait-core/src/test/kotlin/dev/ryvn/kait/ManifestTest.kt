@@ -2,15 +2,22 @@
 
 package dev.ryvn.kait
 
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.budgetMiddleware
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.modelCallLimitMiddleware
+import dev.ryvn.kait.core.toolCallLimitMiddleware
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 class ManifestTest {
@@ -85,6 +92,93 @@ class ManifestTest {
         assertEquals(manifest, Json.parseToJsonElement(agent.manifestJson()).jsonObject)
     }
 
+    /** Every limit an agent can declare, set. */
+    private fun limited(store: ExecutionStore): Agent<Customer> = createAgent<Customer> {
+        model = FakeModel.scripted("x")
+        executionStore = store
+        timeout = 30.seconds
+        modelCallTimeout = 10.seconds
+        toolCallTimeout = 500.milliseconds
+        middleware {
+            use(modelCallLimitMiddleware(9))
+            use(toolCallLimitMiddleware(12))
+            use(toolCallLimitMiddleware("search_hotels", 3))
+            use(budgetMiddleware(maxTokens = 5_000, maxCost = 0.5, pricing = TokenPricing(1.0, 2.0)))
+            use(toolCallLimitMiddleware(20))
+        }
+        tools {
+            readTool<HotelSearch>("search_hotels", "Find hotels") { _ -> "none" }
+            fun booking(name: String, approval: ToolApproval<BookingRequest, Customer>) = writeTool<BookingRequest>(
+                name, "Book a hotel",
+                allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = { request, _ -> request.hotel },
+                approval = approval,
+            ) { _, _, _ -> "booked" }
+            booking("always", requireApproval({ _, c -> c.principal }, { _, _ -> "acme" }, { _, _ -> "v1" }, { _, _ -> true }, 30.minutes))
+            booking(
+                "each",
+                requireApproval({ _, c -> c.principal }, { _, _ -> "acme" }, { _, _ -> "v1" }, { _, _ -> true }, 30.minutes, editable = true, onlyWhen = { request, _ -> request.price > 100 }),
+            )
+            booking(
+                "total",
+                requireApproval(
+                    { _, c -> c.principal }, { _, _ -> "acme" }, { _, _ -> "v1" }, { _, _ -> true }, 30.minutes,
+                    because = { request, earlier -> "${(earlier + request).sumOf { it.price }} in total" },
+                    onlyWhen = { request, _, earlier -> (earlier + request).sumOf { it.price } > 100 },
+                ),
+            )
+        }
+    }
+
+    private fun declared(agent: Agent<*>): List<Triple<String, String, String>> =
+        agent.manifest().getValue("limits").jsonObject.getValue("declared").jsonArray.map { it.jsonObject }.map { limit ->
+            Triple(limit.getValue("name").jsonPrimitive.content, limit.getValue("scope").jsonPrimitive.content, limit.getValue("max").jsonPrimitive.content)
+        }
+
+    @Test
+    fun `the manifest says for each tool whether a person is needed and what the rule counts over`() {
+        val approvals = limited(InMemoryExecutionStore()).manifest().getValue("tools").jsonArray.map { it.jsonObject }
+            .associate { it.getValue("name").jsonPrimitive.content to it["approval"]?.jsonObject?.mapValues { (_, value) -> value.jsonPrimitive.content } }
+
+        assertEquals(
+            mapOf(
+                "search_hotels" to null,
+                "always" to mapOf("conditional" to "false", "counts" to "call", "editable" to "false", "approverRule" to "true"),
+                "each" to mapOf("conditional" to "true", "counts" to "call", "editable" to "true", "approverRule" to "true"),
+                "total" to mapOf("conditional" to "true", "counts" to "turn", "editable" to "false", "approverRule" to "true"),
+            ),
+            approvals,
+        )
+    }
+
+    @Test
+    fun `the limits of the middleware are declared with what they are set to`() {
+        assertEquals(
+            listOf(
+                Triple("modelCalls", "turn", "9"),
+                Triple("toolCalls", "turn", "12"),
+                Triple("toolCalls:search_hotels", "turn", "3"),
+                Triple("budgetTokens", "turn", "5000"),
+                Triple("budgetCost", "turn", "0.5"),
+                Triple("toolCalls#2", "turn", "20"),
+            ),
+            declared(limited(InMemoryExecutionStore())).takeLast(6),
+        )
+    }
+
+    @Test
+    fun `the table of limits names every declared limit with the scope the manifest gives it`() {
+        val section = File("../docs/production.md").readText().substringAfter("### What each limit counts over\n").substringBefore("\nBuilt-in middleware")
+        val table = section.lines().filter { it.startsWith("| `") }.map { row -> row.split("|").map { it.trim() } }
+            .filter { it[3].startsWith("`") }.associate { it[3].trim('`') to it[2].trim('`') }
+
+        assertEquals(
+            table,
+            declared(limited(InMemoryExecutionStore())).filter { '#' !in it.first }
+                .associate { (name, scope) -> name.replace(":search_hotels", ":<tool>") to scope },
+        )
+    }
+
     @Test
     fun `manifest snapshot is stable`() {
         val agent = createAgent {
@@ -125,7 +219,16 @@ class ManifestTest {
                     "throwOnToolError": false,
                     "retries": 0,
                     "modelCallTimeoutSeconds": null,
-                    "toolCallTimeoutSeconds": null
+                    "toolCallTimeoutSeconds": null,
+                    "declared": [
+                        {"name": "maxSteps", "scope": "turn", "max": 8},
+                        {"name": "maxParallelTools", "scope": "reply", "max": 8},
+                        {"name": "maxProviderAttempts", "scope": "turn", "max": 64},
+                        {"name": "structuredRepairAttempts", "scope": "invocation", "max": 1},
+                        {"name": "maxReasks", "scope": "turn", "max": 2},
+                        {"name": "cleanupTimeoutSeconds", "scope": "invocation", "max": 10},
+                        {"name": "retries", "scope": "call", "max": 0}
+                    ]
                 }
             }
         """.trimIndent()
