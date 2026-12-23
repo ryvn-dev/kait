@@ -1,5 +1,7 @@
 # AI agents in ordinary Kotlin
 
+<img src="assets/kait-kite.png" alt="A kite drawn in coloured pencil, the mark of Kait" width="150" class="kait-kite">
+
 Kait is a Kotlin library for building AI agents. You write a function, a few data classes and your tools. Kait runs the
 conversation with the model: it offers your tools, checks the arguments, runs your code, and tells you what happened,
 also when a write may or may not have gone through.

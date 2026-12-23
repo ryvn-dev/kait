@@ -1,3 +1,5 @@
+<p align="center"><img src="site/theme/assets/kait-kite.png" alt="A kite drawn in coloured pencil, the mark of Kait" width="160"></p>
+
 # Kait
 
 [![Maven Central](https://img.shields.io/maven-metadata/v.svg?metadataUrl=https%3A%2F%2Frepo1.maven.org%2Fmaven2%2Fio%2Fgithub%2Fryvn-dev%2Fkait%2Fmaven-metadata.xml&label=maven-central)](https://central.sonatype.com/artifact/io.github.ryvn-dev/kait)
