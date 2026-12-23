@@ -221,7 +221,7 @@ internal class WriteSearch<A>(
 
     private fun StringBuilder.appendHistory(result: HistoryResult, steps: List<String>) {
         appendLine("The history${if (result.faults.isEmpty()) "" else ", ${id(result)}"}:")
-        steps.forEachIndexed { index, step -> appendLine("  ${index + 1}. $step.") }
+        steps.forEachIndexed { index, step -> appendLine("  ${index + 1}. ${step.removeSuffix("...")}${if (step.endsWith("...")) "..." else "."}") }
     }
 
     private fun id(result: HistoryResult): String = if (result.faults.isEmpty()) "no fault" else result.faults.joinToString(" + ")
