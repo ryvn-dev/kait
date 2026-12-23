@@ -513,16 +513,16 @@ internal class ToolPipeline<C>(
         return result
     }
 
-    /** Tells the durable step this call ran in, if any, of a write that ended [unknown] or completed. */
+    /** Tells the durable step or the write this call ran in, if any, of a write that ended [unknown] or completed. */
     private suspend fun noteWrite(frame: CallFrame<C>, request: ToolCallRequest, unknown: Boolean) {
-        val step = currentCoroutineContext()[DurableStepElement]
-        if (step == null || !frame.tool.writes) return
+        val watch = currentCoroutineContext()[EffectWatch]
+        if (watch == null || !frame.tool.writes) return
         val toolName = frame.input.call.name
         val sent = frame.approved?.request ?: request
         if (unknown) {
-            step.noteUnknownWrite(toolName, sent.idempotencyKey)
+            watch.noteUnknown(UnknownEffect("Tool", toolName, sent.idempotencyKey))
         } else if (frame.executed.get() == ToolCallOutcome.Completed) {
-            step.noteLandedWrite(toolName, sent.idempotencyKey, declared = sent.declaredIdempotencyKey != null)
+            watch.noteLandedWrite(toolName, sent.idempotencyKey, declared = sent.declaredIdempotencyKey != null)
         }
     }
 

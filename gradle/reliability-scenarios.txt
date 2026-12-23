@@ -286,3 +286,4 @@ class dev.ryvn.kait.mcp.McpUnknownWriteTest = tool failure
 class dev.ryvn.kait.LeftBehindWriteTest = hook authority
 class dev.ryvn.kait.ThrowingErrorHookTest = hook authority
 class dev.ryvn.kait.OffloadedHandlerTest = hook authority
+class dev.ryvn.kait.WriteThatRunsAnAgentTest = retry

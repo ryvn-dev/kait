@@ -49,7 +49,8 @@ internal class ToolAttempts(val limit: Int) {
  * effect. An admission runs once, so each retry is admitted again by [readmit], the tool's allow check, and then
  * checked by [restrict], the agent's tool restrictions: a retry either denies is not run, and ends the call with
  * that denial. A write whose earlier attempt may have landed ends Unknown whatever ends the call, a later attempt's
- * own refusal included, with that as the cause. Each attempt runs within [limit], the
+ * own refusal included, with that as the cause; so does one whose handler ran a write that landed before it failed, or
+ * a write that ended unknown, which its return does not settle and after which it is not retried. Each attempt runs within [limit], the
  * tool's own timeout or else the agent's `toolCallTimeout`, as [withinAttemptLimit] describes.
  */
 internal suspend fun executeWithRetry(
@@ -65,14 +66,16 @@ internal suspend fun executeWithRetry(
         ?.takeIf { !request.tool.writes || request.declaredIdempotencyKey != null }
     val attempts = ToolAttempts(policy?.maxAttempts ?: 1)
     val earlier = mutableListOf<Throwable>()
-    var mayHaveLanded = false
+    val watch = if (request.tool.writes) EffectWatch(request.runId, currentCoroutineContext()[EffectWatch]) else null
+    var openAttempt = false
+    fun mayHaveLanded(): Boolean = openAttempt || watch?.unknownWrite != null || watch?.landedWrite != null
     var current = admitted
     // What a call that ends on [e] throws. A write whose earlier attempt may have landed has an unknown outcome
     // whatever ends it: a refusal, a failed check or a failed record says nothing about that attempt. A cancellation
     // and a fatal error keep their type, and the pipeline reports the write unknown.
     fun ending(e: Throwable): Throwable =
-        if (request.tool.writes && mayHaveLanded && !isFatal(e) && e !is CancellationException && e !is UnknownToolOutcomeException) {
-            UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = e)
+        if (request.tool.writes && mayHaveLanded() && !isFatal(e) && e !is CancellationException && e !is UnknownToolOutcomeException) {
+            unknownWrite(request, watch, e)
         } else {
             e
         }
@@ -85,7 +88,10 @@ internal suspend fun executeWithRetry(
         }
         val returned: String? = try {
             val running = current
-            withinAttemptLimit(limit, request.name) { running.execute(request.idempotencyKey) }
+            withinAttemptLimit(limit, request.name) {
+                val handler: suspend () -> String = { running.execute(request.idempotencyKey) }
+                if (watch == null) handler() else watch.watching(handler)
+            }
         } catch (e: Throwable) {
             if (started != null) trace?.attemptFailed(attempt, started, e)
             if (e is CancellationException || e is UnknownToolOutcomeException || e is ToolDeniedException ||
@@ -93,7 +99,7 @@ internal suspend fun executeWithRetry(
             ) {
                 throw ending(e)
             }
-            val retryable = attemptRetryable(e)
+            val retryable = attemptRetryable(e) && watch?.unknownWrite == null && watch?.newKeyWrite != true
             val wait = policy?.takeIf { retryable && attempts.remaining() }?.let { toolRetryDelay(it.initialBackoff, attempt) }
             if (wait == null || outlivesRun(wait)) {
                 e.after(earlier)
@@ -103,11 +109,11 @@ internal suspend fun executeWithRetry(
                     exhausted()
                 }
                 // A ToolException says only that its own attempt did nothing; an earlier attempt may have landed.
-                if (!request.tool.writes || (e is ToolException && !mayHaveLanded)) throw e
+                if (!request.tool.writes || (e is ToolException && !mayHaveLanded())) throw e
                 if (e is ToolTimeoutException) throw timedOutWrite(request, e)
-                throw UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = e)
+                throw unknownWrite(request, watch, e)
             }
-            if (e !is ToolException) mayHaveLanded = true
+            if (e !is ToolException) openAttempt = true
             logToolRetry(request.runId, request.name, e, attempt, wait)
             try {
                 trace?.retryScheduled(attempt, wait, e)
@@ -134,10 +140,11 @@ internal suspend fun executeWithRetry(
                     trace?.attemptCompleted(attempt, started)
                 } catch (e: Throwable) {
                     // The attempt ran: a write that cannot be shown to have ended has an unknown outcome.
-                    mayHaveLanded = true
+                    openAttempt = true
                     throw ending(e)
                 }
             }
+            if (watch?.unknownWrite != null) throw unknownWrite(request, watch, cause = null)
             return returned
         }
     }
@@ -185,6 +192,24 @@ internal suspend fun withinAttemptLimit(limit: Duration?, toolName: String, atte
     caller.ensureActive()
     if (returned == null || over()) throw ToolTimeoutException(toolName, limit)
     return returned
+}
+
+/** KAIT-E123 for the write [request], ended by [cause] or by what [watch] saw of the writes its handler ran. */
+private fun unknownWrite(request: ToolCallRequest, watch: EffectWatch?, cause: Throwable?): UnknownToolOutcomeException {
+    val unknown = watch?.unknownWrite
+    val landed = watch?.landedWrite
+    val inside = when {
+        unknown != null -> "the outcome of ${unknown.what.lowercase()} '${unknown.name}', which its handler ran, is unknown for intent '${unknown.intentId}'"
+        landed != null -> "it failed after tool '$landed', which its handler ran, had completed"
+        else -> return UnknownToolOutcomeException(request.name, request.idempotencyKey, cause = cause)
+    }
+    return UnknownToolOutcomeException(
+        request.name,
+        request.idempotencyKey,
+        "Tool '${request.name}' outcome is unknown for intent '${request.idempotencyKey}': $inside. Do not retry under a " +
+            "new identity; query or reconcile intent '${request.idempotencyKey}' first.",
+        cause,
+    )
 }
 
 private fun timedOutWrite(request: ToolCallRequest, timeout: ToolTimeoutException): UnknownToolOutcomeException {

@@ -168,9 +168,9 @@ internal class LoopRunScope<C>(
         retry: ToolRetryPolicy,
         block: suspend KaitRunScope<C>.() -> T,
     ): T {
-        val element = DurableStepElement(state, key, currentCoroutineContext()[DurableStepElement])
+        val element = DurableStepElement(state, key, currentCoroutineContext()[EffectWatch])
         val result = attemptBlock(state, key, element, retry, block)
-        element.unknownWrite?.let { throw unknownWriteInStep(state.runId, key, it) }
+        element.watch.unknownWrite?.let { throw unknownWriteInStep(state.runId, key, it) }
         val encoded = try {
             encodedResult(serializer, result)
         } catch (e: Exception) {
@@ -202,7 +202,7 @@ internal class LoopRunScope<C>(
         while (true) {
             val attempt = attempts.enter()
             val failure = try {
-                return withContext(element) { block() }
+                return withContext(element + element.watch) { block() }
             } catch (e: Throwable) {
                 if (isFatal(e) || (e is CancellationException && !currentCoroutineContext().isActive)) throw e
                 e
@@ -218,7 +218,7 @@ internal class LoopRunScope<C>(
             delay(wait)
             state.leaseFailure()?.let { lost ->
                 element.noteLeftStarted()
-                throw unknownStepOutcome(state.runId, key, lost.after(earlier), element.landedWrite, afterOpenAttempt = true)
+                throw unknownStepOutcome(state.runId, key, lost.after(earlier), element.watch.landedWrite, afterOpenAttempt = true)
             }
         }
     }
@@ -240,11 +240,11 @@ internal class LoopRunScope<C>(
             throw failure
         }
         state.recorder?.stepThrew(key, failure)
-        element.unknownWrite?.let { throw unknownWriteInStep(state.runId, key, it).apply { addSuppressed(failure) } }
+        element.watch.unknownWrite?.let { throw unknownWriteInStep(state.runId, key, it).apply { addSuppressed(failure) } }
         val definite = definiteFailure(failure)
-        if (definite == null || element.landedWrite != null || afterOpenAttempt) {
+        if (definite == null || element.watch.landedWrite != null || afterOpenAttempt) {
             element.noteLeftStarted()
-            throw unknownStepOutcome(state.runId, key, failure, element.landedWrite, afterOpenAttempt && definite != null)
+            throw unknownStepOutcome(state.runId, key, failure, element.watch.landedWrite, afterOpenAttempt && definite != null)
         }
         val lost = try {
             state.leaseFailure()
@@ -323,7 +323,7 @@ private fun mayRepeat(error: Throwable, element: DurableStepElement): Boolean =
         !(error is KaitException && error.outcome == RunOutcome.UnknownOutcome) &&
         ((error as? CutOffException)?.cause ?: error).let { it !is CancellationException || it is TimeoutCancellationException } &&
         attemptRetryable(error) &&
-        element.unknownWrite == null && !element.newKeyWrite
+        element.watch.unknownWrite == null && !element.watch.newKeyWrite
 
 /**
  * KAIT-E123 for a step whose block threw [cause], which leaves its effect open, or threw it after [landedWrite]
@@ -447,55 +447,23 @@ private fun recordedMessage(error: JsonElement): String {
 }
 
 /**
- * Marks the coroutines of durable step [stepKey] of the run scope that holds [state], inside the durable step
- * [enclosing] when there is one. Every write the runtime settles in these coroutines is seen here, whichever agent,
- * run or scope made it; a coroutine that does not inherit this context is not.
+ * Marks the coroutines of durable step [step] of the run scope that holds [state], inside the block or handler
+ * [enclosing] watches when there is one; [watch] sees the writes made in them.
  */
 internal class DurableStepElement(
     val state: DurableRunState,
     val step: StepKey,
-    private val enclosing: DurableStepElement?,
+    private val enclosing: EffectWatch?,
 ) : AbstractCoroutineContextElement(Key) {
+    val watch: EffectWatch = EffectWatch(state.runId, enclosing)
 
-    private val firstUnknown = AtomicReference<UnknownEffect?>(null)
-
-    private val firstLanded = AtomicReference<String?>(null)
-
-    /** The first write or durable step in this step, nested runs included, whose outcome is unknown. */
-    val unknownWrite: UnknownEffect? get() = firstUnknown.get()
-
-    /** The tool name of the first write in this step, nested runs and steps included, that completed. */
-    val landedWrite: String? get() = firstLanded.get()
-
-    /** Whether a write completed under a key made of another run's id, which a repeat of the block would not send again. */
-    @Volatile
-    var newKeyWrite: Boolean = false
-        private set
-
-    fun noteUnknownWrite(toolName: String, key: String): Unit = noteUnknown(UnknownEffect("Tool", toolName, key))
-
-    /** Notes the completed write [toolName] and its [key], which its tool's key function made when it is [declared]. */
-    fun noteLandedWrite(toolName: String, key: String, declared: Boolean) {
-        firstLanded.compareAndSet(null, toolName)
-        if (!declared && !key.startsWith("${OperationId.part(state.runId)}:")) newKeyWrite = true
-        enclosing?.noteLandedWrite(toolName, key, declared)
-    }
-
-    /** Notes on the enclosing step that this one stays started, so a block that catches its failure cannot complete. */
+    /** Notes around this step that it stays started, so a block that catches its failure cannot complete. */
     fun noteLeftStarted() {
         enclosing?.noteUnknown(UnknownEffect("Durable step", step.id, stepIntentId(state.runId, step)))
     }
 
-    private fun noteUnknown(unknown: UnknownEffect) {
-        firstUnknown.compareAndSet(null, unknown)
-        enclosing?.noteUnknown(unknown)
-    }
-
     companion object Key : CoroutineContext.Key<DurableStepElement>
 }
-
-/** A write tool's call or a nested durable step ([what]) with an unknown outcome: its [name] and the [intentId] to ask by. */
-internal class UnknownEffect(val what: String, val name: String, val intentId: String)
 
 /**
  * The run scope's model port: [call] sends one request; given a chunk sink it streams, sending text as it arrives
