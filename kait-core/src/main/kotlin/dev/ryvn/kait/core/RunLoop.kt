@@ -26,6 +26,7 @@ import dev.ryvn.kait.ModelRefusalException
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.StructuredCheck
 import dev.ryvn.kait.StructuredOutput
 import dev.ryvn.kait.StructuredOutputException
@@ -369,12 +370,31 @@ internal class RunLoop<C>(
                 // Each attempt is counted in the turn before it is sent, so an attempt whose answer never came is not lost.
                 // The limits count the model call once, however many resumes it takes, so the turn keeps them as they were.
                 val limits = limitCounts()
+                var savedTokens: Long? = null
                 val beforeSend: (suspend () -> Unit)? = session?.let { kept ->
-                    { kept.save(RunStatus.Running) { modelCheckpoint(limits, prefix) } }
+                    {
+                        savedTokens = null
+                        kept.save(RunStatus.Running) { modelCheckpoint(limits, prefix) }
+                        savedTokens = tokens.get().total
+                    }
                 }
-                val (response, providerUsage) = modelCaller.callModel(request, context, emit, beforeSend = beforeSend) { sent ->
-                    val shown = sent.tools.map { it.name }.toSet()
-                    visibleTools.updateAndGet { current -> if (current == null) shown else shown intersect current }
+                val (response, providerUsage) = try {
+                    modelCaller.callModel(request, context, emit, beforeSend = beforeSend) { sent ->
+                        val shown = sent.tools.map { it.name }.toSet()
+                        visibleTools.updateAndGet { current -> if (current == null) shown else shown intersect current }
+                    }
+                } catch (e: Throwable) {
+                    // The turn goes on after this failure, so what the last attempt used is saved with it; after a store that
+                    // failed or refused, nothing more is changed.
+                    val used = savedTokens?.let { tokens.get().total > it } == true
+                    if (session != null && used && keepsTurn(e) && e !is StoreConnectionException && e !is ExecutionConflictException) {
+                        try {
+                            despiteCancellation(cleanupTimeout) { session.save(RunStatus.Running) { modelCheckpoint(limits, prefix) } }
+                        } catch (unsaved: Exception) {
+                            e.addSuppressed(unsaved)
+                        }
+                    }
+                    throw e
                 }
                 response.refusal?.takeIf { it.isNotBlank() }?.let {
                     throw ModelRefusalException(it)
