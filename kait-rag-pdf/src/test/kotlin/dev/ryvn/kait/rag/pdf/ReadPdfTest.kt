@@ -29,6 +29,8 @@ import java.net.SocketTimeoutException
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.util.zip.DeflaterOutputStream
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -36,6 +38,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 class ReadPdfTest {
     @TempDir
@@ -220,6 +223,22 @@ class ReadPdfTest {
         val flushed = ByteArrayOutputStream().also { DeflaterOutputStream(it, true).apply { write(text) }.flush() }.toByteArray()
         assertEquals(whole, read("/FlateDecode", flushed), "without a last block")
         assertEquals(whole, read("[/ASCIIHexDecode /FlateDecode]", inHex(packed)))
+    }
+
+    @Test
+    fun `a file that is written to while it is read is damage, and one that is replaced or deleted is read whole`() {
+        fun read(change: (Path) -> Unit): PdfDocument {
+            file.pdf(*Array(300) { "Clause $it: ${it * 7919} euros. ${"text ".repeat(200)}" })
+            val limits = Limits(50_000_000, 2_000, 100_000, 10_000_000, 256_000_000, 60.seconds)
+            return extract("lease.pdf", file, limits, Guard(limits), beforePages = { change(file) })
+        }
+
+        val cut = assertFailsWith<KaitConfigurationException> { read { Files.newByteChannel(it, StandardOpenOption.WRITE).use { it.truncate(5_000) } } }
+        assertEquals("KAIT-E236", cut.code)
+        assertContains(cut.cause?.message.orEmpty(), "changed while it was read")
+
+        assertEquals(300, read { Files.move(dir.resolve("new.pdf").pdf("Other"), it, StandardCopyOption.REPLACE_EXISTING) }.parts.size)
+        assertEquals(300, read(Files::delete).parts.size)
     }
 
     @Test

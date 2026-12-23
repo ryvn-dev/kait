@@ -74,7 +74,8 @@ public class PdfDocument internal constructor(
  *
  * **All or nothing.** A file that cannot be read whole throws [KaitConfigurationException] and returns no pages:
  * - KAIT-E235: it is encrypted and does not open without a password.
- * - KAIT-E236: it is damaged or not a PDF. A broken cross-reference table is not repaired, since pages can get lost.
+ * - KAIT-E236: it is damaged or not a PDF, or it was written to while it was read. A broken cross-reference table is not
+ *   repaired, since pages can get lost.
  * - KAIT-E237: it is over one of the limits below; the message names which.
  * - KAIT-E238: no page has text, as in a scan.
  *

@@ -20,7 +20,9 @@ import org.apache.pdfbox.text.TextPosition
 import java.io.IOException
 import java.io.Writer
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.Collections
 import java.util.IdentityHashMap
 import kotlin.time.Duration
@@ -101,17 +103,21 @@ private fun withoutText(documentId: String, pages: Int) = KaitConfigurationExcep
         "scan. Run text recognition (OCR) on it and read the result.",
 )
 
-internal fun extract(documentId: String, file: Path, limits: Limits, guard: Guard): PdfDocument {
-    val bytes = Files.size(file)
-    if (bytes > limits.fileBytes) {
-        throw overLimit(documentId, "has $bytes bytes, more than maxFileBytes = ${limits.fileBytes}")
+internal fun extract(documentId: String, file: Path, limits: Limits, guard: Guard, beforePages: () -> Unit = {}): PdfDocument {
+    val opened = attributes(file)
+    if (opened.size() > limits.fileBytes) {
+        throw overLimit(documentId, "has ${opened.size()} bytes, more than maxFileBytes = ${limits.fileBytes}")
     }
     return RandomAccessReadBufferedFile(file.toFile()).use { source ->
         MemoryUsageSetting.setupMixed(SCRATCH_IN_MEMORY).streamCache.create().use { scratch ->
             val parser = BoundedParser(source, scratch, guard)
             try {
-                val result = parser.parse(false).use { read(documentId, it, limits, guard) }
+                val result = parser.parse(false).use {
+                    beforePages()
+                    read(documentId, it, limits, guard)
+                }
                 (guard.stopped ?: guard.broken)?.let { throw it }
+                requireUnchanged(file, opened)
                 result
             } catch (e: KaitConfigurationException) {
                 throw e
@@ -121,6 +127,21 @@ internal fun extract(documentId: String, file: Path, limits: Limits, guard: Guar
                 throw failure(documentId, e, parser, guard)
             }
         }
+    }
+}
+
+private fun attributes(file: Path) = Files.readAttributes(file, BasicFileAttributes::class.java)
+
+/** The parser takes what is cut off for empty pages. Another file put in the place of this one does not touch what is open. */
+private fun requireUnchanged(file: Path, opened: BasicFileAttributes) {
+    val now = try {
+        attributes(file)
+    } catch (_: NoSuchFileException) {
+        return
+    }
+    val sameFile = now.fileKey() == opened.fileKey()
+    if (sameFile && (now.size() != opened.size() || now.lastModifiedTime() != opened.lastModifiedTime())) {
+        throw IOException("The file changed while it was read.")
     }
 }
 

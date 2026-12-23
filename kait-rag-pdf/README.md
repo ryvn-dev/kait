@@ -90,7 +90,7 @@ This is the code of [`examples/pdf-chat`](../examples/pdf-chat), whose tests run
 | Code | The file |
 |---|---|
 | KAIT-E235 | is encrypted and does not open without a password |
-| KAIT-E236 | is damaged, cut off, or not a PDF |
+| KAIT-E236 | is damaged, cut off, not a PDF, or was written to while it was read |
 | KAIT-E237 | is over a limit, which the message names |
 | KAIT-E238 | has no text on any page |
 
