@@ -97,8 +97,8 @@ val siteApiNames = tasks.register("siteApiNames") {
         "OpenAiChatModel" to "guide/models.md#openai-and-compatible-servers",
         "pendingApprovals" to "approval-in-the-loop.md#how-to-decide-and-resume",
         "readTool" to "guide/tools.md#a-read-tool",
-        "requireApproval" to "guide/tools.md#approval-by-a-person-experimental",
-        "resume" to "approval-in-the-loop.md#how-to-decide-and-resume",
+        "requireApproval" to "guide/approval.md#ask-when-a-limit-is-passed",
+        "resume" to "guide/approval.md#start-decide-resume",
         "SimpleAgent" to "quickstart.md#your-first-agent",
         "stream" to "guide/streaming.md#stream-tokens-and-tool-events",
         "systemPrompt" to "quickstart.md#your-first-agent",
@@ -182,7 +182,7 @@ val siteApiNames = tasks.register("siteApiNames") {
             text.append(explained + "Reference: " + found.joinToString(", ") { "[`$name` in ${it.module}](${published}api/${it.address})" } + ".\n")
         }
         page.apply { parentFile.mkdirs() }.writeText(text.toString())
-        logger.lifecycle("API by name: ${places.size} names; no page mentions ${unexplained.size} of them: ${unexplained.joinToString()}.")
+        logger.lifecycle("API by name: ${places.size} names, ${unexplained.size} without a page that explains them: ${unexplained.joinToString()}.")
     }
 }
 

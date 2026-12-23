@@ -9,6 +9,9 @@ process or another one. Everything on this page is experimental
 own code, without the agent loop, see `callAfterApproval` in
 [stores](stores.md).
 
+This page has every rule. To build it, start with the
+[guide](guide/approval.md) or the [whole program](recipes/approve-a-tool-call.md).
+
 Kait does not authenticate anyone. A turn belongs to the owner it was
 started for (`TurnOwner(principal, tenant)`), and a decision names who
 made it (`by`); Kait compares them, it does not check who they are.
@@ -22,75 +25,17 @@ Pass `approval = requireApproval(...)` to the `writeTool` overload
 that takes one, and give the agent an `executionStore`.
 `requireApproval`, like `writeTool`, is a member available inside
 `tools { }` and needs no import; `start`, `resume` and `decide` are
-extension functions and do. In this example refunds of more than 100
-in one turn need a manager, also when the model splits the amount over
-several calls. `Refund` is a `@Serializable` class with `order` and
-`cents`, `Staff` is the context with the signed-in `user`, and
-`chatModel` is any model:
+extension functions and do. The guide has
+[a whole declaration](guide/approval.md#ask-when-a-limit-is-passed).
 
-<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/TurnApproval.kt#turn-approval -->
-```kotlin
-@file:OptIn(ExperimentalKaitApi::class)
-
-import dev.ryvn.kait.ApprovalDecision
-import dev.ryvn.kait.ExperimentalKaitApi
-import dev.ryvn.kait.ToolDecision
-import dev.ryvn.kait.Turn
-import dev.ryvn.kait.TurnOwner
-import dev.ryvn.kait.core.InMemoryExecutionStore
-import dev.ryvn.kait.core.createAgent
-import dev.ryvn.kait.resume
-import dev.ryvn.kait.start
-import kotlin.time.Duration.Companion.minutes
-
-val agent = createAgent<Staff> {
-    model = chatModel
-    executionStore = InMemoryExecutionStore() // a JdbcExecutionStore to resume in another process
-    tools {
-        writeTool<Refund>(
-            "refund",
-            "Refunds an order, in cents.",
-            allow = { refund, _ ->
-                if (refund.cents in 1..100_000) ToolDecision.Allow else ToolDecision.Deny("A refund is 1 to 100000 cents.")
-            },
-            idempotencyKey = { refund, _ -> "refund:${refund.order}:${refund.cents}" },
-            approval = requireApproval(
-                principal = { _, staff -> staff.user },
-                tenant = { _, _ -> "acme" },
-                domainVersion = { _, _ -> "refund-policy@7" },
-                approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
-                expiresIn = 30.minutes,
-                because = { refund, earlier -> "Refunds in this turn come to ${(earlier + refund).sumOf { it.cents }} cents." },
-                onlyWhen = { refund, _, earlier -> (earlier + refund).sumOf { it.cents } > 10_000 },
-            ),
-        ) { refund, _, key -> "refunded ${refund.cents} cents of ${refund.order} ($key)" }
-    }
-}
-
-// Kait authenticates no one: the owner and `by` come from your authenticated session, never a request body.
-val owner = TurnOwner(principal = staff.user, tenant = "acme")
-var turn = agent.start("Refund 60.00 of order-1 and of order-2", context = staff, runId = "case-42", owner = owner)
-if (turn is Turn.AwaitingApproval) {
-    // Show a manager each approval's arguments and `because`; later, in any process with the same store:
-    val approval = turn.approvals.single()
-    turn = agent.resume("case-42", staff, owner, ApprovalDecision.approve(approval.approvalId, by = "manager-ann"))
-}
-val answer = (turn as Turn.Completed).result.text
-```
-
-Two refunds of 60 in one reply both stay under the limit alone. The
-second one makes 120, so it waits for a manager, who reads "Refunds in
-this turn come to 12000 cents." with its arguments; the first waits
-with it and runs in the same resume. `onlyWhen` and `because` are
-optional: without them every call of the tool needs a person
-([asking only for some calls](#asking-only-for-some-calls)).
+`onlyWhen` and `because` are optional: without them every call of the
+tool needs a person ([asking only for some calls](#asking-only-for-some-calls)).
 
 Text in an approval's arguments and in its `because` comes from the
 model: escape control characters and markup before you show it.
 
 The idempotency key names every field that makes a request a
-different one, here the order and the amount. A field left
-out makes two different approved requests share one key, and the other
+different one. A field left out makes two different approved requests share one key, and the other
 system then answers the second with the first one's result.
 
 `requireApproval` takes, from the call's input and the run context:
@@ -139,21 +84,8 @@ its JSON schema.
 ### Asking only for some calls
 
 `onlyWhen` asks a person only for the calls it is true for. It has two
-forms. This one reads each call alone:
-
-<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/OnlyWhen.kt#only-when -->
-```kotlin
-approval = requireApproval(
-    principal = { _, staff -> staff.user },
-    tenant = { _, _ -> "acme" },
-    domainVersion = { _, _ -> "rate-card@7" },
-    approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
-    expiresIn = 30.minutes,
-    onlyWhen = { booking, _ -> booking.nights > 3 },
-),
-```
-
-The other one, in the [first example](#declaring-a-tool-that-needs-a-person),
+forms. [One](guide/approval.md#ask-for-some-calls-only) reads each call alone.
+[The other](guide/approval.md#ask-when-a-limit-is-passed)
 also gets the turn's earlier calls of the tool and needs a `because`;
 see [a limit over the turn](#a-limit-over-the-turn). For both:
 
@@ -202,7 +134,7 @@ though none has run:
 
 - Kait gives you the calls; the sum and the comparison are yours. The
   amounts are the model's, so let `allow` refuse one that is negative
-  or out of range, as the example does: it would make room for the
+  or out of range, as [the guide's example](guide/approval.md#ask-when-a-limit-is-passed) does: it would make room for the
   others, or overflow the sum.
 - An approver may raise an earlier amount. So a resume asks the
   condition again before it writes anything of the step, for the calls
@@ -462,19 +394,8 @@ messages.
 
 Kait does not check for this. Keep the run id of a turn that paused
 with its conversation, and ask `pendingApprovals` before you call
-`invoke` or `start` with the next message:
-
-<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/NextMessage.kt#next-message -->
-```kotlin
-// waitingRun is the run id your application kept when the conversation's last turn paused, or null.
-if (waitingRun != null) {
-    if (agent.pendingApprovals(waitingRun, owner).isNotEmpty()) return null // tell the user what still waits
-    // Every approval is decided or has expired: finish that turn first. It can pause again.
-    if (agent.resume(waitingRun, staff, owner) is Turn.AwaitingApproval) return null
-}
-return agent.start(message, staff, runId, conversationId, owner)
-```
-
+`invoke` or `start` with the next message
+([how](guide/approval.md#when-the-next-message-comes-first)).
 Of two messages that pass the check at the same time, one still ends
 in KAIT-E124. When the new message matters more than the waiting call,
 reject the call and resume its turn first.

@@ -87,7 +87,8 @@ suspend fun main() {
   [`JdbcExecutionStore`](../stores.md#execution-store), the decision and `resume` can come from another process, days
   later if `expiresIn` allows it.
 - To ask only for some calls, such as refunds over a limit, add
-  [`onlyWhen`](../approval-in-the-loop.md#declaring-a-tool-that-needs-a-person).
+  [`onlyWhen`](../guide/approval.md#ask-for-some-calls-only).
 
-Over HTTP, `kait-ktor` has [routes for all of this](../approval-in-the-loop.md#over-http-with-kait-ktor). Every rule:
-[Approval turns](../approval-in-the-loop.md).
+Over HTTP, `kait-ktor` has [routes for all of this](../approval-in-the-loop.md#over-http-with-kait-ktor).
+
+The full page: [Approval by a person](../guide/approval.md). Every rule: [Approval turns](../approval-in-the-loop.md).

@@ -294,7 +294,7 @@ not run, use `start` and `resume`, or `callAfterApproval` in a run scope; or a t
 given to kait-mcp's `kaitTools`, which then exports no tool (`KaitConfigurationException`, experimental).
 
 **What to do:** Run the turn with `start` and `resume`, or call the tool with `callAfterApproval` in a run scope. See
-[Tools](guide/tools.md#approval-by-a-person-experimental) and
+[Approval by a person](guide/approval.md) and
 [Delegating to another agent](guide/delegation.md#limits).
 
 ### KAIT-E137

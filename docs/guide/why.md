@@ -275,7 +275,7 @@ restart), Ktor routes for it, a [child agent](delegation.md) a turn
 can hand a task to, and the JDBC store as a published
 module. A model of the tool operation design is checked in
 the [verification folder](../../verification/README.md); it is not yet tied to the
-code. See [Approval by a person](tools.md#approval-by-a-person-experimental),
+code. See [Approval by a person](approval.md),
 [Guarantees](../guarantees.md) and [Roadmap](#roadmap).
 `0.2.0-alpha.2` also changes some stable calls of `0.1.0-alpha.1`; the [changelog](../../CHANGELOG.md) lists each
 change with the call before and after.

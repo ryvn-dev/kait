@@ -1,0 +1,185 @@
+# Approval by a person (experimental)
+
+A write tool can wait for a person. Declare it with
+`approval = requireApproval(principal, tenant, domainVersion, approvers, expiresIn)`,
+give the agent an `executionStore`, and run the turn with `start`
+instead of `invoke`. When the model calls the tool, the step's reads
+run, none of its writes does, and `start` returns
+`Turn.AwaitingApproval`. Record the decision with `decide`, then go on
+with `resume`, in this process or another one over the same store.
+
+A program that runs as it is: [Approve a tool call before it runs](../recipes/approve-a-tool-call.md). Every rule, what
+is stored and what is enforced where: [Approval turns](../approval-in-the-loop.md).
+
+## Start, decide, resume
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/TurnShape.kt#turn-shape -->
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.decide
+import dev.ryvn.kait.resume
+import dev.ryvn.kait.start
+
+val owner = TurnOwner(principal = staff.user, tenant = "acme") // from your authenticated session
+var turn = agent.start("Book the Grand for two nights", context = staff, runId = "order-42", owner = owner)
+if (turn is Turn.AwaitingApproval) {
+    // A manager sees turn.approvals and decides, in this request or a later one:
+    agent.decide("order-42", owner, ApprovalDecision.approve(turn.approvals.single().approvalId, by = "manager-ann"))
+    // The turn goes on in this process or another one with the same execution store:
+    turn = agent.resume("order-42", staff, owner)
+}
+val answer = (turn as Turn.Completed).result.text
+```
+
+An approval lets one call run once: that run, step, tool and
+arguments, for that principal, tenant and domain version, before its
+expiry, decided by someone the `approvers` rule accepts. A write whose
+start was recorded is never run again on resume, and a turn does not
+complete while one has no known outcome: `resume` throws KAIT-E126
+naming the step, and `store.runRecord(runId)` says what happened to the
+run ([what happened to this run](../durable-steps.md#what-happened-to-this-run)). `invoke` and `stream`
+refuse such a step with `KAIT-E135` before any of its tools runs. Kait
+authenticates no one: the owner and a decision's `by` must come from
+your authenticated session.
+
+A `checkpointer` keeps the conversation; an `executionStore` keeps a
+paused or recoverable run. Approval and
+[delegation](delegation.md) need only the second. Add a checkpointer
+when a later turn should remember this one.
+
+## Ask when a limit is passed
+
+In this example refunds of more than 100
+in one turn need a manager, also when the model splits the amount over
+several calls. `Refund` is a `@Serializable` class with `order` and
+`cents`, `Staff` is the context with the signed-in `user`, and
+`chatModel` is any model:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/TurnApproval.kt#turn-approval -->
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.resume
+import dev.ryvn.kait.start
+import kotlin.time.Duration.Companion.minutes
+
+val agent = createAgent<Staff> {
+    model = chatModel
+    executionStore = InMemoryExecutionStore() // a JdbcExecutionStore to resume in another process
+    tools {
+        writeTool<Refund>(
+            "refund",
+            "Refunds an order, in cents.",
+            allow = { refund, _ ->
+                if (refund.cents in 1..100_000) ToolDecision.Allow else ToolDecision.Deny("A refund is 1 to 100000 cents.")
+            },
+            idempotencyKey = { refund, _ -> "refund:${refund.order}:${refund.cents}" },
+            approval = requireApproval(
+                principal = { _, staff -> staff.user },
+                tenant = { _, _ -> "acme" },
+                domainVersion = { _, _ -> "refund-policy@7" },
+                approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
+                expiresIn = 30.minutes,
+                because = { refund, earlier -> "Refunds in this turn come to ${(earlier + refund).sumOf { it.cents }} cents." },
+                onlyWhen = { refund, _, earlier -> (earlier + refund).sumOf { it.cents } > 10_000 },
+            ),
+        ) { refund, _, key -> "refunded ${refund.cents} cents of ${refund.order} ($key)" }
+    }
+}
+
+// Kait authenticates no one: the owner and `by` come from your authenticated session, never a request body.
+val owner = TurnOwner(principal = staff.user, tenant = "acme")
+var turn = agent.start("Refund 60.00 of order-1 and of order-2", context = staff, runId = "case-42", owner = owner)
+if (turn is Turn.AwaitingApproval) {
+    // Show a manager each approval's arguments and `because`; later, in any process with the same store:
+    val approval = turn.approvals.single()
+    turn = agent.resume("case-42", staff, owner, ApprovalDecision.approve(approval.approvalId, by = "manager-ann"))
+}
+val answer = (turn as Turn.Completed).result.text
+```
+
+Two refunds of 60 in one reply both stay under the limit alone. The
+second one makes 120, so it waits for a manager, who reads "Refunds in
+this turn come to 12000 cents." with its arguments; the first waits
+with it and runs in the same resume. `onlyWhen` and `because` are
+optional: without them every call of the tool needs a person.
+
+- `principal`, `tenant` and `domainVersion` say what the approval is bound to: on whose behalf, for which customer, and
+  which version of the thing the person looked at. When one of them changed by the time the turn goes on, the approval
+  is not used.
+- `approvers` says who may decide, and `expiresIn` for how long.
+- `because` and the arguments are text from the model: escape control characters and markup before you show them.
+- The idempotency key names every field that makes a request a different one, here the order and the amount.
+- Only this tool in this turn counts. A limit per customer or per day needs a total in your own database.
+
+The rules of the count, such as what an earlier call that failed does to it:
+[a limit over the turn](../approval-in-the-loop.md#a-limit-over-the-turn).
+
+## Ask for some calls only
+
+When each call can be judged alone, `onlyWhen` gets the call and the context, and there is no `because`:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/OnlyWhen.kt#only-when -->
+```kotlin
+approval = requireApproval(
+    principal = { _, staff -> staff.user },
+    tenant = { _, _ -> "acme" },
+    domainVersion = { _, _ -> "rate-card@7" },
+    approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
+    expiresIn = 30.minutes,
+    onlyWhen = { booking, _ -> booking.nights > 3 },
+),
+```
+
+A call it is false for runs like any other write: `allow` still decides, and no one is asked. A condition that throws
+asks a person. More: [asking only for some calls](../approval-in-the-loop.md#asking-only-for-some-calls).
+
+## When the next message comes first
+
+A paused turn has saved nothing to its conversation. If the user writes again and you answer with `invoke` or `start`,
+the conversation moves on and the waiting turn can no longer finish (`KAIT-E124`). Kait does not check for this. Keep the
+run id of a turn that paused with its conversation, and look before you start the next one:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/NextMessage.kt#next-message -->
+```kotlin
+// waitingRun is the run id your application kept when the conversation's last turn paused, or null.
+if (waitingRun != null) {
+    if (agent.pendingApprovals(waitingRun, owner).isNotEmpty()) return null // tell the user what still waits
+    // Every approval is decided or has expired: finish that turn first. It can pause again.
+    if (agent.resume(waitingRun, staff, owner) is Turn.AwaitingApproval) return null
+}
+return agent.start(message, staff, runId, conversationId, owner)
+```
+
+When the new message matters more than the waiting call, reject the call and resume its turn first. More:
+[a new message while a call waits](../approval-in-the-loop.md#a-new-message-while-a-call-waits).
+
+## Over HTTP
+
+`kaitTurns` in `kait-ktor` serves start, decide and resume
+routes for the owner and an approver
+([the routes](../approval-in-the-loop.md#over-http-with-kait-ktor));
+[`examples/approval-ktor-postgres`](../../examples/approval-ktor-postgres)
+is a Ktor service on the JDBC execution store (SQLite or PostgreSQL)
+that pauses a booking, survives a restart, lets a second person
+approve it and resumes.
+
+## Turns nobody comes back to
+
+A paused turn stays in the store, with its messages and arguments, until someone resumes or ends it. Call
+`store.finishExpiredTurns(...)` from your scheduler
+([expired and abandoned approvals](../approval-in-the-loop.md#expired-and-abandoned-approvals)).
+
+Each guarantee with the tests behind it: [Guarantees](../guarantees.md).

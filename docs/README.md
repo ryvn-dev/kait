@@ -16,7 +16,9 @@ Every page, by kind. New here? Start with the [quickstart](quickstart.md).
 
 ### Build an agent
 
-- [Tools](guide/tools.md): read tools, write tools with a check, approval by a person, MCP tools
+- [Tools](guide/tools.md): read tools, write tools with a check, what the model reads when a tool fails, MCP tools
+- [Approval by a person](guide/approval.md): a turn that stops before a write until someone decides, over a limit or
+  always (experimental)
 - [Structured output](guide/structured-output.md): a data class back instead of text
 - [Memory and per-request context](guide/memory.md): what an agent remembers between turns, and what your tools know
   about the caller
