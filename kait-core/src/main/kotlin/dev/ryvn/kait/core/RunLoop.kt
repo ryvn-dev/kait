@@ -678,8 +678,11 @@ internal class RunLoop<C>(
         }
 
         if (failure != null) {
-            afterFailure?.let { failure.addSuppressed(it) }
-            throw failure
+            // A limit that called code set for itself may end after the run's, whose timeout is the one the caller gets.
+            val limit = cancellation()
+            val thrown = timedOut?.also { if (failure !== limit && failure.cause !== limit) it.addSuppressed(failure) } ?: failure
+            afterFailure?.takeIf { it !== thrown }?.let { thrown.addSuppressed(it) }
+            throw thrown
         }
         if (commitFailure != null) {
             afterFailure?.let { commitFailure.addSuppressed(it) }

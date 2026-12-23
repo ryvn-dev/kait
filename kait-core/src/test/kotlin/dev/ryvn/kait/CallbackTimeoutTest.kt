@@ -8,11 +8,14 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import org.junit.jupiter.api.Test
@@ -136,6 +139,39 @@ class CallbackTimeoutTest {
 
         assertEquals("done", assertIs<CheckpointException>(thrown, "$thrown").result.text)
         assertIs<TimeoutCancellationException>(thrown.cause)
+    }
+
+    @Test
+    fun `a callback whose own time limit ends after the run's leaves the caller the run's timeout`() = runTest {
+        val store = InMemoryExecutionStore()
+        val runs = mapOf<String, suspend (Agent<Unit>, String) -> Any?>(
+            "invoke" to { agent, _ -> agent.invoke("go", Unit) },
+            "start" to { agent, id -> agent.start("go", Unit, id, owner = null) },
+            "resume" to { agent, id ->
+                runCatching {
+                    agent(FakeStep.error(ProviderException(503, "busy")), store = store) {}.start("go", Unit, id, owner = null)
+                }
+                ends.clear()
+                agent.resume(id, Unit, owner = null)
+            },
+        )
+        for (own in listOf(50.milliseconds, 200.milliseconds)) for ((name, run) in runs) {
+            ends.clear()
+            val late = agent(store = store) {
+                timeout = 100.milliseconds
+                middleware {
+                    afterModel { state -> state.also { withTimeout(own) { withContext(NonCancellable) { delay(300.milliseconds) } } } }
+                }
+            }
+
+            val thrown = runCatching { run(late, "$name-$own") }.exceptionOrNull()
+
+            assertIs<KaitTimeoutException>(thrown, "$name with $own: $thrown")
+            // A limit that ended before the run's reaches Kait as the run's own cancellation: nothing is left to suppress.
+            val suppressed = thrown.suppressed.map { it is TimeoutCancellationException }
+            assertEquals(if (own < 100.milliseconds) emptyList() else listOf(true), suppressed, "$name with $own")
+            assertIs<KaitTimeoutException>(assertIs<RunEnd.Failed>(ends.single(), "$name with $own").error, "$name with $own")
+        }
     }
 
     @Test

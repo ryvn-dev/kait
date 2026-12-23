@@ -20,6 +20,7 @@ import java.util.Collections
 import java.util.IdentityHashMap
 import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 
 /**
@@ -69,6 +70,15 @@ internal fun keepsTurn(error: Throwable): Boolean =
  */
 internal suspend fun cancelledInside(error: Throwable): Boolean =
     error is CancellationException && currentCoroutineContext().isActive
+
+/** What cancelled the current coroutine; null while it is active. */
+internal suspend fun cancellation(): CancellationException? =
+    try {
+        currentCoroutineContext().ensureActive()
+        null
+    } catch (e: CancellationException) {
+        e
+    }
 
 /**
  * What the run fails with when code it called was cut off by a time limit or a cancelled job of its own, [cause], while
