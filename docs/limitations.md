@@ -404,9 +404,14 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   does not ask the parent's `allow` again for a child that had started a
   write and stopped at a later model call, so such a child can go on to
   further writes under its own tools' checks
-  ([delegation](guide/delegation.md)). A parent's
-  `modelCallLimitMiddleware` and `toolCallLimitMiddleware` do not count
-  the child's calls.
+  ([delegation](guide/delegation.md)). A `resume` that refuses the
+  delegation finishes the child's run, except while a write of the child
+  has no known outcome or another process holds the child's lease: it
+  then fails with KAIT-E126 and the turn stays open for a later resume.
+  Both runs also stay open, with KAIT-E123, when `throwOnToolError` is
+  set and a write of the child took effect (`RevokedDelegationTest`). A
+  parent's `modelCallLimitMiddleware` and `toolCallLimitMiddleware` do
+  not count the child's calls.
 - Child work your own code starts is cancelled with its parent
   (`ChildRunCancellationTest`); there are no detached child runs.
 - A child run scope (experimental) keys tool calls by the root scope's operation ids

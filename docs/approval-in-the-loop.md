@@ -668,9 +668,11 @@ owner only, after `afterAgent` returned. The run of a [child
 agent](guide/delegation.md) also keeps the answer it returned, as plain
 text, with its usage and attempts and, for each write under it that took
 effect or may have, the run id, tool name, step id and outcome, because
-the parent's resume reads them there. That text stays, also after the
-root run finished, until the application removes the child's run, so
-treat it as sensitive as the conversation.
+the parent's resume reads them there. A child finished because a resume
+[refused its delegation](guide/delegation.md#what-happens-when-it-stops)
+keeps its usage, attempts and writes, and no answer. The answer's text
+stays, also after the root run finished, until the application removes
+the child's run, so treat it as sensitive as the conversation.
 
 Failing for good is any failure but these, after which the run keeps its
 state for a resume, a reconciler or the application:

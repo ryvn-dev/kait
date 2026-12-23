@@ -709,7 +709,10 @@ child run. A resume after a stop between any two store writes finds that
 run by the link the parent recorded before it started: it goes on in it,
 or reads the answer it returned, and never runs again a write the child
 recorded as started. It asks the parent's `allow` and `restrictTools`
-rules again while the child has work it has not started. A process whose
+rules again while the child has work it has not started. When they
+refuse, the child's run and the runs below it are finished once the
+refusal is saved, and an approval they waited for can no longer be
+decided. A process whose
 lease on any run above the child ended cannot settle the child, and an
 approval of the child is decided once, through the root run.
 
@@ -719,7 +722,8 @@ approval of the child is decided once, through the root run.
 call, and `hasUnstartedWork()` says whether the gate is asked again;
 [`ChildCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildCalls.kt):
 `ChildAncestry` checks the lease of every run above before the child
-saves its state, sends a model request or starts a tool's handler;
+saves its state, sends a model request or starts a tool's handler, and
+`giveUp()` and `finishBelow()` finish the runs a refused call leaves;
 [`Turns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
 the parent's state keeps the link, and the child's finished state keeps
 its answer. Both states are saved with the store's compare-and-set,
@@ -740,7 +744,8 @@ with the child's write: a parent that loses its lease right after it can
 still see that one write land, once, in the child's run. A child that
 had started a write and stopped at a later model call goes on without
 the parent's `allow` being asked again, and can start further writes. A
-child whose
+refused child stays open, and its turn with it, in the cases on
+[limitations](limitations.md#tools-and-concurrency). A child whose
 run was deleted is not started again, and the turn cannot be resumed.
 What a child's tool does outside Kait is as for any write.
 

@@ -640,6 +640,11 @@ behaviour.
   started, so a permission taken back while the child waited holds. A
   child that had started a write and stopped at a later model call is not
   asked about again. An `allow` that counts its calls sees the resume.
+- When a resume refuses a delegation, or a middleware answers it without
+  calling the child, the child agent's run and every run below it are
+  finished, and the approvals they waited for go with them. They stayed
+  open, listed as resumable and with approvals nobody could use. The
+  parent's model still reads which writes of the child took effect.
 - A callback that runs over a time limit it set itself, with
   `withTimeout` in a model, a hook, an `allow` or a middleware, fails the
   run with that callback's failure, an `IllegalStateException` with the
