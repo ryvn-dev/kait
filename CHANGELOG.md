@@ -76,6 +76,12 @@ pre-release: the API may change in any 0.x version.
   as when its provider refused the API key, has not ended its call: that
   stream has the call's `ToolStarted` without a `ToolFinished`, and the
   `resume` that ends the call sends both.
+- A `resume` that reads the end of a call that needed an approval back
+  from its step gives the result to the model only. Its stream used to
+  send the call's `ToolStarted` and `ToolFinished`, a second time when an
+  earlier stream had sent them. After a crash between the store taking
+  the end and the stream sending it, no stream sends it: the store
+  holds it.
 
 ### Fixed
 
@@ -118,6 +124,8 @@ pre-release: the API may change in any 0.x version.
   - A call after approval whose start the store took, and whose run's
     status it then refused, is `Unknown`, not `Failed`: its step stays
     started until it is reconciled.
+  - A call that a person denied is streamed also when another call of the
+    same reply still waits and the turn pauses again. No stream had it.
 - A write that a cancellation or a time limit stops before its handler is
   called ends `Cancelled`, not `Unknown` (stable API behaviour): it did
   not start. It is still `Unknown` when the store may hold its start.

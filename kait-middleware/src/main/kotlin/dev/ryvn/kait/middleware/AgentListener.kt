@@ -43,7 +43,8 @@ public interface AgentListener<in C> {
      * the run's timeout or a cancellation cut off, or whose end the store did not take, is recorded as `Unknown`: it may
      * have taken effect. A read that a timeout cut off is recorded as `Cancelled`; plain cancellation of a read is not
      * recorded. A call to a child agent that pauses for a person, or stops and can be resumed, is not recorded then but
-     * once, when it ends after a resume, with the time it took in that resume.
+     * once, when it ends after a resume, with the time it took in that resume. A resume that reads a call's end back from
+     * the store does not call this: after a crash between storing the end and this call, only the store has it.
      */
     public suspend fun onToolCall(call: ToolCallRecord, context: C) {}
 

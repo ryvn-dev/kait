@@ -164,7 +164,7 @@ class TurnRecordedWriteTest {
         assertEquals(listOf("booked hotel-1 for 200", "noted"), outputs(done).map { it.text })
         assertEquals(outputs(done).map { it.text }, script.requests.last().messages.filterIsInstance<Message.ToolOutput>().map { it.text })
         val finished = items.filterIsInstance<TurnEvent.Progress>().map { it.event }.filterIsInstance<AgentEvent.ToolFinished>()
-        assertEquals(ToolCallOutcome.Completed, finished.single { it.id == "c1" }.outcome)
+        assertEquals(listOf("c2"), finished.map { it.id }, "a call read back from its record is told to the model only")
         assertEquals(listOf("book hotel-1", "note late arrival"), desk.ops)
     }
 

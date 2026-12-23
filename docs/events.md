@@ -23,6 +23,16 @@ the child waits for a person, or it stops and the turn stays open for a
 `resume`, that stream has the call's `ToolStarted` and no `ToolFinished`:
 the `resume` in which the call ends sends both.
 
+A call whose end is kept in a step of its own, a write of a turn or one
+that a person denied, is told once, by the stream in which it ended. A
+`resume` that reads its end back from the step gives the result to the
+model only: its stream has no `ToolStarted` or `ToolFinished` of that
+call, and an `AgentListener` is not called. So when the process stops
+after the store took the end and before it was told, or when an operator
+reconciles a step, neither hears of that end. The store holds it: read
+the step with `loadRun`, or the run's record. Any other call that a
+`resume` makes again, such as a read, is told again.
+
 Cancelling the collection cancels the run, and no event reaches the
 cancelled collector after that: a tool call still running gets its
 outcome (`Unknown` for a started write, `Cancelled` for a read) but

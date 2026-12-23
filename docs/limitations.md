@@ -534,6 +534,10 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
   `allow` refuses again, unless a middleware ends the call itself. A
   child run that had not been created yet can then be started if the
   call is now allowed.
+- A `resume` that reads the end of a call back from its step tells the
+  model only. When the process stopped after the store took that end and
+  before the stream and a listener were told, they never hear of it; the
+  step and the run's record have it ([streamed events](events.md)).
 - When a call to a child agent ended with an exception and the process
   stopped before the turn was finished, the next `resume` streams that
   call's `ToolStarted` and `ToolFinished` again, with the recorded

@@ -129,7 +129,9 @@ internal fun approvalExpiredText(approvalId: String?): String =
 internal sealed interface LoopApproval {
     class Ready(val binding: ApprovalBinding) : LoopApproval
     class Waiting(val approval: ApprovalRecord) : LoopApproval
-    class Done(val result: ToolResult) : LoopApproval
+
+    /** The call has its [result]: settled now, or [readBack] from its step, whose end was told when it was stored. */
+    class Done(val result: ToolResult, val readBack: Boolean = false) : LoopApproval
 }
 
 /** The application's rule for who may decide an approval: the approval and the decider's principal. */
@@ -240,8 +242,14 @@ internal class ApprovalCalls(
             } else {
                 requireSameCall(state.runId, record, call)
             }
-            return LoopApproval.Done(replay(state, record, call.id).also { state.recorder?.replayed(step, it.outcome) })
+            return readBack(state, record, call.id)
         }
+    }
+
+    private suspend fun readBack(state: DurableRunState, record: StepRecord, callId: String): LoopApproval.Done {
+        val result = replay(state, record, callId)
+        state.recorder?.replayed(record.step, result.outcome)
+        return LoopApproval.Done(result, readBack = true)
     }
 
     /**
@@ -320,7 +328,7 @@ internal class ApprovalCalls(
             val stored = state.loadOrCreate()
             stored.stepRecord(step)?.let {
                 requireBinding(state.runId, stored, it, requested)
-                return LoopApproval.Done(replay(state, it, call.id).also { result -> state.recorder?.replayed(step, result.outcome) })
+                return readBack(state, it, call.id)
             }
         }
         var decision: Decision? = null

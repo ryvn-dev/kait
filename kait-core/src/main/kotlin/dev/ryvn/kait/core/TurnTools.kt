@@ -101,7 +101,6 @@ internal class TurnTools<C>(
                 if (index in results) continue
                 val recorded = ungated.recorded(turn.durable, call, turnStep(step, index), settled[index]) ?: continue
                 results[index] = recorded.result.withToolCallId(call.id)
-                if (index in settled) unannounced += index
             }
         }
         fun runsPlain(call: ToolCall): Boolean {
@@ -132,7 +131,7 @@ internal class TurnTools<C>(
                         is LoopApproval.Ready -> bindings[index] = probed.binding
                         is LoopApproval.Done -> {
                             results[index] = probed.result.withToolCallId(call.id)
-                            unannounced += index
+                            if (!probed.readBack) unannounced += index
                         }
                     }
                     else -> Unit
@@ -140,6 +139,7 @@ internal class TurnTools<C>(
             }
             if (pending.isNotEmpty()) {
                 turn.save(checkpoint(results, bindings), RunStatus.Waiting)
+                for (index in unannounced) announce(calls[index], results.getValue(index), emit)
                 turn.paused = pending
                 return null
             }

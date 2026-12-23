@@ -174,8 +174,8 @@ class SettlementProductTest {
     private companion object {
         fun room(id: String): JsonObject = buildJsonObject { put("id", id) }
 
-        fun calls(call: ToolCall, finishReason: FinishReason = FinishReason.ToolCalls): ModelResponse =
-            ModelResponse(Message.Assistant("", listOf(call)), finishReason = finishReason)
+        fun calls(vararg calls: ToolCall, finishReason: FinishReason = FinishReason.ToolCalls): ModelResponse =
+            ModelResponse(Message.Assistant("", calls.toList()), finishReason = finishReason)
     }
 
     private val clock = SetClock()
@@ -285,13 +285,14 @@ class SettlementProductTest {
     }
 
     /** A turn whose model calls the tool of [case] once and then answers; [person] is asked about the write first. */
-    private fun watched(case: Case, person: Person): Watched {
+    private fun watched(case: Case, person: Person, calls: Int = 1): Watched {
         val watched = Watched(FaultyStore(kept), case.tool, Heard(case.heard))
         watched.agent = createAgent {
             model = FakeModel { request ->
                 watched.read = request.messages.filterIsInstance<Message.ToolOutput>().lastOrNull()
                 if (watched.read != null) return@FakeModel ModelResponse(Message.Assistant("done"))
-                calls(ToolCall("call-1", case.tool, room("r-7"), case.argumentsError), case.finishReason)
+                val asked = Array(calls) { ToolCall("call-${it + 1}", case.tool, room("r-${it + 7}"), case.argumentsError) }
+                calls(*asked, finishReason = case.finishReason)
             }
             maxRetries = 0
             case.limit?.let { timeout = it }
@@ -761,10 +762,34 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("A resume sends a second ToolFinished for an approved write that ended before the turn stopped.")
     fun `an approved write that ended is told once although the turn stops before it saves the result`() = runTest {
         for (person in listOf(Person.Approves, Person.Edits)) {
             assertEquals(story(ToolCallOutcome.Completed), SettlementProductTest().resumedUnsaved(person).told(), "$person")
+        }
+    }
+
+    @Test
+    fun `a call a person denied is told once although another call of the reply still waits or the turn stops`() = runTest {
+        for (stops in listOf(false, true)) {
+            val test = SettlementProductTest()
+            val watched = test.watched(Case(handler = { "booked" }), Person.Approves, calls = 2)
+            val (first, second) = assertIs<Turn.AwaitingApproval>(watched.start()).approvals
+            val deny = ApprovalDecision.reject(first.approvalId, by = "bob", message = "too small")
+            if (stops) {
+                watched.store.saveRun = { _, status, save -> if (status == RunStatus.Waiting) reset() else save() }
+                assertIs<IOException>(watched.resume(deny))
+                watched.store.saveRun = { _, _, save -> save() }
+                assertIs<Turn.AwaitingApproval>(watched.resume())
+            } else {
+                assertIs<Turn.AwaitingApproval>(watched.resume(deny))
+            }
+            assertEquals(if (stops) emptyList() else listOf(ToolCallOutcome.Rejected), watched.finished().map { it.outcome }, "stops: $stops")
+
+            assertIs<Turn.Completed>(watched.resume(approval(second.approvalId, Person.Approves)))
+
+            val told = listOf(ToolCallOutcome.Rejected, ToolCallOutcome.Completed)
+            assertEquals(if (stops) told.drop(1) else told, watched.finished().map { it.outcome }, "stops: $stops")
+            assertEquals(listOf(ToolCallOutcome.Completed), watched.heard.calls.map { it.outcome }, "stops: $stops")
         }
     }
 
