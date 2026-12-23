@@ -112,6 +112,7 @@ class SettlementProductTest {
     private class FaultyStore(val kept: InMemoryExecutionStore) : ExecutionStore by kept, RunLeases, RunRecords {
         var startStep: suspend (suspend () -> Long) -> Long = { it() }
         var endStep: suspend (suspend () -> Long) -> Long = { it() }
+        var proposedEvent: suspend (suspend () -> Unit) -> Unit = { it() }
         var endEvent: suspend (suspend () -> Unit) -> Unit = { it() }
         var saveRun: suspend (String, RunStatus, suspend () -> Long) -> Long = { _, _, save -> save() }
 
@@ -129,7 +130,11 @@ class SettlementProductTest {
 
         override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
             val append: suspend () -> Unit = { kept.appendRunEvent(runId, eventId, event) }
-            if (event.getValue("data").jsonObject["from"]?.jsonPrimitive?.content == "Executing") endEvent(append) else append()
+            when {
+                event.getValue("kind").jsonPrimitive.content == "tool.proposed" -> proposedEvent(append)
+                event.getValue("data").jsonObject["from"]?.jsonPrimitive?.content == "Executing" -> endEvent(append)
+                else -> append()
+            }
         }
 
         override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = kept.withRunLease(runId, block)
@@ -714,6 +719,16 @@ class SettlementProductTest {
         }
         for (person in listOf(Person.Approves, Person.Edits)) {
             assertCells(mapOf("$person" to ({ Case(store = started) } to story(ToolCallOutcome.Unknown, runGoesOn = false))), person)
+        }
+    }
+
+    @Test
+    fun `a call whose first event the run's record does not take is streamed to its end`() = runTest {
+        for (tool in listOf("look", "book")) {
+            val test = SettlementProductTest()
+            val watched = test.ended(Case(tool, handler = { error("The handler ran.") }, store = { proposedEvent = { conflict() } }))
+            assertEquals(listOf(ToolCallOutcome.Failed), watched.finished().map { it.outcome }, tool)
+            assertEquals(1, watched.events.filterIsInstance<AgentEvent.ToolStarted>().size, tool)
         }
     }
 

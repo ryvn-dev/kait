@@ -147,11 +147,11 @@ internal class ToolPipeline<C>(
                 within = currentCoroutineContext()[DurableStepElement]?.takeIf { it.state.recorder === recorder }?.step,
             )
         }
-        trace?.proposed()
         val frame = CallFrame(input, tool, trace, CallContext(currentCoroutineContext()))
         val runId = currentCoroutineContext()[KaitRun]?.runId ?: ""
         val request = ToolCallRequest(call, tool).withRunId(runId).withOperationId(input.operationId)
         val end = try {
+            trace?.proposed()
             validate(frame) ?: gate(frame, request) ?: CallEnd(dispatch(frame, wrap(frame)))
         } catch (e: Throwable) {
             CallEnd(answer = null, failure = callFailure(frame, request, e))

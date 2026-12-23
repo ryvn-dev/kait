@@ -126,6 +126,9 @@ pre-release: the API may change in any 0.x version.
     started until it is reconciled.
   - A call that a person denied is streamed also when another call of the
     same reply still waits and the turn pauses again. No stream had it.
+  - A call that stops before its gate because the run's record did not
+    take its first event has a `ToolFinished` after its `ToolStarted`,
+    with `Failed`. It had none.
   - The run's record has every call of a reply that was cut off, or that
     calls a child agent beside other tools, as `Rejected`. It had none of
     them.
