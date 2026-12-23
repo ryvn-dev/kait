@@ -167,6 +167,52 @@ class ResumeOverOpenStepTest {
         )
     }
 
+    /** Runs a reply of two calls without ids, `pay` and then [second], whose end is lost and reconciled as failed; each is read as it ended. */
+    private suspend fun assertReadsItsOwnEnd(second: String) {
+        val calls = listOf("pay" to "o-7", second to "o-8").map { (tool, id) -> ToolCall("", tool, buildJsonObject { put("id", id) }) }
+        fun agent() = createAgent<Unit> {
+            model = FakeModel { request ->
+                requests += request
+                val next = when (request.messages.count { it is Message.ToolOutput }) {
+                    0 -> Message.Assistant("", calls)
+                    2 -> Message.Assistant("", listOf(ToolCall("", "balance", order)))
+                    else -> Message.Assistant("done")
+                }
+                ModelResponse(next)
+            }
+            executionStore = store
+            maxRetries = 0
+            tools {
+                for (name in listOf("pay", "email")) {
+                    writeTool<Order>(name, "Runs $name.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { it, _ -> "$name:${it.id}" }) { it, _, _ ->
+                        if (it.id == "o-7") "Paid, receipt 9." else throw IOException("The answer was lost.")
+                    }
+                }
+                readTool<Order>("balance", "Reads the balance.") { _ -> "12 EUR" }
+            }
+        }
+        runCatching { agent().start("Do both", Unit, "r1", owner = null) }
+        store.reconcileFailed("r1", StepKey("tool-call:0:1", 0), "It never arrived.")
+
+        assertIs<Turn.Completed>(agent().resume("r1", Unit, owner = null))
+
+        val told = requests.last().messages.filterIsInstance<Message.ToolOutput>().map { listOf(it.toolName, it.text, it.isError) }
+        assertEquals(
+            listOf(listOf("pay", "Paid, receipt 9.", false), listOf(second, "It never arrived.", true), listOf("balance", "12 EUR", false)),
+            told,
+        )
+    }
+
+    @Test
+    fun `two writes of one reply to one tool without call ids are each read as their own step ended`() = runBlocking {
+        assertReadsItsOwnEnd(second = "pay")
+    }
+
+    @Test
+    fun `two writes of one reply to two tools without call ids are each read as their own step ended`() = runBlocking {
+        assertReadsItsOwnEnd(second = "email")
+    }
+
     @Test
     fun `what a hook made of a write that is known to have failed stays as the hook left it`() = runBlocking {
         var fails = true

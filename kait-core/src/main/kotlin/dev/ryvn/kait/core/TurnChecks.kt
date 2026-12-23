@@ -113,11 +113,12 @@ private fun TurnProgress.withRecordedEnds(stored: StoredRun, lastAnswer: Int): T
 /**
  * This error result of one of the [calls] of model step [step] as the write's record says it ended, when the model was
  * told that its outcome is unknown: the text says so, or the end was recorded after the turn last saved. The record is
- * that of the call, or one the text names by its idempotency key; a completed one counts before a failed one.
+ * that of the one call with this result's id, or one the text names by its idempotency key; a completed one counts
+ * before a failed one.
  */
 private fun Message.ToolOutput.withRecordedEnd(stored: StoredRun, step: Int, calls: List<ToolCall>): Message.ToolOutput {
-    val index = calls.indexOfFirst { it.id == toolCallId }
-    val own = calls.getOrNull(index)?.let { call -> stored.stepRecord(turnStep(step, index))?.takeIf { stored.startedBy(call, it) } }
+    val index = calls.indices.singleOrNull { calls[it].id == toolCallId }
+    val own = index?.let { stored.stepRecord(turnStep(step, it)) }?.takeIf { calls[index].name == toolName && stored.startedBy(calls[index], it) }
     val named = stored.steps.filter { record ->
         record.intentText("tool").let { it != null && it == toolName } &&
             record.intentText("idempotencyKey")?.let { "$UNKNOWN_FOR'$it'" in text } == true
