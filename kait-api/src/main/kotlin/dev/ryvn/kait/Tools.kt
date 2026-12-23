@@ -177,9 +177,11 @@ public class Tool internal constructor(
      * the tool does not declare is left to the caller. A tool declared with an [approval] is never admitted here:
      * once its checks pass it returns [ToolAdmission.NeedsApproval], which runs nothing until it is given an approval
      * that permits exactly this call. Arguments over 1048576 characters or 64 levels of nesting are denied (KAIT-E142).
+     * In the block of a [KaitRunScope.readStep] a write is denied before its allow check is asked (KAIT-E146).
      */
     @ExperimentalKaitApi
     public suspend fun admit(arguments: JsonObject, context: Any?): ToolAdmission {
+        writeRefusal(this)?.let { return ToolAdmission.Denied(it) }
         argumentsOverLimit(arguments)?.let {
             return ToolAdmission.Denied(ToolException(name, "Tool '$name' was not run: the call has $it. Send smaller arguments."))
         }
@@ -210,7 +212,7 @@ public class Tool internal constructor(
                 ),
             )
         }
-        val inputsOf = approvalInputs ?: return ToolAdmission.Admitted(arguments, declaredKey) { key -> execute(arguments, context, key) }
+        val inputsOf = approvalInputs ?: return ToolAdmission.Admitted(arguments, declaredKey, this) { key -> execute(arguments, context, key) }
         val inputs = try {
             inputsOf(arguments, context)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -321,6 +323,7 @@ public sealed interface ToolAdmission {
         public val arguments: JsonObject,
         /** Idempotency key derived by the tool's key function, or null under [WriteRepeat.NewWrite] or a read with none. */
         public val declaredIdempotencyKey: String?,
+        private val tool: Tool,
         private val run: suspend (String) -> String,
     ) : ToolAdmission {
         private val used = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -329,13 +332,15 @@ public sealed interface ToolAdmission {
          * Runs the handler with [idempotencyKey], once: a second call throws [KaitConfigurationException] KAIT-E134
          * and does not run it, so authority admitted once cannot run again after it was revoked. To retry, call
          * [Tool.admit] again, which runs the allow check again, and execute the new admission with the same key; the
-         * agent runtime also runs its tool restrictions again before each retry.
+         * agent runtime also runs its tool restrictions again before each retry. In the block of a
+         * [KaitRunScope.readStep] a write admitted outside it throws KAIT-E146 and stays unused.
          */
         public suspend fun execute(idempotencyKey: String): String {
             require(idempotencyKey.isNotBlank()) {
                 "ToolAdmission.Admitted.execute needs a non-blank idempotency key; pass " +
                     "declaredIdempotencyKey when present, otherwise a stable id for this call."
             }
+            writeRefusal(tool)?.let { throw it }
             if (!used.compareAndSet(false, true)) {
                 throw KaitConfigurationException(
                     "KAIT-E134",
@@ -413,7 +418,7 @@ public sealed interface ToolAdmission {
         }
 
         private fun admitted(): Admitted =
-            Admitted(arguments, declaredIdempotencyKey) { key -> tool.execute(arguments, context, key) }
+            Admitted(arguments, declaredIdempotencyKey, tool) { key -> tool.execute(arguments, context, key) }
     }
 }
 
