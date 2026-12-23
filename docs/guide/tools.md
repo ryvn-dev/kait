@@ -1,19 +1,21 @@
 # Tools
 
-A tool is a function the model can ask Kait to call. Its arguments are a `@Serializable` data class, and Kait
-generates the JSON schema the model sees from that class. There are two kinds:
+A tool is a function the model can ask Kait to call. After this page you can declare one, decide which calls may run,
+and handle a call that fails or is repeated.
 
-- a **read tool** ([`readTool`](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-tools-builder/read-tool.html)) only looks something up, so it needs nothing else;
-- a **write tool** ([`writeTool`](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-tools-builder/write-tool.html)) changes something outside the agent, such as an order or a booking, so it needs a
-  check that decides whether each call may run, and a decision about what happens when a call is repeated.
+The arguments of a tool are a `@Serializable` data class, and Kait generates the JSON schema the model sees from that
+class. There are two kinds of tool:
+
+- A read tool ([`readTool`](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-tools-builder/read-tool.html)) only looks something up, so it needs nothing else.
+- A write tool ([`writeTool`](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-tools-builder/write-tool.html)) changes something outside the agent, such as an order or a booking. It needs a check that
+  decides whether each call may run, and a decision about what happens when a call is repeated.
 
 Every snippet on this page compiles in the repository's build. Error codes are explained in
 the [error reference](../errors.md).
 
 ## A read tool
 
-The JSON schema is generated from your data class — you never write it by
-hand:
+This agent has one read tool. Kait generates the JSON schema from `WeatherInput`, so you never write it by hand:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/tools/Tools.kt#weather-tool+weather-invoke -->
 ```kotlin
@@ -40,26 +42,26 @@ val result = agent.invoke("What's the weather in Taipei?")
 // and returns the final answer.
 ```
 
-`weatherService` stands for your own code. `reasoningEffort = "none"` is there because `gpt-6-luna` calls tools on
-Chat Completions only with it; see [Models](models.md) for the setting and its values.
+`weatherService` stands for your own code. The example sets `reasoningEffort = "none"` because `gpt-6-luna` calls tools
+on Chat Completions only with that value. See [Models](models.md) for the setting and its values.
 
-`readTool<...>` registrations are read tools: quiet by default, no
-ceremony.
+A tool you register with `readTool<...>` is a read tool, and needs nothing more than this.
 
 ## No arguments, one argument, or a typed result
 
-Tool arguments are always a JSON object, so a tool that takes one value still takes a data class with one field,
-such as `City(val name: String)`. An input type that is not an object, such as `String` or `List<String>`, fails
-when the tool is registered, with `KAIT-E207`.
+Tool arguments are always a JSON object, so a tool that takes one value still takes a data class with one field, such as
+`City(val name: String)`. If the input type is not an object, such as `String` or `List<String>`, registering the tool
+fails with `KAIT-E207`.
 
-Two experimental shapes skip the text step:
-`readTool<City, Forecast>(...) { city -> Forecast(...) }` sends a
-`@Serializable` result as its JSON (a `String` as it is), and
-`readTool("clock", "Current time") { -> now() }` takes no arguments.
-Both need the opt-in `@OptIn(ExperimentalKaitApi::class)`, or for the
-whole module the compiler option
-`-opt-in=dev.ryvn.kait.ExperimentalKaitApi`, in `build.gradle.kts`
-`kotlin { compilerOptions { optIn.add("dev.ryvn.kait.ExperimentalKaitApi") } }`:
+Two more shapes are experimental:
+
+- `readTool<City, Forecast>(...) { city -> Forecast(...) }` sends a `@Serializable` result as its JSON, and a `String`
+  as it is.
+- `readTool("clock", "Current time") { -> now() }` takes no arguments.
+
+Both need an opt-in. Add `@OptIn(ExperimentalKaitApi::class)`, or, for the whole module, the compiler option
+`-opt-in=dev.ryvn.kait.ExperimentalKaitApi`. In `build.gradle.kts`, that option is
+`kotlin { compilerOptions { optIn.add("dev.ryvn.kait.ExperimentalKaitApi") } }`. This example uses the annotation:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ToolShapes.kt#shapes -->
 ```kotlin
@@ -89,13 +91,13 @@ val agent = createAgent {
 }
 ```
 
-With only the input type named, as in `readTool<City>`, the function returns `String`. Name both types,
-`readTool<City, Forecast>`, to return a value.
+If you name only the input type, as in `readTool<City>`, the function returns `String`. To return a value, name both
+types: `readTool<City, Forecast>`.
 
 ## Say what an argument means
 
-The model sees each argument's name and type. When those do not say enough, such as a date format or a unit, add the
-experimental `@Description` to the property:
+The model sees each argument's name and type. If those do not say enough, for example about a date format or a unit, add
+the experimental `@Description` to the property:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/DescribedArguments.kt#described-arguments -->
 ```kotlin
@@ -113,47 +115,49 @@ data class SearchFlights(
 )
 ```
 
-The text goes into the tool's JSON schema as the property's `description`, in nested classes too. It is advice to the
-model, not a check: validate the value in the tool, or in `allow` for a write.
+The text becomes the property's `description` in the tool's JSON schema, in nested classes too. It is advice to the
+model, not a check. Validate the value in the tool, or in `allow` for a write.
 
 ## When a tool fails
 
-Tool errors are fed back to the model instead of failing the request
-(set `throwOnToolError = true` to change that). That includes
-malformed tool-argument JSON from the provider: the tool is never
-executed with invented input; the model receives an error result and
-can call again with valid arguments. From the handler of a write,
-throw `ToolException` only when nothing took effect: it records the
-call as failed, so the model may try again. Any other exception leaves
-the write's outcome unknown (`KAIT-E123`), which is right whenever the
-other system may have done the work. When a write's handler runs another
-agent or a durable step, the writes in there count too: the outer write
-is unknown when one of them is unknown, also when the handler returns
-normally, and when one took effect before the handler failed, also with
-`ToolException`. That holds for a write in a stream the handler cut off
-with a time limit of its own as well. Arguments over 1048576
-characters, or nested deeper than 64 levels, are treated the same
-way, whichever model sent them (`KAIT-E142`). A call to a tool that
-does not exist is answered with the names it can use, "Unknown tool
-'wether'. Tools you can call: weather, forecast.": those offered in
-that model request, at most 50, and never one you hid from the model.
-The model reads a
-`ToolException`'s own message, and an argument decoding error, as
-written; for any other exception it reads only that the tool failed,
-with `KAIT-E104`, never the exception's message, which can carry hosts,
-SQL or keys. Set the
-experimental `toolErrorText = { toolName, error -> ... }` to write
-that text yourself. Each failed tool call is logged once at WARN on
-`dev.ryvn.kait.core.ToolCalls` (the exception attached, except a
-`ToolException`); set the
-experimental `onToolError = { toolName, error -> ... }` to report it yourself
-instead. The call's outcome is settled before `onToolError` runs: an
-exception it throws fails the run and never changes the outcome. After a
-write whose outcome is unknown, the run then fails with `KAIT-E123`.
+By default, the model receives a tool's error and the request does not fail. To fail the request instead, set
+`throwOnToolError = true`.
 
-So a failing tool shows up in four places:
+The same holds for malformed tool-argument JSON from the provider. The tool is never executed with invented input: the
+model receives an error result and can call again with valid arguments. Arguments over 1048576 characters, or nested
+deeper than 64 levels, are treated the same way, whichever model sent them (`KAIT-E142`).
 
-- in your logs, as that WARN line, once your application has an SLF4J binding (Kait ships the SLF4J API only);
+If the model calls a tool that does not exist, Kait answers with the names it can use, for example "Unknown tool
+'wether'. Tools you can call: weather, forecast." The names are those offered in that model request, at most 50, and
+never one you hid from the model.
+
+The model reads a `ToolException`'s own message, and an argument decoding error, as written. For any other exception it
+reads only that the tool failed, with `KAIT-E104`. It never reads that exception's message, which can carry hosts, SQL
+or keys. To write the text yourself, set the experimental `toolErrorText = { toolName, error -> ... }`.
+
+In the handler of a write, the exception you throw also decides the recorded outcome:
+
+- Throw `ToolException` only when nothing took effect. It records the call as failed, so the model may try again.
+- Any other exception leaves the write's outcome unknown (`KAIT-E123`). That is right whenever the other system may have
+  done the work.
+
+When a write's handler runs another agent or a durable step, the writes in there count too. The outer write is
+then also unknown in these cases:
+
+- One of those writes is unknown, even when the handler returns normally.
+- One of those writes took effect before the handler failed, even when it failed with `ToolException`.
+
+Both cases include a write in a stream that the handler cut off with a time limit of its own.
+
+Kait logs each failed tool call once, at WARN, on `dev.ryvn.kait.core.ToolCalls`, with the exception attached unless it
+is a `ToolException`. To report the failure yourself instead, set the experimental
+`onToolError = { toolName, error -> ... }`. The call's outcome is settled before `onToolError` runs, so an exception it
+throws fails the run and never changes the outcome. If it throws after a write whose outcome is unknown, the run fails
+with `KAIT-E123`.
+
+A failing tool shows up in four places:
+
+- in your logs, as that WARN line, if your application has an SLF4J binding (Kait ships the SLF4J API only);
 - in `onToolError`, which replaces the log line:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ToolShapes.kt#on-tool-error -->
@@ -178,14 +182,13 @@ agent.stream("What is the weather in Oslo?").collect { event ->
 }
 ```
 
-- in `listenerMiddleware`, whose `AgentListener` hears about every tool call
+- in `listenerMiddleware`, whose `AgentListener` is told about every tool call
   ([run observability](../production.md#run-observability)).
 
 ## Check a result before the model reads it
 
-A tool can succeed and still return something the model should not
-use. A `wrapToolCall` middleware runs around the tool, so it sees the
-result first and can return another one:
+A tool can succeed and still return something the model should not use. A `wrapToolCall` middleware runs around the
+tool, so it sees the result first and can return another one:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/CheckedResult.kt#checked-result -->
 ```kotlin
@@ -206,25 +209,21 @@ middleware {
 }
 ```
 
-`result.text` is what the model would read; for a tool with a typed
-result it is that result as JSON. An error returned for a read takes
-the place of the answer, and the run goes on.
+`result.text` is what the model would read. For a tool with a typed result, it is that result as JSON. An error returned
+for a read takes the place of the answer, and the run continues.
 
-A write has already run when its result gets here. The middleware can
-change the text the model reads, never the write's outcome or its
-error flag, so check a write's input in
-[`allow`](#the-check-that-runs-first) instead, before it runs. Return
-only after `handler` returned: a write that is still running when the
-middleware returns or throws has an unknown outcome (`KAIT-E123`),
-whatever it does later.
+A write has already run when its result gets here. The middleware can change the text the model reads, but never the
+write's outcome or its error flag. To check a write's input before it runs, use
+[`allow`](#the-check-that-runs-first) instead.
+
+Return only after `handler` returned. If a write is still running when the middleware returns or throws, its outcome is
+unknown (`KAIT-E123`), whatever it does later.
 
 ## A write tool
 
-A tool that modifies external state is a `writeTool`, and
-its `allow` check is a required parameter with no default, so a
-`writeTool` without a check does not compile. Which tools write is
-your word: Kait does not catch a write declared with `readTool`,
-where the check is optional.
+A tool that modifies external state is a `writeTool`. Its `allow` check is a required parameter with no default, so a
+`writeTool` without a check does not compile. You declare which tools write: Kait does not catch a write declared with
+`readTool`, where the check is optional.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/writetool/WriteTool.kt -->
 ```kotlin
@@ -272,15 +271,16 @@ val agent = createAgent<Caller> {
 
 ### The check that runs first
 
-The tool's own `allow` runs first, then each agent-wide
-`restrictTools(name) { request, context -> ToolDecision }` rule in
-registration order, all in the core gate before any `wrapToolCall`
-middleware. The first `Deny` stops the call; a throwing check
-denies. A denial never executes the write: the model sees
-`Error: tool call denied: <reason>`, or `ToolDeniedException`
-(`KAIT-E114`, outcome `RunOutcome.Rejected`) is thrown when
-`throwOnToolError = true`. `allow` may suspend, for example to ask
-a person, bounded by the run timeout; this is not pause and
+The checks run in the core gate, before any `wrapToolCall` middleware, in this order:
+
+1. The tool's own `allow`.
+2. Each agent-wide `restrictTools(name) { request, context -> ToolDecision }` rule, in registration order.
+
+The first `Deny` stops the call, and a check that throws denies it. A denial never executes the write. The model sees
+`Error: tool call denied: <reason>`. If `throwOnToolError = true`, `ToolDeniedException` is thrown instead
+(`KAIT-E114`, outcome `RunOutcome.Rejected`).
+
+`allow` can suspend, for example to ask a person. The run timeout bounds that wait, and the run does not pause and
 resume.
 
 To test a rule, script the call with the fake model and look at how it ended. A denied call finishes with the outcome
@@ -344,35 +344,28 @@ class DeniedCallTest {
 ### Repeated calls and the idempotency key
 
 A call can reach your write function more than once: a retry, a repeated turn, or a model that asks twice. The
-idempotency key is how the system you write to recognises a repeat. The declared idempotency key is computed at the gate,
-replaces the default key on `ToolCallRequest.idempotencyKey`, and
-is always handed to the handler as its third parameter, so your repository
-can deduplicate retries of the same logical write. Under
-`repeat = WriteRepeat.NewWrite` the key is the operation id
-`runId:step:index`: the run id, the model step (from 0) and the
-call's position in that step (from 0); `%`, `:` and `@` in the run
-id are written `%25`, `%3A` and `%40`, so two runs never share a
-key. Core does
-not dedupe execution itself. Each `invoke` and `stream` mints a new
-run id, so under `WriteRepeat.NewWrite` a retried turn gets a new key
-and the write happens again; reusing one run id makes those keys
-collide across different writes. Stability comes
-from your declared key being deterministic for the same logical call.
-Never put a request, message or run id in the key: the same write asked
-again in a new request then runs twice.
-One write is refused outright: in a store-backed run scope
-(experimental), a `WriteRepeat.NewWrite` write called outside the
-experimental `durableStep` is refused before it runs (`KAIT-E218`), because a resumed scope could hand a
-different write an earlier write's key. Declare a key on the write
-tool, or call it inside `durableStep` ([details](../production.md#when-a-write-can-run-twice)).
+idempotency key is how the system you write to recognises a repeat. Kait's core does not deduplicate execution itself.
+
+The key you declare is computed at the gate and replaces the default key on `ToolCallRequest.idempotencyKey`. The
+handler always receives it as its third parameter, so your repository can deduplicate retries of the same logical write.
+The key is stable only as far as your function is deterministic for the same logical call. Never put a request, message
+or run id in the key: the same write asked again in a new request then runs twice.
+
+Under `repeat = WriteRepeat.NewWrite`, the key is the operation id `runId:step:index`: the run id, the model step (from
+0) and the call's position in that step (from 0). In the run id, `%`, `:` and `@` are written `%25`, `%3A` and `%40`, so
+two runs never share a key. Each `invoke` and `stream` mints a new run id, so a retried turn gets a new key and the write
+happens again. If you reuse one run id, those keys collide across different writes.
+
+One write is refused outright. In a store-backed run scope (experimental), a `WriteRepeat.NewWrite` write called outside
+the experimental `durableStep` is refused before it runs (`KAIT-E218`), because a resumed scope could hand a different
+write an earlier write's key. Declare a key on the write tool, or call it inside `durableStep` (see
+[When a write can run twice](../production.md#when-a-write-can-run-twice)).
 
 ### Before you repeat a failed run
 
-The result of `invoke` does not say whether a write ran, and neither
-does the exception it throws. Before you call `invoke` again, ask a
-`WriteCallRecorder` (experimental) in the coroutine context whether a
-write was called. If one was, do not repeat the run: ask the system it
-wrote to, by the idempotency key:
+The result of `invoke` does not say whether a write ran, and neither does the exception it throws. Before you call
+`invoke` again, ask a `WriteCallRecorder` (experimental) in the coroutine context whether a write was called. If one
+was, do not repeat the run. Ask the system it wrote to, by the idempotency key:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/RepeatedRun.kt#write-called -->
 ```kotlin
@@ -386,21 +379,16 @@ return try {
 }
 ```
 
-The recorder is told that a write's handler is about to run, not how it
-ended. The outcome is in `ToolFinished.outcome` of a stream and in the
-`ToolCallRecord` of a listener. It hears the writes that run in
-coroutines under that context, not one your tool starts in another
-scope.
+The recorder is told that a write's handler is about to run, not how it ended. The outcome is in `ToolFinished.outcome`
+of a stream and in the `ToolCallRecord` of a listener. The recorder hears the writes that run in coroutines under that
+context. It does not hear one your tool starts in another scope.
 
 ## A booking agent
 
-A booking agent is read tools for search and availability plus a
-`writeTool` for the booking itself, whose required `allow` check
-carries the user's confirmation and whose declared idempotency
-key, minted by trusted application code in the caller context and
-never invented by the model, lets your system drop a repeat:
-Kait still calls the tool again on a retry, so the booking
-system deduplicates on that key:
+A booking agent has read tools for search and availability, and a `writeTool` for the booking itself. The required
+`allow` check carries the user's confirmation. The declared idempotency key lets your system drop a repeat. Trusted
+application code mints that key in the caller context, and the model never invents it. Kait still calls the tool again
+on a retry, so the booking system deduplicates on that key:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/booking/Booking.kt#booking -->
 ```kotlin
@@ -442,25 +430,26 @@ val bookingAgent = createAgent<BookingCaller> {
 }
 ```
 
-`hotels` and `bookings` stand for your own services. Multi-turn history and Ktor JSON/SSE routes come from the
-checkpointer and `kait-ktor`; see [memory](memory.md) and [Ktor](ktor.md). Mock providers and
-`FakeModel` make the POC runnable before any real booking API
-exists. [`examples/booking`](../../examples/booking) is the complete app.
+`hotels` and `bookings` stand for your own services. Multi-turn history comes from the checkpointer, and Ktor JSON and
+SSE routes come from `kait-ktor`; see [memory](memory.md) and [Ktor](ktor.md). With mock providers and `FakeModel`, you
+can run a proof of concept before any real booking API exists. [`examples/booking`](../../examples/booking) is the
+complete app.
 
 ## Approval by a person (experimental)
 
 A write tool can wait for a person. Declare it with `approval = requireApproval(...)`, give the agent an
-`executionStore`, and run the turn with `start` instead of `invoke`. The turn pauses before the write, and `resume` goes
-on once someone decided, in this process or another one. `invoke` and `stream` refuse a step that calls such a tool
-(`KAIT-E135`) before any of its tools runs.
+`executionStore`, and run the turn with `start` instead of `invoke`. The turn pauses before the write. After someone has
+decided, `resume` continues it, in this process or another one. `invoke` and `stream` refuse a step that calls such a
+tool (`KAIT-E135`) before any of its tools runs.
 
-How to build it: [Approval by a person](approval.md), or [the shortest whole program](../recipes/approve-a-tool-call.md).
+To build it, see [Approval by a person](approval.md) or
+[the shortest whole program](../recipes/approve-a-tool-call.md).
 
 ## Tools in a library (experimental)
 
-A library of tools depends on `kait-api` alone and offers one function that registers them. Beside it, publish a
-`ToolContract`: which tools read and which write, what the library guarantees, and what it does not. `OrderBook` stands
-for your own service:
+A library of tools depends on `kait-api` alone and offers one function that registers them. Publish a `ToolContract`
+with it, which says which tools read and which write, what the library guarantees, and what it does not. `OrderBook`
+stands for your own service:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderTools.kt#order-tools -->
 ```kotlin
@@ -502,11 +491,16 @@ fun orderToolsContract(): ToolContract = ToolContract(
 ```
 
 `card(tools)` prints the contract as plain text. For each tool it adds what follows from how the tool is registered:
-whether a call is a stored step, what a resume does with it, what happens in the block of a [read
-step](../durable-steps.md#read-steps), and what the run record shows. For a write whose approval has an `onlyWhen` it
-says that a rule decides which calls need a person, whether the rule counts the turn's earlier calls, and where the
-approver reads its reason. A contract that disagrees with the tools, such as a write listed under `reads`, throws and
-names the fix, so one test keeps it true:
+
+- whether a call is a stored step
+- what a resume does with it
+- what happens in the block of a [read step](../durable-steps.md#read-steps)
+- what the run record shows
+
+For a write whose approval has an `onlyWhen`, the card says that a rule decides which calls need a person, whether the
+rule counts the turn's earlier calls, and where the approver reads its reason. If a contract disagrees with the tools,
+for example because it lists a write under `reads`, `card` throws and names the fix. One test therefore keeps the
+contract true:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderToolsTest.kt#order-tools-card -->
 ```kotlin
@@ -518,9 +512,9 @@ fun `the order tools keep their contract`() {
 }
 ```
 
-A limit on calls belongs to the agent, not to the library. Give `card` the agent's manifest too, and each tool shows
-every `toolCallLimitMiddleware` that counts its calls, and a tool with an approval says whether an approver may change
-its arguments:
+A limit on calls belongs to the agent, not to the library. To show the limits, give `card` the agent's manifest too.
+Each tool then shows every `toolCallLimitMiddleware` that counts its calls, and a tool with an approval says whether an
+approver may change its arguments:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderToolsTest.kt#order-tools-limit -->
 ```kotlin
@@ -537,29 +531,25 @@ fun `the card of an agent's order tools names their limit`() {
 }
 ```
 
-The guarantees themselves are the library's word: Kait prints them and does not check them. `sqlToolsContract()` and
+The library states the guarantees: Kait prints them and does not check them. `sqlToolsContract()` and
 `searchToolsContract()` are the contracts of the [SQL](sql-tools.md) and [retrieval](retrieval.md) tools.
 
 ## Error codes and the agent manifest
 
-Every `KaitException` carries a stable diagnostic `code`:
-`KAIT-E1xx` runtime, `KAIT-E2xx` configuration/registration,
-`KAIT-E3xx` provider (every one in the [error reference](../errors.md)). `KaitException` is
-sealed but gains subclasses in minor releases, so a `when` over it
-needs an `else` branch. And
-`agent.manifestJson()` returns a versioned, machine-readable
-agent manifest (experimental, opt-in) — tools with `writes`/`allow`
-presence, whether a person approves it, and restriction names,
-middleware, provider kind, and limits with what each counts over — so coding agents and
-tooling can inspect what an agent may do without reading its code.
+Every `KaitException` carries a stable diagnostic `code`: `KAIT-E1xx` for the runtime, `KAIT-E2xx` for configuration and
+registration, and `KAIT-E3xx` for the provider. The [error reference](../errors.md) has every one. `KaitException` is
+sealed but gains subclasses in minor releases, so a `when` over it needs an `else` branch.
+
+`agent.manifestJson()` returns a versioned, machine-readable agent manifest (experimental, opt-in). Coding agents and
+tooling can use it to inspect what an agent may do without reading its code. The manifest has the middleware, the
+provider kind, the limits with what each counts over, and the tools. For each tool it has the presence of `writes` and
+`allow`, whether a person approves it, and the restriction names.
 
 ## MCP tools (experimental)
 
-`kait-mcp` builds on the official MCP Kotlin SDK; Kait does not
-reimplement the protocol. Import tools from a connected MCP client —
-external metadata is not authorization, so a tool counts as read-only
-only when your code lists it in `readOnly`; every other imported tool
-is a write tool gated by your `allow` check, denying by default:
+`kait-mcp` builds on the official MCP Kotlin SDK; Kait does not reimplement the protocol. You import tools from a
+connected MCP client. External metadata is not authorization, so a tool counts as read-only only when your code lists it
+in `readOnly`. Every other imported tool is a write tool gated by your `allow` check, denying by default:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/mcp/McpImport.kt#mcp-import -->
 ```kotlin
@@ -585,65 +575,52 @@ suspend fun bookingAgent(client: Client, model: ChatModel): Agent<Unit> {
 }
 ```
 
-An imported write sends its Kait idempotency key (`sha256:` and the
-hex SHA-256 of the tool's operation id, so the run id never reaches
-the server) in the `tools/call` request's `_meta` under
-`dev.ryvn.kait/idempotencyKey`, a Kait convention and not part of MCP,
-so the server deduplicates a repeated write only if it reads that
-key; a tool exported with `kaitTools` does. Read calls send none.
+An imported write sends its Kait idempotency key in the `_meta` of the `tools/call` request, under
+`dev.ryvn.kait/idempotencyKey`. The key is `sha256:` and the hex SHA-256 of the tool's operation id, so the run id never
+reaches the server. The field is a Kait convention and not part of MCP, so the server deduplicates a repeated write only
+if it reads that key. A tool exported with `kaitTools` does. Read calls send no key.
 
-When the server is a Kait server too and the write may have taken effect
-there, its error result says so in `_meta` (`dev.ryvn.kait/outcome` =
-`unknown`), and the write ends as an unknown outcome (KAIT-E123) here as
-well, with the key that was sent as `intentId`. Any other error result
-of a write counts as failed, on the server's word
-([limitations](../limitations.md#tools-and-concurrency)).
+If the server is a Kait server too and the write may have taken effect there, its error result says so in `_meta`
+(`dev.ryvn.kait/outcome` = `unknown`). The write then ends as an unknown outcome (KAIT-E123) here as well, with the key
+that was sent as `intentId`. Any other error result of a write counts as failed. For that, Kait relies on what the
+server says (see [Limitations](../limitations.md#tools-and-concurrency)).
 
-The model reads a result's text blocks, or its structured content when
-there is no text. Kait does not forward images, audio or resources: for
-each kind it leaves out, the text ends with a line such as
-`[image/png content not shown]` or `[resource content not shown]`, so
-the model never takes a result it cannot see for an empty one.
+The model reads a result's text blocks, or its structured content when there is no text. Kait does not forward images,
+audio or resources. For each kind it leaves out, the text ends with a line such as `[image/png content not shown]` or
+`[resource content not shown]`, so the model never takes a result it cannot see for an empty one.
 
-The MCP SDK gives up on a call after 60 seconds. Pass `callTimeout`,
-from 1 millisecond to 24 hours, to `mcpTools` or `pinnedMcpTools` for
-another limit on each call; the agent's `timeout` still bounds the
-whole run. A write that runs over ends as an unknown outcome
-(KAIT-E123), since the server may still carry it out.
+The MCP SDK gives up on a call after 60 seconds. To set another limit on each call, pass `callTimeout`, from 1
+millisecond to 24 hours, to `mcpTools` or `pinnedMcpTools`. The agent's `timeout` still bounds the whole run. A write
+that runs over ends as an unknown outcome (KAIT-E123), because the server may still carry it out.
 
-Export works the other way:
-`server.kaitTools(context) { readTool(...); writeTool(...) }`
-registers the same gated tools on an MCP `Server`, and a denied
-write returns an MCP error result without executing. A tool that
-throws a `ToolException` answers with its message; any other failure
-answers only that the tool failed, with the code of a Kait
-exception, and for a write, unless the failure is a configuration
-error, that no result was recorded and it may have taken effect.
+To export tools, call `server.kaitTools(context) { readTool(...); writeTool(...) }`. It registers the same gated tools on
+an MCP `Server`, and a denied write returns an MCP error result without executing. What the client reads when a tool
+fails depends on the failure:
 
-An exported write declared with `WriteRepeat.NewWrite` gets the key the
-request carries under `dev.ryvn.kait/idempotencyKey`, as
-`<tool name>:<key>`, when that key has the form an imported write sends:
-`sha256:` and 64 lowercase hex digits. With no such key it gets a new one
-on every MCP call. The caller chooses the key it sends, Kait does not
-check it, and all clients of a server share one key space, so a client
-that sends another's key names the other's write. Declare an
-`idempotencyKey` function where that matters, or when clients that send
-no key may retry; it always wins over a received key.
+- If the tool throws a `ToolException`, the answer is its message.
+- For any other failure, the answer says only that the tool failed, with the code if the failure is a Kait exception.
+  For a write, unless the failure is a configuration error, it says that no result was recorded and that the write may
+  have taken effect.
 
-Clients see
-`readOnlyHint` true for a read tool and false for a write. An MCP
-server cannot wait for a person, so a tool declared with
-`requireApproval` is refused when the server is set up (KAIT-E135) and
-none of the block's tools is exported.
-Transport setup, OAuth, and tenant scoping stay with your application
-and the SDK; `kait-mcp` is experimental and unpublished for the alpha:
-it is not part of the default `kait` artifact and no `kait-mcp`
-artifact is published with the alpha release.
+An exported write declared with `WriteRepeat.NewWrite` gets the key the request carries under
+`dev.ryvn.kait/idempotencyKey`, as `<tool name>:<key>`, when that key has the form an imported write sends: `sha256:` and
+64 lowercase hex digits. With no such key it gets a new one on every MCP call.
+
+The caller chooses the key it sends. Kait does not check it, and all clients of a server share one key space, so a client
+that sends another's key names the other's write. Where that matters, or when clients that send no key may retry, declare
+an `idempotencyKey` function. It always wins over a received key.
+
+Clients see `readOnlyHint` true for a read tool and false for a write. An MCP server cannot wait for a person, so a tool
+declared with `requireApproval` is refused when the server is set up (KAIT-E135), and none of the block's tools is
+exported.
+
+Transport setup, OAuth, and tenant scoping stay with your application and the SDK. `kait-mcp` is experimental and
+unpublished for the alpha: it is not part of the default `kait` artifact, and no `kait-mcp` artifact is published with
+the alpha release.
 
 ### Let a person approve an imported write
 
-`approval` returns, for each imported tool, how a person approves its
-calls, or null for a tool that needs no one:
+`approval` returns, for each imported tool, how a person approves its calls, or null for a tool that needs no one:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ApprovedMcpTools.kt#approved-mcp-tools -->
 ```kotlin
@@ -663,21 +640,15 @@ suspend fun approvedBookingTools(client: Client): List<Tool> = mcpTools<Staff>(
 ) { name, _, _ -> if (name == "create_booking") ToolDecision.Allow else ToolDecision.Deny("not offered: $name") }
 ```
 
-The functions of `requireApproval` read the call's arguments as a
-`JsonObject`, and that object is what the approver sees. `allow` still
-decides first. Give the agent an `executionStore` and run its turns
-with `start` and `resume`, as for
-[any tool a person approves](approval.md). An
-approval for a tool in `readOnly` is refused at import with
-`KAIT-E211`. `externalTool` takes the same `approval` for a tool you
-register from a JSON schema yourself.
+The functions of `requireApproval` read the call's arguments as a `JsonObject`, and that object is what the approver
+sees. `allow` still decides first. Give the agent an `executionStore` and run its turns with `start` and `resume`, as for
+[any tool a person approves](approval.md). An approval for a tool in `readOnly` is refused at import with `KAIT-E211`.
+`externalTool` takes the same `approval` for a tool you register from a JSON schema yourself.
 
 ### Pin the descriptions you reviewed
 
-A tool's description goes to the model, and the server can change it
-at any time. `pinnedMcpTools` imports only the tools you name in
-`pins`, and only while the server describes each one with the text you
-reviewed:
+A tool's description goes to the model, and the server can change it at any time. `pinnedMcpTools` imports only the tools
+you name in `pins`, and only while the server describes each one with the text you reviewed:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/PinnedMcpTools.kt#pinned-mcp-tools -->
 ```kotlin
@@ -694,31 +665,29 @@ suspend fun reviewedBookingTools(client: Client): List<Tool> = pinnedMcpTools<Un
 ) { name, _, _ -> ToolDecision.Deny("confirm first: $name") }
 ```
 
-To make a pin, read the description the server sends
-(`client.listTools()` returns it; a tool without one shows the model
-its title, or else its name), decide that you accept it, and put
-`sha256:` before the digits this prints:
+To make a pin:
+
+1. Read the description the server sends. `client.listTools()` returns it. A tool without one shows the model its title,
+   or else its name.
+2. Decide that you accept it.
+3. Put `sha256:` before the digits this command prints:
 
 ```sh
 description='Search hotels by city and dates.'
 printf %s "$description" | sha256sum   # macOS: shasum -a 256
 ```
 
-Use `printf %s`, not `echo`: the text is compared byte for byte as
-UTF-8, so a line ending at the end is another description, and so is a
-changed space or letter case. If one pinned tool is missing, listed
-twice or described differently, the call throws KAIT-E229 and imports
-nothing. The message does not contain the new digest, so that a new
+Use `printf %s`, not `echo`. The text is compared byte for byte as UTF-8, so a line ending at the end is another
+description, and so is a changed space or letter case. If one pinned tool is missing, listed twice or described
+differently, the call throws KAIT-E229 and imports nothing. The message does not contain the new digest, so that a new
 pin starts with reading the new text.
 
 What a pin does not cover:
 
-- the tool's input schema, including the descriptions inside it, which
-  the model reads too;
-- what the server does when the tool is called, and what it returns;
-- a change the server makes after the import: tools already imported
-  keep the description you reviewed, and the next `pinnedMcpTools`
-  call checks again.
+- the tool's input schema, including the descriptions inside it, which the model reads too
+- what the server does when the tool is called, and what it returns
+- a change the server makes after the import: tools already imported keep the description you reviewed, and the next
+  `pinnedMcpTools` call checks again
 
-A pin is not an approval either: a pinned tool outside `readOnly` is
-still a write tool gated by `allow`, denying by default.
+A pin is not an approval either. A pinned tool outside `readOnly` is still a write tool gated by `allow`, denying by
+default.
