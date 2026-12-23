@@ -43,7 +43,7 @@ internal class WriteSearch<A>(
 
         val clean = history(emptyList(), null)
         clean.misuse?.let { return unusable(it) }
-        clean.broken?.let { return counterexample(listOf(clean), "It needs no fault: the scenario breaks this rule by itself.") }
+        clean.broken?.let { return counterexample(listOf(clean), "The search ended at this history.") }
         unusableScenario(clean)?.let { return unusable(it) }
         val again = history(emptyList(), clean)
         if (again.events != clean.events) return unusable(notTheSame(clean, again))
@@ -173,10 +173,12 @@ internal class WriteSearch<A>(
         val broken = shortest.broken!!
         val text = buildString {
             appendLine("verifyWrites found a counterexample. Broken rule: ${broken.rule}.")
-            appendLine("Found: ${broken.found}.")
+            appendLine("Found: ${broken.found.trimEnd('.')}.")
             appendLine("What to do: ${broken.advice}")
             if (shortest.faults.isNotEmpty()) {
                 appendLine("Replay this history alone: add  replay = listOf(\"${id(shortest)}\"), budget = 0  to verifyWrites(...).")
+            } else {
+                appendLine("It needs no fault: every run of the scenario breaks this rule.")
             }
             appendHistory(shortest, shortest.steps.take(broken.after))
             val others = byRule.filter { it !== shortest }

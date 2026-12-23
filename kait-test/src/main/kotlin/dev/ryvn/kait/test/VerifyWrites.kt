@@ -115,7 +115,11 @@ public class WriteScenario<A> internal constructor() {
 
     /**
      * A rule of your own: [check] runs at the end of every history, on a new process without faults, and throws when the
-     * rule is broken, as `assertEquals` does. [rule] is the sentence the report prints.
+     * rule is broken, as `assertEquals` does. [rule] is the sentence the report prints. It prints the message of what
+     * [check] throws too, so put the numbers there: `assertTrue(paid <= 100, "$paid was paid")`.
+     *
+     * A check that failed runs again on the effects up to each write, to name the write that broke the rule; so it reads
+     * and changes nothing.
      */
     public fun invariant(rule: String, check: suspend CrashTest.Process.(app: A) -> Unit) {
         require(rule.isNotBlank()) { "invariant got a blank rule. Say in a sentence what must hold, such as \"at most 100 is paid\"." }

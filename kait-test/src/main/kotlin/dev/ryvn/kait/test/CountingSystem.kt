@@ -76,6 +76,14 @@ public class CountingSystem {
 
     internal fun firstAnswer(key: String): String? = synchronized(lock) { done.firstOrNull { it.first == key }?.second }
 
+    /** This system as it was after its first [calls] calls and [effects] effects, without its faults and its [watch]. */
+    internal fun asOf(calls: Int, effects: Int): CountingSystem = CountingSystem().also { earlier ->
+        synchronized(lock) {
+            earlier.called += called.take(calls)
+            earlier.done += done.take(effects)
+        }
+    }
+
     /** One effect under [key], as [act] makes it when nothing goes wrong. */
     internal fun effect(key: String, answer: String): Unit = synchronized(lock) { done += key to answer }
 

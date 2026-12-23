@@ -61,6 +61,9 @@ internal class WriteHistory<A>(
         override fun toString(): String = "step \"${step.id}\" of run \"$runId\""
     }
 
+    /** The effect that step number [step] tells of, after [calls] calls to the outside system. */
+    private class Made(val key: String, val calls: Int, val step: Int)
+
     private class Pending(val key: String, val answer: String, val write: Write?, val landsAt: Instant)
 
     private val lock = Any()
@@ -95,6 +98,7 @@ internal class WriteHistory<A>(
     private val pending = mutableListOf<Pending>()
     private val askedTooEarly = mutableSetOf<String>()
     private var effectsOutsideWrites = 0
+    private val made = mutableListOf<Made>()
     private val answers = LinkedHashMap<String, Answer>()
     private val lastThrown = LinkedHashMap<String, Exception?>()
 
@@ -556,6 +560,7 @@ internal class WriteHistory<A>(
         if (write == null) effectsOutsideWrites++ else write.effects++
         val times = system.effects.count { it == key }
         say("The write with key \"$key\" takes effect" + if (times > 1) ", for the ${if (times == 2) "second" else "${times}th"} time" else "")
+        made += Made(key, system.calls.size, steps.size)
         if (times > 1) {
             breaks(
                 "One idempotency key takes effect once",
@@ -632,17 +637,59 @@ internal class WriteHistory<A>(
         }
         endIfOver()
         system.watch = null
-        val last = CrashTest.Process(FaultyStore(storage), system, clock)
         for (invariant in plan.invariants) {
-            try {
-                invariant.check.invoke(last, plan.app.invoke(last))
-            } catch (e: Throwable) {
-                currentCoroutineContext().ensureActive()
-                if (e !is Exception && e !is AssertionError) throw e
-                breaks(invariant.rule, e.message ?: e.toString(), "This is an invariant of your own test.")
-                endIfOver()
-            }
+            val error = failureOf(invariant, system) ?: continue
+            breaksInvariant(invariant, error)
+            endIfOver()
         }
+    }
+
+    /** What [invariant] throws on a new process that sees the outside system as [seen]; null when it holds. */
+    private suspend fun failureOf(invariant: WritePlan.Invariant<A>, seen: CountingSystem): Throwable? {
+        val last = CrashTest.Process(FaultyStore(storage), seen, clock)
+        return try {
+            invariant.check.invoke(last, plan.app.invoke(last))
+            null
+        } catch (e: Throwable) {
+            currentCoroutineContext().ensureActive()
+            if (e !is Exception && e !is AssertionError) throw e
+            e
+        }
+    }
+
+    /** Reports [invariant] as a built-in rule is reported: what was made, the effect that broke it, and the history up to there. */
+    private suspend fun breaksInvariant(invariant: WritePlan.Invariant<A>, error: Throwable) {
+        val said = if (error is AssertionError) error.message.orEmpty().trim().replace(Regex("\\s+"), " ").trimEnd('.') else thrown(error)
+        val effects = system.effects
+        val usual = clean?.effects ?: effects
+        val turn = effectThatBroke(invariant)
+        val found = listOfNotNull(
+            said.ifEmpty { "the check failed without a message" },
+            turn?.let { "The rule held until the write with key \"${it.key}\" took effect" },
+            if (effects.isEmpty()) "Nothing took effect" else "Effects at the end: ${quoted(effects)}",
+            if (effects.sorted() == usual.sorted()) null else "Without a fault: ${quoted(usual)}",
+        ).joinToString(". ")
+        val advice = "This is a rule of your own test. " + when {
+            clean == null -> "It breaks without a stop or a lost call, so the application allowed these writes. " +
+                (if (turn != null && turn !== made.first()) "A check made for each call does not see the writes before it. " else "") +
+                "Correct the application, or the rule if it is wrong."
+            effects.size < usual.size -> "A call can fail to arrive and an approval can expire. Let the application make the write later, or let the " +
+                "rule allow a write that is missing when the caller was told so."
+            else -> "Read in the history what the fault changed. Correct the application, or the rule if it may break then."
+        }
+        broken = Broken(invariant.rule, found, advice, turn?.step ?: steps.size, rank = 2)
+    }
+
+    /**
+     * The effect that broke [invariant] for the rest of the history: the check holds on the outside system as it was
+     * just before it and on none after. Null when no single effect did, such as for a write that is missing.
+     */
+    private suspend fun effectThatBroke(invariant: WritePlan.Invariant<A>): Made? {
+        for ((index, effect) in made.withIndex().reversed()) {
+            if (failureOf(invariant, system.asOf(effect.calls, index + 1)) == null) return null
+            if (failureOf(invariant, system.asOf(effect.calls, index)) == null) return effect
+        }
+        return null
     }
 
     /** A model scripted by arrival order asks for its first call again after a restart; the advice of a double write says so. */

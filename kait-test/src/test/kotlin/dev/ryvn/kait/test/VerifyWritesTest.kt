@@ -250,6 +250,49 @@ class VerifyWritesTest {
 
         assertTrue(report.failed, report.text)
         assertContains(report.text, "Broken rule: a payout that was asked for is paid.")
+        assertContains(report.text, "Nothing took effect. Without a fault: \"pay-p1\".")
+        assertContains(report.text, "or let the rule allow a write that is missing when the caller was told so.")
+        assertContains(report.text.take(1500), "Replay this history alone")
+        assertFalse(report.text.contains("The rule held until"), report.text)
+    }
+
+    private fun refunded(system: CountingSystem): Int = system.effects.sumOf { it.substringAfterLast('-').toInt() }
+
+    @Test
+    fun `a limit checked for each call is found by an invariant when the model splits the amount`() = runTest {
+        val limit: WriteScenario<Refunds>.() -> Unit = {
+            call("refund") { it.refund("o1") }
+            invariant("at most 100 is refunded for an order without a person") { assertTrue(refunded(system) <= 100, "${refunded(system)} was refunded") }
+        }
+        val split = search({ Refunds(store, system, 80, 70, 10) }, scenario = limit)
+
+        assertTrue(split.failed, split.text)
+        val firstScreen = split.text.take(1500)
+        assertContains(firstScreen, "Broken rule: at most 100 is refunded for an order without a person.")
+        assertContains(
+            firstScreen,
+            "Found: 160 was refunded. The rule held until the write with key \"refund-o1-70\" took effect. " +
+                "Effects at the end: \"refund-o1-80\", \"refund-o1-70\", \"refund-o1-10\".",
+        )
+        assertContains(firstScreen, "A check made for each call does not see the writes before it.")
+        assertContains(firstScreen, "It needs no fault: every run of the scenario breaks this rule.")
+        assertFalse(split.text.contains("Replay this history alone"), split.text)
+        assertEquals("  8. The write with key \"refund-o1-70\" takes effect.", historyIn(split.text).last(), "the history ends where the rule broke")
+
+        val whole = search({ Refunds(store, system, 60, 30) }, scenario = limit)
+        assertFalse(whole.failed, whole.text)
+    }
+
+    @Test
+    fun `the report of an invariant names a write only when that write broke it`() = runTest {
+        suspend fun broken(check: suspend CrashTest.Process.(Refunds) -> Unit): String =
+            search({ Refunds(store, system, 60, 30) }) { call("refund") { it.refund("o1") }; invariant("a rule", check) }.text
+
+        assertFalse(broken { assertTrue(system.calls.size <= 1) }.contains("The rule held until"), "it was the call and not its effect")
+        assertFalse(broken { assertTrue(store.loadRun("o1") == null) }.contains("The rule held until"), "it has nothing to do with the effects")
+        assertContains(broken { assertTrue(system.effects.isEmpty()) }, "The rule held until the write with key \"refund-o1-60\" took effect.")
+        assertContains(broken { system.effects.single() }, "Found: IllegalArgumentException: List has more than one element. The rule held until the write with key \"refund-o1-30\"")
+        assertContains(broken { throw AssertionError() }, "Found: the check failed without a message. Effects at the end: ")
     }
 
     @Test
