@@ -724,6 +724,15 @@ becomes a fix; the test flips when the behaviour changes.
   is a cancellation right after a store write, or a store that fails.
 - Disabled acceptance tests: child runs with a chosen ownership, the only one left.
   See [Acceptance scenarios](acceptance-scenarios.md).
+- Strategies written by hand in a run scope keep no position of their
+  own. A plan whose steps are turns cannot pass a finished step on its
+  second entry, charges twice when each entry takes a new run id, and
+  runs a stored turn under another step's name when the plan is asked
+  from a model again; the intended behaviour, a step that holds a turn,
+  is a disabled test (`HandWrittenPlanTest`). A first two of three
+  written with coroutines picks other winners on a second entry, and a
+  loser that writes is cancelled in its write and writes again
+  (`HandWrittenFanOutTest`).
 - Repeated writes: the suite records that a write runs again under a
   transient retry policy (`UnknownWriteOutcomeTest`), on a second
   stream request (`RunObservationTest`), in two concurrent turns
