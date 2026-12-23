@@ -30,16 +30,12 @@ class MissingApiKeyTest {
     ) { expectSuccess = false }
 
     @Test
-    fun `openAi without a key for the OpenAI endpoint throws KAIT-E225 naming OPENAI_API_KEY and apiKey`() {
-        for (apiKey in listOf(null, "", "   ")) {
-            val missing = assertFailsWith<KaitConfigurationException>("apiKey=$apiKey") {
-                openAi(model = "gpt-6-luna", apiKey = apiKey, httpClient = client)
-            }
-            assertEquals("KAIT-E225", missing.code)
-            val message = missing.message.orEmpty()
-            assertTrue("OPENAI_API_KEY" in message, message)
-            assertTrue("apiKey" in message, message)
-        }
+    fun `openAi without a key for the OpenAI endpoint throws KAIT-E225 naming OPENAI_API_KEY and ApiKey`() {
+        val missing = assertFailsWith<KaitConfigurationException> { openAi("gpt-6-luna", apiKey = null, httpClient = client) }
+        assertEquals("KAIT-E225", missing.code)
+        val message = missing.message.orEmpty()
+        assertTrue("OPENAI_API_KEY" in message, message)
+        assertTrue("ApiKey(...)" in message, message)
         assertTrue(requests.isEmpty())
     }
 
@@ -47,13 +43,13 @@ class MissingApiKeyTest {
     fun `the constructor and a default URL spelled differently refuse a missing key too`() {
         assertEquals(
             "KAIT-E225",
-            assertFailsWith<KaitConfigurationException> { OpenAiChatModel(apiKey = null, model = "gpt-6-luna", httpClient = client) }.code,
+            assertFailsWith<KaitConfigurationException> { OpenAiChatModel("gpt-6-luna", apiKey = null, httpClient = client) }.code,
         )
         for (baseUrl in listOf("https://api.openai.com/v1/", "https://API.OPENAI.COM/v1")) {
             assertEquals(
                 "KAIT-E225",
                 assertFailsWith<KaitConfigurationException>(baseUrl) {
-                    openAi(model = "gpt-6-luna", baseUrl = baseUrl, httpClient = client)
+                    openAi("gpt-6-luna", apiKey = null, baseUrl = baseUrl, httpClient = client)
                 }.code,
             )
         }
@@ -72,6 +68,6 @@ class MissingApiKeyTest {
 
     @Test
     fun `a key for the OpenAI endpoint is accepted`() {
-        openAi(model = "gpt-6-luna", apiKey = "sk-test-0042", httpClient = client)
+        openAi(model = "gpt-6-luna", apiKey = ApiKey("sk-test-0042"), httpClient = client)
     }
 }

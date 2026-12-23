@@ -18,7 +18,7 @@ fun Application.module() {
     // install(Authentication) { ... } — your existing auth, unchanged
     install(Kait) {
         agent = createAgent {
-            model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+            model = openAi("gpt-6-luna")
             systemPrompt = "You are a helpful assistant."
             checkpointer = InMemoryCheckpointer()
         }

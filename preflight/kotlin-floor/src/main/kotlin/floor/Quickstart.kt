@@ -1,6 +1,7 @@
 package floor
 
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.ApiKey
 import dev.ryvn.kait.openai.openAi
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -27,7 +28,7 @@ suspend fun main(args: Array<String>) {
         "This consumer was compiled with metadata $ownMetadata, not by Kotlin $compiler; check -PconsumerKotlin and kotlin-consumer-floor."
     }
 
-    openAi(model = "gpt-test", apiKey = "test-key")
+    openAi(model = "gpt-test", apiKey = ApiKey("test-key"))
     val agent = createAgent {
         model = FakeModel.ofSteps(
             FakeStep.toolCall("get_weather", buildJsonObject { put("city", "Oslo") }),

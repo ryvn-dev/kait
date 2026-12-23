@@ -11,6 +11,7 @@ import dev.ryvn.kait.ktor.kaitAgent
 import dev.ryvn.kait.middleware.AgentListener
 import dev.ryvn.kait.middleware.ModelCallRecord
 import dev.ryvn.kait.middleware.listenerMiddleware
+import dev.ryvn.kait.openai.ApiKey
 import dev.ryvn.kait.openai.OpenAiChatModel
 import dev.ryvn.kait.openai.openAi
 import dev.ryvn.kait.test.FakeModel
@@ -58,7 +59,7 @@ class ConsumerSmokeTest {
         val providerClient = client
         application {
             val model = OpenAiChatModel(
-                apiKey = "test-key",
+                apiKey = ApiKey("test-key"),
                 model = "gpt-test",
                 baseUrl = "http://localhost/v1",
                 httpClient = providerClient,
@@ -106,10 +107,10 @@ class ConsumerSmokeTest {
 
     @Test
     fun publishedOpenAiProviderBuildsItsDefaultClient() {
-        val model = OpenAiChatModel(apiKey = "test-key", model = "gpt-test")
+        val model = OpenAiChatModel(apiKey = ApiKey("test-key"), model = "gpt-test")
         assertEquals("openai", model.providerKind)
         model.close()
-        val fromFactory: OpenAiChatModel = openAi(model = "gpt-test", apiKey = "test-key")
+        val fromFactory: OpenAiChatModel = openAi(model = "gpt-test", apiKey = ApiKey("test-key"))
         fromFactory.close()
     }
 }

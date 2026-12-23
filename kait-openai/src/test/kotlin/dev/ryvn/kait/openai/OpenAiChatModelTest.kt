@@ -33,7 +33,7 @@ class OpenAiChatModelTest {
 
     private fun modelWith(engine: MockEngine): OpenAiChatModel =
         OpenAiChatModel(
-            apiKey = "test-key",
+            apiKey = ApiKey("test-key"),
             model = "gpt-6-luna",
             reasoningEffort = "none",
             httpClient = HttpClient(engine) { expectSuccess = false },

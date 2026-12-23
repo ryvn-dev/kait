@@ -26,7 +26,7 @@ data class RequiredFieldCityInput(val city: String)
 class OpenAiRequiredFieldTest {
 
     private fun model(api: OpenAiApi, body: String, contentType: String): OpenAiChatModel = OpenAiChatModel(
-        apiKey = "k",
+        apiKey = ApiKey("k"),
         model = "m",
         api = api,
         httpClient = HttpClient(
@@ -157,7 +157,7 @@ class OpenAiRequiredFieldTest {
             val ran = mutableListOf<String>()
             val agent = dev.ryvn.kait.core.createAgent {
                 model = OpenAiChatModel(
-                    apiKey = "k",
+                    apiKey = ApiKey("k"),
                     model = "m",
                     httpClient = HttpClient(
                         MockEngine {

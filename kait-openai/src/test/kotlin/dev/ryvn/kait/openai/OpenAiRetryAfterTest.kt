@@ -123,7 +123,7 @@ class OpenAiRetryAfterTest {
     }
 
     private fun model(status: HttpStatusCode, body: String, vararg retryAfter: String): OpenAiChatModel = OpenAiChatModel(
-        apiKey = "test-key",
+        apiKey = ApiKey("test-key"),
         model = "m",
         httpClient = HttpClient(
             MockEngine {
@@ -166,7 +166,7 @@ class OpenAiRetryAfterTest {
     }
 
     private fun answering(status: HttpStatusCode, body: String, shouldRetry: String, calls: () -> Unit = {}): OpenAiChatModel = OpenAiChatModel(
-        apiKey = "test-key",
+        apiKey = ApiKey("test-key"),
         model = "m",
         httpClient = HttpClient(
             MockEngine {
@@ -219,7 +219,7 @@ class OpenAiRetryAfterTest {
             initCause(CertificateException("certificate of test-key expired"))
         }
         val chat = OpenAiChatModel(
-            apiKey = "test-key",
+            apiKey = ApiKey("test-key"),
             model = "m",
             httpClient = HttpClient(
                 MockEngine {

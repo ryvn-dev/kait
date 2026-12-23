@@ -18,9 +18,18 @@ such as `http://localhost:11434/v1` for Ollama (default
 With an `apiKey`, plain `http` is accepted only to this machine
 (`localhost` or a loopback address); elsewhere use `https`
 (`KAIT-E224`), or, on a network you trust, opt in with the experimental
-`allowKeyOverHttp = true`. Without an `apiKey`, a `baseUrl` on `api.openai.com`,
-the default, is refused when the model is built (`KAIT-E225`); other
-servers may need no key.
+`allowKeyOverHttp = true`.
+
+The key is an `ApiKey`, so it cannot change places with the model
+name. When you pass none, `openAi` reads `OPENAI_API_KEY` and sends
+that key to `https://api.openai.com` only, never to another server. A
+key you pass goes to whatever `baseUrl` names: `ApiKey(secret)` for a
+key from your own configuration, or `ApiKey.fromEnv("GATEWAY_KEY")`
+for another variable, which is null when the variable is unset or
+blank. With no key at all, OpenAI's own host is refused when the model
+is built (`KAIT-E225`), and another server gets no `Authorization`
+header. (`0.1.0-alpha.1` has no `ApiKey`: there the key is a `String`
+and the first parameter, `openAi(apiKey = ..., model = ...)`.)
 
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
@@ -68,7 +77,7 @@ import dev.ryvn.kait.openai.OpenAiApi
 import dev.ryvn.kait.openai.openAi
 
 val responsesAgent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), api = OpenAiApi.Responses)
+    model = openAi("gpt-6-luna", api = OpenAiApi.Responses)
 }
 ```
 
@@ -101,7 +110,7 @@ import dev.ryvn.kait.openai.ReasoningEffort
 import dev.ryvn.kait.openai.openAi
 
 val typedEffortAgent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = ReasoningEffort.None)
+    model = openAi("gpt-6-luna", reasoningEffort = ReasoningEffort.None)
 }
 ```
 

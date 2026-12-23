@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 class OpenAiRefusalTest {
     private fun model(body: String, api: OpenAiApi, type: String = "application/json") =
         OpenAiChatModel(
-            apiKey = "test",
+            apiKey = ApiKey("test"),
             model = "m",
             api = api,
             httpClient = HttpClient(MockEngine {

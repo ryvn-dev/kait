@@ -62,7 +62,7 @@ data class WeatherInput(val city: String)
 fun weatherAgent(): SimpleAgent {
     // region weather-agent
     val agent = createAgent {
-        model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+        model = openAi("gpt-6-luna")
         tools {
             readTool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
                 weatherService.current(input.city)
@@ -74,7 +74,7 @@ fun weatherAgent(): SimpleAgent {
 }
 
 fun boundedAgent(): SimpleAgent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    model = openAi("gpt-6-luna")
     // region middleware
     middleware {
         use(budgetMiddleware(maxTokens = 50_000))
@@ -95,7 +95,7 @@ data class RequestContext(val userId: String, val tenantId: String)
 suspend fun accountAnswer(message: String, sessionId: String, userId: String, tenantId: String): String {
     // region context-agent
     val agent = createAgent<RequestContext> {
-        model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+        model = openAi("gpt-6-luna")
         checkpointer = InMemoryCheckpointer()
         tools {
             readTool<AccountInput>("lookup_account", "Look up an account") { input, context ->
@@ -125,7 +125,7 @@ fun Application.chat() {
     // region ktor
     install(Kait) {
         agent = createAgent {
-            model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+            model = openAi("gpt-6-luna")
             systemPrompt = "You are a helpful assistant."
             checkpointer = InMemoryCheckpointer()
         }

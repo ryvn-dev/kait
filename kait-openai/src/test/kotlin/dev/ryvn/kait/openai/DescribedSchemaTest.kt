@@ -54,7 +54,7 @@ class DescribedSchemaTest {
             respond(reply, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
         }
         val model = OpenAiChatModel(
-            apiKey = "test-key",
+            apiKey = ApiKey("test-key"),
             model = "m",
             api = api,
             httpClient = HttpClient(engine) { expectSuccess = false },

@@ -44,7 +44,7 @@ class ResponsesApiTest {
             )
         }
         return OpenAiChatModel(
-            apiKey = "k",
+            apiKey = ApiKey("k"),
             model = "gpt-6-luna",
             api = OpenAiApi.Responses,
             reasoningEffort = "none",

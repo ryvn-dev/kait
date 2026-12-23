@@ -25,7 +25,7 @@ data class ConfirmedOffer(val intentId: String, val hotelId: String, val totalUs
 data class BookingCaller(val confirmed: ConfirmedOffer?)
 
 val bookingAgent = createAgent<BookingCaller> {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
+    model = openAi("gpt-6-luna", reasoningEffort = "none")
     tools {
         readTool<SearchHotels>("search_hotels", "Search hotels by city and dates") { input ->
             hotels.search(input)

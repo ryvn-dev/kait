@@ -9,6 +9,7 @@ import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.ktor.Kait
 import dev.ryvn.kait.ktor.kaitAgent
+import dev.ryvn.kait.openai.ApiKey
 import dev.ryvn.kait.openai.openAi
 import dev.ryvn.kait.test.FakeModel
 import io.ktor.server.application.Application
@@ -112,8 +113,8 @@ fun Application.twoTenantModule(agent: Agent<TenantCaller>) {
 }
 
 fun modelFromEnvironment(): ChatModel {
-    val apiKey = System.getenv("OPENAI_API_KEY")
-    if (!apiKey.isNullOrBlank()) {
+    val apiKey = ApiKey.fromEnv()
+    if (apiKey != null) {
         return openAi(
             model = System.getenv("OPENAI_MODEL")?.takeIf { it.isNotBlank() } ?: "gpt-6-luna",
             apiKey = apiKey,

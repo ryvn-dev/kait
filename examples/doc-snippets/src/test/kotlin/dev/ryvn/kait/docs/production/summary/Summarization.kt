@@ -6,10 +6,10 @@ import dev.ryvn.kait.middleware.summarizationMiddleware
 import dev.ryvn.kait.openai.openAi
 
 // region summarizer
-val summarizer = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+val summarizer = openAi("gpt-6-luna")
 
 val agent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    model = openAi("gpt-6-luna")
     checkpointer = InMemoryCheckpointer()
     middleware {
         use(summarizationMiddleware(summarizer, triggerTokens = 60_000))

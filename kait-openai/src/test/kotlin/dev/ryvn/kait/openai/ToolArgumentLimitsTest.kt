@@ -29,7 +29,7 @@ class ToolArgumentLimitsTest {
         val engine = MockEngine {
             respond(ByteReadChannel(body), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
         }
-        val model = OpenAiChatModel(apiKey = "k", model = "m", httpClient = HttpClient(engine) { expectSuccess = false })
+        val model = OpenAiChatModel(apiKey = ApiKey("k"), model = "m", httpClient = HttpClient(engine) { expectSuccess = false })
         model.complete(ModelRequest(model, listOf(Message.User("hi")))).message.toolCalls.single()
     }
 

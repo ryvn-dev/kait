@@ -25,7 +25,7 @@ import kotlinx.serialization.Serializable
 data class WeatherInput(val city: String)
 
 val agent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
+    model = openAi("gpt-6-luna", reasoningEffort = "none")
     systemPrompt = "You are a helpful assistant."
 
     tools {
@@ -75,7 +75,7 @@ data class City(val name: String)
 data class Forecast(val city: String, val summary: String, val highCelsius: Int)
 
 val agent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
+    model = openAi("gpt-6-luna", reasoningEffort = "none")
     tools {
         readTool("clock", "Current time in UTC") { -> Instant.now().toString() }
         readTool<City>("weather", "Current weather in a city") { city -> weatherService.current(city.name) }
@@ -145,7 +145,7 @@ So a failing tool shows up in four places:
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ToolShapes.kt#on-tool-error -->
 ```kotlin
 val watchedAgent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
+    model = openAi("gpt-6-luna", reasoningEffort = "none")
     tools {
         readTool<City>("weather", "Current weather in a city") { city -> weatherService.current(city.name) }
     }
@@ -231,7 +231,7 @@ class Orders {
 val orders = Orders()
 
 val agent = createAgent<Caller> {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
+    model = openAi("gpt-6-luna", reasoningEffort = "none")
     tools {
         writeTool<CreateOrder>(
             "purchase_create", "Create a purchase order",
@@ -375,7 +375,7 @@ data class ConfirmedOffer(val intentId: String, val hotelId: String, val totalUs
 data class BookingCaller(val confirmed: ConfirmedOffer?)
 
 val bookingAgent = createAgent<BookingCaller> {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
+    model = openAi("gpt-6-luna", reasoningEffort = "none")
     tools {
         readTool<SearchHotels>("search_hotels", "Search hotels by city and dates") { input ->
             hotels.search(input)

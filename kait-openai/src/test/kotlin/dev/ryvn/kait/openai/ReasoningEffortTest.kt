@@ -50,22 +50,22 @@ class ReasoningEffortTest {
         )
         for ((effort, wire) in expected) {
             assertEquals(wire, effort.value)
-            val body = sentBody { openAi(model = "m", apiKey = "test-key", reasoningEffort = effort, httpClient = it) }
+            val body = sentBody { openAi(model = "m", apiKey = ApiKey("test-key"), reasoningEffort = effort, httpClient = it) }
             assertEquals(wire, body["reasoning_effort"]?.jsonPrimitive?.content)
         }
     }
 
     @Test
     fun `the typed and the String forms send the same request`() = runTest {
-        val typed = sentBody { openAi(model = "m", apiKey = "test-key", reasoningEffort = ReasoningEffort.High, httpClient = it) }
-        val text = sentBody { openAi(model = "m", apiKey = "test-key", reasoningEffort = "high", httpClient = it) }
+        val typed = sentBody { openAi(model = "m", apiKey = ApiKey("test-key"), reasoningEffort = ReasoningEffort.High, httpClient = it) }
+        val text = sentBody { openAi(model = "m", apiKey = ApiKey("test-key"), reasoningEffort = "high", httpClient = it) }
         assertEquals(text, typed)
     }
 
     @Test
     fun `a value the list lacks passes through and equality is by value`() = runTest {
         val custom = ReasoningEffort("provider-specific")
-        val body = sentBody { openAi(model = "m", apiKey = "test-key", reasoningEffort = custom, httpClient = it) }
+        val body = sentBody { openAi(model = "m", apiKey = ApiKey("test-key"), reasoningEffort = custom, httpClient = it) }
         assertEquals("provider-specific", body["reasoning_effort"]?.jsonPrimitive?.content)
         assertEquals(ReasoningEffort("low"), ReasoningEffort.Low)
         assertEquals(ReasoningEffort.Low.hashCode(), ReasoningEffort("low").hashCode())

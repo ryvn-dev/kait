@@ -16,7 +16,7 @@ import dev.ryvn.kait.openai.openAi
 
 suspend fun main() {
     val agent = createAgent {
-        model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+        model = openAi("gpt-6-luna")
         systemPrompt = "You are a helpful assistant."
     }
     println(agent.invoke("Explain coroutines in one sentence.").text)
@@ -58,10 +58,11 @@ SLF4J logging backend, three `SLF4J(W)` warning lines come first):
 Coroutines let a function pause while it waits, so asynchronous code reads like ordinary sequential code.
 ```
 
-If `OPENAI_API_KEY` is not set, nothing is sent and the program stops with:
+`openAi` reads the key from `OPENAI_API_KEY`, for OpenAI's own host only; a key from elsewhere is
+`openAi("gpt-6-luna", ApiKey(secret))`. If the variable is not set, nothing is sent and the program stops with:
 
 ```text
-Exception in thread "main" dev.ryvn.kait.KaitConfigurationException: KAIT-E225: openAi has no apiKey for api.openai.com, which needs one, so nothing was sent. Set OPENAI_API_KEY when you pass apiKey = System.getenv("OPENAI_API_KEY"), or pass the key as apiKey. A server that needs no key, such as Ollama or vLLM, takes its own baseUrl.
+Exception in thread "main" dev.ryvn.kait.KaitConfigurationException: KAIT-E225: openAi has no apiKey for api.openai.com, which needs one, so nothing was sent. Set the environment variable OPENAI_API_KEY, which is read for https://api.openai.com when you pass no apiKey, or pass apiKey = ApiKey(...). A server that needs no key, such as Ollama or vLLM, takes its own baseUrl.
 ```
 
 If the key is wrong, the first call fails with HTTP 401:
@@ -89,11 +90,7 @@ data class City(val name: String)
 
 suspend fun main() {
     val agent = createAgent {
-        model = openAi(
-            model = "gpt-6-luna",
-            apiKey = System.getenv("OPENAI_API_KEY"),
-            reasoningEffort = "none",
-        )
+        model = openAi("gpt-6-luna", reasoningEffort = "none")
         tools {
             readTool<City>("weather", "Current weather in a city") { city ->
                 "Sunny, 21 °C in ${city.name}"

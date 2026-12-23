@@ -15,7 +15,7 @@ import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
 
 val agent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    model = openAi("gpt-6-luna")
     checkpointer = InMemoryCheckpointer()
 }
 
@@ -74,7 +74,7 @@ import dev.ryvn.kait.openai.openAi
 data class RequestContext(val userId: String, val tenantId: String)
 
 val agent = createAgent<RequestContext> {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
+    model = openAi("gpt-6-luna", reasoningEffort = "none")
     checkpointer = InMemoryCheckpointer()
     tools {
         readTool<AccountInput>("lookup_account", "Look up an account") { input, context ->

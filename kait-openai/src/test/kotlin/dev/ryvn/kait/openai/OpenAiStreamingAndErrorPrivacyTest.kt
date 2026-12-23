@@ -52,7 +52,7 @@ private fun openAiPrivacyModel(
         }
     }
     return OpenAiChatModel(
-        apiKey = OPENAI_PRIVACY_KEY,
+        apiKey = ApiKey(OPENAI_PRIVACY_KEY),
         model = "gpt-6-luna",
         baseUrl = baseUrl,
         api = api,
@@ -216,7 +216,7 @@ class OpenAiStreamingAndErrorPrivacyTest {
             )
         }
         val model = OpenAiChatModel(
-            apiKey = OPENAI_PRIVACY_KEY,
+            apiKey = ApiKey(OPENAI_PRIVACY_KEY),
             model = "gpt-6-luna",
             baseUrl = credentialBaseUrl,
             httpClient = HttpClient(engine) { expectSuccess = false },
@@ -272,7 +272,7 @@ class OpenAiStreamingAndErrorPrivacyTest {
             )
         }
         val model = OpenAiChatModel(
-            apiKey = OPENAI_PRIVACY_KEY,
+            apiKey = ApiKey(OPENAI_PRIVACY_KEY),
             model = "gpt-6-luna",
             baseUrl = "https://user:pass-secret@provider.example/v1?api_key=query-secret",
             httpClient = HttpClient(engine) { expectSuccess = false },
@@ -369,7 +369,7 @@ class OpenAiStreamingAndErrorPrivacyTest {
             )
         }
         val model = OpenAiChatModel(
-            apiKey = OPENAI_PRIVACY_KEY,
+            apiKey = ApiKey(OPENAI_PRIVACY_KEY),
             model = "gpt-6-luna",
             httpClient = HttpClient(engine) { expectSuccess = false },
         )
@@ -401,7 +401,7 @@ class OpenAiStreamingAndErrorPrivacyTest {
             )
         }
         val model = OpenAiChatModel(
-            apiKey = OPENAI_PRIVACY_KEY,
+            apiKey = ApiKey(OPENAI_PRIVACY_KEY),
             model = "gpt-6-luna",
             httpClient = HttpClient(engine) { expectSuccess = false },
         )
@@ -439,7 +439,7 @@ class OpenAiStreamingAndErrorPrivacyTest {
             )
         }
         val model = OpenAiChatModel(
-            apiKey = OPENAI_PRIVACY_KEY,
+            apiKey = ApiKey(OPENAI_PRIVACY_KEY),
             model = "gpt-6-luna",
             httpClient = HttpClient(engine) { expectSuccess = false },
         )
@@ -481,7 +481,7 @@ class OpenAiStreamingAndErrorPrivacyTest {
             )
         }
         val model = OpenAiChatModel(
-            apiKey = OPENAI_PRIVACY_KEY,
+            apiKey = ApiKey(OPENAI_PRIVACY_KEY),
             model = "gpt-6-luna",
             baseUrl = "https://user:pass-secret@provider.example/v1?api_key=query-secret",
             httpClient = HttpClient(engine) { expectSuccess = false },

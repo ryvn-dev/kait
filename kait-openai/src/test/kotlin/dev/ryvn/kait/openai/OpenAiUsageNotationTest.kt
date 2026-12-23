@@ -31,7 +31,7 @@ class OpenAiUsageNotationTest {
         val requests = ConcurrentLinkedQueue<String>()
         private val queue = ConcurrentLinkedQueue(bodies)
         val model = OpenAiChatModel(
-            apiKey = "k",
+            apiKey = ApiKey("k"),
             model = "m",
             api = api,
             httpClient = HttpClient(

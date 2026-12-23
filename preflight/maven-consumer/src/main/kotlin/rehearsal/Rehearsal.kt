@@ -8,6 +8,7 @@ import dev.ryvn.kait.ktor.KaitConfig
 import dev.ryvn.kait.middleware.AgentListener
 import dev.ryvn.kait.middleware.ModelCallRecord
 import dev.ryvn.kait.middleware.listenerMiddleware
+import dev.ryvn.kait.openai.ApiKey
 import dev.ryvn.kait.openai.OpenAiChatModel
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.runBlocking
@@ -35,7 +36,7 @@ fun runPublishedAgent(): String = runBlocking {
     }
     val text = agent.invoke("Hi").text
     check(modelCalls == 1) { "The listener saw $modelCalls model calls, expected 1." }
-    OpenAiChatModel(apiKey = "test-key", model = "gpt-test").close()
+    OpenAiChatModel(apiKey = ApiKey("test-key"), model = "gpt-test").close()
     check(Kait.key.name.isNotEmpty())
     text
 }

@@ -30,7 +30,7 @@ import kotlin.time.Duration.Companion.seconds
 class ProviderFailureKindsTest {
 
     private fun model(engine: MockEngine): OpenAiChatModel = OpenAiChatModel(
-        apiKey = "test-key",
+        apiKey = ApiKey("test-key"),
         model = "gpt-6-luna",
         httpClient = HttpClient(engine) { expectSuccess = false },
     )
@@ -181,7 +181,7 @@ class ProviderFailureKindsTest {
         assertFailsWith<RateLimitException> { numeric.stream(request(numeric)).toList() }
 
         val responses = OpenAiChatModel(
-            apiKey = "test-key",
+            apiKey = ApiKey("test-key"),
             model = "gpt-6-luna",
             api = OpenAiApi.Responses,
             httpClient = HttpClient(
@@ -195,7 +195,7 @@ class ProviderFailureKindsTest {
         """billing details.","type":"insufficient_quota","param":null,"code":"insufficient_quota"}}"""
 
     private fun model(api: OpenAiApi, engine: MockEngine): OpenAiChatModel = OpenAiChatModel(
-        apiKey = "test-key",
+        apiKey = ApiKey("test-key"),
         model = "gpt-6-luna",
         api = api,
         httpClient = HttpClient(engine) { expectSuccess = false },

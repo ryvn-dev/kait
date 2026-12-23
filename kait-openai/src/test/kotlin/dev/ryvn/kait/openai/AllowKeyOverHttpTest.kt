@@ -35,7 +35,7 @@ class AllowKeyOverHttpTest {
     @Test
     fun `KAIT-E224 names allowKeyOverHttp as the opt-in`() {
         val refused = assertFailsWith<KaitConfigurationException> {
-            openAi(model = "m", apiKey = key, baseUrl = "http://gateway.internal:8080/v1", httpClient = client)
+            openAi(model = "m", apiKey = ApiKey(key), baseUrl = "http://gateway.internal:8080/v1", httpClient = client)
         }
         assertEquals("KAIT-E224", refused.code)
         val message = refused.message.orEmpty()
@@ -47,7 +47,7 @@ class AllowKeyOverHttpTest {
     fun `with allowKeyOverHttp the key goes over plain http to another host`() = runTest {
         val model = openAi(
             model = "m",
-            apiKey = key,
+            apiKey = ApiKey(key),
             baseUrl = "http://gateway.internal:8080/v1",
             httpClient = client,
             allowKeyOverHttp = true,
@@ -63,10 +63,10 @@ class AllowKeyOverHttpTest {
         assertEquals(
             "KAIT-E224",
             assertFailsWith<KaitConfigurationException> {
-                openAi(model = "m", apiKey = key, baseUrl = "http://10.0.0.7/v1", httpClient = client, allowKeyOverHttp = false)
+                openAi(model = "m", apiKey = ApiKey(key), baseUrl = "http://10.0.0.7/v1", httpClient = client, allowKeyOverHttp = false)
             }.code,
         )
-        openAi(model = "m", apiKey = key, baseUrl = "https://gateway.example.com/v1", httpClient = client)
-        openAi(model = "m", apiKey = key, baseUrl = "http://localhost:11434/v1", httpClient = client)
+        openAi(model = "m", apiKey = ApiKey(key), baseUrl = "https://gateway.example.com/v1", httpClient = client)
+        openAi(model = "m", apiKey = ApiKey(key), baseUrl = "http://localhost:11434/v1", httpClient = client)
     }
 }

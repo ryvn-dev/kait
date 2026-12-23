@@ -24,7 +24,7 @@ class AuthErrorHintTest {
     private fun model(status: HttpStatusCode, body: String, apiKey: String? = key, baseUrl: String = "https://api.openai.com/v1") =
         openAi(
             model = "gpt-6-luna",
-            apiKey = apiKey,
+            apiKey = apiKey?.let(::ApiKey),
             baseUrl = baseUrl,
             httpClient = HttpClient(
                 MockEngine { respond(body, status, headersOf(HttpHeaders.ContentType, "application/json")) },

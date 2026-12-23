@@ -38,7 +38,7 @@ class ProviderCallIdentityTest {
     fun clear() = CapturedLogs.clear()
 
     private fun model(status: HttpStatusCode, requestId: String): OpenAiChatModel = OpenAiChatModel(
-        apiKey = "sk-key-secret",
+        apiKey = ApiKey("sk-key-secret"),
         model = "gpt-6-luna",
         httpClient = HttpClient(
             MockEngine {
@@ -75,7 +75,7 @@ class ProviderCallIdentityTest {
         assertEquals("req_1", assertFailsWith<ProviderException> { refused.complete(request(refused)) }.requestId)
         for (body in listOf("""{"error":{"message":"overloaded"}}""", "not json", "data: {\"error\":{\"message\":\"overloaded\"}}\n\n", "data: {\n\n")) {
             val chat = OpenAiChatModel(
-                apiKey = "sk-key-secret",
+                apiKey = ApiKey("sk-key-secret"),
                 model = "gpt-6-luna",
                 httpClient = HttpClient(MockEngine { respond(body, HttpStatusCode.OK, headersOf("x-request-id", "req_2")) }) { expectSuccess = false },
             )
@@ -91,7 +91,7 @@ class ProviderCallIdentityTest {
     fun `a failure of the caller's own collector is passed on as it is`() = runBlocking {
         val body = "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\ndata: [DONE]\n\n"
         val chat = OpenAiChatModel(
-            apiKey = "sk-key-secret",
+            apiKey = ApiKey("sk-key-secret"),
             model = "gpt-6-luna",
             httpClient = HttpClient(MockEngine { respond(body, HttpStatusCode.OK, headersOf("x-request-id", "req_3")) }) { expectSuccess = false },
         )

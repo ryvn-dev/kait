@@ -63,9 +63,9 @@ internal class OpenAiErrors(
                 " The key may not grant $messageEndpoint; check the key permissions " +
                     "for this endpoint or switch the OpenAI API mode."
             } else if (status in listOf(401, 403)) {
-                if (apiKey.isNullOrBlank()) {
-                    " The server refused the call and no apiKey was passed; if it needs a key, pass apiKey, " +
-                        "for example from OPENAI_API_KEY."
+                if (apiKey == null) {
+                    " The server refused the call and no apiKey was passed; if it needs a key, pass one, for example " +
+                        "apiKey = ApiKey.fromEnv(\"$OPENAI_API_KEY\"): that variable is read by default for OpenAI's own host only."
                 } else {
                     " The server refused the key: check OPENAI_API_KEY or the apiKey you passed."
                 }
@@ -98,9 +98,8 @@ internal class OpenAiErrors(
 
     fun redact(text: String): String {
         var result = text.replace(endpoint, messageEndpoint)
-        val key = apiKey?.takeIf { it.isNotBlank() }
-        if (key != null) {
-            result = result.replace("Bearer $key", "[redacted]").replace(key, "[redacted]")
+        if (apiKey != null) {
+            result = result.replace("Bearer $apiKey", "[redacted]").replace(apiKey, "[redacted]")
         }
         result = result.replace(
             Regex("""([A-Za-z][A-Za-z0-9+.-]*://)[^/\s@]*@"""),

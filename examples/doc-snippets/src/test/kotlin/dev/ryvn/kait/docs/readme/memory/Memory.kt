@@ -6,7 +6,7 @@ import dev.ryvn.kait.openai.openAi
 
 // region memory-agent
 val agent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    model = openAi("gpt-6-luna")
     checkpointer = InMemoryCheckpointer()
 }
 // endregion

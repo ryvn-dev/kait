@@ -14,7 +14,7 @@ fun main() {
     embeddedServer(CIO, port = 8080) {
         install(Kait) {
             agent = createAgent {
-                model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+                model = openAi("gpt-6-luna")
                 checkpointer = InMemoryCheckpointer()
             }
             allowAnonymous = true

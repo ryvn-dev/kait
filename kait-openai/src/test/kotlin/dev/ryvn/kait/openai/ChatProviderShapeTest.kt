@@ -32,7 +32,7 @@ class ChatProviderShapeTest {
             )
         }
         return OpenAiChatModel(
-            apiKey = "test",
+            apiKey = ApiKey("test"),
             model = "m",
             httpClient = HttpClient(engine) { expectSuccess = false },
         )

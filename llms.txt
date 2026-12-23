@@ -70,6 +70,9 @@ dependencies {
 }
 ```
 
+On 0.1.0-alpha.1 the model is `openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")`; the
+one-argument form below and `ApiKey` are on main and in the next release.
+
 Requires JDK 17+ (the release gates run on JDK 21 and JDK 17) and Kotlin 2.2.0 or newer in your build. Oldest consumer Kotlin tested: 2.2.0. Apply the Kotlin serialization plugin (`kotlin("plugin.serialization")`) for `@Serializable` tool inputs and structured output. Package: `dev.ryvn.kait`.
 
 ## Minimal example
@@ -84,14 +87,16 @@ import dev.ryvn.kait.openai.openAi
 
 suspend fun main() {
     val agent = createAgent {
-        model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+        model = openAi("gpt-6-luna")
         systemPrompt = "You are a helpful assistant."
     }
     println(agent.invoke("Explain coroutines in one sentence.").text)
 }
 ```
 
-Without OPENAI_API_KEY, openAi throws KaitConfigurationException KAIT-E225 before anything is sent; a wrong key
+Without apiKey, openAi reads OPENAI_API_KEY and sends that key to https://api.openai.com only; a key you pass,
+openAi("gpt-6-luna", ApiKey(secret)), goes to whatever baseUrl names. With no key, openAi throws
+KaitConfigurationException KAIT-E225 before anything is sent; a wrong key
 fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md has every code and what to do.
 
 ## Modules
@@ -135,7 +140,7 @@ Where the most used names are imported from. Experimental names need `@file:OptI
 | `dev.ryvn.kait` (experimental) | `Turn`, `TurnOwner`, `ApprovalDecision`, `RunLeases`; extension functions, which need their import too: `start`, `resume`, `decide`, `streamTurn`, `runScope` |
 | `dev.ryvn.kait.core` | `createAgent`, `InMemoryCheckpointer`, `budgetMiddleware`, `retryMiddleware` |
 | `dev.ryvn.kait.core` (experimental) | `InMemoryExecutionStore`; the extension function `childAgent` |
-| `dev.ryvn.kait.openai` | `openAi` |
+| `dev.ryvn.kait.openai` | `openAi`, `ApiKey` |
 | `dev.ryvn.kait.middleware` | `toolTimeoutMiddleware`, `inputGuardrailMiddleware`, `GuardrailResult`, `listenerMiddleware` |
 | `dev.ryvn.kait.ktor` | `Kait`, `kaitAgent` |
 | `dev.ryvn.kait.test` | `FakeModel`, `FakeStep` |

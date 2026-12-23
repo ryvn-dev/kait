@@ -8,6 +8,7 @@ import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.ApiKey
 import dev.ryvn.kait.openai.OpenAiApi
 import dev.ryvn.kait.openai.OpenAiChatModel
 import dev.ryvn.kait.test.FakeModel
@@ -445,8 +446,8 @@ fun offlineModel(message: String): ChatModel {
 class ModelSource(env: (String) -> String? = System::getenv) : AutoCloseable {
     private val openAiModel: OpenAiChatModel? = env("OPENAI_API_KEY")?.takeIf { it.isNotBlank() }?.let { apiKey ->
         OpenAiChatModel(
-            apiKey = apiKey,
             model = env("OPENAI_MODEL") ?: "gpt-6-luna",
+            apiKey = ApiKey(apiKey),
             api = if (env("KAIT_API") == "responses") OpenAiApi.Responses else OpenAiApi.ChatCompletions,
             reasoningEffort = "none",
         )

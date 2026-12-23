@@ -70,6 +70,9 @@ dependencies {
 }
 ```
 
+On 0.1.0-alpha.1 the model is `openAi(apiKey = System.getenv("OPENAI_API_KEY"), model = "gpt-6-luna")`; the
+one-argument form below and `ApiKey` are on main and in the next release.
+
 Requires JDK 17+ (the release gates run on JDK 21 and JDK 17) and Kotlin 2.2.0 or newer in your build. Oldest consumer Kotlin tested: 2.2.0. Apply the Kotlin serialization plugin (`kotlin("plugin.serialization")`) for `@Serializable` tool inputs and structured output. Package: `dev.ryvn.kait`.
 
 ## Minimal example
@@ -84,14 +87,16 @@ import dev.ryvn.kait.openai.openAi
 
 suspend fun main() {
     val agent = createAgent {
-        model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+        model = openAi("gpt-6-luna")
         systemPrompt = "You are a helpful assistant."
     }
     println(agent.invoke("Explain coroutines in one sentence.").text)
 }
 ```
 
-Without OPENAI_API_KEY, openAi throws KaitConfigurationException KAIT-E225 before anything is sent; a wrong key
+Without apiKey, openAi reads OPENAI_API_KEY and sends that key to https://api.openai.com only; a key you pass,
+openAi("gpt-6-luna", ApiKey(secret)), goes to whatever baseUrl names. With no key, openAi throws
+KaitConfigurationException KAIT-E225 before anything is sent; a wrong key
 fails the first call with ProviderException KAIT-E301 (HTTP 401). docs/errors.md has every code and what to do.
 
 ## Modules
@@ -158,7 +163,7 @@ Where the most used names are imported from. Experimental names need `@file:OptI
 | `dev.ryvn.kait` (experimental) | `Turn`, `TurnOwner`, `ApprovalDecision`, `RunLeases`; extension functions, which need their import too: `start`, `resume`, `decide`, `streamTurn`, `runScope` |
 | `dev.ryvn.kait.core` | `createAgent`, `InMemoryCheckpointer`, `budgetMiddleware`, `retryMiddleware` |
 | `dev.ryvn.kait.core` (experimental) | `InMemoryExecutionStore`; the extension function `childAgent` |
-| `dev.ryvn.kait.openai` | `openAi` |
+| `dev.ryvn.kait.openai` | `openAi`, `ApiKey` |
 | `dev.ryvn.kait.middleware` | `toolTimeoutMiddleware`, `inputGuardrailMiddleware`, `GuardrailResult`, `listenerMiddleware` |
 | `dev.ryvn.kait.ktor` | `Kait`, `kaitAgent` |
 | `dev.ryvn.kait.test` | `FakeModel`, `FakeStep` |
@@ -388,7 +393,7 @@ that request (at most 50), never one hidden from the model.
 data class WeatherInput(val city: String)
 
 val agent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    model = openAi("gpt-6-luna")
     tools {
         readTool<WeatherInput>("get_weather", "Get the current weather for a city") { input ->
             weatherService.current(input.city)
@@ -678,7 +683,7 @@ KaitConfigurationException KAIT-E125 and the model is not called.
 data class RequestContext(val userId: String, val tenantId: String)
 
 val agent = createAgent<RequestContext> {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    model = openAi("gpt-6-luna")
     checkpointer = InMemoryCheckpointer()
     tools {
         readTool<AccountInput>("lookup_account", "Look up an account") { input, context ->
@@ -976,7 +981,7 @@ and callAfterApproval (docs/stores.md).
 ```kotlin
 install(Kait) {
     agent = createAgent {
-        model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+        model = openAi("gpt-6-luna")
         systemPrompt = "You are a helpful assistant."
         checkpointer = InMemoryCheckpointer()
     }
@@ -1102,9 +1107,13 @@ openAi(model, apiKey, baseUrl, api, reasoningEffort,
 structuredOutputStrict, extraBody, httpClient, configureClient).
 baseUrl is the API root including its version path (default
 https://api.openai.com/v1; http://localhost:11434/v1 for Ollama);
-Kait appends /chat/completions or /responses. A null or blank apiKey
-for api.openai.com throws KAIT-E225 when the model is built; other
-servers may need no key. The experimental overload with
+Kait appends /chat/completions or /responses. apiKey is an ApiKey, by
+default the one in OPENAI_API_KEY, which goes to https://api.openai.com
+only; a key you pass (ApiKey(secret), or ApiKey.fromEnv(name), null
+when that variable is unset or blank) goes to whatever baseUrl names.
+No key for api.openai.com throws KAIT-E225 when the model is built,
+and so does a blank ApiKey; other servers may need no key and then get
+no Authorization header. The experimental overload with
 reasoningEffort: ReasoningEffort (None, Minimal, Low, Medium, High,
 XHigh, Max, or ReasoningEffort("...")) sends the same string. reasoningEffort =
 "none" is required

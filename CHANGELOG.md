@@ -565,20 +565,28 @@ behaviour.
   for that. The experimental `onToolError = { toolName, error -> ... }`
   on the agent builder is called instead of that line.
 
-- (breaking) `openAi(...)` takes the required `model` first and the
-  optional `apiKey` after it (stable API). A call that names both
-  arguments compiles as before; a positional call with the key first
-  now compiles with the two swapped, so name them.
+- (breaking) `openAi(...)` and the `OpenAiChatModel` constructor take
+  the required `model` first and the key second, as the new class
+  `ApiKey` (stable API). A key passed as a string no longer compiles, so
+  a key and a model name cannot change places, and a caller compiled
+  against 0.1.0-alpha.1 fails to link instead of sending its key as the
+  model name: recompile it. `ApiKey` never prints the key.
   Before: `openAi(System.getenv("OPENAI_API_KEY"), "gpt-6-luna")`
-  After: `openAi("gpt-6-luna", System.getenv("OPENAI_API_KEY"))`
+  After: `openAi("gpt-6-luna")`, or `openAi("gpt-6-luna", ApiKey(secret))`
+- `openAi(...)` and `OpenAiChatModel` without a key read
+  `OPENAI_API_KEY` themselves (stable API behaviour). That key goes only
+  to `https://api.openai.com`; for any other `baseUrl` a call without a
+  key still sends none. A key you pass, `ApiKey.fromEnv()` included, goes
+  where `baseUrl` says.
 - (breaking) `openAi(...)` and `OpenAiChatModel` throw
-  `KaitConfigurationException` KAIT-E225 at construction when `apiKey`
-  is null or blank and `baseUrl` is OpenAI's own host,
-  `api.openai.com`, instead of building a model that sends its
-  requests there without an Authorization header (stable API
-  behaviour). The message names `OPENAI_API_KEY` and `apiKey`. Any
-  other `baseUrl`, such as a local server or a gateway, still works
-  without a key.
+  `KaitConfigurationException` KAIT-E225 at construction when there is
+  no key and `baseUrl` is OpenAI's own host, `api.openai.com`, instead
+  of building a model that sends its requests there without an
+  Authorization header (stable API behaviour). There is no key when
+  `apiKey` is null, or left out with `OPENAI_API_KEY` unset or blank; the
+  message names both. `ApiKey("")` throws the same code. Any other
+  `baseUrl`, such as a local server or a gateway, still works without a
+  key.
   Before: `openAi(model = "gpt-6-luna", apiKey = null)` returns a model that sends no key
   After: `openAi(model = "gpt-6-luna", apiKey = null)` throws KAIT-E225
 - (breaking) The `RepeatIsNewWrite` marker is gone (stable API). A

@@ -28,7 +28,7 @@ class ResponsesResponseShapeTest {
             )
         }
         val model = OpenAiChatModel(
-            apiKey = "test-key",
+            apiKey = ApiKey("test-key"),
             model = "m",
             api = OpenAiApi.Responses,
             httpClient = HttpClient(engine) { expectSuccess = false },

@@ -5,6 +5,7 @@ import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.StructuredResult
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.ApiKey
 import dev.ryvn.kait.openai.openAi
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -83,8 +84,8 @@ suspend fun book(
     }
 
 fun modelFromEnvironment(): ChatModel {
-    val apiKey = System.getenv("OPENAI_API_KEY")
-    if (!apiKey.isNullOrBlank()) {
+    val apiKey = ApiKey.fromEnv()
+    if (apiKey != null) {
         return openAi(
             model = System.getenv("OPENAI_MODEL")?.takeIf { it.isNotBlank() } ?: "gpt-6-luna",
             apiKey = apiKey,

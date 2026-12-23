@@ -58,7 +58,7 @@ import dev.ryvn.kait.openai.openAi
 import kotlin.time.Duration.Companion.seconds
 
 val agent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    model = openAi("gpt-6-luna")
     timeout = 60.seconds
     modelCallTimeout = 20.seconds
 }
@@ -86,7 +86,7 @@ import kotlin.time.Duration.Companion.seconds
 data class Product(val sku: String)
 
 val agent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
+    model = openAi("gpt-6-luna", reasoningEffort = "none")
     timeout = 60.seconds
     toolCallTimeout = 5.seconds
     tools {

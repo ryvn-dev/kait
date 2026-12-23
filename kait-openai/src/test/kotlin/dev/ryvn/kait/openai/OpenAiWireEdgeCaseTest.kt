@@ -52,7 +52,7 @@ class OpenAiWireEdgeCaseTest {
             )
         }
         return OpenAiChatModel(
-            apiKey = "k",
+            apiKey = ApiKey("k"),
             model = "m",
             httpClient = HttpClient(engine) { expectSuccess = false },
         )
@@ -149,7 +149,7 @@ class OpenAiWireEdgeCaseTest {
             )
         }
         val model = OpenAiChatModel(
-            apiKey = "k",
+            apiKey = ApiKey("k"),
             model = "m",
             httpClient = HttpClient(engine) { expectSuccess = false },
         )
@@ -171,7 +171,7 @@ class OpenAiWireEdgeCaseTest {
             )
         }
         val model = OpenAiChatModel(
-            apiKey = "qa-synthetic-key",
+            apiKey = ApiKey("qa-synthetic-key"),
             model = "m",
             httpClient = HttpClient(engine) { expectSuccess = false },
         )
@@ -196,7 +196,7 @@ class OpenAiWireEdgeCaseTest {
                 )
             }
             val model = OpenAiChatModel(
-                apiKey = "k",
+                apiKey = ApiKey("k"),
                 model = "m",
                 httpClient = HttpClient(engine) { expectSuccess = false },
             )
@@ -218,7 +218,7 @@ class OpenAiWireEdgeCaseTest {
             )
         }
         val rateModel = OpenAiChatModel(
-            apiKey = "k",
+            apiKey = ApiKey("k"),
             model = "m",
             httpClient = HttpClient(rateEngine) { expectSuccess = true },
         )
@@ -235,7 +235,7 @@ class OpenAiWireEdgeCaseTest {
             )
         }
         val badModel = OpenAiChatModel(
-            apiKey = "k",
+            apiKey = ApiKey("k"),
             model = "m",
             httpClient = HttpClient(badEngine) { expectSuccess = true },
         )
@@ -278,7 +278,7 @@ class OpenAiWireEdgeCaseTest {
             )
         }
         val model = OpenAiChatModel(
-            apiKey = "k",
+            apiKey = ApiKey("k"),
             model = "m",
             extraBody = buildJsonObject { put("tool_choice", "none") },
             httpClient = HttpClient(engine) { expectSuccess = false },
@@ -381,7 +381,7 @@ class OpenAiWireEdgeCaseTest {
                     }
                 }
                 val model = OpenAiChatModel(
-                    apiKey = "k",
+                    apiKey = ApiKey("k"),
                     model = "m",
                     api = api,
                     httpClient = HttpClient(engine) { expectSuccess = false },
@@ -420,7 +420,7 @@ class OpenAiWireEdgeCaseTest {
 
     @Test
     fun `default CIO client has no engine request timeout`() {
-        val model: OpenAiChatModel = openAi(model = "m", apiKey = "k")
+        val model: OpenAiChatModel = openAi(model = "m", apiKey = ApiKey("k"))
         val clientField = OpenAiChatModel::class.java.getDeclaredField("client")
         clientField.isAccessible = true
         val client = clientField.get(model) as HttpClient
@@ -442,12 +442,12 @@ class OpenAiWireEdgeCaseTest {
             )
             val completionModel = openAi(
                 model = "m",
-                apiKey = "k",
+                apiKey = ApiKey("k"),
                 baseUrl = "http://127.0.0.1:${completionServer.address.port}/v1",
             ) as OpenAiChatModel
             val streamModel = openAi(
                 model = "m",
-                apiKey = "k",
+                apiKey = ApiKey("k"),
                 baseUrl = "http://127.0.0.1:${streamServer.address.port}/v1",
             ) as OpenAiChatModel
             val completion = async { completionModel.complete(request(completionModel)) }

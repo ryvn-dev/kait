@@ -42,7 +42,7 @@ class ProviderRetryLoggingTest {
             }
         }
         val model = OpenAiChatModel(
-            apiKey = "sk-key-secret",
+            apiKey = ApiKey("sk-key-secret"),
             model = "gpt-6-luna",
             httpClient = HttpClient(engine) { expectSuccess = false },
         )

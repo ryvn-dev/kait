@@ -23,12 +23,12 @@ fun translator(model: ChatModel) = createAgent(model) {
 
 // region responses
 val responsesAgent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), api = OpenAiApi.Responses)
+    model = openAi("gpt-6-luna", api = OpenAiApi.Responses)
 }
 // endregion
 
 // region typed-effort
 val typedEffortAgent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = ReasoningEffort.None)
+    model = openAi("gpt-6-luna", reasoningEffort = ReasoningEffort.None)
 }
 // endregion

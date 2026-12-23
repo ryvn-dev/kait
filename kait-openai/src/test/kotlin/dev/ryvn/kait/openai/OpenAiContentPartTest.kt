@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 
 class OpenAiContentPartTest {
     private fun modelWith(engine: MockEngine): OpenAiChatModel = OpenAiChatModel(
-        apiKey = "test-key",
+        apiKey = ApiKey("test-key"),
         model = "gpt-6-luna",
         httpClient = HttpClient(engine) { expectSuccess = false },
     )

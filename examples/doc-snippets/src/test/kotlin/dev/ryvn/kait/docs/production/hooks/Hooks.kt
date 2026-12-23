@@ -11,8 +11,8 @@ private val logger = object {
     fun info(line: String) = println(line)
 }
 
-private val strongModel: ChatModel = openAi(model = "gpt-6-luna", apiKey = "unused")
-private val cheapModel: ChatModel = openAi(model = "gpt-6-luna-mini", apiKey = "unused")
+private val strongModel: ChatModel = openAi("gpt-6-luna")
+private val cheapModel: ChatModel = openAi("gpt-6-luna-mini")
 
 private val auditLog = object {
     fun record(name: String, arguments: JsonObject) = Unit
@@ -24,7 +24,7 @@ private val metrics = object {
 
 // region hooks
 val agent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"))
+    model = openAi("gpt-6-luna")
     systemPrompt = "You are a helpful assistant."
     tools { /* ... */ }
 

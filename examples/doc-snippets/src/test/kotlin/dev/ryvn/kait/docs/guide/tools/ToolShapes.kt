@@ -21,7 +21,7 @@ data class City(val name: String)
 data class Forecast(val city: String, val summary: String, val highCelsius: Int)
 
 val agent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
+    model = openAi("gpt-6-luna", reasoningEffort = "none")
     tools {
         readTool("clock", "Current time in UTC") { -> Instant.now().toString() }
         readTool<City>("weather", "Current weather in a city") { city -> weatherService.current(city.name) }
@@ -34,7 +34,7 @@ val agent = createAgent {
 
 // region on-tool-error
 val watchedAgent = createAgent {
-    model = openAi(model = "gpt-6-luna", apiKey = System.getenv("OPENAI_API_KEY"), reasoningEffort = "none")
+    model = openAi("gpt-6-luna", reasoningEffort = "none")
     tools {
         readTool<City>("weather", "Current weather in a city") { city -> weatherService.current(city.name) }
     }

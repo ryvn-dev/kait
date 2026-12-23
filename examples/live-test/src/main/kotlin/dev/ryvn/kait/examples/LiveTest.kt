@@ -2,6 +2,7 @@ package dev.ryvn.kait.examples
 
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.ApiKey
 import dev.ryvn.kait.openai.OpenAiApi
 import dev.ryvn.kait.openai.openAi
 import io.ktor.client.HttpClient
@@ -18,8 +19,7 @@ data class WeatherInput(val city: String)
 data class Sentiment(val label: String, val score: Double)
 
 fun main() = runBlocking {
-    val apiKey = System.getenv("OPENAI_API_KEY")?.takeIf { it.isNotBlank() }
-        ?: error("OPENAI_API_KEY is not set.")
+    val apiKey = ApiKey.fromEnv() ?: error("OPENAI_API_KEY is not set.")
     val modelId = System.getenv("KAIT_MODEL")?.takeIf { it.isNotBlank() } ?: "gpt-6-luna"
     val baseUrl = System.getenv("OPENAI_BASE_URL")?.takeIf { it.isNotBlank() }
         ?: "https://api.openai.com/v1"

@@ -36,7 +36,7 @@ class OpenAiErrorBodyCancellationTest {
             respond(body, HttpStatusCode.InternalServerError, headersOf(HttpHeaders.ContentType, "application/json"))
         }
         val model = OpenAiChatModel(
-            apiKey = "test-key",
+            apiKey = ApiKey("test-key"),
             model = "gpt-6-luna",
             httpClient = HttpClient(engine) { this.expectSuccess = expectSuccess },
         )

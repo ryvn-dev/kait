@@ -31,7 +31,7 @@ class OpenAiStreamToolCallDeltaTest {
             )
         }
         return OpenAiChatModel(
-            apiKey = "k",
+            apiKey = ApiKey("k"),
             model = "m",
             api = api,
             httpClient = HttpClient(engine) { expectSuccess = false },

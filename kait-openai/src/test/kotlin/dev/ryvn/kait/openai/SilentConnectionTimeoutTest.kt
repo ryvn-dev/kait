@@ -41,7 +41,7 @@ class SilentConnectionTimeoutTest {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun model(provider: Provider, socketTimeoutMillis: Long) = openAi(model = "m", apiKey = "k", baseUrl = provider.url) {
+    private fun model(provider: Provider, socketTimeoutMillis: Long) = openAi(model = "m", apiKey = ApiKey("k"), baseUrl = provider.url) {
         (this as HttpClientConfig<CIOEngineConfig>).engine { endpoint.socketTimeout = socketTimeoutMillis }
     }
 

@@ -4,6 +4,7 @@ import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.ApiKey
 import dev.ryvn.kait.openai.openAi
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -115,8 +116,8 @@ fun scriptedModel(): ChatModel = FakeModel.ofSteps(
 )
 
 suspend fun main() {
-    val apiKey = System.getenv("OPENAI_API_KEY")
-    val model: ChatModel = if (!apiKey.isNullOrBlank()) {
+    val apiKey = ApiKey.fromEnv()
+    val model: ChatModel = if (apiKey != null) {
         openAi(
             model = System.getenv("OPENAI_MODEL")?.takeIf { it.isNotBlank() } ?: "gpt-6-luna",
             apiKey = apiKey,

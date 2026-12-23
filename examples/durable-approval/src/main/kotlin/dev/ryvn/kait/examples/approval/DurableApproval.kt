@@ -15,6 +15,7 @@ import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.ApiKey
 import dev.ryvn.kait.openai.openAi
 import dev.ryvn.kait.runScope
 import dev.ryvn.kait.store.jdbc.JdbcDialect
@@ -225,8 +226,8 @@ suspend fun openSqliteStore(path: String, clock: Clock = Clock.systemUTC()): Jdb
 }
 
 fun modelFromEnvironment(): ChatModel {
-    val apiKey = System.getenv("OPENAI_API_KEY")
-    if (!apiKey.isNullOrBlank()) {
+    val apiKey = ApiKey.fromEnv()
+    if (apiKey != null) {
         return openAi(
             model = System.getenv("OPENAI_MODEL")?.takeIf { it.isNotBlank() } ?: "gpt-6-luna",
             apiKey = apiKey,

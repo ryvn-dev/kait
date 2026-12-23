@@ -30,7 +30,7 @@ class ResponsesCompletedWithoutOutputTest {
     private fun model(events: List<String>): OpenAiChatModel {
         val body = events.joinToString("") { "data: $it\n\n" }
         return OpenAiChatModel(
-            apiKey = "k",
+            apiKey = ApiKey("k"),
             model = "m",
             api = OpenAiApi.Responses,
             httpClient = HttpClient(

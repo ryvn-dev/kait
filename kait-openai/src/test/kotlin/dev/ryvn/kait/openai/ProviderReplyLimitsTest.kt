@@ -26,7 +26,7 @@ class ProviderReplyLimitsTest {
     private var calls = 0
 
     private fun model(contentType: String, status: HttpStatusCode = HttpStatusCode.OK, body: () -> ByteReadChannel) = OpenAiChatModel(
-        apiKey = "test-key",
+        apiKey = ApiKey("test-key"),
         model = "m",
         httpClient = HttpClient(
             MockEngine {

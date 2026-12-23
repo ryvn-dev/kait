@@ -48,9 +48,11 @@ public enum class OpenAiApi {
  * connect and 10 minutes for the next byte, has no limit on a whole call (the agent's timeouts set that), and names
  * itself `kait/<version>` unless you set a User-Agent. A reply over 32 MiB or a stream event over 16 MiB is refused.
  *
- * A null or blank [apiKey] sends no Authorization header, and throws KaitConfigurationException (KAIT-E225) for OpenAI's own host, `api.openai.com`,
- * which needs a key. With a key, a plain `http` [baseUrl] to a host other than this machine throws
- * KaitConfigurationException (KAIT-E224), since the key would go unencrypted. [configureClient] applies only when
+ * Without [apiKey], the key in the environment variable `OPENAI_API_KEY` is sent to `https://api.openai.com` and to no
+ * other server; a key you pass goes to whatever [baseUrl] names. No key at all throws KaitConfigurationException
+ * (KAIT-E225) for OpenAI's own host, which needs one, and sends no Authorization header to another. With a key, a plain
+ * `http` [baseUrl] to a host other than this machine throws KaitConfigurationException (KAIT-E224), since the key would
+ * go unencrypted. [configureClient] applies only when
  * [httpClient] is null. Each top-level [extraBody] field
  * replaces the whole field Kait sets by default, never merging into it: `temperature`, `tool_choice`,
  * `reasoning_effort` or `reasoning`, `store`, and on a stream `stream_options`, whose `include_usage` is how streamed
@@ -62,7 +64,7 @@ public enum class OpenAiApi {
  */
 public fun openAi(
     model: String,
-    apiKey: String? = null,
+    apiKey: ApiKey? = defaultApiKey(),
     baseUrl: String = "https://api.openai.com/v1",
     api: OpenAiApi = OpenAiApi.ChatCompletions,
     reasoningEffort: String? = null,
@@ -71,8 +73,8 @@ public fun openAi(
     httpClient: HttpClient? = null,
     configureClient: HttpClientConfig<*>.() -> Unit = {},
 ): OpenAiChatModel = OpenAiChatModel(
-    apiKey = apiKey,
     model = model,
+    apiKey = apiKey,
     baseUrl = baseUrl,
     api = api,
     reasoningEffort = reasoningEffort,
@@ -90,7 +92,7 @@ public fun openAi(
 @ExperimentalKaitApi
 public fun openAi(
     model: String,
-    apiKey: String? = null,
+    apiKey: ApiKey? = defaultApiKey(),
     baseUrl: String = "https://api.openai.com/v1",
     api: OpenAiApi = OpenAiApi.ChatCompletions,
     reasoningEffort: String? = null,
@@ -100,7 +102,7 @@ public fun openAi(
     allowKeyOverHttp: Boolean,
     configureClient: HttpClientConfig<*>.() -> Unit = {},
 ): OpenAiChatModel = OpenAiChatModel(
-    apiKey, model, baseUrl, api, reasoningEffort, structuredOutputStrict, extraBody, httpClient, configureClient,
+    model, apiKey, baseUrl, api, reasoningEffort, structuredOutputStrict, extraBody, httpClient, configureClient,
     allowKeyOverHttp,
 )
 
@@ -112,7 +114,7 @@ public fun openAi(
 @ExperimentalKaitApi
 public fun openAi(
     model: String,
-    apiKey: String? = null,
+    apiKey: ApiKey? = defaultApiKey(),
     baseUrl: String = "https://api.openai.com/v1",
     api: OpenAiApi = OpenAiApi.ChatCompletions,
     reasoningEffort: ReasoningEffort,
@@ -122,7 +124,7 @@ public fun openAi(
     allowKeyOverHttp: Boolean = false,
     configureClient: HttpClientConfig<*>.() -> Unit = {},
 ): OpenAiChatModel = OpenAiChatModel(
-    apiKey, model, baseUrl, api, reasoningEffort.value, structuredOutputStrict, extraBody, httpClient,
+    model, apiKey, baseUrl, api, reasoningEffort.value, structuredOutputStrict, extraBody, httpClient,
     configureClient, allowKeyOverHttp,
 )
 
@@ -135,8 +137,8 @@ public fun openAi(
  * finish.
  */
 public class OpenAiChatModel internal constructor(
-    private val apiKey: String?,
     private val model: String,
+    apiKey: ApiKey?,
     baseUrl: String,
     /** Which OpenAI HTTP API this model speaks; defaults to [OpenAiApi.ChatCompletions]. */
     public val api: OpenAiApi,
@@ -148,10 +150,10 @@ public class OpenAiChatModel internal constructor(
     allowKeyOverHttp: Boolean,
 ) : ChatModel, AutoCloseable {
 
-    /** The model at [baseUrl] with [apiKey] and the other settings as in [openAi]. */
+    /** The model named [model] at [baseUrl], with [apiKey] and the other settings as in [openAi]. */
     public constructor(
-        apiKey: String?,
         model: String,
+        apiKey: ApiKey? = defaultApiKey(),
         baseUrl: String = "https://api.openai.com/v1",
         api: OpenAiApi = OpenAiApi.ChatCompletions,
         reasoningEffort: String? = null,
@@ -160,13 +162,15 @@ public class OpenAiChatModel internal constructor(
         httpClient: HttpClient? = null,
         configureClient: HttpClientConfig<*>.() -> Unit = {},
     ) : this(
-        apiKey, model, baseUrl, api, reasoningEffort, structuredOutputStrict, extraBody, httpClient, configureClient,
+        model, apiKey, baseUrl, api, reasoningEffort, structuredOutputStrict, extraBody, httpClient, configureClient,
         allowKeyOverHttp = false,
     )
 
+    private val key: String? = keyFor(apiKey, baseUrl)
+
     init {
-        requireKeyForOpenAi(apiKey, baseUrl)
-        requireKeySentOverTls(apiKey, baseUrl, allowKeyOverHttp)
+        requireKeyForOpenAi(key, baseUrl)
+        requireKeySentOverTls(key, baseUrl, allowKeyOverHttp)
     }
 
     /** Provider kind reported in the agent manifest; always `openai`. */
@@ -183,7 +187,7 @@ public class OpenAiChatModel internal constructor(
         .replace(Regex("""^(//)[^/]*@"""), "$1")
     private val requestWriter =
         OpenAiRequestWriter(model, api, reasoningEffort, structuredOutputStrict, extraBody)
-    private val errors = OpenAiErrors(apiKey, api, endpoint, messageEndpoint)
+    private val errors = OpenAiErrors(key, api, endpoint, messageEndpoint)
     private val responseReader = OpenAiResponseReader(messageEndpoint, errors)
     private val ownsClient: Boolean = httpClient == null
     private val client: HttpClient = httpClient ?: HttpClient(CIO) {
@@ -348,8 +352,8 @@ public class OpenAiChatModel internal constructor(
     }
 
     private fun io.ktor.client.request.HttpRequestBuilder.authorize() {
-        if (!apiKey.isNullOrBlank()) {
-            header(HttpHeaders.Authorization, "Bearer $apiKey")
+        if (key != null) {
+            header(HttpHeaders.Authorization, "Bearer $key")
         }
     }
 }
