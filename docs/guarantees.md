@@ -841,7 +841,7 @@ conversation kept by a checkpointer without
 compare-and-set cannot be checked for having moved on. A turn that
 stopped while it saved its conversation does resume when the
 conversation holds exactly the turn's messages: that is read as its own
-save, which had landed (`TurnRecoveryTest`). Other changes
+save, which had landed (`TurnRecoveryTest`, `FailedFinishTest`). Other changes
 to a tool's declaration are not detected: its description, approver
 rule, lease, `allow` check, `onlyWhen` condition, expiry or handler can
 change between pause and resume, and the resumed turn uses the new

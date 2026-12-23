@@ -255,11 +255,12 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   its `afterAgent` hooks returned. When that last write fails, the call
   throws. Without a conversation, a later `resume` asks the model for
   the answer again and runs the hooks again. With one it asks nothing.
-  It finishes the turn when the checkpointer checks versions and the
-  conversation holds exactly the turn's messages. With `afterAgent`
-  hooks of your own, or a checkpointer that does not check versions, every
-  `resume` throws KAIT-E106 with the answer in `exception.result`, so end
-  the run with `finishRun`. `beforeAgent` runs when the turn starts and
+  It finishes the turn when the conversation holds exactly the turn's
+  messages. With an `afterAgent` hook, a `listenerMiddleware` or a
+  middleware class of your own that does not override `runsAfterAgent`
+  with `false`, every `resume` throws KAIT-E106 with the answer in
+  `exception.result`, so end the run with `finishRun`. So it does when a
+  checkpointer that does not check versions holds other messages. `beforeAgent` runs when the turn starts and
   `afterAgent` when it completes or fails, possibly in another
   process: middleware state kept in memory between them is lost
   across a pause (`TurnHooksTest`). A turn keeps its step count,

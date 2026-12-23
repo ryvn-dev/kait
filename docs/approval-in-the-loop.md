@@ -678,10 +678,19 @@ When it holds exactly the messages this turn was saving, that save had
 landed before the stop, and the turn finishes without another save. Any
 other content is another writer's, or was changed since: the resume fails
 with KAIT-E124 and saves nothing. A checkpointer without compare-and-set
-has no version to compare, so there the resume fails with KAIT-E106 and
-saves nothing. A turn that stopped while its `afterAgent` hooks ran, with
-its conversation saved, also gives KAIT-E106 with the answer in
+has no version to compare. There the turn also finishes when the
+conversation holds exactly its messages, and otherwise the resume fails
+with KAIT-E106 and saves nothing. A turn with an `afterAgent` hook that
+stopped once its conversation was saved, while the hook ran or before
+the finish of the run was stored, also gives KAIT-E106 with the answer in
 `exception.result`: the hooks do not run twice.
+
+Kait cannot see whether a middleware class of your own overrides
+`afterAgent`, so it counts as one that does. Override `runsAfterAgent`
+(experimental) with `false` in a class that does not, and a resume
+finishes its turns. A hook written in `middleware { }` and the middleware
+of `kait-middleware` need nothing; of these only `afterAgent { }` and
+`listenerMiddleware` count (`FailedFinishTest`).
 
 KAIT-E106 does not end the turn. After a save that failed under a
 compare-and-set checkpointer, a resume finishes the turn as above,

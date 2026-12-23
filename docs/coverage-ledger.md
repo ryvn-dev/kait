@@ -476,6 +476,9 @@ this page is about behaviour coverage, not scenario closure.
   add up over resumes, and a stop around the history save or among the
   `afterAgent` hooks repeats neither; a write with an unknown outcome is
   reconciled before a failed model call is resumed (`TurnRecoveryTest`);
+  a turn whose finish was not stored is finished by a resume, in memory
+  and over SQLite, unless an `afterAgent` hook may have run
+  (`FailedFinishTest`);
   format 5 of the turn state is pinned and formats 2, 3 and 4 still read
   (`TurnFormatThreeTest`, `ConditionalApprovalTest`,
   `ShortenedHistoryTest`); an `onlyWhen`

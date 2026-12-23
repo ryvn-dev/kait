@@ -63,6 +63,9 @@ pre-release: the API may change in any 0.x version.
 - `FailureRules` (experimental, for runtimes) is the one place that says
   which failures are transient, which keep a turn, and after which codes
   a resume may pass.
+- `AgentMiddleware.runsAfterAgent` (experimental), `true` by default.
+  Override it with `false` in a middleware class without an `afterAgent`
+  hook, so that a turn whose finish was not stored can be resumed.
 
 ### Changed
 
@@ -155,6 +158,14 @@ pre-release: the API may change in any 0.x version.
 - A call to a child agent counts once against `toolCallLimitMiddleware`
   when its turn pauses and is resumed. It counted again on every resume,
   so the turn could fail at its limit with calls left.
+- A turn that saved its conversation and stopped, or lost its store,
+  before the finish of its run was stored is finished by a `resume`
+  unless an `afterAgent` hook may have run. An `afterModel` hook, a
+  guardrail or any other middleware but the limits and the budget of
+  `kait-core` used to make every `resume` throw KAIT-E106. A checkpointer
+  without compare-and-set did so too; now the turn is finished when the
+  conversation holds exactly its messages, and not when it also holds a
+  later turn's. The message of KAIT-E106 names `finishRun`.
 - One step id and version is one kind of step, and every reader of a
   stored step checks it. `callAfterApproval` under the id and version of a
   recorded `durableStep` throws KAIT-E133. It used to return that step's
