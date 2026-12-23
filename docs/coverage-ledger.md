@@ -10,28 +10,29 @@ test file, so the ledger never claims coverage the tree does not have.
 
 | Section | Area | Where | Tests |
 |---|---|---|---:|
-| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 113 |
+| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 133 |
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | — |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | — |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | — |
-| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 220 |
-| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 218 |
+| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 227 |
+| F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 221 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 216 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 81 |
-| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 78 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 133 |
+| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 149 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 141 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
-| L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 49 |
+| L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 51 |
+| M | SQL tools: a connection that cannot write, limits on rows, characters and time, paging, tool descriptions, the tools' contract | `kait-tools-sql/src/test` | 38 |
 
-Sections B, C and D share `kait-core/src/test` (1353 tests)
+Sections B, C and D share `kait-core/src/test` (1499 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
-adds 158 tests, of which the PostgreSQL ones only run when
+adds 164 tests, of which the PostgreSQL ones only run when
 `KAIT_TEST_POSTGRES_URL` is set. The run lease contract,
 `gradle/run-leases-contract` (16 tests), and the run record contract,
 `gradle/run-records-contract` (34 tests: 12 on the store and 22 on
 the agent's own events), run in both modules, and the
-correctness report tool, `gradle/correctness-report`, has 26 tests of
-its own, 8 of them on the documentation checks. The whole tree outside `proofs/` holds 2721 `@Test`
+correctness report tool, `gradle/correctness-report`, has 42 tests of
+its own, 12 of them on the documentation checks and 12 on the API text. The whole tree outside `proofs/` holds 3076 `@Test`
 annotations. Acceptance scenarios have their own ledger in
 [acceptance-scenarios.md](acceptance-scenarios.md); this page is about
 behaviour coverage, not scenario closure.
