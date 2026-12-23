@@ -30,7 +30,7 @@ internal const val COVERAGE_LEGACY: String = "legacyPrefixMissing"
 
 private const val COVERAGE_GAP: String = "gap"
 
-/** The most events one run's record holds; past it a change that would record one is refused. */
+/** The events at which one run's record is full: it refuses what starts more work and still takes the end of a started step and the finish. */
 internal const val MAX_RUN_EVENTS: Long = 100_000L
 
 private enum class FieldType {
@@ -660,8 +660,9 @@ internal fun recordConflict(runId: String): KaitConfigurationException = KaitCon
         "Send each event once under a new UUID; repeat an event id only to send the same event again.",
 )
 
-/** IllegalStateException for a run whose record holds [MAX_RUN_EVENTS] events, so a change that records one is refused. */
+/** IllegalStateException for a run whose record is full at [MAX_RUN_EVENTS] events, so a change that starts more is refused. */
 internal fun recordFull(runId: String): IllegalStateException = IllegalStateException(
-    "The record of run '$runId' holds $MAX_RUN_EVENTS events, so this change was not made. Finish the run and continue " +
-        "the work under a new run id.",
+    "The record of run '$runId' has reached its limit of $MAX_RUN_EVENTS events, so this change was not made. A step " +
+        "already started can still be completed, failed or reconciled, and the run can still be finished (saveRun with " +
+        "RunStatus.Finished): do that, and continue the work under a new run id.",
 )

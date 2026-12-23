@@ -52,6 +52,19 @@ abstract class JdbcRunRecordsContract : RunRecordsContract() {
     override fun leaseNonce(runId: String): String? =
         query("SELECT nonce FROM ${tablePrefix}run_leases WHERE run_id = '$runId'").singleOrNull()
 
+    override suspend fun fillRecord(runId: String, room: Int) {
+        val next = query("SELECT next_seq FROM ${tablePrefix}run_record_heads WHERE run_id = '$runId'").single()
+        val end = MAX_RUN_EVENTS - room
+        execute(
+            """
+            INSERT INTO ${tablePrefix}run_record_events (run_id, seq, event_id, at_ms, payload)
+            WITH RECURSIVE filler(seq) AS (SELECT $next UNION ALL SELECT seq + 1 FROM filler WHERE seq < ${end - 1})
+            SELECT '$runId', seq, 'filler-' || seq, 0, '{"kind":"error.raised","code":"KAIT-E104"}' FROM filler
+            """.trimIndent(),
+        )
+        execute("UPDATE ${tablePrefix}run_record_heads SET next_seq = $end WHERE run_id = '$runId'")
+    }
+
     private val state = JsonObject(emptyMap())
 
     @Test

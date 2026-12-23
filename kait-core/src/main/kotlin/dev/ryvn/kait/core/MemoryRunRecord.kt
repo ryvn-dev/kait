@@ -5,7 +5,8 @@ import java.util.UUID
 
 /**
  * The record of one run in [InMemoryExecutionStore], kept and dropped with the run; guarded by the store's lock. Each
- * change that records an event checks [hasRoom] before it changes anything, so a full record refuses the change.
+ * change that starts more work checks [hasRoom] before it changes anything, so a full record refuses it; the end of a
+ * started step and the finish are added without asking.
  */
 internal class MemoryRunRecord {
     val recordId: String = UUID.randomUUID().toString()

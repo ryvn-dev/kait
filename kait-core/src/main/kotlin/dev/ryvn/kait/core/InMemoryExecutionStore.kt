@@ -34,8 +34,9 @@ import java.util.UUID
  * Its run leases ([RunLeases]) hold within this store object, so within one process; they read the store's clock. A
  * leased run that is finished and evicted keeps its id, so that id is never leased or created again.
  *
- * It keeps each run's record ([RunRecords]) with the run, under the same lock, and drops it when the run is evicted. A
- * record holds at most 100,000 events; a change that would record one more is refused with [IllegalStateException].
+ * It keeps each run's record ([RunRecords]) with the run, under the same lock, and drops it when the run is evicted. At
+ * 100,000 events a record is full: a change that would record one more is refused with [IllegalStateException], except
+ * the end of a started step and the finish, and a lease is taken or given up without its event.
  */
 @ExperimentalKaitApi
 public class InMemoryExecutionStore(
@@ -143,7 +144,7 @@ public class InMemoryExecutionStore(
                 return next
             }
             val run = writable(runId, expectedVersion)
-            if (!run.record.hasRoom()) throw recordFull(runId)
+            if (status != RunStatus.Finished && !run.record.hasRoom()) throw recordFull(runId)
             val previous = run.snapshot.status
             val next = ++lastVersion
             run.snapshot = RunSnapshot(runId, status, state, next)
@@ -301,7 +302,8 @@ public class InMemoryExecutionStore(
                 is StepRecord.Failed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepFailed, step = step)
             }
             val used = if (change == StepChange.Start) usedApproval(run, payload) else null
-            if (!run.record.hasRoom(if (used == null) 1 else 2)) throw recordFull(runId)
+            // A step on record is a started one here, so this change ends it.
+            if (existing == null && !run.record.hasRoom(if (used == null) 1 else 2)) throw recordFull(runId)
             val next = ++lastVersion
             run.steps.remove(step)
             if (row != null && change == StepChange.Start) run.startEpochs[step] = checkNotNull(lease).grant.epoch
@@ -351,12 +353,11 @@ public class InMemoryExecutionStore(
         val now = observe(row)
         if (row.nonce != null && now < row.untilMs) throw leaseHeld(runId)
         val lost = row.nonce != null
-        if (run != null && !run.record.hasRoom(if (lost) 2 else 1)) throw recordFull(runId)
         val previous = row.epoch
         row.epoch = Math.addExact(row.epoch, 1L)
         row.nonce = nonce
         row.untilMs = Math.addExact(now, leaseTiming.ttlMillis)
-        if (run != null) {
+        if (run != null && run.record.hasRoom(if (lost) 2 else 1)) {
             if (lost) run.record.add(storeFact("lease.lost", "epoch" to previous), now)
             run.record.add(storeFact("lease.acquired", "epoch" to row.epoch), now)
         }

@@ -67,8 +67,9 @@ import javax.sql.DataSource
  * coverage, sealed), `<prefix>run_record_events` (one row per event) and `<prefix>run_record_aliases` (the private
  * map from step ids, approval ids and call ids to the aliases a record shows). A change writes its event rows and moves
  * the head in its own transaction, locking the head last, so the change and its events commit or roll back together.
- * The rows stay as long as the run's rows do; a record holds at most 100,000 events, and a change that would record
- * one more is refused with [IllegalStateException].
+ * The rows stay as long as the run's rows do. At 100,000 events a record is full: a change that would record one more is
+ * refused with [IllegalStateException], except the end of a started step and the finish, and a lease is taken or given
+ * up without its event.
  *
  * Nothing is deleted by itself: call [deleteFinishedRuns] from a job of your own to remove old finished runs.
  */
@@ -552,7 +553,8 @@ public class JdbcExecutionStore(
                         .singleOrNull()?.takeIf { it.second == expectedVersion }?.first
                     connection.update(updateRunSql, next, runStatusColumn(status), payload, runId, expectedVersion).also { updated ->
                         if (updated == 1) {
-                            records.record(connection, runId, listOf(saveFact(previous ?: status, status, next, null)), eventTime(connection))
+                            val whenFull = if (status == RunStatus.Finished) WhenFull.Record else WhenFull.Refuse
+                            records.record(connection, runId, listOf(saveFact(previous ?: status, status, next, null)), eventTime(connection), whenFull)
                         }
                     }
                 }
@@ -899,7 +901,8 @@ public class JdbcExecutionStore(
                 }
                 val used = if (change == StepChange.Start) usedApproval(connection, runId, payload) else null
                 val facts = listOf(stepFact(kind, step, next)) + listOfNotNull(used?.let { approvalFact("approval.used", step, it, next) })
-                records.record(connection, runId, facts, eventTime(connection))
+                // A step on record is a started one here, so this change ends it.
+                records.record(connection, runId, facts, eventTime(connection), if (existing == null) WhenFull.Refuse else WhenFull.Record)
                 recheck(connection, runId, row)
                 next
             }
@@ -941,7 +944,7 @@ public class JdbcExecutionStore(
             connection.update(grantLeaseSql, epoch, nonce, checked(runId) { Math.addExact(now, leaseTiming.ttlMillis) }, now, runId)
             if (run != null) {
                 val lost = if (row.nonce != null) listOf(storeFact("lease.lost", "epoch" to row.epoch)) else emptyList()
-                records.record(connection, runId, lost + storeFact("lease.acquired", "epoch" to epoch), now)
+                records.record(connection, runId, lost + storeFact("lease.acquired", "epoch" to epoch), now, WhenFull.Skip)
             }
             LeaseGrant(runId, epoch, nonce)
         }
@@ -966,7 +969,7 @@ public class JdbcExecutionStore(
                 if (status != null && status != RUN_FINISHED) {
                     records.record(
                         connection, grant.runId, listOf(storeFact("lease.released", "epoch" to grant.epoch)), leaseTime(connection),
-                        skipWhenFull = true,
+                        WhenFull.Skip,
                     )
                 }
             }
@@ -1012,7 +1015,7 @@ public class JdbcExecutionStore(
                     null -> Unit
                 }
                 if (head.sealed) throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished, version, version)
-                records.append(connection, runId, head, listOf(input to eventId), eventTime(connection))
+                records.append(connection, runId, head, input, eventId, eventTime(connection))
                 recheck(connection, runId, row)
             }
         }

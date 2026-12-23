@@ -10,6 +10,8 @@ import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.core.reconcileCompleted
+import dev.ryvn.kait.core.reconcileFailed
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -41,8 +43,8 @@ import java.util.UUID
 /**
  * What every [RunRecords] store of this repository records and reads: the store's own events in the same write as the
  * change they describe, appended events in one committed order, duplicates, sealing and the summary. Each store's test
- * extends it with a store over new storage, a second store over the same storage as another worker would open, and the
- * lease seams the stale-grant case needs.
+ * extends it with a store over new storage, a second store over the same storage as another worker would open, the
+ * lease seams the stale-grant case needs, and a way to fill a record.
  */
 @OptIn(ExperimentalKaitApi::class)
 abstract class RunRecordsContract {
@@ -57,6 +59,9 @@ abstract class RunRecordsContract {
 
     /** The nonce of the live lease of [runId], or null. */
     protected abstract fun leaseNonce(runId: String): String?
+
+    /** Records events of [runId] until [room] more fit under the 100,000 a record takes, and changes nothing else of it. */
+    protected abstract suspend fun fillRecord(runId: String, room: Int)
 
     protected open fun dispose() {}
 
@@ -243,6 +248,58 @@ abstract class RunRecordsContract {
         store.appendRunEvent("sealed", id, modelStarted(call))
         val record = secondStore().runRecord("sealed")
         assertEquals(listOf("run.created", "model.started", "run.finished"), kinds(record))
+        assertEquals(Triple("finished", "done", emptyList<String>()), summary(record))
+    }
+
+    @Test
+    fun `full - a full record still takes a lease, the end of each started step and the finish, and refuses every start`() = runBlocking {
+        val store = recordStore()
+        val leases = store as RunLeases
+        val intent = buildJsonObject { put("tool", "charge") }
+        val steps = listOf("completed", "failed", "reconciledDone", "reconciledFailed", "last").map { StepKey(it, 1) }
+        var v = RunSnapshot.NO_VERSION
+        leases.withRunLease("full") {
+            v = store.saveRun("full", RunStatus.Running, state, v)
+            for (step in steps.dropLast(1)) v = store.startStep("full", step, intent, v)
+            v = store.requestApproval("full", "approval-1", binding("full", StepKey("book", 1)), Instant.now().plusSeconds(600), v)
+            fillRecord("full", room = 1)
+            v = store.startStep("full", steps.last(), intent, v)
+        }
+        val full = events(store.runRecord("full"))
+        assertEquals(100_000, full.size)
+
+        leases.withRunLease("full") {
+            val refused = mapOf<String, suspend () -> Unit>(
+                "start" to { store.startStep("full", StepKey("late", 1), intent, v) },
+                "checkpoint" to { store.saveRun("full", RunStatus.Running, state, v) },
+                "pause" to { store.saveRun("full", RunStatus.Waiting, state, v) },
+                "approval" to { store.requestApproval("full", "approval-2", binding("full", StepKey("ship", 1)), Instant.now().plusSeconds(600), v) },
+                "decision" to { store.decideApproval("full", "approval-1", approved = true, decidedBy = "manager") },
+                "event" to { store.appendRunEvent("full", UUID.randomUUID().toString(), modelStarted(UUID.randomUUID().toString())) },
+                "end without a start" to { store.failStep("full", StepKey("never", 1), state, v) },
+            )
+            for ((change, attempt) in refused) {
+                val error = runCatching { attempt() }.exceptionOrNull()
+                assertTrue(error is IllegalStateException && "new run id" in error.message!!, "$change: $error")
+            }
+            assertEquals(v, store.loadRun("full")!!.run.version)
+            assertEquals(steps.toSet(), store.loadRun("full")!!.outcomeUnknown.map { it.step }.toSet())
+
+            v = store.completeStep("full", steps[0], state, v)
+            v = store.failStep("full", steps[1], state, v)
+            store.reconcileCompleted("full", steps[2], "charged")
+            store.reconcileFailed("full", steps[3], "the charge never arrived")
+            expireLease("full")
+        }
+        leases.withRunLease("full") {
+            v = store.completeStep("full", steps[4], state, store.loadRun("full")!!.run.version)
+            store.saveRun("full", RunStatus.Finished, state, v)
+        }
+
+        val record = secondStore().runRecord("full")
+        assertEquals(full, events(record).take(full.size))
+        val ends = listOf("step.completed", "step.failed", "step.completed", "step.failed", "step.completed", "run.finished")
+        assertEquals(ends, kinds(record).drop(full.size))
         assertEquals(Triple("finished", "done", emptyList<String>()), summary(record))
     }
 

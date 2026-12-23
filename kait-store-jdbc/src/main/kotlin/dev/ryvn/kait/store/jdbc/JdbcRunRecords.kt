@@ -12,6 +12,9 @@ import java.sql.ResultSet
 import java.sql.Types
 import java.util.UUID
 
+/** What a change does when the run's record has no room for its events: it is not made, or made without them, or with them. */
+internal enum class WhenFull { Refuse, Skip, Record }
+
 /**
  * The run record tables of a [JdbcExecutionStore]: one head per run (`<prefix>run_record_heads`: record id, next
  * sequence, coverage, sealed), its events (`<prefix>run_record_events`) and the private map from source keys to aliases
@@ -110,19 +113,34 @@ internal class RunRecordTables(tablePrefix: String, private val dialect: JdbcDia
 
     /**
      * Records the store's [facts] about a change of [runId] at [atMs], under the head this locks, so they commit or roll
-     * back with the change. Throws KAIT-E228 when the run has no head and [IllegalStateException] when the record is
-     * full, so the change is not made; with [skipWhenFull], a full record records nothing instead.
+     * back with the change. Throws KAIT-E228 when the run has no head and, unless [whenFull] says otherwise,
+     * [IllegalStateException] when the record is full, so the change is not made.
      */
-    fun record(connection: Connection, runId: String, facts: List<RunEventInput>, atMs: Long, skipWhenFull: Boolean = false) {
+    fun record(connection: Connection, runId: String, facts: List<RunEventInput>, atMs: Long, whenFull: WhenFull = WhenFull.Refuse) {
         if (facts.isEmpty()) return
         val head = lock(connection, runId) ?: throw recordUnreadable(runId, "the run has no row in $heads")
-        if (head.sealed || skipWhenFull && head.nextSeq + facts.size > MAX_RUN_EVENTS) return
-        append(connection, runId, head, facts.map { it to UUID.randomUUID().toString() }, atMs)
+        if (head.sealed) return
+        if (head.nextSeq + facts.size > MAX_RUN_EVENTS) {
+            when (whenFull) {
+                WhenFull.Refuse -> throw recordFull(runId)
+                WhenFull.Skip -> return
+                WhenFull.Record -> Unit
+            }
+        }
+        write(connection, runId, head, facts.map { it to UUID.randomUUID().toString() }, atMs)
     }
 
-    /** Adds [inputs] with their event ids after [head], which this transaction locked, and moves the head. */
-    fun append(connection: Connection, runId: String, head: Head, inputs: List<Pair<RunEventInput, String>>, atMs: Long) {
-        if (head.nextSeq + inputs.size > MAX_RUN_EVENTS) throw recordFull(runId)
+    /**
+     * Records [input] under [eventId] after [head], which this transaction locked. Throws [IllegalStateException] when
+     * the record is full.
+     */
+    fun append(connection: Connection, runId: String, head: Head, input: RunEventInput, eventId: String, atMs: Long) {
+        if (head.nextSeq >= MAX_RUN_EVENTS) throw recordFull(runId)
+        write(connection, runId, head, listOf(input to eventId), atMs)
+    }
+
+    /** Adds [inputs] with their event ids after [head] and moves the head. */
+    private fun write(connection: Connection, runId: String, head: Head, inputs: List<Pair<RunEventInput, String>>, atMs: Long) {
         var seq = head.nextSeq
         var sealed = false
         inputs.forEach { (input, eventId) ->

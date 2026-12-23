@@ -34,17 +34,24 @@ class InMemoryRunRecordsTest : RunRecordsContract() {
 
     override fun leaseNonce(runId: String): String? = store.leaseState(runId)?.second
 
+    override suspend fun fillRecord(runId: String, room: Int) {
+        val left = MAX_RUN_EVENTS.toInt() - events(store.runRecord(runId)).size - room
+        repeat(left) { store.appendRunEvent(runId, UUID.randomUUID().toString(), started()) }
+    }
+
     @Test
-    fun `a full record refuses the change that would record one more event`() = runBlocking {
+    fun `a full record refuses the change that would record one more event, except the finish`() = runBlocking {
         val store = recordStore() as InMemoryExecutionStore
         val v = store.saveRun("full", RunStatus.Running, state, RunSnapshot.NO_VERSION)
         repeat(MAX_RUN_EVENTS.toInt() - 1) { store.appendRunEvent("full", UUID.randomUUID().toString(), started()) }
         assertFailsWith<IllegalStateException> { store.startStep("full", StepKey("charge", 1), state, v) }
-        assertFailsWith<IllegalStateException> { store.saveRun("full", RunStatus.Finished, state, v) }
+        assertFailsWith<IllegalStateException> { store.saveRun("full", RunStatus.Running, state, v) }
         assertFailsWith<IllegalStateException> { store.appendRunEvent("full", UUID.randomUUID().toString(), started()) }
         assertEquals(v, store.loadRun("full")!!.run.version)
         assertEquals(emptyList(), store.loadRun("full")!!.steps)
         assertEquals(JsonPrimitive(MAX_RUN_EVENTS - 1), store.runRecord("full")["through"])
+        store.saveRun("full", RunStatus.Finished, state, v)
+        assertEquals(JsonPrimitive(MAX_RUN_EVENTS), store.runRecord("full")["through"])
     }
 
     @Test
