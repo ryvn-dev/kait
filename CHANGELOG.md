@@ -122,10 +122,13 @@ behaviour.
   `maxProviderAttempts` holds over the resumes of a turn.
 - A turn with a conversation that stopped after its answer was accepted
   saves the conversation once on `resume` and asks the model nothing.
-  Where the save may already have landed the resume fails with
-  KAIT-E124, or with KAIT-E106 under a checkpointer without
-  compare-and-set, and a turn that stopped in its `afterAgent` hooks
-  gives its answer in KAIT-E106 and runs no hook twice.
+  Under compare-and-set a save that had landed is found by reading the
+  conversation back: when it holds exactly the turn's messages, the turn
+  finishes without another save, and otherwise the resume fails with
+  KAIT-E124. A checkpointer without compare-and-set gives KAIT-E106, and
+  a turn that stopped in its `afterAgent` hooks gives its answer in
+  KAIT-E106 and runs no hook twice. After either code the run stays
+  open: `finishRun(runId)` closes it.
 - Turn format 3 of the run state, for the points above. Format 2 is
   still read; a build that knows only format 2 refuses format 3 with
   KAIT-E138.
@@ -628,15 +631,27 @@ behaviour.
   `StepOutcomeUnknown`, which names the step, where they returned
   `Turn.Completed` with an answer written over it. The answer is not
   returned and not saved. Ask the other system, reconcile the step, then
-  `resume`: the turn asks the model again. A delegation is held to the
-  same rule: a child agent's run with such a write stays open, and so
-  does its parent's.
+  `resume`: the turn asks the model again. A `resume` before that is
+  refused with the same code before a model or a tool is asked. A
+  delegation is held to the same rule: a child agent's run with such a
+  write stays open, and so does its parent's.
+- A resumed delegation asks the parent's `allow`, and its
+  `restrictTools` rules, again while the child agent has work it has not
+  started, so a permission taken back while the child waited holds. A
+  child that had started a write and stopped at a later model call is not
+  asked about again. An `allow` that counts its calls sees the resume.
 - A callback that runs over a time limit it set itself, with
   `withTimeout` in a model, a hook, an `allow` or a middleware, fails the
   run with that callback's failure, an `IllegalStateException` with the
   timeout as its cause (stable API behaviour). The run used to end
   `Cancelled` though nobody had cancelled it. Inside a tool's handler it
-  stays the tool's failure.
+  stays the tool's failure. The block of a `runScope` follows the same
+  rule: code that caught `TimeoutCancellationException` around
+  `runScope` for a limit set inside its block no longer matches, so catch
+  the `IllegalStateException`, or use `withTimeoutOrNull` in the block.
+  When the run's own `timeout` has expired as well by the time the
+  callback ends, the caller gets `KaitTimeoutException`, whichever limit
+  ended first.
 - `listenerMiddleware` reports a write tool's call that was cut off, by
   a time limit or by a cancellation of the run, with the outcome
   `Unknown`, as its `ToolFinished` event has it; it used to report
@@ -646,14 +661,23 @@ behaviour.
   whatever the store threw, so it can be resumed once the store answers;
   only a lost connection did before. The `kaitTurns` routes answer such
   a failure with `retryable: false`.
+- `JdbcExecutionStore` throws `StoreConnectionException` (KAIT-E143) for
+  every failure of the database in a call for one run, not only for a
+  lost connection, with the driver's `SQLException` as its cause: code
+  that caught `SQLException` for such a call no longer matches. The
+  calls over many runs, `now`, `withRunLease` and the schema calls still
+  throw the driver's exception.
 - A run record holds `run.returned` for a run scope that returned and a
   turn that paused, no longer for a turn that completed: `run.finished`
   is its end.
 - Texts about a write without a result say only what is known: that no
   result was recorded and that it may have taken effect. This holds for
-  `UnknownToolOutcomeException` (KAIT-E123), whose message no longer
-  offers to retry under the same key, and for what `Server.kaitTools`
+  `UnknownToolOutcomeException` (KAIT-E123), whose message says to repeat
+  the write under its key only once the other system says that it did not
+  take effect (stable API behaviour), and for what `Server.kaitTools`
   answers for a write that failed without saying that nothing happened.
+  `reconcileCompleted` and `reconcileFailed` give the same advice for a
+  write without a step.
   KAIT-E133 says when the recorded step is still open and must be
   reconciled first, and the message of a refused resume names only the
   repairs that apply to its cause.
@@ -951,6 +975,56 @@ behaviour.
 
 ### Fixed
 
+- A write whose handler still runs when a `wrapToolCall` middleware
+  returns or throws ends `Unknown` (KAIT-E123), whatever the handler does
+  later, and a handler that has not started by then never starts (stable
+  API behaviour). The middleware's own answer used to stand as the
+  write's outcome. In a turn the step stays started and the turn throws
+  KAIT-E126.
+- A model or tool handler that a middleware calls from a coroutine scope
+  of its own keeps its run (stable API behaviour): budgets, call limits,
+  `withBudget`, lease checks and the run record hold there, and the
+  caller is told of a write it ran. All of them were lost.
+- A write tool whose handler runs another agent, or a durable step, is
+  told what happened in there (stable API behaviour). It ends `Unknown`
+  when a write in there is unknown, though the handler returned, and when
+  one took effect before the handler failed, though it threw
+  `ToolException`; both could be recorded as a definite end. Its
+  `Transient` retry policy does not run it again after a write in there
+  that is unknown, or that completed under a key the next attempt would
+  not send.
+- `toolTimeoutMiddleware` keeps the result of a handler that returned
+  just as the limit ended (stable API behaviour), where a finished write
+  was reported as unknown and a finished read as timed out.
+- A listener registered outside a middleware that threw after it called a
+  write's handler is told the outcome that `ToolFinished` has, such as
+  `Completed` with the exception in `error` (stable API behaviour); it
+  was told `Failed`.
+- The outcome of a call is settled before `onToolError` runs. An exception
+  the hook throws still fails the run and no longer takes the place of an
+  unknown write: the run fails with KAIT-E123, with the hook's exception
+  suppressed.
+- A write with a step of its own and a durable step record how they
+  ended although the run's timeout or a cancellation comes meanwhile, for
+  at most 5 seconds. The step was left started, and a write that was done
+  had to be reconciled.
+- A durable step whose block ran another durable step that has no
+  recorded end stays started and throws KAIT-E123 naming the inner step,
+  also when an earlier attempt had left the inner step started. It could
+  be recorded completed over it.
+- A turn whose answer came before its `timeout` expired, and whose
+  conversation, if it has one, was saved, is finished and returned though
+  the limit expires during its `afterAgent` hooks or its last store
+  calls. Each of those calls has at most `cleanupTimeout`.
+- A turn that stopped after its conversation was saved and before it was
+  marked finished can be finished with `resume`, as under Added; every
+  resume of it used to fail with KAIT-E124.
+- The writes of a child agent are added to the parent's run record on
+  every resume, also when the turn had stopped after it saved the
+  delegation's result.
+- The 502 body of a reply that stayed invalid after the repairs
+  (KAIT-E105) no longer says "Retry." beside `retryable: false`: the run
+  had already asked again as often as `structuredRepairAttempts` allows.
 - The numbers of a tool call's arguments and of a recorded JSON result
   keep the spelling they were written with: `19.90` stays `19.90`, and
   `1E+2`, `-0` and an integer of any length stay as they are, in a saved
@@ -976,10 +1050,10 @@ behaviour.
   the step started. A write retried under its key stays `Unknown` when a
   later attempt is refused.
 - An SSE stream whose run fails with an `IOException`, from a hook
-  for example, ends with an `error` event and the failure is logged. The
-  routes and `writeAgentSse` took it for a client that had left, so the
-  stream just stopped. Whatever the write to the client throws ends the
-  stream without an event.
+  for example, ends with an `error` event and the failure is logged
+  (stable API behaviour). The routes and `writeAgentSse` took it for a
+  client that had left, so the stream just stopped. Whatever the write to
+  the client throws ends the stream without an event.
 - A write that may have taken effect on another Kait server stays
   unknown on this side (kait-mcp, experimental): `Server.kaitTools` marks
   such a result in its `_meta` with `dev.ryvn.kait/outcome` = `unknown`,
