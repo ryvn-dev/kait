@@ -815,6 +815,7 @@ observe only.
 The gate runs before the `wrapToolCall` chain, so calls it
 rejects never reach `toolCallLimitMiddleware` and do not count
 against the tool call limit; only calls that pass the gate count.
+Each counts once in a turn, however often the turn is resumed.
 
 Run scope: each run installs a `KaitRun` coroutine context
 element (run id plus per-run attributes) visible to middleware
