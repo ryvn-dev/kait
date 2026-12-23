@@ -975,6 +975,11 @@ behaviour.
   call `Unknown`, where it was `Failed`, since another process can find
   the step started. A write retried under its key stays `Unknown` when a
   later attempt is refused.
+- An SSE stream whose run fails with an `IOException`, from a hook
+  for example, ends with an `error` event and the failure is logged. The
+  routes and `writeAgentSse` took it for a client that had left, so the
+  stream just stopped. Whatever the write to the client throws ends the
+  stream without an event.
 - A reply the provider's content filter cut, where a typed answer is
   expected, stops the run with `ModelRefusalException` (KAIT-E117), as a
   refusal does. It used to be read as invalid JSON and spend the repair

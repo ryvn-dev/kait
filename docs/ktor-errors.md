@@ -84,6 +84,10 @@ that does not inherit the request's context is not seen; a
 retryable either. An unknown write outcome is reported separately as
 `KAIT-E123` and is never marked retryable.
 
+An SSE stream whose run fails with an exception, an `IOException`
+included, ends with an `error` event. When writing to the client fails,
+the client has left, and the stream ends without one.
+
 ## Turn routes
 
 The experimental turn routes (`kaitTurns`) map a failure as above,
