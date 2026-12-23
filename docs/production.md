@@ -524,6 +524,37 @@ successful (`outcome = Completed`), truncated (`Truncate`) or replaced
 was too large, and neither notice nor a truncated write error asks
 the model to call the tool again (`ToolOutputLimitMiddlewareTest`).
 
+A handler that blocks its thread, as a JDBC or a blocking HTTP call
+does, runs to its end after a cancellation; only then does the run
+stop, and it starts nothing after it (`BlockingCancelTest`). Run such a
+call in `runInterruptible(Dispatchers.IO)`, and a cancellation or a
+timeout interrupts its thread:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/BlockingHandler.kt#interruptible-handler -->
+```kotlin
+fun invoiceAgent(chatModel: ChatModel, ledger: Ledger) = createAgent {
+    model = chatModel
+    tools {
+        writeTool<Invoice>(
+            "book_invoice",
+            "Book an invoice in the ledger",
+            allow = { input, _ ->
+                if (ledger.isOpen(input.id)) ToolDecision.Allow
+                else ToolDecision.Deny("the invoice is closed")
+            },
+            idempotencyKey = { input, _ -> "book:${input.id}" },
+        ) { input, _, key ->
+            runInterruptible(Dispatchers.IO) { ledger.book(input.id, key) }
+        }
+    }
+}
+```
+
+A write interrupted this way has an unknown outcome: the ledger may
+have booked it. A driver that ignores the interrupt still runs to its
+end, so give it a timeout of its own as well, such as JDBC's
+`setQueryTimeout`.
+
 The gate, not middleware, is the authorization boundary: a
 `wrapToolCall` can short-circuit a call it was allowed to see, but
 it can never approve a call the gate denied. The full gate runs where
