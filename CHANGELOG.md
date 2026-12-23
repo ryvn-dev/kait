@@ -15,6 +15,13 @@ pre-release: the API may change in any 0.x version.
   write, a query is interrupted at its timeout, and a long result comes
   in pages. A database that cannot be opened read-only is refused with
   KAIT-E230 (docs/guide/sql-tools.md).
+- Experimental, unpublished module `kait-rag`: `searchTools` gives a
+  model two read tools over a `PassageSearch`, each call with a
+  `SearchScope` built from the run context. `sources` and
+  `citationsWithoutSource` find a citation that no tool returned.
+  `InMemoryDocumentIndex` is a small keyword index, and
+  `PassageSearchContract` checks an index of your own. See
+  [the guide](docs/guide/retrieval.md).
 
 ### Fixed
 

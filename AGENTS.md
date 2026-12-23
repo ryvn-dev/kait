@@ -89,6 +89,11 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   `listenerMiddleware`; OpenTelemetry API only on the main classpath
   (`checkOpenTelemetryBudget`), never content in a span. Experimental
   and unpublished for the alpha, not in the default artifact.
+- `kait-rag`: experimental retrieval: `searchTools` over a
+  `PassageSearch`, `InMemoryDocumentIndex`, `sources` and
+  `citationsWithoutSource`; depends on `kait-api` only
+  (`checkRagBudget`). Experimental and unpublished for the alpha, not
+  in the default artifact.
 - `kait-store-jdbc`: experimental JDBC conversation and execution
   stores, SQLite/PostgreSQL, published with the other modules from
   0.2.0-alpha.1, not in the default artifact. JDBC drivers stay the
@@ -301,5 +306,5 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   client has no request timeout, only a 10 s connect limit and a
   10 min limit on a silent connection, so the invoke timeout
   governs. Override in the builder only with a reason.
-- Honest limits to tell users: alpha API (0.2.0-alpha.1 on Maven Central), no RAG, no multi-agent beyond the experimental `childAgent`, no
+- Honest limits to tell users: alpha API (0.2.0-alpha.1 on Maven Central), no RAG beyond the experimental, unpublished `kait-rag` (no embeddings, no vector store), no multi-agent beyond the experimental `childAgent`, no
   human-in-the-loop pause and resume in `invoke`/`stream` (asking a person inside `allow` is bounded by the run timeout; the experimental `start`/`resume` pause a turn for a write tool declared with `requireApproval`, and a store-backed run scope can wait with the experimental `callAfterApproval`), and the experimental `kaitStructuredOutput` route does not stream or pause.

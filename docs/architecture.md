@@ -20,6 +20,7 @@ flowchart TD
     kait_middleware["kait-middleware"]
     kait_openai["kait-openai"]
     kait_otel["kait-otel<br/>experimental, unpublished"]
+    kait_rag["kait-rag<br/>experimental, unpublished"]
     kait_store_jdbc["kait-store-jdbc<br/>experimental"]
     kait_test["kait-test"]
     kait_tools_sql["kait-tools-sql<br/>experimental, unpublished"]
@@ -32,6 +33,7 @@ flowchart TD
     kait_middleware --> kait_api
     kait_openai --> kait_api
     kait_otel --> kait_middleware
+    kait_rag --> kait_api
     kait_store_jdbc --> kait_api
     kait_test --> kait_api
     kait_tools_sql --> kait_api
@@ -47,7 +49,8 @@ flowchart TD
   `kait-ktor` the HTTP routes; `kait-store-jdbc` the SQLite and
   PostgreSQL stores; `kait-mcp` imports tools from MCP servers and
   offers yours to MCP clients; `kait-tools-sql` lets the model read a
-  SQLite database; `kait-test` has `FakeModel` and the
+  SQLite database; `kait-rag` searches your documents;
+  `kait-test` has `FakeModel` and the
   execution store contract.
 - `kait` is the one dependency most applications name.
 

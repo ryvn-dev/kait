@@ -7,8 +7,14 @@ known limitations in `CHANGELOG.md`, or from [stores.md](stores.md).
 
 ## Scope
 
-- There is no retrieval (RAG) and no multi-agent coordination beyond a
-  model calling one [child agent](guide/delegation.md) at a time.
+- Retrieval is the experimental, unpublished `kait-rag`: a search tool
+  with a scope for each caller, over an index of your own or a small
+  in-memory one that matches words ([guide](guide/retrieval.md)). Kait
+  has no embeddings, no vector store of its own and no file reader, and
+  the tokens of an embedding model your index calls are not counted in
+  usage or `withBudget`.
+- There is no multi-agent coordination beyond a model calling one
+  [child agent](guide/delegation.md) at a time.
 - In `invoke` and `stream`, tool approval is a synchronous decision
   inside the run: they cannot pause for a human, and refuse a step
   that calls a tool declared with `requireApproval` (KAIT-E135). The
