@@ -2,6 +2,7 @@ package dev.ryvn.kait.core
 
 import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FailureRules
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.KaitTimeoutException
@@ -107,8 +108,9 @@ public class RetryMiddleware<C>(
         }
     }
 
+    @OptIn(ExperimentalKaitApi::class)
     private fun isRetryable(e: Exception): Boolean =
-        !retryVetoed(e) && if (e is KaitTimeoutException) e.perModelCall else transientProvider(e)
+        !retryVetoed(e) && if (e is KaitTimeoutException) e.perModelCall else FailureRules.transient(e)
 
     /** The wait the provider asked for, zero included, on a failure [isRetryable] already accepted; null if it named none. */
     @OptIn(ExperimentalKaitApi::class)
