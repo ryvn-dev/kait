@@ -419,7 +419,8 @@ and `dispatch()` records a call's end before anyone is told of it.
 handler or a block.
 [`LoopRunScope.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt):
 `blockFailed()` records a block's failure only when `definiteFailure()`
-finds an exception that says nothing took effect.
+finds an exception that says nothing took effect, and `leftStarted()`
+reads back an inner step whose start failed.
 [`StoreRecording.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/StoreRecording.kt):
 `recordOutcome()` repeats the record of an outcome, never the work,
 when the store throws `StoreConnectionException`, and says so when no

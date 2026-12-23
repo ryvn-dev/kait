@@ -213,6 +213,14 @@ Started and the call throws KAIT-E123, which names the inner step by its
 id and by `<run id>:<step id>@<version>` as `intentId`. Reconcile both
 steps (`InnerStepLeftStartedTest`).
 
+That holds too when recording the start of the inner step failed, though
+its block never ran. Kait then reads the run back: the outer step stays
+Started when the inner start is stored, or when the store cannot say. It
+can complete when the store refused the start or does not hold it. The
+start of an approved write (`callAfterApproval`) in the block is not read
+back, so any failure of it that is not a refusal keeps the outer step
+Started.
+
 Only `Unknown` keeps the step Started. A nested write that ended
 `Failed` (its handler threw `ToolException`, which says nothing
 happened) does not, and the step completes with whatever the block

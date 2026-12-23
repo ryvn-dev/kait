@@ -1037,6 +1037,9 @@ behaviour.
   recorded end stays started and throws KAIT-E123 naming the inner step,
   also when an earlier attempt had left the inner step started. It could
   be recorded completed over it.
+- That holds for an inner step, or an approved write in the block, whose
+  start was stored although the store failed or the call was cancelled
+  while recording it. The outer step could be recorded completed over it.
 - A turn whose answer came before its `timeout` expired, and whose
   conversation, if it has one, was saved, is finished and returned though
   the limit expires during its `afterAgent` hooks or its last store

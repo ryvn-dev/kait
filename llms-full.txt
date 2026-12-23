@@ -853,7 +853,8 @@ KAIT-E132, and the block is not run again. Cancellation or timeout
 mid-block, or an unknown-outcome exception (KAIT-E123) from it, leaves
 the step started (one that comes after the block returned does not: the
 end is still recorded, for at most 5 seconds); so does an inner durable
-step without a recorded end, and so does any write Kait runs in the block's coroutines
+step without a recorded end, one whose start was stored although
+recording it failed included, and so does any write Kait runs in the block's coroutines
 whose outcome is Unknown, through the scope's tools port or a nested
 invoke, stream, structured call, run scope or durable step, whatever
 throwOnToolError says: when the block returns, the step is not
