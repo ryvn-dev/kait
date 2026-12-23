@@ -485,8 +485,11 @@ roadmap.
 
 ## Links
 
-- README.md — first program with its build file, first tool, streaming, testing without a key
-- docs/README.md — index of the guides and reference pages
+- README.md — first program with its build file, and what to read next
+- docs/README.md — index of every page, by kind
+- docs/quickstart.md — from an empty directory to an answer, then a first tool, streaming, testing without a key
+- docs/modules.md — what each artifact holds, and the JDK and Kotlin versions it needs
+- docs/recipes — eight whole programs: retry a tool call, approve a tool call, a data class from text, a chat endpoint with memory, a local model, a test without a network, a cost cap, answers from your documents
 - docs/guide/tools.md — read tools (no-argument, one-argument, value-returning), seeing a failing tool, checking a result before the model reads it, write tools, the allow check, idempotency keys, a booking agent, approval by a person, MCP tools
 - docs/guide/structured-output.md — invoke<T>(), how the reply is checked, validators, StructuredOutputException
 - docs/guide/memory.md — conversation memory, concurrent calls on one conversation, typed per-request context
@@ -495,14 +498,16 @@ roadmap.
 - docs/guide/testing.md — FakeModel tests: scripted replies, tool calls, streams, errors
 - docs/guide/verify.md — experimental verifyWrites: searches an application that writes for a history that writes twice, drops a write or reports one wrongly; the test to copy, a recovery that passes, adopting it in an existing application, replaying a found history, what is not searched
 - docs/guide/models.md — OpenAI, the Responses API, Ollama and other compatible servers, reasoningEffort, extraBody, live endpoint check
-- docs/guide/production.md — defaults table, time limits and retries, what a call returns, production controls
+- docs/guide/production.md — defaults table, time limits and retries, production controls
+- docs/guide/approval.md — experimental, how to build a turn that stops before a write until someone decides: a limit, some calls only, over HTTP
+- docs/guide/coding-agents.md — how Claude Code, Cursor or Codex reads this documentation
 - docs/guide/delegation.md — an agent as a tool with the experimental childAgent: when to use it, resuming, limits
 - docs/guide/sql-tools.md — experimental sqlTools: what the model can read, limits and paging, a database for each tenant, what is refused
 - docs/guide/tracing.md — experimental openTelemetryListener: the spans, their attributes, what is never exported
 - docs/guide/why.md — design, when to use Kait and when not to, status, roadmap
 - docs/errors.md — every KAIT-E code, its meaning (from DESIGN.md) and what to do
 - docs/completed-tool-calls.md — MaxStepsExceededException.completedToolCalls: names of the calls that ran before the step limit, failed and unknown ones included; not a proof that a write took effect
-- docs/production.md — reference: retry and timeout contract, middleware hooks, budgets, guardrails, tool limits, listeners, summarization
+- docs/production.md — reference: retry and timeout contract, middleware hooks, budgets, guardrails, tool limits, listeners, summarization, what a call returns, when a write can run twice, a run that 0.2 left unfinished
 - docs/durable-steps.md — experimental durableStep: completed steps never re-run, started steps are unknown outcome, cancellation leaves Started; readStep: model calls and lookups that may run again until their end is recorded
 - docs/events.md — streamed event envelope (runId, eventId, sequence, schemaVersion), ordering, de-duplication, v2 reader reads v1 payloads
 - docs/stores.md — experimental conversation and execution stores, versioned compare-and-set
