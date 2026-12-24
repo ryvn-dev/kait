@@ -206,6 +206,13 @@ pre-release: the API may change in any 0.x version.
   took Kotlin 2.4 or newer. Kotlin 2.2.0 cannot read the SDK's
   kotlin-stdlib 2.4.21 and kotlinx-serialization 1.12.0, so the oldest
   consumer Kotlin of the other modules does not hold for this one.
+- An imported MCP tool's structured content stands in for text only
+  when the result has no block Kait leaves out. Beside an image, audio
+  or resource block and no text, the model now reads the
+  `[... content not shown]` lines and `[structured content not shown]`,
+  where it read the JSON. A server may repeat the block there: a 2 MB
+  image came to 2.8 million characters of base64 in one request. A
+  result with only structured content reaches the model as before.
 - A call of an imported MCP tool after the client's connection has
   closed ends as any lost call does: a read fails with KAIT-E104 and
   `MCP error -32000: "Not connected"`, a write ends as an unknown

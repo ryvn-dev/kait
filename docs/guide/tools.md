@@ -592,7 +592,10 @@ server says (see [Limitations](../limitations.md#tools-and-concurrency)).
 
 The model reads a result's text blocks, or its structured content when there is no text. Kait does not forward images,
 audio or resources. For each kind it leaves out, the text ends with a line such as `[image/png content not shown]` or
-`[resource content not shown]`, so the model never takes a result it cannot see for an empty one.
+`[resource content not shown]`, so the model never takes a result it cannot see for an empty one. Structured content
+stands in for text only when no block was left out: beside a left-out block and no text it is left out too, with the
+line `[structured content not shown]`, because a server may repeat the block in it, base64 included. A server whose
+structured content should reach the model beside an image sends it as a text block as well.
 
 The MCP SDK gives up on a call after 60 seconds. To set another limit on each call, pass `callTimeout`, from 1
 millisecond to 24 hours, to `mcpTools` or `pinnedMcpTools`. The agent's `timeout` still bounds the whole run. A write
