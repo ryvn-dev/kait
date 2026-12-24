@@ -2,6 +2,7 @@
 
 package dev.ryvn.kait.store.jdbc
 
+import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ConversationStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FileContentPart
@@ -13,11 +14,14 @@ import dev.ryvn.kait.ToolApproval
 import dev.ryvn.kait.ToolContent
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolsBuilder
+import dev.ryvn.kait.Turn
 import dev.ryvn.kait.UnknownContentPart
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.decide
 import dev.ryvn.kait.released.Database
 import dev.ryvn.kait.released.Desk
 import dev.ryvn.kait.released.Entry
+import dev.ryvn.kait.released.Errand
 import dev.ryvn.kait.released.Outside
 import dev.ryvn.kait.released.Price
 import dev.ryvn.kait.released.Stops
@@ -102,6 +106,7 @@ private class NewestDesk(store: RunLeases, conversations: ConversationStore, out
     override suspend fun does(what: String, runId: String): JsonObject {
         if (what == "readChildren") return readChildren(runId)
         if (what == "saveFile" || what == "readFile") return file(what, runId)
+        if (what == "plan" || what == "approvePlan") return plan(runId, approve = what == "approvePlan")
         if (what != "readStep") return super.does(what, runId)
         val read = createAgent { model = FakeModel(emptyList()) }.runScope(store, runId) {
             readStep<String>("reserve", 1, boundTo = "a") { "3 of a left" }
@@ -117,6 +122,21 @@ private class NewestDesk(store: RunLeases, conversations: ConversationStore, out
         if (what == "saveFile") files.save(runId, FileContentPart(id, bytes.size.toLong(), "application/octet-stream", run = runId)) { ByteArrayInputStream(bytes) }
         val read = files.open(runId, id)?.use { it.readBytes() }
         return buildJsonObject { put("kept", read?.contentEquals(bytes) ?: false) }
+    }
+
+    /** A plan of one step whose turn makes a payment a person approves, gone on with after the approval when [approve]. */
+    private suspend fun plan(runId: String, approve: Boolean): JsonObject {
+        val payer = agentFor(Errand.Payment)
+        suspend fun enter() = payer.runScope(store, runId, PRINCIPAL) { turnStep("pay", 1, Errand.Payment.message(runId), owner) }
+        var turn = enter()
+        if (approve && turn is Turn.AwaitingApproval) {
+            payer.decide(turn.runId, owner, *turn.approvals.map { ApprovalDecision.approve(it.approvalId, by = "manager-bob") }.toTypedArray())
+            turn = enter()
+        }
+        return buildJsonObject {
+            put("turn", turn::class.simpleName)
+            put("turnRun", turn.runId)
+        }
     }
 
     companion object {

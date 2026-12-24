@@ -290,6 +290,26 @@ abstract class TwoVersionTest {
         assertEquals(0, again.getValue("asked").jsonPrimitive.int, "and asks no branch")
     }
 
+    @Test
+    fun aTurnStepOfThisBuildIsAStartedStepToTheReleasedVersionAndItsTurnIsClosedToIt() {
+        val plan = "plan-with-a-turn"
+        val waiting = newest.must("plan", plan)
+        assertEquals("AwaitingApproval", waiting.text("turn"))
+        val turn = waiting.text("turnRun")!!
+        val before = listOf(plan, turn).map { worker(Current).must("view", it) }
+
+        for (what in listOf("pending", "decide", "resume")) {
+            val answer = worker(Released).ask(what, turn, "errand" to Errand.Payment)
+            assertEquals("KAIT-E126" to "RunNotFound", answer.text("refused") to answer.text("reason"), what)
+        }
+        val finished = worker(Released).ask("finish", plan)
+        assertEquals("KAIT-E126" to "StepOutcomeUnknown", finished.text("refused") to finished.text("reason"))
+        assertEquals(before, listOf(plan, turn).map { worker(Current).must("view", it) }, "it changed nothing")
+
+        assertEquals("Completed", newest.must("approvePlan", plan).text("turn"))
+        assertEquals(listOf("pay:$plan:a"), worker(Current).ask("story", plan).getValue("arrivals").jsonArray.map { it.jsonPrimitive.content })
+    }
+
     /**
      * The file tables and a run's files are nothing the released version knows: a process of it reads a run that has a
      * file, goes on with a turn it paused and finishes it as without them. Its own deleteFinishedRuns deletes the run and
