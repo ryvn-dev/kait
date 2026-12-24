@@ -25,6 +25,7 @@ this page compiles in the repository's build.
 | [Pass a key](#the-key) | When you pass none, `openAi` reads `OPENAI_API_KEY` and sends that key to OpenAI's own host only. |
 | [Use the Responses API](#the-responses-api) | Opt in with `api = OpenAiApi.Responses`. |
 | [Take the model as an argument](#the-model-as-an-argument) | A test can then call the same function with a `FakeModel`. |
+| [Use another model after failures](#another-model-after-failures) | `wrapModelCall` sees a failure only after the agent's own retries. |
 | [Set a provider option](#reasoning-effort-and-other-provider-options) | A top-level `extraBody` field replaces the whole field Kait sets by default. |
 | [Know which replies are read](#what-the-provider-tolerates) | A deviation that is not listed is a `ProviderException`, or a documented limitation. |
 | [Know the bounds](#what-the-provider-bounds-and-says-about-itself) | A reply over 32 MiB or a stream event over 16 MiB is refused. |
@@ -101,6 +102,30 @@ import dev.ryvn.kait.core.createAgent
 
 fun translator(model: ChatModel) = createAgent(model) {
     systemPrompt = "Translate the message to English."
+}
+```
+
+### Another model after failures
+
+Kait has no setting for a second model. A `wrapModelCall` can send the same request to one: it sees a failure of the
+first model only after the agent's own retries are used up, and the agent's retries then apply to the second model too:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/models/Models.kt#fallback -->
+```kotlin
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.core.createAgent
+
+fun withSecondModel(first: ChatModel, second: ChatModel) = createAgent(first) {
+    middleware {
+        wrapModelCall { request, handler ->
+            try {
+                handler(request)
+            } catch (failure: ProviderException) {
+                handler(request.withModel(second))
+            }
+        }
+    }
 }
 ```
 

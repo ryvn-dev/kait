@@ -142,6 +142,10 @@ When the condition is false, the call runs like any other write: `allow` still d
 condition throws, a person is asked. See
 [asking only for some calls](../approval-in-the-loop.md#asking-only-for-some-calls).
 
+The condition may suspend, so it can ask a scoring service or a second model about the call and return true for the
+calls a person should see. Give that request a time limit of its own: a condition that throws or is cut off asks a
+person. `allow` may wait for the same service, but it can only allow or deny a call, never pass it to a person.
+
 `approval = null` asks no one, so a function that registers tools can hand on what its caller chose
 ([tools in a library](tools.md#tools-in-a-library-experimental)).
 
