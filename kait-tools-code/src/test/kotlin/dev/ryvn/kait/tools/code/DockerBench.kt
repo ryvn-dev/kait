@@ -51,6 +51,9 @@ internal suspend fun CodeSandbox.outcome(
 internal class SeenContainer(private val json: JsonObject) {
     val name: String = json.text("Name").removePrefix("/")
     val running: Boolean get() = json.at("State").getValue("Running").jsonPrimitive.boolean
+
+    /** The daemon has taken the order to remove it and has not finished. */
+    val removing: Boolean get() = json.at("State").text("Status") == "removing"
     val memory: Long get() = json.at("HostConfig").getValue("Memory").jsonPrimitive.long
     val runtime: String get() = json.at("HostConfig").text("Runtime")
     val startedAt: Instant get() = Instant.parse(json.at("State").text("StartedAt"))
@@ -117,8 +120,20 @@ internal class DockerBench(
             .filter { it.memory == memory }
     }
 
-    fun assertNoContainerLeft(after: Any) =
-        assertEquals(emptyList(), containers().map { it.toString() }, "Containers were left behind after $after")
+    /**
+     * The sandbox waits half its answer time for `docker rm` and then leaves the rest to the daemon, so a
+     * container may still be on its way out when a run returns. One in that state gets [within] to go; one
+     * in any other state, or still there after that, was left behind.
+     */
+    fun assertNoContainerLeft(after: Any, within: Duration = 30.seconds) {
+        val start = TimeSource.Monotonic.markNow()
+        var left = containers()
+        while (left.isNotEmpty() && left.all { it.removing } && start.elapsedNow() < within) {
+            Thread.sleep(100)
+            left = containers()
+        }
+        assertEquals(emptyList(), left.map { it.toString() }, "Containers were left behind after $after")
+    }
 
     fun awaitContainer(within: Duration = 30.seconds, alongside: () -> String = { "" }): SeenContainer =
         eventually("a running container", within, alongside) { containers().firstOrNull { it.running } }
