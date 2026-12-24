@@ -775,12 +775,12 @@ format fails with an error that names the format; it is never
 guessed. The store itself serializes no public Kait class: it keeps
 the payloads it is given. The turns of the experimental `start` and
 `resume` do put Kait's `Message` and `ToolCall` JSON into a paused
-run's state, as turn format 5. This version also reads the formats 2,
-3 and 4 of earlier builds; an earlier build refuses format 5 with
-KAIT-E138 instead of guessing, so upgrade every process before a new
-one starts turns an old one may resume (see
-[approval in the loop](approval-in-the-loop.md)). Version your own
-payloads inside them.
+run's state, as turn format 6. This version also reads the formats 2 to 5
+of earlier builds; an earlier build refuses format 6 with
+KAIT-E138 instead of guessing, so a turn that this version started or
+went on with needs a process of this version
+([Two versions on one store](compatibility.md#two-versions-on-one-store)).
+Version your own payloads inside them.
 
 A payload comes back with every number spelled as it was given:
 `19.90` is not `19.9`, and `1E+2` is not `100`. An approval is bound to
@@ -814,9 +814,12 @@ that one when you like.
 
 ### Execution schema
 
-Seven tables, `<prefix>runs`, `<prefix>steps`, `<prefix>approvals`,
-`<prefix>run_leases` and the three run record tables
-([Run records](#run-records)), and a schema marker, `<prefix>schema`. The
+Nine tables, `<prefix>runs`, `<prefix>steps`, `<prefix>approvals`,
+`<prefix>run_leases`, the three run record tables and
+`<prefix>run_configs` ([Run records](#run-records)) and
+`<prefix>limit_totals` ([Totals of limits](#totals-of-limits)), and a
+schema marker, `<prefix>schema`; the two tables of the
+[file store](#files-in-jdbc) come after them. The
 default prefix is `kait_`; pass `tablePrefix` for another one or a
 schema-qualified one such as `app.kait_`. Call `createSchema()` at
 start-up: it runs the statements below in one transaction and checks

@@ -271,6 +271,34 @@ class DocsChecksTest {
         assertContains(firstScreen(page("x".repeat(room - 1) + "\u00e9")).single(), "ends at byte 1537")
     }
 
+    private fun storedFormats(less: Int = 0) = checkStoredFormats(
+        root,
+        listOf(StoredFormat("the turn format", "Turns.kt", Regex("FORMAT = (\\d+)"), Regex("turn format (\\d+)"), listOf("docs/turns.md"), less)),
+    )
+
+    @Test
+    fun `a page that states another number than the code is a problem, over a line break and on a page that need not state it`() {
+        write("Turns.kt", "const val FORMAT = 6")
+        write("docs/turns.md", "Stored in turn\nformat 6.")
+        write("docs/other.md", "Nothing of it.")
+        write("CHANGELOG.md", "It was turn format 4.")
+        assertEquals(emptyList(), storedFormats().problems)
+        assertContains(storedFormats(less = 1).single(), "docs/turns.md: says \"turn format 6\", and the turn format is 5")
+
+        write("docs/other.md", "Stored in turn format 5.")
+        assertContains(storedFormats().single(), "docs/other.md: says \"turn format 5\", and the turn format is 6 (Turns.kt)")
+    }
+
+    @Test
+    fun `a page that no longer states the number, or code that no longer has it, is a problem`() {
+        write("Turns.kt", "const val FORMAT = 6")
+        assertContains(storedFormats().single(), "docs/turns.md: does not exist")
+        write("docs/turns.md", "Stored in format 6.")
+        assertContains(storedFormats().single(), "docs/turns.md: does not state the turn format, 6")
+        write("Turns.kt", "const val TURN = 6")
+        assertContains(storedFormats().single(), "Turns.kt: has the turn format 0 times")
+    }
+
     @Test
     fun `the guarantees page and llms txt are always checked`() {
         assertTrue(firstScreenPages.containsAll(listOf(GUARANTEES_PAGE, "llms.txt")))

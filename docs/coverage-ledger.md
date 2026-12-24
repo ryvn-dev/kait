@@ -37,7 +37,7 @@ Sections B, C and D share `kait-core/src/test` (1702 tests) and are split by fil
 Two contracts run in both `kait-core` and `kait-store-jdbc`: the run lease contract, `gradle/run-leases-contract` (16
 tests), and the run record contract, `gradle/run-records-contract` (72 tests: 18 on the store, 47 on the agent's own
 events and 7 on what a store keeps beside a step's payload). The correctness report tool, `gradle/correctness-report`,
-has 45 tests of its own, 14 of them on the documentation checks and 13 on the API text. The whole tree outside `proofs/`
+has 47 tests of its own, 16 of them on the documentation checks and 13 on the API text. The whole tree outside `proofs/`
 holds 4177 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
@@ -393,8 +393,9 @@ scenario closure.
     - A turn whose finish was not stored is finished by a resume, in memory and over SQLite, unless an `afterAgent` hook
       may have run (`FailedFinishTest`). A run that 0.2.0-alpha.2 left stuck there is told by its record and ended with
       `finishRun` (`EarlierVersionStuckRunTest`).
-    - Format 5 of the turn state is pinned and formats 2, 3 and 4 still read (`TurnFormatThreeTest`,
-      `ConditionalApprovalTest`, `ShortenedHistoryTest`).
+    - What turn format 6 holds is pinned, and a turn of format 5 is saved in it before its next work
+      (`TurnFormatSixTest`). The formats 2 to 5 are still read (`TurnFormatThreeTest`, `ConditionalApprovalTest`,
+      `ShortenedHistoryTest`, `EarlierVersionTurnTest`).
     - An `onlyWhen` condition is asked once per call, and its kept answer holds in the next process after it flipped. A
       condition that throws needs a person, and a call `allow` denies is not asked about (`ConditionalApprovalTest`).
     - A rule over the turn counts an amount split over one reply, over several and over a restart, an approver's changed
@@ -640,12 +641,12 @@ maintainer decision before it becomes a fix, and the test flips when the behavio
 - Containers: the tests of `kait-tools-code` against the fake `docker` command show what the module asks for and
   refuses, not what a daemon does with it. The ones that start containers are assumption-skipped where no container can
   start, and no gate runs them; `kait-tools-code/docker-tests.sh` does, on a machine with Docker. It ran last on commit
-  973a4c5f, on Linux (WSL2 kernel 6.18), Docker Engine 29.1.3, systemd cgroup driver, cgroup v2, built-in seccomp
+  6b65d97d, on Linux (WSL2 kernel 6.18), Docker Engine 29.1.3, systemd cgroup driver, cgroup v2, built-in seccomp
   profile, not rootless: of 24 tests that start containers 22 passed and none failed. The one for the `runsc` runtime
   and the one for a rootless or user-namespace daemon did not run, because that daemon had neither. Not run: rootless,
   user namespaces, `runsc`, Docker Desktop on macOS and Windows, cgroup v1, other container engines.
-  `programThatWritesIntoTheWrappersStreamMeetsTheSameBound` has changed since that run and has not run on a daemon in
-  its new form. `DockerSheetChartTest` (`examples/sheet-chat`), a chart drawn from an uploaded file's database, and the
+  `CodeTools.kt` has changed since that run (a tool without `onFile` keeps the program's files for the run) and has not
+  run on a daemon in its new form. `DockerSheetChartTest` (`examples/sheet-chat`), a chart drawn from an uploaded file's database, and the
   form of `DockerChartTest` that reads the chart with `openFile` were written after that run and have not run on a
   daemon.
 - PostgreSQL store contracts are assumption-skipped without `KAIT_TEST_POSTGRES_URL`, in `preflight` and in the Docker

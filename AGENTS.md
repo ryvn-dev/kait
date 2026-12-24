@@ -239,6 +239,10 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   their first 1536 bytes, checked by `./gradlew checkFirstScreen`.
   Shorten the block to add a rule; state none more strongly than the
   page does below it.
+- The turn format, the versions of the JDBC tables, the run record format
+  and the manifest version stand on several pages. Change one in the code
+  and `./gradlew checkStoredFormats` names the pages to change; a page
+  that words one anew needs its phrase in `StoredFormats.kt`.
 - A test marked `@Ignore` needs its entry under "Disabled tests" in
   docs/coverage-ledger.md: its file, its name and what is missing.
   Remove the entry with the annotation (`./gradlew checkDisabledTests`).

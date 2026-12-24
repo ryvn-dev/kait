@@ -138,9 +138,9 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   This alpha has no migration from an earlier one: its step
   records carry no binding and are refused, and JDBC execution tables
   of schema version 1 or 2 are refused at `createSchema()` with
-  KAIT-E217. Tables of version 3, 4 or 5 are refused there too until
-  `migrateSchema()` moves them to version 6
-  ([stores](stores.md)).
+  KAIT-E217. Tables of version 3 to 6 are refused there too until
+  `migrateSchema()` moves them
+  ([Upgrading JDBC tables](compatibility.md#upgrading-jdbc-tables)).
 - A run scope has no conversation history and no checkpointer. Its
   `beforeAgent` and `afterAgent` hooks see no messages and a state
   they return is not used; the `Completed` result they see has empty

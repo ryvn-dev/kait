@@ -22,6 +22,7 @@ fun main(args: Array<String>) {
         "overclaims" -> checkOverclaims(root)
         "first-screen" -> checkFirstScreen(root)
         "disabled-tests" -> checkDisabledTests(root)
+        "stored-formats" -> checkStoredFormats(root)
         else -> throw IllegalArgumentException("unknown docs check '${args[0]}'")
     }
     if (outcome.problems.isEmpty()) {

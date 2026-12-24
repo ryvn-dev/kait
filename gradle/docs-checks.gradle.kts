@@ -224,8 +224,13 @@ registerDocsCheck(
     "disabled-tests",
     "Checks that docs/coverage-ledger.md lists every test marked @Ignore, by its file and name, and no other.",
 )
+registerDocsCheck(
+    "checkStoredFormats",
+    "stored-formats",
+    "Checks that the pages under docs/ and the llms files state the turn format, the versions of the JDBC tables, the run record format and the manifest version that the code has.",
+)
 
-val staticDocsChecks = listOf("checkThreatModel", "checkArchitecture", "checkOverclaims", "checkFirstScreen", "checkDisabledTests")
+val staticDocsChecks = listOf("checkThreatModel", "checkArchitecture", "checkOverclaims", "checkFirstScreen", "checkDisabledTests", "checkStoredFormats")
 project(":correctness-report").tasks.matching { it.name == "check" }.configureEach {
     dependsOn(staticDocsChecks.map { ":$it" })
 }

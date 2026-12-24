@@ -601,7 +601,7 @@ requester and an approver.
 The turn's run is kept in the agent's execution store under the run
 id: `start` creates it (a run id used before fails with
 `ExecutionConflictException`), and the run's opaque state holds the
-turn's checkpoint, format 5, with the turn's owner:
+turn's checkpoint, turn format 6, with the turn's owner:
 
 - until the first model request, the message and conversation id;
 - before each provider attempt, the request's messages as they are
@@ -644,7 +644,7 @@ lease of the write's start is live, and `StepOutcomeUnknown` after it
 Tools are not kept with the request: they are the resuming agent's own.
 State in the formats 2 to 5, which earlier builds wrote, is still read;
 in format 2 and 3 every call of a tool with an approval needs a person.
-Its next save is in format 6, and a build that knows only an earlier
+Its next save is in turn format 6, and a build that knows only an earlier
 format refuses that with KAIT-E138 and changes nothing: go on with the
 turn in a process of this version. The order of an upgrade, and what
 going back takes:

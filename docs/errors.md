@@ -479,17 +479,18 @@ parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationExcep
 ### KAIT-E217
 
 `createSchema()` or `migrateSchema()` of a JDBC store found a table without the columns this version reads and writes
-(or, for the conversation tables, without `conversation_id` as its key), a schema marker with another version, a run
-lease table already there before the move to version 5 or a run record table before the move to version 6, a run lease
+(or, for the conversation tables, without `conversation_id` as its key), a schema marker with another version, a table
+already there that the move of older tables makes, a run lease
 row it cannot read, a conversation table without a marker, or a PostgreSQL conversation table name whose last part is
 over 56 characters; or a `JdbcFileStore` was used before its two tables were made; or a store read a stored row whose
 payload format, fields or state it does not know; nothing created or changed (`KaitConfigurationException`,
 kait-store-jdbc, experimental).
 
 **What to do:** The message names the table and the columns or version it expected, or the row's id and the field or
-format it could not read, never the stored text. Execution store tables of version 3, 4 or 5 move to this version with
+format it could not read, never the stored text. Execution store tables of version 3 to 6 move to this version with
 `JdbcExecutionStore.migrateSchema()`, and conversation tables of version 1 with
-`JdbcConversationStore.migrateSchema()`, each called once before `createSchema()`; see [stores](stores.md). The tables
+`JdbcConversationStore.migrateSchema()`, each called before `createSchema()`. Which processes to stop first, and what
+going back takes: [Upgrading JDBC tables](compatibility.md#upgrading-jdbc-tables). The tables
 of a `JdbcFileStore` are made by `createSchema()` and `migrateSchema()` of `JdbcExecutionStore`, or by
 `JdbcFileStore.createSchema()` for a file store of its own. Otherwise point the store at a database this version created.
 
@@ -590,7 +591,7 @@ kait-core and kait-store-jdbc, experimental).
 **What to do:** For an event you append, send `{"v":1,"kind":...,"data":{...},"refs":{...}}` with a new UUID, and
 repeat an id only to send the same event again. For a record that cannot be read, nothing was renumbered or dropped:
 read it with the Kait version that wrote it, or restore the store's data from a backup. A version older than the one
-that wrote it refuses a kind or field added since, though the record's format is the same. See
+that wrote it refuses a kind or field added since, even when the record's format is the same. See
 [durable steps](durable-steps.md#what-happened-to-this-run).
 
 ### KAIT-E229

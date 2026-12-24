@@ -86,9 +86,11 @@ reused for a different order, or a step called with a changed amount,
 fails instead of returning the old order's result. For new input use
 a new step id or version, or a new run id; reconcile a Started step
 first. This alpha does not migrate records from an earlier one:
-the JDBC execution tables are schema version 6, version 3, 4 and 5
-tables are moved to it by `migrateSchema()`, and version 1 and 2 tables are
-refused with KAIT-E217 ([Schema checks](stores.md#schema-checks)).
+the JDBC execution tables are schema version 7, tables of version 3 to 6
+are moved to it by `migrateSchema()`
+([Upgrading JDBC tables](compatibility.md#upgrading-jdbc-tables)), and
+tables of version 1 and 2 are refused with KAIT-E217
+([Schema checks](stores.md#schema-checks)).
 
 ## What it guarantees
 
@@ -937,9 +939,11 @@ key as `k1`, numbered in the order the run first named them; the store
 keeps the map from those to the real ids, and to a hash of the key, to
 itself.
 
-An older build refuses a record with a kind or field it does not know,
-such as `child.write`, `within` or `key`, with KAIT-E228, though the
-record's `format` is still 1: read it with this version or a later one.
+This version writes run record format 2. A record that 0.2.0-alpha.2
+wrote is in format 1 and becomes format 2 with the first event this
+version adds. An older build refuses a record with a kind or field it
+does not know, such as `config.used` or `offered`, with KAIT-E228: read
+it with this version or a later one.
 A run that a JDBC store migrated from schema version 5 has
 `coverage` `legacyPrefixMissing` and the events since the migration
 only; its summary says `inspect` until it finishes. `runRecord` throws
