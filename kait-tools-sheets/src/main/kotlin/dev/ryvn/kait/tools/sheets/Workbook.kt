@@ -111,9 +111,13 @@ internal class Workbook(file: Path, private val budget: Budget) : SheetSource {
     private fun number(value: String, style: String?): Cell? {
         val number = Cell.number(value) ?: return null
         val format = style?.toIntOrNull()?.let(formats::getOrNull) ?: return number
+        if (format.digits > 0) return (number.value as? Long)?.let { Cell(Cell.Kind.Text, padded(it, format.digits)) } ?: number
         val serial = (number.value as? Number)?.toDouble() ?: return number
-        return format.text(serial, systemOf1904)?.let { Cell(Cell.Kind.Date, it) } ?: number
+        return format.date?.text(serial, systemOf1904)?.let { Cell(Cell.Kind.Date, it) } ?: number
     }
+
+    private fun padded(number: Long, digits: Int): String =
+        (if (number < 0) "-" else "") + number.toString().removePrefix("-").padStart(digits, '0').also { budget.spend(it.length) }
 
     override fun close() = zip.close()
 
@@ -197,22 +201,29 @@ internal class Workbook(file: Path, private val budget: Budget) : SheetSource {
         }
     }
 
-    /** For each style a cell can name, how its numbers are dates; null for the others. */
-    private fun cellFormats(): List<DateFormat?> {
+    /** What a number format changes: a number is a [date], or a code of at least so many [digits]. */
+    private class NumberFormat(val date: DateFormat?, val digits: Int = 0) {
+        companion object {
+            fun of(code: String) = NumberFormat(DateFormat.of(code), if (LEADING_ZEROS.matches(code)) code.length else 0)
+        }
+    }
+
+    /** The number format of each style a cell can name. */
+    private fun cellFormats(): List<NumberFormat> {
         val part = relations.values.firstOrNull { it.type == "styles" }?.part ?: return emptyList()
         return xml(part) { xml ->
-            val own = mutableMapOf<String, DateFormat?>()
-            val found = mutableListOf<DateFormat?>()
+            val own = mutableMapOf<String, NumberFormat>()
+            val found = mutableListOf<NumberFormat>()
             var inCells = false
             while (xml.next()) {
                 when (xml.name) {
                     "cellXfs" -> inCells = xml.isStart
                     "numFmt" -> if (xml.isStart && !inCells) {
-                        own[xml.attribute("numFmtId").orEmpty()] = DateFormat.of(xml.attribute("formatCode").orEmpty())
+                        own[xml.attribute("numFmtId").orEmpty()] = NumberFormat.of(xml.attribute("formatCode").orEmpty())
                     }
                     "xf" -> if (xml.isStart && inCells) {
                         val id = xml.attribute("numFmtId").orEmpty()
-                        found += if (id in own) own[id] else DateFormat.builtIn(id.toIntOrNull() ?: 0)
+                        found += own[id] ?: NumberFormat(DateFormat.builtIn(id.toIntOrNull() ?: 0))
                     }
                 }
                 if (own.size > MAX_FORMATS || found.size > MAX_FORMATS) throw overLimit("the workbook has more than $MAX_FORMATS formats")
@@ -264,6 +275,7 @@ internal class Workbook(file: Path, private val budget: Budget) : SheetSource {
         /** Reading aids of a text in East Asian scripts, which are not part of it. */
         const val PHONETIC = "rPh"
         val TEXT_TYPES = setOf("str", "inlineStr")
+        val LEADING_ZEROS = Regex("0{2,255}")
         val ESCAPED = Regex("_x([0-9A-Fa-f]{4})_")
 
         /** The position, from 0, of the column in the cell name [at], such as 27 for `AB12`; null when it is no cell name. */

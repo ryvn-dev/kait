@@ -129,6 +129,22 @@ class WorkbookTest {
     }
 
     @Test
+    fun `a number shown with leading zeros is the text that is shown`() {
+        val styles = "<numFmts count=\"4\"><numFmt numFmtId=\"164\" formatCode=\"00000\"/><numFmt numFmtId=\"165\" formatCode=\"0\"/>" +
+            "<numFmt numFmtId=\"166\" formatCode=\"0.00\"/><numFmt numFmtId=\"167\" formatCode=\"000\\-00\"/></numFmts>" +
+            "<cellXfs><xf numFmtId=\"0\"/><xf numFmtId=\"164\"/><xf numFmtId=\"165\"/><xf numFmtId=\"166\"/><xf numFmtId=\"167\"/><xf numFmtId=\"1\"/></cellXfs>"
+        fun row(vararg cells: Pair<Int, String>) = cells.joinToString("", "<row>", "</row>") { (style, value) -> "<c s=\"$style\"><v>$value</v></c>" }
+
+        assertEquals(
+            listOf(
+                listOf("Text:00501", "Text:10001", "Text:123456", "Text:-00007", "Text:00000", "Text:00500", "Decimal:1.5"),
+                listOf("Integer:501", "Integer:501", "Integer:501", "Integer:501", "Integer:501"),
+            ),
+            raw(row(1 to "501", 1 to "10001", 1 to "123456", 1 to "-7", 1 to "0", 1 to "5E2", 1 to "1.5") + row(0 to "501", 2 to "501", 3 to "501", 4 to "501", 5 to "501"), styles = styles),
+        )
+    }
+
+    @Test
     fun `what is read is what a second implementation reads`() {
         val random = Random(20)
         for (of1904 in listOf(false, true)) {

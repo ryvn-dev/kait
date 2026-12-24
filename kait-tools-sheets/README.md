@@ -89,6 +89,12 @@ A column's type comes from all of its rows:
 - A CSV column is a number column only when every value is a number that
   loses nothing. `007`, `+49 30`, `12e5` and a number of 20 digits keep
   the whole column text. A decimal comma (`1,5`) is text too.
+- A whole number that a workbook shows with leading zeros, by a format of
+  zeros only such as `00000`, is the text it shows: `00501`.
+- So a column of postal codes or article numbers with leading zeros
+  arrives as text, and so does an hour shown as `08`: calculate with
+  `CAST(hour AS INTEGER)`. A format with more in it, such as `000-00`, is
+  not followed: the value is the number.
 - Whole numbers above 2^53 beside fractions make the column `mixed`,
   because `REAL` would round them.
 - An error such as `#N/A`, and a formula without a stored value, are NULL
