@@ -12,8 +12,8 @@ const names = Object.keys(clients).join(', ');
 const help = `kait ${manifest.version}: the documentation of Kait, the Kotlin library for AI agents, for coding agents.
 
 Usage:
-  npx kait@latest mcp init --client <client>   set a client up for the docs server, in this directory
-  npx kait@latest mcp                          run the docs server on stdin and stdout; the client does this
+  npx @ryvn-dev/kait@latest mcp init --client <client>   set a client up for the docs server, in this directory
+  npx @ryvn-dev/kait@latest mcp                          run the docs server on stdin and stdout; the client does this
 
 Clients: ${names}
 
@@ -35,12 +35,12 @@ async function serve() {
     serveStdio(docsServerFactory(index), { onerror: error => console.error(`kait: a message was not understood (${error.name})`) });
     if (process.stdin.isTTY) {
         console.error('The Kait docs server is running and waits for a client on stdin. Press Ctrl+C to stop it.');
-        console.error('To set a client up: npx kait@latest mcp init --client <client>');
+        console.error('To set a client up: npx @ryvn-dev/kait@latest mcp init --client <client>');
     }
 }
 
 async function init(name) {
-    if (name === undefined) throw new UsageError(`Name the client: npx kait@latest mcp init --client <client>\nClients: ${names}`);
+    if (name === undefined) throw new UsageError(`Name the client: npx @ryvn-dev/kait@latest mcp init --client <client>\nClients: ${names}`);
     if (!Object.hasOwn(clients, name)) throw new UsageError(`Unknown client: ${name}\nClients: ${names}`);
     const client = clients[name];
     if (client.steps) {
@@ -80,7 +80,7 @@ async function main() {
     if (values.version) console.log(manifest.version);
     else if (values.help) console.log(help);
     else if (command === 'mcp init') await init(values.client);
-    else if (command === 'mcp' && values.client !== undefined) throw new UsageError(`--client is for init: npx kait@latest mcp init --client ${values.client}`);
+    else if (command === 'mcp' && values.client !== undefined) throw new UsageError(`--client is for init: npx @ryvn-dev/kait@latest mcp init --client ${values.client}`);
     else if (command === 'mcp') await serve();
     else throw new UsageError(command === '' ? help : `Unknown command: kait ${command}\n\n${help}`);
 }

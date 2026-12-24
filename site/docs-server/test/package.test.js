@@ -17,7 +17,7 @@ test('the tarball holds what runs and nothing else', async () => {
         const { status, stdout, stderr } = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: copy, encoding: 'utf8' });
         assert.equal(status, 0, stderr);
         const [packed] = JSON.parse(stdout);
-        assert.equal(packed.name, 'kait');
+        assert.equal(packed.name, '@ryvn-dev/kait');
         assert.deepEqual(packed.files.map(file => file.path).sort(), [
             'LICENSE',
             'README.md',

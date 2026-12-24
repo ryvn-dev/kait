@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 const NAME = 'kait';
 const COMMAND = 'npx';
-const ARGS = ['kait@latest', 'mcp'];
+const ARGS = ['@ryvn-dev/kait@latest', 'mcp'];
 
 /**
  * `files` are the places the client reads in a project, the usual one first; the first that exists is used. `key` is

@@ -14,7 +14,7 @@ project. To write the file by hand, see [Configuration](#configuration).
 ### Claude Code
 
 ```bash
-npx kait@latest mcp init --client claude
+npx @ryvn-dev/kait@latest mcp init --client claude
 ```
 
 Start Claude Code in that directory and approve the `kait` server when it asks. `/mcp` shows that it is connected. Then
@@ -27,7 +27,7 @@ Search the Kait docs, then write a tool that reads an order by its id.
 ### Cursor
 
 ```bash
-npx kait@latest mcp init --client cursor
+npx @ryvn-dev/kait@latest mcp init --client cursor
 ```
 
 Open the project in Cursor. Open **Customize** in the sidebar and see that the `kait` server is on. Then type:
@@ -39,7 +39,7 @@ Search the Kait docs, then write a tool that reads an order by its id.
 ### VS Code
 
 ```bash
-npx kait@latest mcp init --client vscode
+npx @ryvn-dev/kait@latest mcp init --client vscode
 ```
 
 Open the project in VS Code. Run **MCP: List Servers** from the Command Palette, select `kait` and start it. Then type
@@ -52,7 +52,7 @@ Search the Kait docs, then write a tool that reads an order by its id.
 ### Codex
 
 ```bash
-codex mcp add kait -- npx kait@latest mcp
+codex mcp add kait -- npx @ryvn-dev/kait@latest mcp
 ```
 
 This is Codex's own command, because Codex keeps its servers in your home directory. Start Codex again. `/mcp` shows that
@@ -65,7 +65,7 @@ Search the Kait docs, then write a tool that reads an order by its id.
 ### OpenCode
 
 ```bash
-npx kait@latest mcp init --client opencode
+npx @ryvn-dev/kait@latest mcp init --client opencode
 ```
 
 Start OpenCode in that directory. `opencode mcp list` shows that the server is connected. Then type:
@@ -102,7 +102,7 @@ is not valid JSON is refused and not changed.
   "mcpServers": {
     "kait": {
       "command": "npx",
-      "args": ["kait@latest", "mcp"]
+      "args": ["@ryvn-dev/kait@latest", "mcp"]
     }
   }
 }
@@ -117,7 +117,7 @@ Commit this file to share the server with your team.
   "mcpServers": {
     "kait": {
       "command": "npx",
-      "args": ["kait@latest", "mcp"]
+      "args": ["@ryvn-dev/kait@latest", "mcp"]
     }
   }
 }
@@ -131,7 +131,7 @@ Commit this file to share the server with your team.
     "kait": {
       "type": "stdio",
       "command": "npx",
-      "args": ["kait@latest", "mcp"]
+      "args": ["@ryvn-dev/kait@latest", "mcp"]
     }
   }
 }
@@ -145,10 +145,10 @@ the [VS Code documentation](https://code.visualstudio.com/docs/agents/reference/
 ```toml
 [mcp_servers.kait]
 command = "npx"
-args = ["kait@latest", "mcp"]
+args = ["@ryvn-dev/kait@latest", "mcp"]
 ```
 
-`npx kait@latest mcp init --client codex` prints these lines and writes no file.
+`npx @ryvn-dev/kait@latest mcp init --client codex` prints these lines and writes no file.
 
 ### OpenCode: `opencode.json`
 
@@ -158,7 +158,7 @@ args = ["kait@latest", "mcp"]
   "mcp": {
     "kait": {
       "type": "local",
-      "command": ["npx", "kait@latest", "mcp"],
+      "command": ["npx", "@ryvn-dev/kait@latest", "mcp"],
       "enabled": true
     }
   }
@@ -215,7 +215,10 @@ For OpenCode, in `opencode.json`:
 
 ### Context7
 
-[Context7](https://context7.com) is a service with the documentation of many libraries. Kait is not listed there yet.
+[Context7](https://context7.com) is a service with the documentation of many libraries. Kait is listed there as
+`/ryvn-dev/kait`. If your agent already has the Context7 server, ask it for that library: "Use Context7, library
+`/ryvn-dev/kait`." It reads the `main` branch, which can be ahead of the release you use. Context7 runs it, not the Kait
+project, and sees what your agent asks.
 
 ### GitMCP
 
@@ -256,7 +259,7 @@ the command again.
 ### Claude Code says "Pending approval"
 
 ```text
-kait: npx kait@latest mcp - ⏸ Pending approval (run `claude` here and approve when asked)
+kait: npx @ryvn-dev/kait@latest mcp - ⏸ Pending approval (run `claude` here and approve when asked)
 ```
 
 `claude mcp list` prints this until you have approved the server. Start `claude` in the project and approve it. When you
@@ -265,10 +268,10 @@ rejected it before, run `claude mcp reset-project-choices` first.
 ### Claude Code says "Connection closed"
 
 ```text
-kait: npx kait@latest mcp - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
+kait: npx @ryvn-dev/kait@latest mcp - ✘ Failed to connect — CONNECTION_CLOSED: Connection closed
 ```
 
-The server ended before it answered. Run `npx kait@latest --version` in a terminal to see why:
+The server ended before it answered. Run `npx @ryvn-dev/kait@latest --version` in a terminal to see why:
 
 - `npm error code E404`: your npm registry does not have the package. This can happen with the registry of a company.
 - `npm error code ECONNREFUSED`: npm does not reach your registry. Check the network and npm's proxy settings.

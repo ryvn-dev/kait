@@ -41,14 +41,14 @@ async function write(file, text) {
 
 // What each client that keeps a JSON file gets in an empty directory.
 const created = {
-    claude: ['.mcp.json', { mcpServers: { kait: { command: 'npx', args: ['kait@latest', 'mcp'] } } }],
-    cursor: ['.cursor/mcp.json', { mcpServers: { kait: { command: 'npx', args: ['kait@latest', 'mcp'] } } }],
-    vscode: ['.vscode/mcp.json', { servers: { kait: { type: 'stdio', command: 'npx', args: ['kait@latest', 'mcp'] } } }],
+    claude: ['.mcp.json', { mcpServers: { kait: { command: 'npx', args: ['@ryvn-dev/kait@latest', 'mcp'] } } }],
+    cursor: ['.cursor/mcp.json', { mcpServers: { kait: { command: 'npx', args: ['@ryvn-dev/kait@latest', 'mcp'] } } }],
+    vscode: ['.vscode/mcp.json', { servers: { kait: { type: 'stdio', command: 'npx', args: ['@ryvn-dev/kait@latest', 'mcp'] } } }],
     opencode: [
         'opencode.json',
         {
             $schema: 'https://opencode.ai/config.json',
-            mcp: { kait: { type: 'local', command: ['npx', 'kait@latest', 'mcp'], enabled: true } }
+            mcp: { kait: { type: 'local', command: ['npx', '@ryvn-dev/kait@latest', 'mcp'], enabled: true } }
         }
     ]
 };
@@ -99,7 +99,7 @@ for (const [client, [file, config]] of Object.entries(created)) {
         assert.equal(await read(file), broken);
         assert.ok(stderr.includes(`${join(project, file)} is not valid JSON`), stderr);
         assert.match(stderr, /Nothing was changed/);
-        assert.match(stderr, /"kait@latest"/, 'the entry to add by hand is printed');
+        assert.match(stderr, /"@ryvn-dev\/kait@latest"/, 'the entry to add by hand is printed');
         assert.doesNotMatch(stdout + stderr, /secret7391/);
     });
 
@@ -116,8 +116,8 @@ for (const [client, [file, config]] of Object.entries(created)) {
 test('codex: the command and the TOML are printed, and no file is written', async () => {
     const { status, stdout } = init('codex');
     assert.equal(status, 0);
-    assert.ok(stdout.includes('codex mcp add kait -- npx kait@latest mcp'), stdout);
-    assert.ok(stdout.includes('[mcp_servers.kait]\ncommand = "npx"\nargs = ["kait@latest", "mcp"]\n'), stdout);
+    assert.ok(stdout.includes('codex mcp add kait -- npx @ryvn-dev/kait@latest mcp'), stdout);
+    assert.ok(stdout.includes('[mcp_servers.kait]\ncommand = "npx"\nargs = ["@ryvn-dev/kait@latest", "mcp"]\n'), stdout);
     assert.ok(stdout.includes('~/.codex/config.toml'), stdout);
     assert.deepEqual(await readdir(project), []);
 });
@@ -126,7 +126,7 @@ test('comments and a trailing comma stay where the client allows them', async ()
     const before = '{\r\n\t// my servers\r\n\t"servers": {\r\n\t\t"a": { "url": "https://a.example" }, // the "first" }\r\n\t\t/* no more */\r\n\t},\r\n}\r\n';
     await write('.vscode/mcp.json', before);
     assert.equal(init('vscode').status, 0);
-    const entry = '\t\t"kait": {\r\n\t\t\t"type": "stdio",\r\n\t\t\t"command": "npx",\r\n\t\t\t"args": [\r\n\t\t\t\t"kait@latest",\r\n\t\t\t\t"mcp"\r\n\t\t\t]\r\n\t\t},\r\n';
+    const entry = '\t\t"kait": {\r\n\t\t\t"type": "stdio",\r\n\t\t\t"command": "npx",\r\n\t\t\t"args": [\r\n\t\t\t\t"@ryvn-dev/kait@latest",\r\n\t\t\t\t"mcp"\r\n\t\t\t]\r\n\t\t},\r\n';
     assert.equal(await read('.vscode/mcp.json'), before.replace('/* no more */\r\n', `/* no more */\r\n${entry}`));
 
     const noted = '{\n  "servers": {\n    "a": {} // the last\n  }\n}\n';
@@ -216,10 +216,10 @@ test('an unknown command, client or option names the valid ones and exits with 2
         [['mcp', 'init'], clients],
         [['mcp', 'init', '--client'], clients],
         [['mcp', 'install'], /init/],
-        [['mcp', '--client', 'claude'], /^--client is for init: npx kait@latest mcp init --client claude\n/],
-        [['mpc'], /npx kait@latest mcp/],
+        [['mcp', '--client', 'claude'], /^--client is for init: npx @ryvn-dev\/kait@latest mcp init --client claude\n/],
+        [['mpc'], /npx @ryvn-dev\/kait@latest mcp/],
         [['mcp', '--port', '1'], /--client/],
-        [[], /npx kait@latest mcp/]
+        [[], /npx @ryvn-dev\/kait@latest mcp/]
     ]) {
         const { status, stdout, stderr } = kait(...args);
         assert.equal(status, 2, args.join(' '));
@@ -235,7 +235,7 @@ test('help and version are printed on request', async () => {
     for (const args of [['--help'], ['-h'], ['mcp', '--help'], ['mcp', 'init', '--help']]) {
         const { status, stdout } = kait(...args);
         assert.equal(status, 0, args.join(' '));
-        assert.match(stdout, /npx kait@latest mcp init --client/, args.join(' '));
+        assert.match(stdout, /npx @ryvn-dev\/kait@latest mcp init --client/, args.join(' '));
         assert.match(stdout, /claude, cursor, vscode, codex, opencode/, args.join(' '));
     }
 });

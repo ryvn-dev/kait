@@ -1,4 +1,4 @@
-# kait
+# @ryvn-dev/kait
 
 The documentation of [Kait](https://ryvn-dev.github.io/kait/), the Kotlin library for AI agents, as a read-only
 [MCP](https://modelcontextprotocol.io) server for your coding agent.
@@ -11,11 +11,11 @@ This package is the docs server. The library itself is on Maven Central: see the
 Run the command for your client in the root directory of your project. It needs Node.js 22 or newer.
 
 ```bash
-npx kait@latest mcp init --client claude     # Claude Code: .mcp.json
-npx kait@latest mcp init --client cursor     # Cursor: .cursor/mcp.json
-npx kait@latest mcp init --client vscode     # VS Code: .vscode/mcp.json
-npx kait@latest mcp init --client opencode   # OpenCode: opencode.json
-codex mcp add kait -- npx kait@latest mcp    # Codex: ~/.codex/config.toml
+npx @ryvn-dev/kait@latest mcp init --client claude     # Claude Code: .mcp.json
+npx @ryvn-dev/kait@latest mcp init --client cursor     # Cursor: .cursor/mcp.json
+npx @ryvn-dev/kait@latest mcp init --client vscode     # VS Code: .vscode/mcp.json
+npx @ryvn-dev/kait@latest mcp init --client opencode   # OpenCode: opencode.json
+codex mcp add kait -- npx @ryvn-dev/kait@latest mcp    # Codex: ~/.codex/config.toml
 ```
 
 The [documentation](https://ryvn-dev.github.io/kait/mcp/) has the steps after it, the files it writes, and what to do when
@@ -122,20 +122,23 @@ npm ci
 npm run build-package
 ```
 
-This builds the site, builds the index from it, runs the tests and packs `dist/kait-<version>.tgz`. Then it tries the
-tarball as a user will: a registry on this machine serves it as `kait@latest`, `npx` sets up a client in an empty directory,
+This builds the site, builds the index from it, runs the tests and packs `dist/ryvn-dev-kait-<version>.tgz`. Then it tries the
+tarball as a user will: a registry on this machine serves it as `@ryvn-dev/kait@latest`, `npx` sets up a client in an empty directory,
 and the server that this client would start answers a search. It publishes nothing.
 
 Publish the tarball by hand. The npm account needs two-factor authentication:
 
 ```bash
 npm login
-npm publish dist/kait-<version>.tgz --tag latest
-npx kait@latest --version
+npm publish dist/ryvn-dev-kait-<version>.tgz --tag latest
+npx @ryvn-dev/kait@latest --version
 ```
 
-npm refuses a version such as `0.3.0-alpha.1` without `--tag`, and `npx kait@latest` finds only what has the tag `latest`.
-A published version cannot be changed or used again, not even after it was removed.
+npm refuses a version such as `0.3.0-alpha.1` without `--tag`, and `npx @ryvn-dev/kait@latest` finds only what has the
+tag `latest`. A published version cannot be changed or used again, not even after it was removed.
+
+The name has the scope `@ryvn-dev` because npm refuses the name `kait` alone as too close to other names. A scoped
+package is private unless it is published as public: `publishConfig` in `package.json` says public.
 
 Publish the package before the site: the site's page about this server tells people to run it. The hosted server is
 deployed separately, with the same `dist/index.json`.
