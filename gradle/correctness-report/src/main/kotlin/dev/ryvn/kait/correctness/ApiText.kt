@@ -164,13 +164,58 @@ internal fun dumpedMembers(dump: String): Map<String, Set<String>> {
 }
 
 /**
- * What an API dump and the declarations read from the sources do not agree on, by name. A class may have members of
- * the interfaces in [files] and [inherited] that its source does not repeat.
+ * The simple names of the supertypes a declaration's [signature] names after its header: `class A(n: Int) : B<T>(n), c.D`
+ * gives B and D. A colon inside the brackets of the constructor or of the type parameters is not the one.
+ */
+internal fun supertypeNames(signature: String): List<String> {
+    var depth = 0
+    var from = -1
+    for ((index, c) in signature.withIndex()) {
+        when (c) {
+            '(', '<', '[' -> depth++
+            ')', '>', ']' -> depth--
+            ':' -> if (depth == 0 && signature.startsWith(" : ", index - 1)) from = index + 1
+        }
+        if (from >= 0) break
+    }
+    if (from < 0) return emptyList()
+    val names = mutableListOf<String>()
+    val name = StringBuilder()
+    depth = 0
+    var named = false
+    for (c in signature.substring(from).substringBefore(" where ") + ",") {
+        when {
+            c == '(' || c == '<' || c == '[' -> { depth++; named = true }
+            c == ')' || c == '>' || c == ']' -> depth--
+            depth > 0 -> Unit
+            c == ',' -> { names += name.toString().trim().substringBefore(' ').substringAfterLast('.'); name.clear(); named = false }
+            !named -> name.append(c)
+        }
+    }
+    return names.filter { it.isNotEmpty() }
+}
+
+/**
+ * What an API dump and the declarations read from the sources do not agree on, by name. A class may have members that
+ * its source does not repeat of the interfaces it implements, itself or through a supertype, among those in [files]
+ * and [inherited]; a member of an interface it does not implement is reported like any other.
  */
 internal fun dumpProblems(dump: String, files: List<ApiFile>, inherited: List<ApiFile> = emptyList()): List<String> {
     val dumped = dumpedMembers(dump)
     val problems = mutableListOf<String>()
-    val interfaceMembers = (files + inherited).flatMap { it.declarations }.filter { " interface " in " ${it.signature}" }.flatMap { it.members }.map { it.name }.toSet()
+    val types = mutableMapOf<String, MutableList<ApiDeclaration>>()
+    fun index(declaration: ApiDeclaration) {
+        if (!declaration.isClass) return
+        types.getOrPut(declaration.name) { mutableListOf() } += declaration
+        declaration.members.forEach(::index)
+    }
+    (files + inherited).flatMap { it.declarations }.forEach(::index)
+
+    /** The members of the interfaces that [declaration] implements, by the names of its supertypes and of theirs. */
+    fun inheritedMembers(declaration: ApiDeclaration, seen: MutableSet<ApiDeclaration> = mutableSetOf()): Set<String> =
+        supertypeNames(declaration.signature).flatMap { types[it].orEmpty() }.filter(seen::add).flatMap { supertype ->
+            (if (" interface " in " ${supertype.signature}") supertype.members.filter { !it.isClass }.map { it.name } else emptyList()) + inheritedMembers(supertype, seen)
+        }.toSet()
     val classes = mutableMapOf<String, ApiDeclaration>()
     val topLevel = mutableMapOf<String, MutableSet<String>>()
     fun collect(prefix: String, declaration: ApiDeclaration) {
@@ -199,7 +244,7 @@ internal fun dumpProblems(dump: String, files: List<ApiFile>, inherited: List<Ap
         }
         val shown = declaration.members.filter { !it.isClass }.map { it.name }.toSet()
         val companion = declaration.members.filter { it.name == "Companion" }.flatMap { it.members }.map { it.name }
-        val supertypes = if (" : " in declaration.signature) interfaceMembers else emptySet()
+        val supertypes = inheritedMembers(declaration)
         val known = shown + supertypes + declaration.unlisted + companion + compilerMembers + declaration.members.filter { it.isClass }.map { it.name }
         members.filter { member -> readings(member).none { it in known } && !componentFunction.matches(member) }
             .forEach { problems += "the API dump has $name.$it, which the API text does not show." }

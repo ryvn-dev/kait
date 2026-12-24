@@ -252,6 +252,32 @@ class ApiTextTest {
     }
 
     @Test
+    fun `a member that only an interface the class does not implement has is a problem`() {
+        val source = "package demo\n\npublic interface Goes {\n    public fun go() {}\n}\n\npublic interface Stops {\n    public fun stop() {}\n}\n\n" +
+            "public interface GoesFar : Goes\n\npublic open class Walker(public val steps: Map<String, Int>) : GoesFar\n\npublic class A : Goes\n\npublic class B : Walker(emptyMap())\n"
+        fun problems(of: String, member: String): List<String> {
+            val dump = "public final class demo/A : demo/Goes {\n\tpublic fun <init> ()V\n" + (if (of == "A") "\tpublic fun $member ()V\n" else "") + "}\n" +
+                "public final class demo/B : demo/Walker {\n\tpublic fun <init> ()V\n" + (if (of == "B") "\tpublic fun $member ()V\n" else "") + "}\n" +
+                "public abstract interface class demo/Goes {\n\tpublic fun go ()V\n}\npublic abstract interface class demo/GoesFar : demo/Goes {\n}\n" +
+                "public abstract interface class demo/Stops {\n\tpublic fun stop ()V\n}\n" +
+                "public class demo/Walker : demo/GoesFar {\n\tpublic fun <init> (Ljava/util/Map;)V\n\tpublic final fun getSteps ()Ljava/util/Map;\n}\n"
+            return dumpProblems(dump, listOf(publicApi(source)))
+        }
+
+        assertEquals(emptyList(), problems("A", "go"))
+        assertEquals(listOf("the API dump has demo.A.stop, which the API text does not show."), problems("A", "stop"))
+        assertEquals(emptyList(), problems("B", "go"), "through a class and an interface above it")
+        assertEquals(listOf("the API dump has demo.B.stop, which the API text does not show."), problems("B", "stop"))
+    }
+
+    @Test
+    fun `the supertypes of a signature are the names after its header, not a colon inside its brackets`() {
+        assertEquals(listOf("Base", "Other", "Key"), supertypeNames("class A<T : Any>(n: Map<String, Int> = emptyMap()) : Base<T>(n), demo.Other, CoroutineContext.Key<A>"))
+        assertEquals(emptyList(), supertypeNames("class A(n: Int)"))
+        assertEquals(listOf("Goes"), supertypeNames("interface GoesFar : Goes"))
+    }
+
+    @Test
     fun `a declaration only one of the sources and the API dump has is a problem`() {
         val dump = "public final class demo/A {\n\tpublic fun <init> ()V\n\tpublic final fun getSize ()I\n}\n"
         fun problems(source: String) = dumpProblems(dump, listOf(publicApi("package demo\n\n$source")))
