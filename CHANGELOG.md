@@ -17,6 +17,15 @@ pre-release: the API may change in any 0.x version.
   have with "Nothing was read" first and then the call to make with
   one of the names it has; it used to say only that there is no such
   output and which names to pass.
+- `toolOutputLimitMiddleware` words its two notes for a read tool anew.
+  A truncated output ends with "This output is not whole", that its end
+  is missing, and to call the tool, by name, again with arguments that
+  return less before answering; it used to end with "Output truncated"
+  and "Narrow the request to see the rest". An output replaced by an
+  error says to call again with arguments that make it return less,
+  such as a smaller range, since the same request returns too much
+  again; it used to say "Call it again with a narrower request". The
+  notes for a write tool and for a truncated error keep their text.
 
 ## [0.3.0-alpha.1] - 2026-12-25
 

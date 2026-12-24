@@ -553,8 +553,8 @@ An agent already sends its model at most `maxToolOutputChars` of one output, and
 [read on](guide/tools.md#a-long-output). The middleware sets a smaller limit, for all tools or for one, and the model cannot
 read on in what it cut.
 
-The output limit trims the result the model sees after the tool returns, with a notice that asks for a narrower request.
-It does not bound what the tool fetches. `onOverflow = ToolOutputOverflow.ErrorResult` replaces oversized output with an
+The output limit trims the result the model sees after the tool returns, with a notice that tells the model to call the tool
+again with arguments that return less. It does not bound what the tool fetches. `onOverflow = ToolOutputOverflow.ErrorResult` replaces oversized output with an
 error result. Error results are always truncated, in both modes, and the truncation notice itself can push the text past
 `maxChars`.
 
