@@ -195,6 +195,14 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
       - npm package: `checkDocsServerVersion` compares the version in
         `site/docs-server/package.json` and `package-lock.json` with
         `build.gradle.kts`; its message has the command that copies it.
+      - Reports: `scorecard` and `reliabilityTable` write
+        `build/reports/scorecard.md` and `build/reports/reliability.md`
+        from the test results. `reliabilityTable` fails when a test
+        class whose name holds Contract, Middleware, Stream, Retry,
+        Timeout or Cancel has no line in
+        `gradle/reliability-scenarios.txt`; its message names the class
+        and the line to add. Naming the two tasks beside `preflight`,
+        as step 1 does, runs each once.
       - Release rehearsal: `rehearseRelease` (run it alone with
         `./gradlew rehearseRelease`) holds the checks below. All twelve
         modules and `kait-bom` are published unsigned to
