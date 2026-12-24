@@ -1,13 +1,11 @@
 # Architecture
 
-Which modules there are, which depends on which, and the path one
-approved write takes through them.
+This page shows which modules there are, which depends on which, and the path one approved write takes through them.
 
 ## Modules
 
-An arrow means "its main code depends on". The graph is written from the
-build by `./gradlew updateArchitecture`; `./gradlew checkArchitecture`
-fails when it is stale.
+An arrow means "its main code depends on". The graph is written from the build by `./gradlew updateArchitecture`. When
+it is stale, `./gradlew checkArchitecture` fails.
 
 <!-- module-graph:start -->
 ```mermaid
@@ -44,25 +42,22 @@ flowchart TD
   stores, errors. A library that offers tools needs only this one.
 - `kait-core` is the runtime behind `createAgent`: the loop, the gate,
   retries, budgets, call limits, durable steps and the in-memory stores.
-- `kait-middleware` adds guardrails, listeners, summaries, tool
-  timeouts and output limits; `kait-openai` is the model client;
-  `kait-ktor` the HTTP routes; `kait-store-jdbc` the SQLite and
-  PostgreSQL stores; `kait-mcp` imports tools from MCP servers and
-  offers yours to MCP clients; `kait-tools-sql` lets the model read a
-  SQLite database; `kait-rag` searches your documents;
-  `kait-test` has `FakeModel` and the
-  execution store contract.
+- `kait-middleware` adds guardrails, listeners, summaries, tool timeouts and output limits.
+- `kait-openai` is the model client.
+- `kait-ktor` has the HTTP routes.
+- `kait-store-jdbc` has the SQLite and PostgreSQL stores.
+- `kait-mcp` imports tools from MCP servers and offers yours to MCP clients.
+- `kait-tools-sql` lets the model read a SQLite database.
+- `kait-rag` searches your documents.
+- `kait-test` has `FakeModel` and the execution store contract.
 - `kait` is the one dependency most applications name.
 
-What is published and what is experimental is in
-[compatibility](compatibility.md#modules).
+[Compatibility](compatibility.md#modules) says what is published and what is experimental.
 
 ## One approved write
 
-A turn started with `start` whose model asks for a tool declared with
-`requireApproval`. The turn pauses, a person approves, and `resume` runs
-the call. The version check of the store is what lets only one process
-start it.
+The diagram follows a turn started with `start` whose model asks for a tool declared with `requireApproval`. The turn
+pauses, a person approves, and `resume` runs the call. The store's version check lets only one process start it.
 
 ```mermaid
 sequenceDiagram
@@ -100,12 +95,8 @@ sequenceDiagram
 | Handler | `withinLease()`, `executeWithRetry()` | [`ToolAttempts.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt) |
 | Store end | `completeStep()`, `failStep()` | [`ExecutionStore.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt) |
 
-`ApprovalCalls.kt` in `kait-core` joins these steps for one call. The
-diagram is drawn by hand; `checkArchitecture` checks that each function
-it names is still declared in the file beside it, not that the order is
-right.
+`ApprovalCalls.kt` in `kait-core` joins these steps for one call. The diagram is drawn by hand. `checkArchitecture`
+checks that each function it names is still declared in the file beside it, not that the order is right.
 
-Every state a call can be in, and every move between them, is in
-[tool call states](tool-operation-states.md). What each step promises is
-in [guarantees](guarantees.md), and what it relies on in the
-[threat model](threat-model.md).
+Every state a call can be in, and every move between them, is in [tool call states](tool-operation-states.md). What each
+step promises is in [guarantees](guarantees.md), and what it relies on is in the [threat model](threat-model.md).
