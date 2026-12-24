@@ -607,11 +607,12 @@ list_skipped() {
 
 group_d() {
     require_jdk
-    local root log status passed failed skipped other_passed other_failed other_skipped file module chart reasons unexpected
+    local root log status passed failed skipped other_passed other_failed other_skipped file module chart sheet reasons unexpected
     root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P) || stop "the repository root was not found; no test was run."
     [ -f "$root/gradlew" ] || stop "$root holds no gradlew, so this is not a checkout; no test was run."
     module="$root/kait-tools-code/build/test-results/test"
     chart="$root/examples/code-chart/build/test-results/test"
+    sheet="$root/examples/sheet-chat/build/test-results/test"
 
     pull_if_absent python:3.13-alpine
     pull_if_absent python:3.13-slim
@@ -632,14 +633,14 @@ allprojects {
 }
 GRADLE
     # Results of an earlier run must not be counted as this one's.
-    rm -f "$module"/TEST-*.xml "$chart"/TEST-*.xml
+    rm -f "$module"/TEST-*.xml "$chart"/TEST-*.xml "$sheet"/TEST-*.xml
     # --rerun: the daemon is no input Gradle knows of, so an earlier result would count as up to date.
     (cd "$root" && KAIT_TEST_DOCKER=required ./gradlew --console=plain --continue --init-script "$WORK/logging.gradle" \
-        :kait-tools-code:test --rerun :examples:code-chart:test --rerun) 2>&1 | tee "$log"
+        :kait-tools-code:test --rerun :examples:code-chart:test --rerun :examples:sheet-chat:test --rerun) 2>&1 | tee "$log"
     status=${PIPESTATUS[0]}
 
     local d_files=() other_files=()
-    for file in "$module"/TEST-*.xml "$chart"/TEST-*.xml; do
+    for file in "$module"/TEST-*.xml "$chart"/TEST-*.xml "$sheet"/TEST-*.xml; do
         [ -f "$file" ] || continue
         case ${file##*/} in
             TEST-*.Docker*Test.xml) d_files+=("$file") ;;

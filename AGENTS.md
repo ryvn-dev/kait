@@ -165,7 +165,7 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   `requireApproval`/`ToolApproval`/`childAgent`/`Agent.start`/`resume`/`streamTurn`/
   `streamResume`/`Turn`/`TurnEvent`/`TurnOwner`/`PendingApproval`/
   `ApprovalDecision.approve`/`ApprovalDecision.reject`/
-  `externalTool`/`addAll`/`ToolContract`), the limits over every run
+  `externalTool`/`externalContentTool`/`addAll`/`ToolContract`), the limits over every run
   (`limitTotal`/`Tool.limits`/`ToolLimit`/`LimitClaim`/`LimitTotal`/
   `Agent.limitClaims`/`budgetMiddleware(maxTokens, key)`/
   `ExecutionStore.limitTotal`/`addToLimitTotal`), stopping a run

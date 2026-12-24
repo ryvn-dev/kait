@@ -41,8 +41,6 @@ import org.junit.jupiter.api.Test
 import org.sqlite.SQLiteDataSource
 
 private val fileTables = listOf("files", "file_chunks", "schema")
-private val storeTables =
-    listOf("runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases", "files", "file_chunks")
 
 /** The nine rules of a file store, over a database. */
 abstract class JdbcFileStoreContractTest : FileStoreContract() {
@@ -385,6 +383,6 @@ class PostgresFileStoreTest : JdbcFileStoreTest() {
     override fun newDataSource(): DataSource = PostgresTestDatabase.dataSource()
 
     override fun disposeStorage() {
-        PostgresTestDatabase.dropTables(*storeTables.map { tablePrefix + it }.toTypedArray())
+        PostgresTestDatabase.dropTablesOf(tablePrefix)
     }
 }

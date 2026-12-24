@@ -1930,6 +1930,10 @@ public final class dev/ryvn/kait/ToolsBuilder {
 	public final fun addAll (Ljava/util/List;)V
 	public final fun build ()Ljava/util/List;
 	public final fun buildManaged ()Ljava/util/List;
+	public final fun externalContentTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/WriteRepeat;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V
+	public final fun externalContentTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V
+	public static synthetic fun externalContentTool$default (Ldev/ryvn/kait/ToolsBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/WriteRepeat;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;ILjava/lang/Object;)V
+	public static synthetic fun externalContentTool$default (Ldev/ryvn/kait/ToolsBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;ILjava/lang/Object;)V
 	public final fun externalTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/WriteRepeat;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V
 	public final fun externalTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/WriteRepeat;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V
 	public final fun externalTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V

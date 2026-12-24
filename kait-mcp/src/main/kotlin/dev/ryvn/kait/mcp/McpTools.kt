@@ -2,12 +2,17 @@
 
 package dev.ryvn.kait.mcp
 
+import dev.ryvn.kait.ContentPart
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FileContentPart
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.NextToolCall
+import dev.ryvn.kait.TextContentPart
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolApproval
+import dev.ryvn.kait.ToolContent
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolException
@@ -68,6 +73,12 @@ private val sentKeyForm = Regex("sha256:[0-9a-f]{64}")
 
 /** Result `_meta` key under which an exported write that may have taken effect says [UNKNOWN_OUTCOME]. */
 internal const val OUTCOME_META: String = "dev.ryvn.kait/outcome"
+
+/**
+ * The `_meta` key of a result under which an exported tool names the call that reads on, as an object with `toolName`
+ * and `arguments`; the text says the same in a sentence, for a client that does not read the key.
+ */
+internal const val NEXT_META: String = "dev.ryvn.kait/next"
 
 private val UNKNOWN_OUTCOME = JsonPrimitive("unknown")
 
@@ -187,6 +198,8 @@ private fun validCallTimeout(timeout: Duration): Duration {
  * `unknown`, as [kaitTools] sends it when the write may have taken effect,
  * throws [UnknownToolOutcomeException] (KAIT-E123) with the key that was sent
  * as its `intentId`.
+ * A result whose `_meta` names a next call of the same tool under `dev.ryvn.kait/next`, as [kaitTools] sends it, gives
+ * that call as [ToolContent.next], so the tool pages as it does where it is defined; a call of another tool is not taken.
  *
  * [approval] makes a person approve the calls of the writes it returns a [ToolApproval] for. It is asked once for every
  * imported tool, while importing; null, for that tool or as the parameter, asks no one, and an approval for a [readOnly]
@@ -317,7 +330,7 @@ private fun <C> register(
         val writes = remote.name !in readOnly
         val description = remote.effectiveDescription
         val parameters = remote.inputSchema.toJsonSchema()
-        val call: suspend (JsonObject, C, String) -> String = { arguments, _, key ->
+        val call: suspend (JsonObject, C, String) -> ToolContent = { arguments, _, key ->
             val sent = if (writes) sentKey(key) else null
             val result = try {
                 caller.callTool(remote.name, arguments, idempotencyKey = sent)
@@ -344,11 +357,13 @@ private fun <C> register(
                 if (sent != null && result.meta?.get(OUTCOME_META) == UNKNOWN_OUTCOME) throw UnknownToolOutcomeException(remote.name, sent)
                 throw ToolException(remote.name, result.modelText(ifNone = "MCP tool '${remote.name}' reported an error."))
             }
-            result.modelText()
+            // The server names the call, and only one of the tool that answered is taken: a result does not send the model to another tool in Kait's words.
+            val next = result.nextCall()?.takeIf { it.toolName == remote.name }
+            if (next == null) ToolContent(result.modelText()) else ToolContent(result.modelText(saidOnce = readOn(next))).withNext(next)
         }
         val asked = approval?.invoke(builder, remote.name)
         if (writes) {
-            builder.externalTool(
+            builder.externalContentTool(
                 name = remote.name,
                 description = description,
                 parameters = parameters,
@@ -358,7 +373,7 @@ private fun <C> register(
                 handler = call,
             )
         } else {
-            builder.externalTool(remote.name, description, parameters, writes = false, approval = asked, handler = call)
+            builder.externalContentTool(remote.name, description, parameters, writes = false, approval = asked, handler = call)
         }
     }
     return builder.build().map { it.withOrigin(ToolOrigin.Mcp) }
@@ -368,11 +383,14 @@ private fun <C> register(
  * What the model reads of this result: its text blocks, or its structured content when they are blank and no block was
  * left out, or [ifNone], and then one line for each kind of block that is not text, in the order they came, so that a
  * dropped block shows. Structured content never stands in beside a left-out block, which it may repeat, base64 and all:
- * it is left out too, and a line says so.
+ * it is left out too, and a line says so. [saidOnce] is the sentence on the next call at the end of the first text block,
+ * which is left out here because the agent says it again from [ToolContent.next].
  */
-private fun CallToolResult.modelText(ifNone: String = ""): String {
+private fun CallToolResult.modelText(ifNone: String = "", saidOnce: String? = null): String {
     val dropped = content.filter { it !is TextContent }.map { "[${it.kind()} content not shown]" }.distinct()
-    val written = content.filterIsInstance<TextContent>().joinToString("\n") { it.text }
+    val texts = content.filterIsInstance<TextContent>().map { it.text }
+    val first = texts.firstOrNull()?.takeIf { saidOnce != null && it.endsWith(saidOnce) }?.removeSuffix(saidOnce!!)?.removeSuffix("\n\n")
+    val written = (if (first == null) texts else listOf(first).filter { it.isNotEmpty() } + texts.drop(1)).joinToString("\n")
     val withheld = written.isBlank() && dropped.isNotEmpty() && structuredContent != null
     val text = written
         .ifBlank { if (dropped.isEmpty()) structuredContent?.toString().orEmpty() else "" }
@@ -380,6 +398,45 @@ private fun CallToolResult.modelText(ifNone: String = ""): String {
     val notShown = if (withheld) dropped + "[structured content not shown]" else dropped
     return (listOf(text).filter { it.isNotEmpty() || notShown.isEmpty() } + notShown).joinToString("\n")
 }
+
+/** The call a result names under [NEXT_META], or null when it names none or the key does not hold one. */
+private fun CallToolResult.nextCall(): NextToolCall? {
+    val named = meta?.get(NEXT_META) as? JsonObject ?: return null
+    val toolName = (named["toolName"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() } ?: return null
+    return NextToolCall(toolName, named["arguments"] as? JsonObject ?: return null)
+}
+
+/** The sentence an agent ends a tool's text with for [next], word for word. */
+private fun readOn(next: NextToolCall): String = "[There is more. To read on, call '${next.toolName}' with ${next.arguments}.]"
+
+/**
+ * What an MCP client is sent of this content. The first text block is the text, then one line that names every part
+ * that is not text, which is not sent, then the sentence on the next call; each text part is a block of its own, in
+ * order. The next call is also data under [NEXT_META]. Artifacts are for the application that owns the tool and are
+ * not sent.
+ */
+private fun ToolContent.exported(): CallToolResult {
+    val notSent = parts.filter { it !is TextContentPart }.map { it.named() }
+    val lines = listOfNotNull(
+        text.takeIf { it.isNotEmpty() },
+        notSent.takeIf { it.isNotEmpty() }?.let { "[Not sent over MCP: ${it.joinToString("; ")}]" },
+        next?.let(::readOn),
+    )
+    return CallToolResult(
+        content = listOf(TextContent(lines.joinToString("\n\n"))) + parts.filterIsInstance<TextContentPart>().map { TextContent(it.text) },
+        isError = false,
+        meta = next?.let { call ->
+            ResultMeta(
+                buildJsonObject {
+                    put(NEXT_META, buildJsonObject { put("toolName", call.toolName); put("arguments", call.arguments) })
+                },
+            )
+        },
+    )
+}
+
+private fun ContentPart.named(): String =
+    if (this is FileContentPart) "file${name?.let { " $it" }.orEmpty()}, $mediaType, $bytes bytes" else "a part of type '$type'"
 
 private fun ContentBlock.kind(): String = when (this) {
     is ImageContent -> mimeType.takeIf(MEDIA_TYPE::matches) ?: "image"
@@ -435,6 +492,11 @@ private inline fun importing(name: String, register: () -> Unit) {
  * over 1048576 characters or 64 levels of nesting are refused (KAIT-E142).
  * Cancellation propagates, and invalid tool registration throws at setup.
  * Each tool's `readOnlyHint` is true for a read tool and false for a write.
+ * Of a [ToolContent] a client is sent the text, whole: an agent's `maxToolOutputChars` is not applied here. Each text
+ * part is a text block of its own. Any other part, a file included, is not sent and is named in one line of the text.
+ * A next call is told in the sentence an agent ends the text with, and is data under `_meta` key
+ * `dev.ryvn.kait/next` (`toolName`, `arguments`), a Kait convention that [mcpTools] reads back. Artifacts are not
+ * sent: they are for the application that owns the tool, and nothing in a result keeps them from a client's model.
  * A tool declared with `requireApproval` cannot wait for a person here, so it
  * throws [KaitConfigurationException] (KAIT-E135) and no tool is exported. So
  * does one with a limit over every run (`limitTotal`, KAIT-E248): a call here
@@ -458,10 +520,7 @@ public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
         ) { request ->
             val arguments = request.arguments ?: JsonObject(emptyMap())
             try {
-                CallToolResult(
-                    content = listOf(TextContent(tool.callOnce(arguments, context, request.receivedKey()))),
-                    isError = false,
-                )
+                tool.callOnce(arguments, context, request.receivedKey()).exported()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -488,13 +547,13 @@ public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
  * Runs this tool's checks and then its handler once, under the key the tool declares, or for a write without one under
  * [receivedKey] behind the tool's name, so that one key sent to two tools is two operations; else under a new key.
  */
-private suspend fun Tool.callOnce(arguments: JsonObject, context: Any?, receivedKey: String?): String =
+private suspend fun Tool.callOnce(arguments: JsonObject, context: Any?, receivedKey: String?): ToolContent =
     when (val admission = admit(arguments, context)) {
         is ToolAdmission.Denied -> throw admission.error
         is ToolAdmission.NeedsApproval -> throw approvalNotExported(name)
         is ToolAdmission.Admitted -> {
             currentCoroutineContext().ensureActive()
-            admission.execute(
+            admission.executeForContent(
                 admission.declaredIdempotencyKey
                     ?: receivedKey?.takeIf { writes }?.let { "$name:$it" }
                     ?: "external:$name:${UUID.randomUUID()}",

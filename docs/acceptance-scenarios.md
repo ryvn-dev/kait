@@ -113,6 +113,32 @@ databases, and a second one ends the plan without that write again.
 What the application does itself: it asks the other system about a write without a known outcome and records the answer.
 Not covered: two processes killed in one plan, and a system that lets a write arrive after it said it had none.
 
+## Two application scenarios
+
+Beside the thirteen, two applications are built from the tool modules and tested as a whole. Each row says what a test
+shows today; a test with a fake stands in where a gate has no daemon or no model.
+
+| | Scenario | Tests | State today |
+|---|---|---|---|
+| A | A user uploads a workbook; it is stored; the assistant answers questions with read-only SQL it writes, and returns a chart drawn by code it writes. A restart loses nothing that was reported done. | `SheetChatTest`, `SheetChatRestartTest` (`examples/sheet-chat`), `SheetChartTest` (kait-tools-code) | Passes with a scripted model. The chart step runs against a fake `docker` command; `DockerSheetChartTest` draws a real chart and no gate runs it. |
+| B | A user uploads a PDF of 400 pages and asks 30 questions in one conversation; every answer names the page it came from. | `PdfChatTest`, `LongPdfChatTest` (`examples/pdf-chat`) | Passes with a scripted model. The model request grows with every turn until the history store's limit on messages ends it. |
+
+### Scenario A
+
+The upload is imported into SQLite before any agent runs. The model's SELECT runs on a read-only connection. The chart
+program runs in a container on a copy of the same database, and its PNG is a file of the answer, read with `openFile`
+by the turn's owner. A second set of objects over the same directory and database finds the upload, answers a question
+from its rows and opens the chart of the earlier answer; an import cut before `store` returned is not in use, also when
+the process was killed. Not shown: a machine that loses power, and what a real model writes.
+
+### Scenario B
+
+On a file of 400 pages the 30th answer names its page, and a citation of a page that only an earlier turn's search
+returned is refused. The model request has 8,121 characters in turn 1 and 150,016 in turn 30. Each turn adds about
+5,700, the search result it read, until turn 26: the example's `InMemoryCheckpointer` keeps 100 messages, so a request
+carries the results of 25 earlier turns. Nothing drops a search result because it is old or large, and a store that
+keeps every message sets no end. Not shown: what a real model answers, and a real embedding index.
+
 ## Run the tests
 
 To run the module tests, use `./gradlew test`. To run scenario 12 against the published artifacts, use

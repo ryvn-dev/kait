@@ -696,6 +696,22 @@ declared with `requireApproval` is refused when the server is set up (KAIT-E135)
 exported. So is a tool with [a limit over every run](../production.md#a-limit-over-every-run) (KAIT-E248): a call that
 arrives here has no step to count it in.
 
+Of a tool that [returns a `ToolContent`](#return-more-than-text), a client is sent this:
+
+| Part of a `ToolContent` | What an MCP client gets |
+|---|---|
+| `text` | the first text block, whole: the agent's limit of 80,000 characters on a tool output is not applied to an export |
+| `next` | the sentence an agent ends the text with, `[There is more. To read on, call ...]`, and the call as data in the result's `_meta` under `dev.ryvn.kait/next` |
+| `parts` | each text part as a text block of its own, in order; any other part is not sent and is named in one line of the text |
+| `artifacts` | nothing: they are for your own code, and no field of an MCP result is kept from the client's model |
+
+Files do not cross an export in 0.3. A file part is named in that line, as in
+`[Not sent over MCP: file chart.png, image/png, 3008 bytes]`, and its bytes stay in your file store.
+
+A tool imported with `mcpTools` from a server that exports this way gets the next call back as `ToolContent.next` when
+it names the same tool, so the tool pages as it does where it is defined. A next call that names another tool is not
+taken, and the server's text stays as it came.
+
 Transport setup, OAuth, and tenant scoping stay with your application and the SDK.
 
 ### Let a person approve an imported write

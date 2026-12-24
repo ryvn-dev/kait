@@ -65,9 +65,16 @@ class PostgresReadChildrenTest : JdbcReadChildrenCases() {
 
     override fun disposeStorage() {
         if (databaseUrl == null) return
-        val tables = listOf("runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases")
+        // Every table with this test's prefix, read from the catalog: a list here once missed the tables a later format added.
         newDataSource().connection.use { connection ->
-            connection.createStatement().use { statement -> tables.forEach { statement.execute("DROP TABLE IF EXISTS $tablePrefix$it") } }
+            val tables = connection.prepareStatement(
+                "SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname = current_schema() AND left(tablename, ?) = ?",
+            ).use { statement ->
+                statement.setInt(1, tablePrefix.length)
+                statement.setString(2, tablePrefix)
+                statement.executeQuery().use { rows -> generateSequence { if (rows.next()) rows.getString(1) else null }.toList() }
+            }
+            connection.createStatement().use { statement -> tables.forEach { statement.execute("DROP TABLE IF EXISTS $it") } }
         }
     }
 }

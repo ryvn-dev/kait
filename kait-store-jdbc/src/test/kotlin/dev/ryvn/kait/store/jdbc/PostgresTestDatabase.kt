@@ -30,6 +30,26 @@ internal object PostgresTestDatabase {
         }
     }
 
+    /**
+     * Drops every table whose name starts with [prefix], read from the catalog, so a table that a later format adds is
+     * dropped too and no list in a test has to follow the schema.
+     */
+    fun dropTablesOf(prefix: String) {
+        if (databaseUrl == null) return
+        require(prefix.length >= 8) { "The prefix '$prefix' is too short to be one test's own." }
+        dataSource().connection.use { connection ->
+            val tables = connection.prepareStatement(
+                "SELECT quote_ident(schemaname) || '.' || quote_ident(tablename) FROM pg_tables " +
+                    "WHERE schemaname = current_schema() AND left(tablename, ?) = ?",
+            ).use { statement ->
+                statement.setInt(1, prefix.length)
+                statement.setString(2, prefix)
+                statement.executeQuery().use { rows -> generateSequence { if (rows.next()) rows.getString(1) else null }.toList() }
+            }
+            connection.createStatement().use { statement -> tables.forEach { statement.execute("DROP TABLE IF EXISTS $it CASCADE") } }
+        }
+    }
+
     fun execute(sql: String) {
         if (databaseUrl == null) return
         dataSource().connection.use { connection -> connection.createStatement().use { it.execute(sql) } }

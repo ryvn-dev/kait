@@ -543,7 +543,7 @@ tasks.register("preflight") {
     // does not map fails preflight; the PostgreSQL line below stays the last thing it prints.
     dependsOn("scorecard", "reliabilityTable")
     val postgresResults = project(":kait-store-jdbc").layout.buildDirectory.dir("test-results/test")
-    val dockerResults = listOf(":kait-tools-code", ":examples:code-chart").map { project(it).layout.buildDirectory.dir("test-results/test") }
+    val dockerResults = listOf(":kait-tools-code", ":examples:code-chart", ":examples:sheet-chat").map { project(it).layout.buildDirectory.dir("test-results/test") }
     doLast {
         val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
             setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)

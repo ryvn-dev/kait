@@ -1518,6 +1518,26 @@ public class ToolsBuilder<C> public constructor() {
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
         parallel: Boolean = false,
         handler: suspend (JsonObject, C, String) -> String,
+    ): Unit = externalContentTool(name, description, parameters, writes, allow, idempotencyKey, approval, retry, parallel) { arguments, context, key ->
+        ToolContent(handler(arguments, context, key))
+    }
+
+    /**
+     * Experimental: the [externalTool] with an `idempotencyKey` whose handler returns a [ToolContent], so a tool taken
+     * from another system can hand back the call that reads on ([ToolContent.next]) and not only a text.
+     */
+    @ExperimentalKaitApi
+    public fun externalContentTool(
+        name: String,
+        description: String,
+        parameters: JsonObject,
+        writes: Boolean = true,
+        allow: (suspend (JsonObject, C) -> ToolDecision)? = null,
+        idempotencyKey: ((JsonObject, C) -> String)? = null,
+        approval: ToolApproval<JsonObject, C>? = null,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
+        handler: suspend (JsonObject, C, String) -> ToolContent,
     ) {
         checkToolName(name)
         requireUniqueName(name)
@@ -1580,6 +1600,22 @@ public class ToolsBuilder<C> public constructor() {
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
         parallel: Boolean = false,
         handler: suspend (JsonObject, C, String) -> String,
+    ): Unit = externalContentTool(name, description, parameters, allow, repeat, approval, retry, parallel) { arguments, context, key ->
+        ToolContent(handler(arguments, context, key))
+    }
+
+    /** Experimental: the [externalTool] with [repeat] whose handler returns a [ToolContent]; null [approval] asks no one. */
+    @ExperimentalKaitApi
+    public fun externalContentTool(
+        name: String,
+        description: String,
+        parameters: JsonObject,
+        allow: suspend (JsonObject, C) -> ToolDecision,
+        @Suppress("UNUSED_PARAMETER") repeat: WriteRepeat,
+        approval: ToolApproval<JsonObject, C>? = null,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
+        handler: suspend (JsonObject, C, String) -> ToolContent,
     ) {
         checkToolName(name)
         requireUniqueName(name)
@@ -1606,7 +1642,7 @@ public class ToolsBuilder<C> public constructor() {
         approval: ToolApproval<JsonObject, C>?,
         retry: ToolRetryPolicy,
         parallel: Boolean,
-        handler: suspend (JsonObject, C, String) -> String,
+        handler: suspend (JsonObject, C, String) -> ToolContent,
     ) {
         val keyOf = idempotencyKey
         if (writes && retry is ToolRetryPolicy.Transient && keyOf == null) throw retryRepeatsWrite(name, "arguments")
@@ -1652,7 +1688,7 @@ public class ToolsBuilder<C> public constructor() {
                 declaredOrigin = ToolOrigin.External,
             ) { arguments, context, key ->
                 @Suppress("UNCHECKED_CAST")
-                ToolContent(handler(arguments, context as C, key))
+                handler(arguments, context as C, key)
             },
         )
     }
