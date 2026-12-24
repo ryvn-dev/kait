@@ -176,7 +176,8 @@ identity before retry (`UnknownToolOutcomeException`).
 a durable step, `toolName` is the step id: reconcile the step, and throw `ToolException` from its block where you know
 nothing took effect. In a run with an execution store,
 [`runRecord(runId)`](durable-steps.md#what-happened-to-this-run) lists every write whose outcome is unknown and says
-what to do next. See [durable steps](durable-steps.md#when-the-block-throws).
+what to do next. See [durable steps](durable-steps.md#when-the-block-throws). Before you release,
+[`verifyWrites`](guide/verify.md) in `kait-test` searches this write under stops, lost replies and repeats.
 
 ### KAIT-E124
 

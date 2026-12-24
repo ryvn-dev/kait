@@ -8,6 +8,8 @@ When the model calls the tool, the step's reads run, none of its writes does, an
 `Turn.AwaitingApproval`. Record the decision with `decide`, then go on with `resume`, in this process or another one
 over the same store.
 
+[`verifyWrites`](verify.md) in `kait-test` searches this write under stops, lost replies and repeats.
+
 For a program that runs as it is, see [Approve a tool call before it runs](../recipes/approve-a-tool-call.md).
 [Approval turns](../approval-in-the-loop.md) has every rule, what is stored and what is enforced where.
 

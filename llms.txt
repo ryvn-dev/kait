@@ -11,8 +11,9 @@
   from a request or run id: Kait drops no repeat, the system you write
   to must.
 - In its handler throw `ToolException` only when nothing took effect.
-  Another failure of it ends the write `Unknown` (KAIT-E123): ask the
-  other system before you repeat it.
+  Any other failure ends the write `Unknown` (KAIT-E123): ask the
+  other system before you repeat it. `verifyWrites` in `kait-test`
+  searches this write under stops, lost replies and repeats.
 - User and tenant come from your authenticated session through the
   `Agent<C>` context, never from the model or a request body.
 - `invoke` and `stream` cannot wait for a person. The experimental

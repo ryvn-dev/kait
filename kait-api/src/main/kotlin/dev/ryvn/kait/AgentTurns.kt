@@ -4,21 +4,23 @@ import kotlinx.coroutines.flow.Flow
 import java.io.InputStream
 
 /**
- * Experimental: runs one turn as [Agent.invoke] does, under the stable [runId], and returns [Turn.Completed] with the
- * result `invoke` would return, or [Turn.AwaitingApproval] when a model step calls a write tool declared with
- * `requireApproval`. Then that step's reads run, none of its writes runs, and every approval it needs is
- * requested and listed; [resume] continues the turn, in this process or another one with the same execution
- * store, for the same [owner]. Needs the agent's execution store (KAIT-E220 without one), and an [owner] when the
- * agent has a tool declared with `requireApproval` or a child agent (KAIT-E222 without one); a [runId] already used
- * throws ExecutionConflictException (KAIT-E126). Kait does not authenticate anyone: [owner] must come from the
- * application's authenticated context. A turn started without an owner has no owner check, so anyone who can call
- * [resume] with its run id continues it and has its recorded results read back.
+ * Experimental: runs one turn as [Agent.invoke] does, under the stable [runId]. It never completes over a write whose
+ * outcome is unknown: it throws ExecutionConflictException (KAIT-E126, `StepOutcomeUnknown`) naming the step. Ask the
+ * other system, reconcile the step, then [resume].
  *
- * A turn never completes over a write whose outcome is unknown: it throws ExecutionConflictException with reason
- * `StepOutcomeUnknown` naming the step, and the model's answer after that write is neither returned nor saved. It
+ * It returns [Turn.Completed] with the result `invoke` would return, or [Turn.AwaitingApproval] when a model step calls
+ * a write tool declared with `requireApproval`. Then that step's reads run, none of its writes runs, and every approval
+ * it needs is requested and listed; [resume] continues the turn, in this process or another one with the same execution
+ * store, for the same [owner]. Needs the agent's execution store (KAIT-E220 without one), and an [owner] when the agent
+ * has a tool declared with `requireApproval` or a child agent (KAIT-E222 without one); a [runId] already used throws
+ * ExecutionConflictException (KAIT-E126). Kait does not authenticate anyone: [owner] must come from the application's
+ * authenticated context. A turn started without an owner has no owner check, so anyone who can call [resume] with its
+ * run id continues it and has its recorded results read back.
+ *
+ * Over a write whose outcome is unknown the model's answer after that write is neither returned nor saved. The turn
  * throws at once, while the other system may still be working on the call, so a first "not found" there is not yet an
- * answer. Reconcile the step, then [resume]. A turn whose run was asked to stop, by [requestStop] or `stopRun`, starts
- * nothing more and returns [Turn.Stopped]. A runtime that does not run turns throws KAIT-E219.
+ * answer. A turn whose run was asked to stop, by [requestStop] or `stopRun`, starts nothing more and returns
+ * [Turn.Stopped]. A runtime that does not run turns throws KAIT-E219.
  */
 @ExperimentalKaitApi
 public suspend fun <C> Agent<C>.start(
@@ -30,8 +32,11 @@ public suspend fun <C> Agent<C>.start(
 ): Turn = experimentalCalls.start(message, context, runId, conversationId, owner)
 
 /**
- * Experimental: continues the paused turn [runId] of [owner] after recording [decisions] in the execution store,
- * each final and checked by the tool's approver rule (ExecutionConflictException otherwise). A decision for an
+ * Experimental: continues the paused turn [runId] of [owner] after recording [decisions] in the execution store. A write
+ * whose outcome is unknown is never run again: it throws ExecutionConflictException (KAIT-E126, `StepOutcomeUnknown`)
+ * naming the step until you reconcile it.
+ *
+ * Each decision is final and checked by the tool's approver rule (ExecutionConflictException otherwise). A decision for an
  * approval the turn does not have, or no longer waits for because the child agent's work that asked for it has ended,
  * throws KaitConfigurationException (KAIT-E139) and changes nothing: resume without it. A run the store does
  * not have, or one started for another owner, throws ExecutionConflictException with reason `RunNotFound`, the same
@@ -99,7 +104,10 @@ public suspend fun Agent<*>.requestStop(
     resumable: Boolean = false,
 ): StopRequest = experimentalCalls.requestStop(runId, owner, by, reason, resumable)
 
-/** Experimental: runs one turn that can pause for a person; see the `Agent.start` with a context. */
+/**
+ * Experimental: runs one turn that can pause for a person; see the `Agent.start` with a context. It never completes over a
+ * write whose outcome is unknown: it throws KAIT-E126 (`StepOutcomeUnknown`) naming the step.
+ */
 @ExperimentalKaitApi
 public suspend fun SimpleAgent.start(
     message: String,
@@ -108,7 +116,10 @@ public suspend fun SimpleAgent.start(
     owner: TurnOwner? = null,
 ): Turn = experimentalCalls.start(message, Unit, runId, conversationId, owner)
 
-/** Experimental: continues a paused turn after recording [decisions]; see the `Agent.resume` with a context. */
+/**
+ * Experimental: continues a paused turn after recording [decisions]; see the `Agent.resume` with a context. A write whose
+ * outcome is unknown is never run again: it throws KAIT-E126 (`StepOutcomeUnknown`) until you reconcile it.
+ */
 @ExperimentalKaitApi
 public suspend fun SimpleAgent.resume(runId: String, owner: TurnOwner?, vararg decisions: ApprovalDecision): Turn =
     experimentalCalls.resume(runId, Unit, owner, *decisions)

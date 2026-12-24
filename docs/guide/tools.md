@@ -316,6 +316,8 @@ val agent = createAgent<Caller> {
 `createAgent<Caller>` gives the agent a typed context: each call passes a `Caller`, and the tools receive it
 ([per-request context](memory.md#typed-per-request-context)).
 
+[`verifyWrites`](verify.md) in `kait-test` searches this write under stops, lost replies and repeats.
+
 ### The check that runs first
 
 The checks run in the core gate, before any `wrapToolCall` middleware, in this order:

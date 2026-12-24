@@ -299,6 +299,44 @@ class DocsChecksTest {
         assertContains(storedFormats().single(), "Turns.kt: has the turn format 0 times")
     }
 
+    private val api = "kait-api/src/main/kotlin/dev/ryvn/kait"
+
+    /** Every function and page the check reads, with [kdoc] on `writeTool` and [page] in the guide. */
+    private fun writeAdvice(kdoc: String = "Unknown? Then unknown (KAIT-E123).\n * $SEARCH_ADVICE", page: String = SEARCH_ADVICE): CheckOutcome {
+        val all = "/** Its outcome may be unknown: KAIT-E123 or KAIT-E126.\n * $SEARCH_ADVICE */"
+        write(
+            "$api/Tools.kt",
+            "class Tools<C> {\n    /**\n * $kdoc\n */\n    @OptIn(Some::class)\n    @Experimental\n    public inline fun <reified Input> writeTool(\n" +
+                "        name: String,\n    ) = Unit\n\n    $all\n    public fun <Input> requireApproval() = Unit\n    $all\n    public fun <Input> limitTotal() = Unit\n}\n",
+        )
+        write("$api/RunScope.kt", "class Scope {\n    $all\n    public abstract suspend fun <T> durableStep(id: String)\n}\n")
+        write(
+            "$api/AgentTurns.kt",
+            "$all\npublic suspend fun <C> Agent<C>.start() = Unit\n$all\npublic suspend fun SimpleAgent.resume() = Unit\ninternal fun start() = Unit\n",
+        )
+        write("docs/guide/tools.md", "# Tools\n\n## A write tool\n\n$page\n\n## More\n")
+        write("docs/guide/approval.md", "# Approval\n\n[`verifyWrites`](verify.md) in `kait-test` searches\nthis write under stops, lost replies and repeats.\n\n## Start\n")
+        write("docs/errors.md", "# Errors\n\n### KAIT-E123\n\n$SEARCH_ADVICE\n\n### KAIT-E124\n")
+        write("llms.txt", "$FIRST_SCREEN_START\n- $SEARCH_ADVICE\n$FIRST_SCREEN_END\n")
+        return checkWriteAdvice(root)
+    }
+
+    @Test
+    fun `a function that declares a write names its unknown outcome and its search in the first three KDoc lines`() {
+        assertEquals(emptyList(), writeAdvice().problems)
+        assertContains(writeAdvice().summary, "6 functions")
+        val late = writeAdvice(kdoc = "Unknown? Then unknown (KAIT-E123).\n *\n * More.\n * $SEARCH_ADVICE").single()
+        assertContains(late, "Tools.kt:10: the first 3 KDoc lines of writeTool do not say \"$SEARCH_ADVICE\"")
+        assertContains(writeAdvice(kdoc = "A write.\n * $SEARCH_ADVICE").single(), "do not say \"unknown\" and \"KAIT-E123\"")
+    }
+
+    @Test
+    fun `a page that shows a write and does not name the search, or a function that is gone, is a problem`() {
+        assertContains(writeAdvice(page = "Test it.").single(), "docs/guide/tools.md, \"A write tool\": does not say")
+        write("$api/Tools.kt", "class Tools")
+        assertContains(checkWriteAdvice(root).problems, "$api/Tools.kt: has no public function called limitTotal.")
+    }
+
     @Test
     fun `the guarantees page and llms txt are always checked`() {
         assertTrue(firstScreenPages.containsAll(listOf(GUARANTEES_PAGE, "llms.txt")))

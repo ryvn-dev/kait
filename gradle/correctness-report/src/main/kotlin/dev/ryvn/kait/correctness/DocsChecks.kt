@@ -23,6 +23,7 @@ fun main(args: Array<String>) {
         "first-screen" -> checkFirstScreen(root)
         "disabled-tests" -> checkDisabledTests(root)
         "stored-formats" -> checkStoredFormats(root)
+        "write-advice" -> checkWriteAdvice(root)
         else -> throw IllegalArgumentException("unknown docs check '${args[0]}'")
     }
     if (outcome.problems.isEmpty()) {

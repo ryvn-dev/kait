@@ -239,6 +239,10 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   their first 1536 bytes, checked by `./gradlew checkFirstScreen`.
   Shorten the block to add a rule; state none more strongly than the
   page does below it.
+- The first three KDoc lines of `writeTool`, `durableStep`, `start` and
+  `resume` name the unknown outcome and its code, and those of every
+  function that declares a write name `verifyWrites`, checked by
+  `./gradlew checkWriteAdvice`.
 - The turn format, the versions of the JDBC tables, the run record format
   and the manifest version stand on several pages. Change one in the code
   and `./gradlew checkStoredFormats` names the pages to change; a page
