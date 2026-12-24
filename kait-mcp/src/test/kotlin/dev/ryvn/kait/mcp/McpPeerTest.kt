@@ -43,7 +43,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -354,13 +353,14 @@ class McpPeerTest {
 
     // A server on MCP Kotlin SDK 0.2.0 or 0.3.0 does this: it answers a tools/list without params with an empty result.
     @Test
-    @Ignore("The first tools/list of an import has no params, and the SDK's client fails on the empty result with ClassCastException.")
     fun `tools are imported from a server that lists them only when the request has params`() = runTest {
         val peer = ScriptedPeer().apply { listsOnlyWithParams = true }
 
         val imported = mcpTools<Unit>(connected(peer), readOnly = setOf("search"))
 
         assertEquals(listOf("search", "book"), imported.map { it.name })
+        val listing = peer.sent.filterIsInstance<JSONRPCRequest>().single { it.method == "tools/list" }
+        assertEquals(JsonObject(emptyMap()), listing.params)
     }
 
     @Test

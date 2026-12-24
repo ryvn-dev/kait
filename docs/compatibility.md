@@ -35,9 +35,11 @@ its own class metadata is 2.2.0, so it was compiled by a 2.2 compiler.
 README.md states a floor other than `kotlin-consumer-floor`, and
 `DocsPagesTest` does the same for [Modules and requirements](modules.md).
 
-`kait-mcp` has a floor of its own, Kotlin 2.3.21
-(`kotlin-mcp-consumer-floor`), because the MCP Kotlin SDK it brings
-needs a Kotlin 2.3 compiler in the build that uses it: Kotlin 2.2.0
+Oldest consumer Kotlin tested with `kait-mcp`: 2.3.21
+
+`kait-mcp` has this floor of its own (`kotlin-mcp-consumer-floor`;
+`checkKotlinFloor` fails when the line above states another), because
+the MCP Kotlin SDK it brings needs a Kotlin 2.3 compiler in the build that uses it: Kotlin 2.2.0
 cannot read the SDK's kotlin-stdlib 2.4.21. `preflightMcpKotlinFloor`
 (part of `rehearseRelease`) builds `preflight/mcp-kotlin-floor` with
 the Kotlin Gradle and serialization plugins 2.3.21 against the
@@ -47,6 +49,13 @@ the SDK. It exports one tool with `Server.kaitTools`, imports it with
 that its own class metadata is 2.3.0. It fails when a later SDK, or
 `kait-mcp` itself, needs a newer compiler. It does not try any version
 between 2.3.0 and 2.3.20.
+
+A server that `kait-mcp` imports from can be on an older MCP Kotlin SDK
+than `kait-mcp` is. A server on 0.2.0 or later works; a server on 0.1.0
+does not, because it never answers a request whose id is a string, so
+the client's `connect` ends with "Request timed out" before `kait-mcp`
+is called. This was tried by hand over stdio with servers on eleven SDK
+versions from 0.1.0 to 0.17.0, and no check in the build repeats it.
 
 To try another consumer Kotlin version (this downloads its plugins, so
 it needs the network once):
