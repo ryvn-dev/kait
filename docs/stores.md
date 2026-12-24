@@ -1385,6 +1385,14 @@ save, the execution store's writes included: hand `save` content that is
 already local, such as a file on disk. On PostgreSQL other saves go on
 meanwhile (`SqliteFileStoreTest`, `PostgresFileStoreTest`).
 
+Measured once, on one machine, with the unpooled data sources of the
+tests: a JVM with a 256 MiB heap served eight downloads of one file at
+once, each of them whole, for every size tried, 64 MiB to 16 GiB, on
+SQLite and on PostgreSQL. The size of the file did not decide it: eight
+downloads of a 1 GiB file also ran in a 64 MiB heap and ran out of
+memory in a 32 MiB heap. No larger file and no other number of
+downloads was tried.
+
 `JdbcExecutionStore.migrateSchema()` makes the two tables with the
 execution tables, under the same prefix, and adds the marker row
 `('files', 1)`. A `JdbcFileStore` without an execution store has its own
