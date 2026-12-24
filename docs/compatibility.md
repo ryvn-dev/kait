@@ -34,6 +34,19 @@ its own class metadata is 2.2.0, so it was compiled by a 2.2 compiler.
 `checkKotlinFloor` (part of `preflight`) fails when this page or
 README.md states a floor other than `kotlin-consumer-floor`.
 
+`kait-mcp` has a floor of its own, Kotlin 2.3.21
+(`kotlin-mcp-consumer-floor`), because the MCP Kotlin SDK it brings
+needs a Kotlin 2.3 compiler in the build that uses it: Kotlin 2.2.0
+cannot read the SDK's kotlin-stdlib 2.4.21. `preflightMcpKotlinFloor`
+(part of `rehearseRelease`) builds `preflight/mcp-kotlin-floor` with
+the Kotlin Gradle and serialization plugins 2.3.21 against the
+`kait-mcp` jar of the build, `kait-api` from `build/preflight-repo` and
+the SDK. It exports one tool with `Server.kaitTools`, imports it with
+`mcpTools` over a connection inside the process, calls it, and checks
+that its own class metadata is 2.3.0. It fails when a later SDK, or
+`kait-mcp` itself, needs a newer compiler. It does not try any version
+between 2.3.0 and 2.3.20.
+
 To try another consumer Kotlin version (this downloads its plugins, so
 it needs the network once):
 

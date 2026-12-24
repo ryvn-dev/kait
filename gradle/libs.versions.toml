@@ -1,6 +1,7 @@
 [versions]
 kotlin = "2.5.0"
 kotlin-consumer-floor = "2.2.0"
+kotlin-mcp-consumer-floor = "2.3.21"
 kait-released = "0.2.0-alpha.2"
 coroutines = "1.11.0"
 serialization = "1.11.0"
@@ -57,5 +58,7 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 kotlin-floor-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin-consumer-floor" }
 kotlin-floor-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin-consumer-floor" }
+kotlin-mcp-floor-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin-mcp-consumer-floor" }
+kotlin-mcp-floor-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin-mcp-consumer-floor" }
 maven-publish = { id = "com.vanniktech.maven.publish", version.ref = "maven-publish" }
 dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }

@@ -111,6 +111,10 @@ pre-release: the API may change in any 0.x version.
   took Kotlin 2.4 or newer. Kotlin 2.2.0 cannot read the SDK's
   kotlin-stdlib 2.4.21 and kotlinx-serialization 1.12.0, so the oldest
   consumer Kotlin of the other modules does not hold for this one.
+- `preflight` compiles and runs one `mcpTools` import with Kotlin
+  2.3.21 (`preflightMcpKotlinFloor`), so a move of the MCP Kotlin SDK
+  that needs a newer compiler fails the build.
+  [docs/compatibility.md](docs/compatibility.md) says what it checks.
 - `onlyWhen` of `requireApproval` (experimental) is a `suspend` function,
   so it can read a limit from a database or a service. Source stays the
   same; code compiled against 0.2.0-alpha.2 or earlier that calls
