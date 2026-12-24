@@ -1,6 +1,7 @@
 package dev.ryvn.kait
 
 import kotlinx.coroutines.flow.Flow
+import java.io.InputStream
 
 /**
  * Experimental: runs one turn as [Agent.invoke] does, under the stable [runId], and returns [Turn.Completed] with the
@@ -106,3 +107,13 @@ public fun SimpleAgent.streamTurn(
 @ExperimentalKaitApi
 public fun SimpleAgent.streamResume(runId: String, owner: TurnOwner?, vararg decisions: ApprovalDecision): Flow<TurnEvent> =
     experimentalCalls.streamResume(runId, Unit, owner, *decisions)
+
+/**
+ * Experimental: opens file [id] of run [runId], a part of [AgentResult.files], for [owner]; close the stream. Null when
+ * the file is no longer kept, was never there or belongs to a run of another owner: the three look alike. A turn started
+ * with an owner is read only with that owner, and without one it is refused with KAIT-E222. A run that has no stored
+ * owner, as one of `invoke` has none, is guarded by its run id alone: check your own caller before you pass one on.
+ */
+@ExperimentalKaitApi
+public suspend fun <C> Agent<C>.openFile(runId: String, id: String, owner: TurnOwner? = null): InputStream? =
+    experimentalCalls.openFile(runId, id, owner)

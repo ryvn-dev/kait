@@ -49,7 +49,7 @@ class ToolOutputMessageWireTest {
 
     @OptIn(ExperimentalKaitApi::class)
     @Test
-    fun `parts are absent by default, and a file part this version has no type for reads back as a part`() {
+    fun `parts are absent by default, and a file part this version cannot read reads back as a part`() {
         val file = """{"type":"file","payload":{"id":"ab12","bytes":3,"mediaType":"image/png"}}"""
         val json = """{"type":"dev.ryvn.kait.Message.ToolResult","toolCallId":"c1","text":"ok","toolName":"plot","parts":[$file]}"""
 
@@ -59,6 +59,23 @@ class ToolOutputMessageWireTest {
         assertEquals("ab12", decoded.parts.single().payload()["id"]!!.jsonPrimitive.content)
         assertEquals(json, Json.encodeToString(Message.serializer(), decoded))
         assertEquals(oldFull, withDefaults.encodeToString(Message.serializer(), Message.ToolOutput("c1", "ok").withParts(emptyList())))
+    }
+
+    @OptIn(ExperimentalKaitApi::class)
+    @Test
+    fun `a file part reads back as FileContentPart, and one with a field this version does not know stays as it was written`() {
+        val id = "ab".repeat(32)
+        fun message(payload: String) = """{"type":"dev.ryvn.kait.Message.ToolResult","toolCallId":"c1","text":"ok","parts":[{"type":"file","payload":$payload}]}"""
+        val known = message("""{"id":"$id","bytes":3,"mediaType":"image/png","name":"a.png","run":"r1"}""")
+        val later = message("""{"id":"$id","bytes":3,"mediaType":"image/png","expires":"2027-01-01"}""")
+
+        val read = Json.decodeFromString(Message.serializer(), known) as Message.ToolOutput
+        val kept = Json.decodeFromString(Message.serializer(), later) as Message.ToolOutput
+
+        assertEquals(listOf<ContentPart>(FileContentPart(id, 3, "image/png", "a.png", "r1")), read.parts)
+        assertEquals(known, Json.encodeToString(Message.serializer(), read))
+        assertEquals("2027-01-01", (kept.parts.single() as UnknownContentPart).payload()["expires"]!!.jsonPrimitive.content)
+        assertEquals(later, Json.encodeToString(Message.serializer(), kept))
     }
 
     @Test

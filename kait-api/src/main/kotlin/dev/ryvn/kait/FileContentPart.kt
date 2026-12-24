@@ -11,7 +11,9 @@ import kotlinx.serialization.json.put
  * Experimental: a file a run made or was given, named by reference. It holds no content: [id] is the SHA-256 of the
  * bytes in lower-case hex, and the bytes are in a [FileStore] under ([run], [id]). On the wire it is the part
  * `{"type":"file","payload":{"id","bytes","mediaType","name","run"}}`; `name` and `run` are left out when null, and a
- * payload without `run`, as an earlier writer left it, reads as null.
+ * payload without `run`, as an earlier writer left it, reads as null. [contentPartFromJson] reads such a part as this
+ * class, and as [UnknownContentPart] when its payload has a field this class does not or is not one it can read, so
+ * that nothing is dropped.
  */
 @ExperimentalKaitApi
 public class FileContentPart(
@@ -25,7 +27,7 @@ public class FileContentPart(
     public val name: String? = null,
     /** Id of the run the file is stored under, or null when the writer did not say. */
     public val run: String? = null,
-) {
+) : ContentPart {
     init {
         require(isFileId(id)) { "A file id is the SHA-256 of the file's bytes as 64 lower-case hex digits, but was '$id'. Pass the hash of the bytes." }
         require(bytes >= 0) { "bytes must be 0 or more, but was $bytes. Pass the number of bytes of the file." }
@@ -33,10 +35,10 @@ public class FileContentPart(
     }
 
     /** Wire name of this part kind: `file`. */
-    public val type: String get() = TYPE
+    override val type: String get() = TYPE
 
     /** JSON payload of this part, without the type envelope. */
-    public fun payload(): JsonObject = buildJsonObject {
+    override fun payload(): JsonObject = buildJsonObject {
         put("id", id)
         put("bytes", bytes)
         put("mediaType", mediaType)

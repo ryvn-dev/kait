@@ -3,6 +3,7 @@ package dev.ryvn.kait
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.JsonObject
+import java.io.InputStream
 
 /**
  * Experimental, for agent runtimes: the experimental calls of an [Agent], which its extension functions such as
@@ -120,4 +121,7 @@ public interface AgentCalls<C> {
     /** Answers the extension `Agent.approvalByReference`; the default throws KAIT-E219. */
     public suspend fun approvalByReference(reference: String): ApprovalRecord? =
         throw turnsNotSupported("approvalByReference")
+
+    /** The bytes of file [id] of run [runId] for [owner], or null; an agent that keeps no files has none. */
+    public suspend fun openFile(runId: String, id: String, owner: TurnOwner?): InputStream? = null
 }
