@@ -10,7 +10,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
-/** Experimental: a passage that a search tool returned to the model. What the answer claims is a [Citation]. */
+/** Experimental: a citable passage that a search tool returned to the model. What the answer claims is a [Citation]. */
 @ExperimentalKaitApi
 @Serializable
 public class Source internal constructor(
@@ -78,22 +78,24 @@ public fun AgentResult.sources(toolNames: Set<String> = DEFAULT_TOOL_NAMES): Lis
  * messages: after `invokeStructured`, `history.load(conversationId).sources(answer.runId)`. A null [runId] takes every
  * run in the list, for an answer that may rest on what an earlier turn found.
  *
- * Error results have no sources. A result that is no longer in the messages, because a summary replaced it, or that a
- * child agent's tools returned, is not found, so a citation of it is reported as having no source. A result that was
- * cut, by an output limit below the `maxChars` of [searchTools], throws [IllegalStateException].
+ * Error results have no sources, and a passage that is not [Passage.citable] is none. A result that is no longer in the
+ * messages, because a summary replaced it, or that a child agent's tools returned, is not found, so a citation of it is
+ * reported as having no source. A result that was cut, by an output limit below the `maxChars` of [searchTools], throws
+ * [IllegalStateException].
  */
 @ExperimentalKaitApi
 public fun List<Message>.sources(runId: String?, toolNames: Set<String> = DEFAULT_TOOL_NAMES): List<Source> {
     val head = if (runId == null) anyRun else Regex.fromLiteral("{\"run\":\"${runMark(runId)}\",\"passages\":[")
     return filterIsInstance<Message.ToolOutput>()
         .filter { !it.isError && it.toolName in toolNames && head.matchesAt(it.text, 0) }
-        .flatMap { output -> decode(output).passages.map { Source(it.id, it.document, it.locator, it.hash) } }
+        .flatMap { output -> decode(output).passages.filter { it.citable }.map { Source(it.id, it.document, it.locator, it.hash) } }
         .distinct()
 }
 
 /**
  * Experimental: the [citations] whose passage id and locator are not those of any of [sources]; empty when every
- * citation names something a tool returned. Case and surrounding spaces of a locator do not matter.
+ * citation names a source. Case and surrounding spaces of a locator do not matter. A citation of a note, a passage
+ * that is not [Passage.citable], is among them.
  *
  * It does not check that the passage supports the sentence it is cited for, and an answer with no citations has none
  * to report: check for that yourself when an answer must cite.

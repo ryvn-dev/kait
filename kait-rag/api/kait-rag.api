@@ -62,6 +62,7 @@ public final class dev/ryvn/kait/rag/InMemoryDocumentIndex : dev/ryvn/kait/rag/P
 public final class dev/ryvn/kait/rag/Passage {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCitable ()Z
 	public final fun getContentHash ()Ljava/lang/String;
 	public final fun getDocumentId ()Ljava/lang/String;
 	public final fun getId ()Ljava/lang/String;
@@ -70,6 +71,7 @@ public final class dev/ryvn/kait/rag/Passage {
 	public final fun getText ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withCitable (Z)Ldev/ryvn/kait/rag/Passage;
 	public final fun withDocumentId (Ljava/lang/String;)Ldev/ryvn/kait/rag/Passage;
 	public final fun withId (Ljava/lang/String;)Ldev/ryvn/kait/rag/Passage;
 	public final fun withLocator (Ljava/lang/String;)Ldev/ryvn/kait/rag/Passage;

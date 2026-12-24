@@ -57,7 +57,7 @@ private fun distinctPairs(first: Pair<String, String>, more: Array<out Pair<Stri
  * [text] is not blank; anything else is refused with [IllegalArgumentException].
  */
 @ExperimentalKaitApi
-public class Passage(
+public class Passage private constructor(
     /** Stable id: the same text at the same place of the same document keeps it across searches and re-indexing. */
     public val id: String,
     /** Id of the document the passage is from. */
@@ -68,7 +68,16 @@ public class Passage(
     public val text: String,
     /** The scope the passage was stored under. An index reads it from the stored record and never copies the request's. */
     public val scope: SearchScope,
+    /**
+     * False for a note about documents that is not text of one, such as which pages could not be read. The model gets it
+     * marked `"citable":false`, and [sources] leaves it out, so a citation of it is one without a source.
+     */
+    public val citable: Boolean,
 ) {
+    /** A passage of a document, which an answer may cite; [withCitable] makes a note of it. */
+    public constructor(id: String, documentId: String, locator: String, text: String, scope: SearchScope) :
+        this(id, documentId, locator, text, scope, citable = true)
+
     init {
         requireName("id", id)
         requireName("documentId", documentId)
@@ -80,19 +89,22 @@ public class Passage(
     public val contentHash: String get() = digest(text).take(16)
 
     /** Returns a copy with [id] replaced. */
-    public fun withId(id: String): Passage = Passage(id, documentId, locator, text, scope)
+    public fun withId(id: String): Passage = Passage(id, documentId, locator, text, scope, citable)
 
     /** Returns a copy with [documentId] replaced. */
-    public fun withDocumentId(documentId: String): Passage = Passage(id, documentId, locator, text, scope)
+    public fun withDocumentId(documentId: String): Passage = Passage(id, documentId, locator, text, scope, citable)
 
     /** Returns a copy with [locator] replaced. */
-    public fun withLocator(locator: String): Passage = Passage(id, documentId, locator, text, scope)
+    public fun withLocator(locator: String): Passage = Passage(id, documentId, locator, text, scope, citable)
 
     /** Returns a copy with [text] replaced. */
-    public fun withText(text: String): Passage = Passage(id, documentId, locator, text, scope)
+    public fun withText(text: String): Passage = Passage(id, documentId, locator, text, scope, citable)
 
     /** Returns a copy with [scope] replaced. */
-    public fun withScope(scope: SearchScope): Passage = Passage(id, documentId, locator, text, scope)
+    public fun withScope(scope: SearchScope): Passage = Passage(id, documentId, locator, text, scope, citable)
+
+    /** Returns a copy with [citable] replaced. */
+    public fun withCitable(citable: Boolean): Passage = Passage(id, documentId, locator, text, scope, citable)
 
     override fun equals(other: Any?): Boolean =
         other is Passage &&
@@ -100,12 +112,13 @@ public class Passage(
             documentId == other.documentId &&
             locator == other.locator &&
             text == other.text &&
-            scope == other.scope
+            scope == other.scope &&
+            citable == other.citable
 
-    override fun hashCode(): Int = listOf(id, documentId, locator, text, scope).hashCode()
+    override fun hashCode(): Int = listOf(id, documentId, locator, text, scope, citable).hashCode()
 
     override fun toString(): String =
-        "Passage(id=$id, documentId=$documentId, locator=$locator, text=$text, scope=$scope)"
+        "Passage(id=$id, documentId=$documentId, locator=$locator, text=$text, scope=$scope, citable=$citable)"
 }
 
 /**
