@@ -95,39 +95,14 @@ say nothing certain about a host's limit: try it there.
 
 ## Publishing
 
-The package has the version of the Kait release. When the root `build.gradle.kts` gets a new version, set it here too:
-
-```bash
-npm version <version> --no-git-tag-version
-```
-
-On release day, from the commit of the release, with JDK 21 and Python 3.11 or newer:
-
-```bash
-npm ci
-npm run build-package
-```
-
-This builds the site, builds the index from it, runs the tests and packs `dist/ryvn-dev-kait-<version>.tgz`. Then it tries the
-tarball as a user will: a registry on this machine serves it as `@ryvn-dev/kait@latest`, `npx` sets up a client in an empty directory,
-and the server that this client would start answers a search. It publishes nothing.
-
-Publish the tarball by hand. The npm account needs two-factor authentication:
-
-```bash
-npm login
-npm publish dist/ryvn-dev-kait-<version>.tgz --tag latest
-npx @ryvn-dev/kait@latest --version
-```
-
-npm refuses a version such as `0.3.0-alpha.1` without `--tag`, and `npx @ryvn-dev/kait@latest` finds only what has the
-tag `latest`. A published version cannot be changed or used again, not even after it was removed.
+The package is published by hand with each Kait release, under the version of that release:
+[step 12 of RELEASING.md](../../RELEASING.md#every-release) has the commands, and what to do when one fails. The version is
+set in the root `build.gradle.kts` and copied here in the release commit.
 
 The name has the scope `@ryvn-dev` because npm refuses the name `kait` alone as too close to other names. A scoped
 package is private unless it is published as public: `publishConfig` in `package.json` says public.
 
-Publish the package before the site: the site's page about this server tells people to run it. The hosted server is
-deployed separately, with the same `dist/index.json`.
+`npm publish` without a tarball is refused by `prepublishOnly`, because `dist/index.json` may be of an older build.
 
 ## The hosted server
 
@@ -138,6 +113,14 @@ deployed separately, with the same `dist/index.json`, by the owner of the Cloudf
 npx wrangler deploy --dry-run   # builds the bundle and prints its size
 npx wrangler login
 npx wrangler deploy
+```
+
+Then ask it who it is. The answer must name the version of the package:
+
+```bash
+curl -s https://kait-docs.ryvn-dev.workers.dev/mcp \
+  -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"1"}}}'
 ```
 
 ## Open
