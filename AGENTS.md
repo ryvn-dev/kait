@@ -26,8 +26,9 @@ levels over one capability set (ready-to-use, composable recipes,
 Kotlin primitives); feature maturity is labelled stable or
 experimental (`@ExperimentalKaitApi`); recipes and labs are roadmap. Shipped discovery: README examples, this file, llms.txt,
 llms-full.txt, experimental manifest. Roadmap only: strategies
-beyond the built-in loop and the experimental
-`readChildren` of `kait-strategies`, recipe registry, coding-agent skills,
+beyond the built-in loop, the experimental
+`readChildren` of `kait-strategies` and the experimental `turnStep` of a
+run scope, recipe registry, coding-agent skills,
 capability manifest of absent features, labs — do not generate
 code using them. Write tools with required allow checks, standardized KAIT-E*
 error codes, and the versioned agent manifest exist.
@@ -155,7 +156,7 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   subclassing `Agent`), `maxReasks`/`streamOnlyAcceptedText`/`clock`, re-ask,
   subclassing `KaitRun`, `KaitRun.attributes`/`callModel`, the
   manifest, `invokeStructuredOutput`, `stream(..., runId)`,
-  `runScope`/`KaitRunScope` (with `childScope`/`durableStep`/`readStep`/
+  `runScope`/`KaitRunScope` (with `childScope`/`durableStep`/`readStep`/`turnStep`/
   `callAfterApproval`/`withDeadline`/`ApprovalCall`),
   `StructuredOutput`/`StructuredCheck`/`RunBudget`, content parts and
   event envelopes, the ports and gated tools (`ModelPort`/`ToolPort`/

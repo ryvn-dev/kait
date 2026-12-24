@@ -1,6 +1,6 @@
 # Acceptance scenarios
 
-These twelve scenarios are the target for Kait's runtime work. Each one has a test class, so a scenario counts as closed
+These thirteen scenarios are the target for Kait's runtime work. Each one has a test class, so a scenario counts as closed
 only when its test runs and passes.
 
 ## At a glance
@@ -19,6 +19,7 @@ only when its test runs and passes.
 | [10](#scenario-10) | When authority is revoked before a run resumes, new sensitive tool calls cannot use the old authority. | `RevokedAuthorityTest` (kait-core) | Passes |
 | [11](#scenario-11) | If the required history commit fails, the frontend is never told first that the run completed durably. | `CompletionAfterCommitTest` (kait-ktor) | Passes |
 | [12](#scenario-12) | A third-party strategy or MCP adapter uses only the public API: no friend module, no reflection, no core internals. | `ThirdPartyExtensionTest` (`preflight/consumer`) | Passes |
+| [13](#scenario-13) | A plan that writes: an agent makes a plan, researchers read side by side, a person approves, and two writes go out. Stopped anywhere, the plan goes on and each write reaches the other system once. | `PlanThatWritesTest`, `TwoProcessTest` (kait-store-jdbc) | Passes with the experimental `turnStep` and `readChildren`. |
 
 ## What a test shows
 
@@ -97,6 +98,20 @@ committed before they run.
 
 Passes: the experimental external-tool factory accepts an external JSON schema, and kait-mcp compiles against `kait-api`
 alone, without friend access to kait-core.
+
+### Scenario 13
+
+The application is `PlanThatWrites.kt` beside the test, written as a user writes it, with scripted models and no key. It
+is stopped before and after each of the 33 changes it stores, and each change is refused once: 99 runs on the in-memory
+store, 99 on SQLite and 99 on PostgreSQL. After each a new process calls the same function again. Every time the other
+system has each write once and in order, the plan and both of its turns are finished, and no step is left open.
+
+`InMemoryPlanThatWritesTest` also searches every history with one fault and a part of those with two, lost answers of
+the other system included ([Verify writes](guide/verify.md)). `TwoProcessTest` kills a real JVM inside the approved write, on both
+databases, and a second one ends the plan without that write again.
+
+What the application does itself: it asks the other system about a write without a known outcome and records the answer.
+Not covered: two processes killed in one plan, and a system that lets a write arrive after it said it had none.
 
 ## Run the tests
 

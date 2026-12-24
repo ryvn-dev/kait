@@ -15,7 +15,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | shared |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | shared |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | shared |
-| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, tool search, budget, the reason of a limit | `kait-middleware/src/test`, budget files and `LimitReasonTest` in `kait-core` | 251 |
+| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, tool search, budget, the reason of a limit | `kait-middleware/src/test`, budget files and `LimitReasonTest` in `kait-core` | 253 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 231 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 222 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 99 |
@@ -24,7 +24,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 65 |
 | M | SQL tools: a connection that cannot write, limits on rows, characters and time, paging, tool descriptions, the tools' contract | `kait-tools-sql/src/test` | 38 |
-| N | Strategies: `readChildren` keeps all, the first n or at least n; failures, timeouts and cancelled branches; writes refused; stops between the stored rows; refused calls; two workers without a lease. Each case on the in-memory store, SQLite and PostgreSQL (`ReadChildrenCases`, 24 cases, 72 runs); two workers of one process that begin together | `kait-strategies/src/test` | 25 |
+| N | Strategies: `readChildren` keeps all, the first n or at least n; failures, timeouts and cancelled branches; writes refused; stops between the stored rows; refused calls; two workers without a lease. Each case on the in-memory store, SQLite and PostgreSQL (`ReadChildrenCases`, 24 cases, 72 runs); two workers of one process that begin together. A turn as a step (`TurnStepCases`, 33 cases on the same three stores): one case for each state the store can have of the turn, two workers, stop requests, the refusals, the limit of 64 | `kait-strategies/src/test` | 59 |
 | O | Uploaded sheets: what a CSV field or a workbook cell becomes, limits on size, rows, characters and time, damaged and protected files, the import into SQLite and what a reader sees during it, the tools' contract | `kait-tools-sheets/src/test` | 74 |
 | P | Text of a PDF: one part for each page, pages without text, damaged and protected files, limits on size, memory and time, the report on unread pages inside the caller's scope | `kait-rag-pdf/src/test` | 50 |
 | Q | Code tool: the exact `docker` commands, what a start and a run refuse, the returned tar, stored results, the sweep of leftovers, the tool's contract, the returned files kept for the run when no `onFile` is passed, against a fake `docker` command; what a program reaches in a real container, skipped without a daemon | `kait-tools-code/src/test` | 89 |
@@ -32,13 +32,13 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | S | Index in a LangChain4j store: the whole scope as a filter on every read, a store that drops or refuses the filter, two tenants, a store that something else filled, metadata of another type, the window of a cursor, replacing and deleting, failures and cancellation; `PassageSearchContract` on the in-memory store of LangChain4j, no other store | `kait-rag-langchain4j/src/test` | 26 |
 
 Sections B, C and D share `kait-core/src/test` (1702 tests) and are split by file name rather than by module.
-`kait-store-jdbc` adds 216 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set.
+`kait-store-jdbc` adds 257 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set.
 
 Two contracts run in both `kait-core` and `kait-store-jdbc`: the run lease contract, `gradle/run-leases-contract` (16
 tests), and the run record contract, `gradle/run-records-contract` (72 tests: 18 on the store, 47 on the agent's own
 events and 7 on what a store keeps beside a step's payload). The correctness report tool, `gradle/correctness-report`,
 has 44 tests of its own, 14 of them on the documentation checks and 12 on the API text. The whole tree outside `proofs/`
-holds 3776 `@Test` annotations.
+holds 4035 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
@@ -364,6 +364,10 @@ scenario closure.
       tables to 5 keeping every run. An enrolled run never enters a step started before (the JDBC classes).
     - Two JVMs leasing one run run its step once. A process killed after acquiring, after the start, after the effect or
       after the outcome is followed by one that runs an absent step once and never a started one (`TwoProcessTest`).
+    - A plan in a run scope (a plan step, three researchers, an approval, two writes) is stopped before and after each
+      change it stores, and each change is refused once: the next entry ends it with each write once
+      (`InMemoryPlanThatWritesTest`, `SqlitePlanThatWritesTest`, `PostgresPlanThatWritesTest`). A JVM killed in the
+      approved write is followed by one that ends the plan (`TwoProcessTest`).
     - A later lease never enters a step an earlier one left started. A lost lease leaves the step started and calls no
       tool. A scope kept past its lease does not borrow the next (`DurableStepLeaseTest`).
     - A fatal error or a throw after an unknown write leaves the step started (`DurableStepSettlementTest`).
@@ -617,10 +621,11 @@ maintainer decision before it becomes a fix, and the test flips when the behavio
   process kills are not used: a stop is a cancellation right after a store write, or a store that fails.
 - Disabled acceptance tests: child runs with a chosen ownership, the only one left. See
   [Acceptance scenarios](acceptance-scenarios.md).
-- Strategies written by hand in a run scope keep no position of their own. A plan whose steps are turns cannot pass a
-  finished step on its second entry, charges twice when each entry takes a new run id, and runs a stored turn under
-  another step's name when the plan is asked from a model again; the intended behaviour, a step that holds a turn, is
-  a disabled test (`HandWrittenPlanTest`). A first two of three written with coroutines picks other winners on a
+- Strategies written by hand in a run scope keep no position of their own. A plan whose steps are turns begun with `start`
+  cannot pass a finished step on its second entry, charges twice when each entry takes a new run id, and runs a stored
+  turn under another step's name when the plan is asked from a model again (`HandWrittenPlanTest`). Written with
+  `turnStep` it goes on (`TurnStepCases` in `kait-strategies`, and `PlanThatWritesTest` in `kait-store-jdbc`, which stops
+  it at every change it stores). A first two of three written with coroutines picks other winners on a
   second entry, and a loser that writes is cancelled in its write and writes again (`HandWrittenFanOutTest`).
 - Repeated writes: the suite records that a key function's key reused for other arguments repeats after a restart, which
   Kait does not refuse (`ResumedOperationIdTest`). It also records that a write runs again in these cases (see
@@ -646,8 +651,8 @@ maintainer decision before it becomes a fix, and the test flips when the behavio
   many were skipped and that `requirePostgresSuite` is required before a release. The Central upload runs them first
   (`requirePostgresSuite`, step 7) and stops when any was skipped.
 - Without that variable, the PostgreSQL test of `examples/approval-ktor-postgres` is excluded by its build, not skipped,
-  and `PostgresStructuredOutputRaceTest` in `kait-ktor` and `PostgresReadChildrenTest` in `kait-strategies` are
-  assumption-skipped. `requirePostgresSuite` reads none of the three: only `kait-store-jdbc`'s PostgreSQL suite gates a
+  and `PostgresStructuredOutputRaceTest` in `kait-ktor` and `PostgresReadChildrenTest` and `PostgresTurnStepTest` in
+  `kait-strategies` are assumption-skipped. `requirePostgresSuite` reads none of the four: only `kait-store-jdbc`'s PostgreSQL suite gates a
   release.
 
 ### Disabled tests
@@ -658,15 +663,6 @@ fails when this list and the annotations in the tree differ.
 - `ChildRunCancellationTest.kt`:
   `a managed-owned child run follows its declared ownership policy when the parent is cancelled`.
   Runs owned by the runtime do not exist yet, so there is no ownership rule to test.
-- `HandWrittenPlanTest.kt`:
-  `a plan of two steps with an approval between its entries makes each write once`.
-  A run scope has no step that holds a turn yet.
-- `PausedTurnReportsTest.kt`:
-  `a refused call to a child agent is streamed once, also when the turn's last save failed and it was resumed`.
-  The same fault as in the `SettlementProductTest` entry below.
-- `SettlementProductTest.kt`:
-  `a call to a child agent that threw is told once although its turn could not be finished`.
-  A resume streams a call to a child agent again that threw, when the turn it ended was not finished.
 
 ### Skipped on every machine
 
