@@ -155,7 +155,7 @@ class PdfChatTest {
     @Test
     fun `the code in the README of kait-rag-pdf is this example's`() {
         val source = File("src/main/kotlin/dev/ryvn/kait/examples/pdfchat/PdfChat.kt").readText()
-        val shown = File("../../kait-rag-pdf/README.md").readText().substringAfter("```kotlin\n").substringBefore("```").trim()
+        val shown = File("../../kait-rag-pdf/README.md").readText().substringAfter("PdfChat.kt#chat -->\n```kotlin\n").substringBefore("```").trim()
         val region = source.substringAfter("// region chat\n").substringBefore("// endregion").trim()
 
         assertEquals(region, shown.substring(shown.indexOf("class User")))
