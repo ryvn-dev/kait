@@ -51,6 +51,7 @@ public final class dev/ryvn/kait/rag/InMemoryDocumentIndex : dev/ryvn/kait/rag/P
 	public fun <init> (II)V
 	public synthetic fun <init> (IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun fetch (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun fetchAt (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun put (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;)Ljava/util/List;
 	public final fun put (Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/rag/SearchScope;)Ljava/util/List;
 	public final fun remove (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;)Z
@@ -96,11 +97,15 @@ public final class dev/ryvn/kait/rag/PassagePage {
 
 public abstract interface class dev/ryvn/kait/rag/PassageSearch {
 	public abstract fun fetch (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun fetchAt (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun fetchAt$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/util/Set;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun search (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun search$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/rag/PassageSearch$DefaultImpls {
+	public static fun fetchAt (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun fetchAt$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/util/Set;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun search$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 

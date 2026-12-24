@@ -144,7 +144,8 @@ public class PassagePage(
  * vectors, a search service. Extend `PassageSearchContract` (this module's test fixtures) to check the rules:
  *
  * - The scope is joined with AND to every other condition, inside the index: filtering the best hits afterwards loses
- *   passages. It applies to each call again, [fetch] and later pages included; a cache has the scope in its key.
+ *   passages. It applies to each call again, [fetch], [fetchAt] and later pages included; a cache has the scope in its
+ *   key.
  * - An empty page means nothing was found. Any failure throws, a partial one too; it is never an empty page.
  * - Calls run concurrently, for different callers.
  */
@@ -163,6 +164,25 @@ public interface PassageSearch {
      * that never existed get the same null, so the answer does not say which ids exist. A failure throws.
      */
     public suspend fun fetch(id: String, scope: SearchScope): Passage?
+
+    /**
+     * Returns the passages in [scope] whose [Passage.locator] is [locator], compared whole and case-sensitively, and with
+     * [documentIds] only those of these documents. No query and no ranking, so no text in the index can hide one: this is
+     * how `withPagesWithoutText` of `kait-rag-pdf` finds its report. At most [limit] (1 or more) come back, in any order;
+     * fewer than [limit] are all there are, and none is an empty list.
+     *
+     * Optional: the default throws [UnsupportedOperationException], which says that this index cannot look, never that
+     * nothing is there. An index that wraps another one passes the call on.
+     */
+    public suspend fun fetchAt(
+        locator: String,
+        scope: SearchScope,
+        limit: Int,
+        documentIds: Set<String>? = null,
+    ): List<Passage> = throw UnsupportedOperationException(
+        "This PassageSearch cannot read passages by their locator, so nothing was looked up. Override fetchAt with a " +
+            "filter on the stored locator, joined with AND to the scope.",
+    )
 }
 
 /**
