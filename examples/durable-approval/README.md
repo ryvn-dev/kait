@@ -27,7 +27,12 @@ Three phases, each safe to repeat with the same `runId`:
    step, so repeating or resuming `execute` returns the stored receipt
    instead of paying again. Pending, denied, and expired approvals pay
    nothing; an approval for another tenant or invoice version is refused
-   rather than silently replaced.
+   rather than silently replaced. When the payment service's reply is lost,
+   `execute` answers `OutcomeUnknown`: the payment may have been made. Do not
+   report it as refused or start another payout. Ask the payment service by
+   the key `payout:<invoiceId>` and record its answer on the `pay` step, as in
+   [Reconciling a started step](../../docs/durable-steps.md#reconciling-a-started-step).
+   Until then `execute` throws `KAIT-E126` for this run.
 
 Run it (scripted `FakeModel` unless `OPENAI_API_KEY` is set, default model
 `gpt-6-luna`). The phases are separate commands on purpose — each one is a
@@ -52,8 +57,9 @@ paying nothing, the requester refused as approver, a model calling the
 payment tool by itself paying nothing, an approval not covering another tenant or a newer invoice
 version, expiry blocking both decision and payment, a model draft that
 changes the amount never reaching approval (the failed step is final for
-that `runId` — use a new one for a corrected proposal), and a pay step left
-`Started` by a crash refusing to pay again.
+that `runId` — use a new one for a corrected proposal), a payment whose reply
+is lost answered as unknown, a payment the service declines answered as refused,
+and a pay step left `Started` by a crash refusing to pay again.
 
 Decision notes: `runId` is the identity of the whole payout — reuse it to
 resume, never for a different payout. The payment service receives

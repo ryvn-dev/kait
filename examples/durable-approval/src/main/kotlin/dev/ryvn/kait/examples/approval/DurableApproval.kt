@@ -64,10 +64,16 @@ class Payouts : PaymentService {
         }
 }
 
+/** What [DurablePayouts.execute] came to. Read it with a `when` without `else`: a case added later is then a compile error. */
 sealed interface PayoutOutcome {
     data class Paid(val receipt: PayoutReceipt) : PayoutOutcome
     data class NotApproved(val state: ApprovalState) : PayoutOutcome
+
+    /** Nothing was paid, and [reason] says why. */
     data class Refused(val reason: String) : PayoutOutcome
+
+    /** The payment may have been made. Ask the payment service by the idempotency key in [reason] before anything else. */
+    data class OutcomeUnknown(val reason: String) : PayoutOutcome
 }
 
 /** Who may approve a payout: anyone but the principal who asked for it. */
@@ -157,6 +163,9 @@ class DurablePayouts(
      * [invoice], principal, tenant and invoice version, and pays as a durable
      * step, so a repeated or resumed call returns the stored receipt instead
      * of paying again. Pending, denied and expired approvals pay nothing.
+     * After [PayoutOutcome.OutcomeUnknown] the `pay` step stays started: every
+     * later call throws KAIT-E126 and pays nothing until someone records what
+     * the payment service says about it.
      */
     suspend fun execute(runId: String, invoice: Invoice, principal: String, tenant: String): PayoutOutcome {
         val domainVersion = invoice.version
@@ -206,7 +215,11 @@ class DurablePayouts(
                 ToolCallOutcome.Completed ->
                     PayoutOutcome.Paid(Json.decodeFromString<PayoutReceipt>(call.result.text))
                 ToolCallOutcome.Rejected -> PayoutOutcome.NotApproved(ApprovalState.Denied)
-                else -> PayoutOutcome.Refused(call.result.text)
+                // A write ends Failed only when nothing took effect; any other error of its handler ends Unknown.
+                ToolCallOutcome.Failed -> PayoutOutcome.Refused(call.result.text)
+                // Cancelled says that the call ended early, not that nothing was paid.
+                ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled ->
+                    PayoutOutcome.OutcomeUnknown("the payment may have been made: ${call.result.text}")
             }
         }
     }
