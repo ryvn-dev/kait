@@ -10,8 +10,8 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Experimental: where [codeTools] runs the programs the model writes. One instance serves any number of agents and
- * runs; [close] it when the application stops.
+ * Experimental: where [codeTools] runs the programs the model writes, opened with [docker]. One instance serves any number of
+ * agents and runs; [close] it when the application stops.
  */
 @ExperimentalKaitApi
 public sealed class CodeSandbox : AutoCloseable {
@@ -22,33 +22,51 @@ public sealed class CodeSandbox : AutoCloseable {
     @ExperimentalKaitApi
     public abstract fun file(id: String): Path?
 
-    /** Experimental: kills and removes the containers this instance still runs. Stored results stay until they are too old. */
+    /**
+     * Experimental: asks Docker to kill and remove the containers this instance still runs, and runs nothing more: a later
+     * call reads that the sandbox is not available. Stored results stay until they are too old.
+     */
     @ExperimentalKaitApi
     abstract override fun close()
+
+    /** The limits a tool description states. */
+    internal abstract val settings: DockerSettings
+
+    /** The result of [program] on [files], stored or new; [RunFailure] when there is none. */
+    internal abstract suspend fun run(program: String, files: List<Path>): FinishedRun
 
     /** Opens sandboxes for [codeTools]. */
     public companion object {
         /**
          * Experimental: a sandbox that runs each program in a new Linux container, through the `docker` command of this
-         * machine. A container has no network, no file of this machine, no variable of this process's environment and an
-         * image it cannot change.
+         * machine.
          *
-         * This call asks the daemon for its conditions, checks the image and starts one container, so it blocks for some
-         * seconds. It never pulls: [image] must be there already. The default image has only Python's standard library.
+         * **Scope.** Every container is asked for with no network, no directory of this machine, no variable of this process's
+         * environment, a read-only [image], no capability, and a user that is not root. Before it starts, Kait compares what
+         * `docker inspect` says of it with what was asked. What Docker and the kernel then do is theirs: the kernel is shared
+         * with this machine, and a fault in it, in the runtime or in the daemon can let a program out. [runtime] names another
+         * runtime the daemon has, such as `runsc`; [requireUserNamespace] refuses a daemon that reports neither rootless mode
+         * nor a user namespace. What is in the image is yours to know: a program can read all of it.
          *
-         * Each program gets at most [timeout], [memory] bytes with no swap on top, [cpus] processors, [processes]
-         * processes and threads, and [workSpace] bytes, held in memory, for its input, its output and its files together.
-         * At most [maxConcurrent] run at once. A finished run's result is kept in the directory [results] for
-         * [keepResults], and the same program on the same files gets it again without running.
+         * **Refused.** A daemon that lacks a condition, an image that is not on this machine or lacks a command, a container that
+         * `docker create` warned about, and one that differs from what was asked. Nothing is run with less, and no image is
+         * ever pulled. The default image has only Python's standard library.
          *
-         * [runtime] names another container runtime the daemon has, such as `runsc`. The kernel is shared with this machine
-         * otherwise; [requireUserNamespace] refuses a daemon that runs containers without a user namespace.
+         * **Limits.** Each program gets at most [timeout], [memory] bytes with no swap on top, [cpus] processors (to three
+         * decimal places), [processes] processes and threads, and [workSpace] bytes, held in memory, for its input, what it
+         * prints and its files together. The places a program can write are the work directory and a 16 MB `/tmp`, both in memory
+         * and limited in size. A container still there 5 seconds after the time limit is killed from outside. At
+         * most [maxConcurrent] run at once in this instance. A result is kept in the directory [results] for [keepResults],
+         * and the same program on the same files gets it again without running. Kait makes that directory for its owner alone.
+         * Containers and unfinished results of a process that died are removed by the next start or run on the same daemon
+         * and directory, once their deadline has passed.
          *
-         * Throws [KaitConfigurationException] and starts nothing: KAIT-E240 when the daemon cannot be asked, E241 when it
-         * lacks a condition, E242 when the image is absent or lacks a command, E243 when a created container is not what was
-         * asked, E244 when [results] cannot be used, and E216 when [timeout] is not 1 second to 1 hour, [memory] not 32 MB to
-         * 64 GB, [cpus] not 0.1 to 64, [processes] not 8 to 4,096, [workSpace] not 1 MB to 4 GB, [maxConcurrent] not 1 to 64,
-         * [keepResults] not 1 minute to 30 days, or [image] or [runtime] is not a name.
+         * **Errors.** This call asks the daemon, checks the image and starts one container, so it blocks for some seconds. It
+         * throws [KaitConfigurationException] and gives no sandbox: KAIT-E240 when the daemon cannot be asked, E241 when it
+         * lacks a condition, E242 when the image is absent or lacks a command, E243 when a container is not what was asked,
+         * E244 when [results] cannot be written, belongs to another user or can be written by one, and E216 when [timeout] is
+         * not 1 second to 1 hour, [memory] not 32 MB to 64 GB, [cpus] not 0.1 to 64, [processes] not 8 to 4,096, [workSpace] not
+         * 1 MB to 4 GB, [maxConcurrent] not 1 to 64, [keepResults] not 1 minute to 30 days, or [image] or [runtime] is not a name.
          */
         @ExperimentalKaitApi
         public fun docker(
@@ -70,6 +88,9 @@ public sealed class CodeSandbox : AutoCloseable {
         )
     }
 }
+
+/** A stored run and its files as the application gets them. */
+internal class FinishedRun(val run: StoredRun, val files: List<CodeFile>)
 
 /**
  * Experimental: a file a program wrote to `/work/out`. Its bytes and its name come from the program: treat both as data
