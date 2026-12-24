@@ -26,7 +26,6 @@ internal val WRAPPER = """
     timeout -s KILL "${'$'}1" python3 main.py >.kait/stdout 2>.kait/stderr </dev/null
     printf %03d "${'$'}?" 1<>.kait/exit
     printf %04096d 0 2>/dev/null >.kait/probe; [ -s .kait/probe ] || printf 1 1<>.kait/full
-    rm -f .kait/probe
     tar -cf - .kait/exit .kait/full .kait/stdout .kait/stderr out
 """.trimIndent()
 
