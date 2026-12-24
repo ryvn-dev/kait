@@ -20,9 +20,18 @@ through three tools: list the tables, describe one, run a SELECT.
   characters it gets; they do not and cannot clean what a row says
   ([threat model](../threat-model.md#scope)).
 
-It is not published: use it from this repository with
-`implementation(project(":kait-tools-sql"))`, and add the driver you run,
-`org.xerial:sqlite-jdbc`.
+Add it, at the version of your other Kait modules, and the SQLite driver
+your application runs. It is on Maven Central after 0.2.0-alpha.2:
+
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
+```kotlin
+dependencies {
+    implementation("io.github.ryvn-dev:kait-tools-sql:$kaitVersion")
+    runtimeOnly("org.xerial:sqlite-jdbc:3.55.0.0")
+}
+```
+
+Then give an agent the tools:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/sql/SqlGuideTest.kt#sales-agent -->
 ```kotlin

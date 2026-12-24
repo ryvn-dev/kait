@@ -241,6 +241,7 @@ project(":kait-rag") {
 val apiOnlyModules = rootProject.subprojects
     .filter { it.parent == rootProject && it.name.startsWith("kait-") && it.name !in setOf("kait-api", "kait-core") }
     .map { it.path }
+    .filter { it != ":kait-bom" }
     .sorted()
 extra["apiOnlyModules"] = apiOnlyModules
 

@@ -1,4 +1,5 @@
 import com.vanniktech.maven.publish.DeploymentValidation
+import com.vanniktech.maven.publish.JavaPlatform
 import com.vanniktech.maven.publish.JavadocJar
 import com.vanniktech.maven.publish.KotlinJvm
 import com.vanniktech.maven.publish.MavenPublishBaseExtension
@@ -34,7 +35,16 @@ val publishedModules = mapOf(
     ":kait-ktor" to "Ktor server plugin that exposes Kait agents as JSON and SSE chat routes.",
     ":kait-test" to "FakeModel and test helpers for testing Kait agents offline.",
     ":kait-store-jdbc" to "Experimental JDBC conversation and execution stores for Kait (SQLite, PostgreSQL) over javax.sql.DataSource. The JDBC driver is the application's own dependency.",
+    ":kait-mcp" to "Experimental MCP adapter for Kait: imports a server's tools into an agent and exports Kait tools to an MCP server, on the official Kotlin SDK.",
+    ":kait-otel" to "Experimental OpenTelemetry listener for Kait: one span per run, model call and tool call, without content. Brings the OpenTelemetry API only.",
+    ":kait-rag" to "Experimental retrieval for Kait: search tools over your documents, scoped by the run's context, with sources and citation checks.",
+    ":kait-tools-sql" to "Experimental read-only SQL tools for Kait: the model reads a SQLite database and cannot write to it. The JDBC driver is the application's own dependency.",
 )
+
+// The platform has no jar, API dump or API text, so it is no entry of publishedModules.
+val platformModule = ":kait-bom"
+val publishedArtifacts = publishedModules +
+    (platformModule to "Bill of materials for Kait: every published Kait artifact at one version. Names no third-party artifact.")
 
 fun automaticModuleName(artifact: String): String =
     if (artifact == "kait") "dev.ryvn.kait" else "dev.ryvn.kait." + artifact.removePrefix("kait-").replace('-', '.')
@@ -88,8 +98,12 @@ gradle.taskGraph.whenReady {
 }
 
 // The base plugin takes no Maven Central, signing or POM settings from Gradle properties; they are all set here.
-configure(subprojects.filter { it.path in publishedModules }) {
+configure(subprojects.filter { it.path in publishedArtifacts }) {
     apply(plugin = "com.vanniktech.maven.publish.base")
+
+    pluginManager.withPlugin("java-platform") {
+        configure<MavenPublishBaseExtension> { configure(JavaPlatform()) }
+    }
 
     pluginManager.withPlugin("org.jetbrains.kotlin.jvm") {
         configure<KotlinJvmProjectExtension> {
@@ -98,8 +112,9 @@ configure(subprojects.filter { it.path in publishedModules }) {
             abiValidation()
             coreLibrariesVersion = publishedKotlinStdlib
         }
-        // Published code is compiled for the lowest language and API version Kotlin 2.5 accepts (docs/compatibility.md).
-        tasks.named<KotlinCompile>("compileKotlin") {
+        // Published code, test fixtures included, is compiled for the lowest language and API version Kotlin 2.5 accepts
+        // (docs/compatibility.md).
+        tasks.withType<KotlinCompile>().matching { it.name == "compileKotlin" || it.name == "compileTestFixturesKotlin" }.configureEach {
             compilerOptions {
                 languageVersion.set(publishedKotlinLanguage)
                 apiVersion.set(publishedKotlinLanguage)
@@ -139,7 +154,7 @@ configure(subprojects.filter { it.path in publishedModules }) {
         }
         pom {
             name.set(project.name)
-            description.set(publishedModules.getValue(project.path))
+            description.set(publishedArtifacts.getValue(project.path))
             inceptionYear.set("2026")
             url.set("https://github.com/ryvn-dev/kait")
             licenses {
@@ -217,6 +232,8 @@ tasks.register("apiDocs") {
 apply(from = "gradle/core-budget.gradle.kts")
 apply(from = "gradle/reports.gradle.kts")
 extra["publishedModulePaths"] = publishedModules.keys.toList()
+extra["publishedArtifactPaths"] = publishedArtifacts.keys.toList()
+extra["platformModulePath"] = platformModule
 apply(from = "gradle/docs-checks.gradle.kts")
 apply(from = "gradle/data-classes.gradle.kts")
 apply(from = "gradle/site.gradle.kts")
@@ -463,6 +480,7 @@ tasks.register("requirePostgresSuite") {
 }
 
 extra["publishedModuleDescriptions"] = publishedModules
+extra["platformDescription"] = publishedArtifacts.getValue(platformModule)
 extra["automaticModuleNames"] = publishedModules.keys.map { it.removePrefix(":") }.associateWith { automaticModuleName(it) }
 extra["buildTaskPaths"] = buildableModules.map { "${it.path}:build" }
 apply(from = "gradle/release-rehearsal.gradle.kts")
@@ -470,7 +488,7 @@ apply(from = "gradle/api-text.gradle.kts")
 
 tasks.register("preflight") {
     group = "verification"
-    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware and kait-store-jdbc dependency budgets, main code of providers, middleware, stores and the test kit on kait-api only, ABI dumps of every library module, public data classes against gradle/data-classes.txt, documentation snippets against compiled sources, the API text inside every library jar against its sources and API dump, at a path no other module's jar has (checkApiText), the module manifest, the consumer Kotlin floor stated in the docs, the guarantees page against the test results (checkGuarantees), the threat model, the module graph, the wording and the first screen of the docs (checkThreatModel, checkArchitecture, checkOverclaims, checkFirstScreen), the correctness report of the committed model-checking evidence (correctnessReport), and the release rehearsal (rehearseRelease): local publish, artifact and POM checks, pinned module names, a consumer smoke test, the quickstart compiled with the oldest supported consumer Kotlin, a toy runtime built on kait-api alone, and a Maven-style consumer on the class path and the module path."
+    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware and kait-store-jdbc dependency budgets, main code of providers, middleware, stores and the test kit on kait-api only, ABI dumps of every library module, public data classes against gradle/data-classes.txt, documentation snippets against compiled sources, the API text inside every library jar against its sources and API dump, at a path no other module's jar has (checkApiText), the module manifest, the consumer Kotlin floor stated in the docs, the guarantees page against the test results (checkGuarantees), the threat model, the module graph, the wording and the first screen of the docs (checkThreatModel, checkArchitecture, checkOverclaims, checkFirstScreen), the correctness report of the committed model-checking evidence (correctnessReport), and the release rehearsal (rehearseRelease): local publish, artifact and POM checks, pinned module names, a consumer smoke test, the quickstart compiled with the oldest supported consumer Kotlin, a toy runtime built on kait-api alone, a consumer that takes every Kait version from kait-bom, and a Maven-style consumer on the class path and the module path."
     dependsOn(buildableModules.map { "${it.path}:clean" })
     dependsOn(buildableModules.map { "${it.path}:build" })
     dependsOn(":kait-api:checkCoreBudget")

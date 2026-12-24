@@ -65,8 +65,9 @@ class DocsPagesTest {
     }
 
     @Test
-    fun `every relative link in the README, docs and llms files resolves, anchors included`() {
+    fun `every relative link in the READMEs, docs and llms files resolves, anchors included`() {
         val pages = listOf("README.md", "AGENTS.md", "llms.txt", "llms-full.txt", "examples/README.md", "site/home.md").map(::page) +
+            moduleReadmes() +
             page("docs").walkTopDown().filter { it.isFile && it.extension == "md" }.sorted()
         val problems = pages.flatMap(::linkProblems)
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
@@ -134,6 +135,28 @@ class DocsPagesTest {
             assertEquals(listOf(floor), stated.map { it.groupValues[1] }.toList(), name)
         }
     }
+
+    @Test
+    fun `the README of each experimental module says so and how to add it`() {
+        val readmes = moduleReadmes()
+        assertTrue(readmes.isNotEmpty(), "no kait*/README.md found")
+        val experimental = page("gradle/modules.txt").readLines()
+            .mapNotNull { Regex("""^(kait\S*)\s+published\s+experimental$""").find(it)?.groupValues?.get(1) }
+        val problems = readmes.flatMap { readme ->
+            val module = readme.parentFile.name
+            val text = readme.readText()
+            listOfNotNull(
+                "$module/README.md must say in its first paragraph that it is experimental"
+                    .takeIf { module in experimental && !text.lines().drop(1).first { it.isNotBlank() }.startsWith("Experimental") },
+                "$module/README.md must show io.github.ryvn-dev:$module".takeIf { "\"io.github.ryvn-dev:$module:" !in text },
+            )
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+    }
+
+    private fun moduleReadmes(): List<File> =
+        root.listFiles { file -> file.isDirectory && file.name.startsWith("kait") }.orEmpty()
+            .map { it.resolve("README.md") }.filter { it.isFile }.sorted()
 
     private class ErrorEntry(val code: String, val paragraphs: List<String>)
 

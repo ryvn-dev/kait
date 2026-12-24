@@ -78,7 +78,8 @@ answer, and a test that needs no key.
   approves
 - [Guides](docs/README.md#guides): tools, structured output, memory, streaming, models, Ktor, testing, production
 - [Errors](docs/errors.md): every `KAIT-E` code and what to do about it
-- [Modules and requirements](docs/modules.md): what each artifact holds
+- [Modules and requirements](docs/modules.md): what each artifact holds, and
+  [one version for all of them](docs/modules.md#one-version-for-all-modules)
 - [Why Kait, and when not to use it](docs/guide/why.md): the design, the status and the roadmap
 - [Guarantees](docs/guarantees.md), [limitations](docs/limitations.md) and the [threat model](docs/threat-model.md)
 - [Examples](examples/README.md): small apps that build in this repository

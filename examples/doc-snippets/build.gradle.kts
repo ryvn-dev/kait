@@ -41,6 +41,7 @@ tasks.test {
     inputs.files(
         rootProject.files("README.md", "AGENTS.md", "DESIGN.md", "llms.txt", "llms-full.txt", "examples/README.md"),
         rootProject.fileTree("docs") { include("**/*.md") },
+        rootProject.fileTree(rootDir) { include("kait*/README.md") },
     ).withPropertyName("docPages").withPathSensitivity(PathSensitivity.RELATIVE)
     // It also compares the error codes of the sources with the errors page.
     inputs.files(rootProject.fileTree(rootDir) { include("kait*/src/main/**/*.kt") })

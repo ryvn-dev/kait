@@ -1,6 +1,7 @@
 // Marker syntax for checkDocSnippets is described in AGENTS.md.
 
-val docSnippetPages = files("README.md", "llms.txt", "llms-full.txt", "site/home.md", "site/llms-head.md") + fileTree("docs") { include("**/*.md") }
+val docSnippetPages = files("README.md", "llms.txt", "llms-full.txt", "site/home.md", "site/llms-head.md") + fileTree("docs") { include("**/*.md") } +
+    fileTree(rootDir) { include("kait*/README.md") }
 val docSnippetSources = fileTree(rootDir) {
     include("examples/*/src/*/kotlin/**/*.kt", "*/src/test/kotlin/**/*.kt")
     exclude("**/build/**")
@@ -8,7 +9,7 @@ val docSnippetSources = fileTree(rootDir) {
 
 tasks.register("checkDocSnippets") {
     group = "verification"
-    description = "Checks that every Kotlin block in README.md, llms.txt, llms-full.txt, the pages under docs/ and those in site/ matches a region of a compiled source file or is marked illustrative."
+    description = "Checks that every Kotlin block in README.md, llms.txt, llms-full.txt, the pages under docs/, those in site/ and the READMEs of the modules matches a region of a compiled source file or is marked illustrative."
     inputs.files(docSnippetPages).withPropertyName("pages")
     inputs.files(docSnippetSources).withPropertyName("sources")
     val stamp = layout.buildDirectory.file("doc-snippets/checked.txt")
@@ -165,6 +166,8 @@ fun moduleDependencies(): Map<String, Set<String>> =
         }.toSet()
     }
 
+val platformModuleName = (rootProject.extra["platformModulePath"] as String).removePrefix(":")
+
 /** Registers task [name], which runs [check] of the :correctness-report tool; build.gradle.kts declares its class path. */
 fun registerDocsCheck(name: String, check: String, summary: String, graph: Boolean = false, configure: JavaExec.() -> Unit = {}) =
     tasks.register<JavaExec>(name) {
@@ -174,7 +177,7 @@ fun registerDocsCheck(name: String, check: String, summary: String, graph: Boole
         mainClass.set("dev.ryvn.kait.correctness.DocsChecksKt")
         args(check, rootDir.path)
         if (graph) {
-            args(moduleDependencies().toSortedMap().entries.joinToString(";") { (module, on) -> "$module=${on.sorted().joinToString(",")}" })
+            args((moduleDependencies() - platformModuleName).toSortedMap().entries.joinToString(";") { (module, on) -> "$module=${on.sorted().joinToString(",")}" })
         }
         workingDir = rootDir
         configure()
@@ -209,7 +212,7 @@ registerDocsCheck(
 registerDocsCheck(
     "checkOverclaims",
     "overclaims",
-    "Checks that the README, the pages under docs/ and the llms files use no phrase that claims more than tests show, outside gradle/overclaims-allow.txt.",
+    "Checks that the READMEs, the pages under docs/ and the llms files use no phrase that claims more than tests show, outside gradle/overclaims-allow.txt.",
 )
 registerDocsCheck(
     "checkFirstScreen",
@@ -232,7 +235,7 @@ tasks.register("checkModuleManifest") {
     inputs.file(releasingPage).withPropertyName("releasing")
     inputs.files(moduleListPages).withPropertyName("pages")
     @Suppress("UNCHECKED_CAST")
-    val published = (rootProject.extra["publishedModulePaths"] as Collection<String>).map { it.removePrefix(":") }.toSet()
+    val published = (rootProject.extra["publishedArtifactPaths"] as Collection<String>).map { it.removePrefix(":") }.toSet()
     val projectDependencies = moduleDependencies()
     inputs.property("published", published.sorted())
     inputs.property("projectDependencies", projectDependencies.mapValues { it.value.sorted() })
@@ -263,7 +266,7 @@ tasks.register("checkModuleManifest") {
         if (unknown.isNotEmpty()) problems += "gradle/modules.txt lists ${unknown.sorted()}, which settings.gradle.kts does not include."
         val manifestPublished = manifest.filterValues { it.first }.keys
         if (manifestPublished != published) {
-            problems += "gradle/modules.txt marks ${manifestPublished.sorted()} published, but publishedModules in build.gradle.kts is ${published.sorted()}."
+            problems += "gradle/modules.txt marks ${manifestPublished.sorted()} published, but publishedArtifacts in build.gradle.kts is ${published.sorted()}."
         }
         manifestPublished.forEach { module ->
             val unpublishedDeps = projectDependencies[module].orEmpty().filter { manifest[it]?.first == false }

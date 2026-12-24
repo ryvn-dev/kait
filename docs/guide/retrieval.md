@@ -1,7 +1,8 @@
 # Answers from your documents
 
-Experimental. `kait-rag` gives a model two read tools, `search` and `read_passage`, over documents you index. It is not
-published: use it from this repository with `implementation(project(":kait-rag"))`.
+Experimental. `kait-rag` gives a model two read tools, `search` and `read_passage`, over documents you index. Add
+`implementation("io.github.ryvn-dev:kait-rag:$kaitVersion")`, at the version of your other Kait modules; it is on Maven
+Central after 0.2.0-alpha.2.
 
 The rules:
 
@@ -133,7 +134,8 @@ class ServiceIndex(private val client: SearchClient) : PassageSearch {
 
 `PassageSearchContract` is a JUnit 5 test class that checks these rules on any index: two tenants with the same text, a
 forged id, a cursor of another scope, a cache that forgets the scope. Add
-`testImplementation(testFixtures(project(":kait-rag")))` and run it against a real instance of your service:
+`testImplementation(testFixtures("io.github.ryvn-dev:kait-rag:$kaitVersion"))` and JUnit Jupiter, and run it against a
+real instance of your service:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/retrieval/ServiceIndexTest.kt#contract -->
 ```kotlin

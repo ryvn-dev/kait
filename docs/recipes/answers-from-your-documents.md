@@ -1,7 +1,8 @@
 # Answer from your own documents, with sources
 
 `searchTools` gives the model a search over documents you index, and `sources()` tells you which passages it was given.
-Experimental: `kait-rag` is not published, so use it from this repository with `implementation(project(":kait-rag"))`.
+Experimental: add `implementation("io.github.ryvn-dev:kait-rag:$kaitVersion")`, at the version of your other Kait modules
+(on Maven Central after 0.2.0-alpha.2).
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/recipes/documents/DocumentAnswers.kt -->
 ```kotlin
