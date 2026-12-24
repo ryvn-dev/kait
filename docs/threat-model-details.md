@@ -216,16 +216,22 @@ grants nothing.
 
 ## Tests that are skipped
 
-Four tests in the tree are marked `@Ignore`, each with its reason:
+Tests marked `@Ignore` never run. The [coverage ledger](coverage-ledger.md#disabled-tests) names each one and what is
+missing for it to pass, and `./gradlew checkDisabledTests` fails when that list and the annotations differ.
 
-- Three are in `SettlementProductTest`. A paused turn keeps the result of a read, and not that a middleware answered it.
-  The run record has no move from a call that reached its handler to one that a middleware answered. A resume streams a
-  call to a child agent again that threw, when the turn it ended was not finished.
-- One is in `ChildRunCancellationTest`. Runs owned by the runtime do not exist yet, so there is no ownership rule to
-  test.
+These tests depend on where they run:
 
-Tests whose class name starts with `Postgres` run only when
-`KAIT_TEST_POSTGRES_URL` is set.
+- Tests whose class name starts with `Postgres` run only when `KAIT_TEST_POSTGRES_URL` is set. Most are in
+  `kait-store-jdbc`. The others are `PostgresStructuredOutputRaceTest` (`kait-ktor`), `PostgresReadChildrenTest`
+  (`kait-strategies`) and `PostgresApprovalServiceTest` (`examples/approval-ktor-postgres`), which its build leaves out
+  instead of skipping.
+- One test of `OpenAiWireEdgeCaseTest` (`kait-openai`), on slow calls through the default HTTP client, is skipped where
+  something intercepts HTTP to the loopback address.
+- `ReleaseGuardGitTest` (`gradle/release-guard`) is skipped where `git` is not on the `PATH`.
+- Two tests of `PdfLimitsTest` (`kait-rag-pdf`), on a parser that does not stop in time, are skipped on Windows, which
+  has no `mkfifo`.
+- One test of `ImportTest` (`kait-tools-sheets`), on an upload that is gone or may not be read, stops before its last
+  check and counts as skipped where files have no POSIX permissions or the superuser runs it.
 
 ## Not yet covered here
 

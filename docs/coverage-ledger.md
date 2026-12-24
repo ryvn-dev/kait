@@ -1,10 +1,10 @@
 # Coverage ledger
 
 This page lists what the test suite checks, section by section, and what it does not. Counts are `@Test` annotations in
-the tree. A disabled (`@Ignore`) or assumption-skipped test counts in its section. [Disabled tests](#disabled-tests) names
-every disabled one, and [Tests that are skipped](threat-model-details.md#tests-that-are-skipped) those that depend on where
-they run. Update this page in the same commit that adds or removes a test file, so that the ledger never claims coverage
-the tree does not have.
+the tree. A disabled (`@Ignore`) or assumption-skipped test counts in its section. Every disabled one is named under
+[Disabled tests](#disabled-tests), and those that depend on where they run in the
+[threat model details](threat-model-details.md#tests-that-are-skipped). Update this page in the same commit that adds or
+removes a test file, so that the ledger never claims coverage the tree does not have.
 
 ## Sections
 
