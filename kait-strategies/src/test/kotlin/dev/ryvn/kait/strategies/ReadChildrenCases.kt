@@ -16,11 +16,13 @@ import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.records.RunRecordsReplayExtension
 import dev.ryvn.kait.runScope
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -30,6 +32,9 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -73,6 +78,12 @@ abstract class ReadChildrenCases {
     /** A handle on the one storage of the test, as a process of its own would open. */
     protected abstract fun openStore(): ExecutionStore
 
+    /**
+     * A handle whose blocking calls run on [dispatcher]. A test that owns the clock passes its own dispatcher, so a call
+     * to the store is work on the test's thread and the clock stands still until it has returned.
+     */
+    protected open fun openStore(dispatcher: CoroutineDispatcher): ExecutionStore = openStore()
+
     protected open fun prepareStorage() {}
 
     protected open fun disposeStorage() {}
@@ -114,6 +125,13 @@ abstract class ReadChildrenCases {
 
     private val open: CompletableDeferred<Unit> get() = CompletableDeferred(Unit)
 
+    /**
+     * The dispatcher of a test that owns the clock: the one thread of `runTest`, where the timeout of `readChildren` comes
+     * only when every branch has answered or waits, however long the store took.
+     */
+    private fun TestScope.ownClock(): CoroutineDispatcher =
+        StandardTestDispatcher(testScheduler).also { RunRecordsReplayExtension.advance = testScheduler::runCurrent }
+
     @Test
     fun `all - every answer is returned in the order of the arguments, and each has a row`() = runBlocking<Unit> {
         val store = openStore()
@@ -142,8 +160,8 @@ abstract class ReadChildrenCases {
     }
 
     @Test
-    fun `all - the timeout throws E103, names the branches still running and stores no join`() = runBlocking<Unit> {
-        val store = openStore()
+    fun `all - the timeout throws E103, names the branches still running and stores no join`() = runTest {
+        val store = openStore(ownClock())
 
         val timedOut = assertFailsWith<KaitTimeoutException> {
             scope(store) { readChildren<String>("ask", 1, "the rates", child("a"), child("b", never), child("c", never), timeout = 150.milliseconds) }
@@ -217,8 +235,8 @@ abstract class ReadChildrenCases {
     }
 
     @Test
-    fun `at least n - what there is at the timeout when there are n, and E103 when there are fewer`() = runBlocking<Unit> {
-        val store = openStore()
+    fun `at least n - what there is at the timeout when there are n, and E103 when there are fewer`() = runTest {
+        val store = openStore(ownClock())
 
         val kept = scope(store) {
             readChildren<String>("enough", 1, "the rates", child("a"), child("b", never), child("c"), keep = Keep.atLeast(2), timeout = 150.milliseconds)
@@ -427,12 +445,13 @@ abstract class ReadChildrenCases {
     fun `a branch that ignores cancellation - E103 after ten seconds, no join row, and the next entry returns the stored answers`() = runBlocking<Unit> {
         val store = openStore()
         val release = CompletableDeferred<Unit>()
-        val stuck: Pair<String, suspend () -> String> = "stuck" to { withContext(NonCancellable) { release.await() }; "late" }
+        val stuckBegan = CompletableDeferred<Unit>()
+        val stuck: Pair<String, suspend () -> String> = "stuck" to { stuckBegan.complete(Unit); withContext(NonCancellable) { release.await() }; "late" }
         val started = TimeSource.Monotonic.markNow()
 
         val timedOut = assertFailsWith<KaitTimeoutException> {
             withContext(Dispatchers.Default) {
-                scope(store) { readChildren<String>("ask", 1, "the rates", child("a"), stuck, child("b"), keep = Keep.first(2)) }
+                scope(store) { readChildren<String>("ask", 1, "the rates", child("a", stuckBegan), stuck, child("b", stuckBegan), keep = Keep.first(2)) }
             }
         }
         val waited = started.elapsedNow()
@@ -512,5 +531,38 @@ abstract class ReadChildrenCases {
         val later = scope(openStore()) { readChildren<String>("ask", 1, "the rates", child("a", never), child("b", never), child("c", never), keep = Keep.first(2)) }
         assertEquals(returned.first(), later)
         assertNotNull(row(openStore(), "ask"))
+    }
+
+    @Test
+    fun `a worker that finds the run moved on by another does not wait for a branch that never answers`() = runTest {
+        val clock = ownClock()
+        val letB = CompletableDeferred<Unit>()
+        val letC = CompletableDeferred<Unit>()
+        val second = async {
+            runCatching {
+                scope(openStore(clock)) { readChildren<String>("ask", 1, "the rates", child("a", never), child("b", letB), child("c", letC), keep = Keep.first(2)) }
+            }
+        }
+        testScheduler.runCurrent()
+        assertEquals(mapOf("a" to 1, "b" to 1, "c" to 1), askedTimes(), "the second worker is in its three branches")
+
+        val first = runCatching {
+            scope(openStore(clock)) { readChildren<String>("ask", 1, "the rates", "a" to { "answer of a" }, "b" to { "answer of b" }, child("c", never), keep = Keep.first(2)) }
+        }
+        letC.complete(Unit)
+        testScheduler.runCurrent()
+        letB.complete(Unit)
+        val results = listOf(first, second.await())
+
+        val returned = results.mapNotNull { it.getOrNull() }
+        assertTrue(returned.isNotEmpty(), "one worker returns: $results")
+        assertEquals(1, returned.map { it.keys }.toSet().size, "the workers that return agree: $results")
+        for (failure in results.mapNotNull { it.exceptionOrNull() }) {
+            val reported = failure is ReadStepNotStoredException ||
+                (failure as? ExecutionConflictException)?.reason in setOf(ExecutionConflictReason.StaleVersion, ExecutionConflictReason.StepRunning)
+            assertTrue(reported, "the other worker reports that it stored nothing: $failure")
+        }
+        val later = scope(openStore(clock)) { readChildren<String>("ask", 1, "the rates", child("a", never), child("b", never), child("c", never), keep = Keep.first(2)) }
+        assertEquals(returned.first(), later)
     }
 }
