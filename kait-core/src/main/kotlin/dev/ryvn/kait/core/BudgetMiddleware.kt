@@ -33,8 +33,9 @@ public fun <C> budgetMiddleware(
 ): AgentMiddleware<C> = BudgetMiddleware(maxTokens, maxCost, pricing, estimator)
 
 /**
- * Experimental: [budgetMiddleware] for one run, with [because]: why the limit is there, for whoever reads the message of its
- * [BudgetExceededException] or the limit in the manifest. A blank one counts as none.
+ * Experimental: [budgetMiddleware] for one run, with [because]: why the limit is there. It stands after the numbers in the
+ * message of its [BudgetExceededException], as "The limit says: ...", and with the limit in the manifest, so write what is
+ * true for every run. A blank one counts as none.
  */
 @ExperimentalKaitApi
 public fun <C> budgetMiddleware(
@@ -78,8 +79,9 @@ public fun <C> budgetMiddleware(
 ): AgentMiddleware<C> = StoredBudgetMiddleware(maxTokens, key, estimator)
 
 /**
- * Experimental: [budgetMiddleware] for every run of a [key], with [because]: why the limit is there, for whoever reads the
- * message of its [dev.ryvn.kait.LimitExceededException] or the limit in the manifest. A blank one counts as none.
+ * Experimental: [budgetMiddleware] for every run of a [key], with [because]: why the limit is there. It stands after the
+ * numbers in the message of its [dev.ryvn.kait.LimitExceededException], as "The limit says: ...", and with the limit in the
+ * manifest, so write what is true for every key. A blank one counts as none.
  */
 @ExperimentalKaitApi
 public fun <C> budgetMiddleware(

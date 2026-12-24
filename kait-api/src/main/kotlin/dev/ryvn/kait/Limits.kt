@@ -14,7 +14,7 @@ private const val LONGEST_KEY = 512
 public class ToolLimit<Input, C> internal constructor(
     /** The most a total may come to, what started calls hold of it included. */
     public val max: Long,
-    /** What the model reads when a call is refused for this limit, and an approver when one would go over it; null for the default text. */
+    /** The reason of the limit, which stands after Kait's own text for the model and for an approver; null when it gives none. */
     public val because: String?,
     internal val keyOf: (Input, C) -> String,
     internal val amountOf: (Input, C) -> Long,
@@ -36,7 +36,7 @@ public class LimitClaim internal constructor(
     public val amount: Long,
     /** The most the total may come to. */
     public val max: Long,
-    /** The limit's own text for a refusal, or null for the default. */
+    /** The reason of the limit, which stands after Kait's own text of a refusal; null when it gives none. */
     public val because: String?,
 ) {
     override fun toString(): String = "LimitClaim(name=$name, amount=$amount, max=$max)"

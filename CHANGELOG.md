@@ -61,8 +61,10 @@ pre-release: the API may change in any 0.x version.
   run and every process on that store. A call holds its amount when its
   step starts, uses it when it completes, gives it back when it fails and
   keeps it held while its outcome is not known. A call over the limit
-  does not run and the model reads why; with an approval on the tool it
-  waits for a person instead. `budgetMiddleware(maxTokens, key)` counts
+  does not run and the model reads that, with its amount and the maximum;
+  the limit's `because` stands after that text and does not replace it.
+  With an approval on the tool the call waits for a person instead.
+  `budgetMiddleware(maxTokens, key)` counts
   tokens the same way, without a hold. `store.limitTotal(key)` reads a
   total, and the manifest lists both with the scope `storedKey`. A path
   without a step is refused with KAIT-E248, a store that does not count

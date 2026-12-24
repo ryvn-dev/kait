@@ -209,10 +209,10 @@ Every limit counts over one of five scopes:
 
 `agent.manifest()` (experimental) lists the limits that are set in `limits.declared`, each with its `scope` and `max`, and
 with `because`, the reason you gave it. `limitTotal`, `toolCallLimitMiddleware(tool, maxToolCalls, because)` and
-`budgetMiddleware(..., because = ...)` take one, and it also stands in the error of the call that the limit stopped. In
-`tools[].approval` it says for each tool whether a person is needed and whether the rule counts over the `call` or the
-`turn`. The limit of a middleware has a number after its name, from 1 in the order they were added: the second cap on
-`search` is `toolCalls:search#2`.
+`budgetMiddleware(..., because = ...)` take one. It also stands at the end of the error of the call that the limit
+stopped, after what Kait says of it: "The limit says: ...". In `tools[].approval` it says for each tool whether a person
+is needed and whether the rule counts over the `call` or the `turn`. The limit of a middleware has a number after its
+name, from 1 in the order they were added: the second cap on `search` is `toolCalls:search#2`.
 
 | Limit | Scope | In the manifest |
 |---|---|---|
@@ -265,7 +265,7 @@ fun refundAgent(model: ChatModel, store: ExecutionStore, bank: Bank) = createAge
                     max = 100_00,
                     key = { _, user -> "refund-cents/${user.customerId}/${today()}" },
                     amount = { refund, _ -> refund.cents },
-                    because = "This customer had 100.00 back today. Offer a voucher.",
+                    because = "At most 100.00 is refunded to a customer in a day. Offer a voucher for the rest.",
                 ),
             ),
         ) { refund, _, key -> bank.refund(refund.id, refund.cents, key) }
@@ -288,8 +288,10 @@ pauses and restarts.
 | failed, or was refused | is given back |
 | has no known outcome | stays held until you [reconcile the call](durable-steps.md#reconciling-a-started-step) |
 
-- A call over the limit does not end the turn. The model reads `because`, or a sentence with the amount and the maximum,
-  and goes on.
+- A call over the limit does not end the turn. The model reads that the call did not run, with its amount and the maximum,
+  and that it must not split the amount; then your `because`, as "The limit says: ...". It goes on from there.
+- `because` is one text for every call that is refused, also for a customer who has some of the limit left. Write the rule
+  and what to do instead, not what the customer had.
 - When the tool has a `requireApproval`, a call over the limit waits for a person, also where `onlyWhen` is false. The
   approver reads that it goes over in `PendingApproval.because`. An approved call counts, so later calls are refused or
   wait too.

@@ -999,10 +999,15 @@ public class ToolsBuilder<C> public constructor() {
      * The amount is held when the call starts, in the same store transaction, so of two calls that together go over the
      * limit one is refused, in one reply or in two processes. A call that completed keeps its amount in the total; one
      * that failed or was refused gives it back; one whose outcome is unknown holds it until the write is reconciled. An
-     * approver's changed arguments are counted, not the model's. The model reads [because] when a call is refused for this
-     * limit, and an approver when a call would go over it; null is a text that names the amount and [max]. No text holds
-     * the key. A [max] out of range is KAIT-E216; a key that is blank, over 512 characters or the same for two limits of
-     * one call refuses the call (KAIT-E250).
+     * approver's changed arguments are counted, not the model's.
+     *
+     * When a call is refused for this limit, the model reads that it did not run, its amount and [max], and that it must
+     * not split the amount. An approver reads the amount, [max] and what earlier calls took. [because] stands after either
+     * text, as "The limit says: ...", and replaces neither. Write the rule and what to do instead, not what one customer
+     * had: it is read for every call over the limit. No text holds the key.
+     *
+     * A [max] out of range is KAIT-E216; a key that is blank, over 512 characters or the same for two limits of one call
+     * refuses the call (KAIT-E250).
      */
     @ExperimentalKaitApi
     public fun <Input> limitTotal(

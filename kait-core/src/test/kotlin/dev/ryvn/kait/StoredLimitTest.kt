@@ -119,12 +119,15 @@ class StoredLimitTest {
     }
 
     @Test
-    fun `the model reads the limit's own text`() = runBlocking {
-        because = "This customer had 100.00 back today. Offer a voucher."
+    fun `the model reads what happened and then the limit's own text`() = runBlocking {
+        because = "At most 100 goes back to a customer in a day. Offer a voucher."
 
         val turn = start(TurnScript(calls(refund("a", 160))))
 
-        assertEquals("Error: tool call denied: This customer had 100.00 back today. Offer a voucher.", outputs(turn).single().text)
+        assertEquals(
+            refusal.replace("counts 60", "counts 160") + " The limit says: At most 100 goes back to a customer in a day. Offer a voucher.",
+            outputs(turn).single().text,
+        )
         assertEquals(emptyList(), ran)
         assertEquals(LimitTotal(0, 0), total())
     }
@@ -395,7 +398,7 @@ class StoredLimitTest {
 
         val done = agent(first).resume("r1", alice, aliceOwner, approve(told))
 
-        assertEquals("Error: tool call denied: The month is full.", outputs(done).single().text)
+        assertEquals("$refusal The limit says: The month is full.", outputs(done).single().text)
         assertEquals(listOf(90L), ran)
         assertEquals(LimitTotal(used = 90, held = 0), store.limitTotal("day"))
         assertEquals(LimitTotal(used = 90, held = 0), store.limitTotal("month"))

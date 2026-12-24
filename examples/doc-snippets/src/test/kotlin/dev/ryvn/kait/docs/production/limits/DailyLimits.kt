@@ -34,7 +34,7 @@ fun refundAgent(model: ChatModel, store: ExecutionStore, bank: Bank) = createAge
                     max = 100_00,
                     key = { _, user -> "refund-cents/${user.customerId}/${today()}" },
                     amount = { refund, _ -> refund.cents },
-                    because = "This customer had 100.00 back today. Offer a voucher.",
+                    because = "At most 100.00 is refunded to a customer in a day. Offer a voucher for the rest.",
                 ),
             ),
         ) { refund, _, key -> bank.refund(refund.id, refund.cents, key) }
