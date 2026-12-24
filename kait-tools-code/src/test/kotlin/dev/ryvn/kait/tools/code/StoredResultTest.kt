@@ -108,6 +108,7 @@ class StoredResultTest {
         fixture.docker.answer("start", output("partial").copyOf(700))
         val cut = assertFailsWith<ToolException> { sandbox.kit().run("print(2)") }
         assertContains(cut.message.orEmpty(), "without a result")
+        assertContains(cut.message.orEmpty(), "leave so many running that nothing more can start")
         assertEquals(listOf(stored.fileName.toString()), fixture.storedKeys())
     }
 

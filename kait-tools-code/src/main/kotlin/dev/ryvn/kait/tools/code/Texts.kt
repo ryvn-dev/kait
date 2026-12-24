@@ -19,7 +19,8 @@ internal object Texts {
 
     const val NOT_AVAILABLE = "The program was not finished: the sandbox is not available. Go on without it."
     const val WITHOUT_RESULT =
-        "The program ended without a result: it stopped what runs it in the sandbox. Do not kill other processes or delete files outside /work/out."
+        "The program ended without a result: what runs it in the sandbox could not finish. Do not kill other processes, do not " +
+            "leave so many running that nothing more can start, and do not delete files outside /work/out."
     const val INPUT_CHANGED = "The program has no result: a file provided for it changed while it was read. Run it again."
     const val INPUT_TWICE = "The program was not run: two files provided for it have the same name."
     const val INPUT_NOT_A_FILE = "The program was not run: something provided for it is not a file that can be read."
