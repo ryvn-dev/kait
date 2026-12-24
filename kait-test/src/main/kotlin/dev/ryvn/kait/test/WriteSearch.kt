@@ -195,7 +195,12 @@ internal class WriteSearch<A>(
         val shortest = byRule.minWith(compareBy({ it.broken!!.rank }, { it.broken!!.after }))
         val broken = shortest.broken!!
         val text = buildString {
-            appendLine("${first}verifyWrites found a counterexample. Broken rule: ${broken.rule}.")
+            // Whatever shows one line of a failure, such as a list of failed tests, shows this one.
+            appendLine(
+                "${first}verifyWrites found a counterexample. Broken rule: ${broken.rule}. " +
+                    "This is ${if (broken.rule in WriteRules.all) "a rule of Kait" else "your rule"}. " +
+                    if (shortest.faults.isEmpty()) "It breaks without a fault." else "Replay it with replay = listOf(\"${id(shortest)}\")",
+            )
             appendLine("Found: ${broken.found.trimEnd('.')}.")
             appendLine("What to do: ${broken.advice}")
             if (shortest.faults.isNotEmpty()) {

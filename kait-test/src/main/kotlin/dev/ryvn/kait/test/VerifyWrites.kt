@@ -49,6 +49,7 @@ import kotlin.time.Duration
  * - a call ends although the outside system never answers.
  *
  * **What it says.** It throws AssertionError with the broken rule, what to do, and the shortest history as numbered steps.
+ * The first line of the message has the rule, whether it is one of Kait or yours, and the replay.
  * Without a counterexample it prints how many histories of which kinds ran. Both name what was not searched: a pass is no
  * evidence about that.
  *

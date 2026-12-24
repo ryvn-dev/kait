@@ -297,6 +297,7 @@ class VerifyWritesTest {
         )
         assertContains(firstScreen, "A check made for each call does not see the writes before it.")
         assertContains(firstScreen, "It needs no fault: every run of the scenario breaks this rule.")
+        assertTrue(split.text.lines().first().endsWith("without a person. This is your rule. It breaks without a fault."), split.text)
         assertFalse(split.text.contains("replay = listOf("), split.text)
         assertEquals("  8. The write with key \"refund-o1-70\" takes effect.", historyIn(split.text).last(), "the history ends where the rule broke")
 
@@ -341,7 +342,7 @@ class VerifyWritesTest {
         }
 
         assertTrue(report.failed, report.text)
-        assertContains(report.text, "Broken rule: The check in call(\"approve\") holds.")
+        assertContains(report.text, "Broken rule: The check in call(\"approve\") holds. This is your rule. ")
         assertContains(report.text, "Put what is true only at the end into invariant(...).")
     }
 

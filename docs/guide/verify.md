@@ -46,11 +46,13 @@ some 800 histories in a few seconds.
 
 ## A counterexample
 
-It comes as an AssertionError. This one is from the same application with one difference: `approve` asked the bank as
-soon as the outcome of a payment was unknown, did not look at `startedHere`, and took "not found" for "not paid":
+It comes as an AssertionError. The first line of its message says which rule broke, whether it is a rule of Kait or one
+of yours, and how to replay the history. This one is from the same application with one difference: `approve` asked the
+bank as soon as the outcome of a payment was unknown, did not look at `startedHere`, and took "not found" for "not paid":
 
 ```text
-verifyWrites found a counterexample. Broken rule: A write stored as failed took no effect.
+verifyWrites found a counterexample. Broken rule: A write stored as failed took no effect. This is a rule of Kait.
+Replay it with replay = listOf("late@act#1")
 Found: step "tool-call:0:0" of run "p1" is stored as failed, and "pay-p1" took effect.
 What to do: The application took "not found" for "did not happen" while the first call was still in flight. Look
 at startedHere of the ExecutionConflictException: when it is true, this start or resume sent the call itself, [...]

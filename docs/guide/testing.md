@@ -13,8 +13,17 @@ dependencies {
     testImplementation("io.github.ryvn-dev:kait-test:0.2.0-alpha.2")
     testImplementation(kotlin("test"))
 }
-tasks.test { useJUnitPlatform() }
+tasks.test {
+    useJUnitPlatform()
+    testLogging {
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = true
+    }
+}
 ```
+
+Without the `testLogging` lines Gradle prints only the class of a failed assertion and where it was thrown, and nothing
+of what a passing test prints.
 
 ## A scripted reply
 

@@ -170,7 +170,9 @@ pre-release: the API may change in any 0.x version.
   and repeats outside calls, moves the clock past leases and expiries,
   and tries pairs of these up to a budget. A counterexample comes with
   the broken rule, the history as numbered steps and an id to replay it;
-  both a failure and a pass list what was not searched. The id in
+  both a failure and a pass list what was not searched. The first line of
+  a counterexample has the rule, whether it is a rule of Kait or yours,
+  and the replay. The id in
   `replay` runs first and the search goes on after it. To run one history
   alone, set `KAIT_VERIFY_REPLAY` for one run: nothing in the test has to
   be taken out again, and the report begins with that nothing was
