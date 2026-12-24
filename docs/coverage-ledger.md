@@ -19,7 +19,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 233 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 222 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions, what a client is sent of a tool's content and the next call read back | `kait-mcp/src/test` | 106 |
-| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts; the search over a model's moves on four small desks | `kait-test/src/test` | 249 |
+| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts; the search over a model's moves on four small desks | `kait-test/src/test` | 251 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 202 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the exact search with its count and excerpts, the list of documents, the read by place, and which of these tools an index gets; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 107 |
@@ -32,13 +32,13 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | S | Index in a LangChain4j store: the whole scope as a filter on every read, a store that drops or refuses the filter, two tenants, a store that something else filled, metadata of another type, the window of a cursor, replacing and deleting, failures and cancellation, a page read by its place in order; `PassageSearchContract` on the in-memory store of LangChain4j; the contract and 15 scope tests on a PostgreSQL table with pgvector beside a tenant of thousands of passages, in each of the store's three metadata forms, only when `KAIT_TEST_PGVECTOR_URL` is set | `kait-rag-langchain4j/src/test` | 43 |
 
 Sections B, C and D share `kait-core/src/test` (1702 tests) and are split by file name rather than by module.
-`kait-store-jdbc` adds 261 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set.
+`kait-store-jdbc` adds 263 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set.
 
 Two contracts run in both `kait-core` and `kait-store-jdbc`: the run lease contract, `gradle/run-leases-contract` (16
 tests), and the run record contract, `gradle/run-records-contract` (72 tests: 18 on the store, 47 on the agent's own
 events and 7 on what a store keeps beside a step's payload). The correctness report tool, `gradle/correctness-report`,
-has 49 tests of its own, 18 of them on the documentation checks and 13 on the API text. The whole tree outside `proofs/`
-holds 4215 `@Test` annotations.
+has 51 tests of its own, 18 of them on the documentation checks and 15 on the API text. The whole tree outside `proofs/`
+holds 4221 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
@@ -343,6 +343,10 @@ scenario closure.
       and in history alike (`TurnNamesTest`).
     - The JDBC stores pass their contracts on PostgreSQL under read committed, repeatable read and serializable, where a
       database abort for contention becomes the same version conflict, and on SQLite with a held lock.
+    - A store transaction that moved the isolation level of a PostgreSQL connection and then fails leaves the
+      connection at the level and commit mode it had; when the rollback fails as well, the transaction stays open with
+      auto-commit off, the caller gets the first failure with the rollback's suppressed, and nothing of the change is
+      stored (`PostgresExecutionStoreContract`, at each of the three levels).
     - The JDBC store refuses to decide an approval of a finished run.
     - `createSchema()` refuses tables of another shape or schema version with KAIT-E217.
     - Two JVMs racing one durable step get one effect per run, and a step killed mid-block stays Started and is not run
