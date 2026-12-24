@@ -77,11 +77,9 @@ private class ClientToolCaller(private val client: Client, callTimeout: Duration
         val seenCursors = mutableSetOf<String>()
         var cursor: String? = null
         repeat(MAX_TOOL_LIST_PAGES) {
-            val request = if (cursor == null) {
-                ListToolsRequest()
-            } else {
-                ListToolsRequest(PaginatedRequestParams(cursor = cursor))
-            }
+            // The first page is asked for with empty params, not without: a server on MCP Kotlin SDK 0.2.0 or 0.3.0
+            // answers a tools/list that has no params with an empty result.
+            val request = ListToolsRequest(PaginatedRequestParams(cursor = cursor))
             val page = client.listTools(request)
             tools += page.tools
             val next = page.nextCursor ?: return tools
