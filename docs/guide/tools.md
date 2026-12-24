@@ -218,14 +218,15 @@ val watchedAgent = createAgent {
 }
 ```
 
-- in a stream, as an `AgentEvent.ToolFinished` event with `isError = true`:
+- in a stream, as an `AgentEvent.ToolFinished` event with `isError = true`. Print its `outcome` too: it is `Unknown` for
+  a write that may have taken effect:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ToolShapes.kt#failed-tool-events -->
 ```kotlin
 import dev.ryvn.kait.AgentEvent
 
 agent.stream("What is the weather in Oslo?").collect { event ->
-    if (event is AgentEvent.ToolFinished && event.isError) println("${event.name} failed: ${event.result}")
+    if (event is AgentEvent.ToolFinished && event.isError) println("${event.name} ended ${event.outcome}: ${event.result}")
 }
 ```
 

@@ -45,7 +45,7 @@ val watchedAgent = createAgent {
 suspend fun printFailedTools() {
     // region failed-tool-events
     agent.stream("What is the weather in Oslo?").collect { event ->
-        if (event is AgentEvent.ToolFinished && event.isError) println("${event.name} failed: ${event.result}")
+        if (event is AgentEvent.ToolFinished && event.isError) println("${event.name} ended ${event.outcome}: ${event.result}")
     }
     // endregion
 }
