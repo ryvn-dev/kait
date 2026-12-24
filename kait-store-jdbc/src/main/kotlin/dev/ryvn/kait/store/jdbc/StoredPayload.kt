@@ -18,7 +18,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonUnquotedLiteral
 
+/** The format of a conversation without parts in a tool's output, which versions before those parts read too. */
 internal const val PAYLOAD_FORMAT: Int = 1
+
+/** The format of a conversation with parts in a tool's output, so that a version that would drop them refuses it. */
+internal const val PAYLOAD_FORMAT_WITH_TOOL_PARTS: Int = 2
 
 private val payloadJson = Json {
     encodeDefaults = true
@@ -53,6 +57,7 @@ private sealed interface StoredMessage {
         val text: String,
         val isError: Boolean,
         @EncodeDefault(EncodeDefault.Mode.NEVER) val toolName: String? = null,
+        @EncodeDefault(EncodeDefault.Mode.NEVER) val parts: List<JsonObject> = emptyList(),
     ) : StoredMessage
 }
 
@@ -64,17 +69,19 @@ private data class StoredToolCall(
     val argumentsError: String? = null,
 )
 
-internal fun encodePayload(messages: List<Message>): String =
-    payloadJson.encodeToString(StoredPayload.serializer(), StoredPayload(PAYLOAD_FORMAT, messages.map { it.toStored() }))
+internal fun encodePayload(messages: List<Message>): String {
+    val format = if (messages.any { it is Message.ToolOutput && it.parts.isNotEmpty() }) PAYLOAD_FORMAT_WITH_TOOL_PARTS else PAYLOAD_FORMAT
+    return payloadJson.encodeToString(StoredPayload.serializer(), StoredPayload(format, messages.map { it.toStored() }))
+}
 
 internal fun decodePayload(conversationId: String, payload: String, table: String = "kait_conversations"): List<Message> {
     val row = StoredRow(table, "conversation '$conversationId'")
-    val root = row.open(payload, PAYLOAD_FORMAT)
+    val root = row.open(payload, PAYLOAD_FORMAT, PAYLOAD_FORMAT_WITH_TOOL_PARTS)
     return try {
         payloadJson.decodeFromJsonElement(StoredPayload.serializer(), root).messages.map { it.toMessage() }
     } catch (malformed: IllegalArgumentException) {
         // The decoder's message can quote the conversation, so only its type is kept.
-        row.unreadable("has messages that format $PAYLOAD_FORMAT does not allow (${malformed::class.simpleName})")
+        row.unreadable("has messages that format ${root["format"]} does not allow (${malformed::class.simpleName})")
     }
 }
 
@@ -95,7 +102,7 @@ private fun Message.toStored(): StoredMessage = when (this) {
         toolCalls.map { StoredToolCall(it.id, it.name, it.arguments.asWritten(), it.argumentsError) },
         parts.map { it.toJson() },
     )
-    is Message.ToolOutput -> StoredMessage.ToolResult(toolCallId, text, isError, toolName)
+    is Message.ToolOutput -> StoredMessage.ToolResult(toolCallId, text, isError, toolName, parts.map { it.toJson() })
 }
 
 private fun StoredMessage.toMessage(): Message = when (this) {
@@ -106,5 +113,5 @@ private fun StoredMessage.toMessage(): Message = when (this) {
         toolCalls.map { ToolCall(it.id, it.name, it.arguments, it.argumentsError) },
         parts.map { contentPartFromJson(it) },
     )
-    is StoredMessage.ToolResult -> Message.ToolOutput(toolCallId, text, isError, toolName)
+    is StoredMessage.ToolResult -> Message.ToolOutput(toolCallId, text, isError, toolName).withParts(parts.map { contentPartFromJson(it) })
 }

@@ -4,6 +4,7 @@ package dev.ryvn.kait.released
 
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.AgentBuilder
+import dev.ryvn.kait.ApprovalCall
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ConversationStore
 import dev.ryvn.kait.ExperimentalKaitApi
@@ -30,12 +31,14 @@ import dev.ryvn.kait.middleware.ModelCallRecord
 import dev.ryvn.kait.middleware.RunSummary
 import dev.ryvn.kait.middleware.ToolCallRecord
 import dev.ryvn.kait.middleware.listenerMiddleware
+import dev.ryvn.kait.runScope
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.days
 
@@ -108,8 +111,24 @@ open class Desk(
         else -> working { keepsHistory() }
     }
 
-    /** Does [what], which only a desk of a later version knows, with run [runId]. */
-    open suspend fun does(what: String, runId: String): JsonObject = error("Unknown command '$what'.")
+    /**
+     * Does [what] with run [runId]: an "approvedNote" is a note a person approves in a run scope, whose state is the
+     * application's own, so that either version opens it. A desk of a later version knows more.
+     */
+    open suspend fun does(what: String, runId: String): JsonObject {
+        if (what != "approvedNote") error("Unknown command '$what'.")
+        val call = working {}.runScope(store, runId, PRINCIPAL) {
+            callAfterApproval(
+                "note", 1, "note", entry("note", runId, "b").arguments, PRINCIPAL, TENANT, "note@1", Instant.now().plusSeconds(3_600),
+            )
+        }
+        return buildJsonObject {
+            when (call) {
+                is ApprovalCall.Waiting -> put("approvalId", call.approval.approvalId)
+                is ApprovalCall.Done -> put("text", call.result.text)
+            }
+        }
+    }
 
     private fun delegating(): Agent<String> = createAgent<String> {
         basics()
@@ -122,11 +141,7 @@ open class Desk(
         configure()
         tools {
             readTool<Entry>("quote", "Look up the price of an item") { entry -> "quote ${entry.item} 900" }
-            writeTool<Entry>(
-                "note", "Write a note",
-                allow = { _, _ -> ToolDecision.Allow },
-                idempotencyKey = { entry, _ -> "note:${entry.run}:${entry.item}" },
-            ) { entry, _, key -> write("noted", entry.run, entry.item, key) }
+            noteTool()
             writeTool<Price>(
                 "pay", "Pay for an item",
                 allow = { _, _ -> ToolDecision.Allow },
@@ -134,6 +149,14 @@ open class Desk(
                 approval = approvalOfPayments(),
             ) { price, _, key -> write("paid", price.run, price.item, key) }
         }
+    }
+
+    internal open fun ToolsBuilder<String>.noteTool() {
+        writeTool<Entry>(
+            "note", "Write a note",
+            allow = { _, _ -> ToolDecision.Allow },
+            idempotencyKey = { entry, _ -> "note:${entry.run}:${entry.item}" },
+        ) { entry, _, key -> write("noted", entry.run, entry.item, key) }
     }
 
     internal open fun ToolsBuilder<String>.approvalOfPayments(): ToolApproval<Price, String> = requireApproval(
@@ -159,7 +182,7 @@ open class Desk(
         checkpointer = ConversationStoreCheckpointer(conversations)
     }
 
-    private fun write(done: String, runId: String, item: String, key: String): String {
+    internal fun write(done: String, runId: String, item: String, key: String): String {
         stops.pass("before $item")
         outside.arrive(runId, worker, key)
         stops.pass("after $item")

@@ -3,7 +3,9 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Message
 import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.VersionedConversation
 import dev.ryvn.kait.canonicalArgumentsHash
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.toolWrites
@@ -37,6 +39,7 @@ import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.Timeout
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -271,6 +274,60 @@ abstract class TwoVersionTest {
             turn.does(Current, "resume")
             turn.assertFinished(if (errand.delegated) "done: done: paid a" else "done: paid a", "pay:${turn.run}:a")
         }
+    }
+
+    @Test
+    fun theReleasedVersionShowsItsModelTheTextOfAnOutputThisBuildCut(): Unit = runBlocking {
+        val cut = Turn(Errand.Note)
+        newest.must("start", cut.run, "errand" to cut.errand)
+        val end = cut.view(Current).step("tool-call:0:0@0").getValue("result").jsonObject
+        assertEquals(setOf("v", "outcome", "text", "next", "full"), end.keys, "the end of a call whose output was cut")
+        assertEquals(setOf("length", "sha256"), end.getValue("full").jsonObject.keys, "the whole text is not in the row a run is read from")
+        val text = end.text("text")!!
+        assertContains(text, "[Cut: the tool returned 30008 characters and only the first 20000 are shown.")
+        assertEquals(cut.view(Current).getValue("conversation"), cut.view(Released).getValue("conversation"), "a cut output is text")
+
+        val turn = Turn(Errand.Payment)
+        turn.killedIn(Released, "after a", "resume", "approve" to turn.pausedBy(Released))
+        val stored = store().loadRun(turn.run)!!
+        store().completeStep(turn.run, stored.outcomeUnknown.single().step, end, stored.run.version)
+
+        assertEquals("completed", turn.does(Released, "resume").text("turn"))
+
+        turn.assertFinished("done: $text", "pay:${turn.run}:a")
+    }
+
+    @Test
+    fun theReleasedVersionReadsTheTextOfACallThatAlsoReturnedPartsAndArtifacts(): Unit = runBlocking {
+        val run = "scope-approved-note"
+        val asked = newest.must("approvedNote", run).text("approvalId")!!
+        store().decideApproval(run, asked, approved = true, decidedBy = "manager-bob")
+        val text = newest.must("approvedNote", run).text("text")!!
+        val view = worker(Current).must("view", run)
+        assertEquals(setOf("v", "outcome", "text", "parts", "artifacts"), view.step("note@1").getValue("result").jsonObject.keys)
+
+        assertEquals(text, worker(Released).must("approvedNote", run).text("text"), "read back from the step")
+
+        assertEquals(listOf("note:$run:b"), worker(Current).must("story", run).getValue("arrivals").jsonArray.map { it.jsonPrimitive.content })
+        assertEquals(view.getValue("run"), worker(Released).must("view", run).getValue("run"))
+    }
+
+    @Test
+    fun aConversationWithPartsInAToolsOutputIsClosedToTheReleasedVersion(): Unit = runBlocking {
+        val turn = Turn(Errand.Notes)
+        newest.must("start", turn.run, "errand" to turn.errand)
+        val conversations = storage.database.conversations(storage.database.dataSource())
+        val said = conversations.load("conversation-${turn.run}").messages
+        assertEquals(listOf(emptyList(), listOf("place")), said.filterIsInstance<Message.ToolOutput>().map { output -> output.parts.map { it.type } })
+
+        assertEquals("KAIT-E217", worker(Released).ask("view", turn.run).text("refused"))
+
+        val next = Turn(Errand.Note)
+        conversations.save("conversation-${next.run}", said, VersionedConversation.NO_VERSION)
+        val refused = worker(Released).ask("start", next.run, "errand" to next.errand)
+        assertEquals("KAIT-E217", refused.text("refused"), "$refused")
+        assertEquals(emptyList(), next.arrivals(), "refused before its model was asked")
+        assertEquals(said, conversations.load("conversation-${next.run}").messages, "and left as it was")
     }
 
     @Test

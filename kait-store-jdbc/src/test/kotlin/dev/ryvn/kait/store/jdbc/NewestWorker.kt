@@ -6,9 +6,13 @@ import dev.ryvn.kait.ConversationStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.ToolApproval
+import dev.ryvn.kait.ToolContent
+import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolsBuilder
+import dev.ryvn.kait.UnknownContentPart
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.released.Desk
+import dev.ryvn.kait.released.Entry
 import dev.ryvn.kait.released.Outside
 import dev.ryvn.kait.released.Price
 import dev.ryvn.kait.released.Stops
@@ -26,7 +30,10 @@ internal object NewestWorker {
     fun main(args: Array<String>) = Worker.serve(args, desk = ::NewestDesk)
 }
 
-/** A [Desk] that asks about a payment once all of the turn's payments come to more than [Desk.SMALL], and can take a read step. */
+/**
+ * A [Desk] that asks about a payment once all of the turn's payments come to more than [Desk.SMALL], can take a read step,
+ * and whose notes answer with more than a model is sent. That on "b" answers with a part and artifacts too.
+ */
 private class NewestDesk(store: RunLeases, conversations: ConversationStore, outside: Outside, worker: String, stops: Stops) :
     Desk(store, conversations, outside, worker, stops) {
 
@@ -40,6 +47,18 @@ private class NewestDesk(store: RunLeases, conversations: ConversationStore, out
         onlyWhen = { price, _, earlier -> total(price, earlier) > SMALL },
     )
 
+    override fun ToolsBuilder<String>.noteTool() {
+        writeTool<Entry, ToolContent>(
+            "note", "Write a note",
+            allow = { _, _ -> ToolDecision.Allow },
+            idempotencyKey = { entry, _ -> "note:${entry.run}:${entry.item}" },
+        ) { entry, _, key ->
+            val noted = ToolContent(write("noted", entry.run, entry.item, key) + "\n" + "x".repeat(NOTE_CHARS))
+            if (entry.item == "a") return@writeTool noted
+            noted.withParts(listOf(UnknownContentPart("place", buildJsonObject { put("shelf", 3) }))).withArtifact("by", "alice")
+        }
+    }
+
     private fun total(price: Price, earlier: List<Price>): Int = earlier.sumOf { it.amount } + price.amount
 
     /** A read step under the id, the version and the input of the durable step that [Worker] takes in a "scope". */
@@ -50,6 +69,11 @@ private class NewestDesk(store: RunLeases, conversations: ConversationStore, out
             readStep<String>("reserve", 1, boundTo = "a") { "3 of a left" }
         }
         return buildJsonObject { put("read", read) }
+    }
+
+    companion object {
+        /** More than an agent sends its model by default. */
+        const val NOTE_CHARS = 30_000
     }
 
     /** Two branches under the id of that durable step: their rows are `reserve/x@1` and `reserve/y@1`, the kept keys `reserve@1`. */
