@@ -1,6 +1,6 @@
 # Kait documentation
 
-Every page, by kind. New here? Start with the [quickstart](quickstart.md).
+This index lists every page, by kind. If you are new here, start with the [quickstart](quickstart.md).
 
 <!-- The menu of the documentation site is made from this list: `##` is a tab, `###` a group in it, and the link that starts an item a page. The sentence after the link describes the page to search engines and coding agents. -->
 
