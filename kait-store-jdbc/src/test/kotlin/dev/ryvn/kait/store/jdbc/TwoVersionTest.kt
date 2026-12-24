@@ -7,13 +7,20 @@ import dev.ryvn.kait.LimitTotal
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.VersionedConversation
+import dev.ryvn.kait.Turn.Stopped as StoppedTurn
 import dev.ryvn.kait.canonicalArgumentsHash
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.runStop
+import dev.ryvn.kait.core.stopRun
 import dev.ryvn.kait.core.toolWrites
 import dev.ryvn.kait.manifest
+import dev.ryvn.kait.released.Desk
 import dev.ryvn.kait.released.Errand
+import dev.ryvn.kait.released.Outside
 import dev.ryvn.kait.released.Price
+import dev.ryvn.kait.released.Stops
 import dev.ryvn.kait.released.WorkerProcess
+import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
 import dev.ryvn.kait.store.jdbc.Build.Current
 import dev.ryvn.kait.store.jdbc.Build.Released
@@ -43,6 +50,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
@@ -153,6 +161,53 @@ abstract class TwoVersionTest {
             turn.does(goesOn, "resume")
             turn.assertFinished(if (errand.delegated) "done: done: found" else "done: found", "pay:${turn.run}:a")
         }
+    }
+
+    @Test
+    fun theReleasedVersionNeverComesToAStopAndTheAnswerSaysSo() {
+        for (resumable in listOf(false, true)) {
+            val turn = Turn(Errand.Note)
+            turn.killedIn(Released, "saved tools", "start")
+
+            val asked = runBlocking { store().stopRun(turn.run, by = "ada", resumable = resumable) }
+            assertEquals(listOf(false, false, null), listOf(asked.stopped, asked.request.seen, asked.seenAtStep))
+            turn.does(Released, "resume")
+
+            turn.assertFinished("done: noted a", "note:${turn.run}:a")
+            val after = runBlocking { store().runStop(turn.run)!! }
+            assertEquals(asked.request, after.request, "still not seen, though the run is over")
+            assertEquals(listOf("note:${turn.run}:a"), after.completedWrites.map { it.idempotencyKey })
+        }
+    }
+
+    @Test
+    fun aStopFinishesATurnTheReleasedVersionPausedAndItCannotGoOn() {
+        val turn = Turn(Errand.Payment)
+        val asked = turn.pausedBy(Released)
+        turn.does(Released, "decide", "approve" to asked)
+
+        val stop = runBlocking { store().stopRun(turn.run, by = "ada") }
+
+        assertTrue(stop.stopped && stop.request.seen)
+        assertEquals("RunFinished", worker(Released).ask("resume", turn.run, "errand" to turn.errand).text("reason"))
+        assertEquals(emptyList(), turn.arrivals())
+    }
+
+    @Test
+    fun aTurnTheReleasedVersionBeganComesToTheStopOnceThisBuildGoesOnWithIt() {
+        val turn = Turn(Errand.Note)
+        turn.killedIn(Released, "saved tools", "start")
+        runBlocking { store().stopRun(turn.run, by = "ada") }
+
+        val stop = runBlocking {
+            val desk = Desk(store(), storage.database.conversations(storage.database.dataSource()), Outside(storage.database), "here", Stops({ null }) {})
+            assertIs<StoppedTurn>(desk.agentFor(turn.errand).resume(turn.run, Desk.PRINCIPAL, desk.owner))
+            store().runStop(turn.run)!!
+        }
+
+        assertTrue(stop.stopped && stop.request.seen)
+        assertEquals(listOf("note" to false), stop.notStarted.map { it.toolName to it.handlerCalled })
+        assertEquals(emptyList(), turn.arrivals())
     }
 
     @Test

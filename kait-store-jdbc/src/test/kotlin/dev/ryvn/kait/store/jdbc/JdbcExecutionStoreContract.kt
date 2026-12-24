@@ -11,6 +11,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.RunStops
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.released.Database
@@ -63,6 +64,11 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
     }
 
     override fun openSameStorage(clock: Clock): ExecutionStore = JdbcExecutionStore(newDataSource(), dialect, tablePrefix, clock)
+
+    @Test
+    fun `the store takes requests to stop a run`() {
+        assertIs<RunStops>(jdbcStore)
+    }
 
     @Test
     fun `a run's state, a step and an approver's arguments come back with their numbers as written`(): Unit = runBlocking {
