@@ -411,6 +411,8 @@ public class AnswerRejectedException(
  *   E251 (a store that does not read the whole tool output its wrapped store keeps).
  * - Files: E247 (a file to keep, no `fileStore` set and an execution store that offers none), E265 (`toolFile`
  *   outside a tool handler of a run).
+ * - An index in a LangChain4j store: E260 (a store that does not apply a metadata filter), E261 (segments the index did not
+ *   store).
  * - Limits over every run: E248 (a tool with one reached by a call that has no step), E249 (a store that does not count),
  *   E250 (a key that cannot name a total).
  */

@@ -28,6 +28,7 @@ flowchart TD
     kait_openai["kait-openai"]
     kait_otel["kait-otel<br/>experimental"]
     kait_rag["kait-rag<br/>experimental"]
+    kait_rag_langchain4j["kait-rag-langchain4j<br/>experimental, unpublished"]
     kait_rag_pdf["kait-rag-pdf<br/>experimental, unpublished"]
     kait_store_jdbc["kait-store-jdbc<br/>experimental"]
     kait_strategies["kait-strategies<br/>experimental, unpublished"]
@@ -45,6 +46,7 @@ flowchart TD
     kait_openai --> kait_api
     kait_otel --> kait_middleware
     kait_rag --> kait_api
+    kait_rag_langchain4j --> kait_rag
     kait_rag_pdf --> kait_rag
     kait_store_jdbc --> kait_api
     kait_strategies --> kait_api
@@ -70,6 +72,7 @@ flowchart TD
 - `kait-tools-sheets` lets the model read an uploaded workbook or CSV file, and imports it into SQLite.
 - `kait-tools-code` runs the model's Python programs in Docker containers.
 - `kait-rag` searches your documents.
+- `kait-rag-langchain4j` keeps the index of `kait-rag` in a LangChain4j embedding store.
 - `kait-rag-pdf` reads the text of an uploaded PDF by page for `kait-rag`.
 - `kait-strategies` asks several read-only branches at once and stores which answers were kept.
 - `kait-otel` reports runs to OpenTelemetry.

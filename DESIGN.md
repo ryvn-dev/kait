@@ -248,6 +248,7 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 | `kait-mcp` | Experimental MCP adapter: import and export gated tools | kait-api, MCP Kotlin SDK |
 | `kait-otel` | Experimental listener: runs, model calls and tool calls as OpenTelemetry spans without content | kait-middleware, OpenTelemetry API (no SDK or exporter) |
 | `kait-rag` | Experimental retrieval as read tools: mandatory scope, checkable sources, in-memory keyword index | kait-api |
+| `kait-rag-langchain4j` | Experimental index for kait-rag in a LangChain4j embedding store, the scope as a metadata filter on every read | kait-rag, LangChain4j core (store and model are the application's) |
 | `kait-rag-pdf` | Experimental import of untrusted PDF files by page, for kait-rag | kait-rag, Apache PDFBox |
 | `kait-store-jdbc` | Experimental JDBC conversation, execution and file stores (SQLite, PostgreSQL) | kait-api |
 | `kait-strategies` | Experimental strategies that keep their position in the execution store: `readChildren` over read steps | kait-api |
@@ -402,6 +403,8 @@ every other artifact has its own subpackage
   | KAIT-E249 | An execution store that does not count toward a limit over every run (the default `limitTotal` and `addToLimitTotal`); nothing was counted, and the tool did not run or the model was not asked (`KaitConfigurationException`, experimental) |
   | KAIT-E250 | The `key` of a limit over every run returned a blank text, one over 512 characters or one with a NUL character, or two limits of one tool returned the same key for a call; the tool did not run or the model was not asked (`KaitConfigurationException`, experimental) |
   | KAIT-E251 | An execution store that does not read the whole output of a cut tool result which the store it wraps keeps apart (the default `stepOutput`); nothing was returned (`KaitConfigurationException`, experimental) |
+  | KAIT-E260 | The embedding store given to `LangChain4jDocumentIndex` refused a metadata filter or returned a segment outside it, so no passage was returned; or it cannot remove by such a filter or add under given ids, and the write stopped (`KaitConfigurationException`, kait-rag-langchain4j, experimental) |
+  | KAIT-E261 | The embedding store given to `LangChain4jDocumentIndex` holds segments that its `put` did not store, and either none of its own or one among the hits whose metadata is missing or of another type; no passage was returned (`KaitConfigurationException`, kait-rag-langchain4j, experimental) |
   | KAIT-E265 | `toolFile` was called outside a tool handler of an agent's run, so there is no run to keep the file under; nothing was kept (`KaitConfigurationException`, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
@@ -494,7 +497,7 @@ every other artifact has its own subpackage
   `sqlTools` and `ReadOnlyDatabase` in kait-tools-sql; `readChildren` and
   `Keep` in kait-strategies; `codeTools` and
   `CodeSandbox` in kait-tools-code; and all of kait-rag,
-  kait-rag-pdf and kait-tools-sheets.
+  kait-rag-langchain4j, kait-rag-pdf and kait-tools-sheets.
   Everything else is stable and graduates only by removing the
   annotation in a release note.
 - Ktor: `install(Kait) { agent = ...; principalId = ... }` +
@@ -536,8 +539,10 @@ every other artifact has its own subpackage
   retrieval as read tools (kait-rag).
 - Planned, not in 0.2.0-alpha.2: Anthropic and Gemini providers;
   PII-redaction middleware.
-- v0.3: minimal RAG — embeddings, chunking, vector store interface
-  (in-memory and pgvector implementations).
+- v0.3: minimal RAG — a search tool with a scope for each caller,
+  chunking, an in-memory keyword index (kait-rag), and an index in a
+  LangChain4j embedding store (kait-rag-langchain4j). Kait has no
+  embedding or vector store interface of its own.
 - Later, if demand shows: Spring Boot starter, KMP targets.
 - v1.0: API freeze, documentation site, stable Maven Central release.
 
@@ -667,6 +672,7 @@ kait/
 ├── kait-store-jdbc/   experimental
 ├── kait-tools-sql/    experimental
 ├── kait-bom/          the versions of all of the above, no code
+├── kait-rag-langchain4j/ experimental, unpublished
 ├── kait-rag-pdf/      experimental, unpublished
 ├── kait-strategies/   experimental, unpublished
 ├── kait-tools-code/   experimental, unpublished

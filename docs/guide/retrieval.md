@@ -14,8 +14,9 @@ The rules:
    with `citationsWithoutSource`: nothing does it for you. It does not check that a passage supports the sentence.
 4. A document can hold instructions for the model. The tools mark passages as quoted text, which does not stop a model
    from following them. Give [write tools](tools.md) their own `allow` check.
-5. You bring the text and the index. Kait has no embeddings and no vector store. `InMemoryDocumentIndex` matches words,
-   for tests and small data. For more, implement `PassageSearch`.
+5. You bring the text and the index. Kait has no embeddings and no vector store of its own. `InMemoryDocumentIndex`
+   matches words, for tests and small data. For more, use a [LangChain4j store](#an-index-in-a-langchain4j-store) or
+   implement `PassageSearch`.
 
 Two modules read files. Both are experimental and not published, so you can use them only from this repository:
 
@@ -103,6 +104,45 @@ match, the result has `next`, which the model passes back as `cursor`.
 The model never sees the scope. A passage id of another tenant gets the same error as an id that never existed. If your
 index returns a passage outside the scope, the call fails, the model gets none of that page, and the log (or
 `onToolError`) names the passage.
+
+## An index in a LangChain4j store
+
+`kait-rag-langchain4j` keeps the passages in a LangChain4j `EmbeddingStore` and finds them by meaning. It is experimental
+and not published, so you can use it only from this repository. You bring the store and the embedding model:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/retrieval/VectorIndex.kt#vector-index -->
+```kotlin
+import dev.langchain4j.data.segment.TextSegment
+import dev.langchain4j.model.embedding.EmbeddingModel
+import dev.langchain4j.store.embedding.EmbeddingStore
+import dev.ryvn.kait.rag.DocumentPart
+import dev.ryvn.kait.rag.SearchScope
+import dev.ryvn.kait.rag.langchain4j.LangChain4jDocumentIndex
+
+fun contractIndex(store: EmbeddingStore<TextSegment>, embeddingModel: EmbeddingModel) =
+    LangChain4jDocumentIndex(store, embeddingModel)
+
+suspend fun indexPages(index: LangChain4jDocumentIndex, tenant: String, contractId: String, pages: List<String>) {
+    index.put(
+        documentId = contractId,
+        parts = pages.mapIndexed { i, text -> DocumentPart(text, locator = "page ${i + 1}") },
+        scope = SearchScope("tenant" to tenant),
+    )
+}
+```
+
+Give the index to `searchTools` like any other. `put` splits and embeds the document and stores its scope as metadata.
+
+- Every read sends the scope to the store as a filter, its pairs joined with AND, and tests each hit again. A store that
+  refuses the filter or drops it ends the run ([KAIT-E260](../errors.md#kait-e260)).
+- It finds only what its own `put` stored. In a store that something else filled, a search ends the run
+  ([KAIT-E261](../errors.md#kait-e261)): implement `PassageSearch` for that one.
+- In a scope that holds anything, a vector search always finds something. Set `minScore` to a value you measured with
+  your model.
+- The pages of one query together have at most `maxMatches` passages (50). For a page after them the model reads an error
+  that says more may match.
+
+[Its README](../../kait-rag-langchain4j/README.md) says what the store has to do and what the index cannot see.
 
 ## Your own index
 

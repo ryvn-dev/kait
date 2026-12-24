@@ -4,7 +4,8 @@ Experimental: any of it may change in a minor release, and it needs an opt-in to
 
 Two read tools, `search` and `read_passage`, over documents you index. Every search has a scope your code builds from the
 run context, and you can check a citation against what the tools returned. There are no embeddings, no vector store and no
-file reader: use the small keyword index in memory, or implement `PassageSearch` over an index of your own.
+file reader: use the small keyword index in memory, an index in a LangChain4j store with
+[`kait-rag-langchain4j`](../kait-rag-langchain4j/README.md), or implement `PassageSearch` over an index of your own.
 
 ## Add it
 

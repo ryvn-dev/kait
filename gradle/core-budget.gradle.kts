@@ -256,6 +256,18 @@ project(":kait-rag") {
     )
 }
 
+// The core artifact of LangChain4j and what it brings, one by one: no store and no provider comes with the module.
+project(":kait-rag-langchain4j") {
+    runtimeDependencyBudget(
+        "checkRagLangChain4jBudget",
+        coreDependencyBudget + "project :kait-api" + "project :kait-rag" + "dev.langchain4j:langchain4j-core" +
+            setOf("jackson-annotations", "jackson-core", "jackson-databind").map { "com.fasterxml.jackson.core:$it" } +
+            "org.slf4j:slf4j-api" + "org.jspecify:jspecify",
+        "kait-rag-langchain4j may depend only on kait-rag, its dependency budget and langchain4j-core with Jackson, slf4j-api and jspecify.",
+        "Keep embedding stores and model providers in the application, which passes them to LangChain4jDocumentIndex.",
+    )
+}
+
 // The PDF parser is the module's own; what it brings is listed one by one, so that a new one fails here.
 project(":kait-rag-pdf") {
     runtimeDependencyBudget(

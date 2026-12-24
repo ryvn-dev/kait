@@ -22,6 +22,7 @@ dependencies {
     testImplementation(project(":kait-otel"))
     testImplementation(project(":kait-rag"))
     testImplementation(testFixtures(project(":kait-rag")))
+    testImplementation(project(":kait-rag-langchain4j"))
     testImplementation(project(":kait-store-jdbc"))
     testImplementation(project(":kait-strategies"))
     testImplementation(project(":kait-tools-code"))

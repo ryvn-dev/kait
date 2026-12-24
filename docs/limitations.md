@@ -40,8 +40,10 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   in-memory one that matches words ([guide](guide/retrieval.md)). Kait
   has no embeddings and no vector store of its own, and the tokens of an
   embedding model your index calls are not counted in usage or
-  `withBudget`. The modules that read an uploaded file are experimental
-  and not published, so you can use them only from this repository:
+  `withBudget`. The modules around it are experimental and not
+  published, so you can use them only from this repository:
+  [`kait-rag-langchain4j`](../kait-rag-langchain4j/README.md) searches a
+  LangChain4j embedding store that you bring,
   [`kait-rag-pdf`](../kait-rag-pdf/README.md) reads the text of a PDF
   page by page, without text recognition for scans, and
   [`kait-tools-sheets`](../kait-tools-sheets/README.md) reads workbooks
