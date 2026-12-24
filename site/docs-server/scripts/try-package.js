@@ -2,7 +2,8 @@
 //
 // A registry on this machine serves the tarball as @ryvn-dev/kait@latest and sends every other request on to
 // registry.npmjs.org. With it, an empty npm cache and an empty directory, `npx @ryvn-dev/kait@latest mcp init --client claude`
-// writes .mcp.json, and then the command in that file is started and asked. Nothing is published.
+// writes .mcp.json, and then the command in that file is started and asked. The version it prints, the version the server
+// names and the Kait release its pages describe must be one. Nothing is published.
 
 import assert from 'node:assert/strict';
 import { execFile, execFileSync, spawn } from 'node:child_process';
@@ -55,8 +56,9 @@ Object.assign(env, {
 });
 
 try {
-    const { stdout } = await promisify(execFile)('npx', [`${name}@latest`, 'mcp', 'init', '--client', 'claude'], { cwd: project, env });
-    console.log(stdout.split('\n')[0]);
+    const npx = async (...args) => (await promisify(execFile)('npx', [`${name}@latest`, ...args], { cwd: project, env })).stdout;
+    assert.equal(await npx('--version'), `${version}\n`);
+    console.log((await npx('mcp', 'init', '--client', 'claude')).split('\n')[0]);
     const { command, args } = JSON.parse(await readFile(join(project, '.mcp.json'), 'utf8')).mcpServers.kait;
     console.log(`Starting: ${[command, ...args].join(' ')}`);
 
@@ -78,9 +80,12 @@ try {
     assert.equal(serverInfo.version, version);
     console.log(`${serverInfo.name} ${serverInfo.version} answered after ${Math.round(performance.now() - started)} ms`);
     const address = (await call('search_kait_docs', { query: 'idempotency key' })).split('\n')[1];
-    const page = await call('read_kait_page', { address });
-    assert.match(page, /^#+ /);
-    console.log(`search_kait_docs found ${address}, and read_kait_page returned ${page.length} characters of it`);
+    const section = await call('read_kait_page', { address });
+    assert.match(section, /^#+ /);
+    console.log(`search_kait_docs found ${address}, and read_kait_page returned ${section.length} characters of it`);
+    const [, release] = /^> Kait (\S+)\. /m.exec(await call('read_kait_page', { address: address.split('#')[0] })) ?? [];
+    assert.equal(release, version, `the pages in the package are those of Kait ${release}: build dist/index.json again`);
+    console.log(`The pages are those of Kait ${release}`);
     server.stdin.end();
     assert.equal(await ended, 0);
 } finally {

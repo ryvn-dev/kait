@@ -3,7 +3,9 @@
 Kait is released from a local machine. Building and publishing need
 only a JDK 21 on the `PATH`; the Linux gate before a tag also needs
 Docker, which runs it on JDK 21 and repeats the release rehearsal on
-JDK 17. Commands are shown for Windows (`gradlew.bat`, PowerShell) and
+JDK 17. The documentation site and the npm package also need Python
+3.11 or newer on macOS or Linux, and the npm package Node.js 22 or
+newer. Commands are shown for Windows (`gradlew.bat`, PowerShell) and
 macOS/Linux (`./gradlew`).
 
 CI: GitHub Actions runs `.github/workflows/ci.yml` on every push to
@@ -31,7 +33,10 @@ after it) are experimental. The POMs of `kait-store-jdbc` and
 `kait-tools-sql` name no JDBC driver and that of `kait-otel` no
 OpenTelemetry SDK; these stay the application's own dependencies.
 `gradle/modules.txt` is the checked list. The version is set in one
-place, `version` in the root `build.gradle.kts`. Publishing uses the
+place, `version` in the root `build.gradle.kts`. The npm package of the
+documentation server, `@ryvn-dev/kait` in `site/docs-server`, is
+published under the same version: step 2 copies it, and
+`checkDocsServerVersion` fails when the two differ. Publishing uses the
 [`com.vanniktech.maven.publish`](https://vanniktech.github.io/gradle-maven-publish-plugin/central/)
 Gradle plugin against the Sonatype Central Portal.
 
@@ -41,8 +46,10 @@ time as environment variables in the shell session you publish from.
 
 Only the owner does these: the Central Portal account and namespace,
 the user token, the signing key, putting credentials in a shell,
-the signing dry run, the upload, **Publish**, and the tag. Everything
-else on this page needs no credentials and uploads nothing.
+the signing dry run, the upload, **Publish**, the tag, the
+documentation site, the npm account, `npm publish`, and the hosted
+documentation server. Everything else on this page needs no credentials
+and uploads nothing.
 
 ## One-time setup (owner only)
 
@@ -69,11 +76,16 @@ else on this page needs no credentials and uploads nothing.
    upload.
 6. Back up the secret key outside the repository, for example in the
    password manager. Never copy it into the working tree.
+7. For the npm package, have an npm account that may publish under the
+   scope `@ryvn-dev`, with two-factor authentication switched on. On
+   the page of the package, under **Settings**, **Publishing access**,
+   choose **Require two-factor authentication and disallow tokens**, so
+   that no token can publish it.
 
 ## Every release
 
 Steps 1 to 4 are the pre-tag sequence; they need no publishing
-credentials. Steps 2 and 4 to 12 are owner only. Each step says where
+credentials. Steps 2 and 4 to 13 are owner only. Each step says where
 its commands run: the repository checkout (its root directory), the
 clean copy in `/tmp/kait-release`, or a Windows machine.
 
@@ -82,12 +94,19 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    and `HEAD` is `origin/main`.
 2. Owner, in the repository checkout: make the release commit locally
    and do not push it yet. Set the release version in
-   `build.gradle.kts` (`version = "..."`) and cut the version section
-   in `CHANGELOG.md`: rename `## [Unreleased]` to
-   `## [<version>] - <YYYY-MM-DD>` and drop its "Nothing has been
-   released" sentence. Nobody else cuts a version section; between
-   releases all changes go under `[Unreleased]`. Then check every
-   install snippet:
+   `build.gradle.kts` (`version = "..."`) and copy it to the npm
+   package, which writes its `package.json` and `package-lock.json`
+   and prints the version:
+
+   ```bash
+   npm --prefix site/docs-server version "$(sed -n 's/^ *version = "\(.*\)"$/\1/p' build.gradle.kts)" --no-git-tag-version
+   ```
+
+   Cut the version section in `CHANGELOG.md`: rename
+   `## [Unreleased]` to `## [<version>] - <YYYY-MM-DD>` and drop its
+   "Nothing has been released" sentence. Nobody else cuts a version
+   section; between releases all changes go under `[Unreleased]`. Then
+   check every install snippet:
 
    ```
    git grep -n "io.github.ryvn-dev:" -- README.md llms.txt llms-full.txt docs examples/README.md
@@ -118,8 +137,9 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    order, and stop at the first one that is not `BUILD SUCCESSFUL`.
    If one fails, nothing has reached `main`: drop the local release
    commit, fix the problem in a normal change, and start again at
-   step 1. The Linux gates (sub-steps 1, 3 and 4) are required; the
-   Windows gate (sub-step 5) is recommended.
+   step 1. The Linux gates (sub-steps 1, 3 and 4) and the npm package
+   (sub-step 7) are required; the Windows gate (sub-step 5) is
+   recommended.
 
    1. Linux gate in Docker, on a clean copy of the commit so no local
       build output or untracked file takes part. Start in the
@@ -172,6 +192,9 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         API dump, and fails when the jars of two modules share a path
         under `META-INF/kait/`. The file is generated by
         `generateApiText` at build time and never committed.
+      - npm package: `checkDocsServerVersion` compares the version in
+        `site/docs-server/package.json` and `package-lock.json` with
+        `build.gradle.kts`; its message has the command that copies it.
       - Release rehearsal: `rehearseRelease` (run it alone with
         `./gradlew rehearseRelease`) holds the checks below. All twelve
         modules and `kait-bom` are published unsigned to
@@ -375,6 +398,19 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
       ```
 
       `PostgresApprovalServiceTest` must report 1 test, not skipped.
+
+   7. npm package, back in the repository checkout:
+
+      ```bash
+      (cd site/docs-server && npm ci && npm run build-package)
+      ```
+
+      Step 12 publishes this package when the release can no longer be
+      changed, so whatever breaks it must show here. The command builds
+      the site, tests the package, packs it and tries it, and publishes
+      nothing. It must end with
+      `The pages are those of Kait <version>`, and `git status` must
+      still show nothing to commit.
 4. Owner, back in the repository checkout (`cd` to its root; the
    `/tmp/kait-release` copy has no `.git`, so nothing below works
    there): push the release commit to `main` (`git push origin
@@ -392,8 +428,8 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    `0.1.0-alpha.2` < `0.1.0-beta.1` < `0.1.0`; no `-SNAPSHOT`). Its last
    line is the exact tag command for step 11. Every Central upload task
    (step 7) runs it again first, with `requirePostgresSuite`, and stops
-   when either fails. Steps 5 to 9,
-   11 and 12 run in the repository checkout.
+   when either fails. Steps 5 to 9 and
+   11 to 13 run in the repository checkout.
 5. Open a new terminal for the credentials, so they disappear when it
    closes, and `cd` to the repository root in it. PowerShell:
 
@@ -507,7 +543,96 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
     (`git tag v<version> <commit>`), then `git push origin v<version>`.
     Then publish the documentation site from that commit, as
     [site/README.md](site/README.md#publish-it) says.
-12. Add a new empty `## [Unreleased]` section above the released one
+12. Publish the npm package of the documentation server from the same
+    commit, once its site is up: the package holds the pages of that
+    site, and its search returns their addresses. The commands run in
+    `site/docs-server`.
+
+    1. Build the package:
+
+       ```bash
+       cd site/docs-server
+       npm ci
+       npm run build-package
+       ```
+
+       It builds the site (`./gradlew site`) and `dist/index.json` from
+       it, runs `npm test`, and packs
+       `dist/ryvn-dev-kait-<version>.tgz`. Then `scripts/try-package.js`
+       serves the tarball from a registry on this machine and uses it as
+       a user will: `npx`, an empty npm cache, an empty directory. The
+       last lines must be:
+
+       ```text
+       kait-docs <version> answered after <n> ms
+       search_kait_docs found https://ryvn-dev.github.io/kait/..., and read_kait_page returned <n> characters of it
+       The pages are those of Kait <version>
+       ```
+
+    2. List what would be published, without publishing it:
+
+       ```bash
+       npm publish ./dist/ryvn-dev-kait-<version>.tgz --tag latest --dry-run
+       ```
+
+       It must show `version: <version>`, `total files: 8` (`LICENSE`,
+       `README.md`, `package.json`, `dist/index.json` and four files in
+       `src/`) and `with tag latest and public access (dry-run)`. A
+       warning that you are not logged in is expected here. Keep the
+       `./`: npm reads `dist/<name>` as a GitHub repository.
+    3. Publish:
+
+       ```bash
+       npm login
+       npm publish ./dist/ryvn-dev-kait-<version>.tgz --tag latest
+       ```
+
+       npm asks for the second factor and must end with
+       `+ @ryvn-dev/kait@<version>`. This is permanent: a published
+       version can never be changed or used again, not even after it was
+       removed.
+
+       The tag is always written out. npm refuses a version with a
+       suffix, such as `0.3.0-alpha.1`, without one, and everybody runs
+       `@ryvn-dev/kait@latest`. As long as every Kait release has a
+       suffix, the newest is `latest`. From the first release without a
+       suffix on, `latest` stays on the newest release without one, and
+       a release with a suffix is published with `--tag next`.
+    4. Check what the registry has:
+
+       ```bash
+       npm view @ryvn-dev/kait dist-tags --json --prefer-online
+       npm view @ryvn-dev/kait@<version> dist.shasum --prefer-online
+       shasum dist/ryvn-dev-kait-<version>.tgz
+       (cd "$(mktemp -d)" && npm_config_cache="$PWD/cache" npx --yes @ryvn-dev/kait@latest --version)
+       ```
+
+       `latest` must be `<version>`, the two checksums the same, and the
+       last command must print `<version>`. When the registry still
+       gives the state before, wait some minutes and ask again. When
+       `next` is listed with an older version than `latest`, remove it:
+       `npm dist-tag rm @ryvn-dev/kait next`. Then `npm logout`.
+    5. Deploy the hosted server with the same `dist/index.json`, as
+       [CONTRIBUTING.md](site/docs-server/CONTRIBUTING.md#the-hosted-server)
+       says.
+
+    When `npm publish` ends with an error or without an answer, do not
+    run it again before you know what the registry has:
+
+    ```bash
+    npm view @ryvn-dev/kait@<version> dist.shasum --prefer-online
+    ```
+
+    - `E404`, some minutes later too: nothing was published. Remove the
+      cause (`ENEEDAUTH` means `npm login`) and publish the same tarball
+      again.
+    - The checksum of your tarball: it was published, and only the answer
+      was lost. Go on with the checks. When `latest` is not this version:
+      `npm dist-tag add @ryvn-dev/kait@<version> latest`.
+    - Another checksum: another tarball has this version, and it cannot
+      be replaced. Go on as for a bad release
+      ([below](#dropping-a-bad-release)).
+13. Add a new empty `## [Unreleased]` section above the released one
     in `CHANGELOG.md`, commit, and push to `main`. The version in
     `build.gradle.kts` stays the released one: Kait has no `-SNAPSHOT`
     or development version (see "No snapshot channel"), and the next
@@ -566,3 +691,14 @@ before the next release.
 2. After **Publish**: the version cannot be removed. Fix the problem,
    release the next version (for example `0.1.0-alpha.2`), and record
    in `CHANGELOG.md` that the previous version must not be used.
+3. The npm package after `npm publish`: this version cannot be replaced
+   either. Give `latest` back to the last good version and put a warning
+   on the bad one:
+
+   ```bash
+   npm dist-tag add @ryvn-dev/kait@<last good version> latest
+   npm deprecate @ryvn-dev/kait@<version> "<what is wrong>"
+   ```
+
+   The package has Kait's version, so the corrected one comes with the
+   next Kait release.

@@ -343,3 +343,25 @@ tasks.register("checkModuleManifest") {
         logger.lifecycle("Module manifest: ${manifest.size} modules match settings, publishing, ${pages.files.size} module lists, and the RELEASING.md artifact list.")
     }
 }
+
+tasks.register("checkDocsServerVersion") {
+    group = "verification"
+    description = "Checks that the npm package of the docs server has the version of this build in site/docs-server/package.json and package-lock.json."
+    val release = version.toString()
+    val manifest = file("site/docs-server/package.json")
+    val lock = file("site/docs-server/package-lock.json")
+    inputs.files(manifest, lock)
+    inputs.property("release", release)
+    doLast {
+        fun read(json: File) = groovy.json.JsonSlurper().parse(json) as Map<*, *>
+        val locked = read(lock)
+        val stated = setOf(read(manifest)["version"], locked["version"], ((locked["packages"] as Map<*, *>)[""] as Map<*, *>)["version"])
+        if (stated != setOf(release)) {
+            throw GradleException(
+                "site/docs-server/package.json and package-lock.json have version ${stated.joinToString()}, but build.gradle.kts has $release, " +
+                    "and the npm package is published under Kait's version. Run: npm --prefix site/docs-server version $release --no-git-tag-version --allow-same-version",
+            )
+        }
+        logger.lifecycle("Docs server: its npm package has version $release, the version of this build.")
+    }
+}

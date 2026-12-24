@@ -36,7 +36,7 @@
   },
   "scripts": {
     "build-package": "../../gradlew -p ../.. -q site && node scripts/build-index.js ../../build/site/kait https://ryvn-dev.github.io/kait/ && npm test && npm pack --pack-destination dist && node scripts/try-package.js dist/ryvn-dev-kait-$npm_package_version.tgz",
-    "prepublishOnly": "echo 'Publish the tarball that npm run build-package makes: see Publishing in README.md.' && exit 1",
+    "prepublishOnly": "echo 'Publish the tarball that npm run build-package makes: see RELEASING.md of the repository.' && exit 1",
     "build-index": "node scripts/build-index.js",
     "measure": "node scripts/measure.js",
     "serve": "node scripts/serve.js",

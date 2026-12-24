@@ -41,3 +41,21 @@ test('the page has the command of every client, and every command is a real one'
         for (const name of named) assert.ok(Object.hasOwn(clients, name), `${where}: ${name}`);
     }
 });
+
+test('the README shows how each client is set up and which file that changes', () => {
+    for (const [name, client] of Object.entries(clients)) {
+        const row = readme.split('\n').filter(line => line.startsWith(`| ${client.label} |`));
+        assert.equal(row.length, 1, client.label);
+        assert.ok(row[0].includes(`\`${name}\``), row[0]);
+        assert.ok(row[0].includes(client.files ? `\`${client.files[0]}\`` : '`~/.codex/config.toml`'), row[0]);
+    }
+    assert.ok(readme.includes('\nnpx @ryvn-dev/kait@latest mcp init --client claude\n'));
+    assert.ok(readme.includes('\nnpx @ryvn-dev/kait@latest mcp\n'));
+    assert.ok(clients.codex.steps.includes(/^codex mcp add .*$/m.exec(readme)[0]));
+});
+
+test('the README has full addresses only, because the package page has no file beside it', () => {
+    const targets = [...readme.matchAll(/\]\(([^)]+)\)/g)].map(([, target]) => target);
+    assert.ok(targets.length > 0);
+    for (const target of targets) assert.match(target, /^(https:\/\/|#)/);
+});

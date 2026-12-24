@@ -106,5 +106,6 @@ needed for it.
 ## A docs server for coding agents
 
 `docs-server/` holds a small read-only MCP server that searches and returns these pages for a coding agent. It is the npm
-package `kait`, which runs on the user's machine, and a hosted server on Cloudflare Workers. `docs/mcp.md` is its page for
-users. The site build does not build it: its own `README.md` says how to pack and publish it.
+package `@ryvn-dev/kait`, which runs on the user's machine, and a hosted server on Cloudflare Workers. `docs/mcp.md` is its
+page for users, and its own `README.md` the page of the package on npm. The site build does not build it:
+[CONTRIBUTING.md](docs-server/CONTRIBUTING.md) there says how to build, test, pack and publish it.
