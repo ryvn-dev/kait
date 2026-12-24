@@ -3,9 +3,12 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ConversationStore
-import dev.ryvn.kait.FileContentPart
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FileContentPart
+import dev.ryvn.kait.FileStore
+import dev.ryvn.kait.FileStoreProvider
 import dev.ryvn.kait.RunLeases
+import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.ToolApproval
 import dev.ryvn.kait.ToolContent
 import dev.ryvn.kait.ToolDecision
@@ -22,11 +25,12 @@ import dev.ryvn.kait.released.Worker
 import dev.ryvn.kait.runScope
 import dev.ryvn.kait.strategies.readChildren
 import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.toolFile
+import java.io.ByteArrayInputStream
+import java.security.MessageDigest
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.io.ByteArrayInputStream
-import java.security.MessageDigest
 
 /** A [Worker] process of this build whose application already uses what the released version does not have. */
 internal object NewestWorker {
@@ -40,11 +44,23 @@ internal object NewestWorker {
 }
 
 /**
+ * The worker's store, a wrapper compiled against the released version, as its application offers a file store after the
+ * upgrade: the files go to the tables of the same database.
+ */
+private class WithFiles(private val inner: RunLeases) : RunRecords by (inner as RunRecords), RunLeases, FileStoreProvider {
+    override val fileStore: FileStore by lazy { NewestWorker.database.let { JdbcFileStore(it.dataSource(), it.dialect, it.prefix) } }
+
+    override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = inner.withRunLease(runId, block)
+
+    override suspend fun checkRunLease(runId: String) = inner.checkRunLease(runId)
+}
+
+/**
  * A [Desk] that asks about a payment once all of the turn's payments come to more than [Desk.SMALL], can take a read step,
- * and whose notes answer with more than a model is sent. That on "b" answers with a part and artifacts too.
+ * and whose notes answer with more than a model is sent. That on "b" answers with a part, a file it keeps and artifacts too.
  */
 private class NewestDesk(store: RunLeases, conversations: ConversationStore, outside: Outside, worker: String, stops: Stops) :
-    Desk(store, conversations, outside, worker, stops) {
+    Desk(WithFiles(store), conversations, outside, worker, stops) {
 
     override fun ToolsBuilder<String>.approvalOfPayments(): ToolApproval<Price, String> = requireApproval(
         principal = { _, principal -> principal },
@@ -64,7 +80,8 @@ private class NewestDesk(store: RunLeases, conversations: ConversationStore, out
         ) { entry, _, key ->
             val noted = ToolContent(write("noted", entry.run, entry.item, key) + "\n" + "x".repeat(NOTE_CHARS))
             if (entry.item == "a") return@writeTool noted
-            noted.withParts(listOf(UnknownContentPart("place", buildJsonObject { put("shelf", 3) }))).withArtifact("by", "alice")
+            val place = UnknownContentPart("place", buildJsonObject { put("shelf", 3) })
+            noted.withParts(listOf(place, toolFile("the note on ${entry.item}".toByteArray(), name = "note.txt"))).withArtifact("by", "alice")
         }
     }
 

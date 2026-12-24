@@ -14,6 +14,7 @@ import dev.ryvn.kait.released.Errand
 import dev.ryvn.kait.released.Price
 import dev.ryvn.kait.released.WorkerProcess
 import dev.ryvn.kait.start
+import dev.ryvn.kait.FileContentPart
 import dev.ryvn.kait.store.jdbc.Build.Current
 import dev.ryvn.kait.store.jdbc.Build.Released
 import dev.ryvn.kait.test.FakeModel
@@ -333,7 +334,10 @@ abstract class TwoVersionTest {
         store().decideApproval(run, asked, approved = true, decidedBy = "manager-bob")
         val text = newest.must("approvedNote", run).text("text")!!
         val view = worker(Current).must("view", run)
-        assertEquals(setOf("v", "outcome", "text", "parts", "artifacts"), view.step("note@1").getValue("result").jsonObject.keys)
+        val end = view.step("note@1").getValue("result").jsonObject
+        assertEquals(setOf("v", "outcome", "text", "parts", "artifacts"), end.keys)
+        assertEquals(listOf("place", "file"), end.getValue("parts").jsonArray.map { it.jsonObject.getValue("type").jsonPrimitive.content })
+        assertEquals(run, end.getValue("parts").jsonArray.last().jsonObject.getValue("payload").jsonObject.text("run"), "the file part names its run")
 
         assertEquals(text, worker(Released).must("approvedNote", run).text("text"), "read back from the step")
 
@@ -347,7 +351,11 @@ abstract class TwoVersionTest {
         newest.must("start", turn.run, "errand" to turn.errand)
         val conversations = storage.database.conversations(storage.database.dataSource())
         val said = conversations.load("conversation-${turn.run}").messages
-        assertEquals(listOf(emptyList(), listOf("place")), said.filterIsInstance<Message.ToolOutput>().map { output -> output.parts.map { it.type } })
+        assertEquals(listOf(emptyList(), listOf("place", "file")), said.filterIsInstance<Message.ToolOutput>().map { output -> output.parts.map { it.type } })
+        val file = said.filterIsInstance<Message.ToolOutput>().last().parts.filterIsInstance<FileContentPart>().single()
+        assertEquals(turn.run, file.run, "the part names the run that holds the file")
+        assertContains(said.filterIsInstance<Message.ToolOutput>().last().text, "[file note.txt, text/plain, ${file.bytes} bytes]")
+        assertEquals("the note on b", JdbcFileStore(storage.database.dataSource(), storage.database.dialect, storage.database.prefix).open(turn.run, file.id)!!.use { String(it.readBytes()) })
 
         assertEquals("KAIT-E217", worker(Released).ask("view", turn.run).text("refused"))
 
