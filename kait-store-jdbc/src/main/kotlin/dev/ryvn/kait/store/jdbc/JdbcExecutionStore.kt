@@ -688,14 +688,44 @@ public class JdbcExecutionStore(
         require(limit > 0) { "limit must be positive; got $limit." }
         return withContext(dispatcher) {
             transactions.run { connection ->
-                val read = { row: ResultSet ->
-                    val runId = row.getString(1)
-                    RunSnapshot(runId, runStatusOf(runs, runId, row.getString(3)), decodeRunPayload(runs, runId, row.getString(4)), row.getLong(2))
-                }
-                if (afterRunId == null) connection.query(listFirstSql, limit, read = read)
-                else connection.query(listAfterSql, afterRunId, limit, read = read)
+                if (afterRunId == null) connection.query(listFirstSql, limit, read = ::snapshotOf)
+                else connection.query(listAfterSql, afterRunId, limit, read = ::snapshotOf)
             }
         }
+    }
+
+    /** The run of a row that holds its id, version, status and payload. */
+    private fun snapshotOf(row: ResultSet): RunSnapshot {
+        val runId = row.getString(1)
+        return RunSnapshot(runId, runStatusOf(runs, runId, row.getString(3)), decodeRunPayload(runs, runId, row.getString(4)), row.getLong(2))
+    }
+
+    override suspend fun listRuns(limit: Int, afterRunId: String?, status: RunStatus?, idempotencyKey: String?): List<RunSnapshot> {
+        require(limit > 0) { "limit must be positive; got $limit." }
+        require(idempotencyKey == null || '\u0000' !in idempotencyKey) { "idempotencyKey must not hold a NUL character: no store finds a run by such a key." }
+        val (sql, parameters) = listRunsQuery(limit, afterRunId, status, idempotencyKey)
+        return withContext(dispatcher) {
+            transactions.run { connection -> connection.query(sql, *parameters.toTypedArray(), read = ::snapshotOf) }
+        }
+    }
+
+    /** The statement of [listRuns] and its parameters. A key the index holds is asked for as [INDEXED_KEY] says; any other reads every step. */
+
+    internal fun listRunsQuery(limit: Int, afterRunId: String?, status: RunStatus?, idempotencyKey: String?): Pair<String, List<Any?>> {
+        val clauses = ArrayList<String>()
+        val parameters = ArrayList<Any?>()
+        fun narrow(clause: String, value: Any?) {
+            clauses += clause
+            parameters += value
+        }
+        afterRunId?.let { narrow("run_id > ?", it) }
+        status?.let { narrow("status = ?", runStatusColumn(it)) }
+        idempotencyKey?.let { key ->
+            val indexed = if (key.codePointCount(0, key.length) <= INDEXED_KEY_LENGTH) " AND $INDEXED_KEY" else ""
+            narrow("run_id IN (SELECT run_id FROM $steps WHERE idempotency_key = ?$indexed)", key)
+        }
+        val where = if (clauses.isEmpty()) "" else clauses.joinToString(" AND ", prefix = "WHERE ", postfix = " ")
+        return "SELECT run_id, version, status, payload FROM $runs ${where}ORDER BY run_id LIMIT ?" to parameters + limit
     }
 
     override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long {
@@ -1463,11 +1493,14 @@ private const val SCHEMA_COMPONENT = "execution"
 /** The marker row that names the oldest version whose code may use the tables. */
 private const val READS_COMPONENT = "execution_reads"
 
+/** The most characters of a key in the index. Both databases count a character outside the BMP as one. */
+private const val INDEXED_KEY_LENGTH = 512
+
 /**
  * The steps in the index of idempotency keys: a key may be of any length, and an entry of a PostgreSQL index may not. A
  * query for a key uses the index when it repeats this condition.
  */
-private const val INDEXED_KEY = "length(idempotency_key) <= 512"
+private const val INDEXED_KEY = "length(idempotency_key) <= $INDEXED_KEY_LENGTH"
 
 private const val UNFINISHED = "status IN ('running', 'waiting')"
 

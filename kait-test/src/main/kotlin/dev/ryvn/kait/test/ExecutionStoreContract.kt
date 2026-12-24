@@ -7,6 +7,7 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunOutcome
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.time.Clock
@@ -834,6 +836,43 @@ public abstract class ExecutionStoreContract {
             next,
         )
         assertEquals(emptyList<RunSnapshot>(), last)
+    }
+
+    @Test
+    public fun `listing runs pages through all of them, finished ones too, and each filter narrows the list`(): Unit = runBlocking {
+        fun ids(runs: List<RunSnapshot>): List<String> = runs.map { it.runId }
+        try {
+            store.listRuns(limit = 1)
+        } catch (refused: KaitConfigurationException) {
+            assumeTrue(refused.code != "KAIT-E239", "This store does not implement listRuns.")
+            throw refused
+        }
+        suspend fun paid(runId: String, status: RunStatus, vararg keys: String): Long {
+            var version = store.saveRun(runId, RunStatus.Running, state(runId), RunSnapshot.NO_VERSION)
+            keys.forEachIndexed { at, key -> version = store.startStep(runId, StepKey("pay-$at", 1), json("tool" to "pay", "idempotencyKey" to key), version) }
+            return store.saveRun(runId, status, state("$runId saved"), version)
+        }
+        val r1 = paid("r1", RunStatus.Finished, "order-7", "order-8")
+        val r2 = paid("r2", RunStatus.Waiting)
+        paid("r3", RunStatus.Running, "order-7", "order-7")
+        paid("r4", RunStatus.Finished, "order-70")
+
+        val first = store.listRuns(limit = 2)
+        assertEquals(
+            listOf(RunSnapshot("r1", RunStatus.Finished, state("r1 saved"), r1), RunSnapshot("r2", RunStatus.Waiting, state("r2 saved"), r2)),
+            first,
+        )
+        assertEquals(listOf("r3", "r4"), ids(store.listRuns(limit = 2, afterRunId = first.last().runId)))
+        assertEquals(emptyList<String>(), ids(store.listRuns(limit = 2, afterRunId = "r4")))
+        assertEquals(listOf("r1", "r4"), ids(store.listRuns(limit = 10, status = RunStatus.Finished)))
+        assertEquals(listOf("r2"), ids(store.listRuns(limit = 10, status = RunStatus.Waiting)))
+        assertEquals(listOf("r1", "r3"), ids(store.listRuns(limit = 10, idempotencyKey = "order-7")))
+        assertEquals(listOf("r1"), ids(store.listRuns(limit = 1, idempotencyKey = "order-7")))
+        assertEquals(listOf("r3"), ids(store.listRuns(limit = 10, afterRunId = "r1", idempotencyKey = "order-7")))
+        assertEquals(listOf("r3"), ids(store.listRuns(limit = 10, status = RunStatus.Running, idempotencyKey = "order-7")))
+        assertEquals(emptyList<String>(), ids(store.listRuns(limit = 10, idempotencyKey = "order")))
+        rejects { store.listRuns(limit = 0) }
+        rejects { store.listRuns(limit = 10, idempotencyKey = "order\u0000") }
     }
 
     @Test

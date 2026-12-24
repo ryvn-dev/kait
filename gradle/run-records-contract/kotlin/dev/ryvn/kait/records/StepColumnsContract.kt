@@ -8,6 +8,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.Turn
@@ -15,6 +16,7 @@ import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.core.reconcileFailed
+import dev.ryvn.kait.core.toolWrites
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.runScope
 import dev.ryvn.kait.start
@@ -144,6 +146,49 @@ abstract class StepColumnsContract {
         store.startStep("bound", step, buildJsonObject { put("tool", "book_hotel"); put("approvalId", "approval-1"); put("idempotencyKey", "k") }, v)
 
         assertEquals(mapOf("book" to listOf("book_hotel", "k", null)), stepColumns("bound"))
+    }
+
+    @Test
+    fun `a run is found by the key of a write it made, and a refused write leaves no key to find`() = runBlocking {
+        val store = columnStore()
+        for (decision in listOf("approve", "reject", "fail")) {
+            val agent = bookingAgent(store) { hotel -> if (decision == "fail") throw ToolException("book_hotel", "$hotel is full") else "booked $hotel" }
+            val approval = (agent.start("Book the Grand", Unit, decision, owner = owner) as Turn.AwaitingApproval).approvals.single().approvalId
+            assertEquals(false, decision in store.listRuns(limit = 10, idempotencyKey = "book:Grand").map { it.runId }, "a paused call used no key yet")
+            agent.resume(
+                decision, Unit, owner,
+                if (decision == "reject") ApprovalDecision.reject(approval, by = "manager", message = "No.") else ApprovalDecision.approve(approval, by = "manager"),
+            )
+        }
+
+        val found = store.listRuns(limit = 10, idempotencyKey = "book:Grand")
+
+        assertEquals(listOf("approve" to RunStatus.Finished, "fail" to RunStatus.Finished), found.map { it.runId to it.status })
+        assertEquals(
+            listOf(ToolCallOutcome.Completed, ToolCallOutcome.Failed),
+            found.map { store.loadRun(it.runId)!!.toolWrites().single { write -> write.idempotencyKey == "book:Grand" }.outcome },
+        )
+    }
+
+    /** 512 characters are the most the JDBC store keeps in its index; a character outside the BMP is one, and two of a String. */
+    @Test
+    fun `a run is found by a key of any length and any characters, and only by the whole key`() = runBlocking {
+        val store = columnStore()
+        val wide = "\uD83D\uDE00"
+        val keys = listOf(
+            "k", "K", "k ", "k%", "k'; --", "", "\u00e9", "e\u0301", "k".repeat(511), "k".repeat(512), "k".repeat(513), longKey, longKey.dropLast(1),
+            wide.repeat(256), wide.repeat(257), wide.repeat(512), wide.repeat(513),
+        )
+        keys.forEachIndexed { at, key ->
+            val v = store.saveRun("run-${at + 10}", RunStatus.Running, JsonPrimitive("state"), RunSnapshot.NO_VERSION)
+            store.startStep("run-${at + 10}", StepKey("pay", 1), intent("pay", key), v)
+        }
+
+        keys.forEachIndexed { at, key ->
+            val found = store.listRuns(limit = 10, idempotencyKey = key).map { it.runId }
+            assertEquals(listOf("run-${at + 10}"), found, "the key of ${key.length} characters that starts with '${key.take(4)}'")
+        }
+        assertEquals(emptyList<RunSnapshot>(), store.listRuns(limit = 10, idempotencyKey = longKey + "x"))
     }
 
     private fun intent(tool: String, key: String) = buildJsonObject { put("v", 1); put("tool", tool); put("idempotencyKey", key) }

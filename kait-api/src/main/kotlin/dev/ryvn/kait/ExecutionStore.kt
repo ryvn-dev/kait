@@ -66,6 +66,34 @@ public interface ExecutionStore {
      */
     public suspend fun listResumableRuns(limit: Int, afterRunId: String? = null): List<RunSnapshot>
 
+    /**
+     * Experimental: at most [limit] runs, finished ones included, ordered by run id, after [afterRunId] when given: pass
+     * the last id of a page to get the next. Each filter given narrows the list: the runs with [status], and the runs
+     * that started a write under [idempotencyKey], which is what the tool's `idempotencyKey` returned for it. An
+     * application that has such a key, from the other system or from its own order number, finds the run with it, and
+     * `toolWrites` of kait-core tells how the write ended.
+     *
+     * An empty list for a key does not say that the write was never made. Only a step of a stored run holds a key: a
+     * write of a turn, or one called with `callAfterApproval`. A write of `invoke` or `stream` is in no step, a call
+     * refused before it started used no key, and a run that was deleted is not found. Ask the other system by the key.
+     *
+     * The JDBC store finds a key of up to 512 characters in an index. For a longer one it reads every step it keeps, so
+     * the call takes longer the more runs there are; keep keys short. The in-memory store always reads every step. A key
+     * with a NUL character throws IllegalArgumentException, because no store keeps such a key where it can be found.
+     * The default throws KaitConfigurationException KAIT-E239 for a store that does not list its runs.
+     */
+    @ExperimentalKaitApi
+    public suspend fun listRuns(
+        limit: Int,
+        afterRunId: String? = null,
+        status: RunStatus? = null,
+        idempotencyKey: String? = null,
+    ): List<RunSnapshot> = throw KaitConfigurationException(
+        "KAIT-E239",
+        "This execution store does not list its runs by status or idempotency key, so no run was looked for. Use " +
+            "InMemoryExecutionStore or JdbcExecutionStore, or implement listRuns in your store.",
+    )
+
     /** Creates the run when [expectedVersion] is [RunSnapshot.NO_VERSION], otherwise replaces its status and state, and returns the new version. */
     public suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long
 

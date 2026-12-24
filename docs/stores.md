@@ -72,7 +72,7 @@ store failed keeps its state, so `resume` it with its run id once the
 database answers.
 
 The driver's own `SQLException` comes from the calls over many runs
-(`listResumableRuns`, `listApprovals`, `approvalByReference`,
+(`listResumableRuns`, `listRuns`, `listApprovals`, `approvalByReference`,
 `deleteFinishedRuns`), from `now`, `withRunLease`, `createSchema` and
 `migrateSchema`, and from every call of `JdbcConversationStore`.
 

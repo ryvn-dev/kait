@@ -616,6 +616,8 @@ public abstract interface class dev/ryvn/kait/ExecutionStore {
 	public static synthetic fun listApprovals$default (Ldev/ryvn/kait/ExecutionStore;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun listResumableRuns (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun listResumableRuns$default (Ldev/ryvn/kait/ExecutionStore;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun listRuns (ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listRuns$default (Ldev/ryvn/kait/ExecutionStore;ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun loadApproval (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun loadRun (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun now (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -632,6 +634,8 @@ public final class dev/ryvn/kait/ExecutionStore$DefaultImpls {
 	public static fun listApprovals (Ldev/ryvn/kait/ExecutionStore;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun listApprovals$default (Ldev/ryvn/kait/ExecutionStore;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun listResumableRuns$default (Ldev/ryvn/kait/ExecutionStore;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun listRuns (Ldev/ryvn/kait/ExecutionStore;ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listRuns$default (Ldev/ryvn/kait/ExecutionStore;ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/ExecutionStoreKt {
@@ -1122,6 +1126,7 @@ public final class dev/ryvn/kait/RunLeases$DefaultImpls {
 	public static fun approveWithArguments (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun decideApproval (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun listApprovals (Ldev/ryvn/kait/RunLeases;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun listRuns (Ldev/ryvn/kait/RunLeases;ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/RunOutcome : java/lang/Enum {
@@ -1151,6 +1156,7 @@ public final class dev/ryvn/kait/RunRecords$DefaultImpls {
 	public static fun approveWithArguments (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun decideApproval (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun listApprovals (Ldev/ryvn/kait/RunRecords;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun listRuns (Ldev/ryvn/kait/RunRecords;ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/RunRegistry {

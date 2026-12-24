@@ -22,6 +22,7 @@ import javax.sql.DataSource
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 
 /**
  * [StepColumnsContract] on a JDBC store, plus what only the tables show: which versions may use them, and how
@@ -154,19 +155,39 @@ abstract class JdbcStepColumnsTest : StepColumnsContract() {
     }
 
     @Test
-    fun `the steps of a key are read from the index of keys`() = runBlocking {
+    fun `the runs of a key are read from the index of keys, and those of a key longer than it holds from every step`() = runBlocking {
         storedSteps(columnStore(), 5)
-        val query = "SELECT run_id FROM ${tablePrefix}steps WHERE idempotency_key = 'pay:1' AND length(idempotency_key) <= 512"
-        val plan = newDataSource().connection.use { connection ->
-            connection.createStatement().use { statement ->
-                if (dialect == JdbcDialect.PostgreSql) statement.execute("SET enable_seqscan = off")
-                statement.executeQuery(if (dialect == JdbcDialect.Sqlite) "EXPLAIN QUERY PLAN $query" else "EXPLAIN $query").use { row ->
+        fun plan(vararg filters: Pair<String, Any?>): String = newDataSource().connection.use { connection ->
+            val given = filters.toMap()
+            val (query, values) = store().listRunsQuery(10, given["after"] as String?, given["status"] as RunStatus?, given["key"] as String?)
+            if (dialect == JdbcDialect.PostgreSql) connection.createStatement().use { it.execute("SET enable_seqscan = off") }
+            connection.prepareStatement(if (dialect == JdbcDialect.Sqlite) "EXPLAIN QUERY PLAN $query" else "EXPLAIN $query").use { statement ->
+                values.forEachIndexed { at, value -> statement.setObject(at + 1, value) }
+                statement.executeQuery().use { row ->
                     buildList { while (row.next()) add(row.getString(row.metaData.columnCount)) }.joinToString("\n")
                 }
             }
         }
-        assertContains(plan, "${tablePrefix}steps_by_key")
-        assertEquals(listOf(listOf("many")), rows(query))
+        val index = "${tablePrefix}steps_by_key"
+        val everyFilter = arrayOf("key" to "pay:1", "after" to "a", "status" to RunStatus.Running)
+
+        for (asked in listOf(arrayOf("key" to "pay:1"), arrayOf("key" to "k".repeat(512)), everyFilter)) assertContains(plan(*asked), index)
+        for (asked in listOf(arrayOf("key" to "k".repeat(513)), arrayOf("after" to "a"), emptyArray())) assertFalse(index in plan(*asked))
+        assertEquals(listOf("many"), store().listRuns(10, "a", RunStatus.Running, "pay:1").map { it.runId })
+    }
+
+    @Test
+    fun `a run whose step a process of version 6 wrote is found by its key once migrateSchema ran again`() = runBlocking {
+        val store = columnStore()
+        for (run in listOf("old", "new")) {
+            store.startStep(run, StepKey("pay", 1), intent("pay:1"), store.saveRun(run, RunStatus.Running, JsonPrimitive("state"), RunSnapshot.NO_VERSION))
+        }
+        execute("UPDATE ${tablePrefix}steps SET tool = NULL, idempotency_key = NULL WHERE run_id = 'old'")
+        assertEquals(listOf("new"), store.listRuns(limit = 10, idempotencyKey = "pay:1").map { it.runId })
+
+        store().migrateSchema()
+
+        assertEquals(listOf("new", "old"), store.listRuns(limit = 10, idempotencyKey = "pay:1").map { it.runId })
     }
 
     @Test

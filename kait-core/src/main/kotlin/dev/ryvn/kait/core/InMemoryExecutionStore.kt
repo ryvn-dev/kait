@@ -123,6 +123,20 @@ public class InMemoryExecutionStore(
         }
     }
 
+    override suspend fun listRuns(limit: Int, afterRunId: String?, status: RunStatus?, idempotencyKey: String?): List<RunSnapshot> {
+        require(limit > 0) { "limit must be positive; got $limit." }
+        require(idempotencyKey == null || '\u0000' !in idempotencyKey) { "idempotencyKey must not hold a NUL character: no store finds a run by such a key." }
+        return synchronized(runs) {
+            runs.values.asSequence()
+                .filter { run -> (afterRunId == null || run.snapshot.runId > afterRunId) && (status == null || run.snapshot.status == status) }
+                .filter { run -> idempotencyKey == null || run.steps.values.any { stepColumns(it).idempotencyKey == idempotencyKey } }
+                .map { it.snapshot }
+                .sortedBy { it.runId }
+                .take(limit)
+                .toList()
+        }
+    }
+
     override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long {
         require(expectedVersion >= 0) {
             "expectedVersion must be RunSnapshot.NO_VERSION (0) or a version returned by the store; got $expectedVersion."

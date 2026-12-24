@@ -371,6 +371,7 @@ public class AnswerRejectedException(
  *   does not have or no longer waits for), E140 and E142 (changed arguments the approval cannot take, or over the
  *   argument limits), E219 (a runtime without turns), E220 (no execution store), E221 (resumed under another agent
  *   setup), E222 (no owner), E223 (a store that does not record changed arguments).
+ * - Stored runs: E239 (a store that does not list its runs).
  * - Setup rejected before it runs: E207 (schema root), E209 (a transient retry under `WriteRepeat.NewWrite`), E210
  *   (history without a checkpointer, or a durable call without a store), E211 (external write without `allow` or an
  *   idempotency key choice), E212 (unsendable content part), E213 (tool name), E214 (retry settings), E216 (agent

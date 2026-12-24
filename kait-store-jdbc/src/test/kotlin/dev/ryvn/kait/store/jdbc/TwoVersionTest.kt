@@ -3,10 +3,13 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.core.toolWrites
 import dev.ryvn.kait.released.Errand
 import dev.ryvn.kait.released.WorkerProcess
 import dev.ryvn.kait.store.jdbc.Build.Current
 import dev.ryvn.kait.store.jdbc.Build.Released
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
@@ -243,12 +246,33 @@ abstract class TwoVersionTest {
             "SELECT tool, idempotency_key, outcome FROM ${storage.database.prefix}steps WHERE run_id = '${turn.run}'",
         )
         assertEquals(listOf(listOf(null, null, null)), columns(), "the released version does not know the columns")
+        assertEquals(emptyList(), runsThatWrote("pay:${turn.run}:a"), "so nobody finds its key")
+        assertEquals(listOf("pay:${turn.run}:a" to ToolCallOutcome.Completed), turn.writes(), "and yet the step holds it")
 
         assertEquals("KAIT-E217", worker(Released).ask("createSchema").text("refused"))
         worker(Current).must("migrateSchema")
 
         assertEquals(listOf(listOf("pay", "pay:${turn.run}:a", "completed")), columns())
+        assertEquals(listOf(turn.run), runsThatWrote("pay:${turn.run}:a"))
         turn.assertFinished("done: paid a", "pay:${turn.run}:a")
+    }
+
+    @Test
+    fun aWriteThisBuildStartedAndTheReleasedVersionEndedIsFoundByItsKeyAndReadAsEnded() {
+        val turn = Turn(Errand.Payment)
+        val key = "pay:${turn.run}:a"
+        turn.killedIn(Current, "after a", "resume", "approve" to turn.pausedBy(Released))
+        assertEquals(listOf(turn.run), runsThatWrote(key))
+        assertEquals(listOf(key to ToolCallOutcome.Unknown), turn.writes())
+
+        worker(Released).must("reconcile", turn.run, "found" to "found")
+
+        val kept = "SELECT state, outcome FROM ${storage.database.prefix}steps WHERE run_id = '${turn.run}'"
+        assertEquals(listOf(listOf("completed", null)), storage.database.rows(kept), "the released version leaves the outcome empty")
+        assertEquals(listOf(turn.run), runsThatWrote(key))
+        assertEquals(listOf(key to ToolCallOutcome.Completed), turn.writes())
+        turn.does(Current, "resume")
+        turn.assertFinished("done: found", key)
     }
 
     @Test
@@ -317,6 +341,10 @@ abstract class TwoVersionTest {
 
         fun view(build: Build): JsonObject = worker(build).must("view", run)
 
+        /** The key of each write the run's steps hold and how it ended, as this build reads them. */
+        fun writes(): List<Pair<String?, ToolCallOutcome>> =
+            runBlocking { store().loadRun(run)!!.toolWrites() }.map { it.idempotencyKey to it.outcome }
+
         /** The newest format the turn or its child's is stored in; 0 before it is stored. */
         private fun storedFormat(): Int = generateSequence(view(Current)) { it["child"]?.jsonObject }.maxOf { view ->
             val state = (view["run"] as? JsonObject)?.get("state") as? JsonObject
@@ -352,6 +380,10 @@ abstract class TwoVersionTest {
     }
 
     private fun worker(build: Build): WorkerProcess = workers.getValue(build)
+
+    private fun store() = JdbcExecutionStore(storage.database.dataSource(), dialect, storage.database.prefix)
+
+    private fun runsThatWrote(key: String): List<String> = runBlocking { store().listRuns(limit = 10, idempotencyKey = key) }.map { it.runId }
 
     private fun JsonObject.text(key: String): String? = get(key)?.jsonPrimitive?.contentOrNull
 
