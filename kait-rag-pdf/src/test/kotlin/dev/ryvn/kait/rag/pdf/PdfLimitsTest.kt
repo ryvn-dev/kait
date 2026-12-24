@@ -176,6 +176,31 @@ class PdfLimitsTest {
     }
 
     @Test
+    fun `no more is read while four parsers are left behind, and again when they are done`() {
+        assumeTrue(!System.getProperty("os.name").startsWith("Windows"), "A named pipe is made with mkfifo, which Windows lacks.")
+        val pipe = dir.resolve("pipe")
+        assertEquals(0, ProcessBuilder("mkfifo", pipe.toString()).start().waitFor())
+        file.pdf("Text.")
+        repeat(4) { overLimit("timeout") { readPdf("a", pipe, timeout = 1.milliseconds) } }
+
+        val took = measureTime { overLimit("4 earlier reads that were given up have not stopped yet") { readPdf("a", file) } }
+
+        assertTrue(took < 400.milliseconds, "$took")
+        assertEquals(4, importThreads())
+        Files.newOutputStream(pipe).close()
+        runBlocking { withinSeconds { importThreads() == 0 } }
+        assertEquals(1, runBlocking { readPdf("a", file) }.pageCount)
+    }
+
+    @Test
+    fun `calls that are cancelled together do not keep the next one out`() = runBlocking<Unit> {
+        file.pdf(*Array(300) { "Clause $it. ${"text ".repeat(200)}" })
+        List(8) { async(Dispatchers.Default) { readPdf("a", file) } }.also { delay(30) }.forEach { it.cancelAndJoin() }
+
+        assertEquals(300, readPdf("a", file).pageCount)
+    }
+
+    @Test
     fun `cancelling the caller stops the import`() = runBlocking {
         val forms = (6..16).map { stream("/Type /XObject /Subtype /Form /BBox [0 0 9 9] /Resources << /XObject << /X ${it + 1} 0 R >> >>", obj("/X Do ".repeat(20))) }
         file.onePage(stream("", obj("/X Do")), "/XObject << /X 6 0 R >>", *forms.toTypedArray())

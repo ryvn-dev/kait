@@ -44,8 +44,9 @@ internal class Guard(private val limits: Limits) {
     private val deadline = System.nanoTime() + limits.timeout.inWholeNanoseconds
     private var decoded = 0L
 
+    /** When the import has to end: at its deadline, or before it once nobody waits for it any more. */
     @Volatile
-    private var abandoned = false
+    private var end = deadline
 
     /** The first limit that was passed, kept in case the parser swallowed the exception. */
     var stopped: ImportStopped? = null
@@ -58,8 +59,11 @@ internal class Guard(private val limits: Limits) {
     val streamAllowance: Long get() = minOf(limits.decodedBytes / 4, limits.decodedBytes - decoded)
 
     fun checkTime() {
-        if (abandoned || System.nanoTime() - deadline >= 0) stop(outOfTime())
+        if (System.nanoTime() - end >= 0) stop(outOfTime())
     }
+
+    /** Whether the parser did not stop within [grace] of the end. */
+    fun isOverdue(grace: Duration): Boolean = System.nanoTime() - end >= grace.inWholeNanoseconds
 
     fun outOfTime(): String = "was not read within ${limits.timeout} (timeout)"
 
@@ -77,7 +81,7 @@ internal class Guard(private val limits: Limits) {
         stop("has compressed data that unpacks to more than maxDecodedBytes = ${limits.decodedBytes} allows")
 
     fun abandon() {
-        abandoned = true
+        end = minOf(end - deadline, System.nanoTime() - deadline) + deadline
     }
 }
 

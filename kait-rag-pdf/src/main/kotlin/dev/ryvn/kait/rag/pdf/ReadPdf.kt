@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.file.Path
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.concurrent.thread
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -81,10 +82,10 @@ public class PdfDocument internal constructor(
  *
  * **Limits.** At most [maxFileBytes] bytes, [maxPages] pages, [maxPageChars] characters on one page and [maxChars] in
  * all. Compressed data that has to be unpacked may grow to [maxDecodedBytes] in all and a quarter of that in one
- * stream; images are not unpacked. The call returns within about [timeout]: a parser that does not stop then is left
- * behind on its own daemon thread, and nothing limits how many there are. A font with a table for
- * more than 65,536 characters is refused as over a limit. These limits do not bound memory: a small hostile file can
- * fill the heap, so read files of people you do not trust in a process of its own.
+ * stream; images are not unpacked. A font with a table for more than 65,536 characters is refused too. The call returns
+ * within about [timeout]: a parser that does not stop then is left behind on its own daemon thread, and while four of
+ * them are, a new call is refused with KAIT-E237. These limits do not bound memory: a small hostile file can fill the
+ * heap, so read files of people you do not trust in a process of its own.
  *
  * A file that cannot be opened at all throws the [java.io.IOException] of the file system. Limits below 1 are refused with
  * [IllegalArgumentException].
@@ -111,9 +112,23 @@ public suspend fun readPdf(
         "The timeout of readPdf is $timeout; use a finite time of 1 millisecond or more."
     }
     val limits = Limits(maxFileBytes, maxPages, maxPageChars, maxChars, maxDecodedBytes, timeout)
+    if (running.count { it.isOverdue(STOP_GRACE) } >= MAX_LEFT_BEHIND) {
+        throw overLimit(
+            documentId,
+            "was not opened, because $MAX_LEFT_BEHIND earlier reads that were given up have not stopped yet",
+            "Try again in a while; if that does not help, restart the process.",
+        )
+    }
     val guard = Guard(limits)
     val outcome = CompletableDeferred<Result<PdfDocument>>()
-    thread(isDaemon = true, name = "kait-rag-pdf") { outcome.complete(runCatching { extract(documentId, file, limits, guard) }) }
+    thread(isDaemon = true, name = "kait-rag-pdf") {
+        running += guard
+        try {
+            outcome.complete(runCatching { extract(documentId, file, limits, guard) })
+        } finally {
+            running -= guard
+        }
+    }
     // A dispatcher of its own, so that a test's virtual time does not end the wait early.
     val ended = withContext(Dispatchers.Default) {
         try {
@@ -126,6 +141,15 @@ public suspend fun readPdf(
 }
 
 private const val MAX_DOCUMENT_ID_CHARS = 200
+
+/** The reads of this process whose thread has not ended. */
+private val running: MutableSet<Guard> = ConcurrentHashMap.newKeySet()
+
+/**
+ * Each parser left behind can keep a processor busy and its file in memory until it is done, so more than a few would
+ * take down the service that leaving them behind is meant to keep up.
+ */
+private const val MAX_LEFT_BEHIND = 4
 
 /** How long a parser that notices the deadline by itself has to close the file before the caller goes on. */
 private val STOP_GRACE = 500.milliseconds

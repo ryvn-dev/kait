@@ -111,8 +111,9 @@ This is the code of [`examples/pdf-chat`](../examples/pdf-chat), whose tests run
 | `timeout` | 60 seconds | the call |
 
 - After `timeout` the call returns. The parser normally stops with it. If it is stuck where it does not look at the
-  clock, its daemon thread goes on until it is done and keeps the file open. Nothing limits how many such threads there
-  are: each hostile file can leave one.
+  clock, its daemon thread goes on until it is done and keeps the file open. While four are left behind like
+  this, every new call is refused with KAIT-E237, which says so. Calls already running are not counted: limit those
+  yourself.
 - A font with a table for more than 65,536 characters, the most a font can have, is over a limit too. No parameter
   raises that one.
 - The limits do not bound memory. Parsed data can take fifty times its size, so a small file whose page unpacks to 60 MB
