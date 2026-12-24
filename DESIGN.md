@@ -105,9 +105,9 @@ question below remains an open design decision.
   defaults hide middleware order/checkpointing/retry safety; deletion,
   payment, cross-service writes, unsafe retry surface actively.
 - **Development infrastructure.** Experimental agent manifest
-  shipped (`agent.manifest()`, opt-in, schemaVersion 1: tools with
-  `writes`/`allow` presence and approval, restrictions, middleware,
-  provider kind, limits with their scope);
+  shipped (`agent.manifest()`, opt-in, schemaVersion 2: tools with
+  their schema, origin, `writes`/`allow` presence and approval,
+  restrictions, middleware, model, stores, limits with their scope);
   verifiable recipes and MCP adapter via standard SDKs remain
   proposals; optional modules only, core holds execution model and
   contracts.
@@ -419,9 +419,11 @@ every other artifact has its own subpackage
   `idempotencyKey` (a key function or `repeat = WriteRepeat.NewWrite`); there is no bare
   `tool`. Agent-wide rules use `restrictTools(name) { ... }`.
   `agent.manifest()` / `agent.manifestJson()` (experimental,
-  opt-in) expose the schemaVersion 1 agent manifest (per tool `writes`, `parallel`, `allow`,
-  `idempotencyKey`, `retryMaxAttempts`, and `timeoutSeconds` and `approval` when set; top-level `restrictions`
-  names in evaluation order; middleware, provider kind, limits, each with its scope in `limits.declared`)
+  opt-in) expose the schemaVersion 2 agent manifest (per tool `writes`, `parallel`, `allow`,
+  `idempotencyKey`, `retryMaxAttempts`, its `parameters` and `origin`, and `timeoutSeconds`, `approval` and
+  `delegatesTo` when set; top-level `restrictions`
+  names in evaluation order; middleware with its `origin`, provider kind and model name, `stores`, `kaitVersion`,
+  limits, each with its scope in `limits.declared`)
   for tooling and coding agents.
 - API stability: library modules compile with `explicitApi()`.
   `@ExperimentalKaitApi` (opt-in, may change before 1.0) currently

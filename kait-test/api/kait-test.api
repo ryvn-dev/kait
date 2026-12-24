@@ -122,6 +122,7 @@ public final class dev/ryvn/kait/test/FakeModel : dev/ryvn/kait/ChatModel {
 	public fun <init> (Ljava/util/List;)V
 	public fun <init> (Lkotlin/jvm/functions/Function2;)V
 	public fun complete (Ldev/ryvn/kait/ModelRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getModelName ()Ljava/lang/String;
 	public fun getProviderKind ()Ljava/lang/String;
 	public final fun getRemainingSteps ()I
 	public final fun getRequests ()Ljava/util/List;

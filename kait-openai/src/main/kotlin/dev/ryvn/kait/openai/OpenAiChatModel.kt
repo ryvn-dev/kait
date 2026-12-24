@@ -131,7 +131,7 @@ public fun openAi(
 /**
  * OpenAI [ChatModel] that [openAi] returns, for OpenAI and OpenAI-compatible endpoints; Kotlin names spell the
  * provider `OpenAi`. [api] is which OpenAI HTTP API it speaks, and [providerKind] is always `openai`. The other
- * settings (key, model name, base URL, reasoning effort, strictness, extra body) are constructor arguments, not
+ * settings (key, base URL, reasoning effort, strictness, extra body) are constructor arguments, not
  * properties, so the API key can never be read back from the instance. As [openAi], it refuses a missing key for
  * `api.openai.com` (KAIT-E225) and an API key over plain `http` to another host (KAIT-E224). One instance may serve concurrent calls; call [close] once in-flight calls
  * finish.
@@ -175,6 +175,10 @@ public class OpenAiChatModel internal constructor(
 
     /** Provider kind reported in the agent manifest; always `openai`. */
     override val providerKind: String = "openai"
+
+    /** Experimental: the model name every request sends, which the agent manifest holds. */
+    @ExperimentalKaitApi
+    override val modelName: String get() = model
 
     private val endpoint: String = baseUrl.trimEnd('/') + when (api) {
         OpenAiApi.ChatCompletions -> "/chat/completions"

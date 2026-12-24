@@ -89,7 +89,8 @@ internal class LoopAgent<C>(
     private val turnCalls = TurnCalls(executionStore, checkpointer, toolsByName, turnApprovals, children) { config }
 
     @ExperimentalKaitApi
-    override fun manifest(): JsonObject = withMiddlewareLimits(spec.manifest(middleware), middleware)
+    override fun manifest(): JsonObject =
+        configurationOf(withMiddlewareLimits(spec.manifest(middleware), middleware), middleware, executionStore, checkpointer)
 
     override suspend fun invoke(
         message: String,

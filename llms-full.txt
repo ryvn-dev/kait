@@ -1031,9 +1031,9 @@ DESIGN.md, with what to do in docs/errors.md). Write tools: writeTool<Input>(nam
 idempotencyKey = { ... }) takes the allow check and the idempotency key
 choice (a key function or repeat = WriteRepeat.NewWrite) as required parameters; denials are
 ToolDeniedException (KAIT-E114, RunOutcome.Rejected) and never
-execute. The experimental agent.manifestJson() returns the schemaVersion 1 agent
+execute. The experimental agent.manifestJson() returns the schemaVersion 2 agent
 manifest (kind kait.agent-manifest; per tool writes/allow/
-idempotencyKey/retryMaxAttempts, and timeoutSeconds and approval when set; top-level restrictions; limits.declared with each limit's scope: call, reply, invocation or turn).
+idempotencyKey/retryMaxAttempts, its parameters and origin (kait, mcp or external), and timeoutSeconds, approval and delegatesTo when set; top-level restrictions; limits.declared with each limit's scope: call, reply, invocation or turn; stores; kaitVersion).
 Exceptions: ProviderException(statusCode),
 RateLimitException(retryAfter: Duration?), ToolException,
 MaxStepsExceededException, LimitExceededException,

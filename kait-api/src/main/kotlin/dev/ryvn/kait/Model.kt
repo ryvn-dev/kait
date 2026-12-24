@@ -207,6 +207,14 @@ public interface ChatModel {
     /** Short provider identifier; defaults to "custom". */
     public val providerKind: String get() = "custom"
 
+    /**
+     * Experimental: the model's name as the provider takes it, such as `gpt-6-luna`, or null when this model does not
+     * say. The agent manifest holds it, so a run shows which model it was set up with. It is stored with the run: never
+     * put a key, a URL or anything about a user in it.
+     */
+    @ExperimentalKaitApi
+    public val modelName: String? get() = null
+
     /** Performs one model call and returns the full response; failures follow the [ChatModel] contract. */
     public suspend fun complete(request: ModelRequest): ModelResponse
 

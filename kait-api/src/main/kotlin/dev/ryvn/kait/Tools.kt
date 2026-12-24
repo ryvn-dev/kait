@@ -138,6 +138,22 @@ public sealed interface WriteRepeat {
     public data object NewWrite : WriteRepeat
 }
 
+/**
+ * Experimental: where a tool comes from, as the agent manifest says it for each tool. Kait sees the arguments and the
+ * answer of any call; the origin says whose code is between them.
+ */
+@ExperimentalKaitApi
+public enum class ToolOrigin {
+    /** Declared with `readTool`, `writeTool` or `childAgent`: the handler is the application's own code. */
+    Kait,
+
+    /** Imported from an MCP server, which carries out the call. */
+    Mcp,
+
+    /** Declared with `externalTool`: a schema and a handler that another library or the application wrote. */
+    External,
+}
+
 /** A registered tool: schema, write flag, retry policy, and gated handler. */
 public class Tool internal constructor(
     /** Name the model calls this tool by. */
@@ -161,6 +177,7 @@ public class Tool internal constructor(
     internal val approvalReason: ((JsonObject, List<JsonObject>) -> String)? = null,
     private val declaredApproval: Any? = null,
     internal val decodes: ((JsonObject) -> Unit)? = null,
+    private val declaredOrigin: Any? = null,
     internal val execute: suspend (JsonObject, Any?, String) -> String,
 ) {
     /** Model-facing spec derived from name, description, and parameters. */
@@ -173,6 +190,20 @@ public class Tool internal constructor(
     /** Experimental: the bound on each run of this tool's handler, or null to use the agent's `toolCallTimeout`. */
     @ExperimentalKaitApi
     public val timeout: Duration? get() = declaredTimeout as Duration?
+
+    /** Experimental: where this tool comes from, as the agent manifest names it. It changes nothing about a call. */
+    @ExperimentalKaitApi
+    public val origin: ToolOrigin get() = declaredOrigin as ToolOrigin? ?: ToolOrigin.Kait
+
+    /**
+     * Experimental: this tool with [origin] replaced and everything else as it was, for a library that builds tools with
+     * `externalTool` and knows better where they come from.
+     */
+    @ExperimentalKaitApi
+    public fun withOrigin(origin: ToolOrigin): Tool = Tool(
+        name, description, parameters, writes, hasAllow, hasIdempotencyKey, retry, parallel, declaredTimeout, guard,
+        idempotencyKeyOf, approvalInputs, approvalReason, declaredApproval, decodes, origin, execute,
+    )
 
     /**
      * Experimental: the tool's own allow check and declared idempotency key, as the loop gate runs them; only
@@ -1392,6 +1423,7 @@ public class ToolsBuilder<C> public constructor() {
                 },
                 approvalReason = approval?.reasonOf { it },
                 declaredApproval = approval,
+                declaredOrigin = ToolOrigin.External,
             ) { arguments, context, key ->
                 @Suppress("UNCHECKED_CAST")
                 handler(arguments, context as C, key)
