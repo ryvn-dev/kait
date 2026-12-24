@@ -378,7 +378,7 @@ every other artifact has its own subpackage
   | KAIT-E241 | `CodeSandbox.docker` found a daemon without a condition the module needs, which the message names, and no program ran: it is not Linux, has no seccomp, cannot limit memory, swap, processes or processor time, has the cgroup driver `none`, does not have the `runtime` asked for, or has no user namespace while `requireUserNamespace` is set (`KaitConfigurationException`, kait-tools-code, experimental) |
   | KAIT-E242 | The image given to `CodeSandbox.docker` is not present locally, or lacks `sh`, `tar`, `timeout` or `python3`; it was not pulled, and no program ran (`KaitConfigurationException`, kait-tools-code, experimental) |
   | KAIT-E243 | A container kait-tools-code created is not what it asked for, or `docker create` printed a warning; the container was removed without being started, and the run failed (`KaitConfigurationException`, kait-tools-code, experimental) |
-  | KAIT-E244 | The `results` directory of `CodeSandbox.docker` cannot be used, and no program ran: it cannot be created or written, or other users can use it (`KaitConfigurationException`, kait-tools-code, experimental) |
+  | KAIT-E244 | The `results` directory of `CodeSandbox.docker` cannot be used, and no program ran: it cannot be created or written, belongs to another user, or can be written by other users (`KaitConfigurationException`, kait-tools-code, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 

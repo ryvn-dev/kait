@@ -55,7 +55,8 @@ application starts, share it between agents, and `close()` it at the end.
 
 The last block gets the run's context and returns the files for this
 call. The program finds copies of them in `/work/in`. What it writes to
-`/work/out` comes back through `onFile`, one call for each file.
+`/work/out` comes back through `onFile`, one call for each file, also
+when the program failed.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/code/CodeGuide.kt#chart-agent -->
 ```kotlin
@@ -78,13 +79,13 @@ fun chartAgent(model: ChatModel, sandbox: CodeSandbox): Agent<Caller> = createAg
 ```
 
 Pick the files from what your application knows, never from the user's
-message. Two files with one name, a directory, or more bytes than
-`workSpace` is an error result, and no program runs.
+message. Two files with one name, a directory, a file name over 97 bytes,
+or more bytes than `workSpace` is an error result, and no program runs.
 
 | `CodeFile` | Meaning |
 |---|---|
 | `name` | the program's name for it, with every character outside letters, digits, `.`, `_` and `-` replaced by `_` |
-| `mediaType` | what the first bytes show, or `application/octet-stream`; never taken from the name |
+| `mediaType` | what the first bytes show (PNG, JPEG, GIF, PDF or ZIP), or `application/octet-stream`; never taken from the name |
 | `size`, `sha256` | of the bytes |
 | `id` | the handle for `sandbox.file(id)` |
 | `path` | where the bytes are while the result is kept |
@@ -92,7 +93,8 @@ message. Two files with one name, a directory, or more bytes than
 - **`onFile` can be called again for the same `id`, with the same
   bytes**: when a turn resumes, or when the model sends the same program
   on the same files again. Make a repeat harmless, as the copy above does
-  by naming its target after the content.
+  by naming its target after the content. What `onFile` throws goes to
+  your application, and the result stays stored.
 - **`sandbox.file(id)` returns the path**, or null when the result is no
   longer kept. An id is a name, not a permission: check who asks before
   you send the file.
@@ -109,18 +111,18 @@ library. A chart needs an image with a plotting library:
 
 ```dockerfile
 FROM python:3.13-slim
-RUN pip install --no-cache-dir matplotlib
-ENV MPLBACKEND=Agg
+RUN pip install --no-cache-dir \
+    matplotlib==3.10.7
 ```
 
 ```bash
-docker build -t code-chart .
+docker build -t kait-code-chart:1 .
 ```
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/code/CodeGuide.kt#chart-sandbox -->
 ```kotlin
 @OptIn(ExperimentalKaitApi::class)
-fun chartSandbox(): CodeSandbox = CodeSandbox.docker(image = "code-chart")
+fun chartSandbox(): CodeSandbox = CodeSandbox.docker(image = "kait-code-chart:1")
 ```
 
 Kait ships no image. The image must be on the daemon's machine and have
@@ -139,11 +141,12 @@ Runs one Python 3 program in a new, empty sandbox and returns its exit code, wha
 
 | The program | The model reads |
 |---|---|
-| ends with exit code 0 | the exit code, what it printed, and the name, type and size of each file |
-| ends with another exit code | an error result with the exit code and what it printed, the traceback included |
-| runs past `timeout` | an error result: `stopped after 30 s` |
-| needs more than `memory` | an error result that names the limit, `512 MB of memory` |
+| ends with exit code 0 | `The program ended with exit code 0.`, what it printed, and the name, type and size of each file |
+| ends with another exit code | an error result: `The program failed with exit code 1.`, and what it printed, the traceback included |
+| runs past `timeout` | an error result: `The program was stopped after 30 s, its time limit.`, with what it had printed if that still came back |
+| needs more than `memory` | an error result: `The program was stopped: over 512 MB of memory.` |
 | prints more than `maxCharacters` | the start and the end, and between them how many characters were left out |
+| finds no free place, or Docker fails | an error result: the sandbox is busy, or is not available; your log has the cause |
 
 It is a read because a run changes nothing outside: a call may run again,
 needs no approval and is not a stored step
@@ -199,12 +202,14 @@ program runs, when:
 | KAIT-E241 | the daemon lacks a condition, which the message names: it is not Linux, has no seccomp, cannot limit memory, swap, processes or processor time, has no control groups, does not have the `runtime` you named, or has no user namespace where you require one |
 | KAIT-E242 | the image is not there, or lacks `sh`, `tar`, `timeout` or `python3` |
 | KAIT-E243 | the container it starts as a check is not what was asked for |
-| KAIT-E244 | the `results` directory cannot be created or written, belongs to another user, or is open to other users |
+| KAIT-E244 | the `results` directory cannot be created or written, belongs to another user, or can be written by other users |
 
 A single run is refused with KAIT-E243 when `docker create` prints a
-warning, or when the created container differs from what was asked for.
-The container is removed without being started, and the run fails; nothing
-is run with a weaker setting. [Errors](../errors.md) says what to do for
+warning, or when Docker describes the created container with another
+network, mount, user, capability, security option, image, runtime, proxy
+setting or limit on memory, swap, processes, processor time or space than
+was asked for. The container is removed without being started, and the
+agent's run fails; nothing is run with a weaker setting. [Errors](../errors.md) says what to do for
 each code.
 
 A Docker daemon that runs as root without user namespaces is accepted,
@@ -230,24 +235,30 @@ Kait writes it in full before it puts it in place.
 - **A run that failed because of Docker is not stored.** A program that
   failed, ran out of time or out of memory is stored like any other.
 
-The directory holds what programs printed and wrote, in plain files. Give
-two applications two directories. Its total size has no limit of its own:
+The directory holds what programs printed and wrote, in plain files. Kait
+creates it for its owner only; in one that exists already, other users
+may be able to read, which Kait does not refuse. Give two applications
+two directories. Its total size has no limit of its own:
 each result is at most about `workSpace`, and old ones go after
 `keepResults`.
 
 ## Stop and time limit
 
-A program past its `timeout` is stopped, and its container is killed and
-removed. A cancelled run does the same and stores nothing. When
+A program past its `timeout` is stopped inside the container; if the
+container has not ended 5 seconds later, Kait kills it from outside, and
+what the program printed is lost. A cancelled run kills and removes the
+container and stores nothing. When
 `maxConcurrent` programs are running, a further call waits for a place, at
 most as long as `timeout`; then it is an error result that says the
-sandbox is busy. `close()` kills and removes the containers this sandbox
+sandbox is busy. So one call can take twice the `timeout`, and up to a
+minute more to create and remove the container. `close()` kills and removes the containers this sandbox
 still runs.
 
 ## Leftovers
 
 If your process is killed while a program runs, the container stays
-behind. The program in it is still stopped at its time limit. Every
+behind. The program in it is still stopped at its time limit, unless it
+first stopped the script that watches the limit. Every
 container carries a label with the time after which anyone may remove it,
 about a minute after its time limit. The next `CodeSandbox.docker()` on that
 daemon, and then a run at most once a minute, removes the ones past that
@@ -265,7 +276,8 @@ that records its arguments; they run everywhere and say nothing about a
 real daemon. The ones that start containers are skipped where no
 container can start, each with its reason, and Gradle counts them as
 skipped: a green build with skipped tests says nothing about containers.
-On a machine with a Docker daemon and a JDK 21, run them with:
+On a machine with a Docker daemon and a JDK 21, run them with the script
+below. It pulls and builds images, so it uses the network.
 
 ```bash
 kait-tools-code/docker-tests.sh
@@ -311,7 +323,9 @@ starting it, and it refuses to run rather than run with less.
 - **The files you hand in.** The program can read every byte of them, and
   can put any of it into what it returns.
 - **Availability.** Up to `maxConcurrent` programs of each sandbox use
-  their full limits at once; size the machine for that.
+  their full limits at once; size the machine for that. If your process
+  is killed, a program that stopped the script around it can run past its
+  time limit until a later start or run removes the container.
 
 **What you must still do.** Give `files` only what this caller may see.
 Build the image yourself and keep secrets out of it. Keep the Docker

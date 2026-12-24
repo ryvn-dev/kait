@@ -45,5 +45,5 @@ fun chartAgent(model: ChatModel, sandbox: CodeSandbox): Agent<Caller> = createAg
 
 // region chart-sandbox
 @OptIn(ExperimentalKaitApi::class)
-fun chartSandbox(): CodeSandbox = CodeSandbox.docker(image = "code-chart")
+fun chartSandbox(): CodeSandbox = CodeSandbox.docker(image = "kait-code-chart:1")
 // endregion
