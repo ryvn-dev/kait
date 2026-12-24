@@ -33,7 +33,7 @@ val siteUrl = providers.gradleProperty("siteUrl").orElse(publishedSite).map { it
 val sitePython = providers.gradleProperty("sitePython").orElse("python3")
 
 /** The server that lets a coding agent read the site. docs/guide/coding-agents.md states it in full, and the build checks that it is this one. */
-val docsServer = "https://ryvn-dev.gitmcp.io/kait"
+val docsServer = "https://kait-docs.ryvn-dev.workers.dev/mcp"
 
 // Built under the path it is served from, so that build/site can be served as it is.
 val siteOutput = layout.buildDirectory.dir(siteUrl.map { "site/" + URI(it).path.trim('/') })

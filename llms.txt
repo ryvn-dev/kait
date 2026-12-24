@@ -500,7 +500,8 @@ roadmap.
 - docs/guide/models.md — OpenAI, the Responses API, Ollama and other compatible servers, reasoningEffort, extraBody, live endpoint check
 - docs/guide/production.md — defaults table, time limits and retries, production controls
 - docs/guide/approval.md — experimental, how to build a turn that stops before a write until someone decides: a limit, some calls only, over HTTP
-- docs/guide/coding-agents.md — how Claude Code, Cursor or Codex reads this documentation
+- docs/guide/coding-agents.md — how a coding agent reads this documentation, with a server or without one
+- docs/mcp.md — the MCP server that searches this documentation, set up with one command per client
 - docs/guide/delegation.md — an agent as a tool with the experimental childAgent: when to use it, resuming, limits
 - docs/guide/sql-tools.md — experimental sqlTools: what the model can read, limits and paging, a database for each tenant, what is refused
 - docs/guide/tracing.md — experimental openTelemetryListener: the spans, their attributes, what is never exported
