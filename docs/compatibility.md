@@ -47,6 +47,13 @@ that its own class metadata is 2.3.0. It fails when a later SDK, or
 `kait-mcp` itself, needs a newer compiler. It does not try any version
 between 2.3.0 and 2.3.20.
 
+A server that `kait-mcp` imports from can be on an older MCP Kotlin SDK
+than `kait-mcp` is. A server on 0.2.0 or later works; a server on 0.1.0
+does not, because it never answers a request whose id is a string, so
+the client's `connect` ends with "Request timed out" before `kait-mcp`
+is called. This was tried by hand over stdio with servers on eleven SDK
+versions from 0.1.0 to 0.17.0, and no check in the build repeats it.
+
 To try another consumer Kotlin version (this downloads its plugins, so
 it needs the network once):
 
