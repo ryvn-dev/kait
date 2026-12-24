@@ -10,6 +10,7 @@ import dev.ryvn.kait.ToolsBuilder
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.manifest
 import dev.ryvn.kait.rag.Citation
+import dev.ryvn.kait.rag.DocumentPart
 import dev.ryvn.kait.rag.InMemoryDocumentIndex
 import dev.ryvn.kait.rag.Passage
 import dev.ryvn.kait.rag.PassagePage
@@ -26,6 +27,7 @@ import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -127,6 +129,35 @@ class PagesWithoutTextTest {
     }
 
     @Test
+    fun `pages that copy the report do not crowd it out`() = runTest {
+        upload("lease", acme, "The rent is 900.", SCAN)
+        val words = "No text could be read on some pages: scans, drawings or empty pages. What they show is not known."
+        val shuffled = words.split(' ').shuffled(Random(1)).joinToString(" ")
+        fun trap(pages: Int) = index.put("trap", (1..pages).map { DocumentPart(if (it % 2 == 0) "$words $words" else "$shuffled $shuffled", "page $it") }, acme)
+
+        trap(60)
+        assertContains(search.search("deposit", acme, 5).passages.single().text, Regex("lease: .*Pages: 2\\."))
+        assertContains(assertNotNull(search.fetch(REPORT, acme)).text, "lease: ")
+
+        trap(2_000)
+        assertContains(search.search("deposit", acme, 5).passages.single().text, "Documents may have such pages that are not named here.")
+    }
+
+    @Test
+    fun `looking for the report takes one search when nothing copies it`() = runTest {
+        upload("lease", acme, "The rent is 900.", SCAN)
+        index.put("book", (1..200).map { DocumentPart("What is on page $it is not known to be empty, or so they say in some text.", "page $it") }, acme)
+        var searches = 0
+        val counting = object : PassageSearch by index {
+            override suspend fun search(query: String, scope: SearchScope, limit: Int, cursor: String?) =
+                index.search(query, scope, limit, cursor).also { searches++ }
+        }
+
+        assertEquals(REPORT, counting.withPagesWithoutText().search("deposit", acme, 5).passages.single().id)
+        assertEquals(2, searches)
+    }
+
+    @Test
     fun `the report goes with its document, and survives small passages and many documents`() = runTest {
         val small = InMemoryDocumentIndex(chunkChars = 40, overlapChars = 0)
         val scanned = readPdf("lease", dir.resolve("a.pdf").pdf("The rent is 900.", SCAN))
@@ -136,7 +167,7 @@ class PagesWithoutTextTest {
         assertEquals(PassagePage(emptyList()), small.withPagesWithoutText().search("deposit", acme, 5))
 
         repeat(51) { index.put("lease-$it", scanned.parts, acme) }
-        assertContains(search.search("deposit", acme, 5).passages.single().text, "More documents may have such pages.")
+        assertContains(search.search("deposit", acme, 5).passages.single().text, "Documents may have such pages that are not named here.")
     }
 
     @Test

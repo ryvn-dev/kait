@@ -24,8 +24,9 @@ import dev.ryvn.kait.rag.SearchScope
  *
  * It keeps nothing itself: it finds the last part of [PdfDocument.parts] by a second search of this index in the same
  * scope, so it works over any index that holds those parts, and as well as that index finds a sentence by its own
- * words. It names up to 50 documents and says when there may be more. A part that the index returns from outside the
- * scope fails the search with [IllegalStateException].
+ * words. Pages that copy those words are passed over; behind a thousand of them it stops, and says that pages may be
+ * missing from the report. It names up to 50 documents and says when there may be more. A part that the index returns
+ * from outside the scope fails the search with [IllegalStateException].
  */
 @ExperimentalKaitApi
 public fun PassageSearch.withPagesWithoutText(): PassageSearch = PagesWithoutTextSearch(this)
@@ -42,26 +43,38 @@ private class PagesWithoutTextSearch(private val index: PassageSearch) : Passage
         if (id == REPORT_ID) report(scope) else index.fetch(id, scope)
 
     private suspend fun report(scope: SearchScope): Passage? {
-        val found = index.search(NOTICE, scope, MAX_NOTICES)
-        val notices = found.passages.filter { it.locator == NOTICE_LOCATOR }
-        if (notices.isEmpty()) return null
+        val notices = mutableListOf<Passage>()
+        var cursor: String? = null
+        var searches = 0
+        do {
+            val found = index.search(NOTICE, scope, MAX_NOTICES, cursor)
+            val (new, pages) = found.passages.partition { it.locator == NOTICE_LOCATOR }
+            notices += new
+            cursor = found.nextCursor?.takeIf { found.passages.last().locator == NOTICE_LOCATOR || pages.any { it.copiesNotice() } }
+        } while (cursor != null && notices.size <= MAX_NOTICES && ++searches < MAX_SEARCHES)
+        val more = cursor != null || notices.size > MAX_NOTICES
+        if (notices.isEmpty() && !more) return null
         notices.forEach { notice ->
             check(scope.admits(notice.scope)) {
                 "PassageSearch returned passage '${notice.id}', which is stored outside the scope of the call, so the search " +
                     "was stopped. Join the scope with AND to every query of the index; PassageSearchContract checks it."
             }
         }
-        val more = "\nMore documents may have such pages.".takeIf { found.nextCursor != null && notices.size == found.passages.size }
+        val hidden = if (notices.isEmpty()) "some pages, and could not find out which" else "the pages below"
         return Passage(
             id = REPORT_ID,
             documentId = REPORT_ID,
             locator = NOTICE_LOCATOR,
-            text = "This is not a match. The search cannot see the pages below; say so when the answer may be on one of them." +
-                notices.sortedBy { it.documentId }.joinToString("") { "\n${it.documentId}: ${it.text}" } + more.orEmpty(),
+            text = "This is not a match. The search cannot see $hidden; say so when the answer may be on one of them." +
+                notices.take(MAX_NOTICES).sortedBy { it.documentId }.joinToString("") { "\n${it.documentId}: ${it.text}" } +
+                if (more) "\nDocuments may have such pages that are not named here." else "",
             scope = scope,
         )
     }
 }
+
+/** Whether a page has every word of the report, so that it can stand before the report in a search for it. */
+private fun Passage.copiesNotice(): Boolean = noticeWords.all { text.contains(it, ignoreCase = true) }
 
 /** The part that says in the index which [pages] have no text; null when there are none. */
 internal fun noticeOf(pages: List<Int>): DocumentPart? =
@@ -82,5 +95,7 @@ private fun ranges(pages: List<Int>): String {
 private const val NOTICE_LOCATOR = "pages without text"
 private const val NOTICE = "No text could be read on some pages: scans, drawings or empty pages. What they show is not known."
 private const val REPORT_ID = "pages-without-text"
+private val noticeWords = NOTICE.split(Regex("\\W+")).filter { it.isNotEmpty() }
 private const val MAX_NOTICES = 50
+private const val MAX_SEARCHES = 20
 private const val MAX_RANGES = 60
