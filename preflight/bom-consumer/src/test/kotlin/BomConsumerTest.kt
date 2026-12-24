@@ -2,6 +2,7 @@
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.Message
+import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.mcp.kaitTools
 import dev.ryvn.kait.middleware.listenerMiddleware
@@ -10,11 +11,16 @@ import dev.ryvn.kait.rag.DocumentPart
 import dev.ryvn.kait.rag.InMemoryDocumentIndex
 import dev.ryvn.kait.rag.PassageSearch
 import dev.ryvn.kait.rag.SearchScope
+import dev.ryvn.kait.rag.pdf.readPdf
 import dev.ryvn.kait.rag.searchTools
 import dev.ryvn.kait.rag.test.PassageSearchContract
 import dev.ryvn.kait.rag.test.StoredDocument
+import dev.ryvn.kait.runScope
+import dev.ryvn.kait.strategies.readChildren
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import dev.ryvn.kait.tools.code.codeToolsContract
+import dev.ryvn.kait.tools.sheets.SheetFile
 import dev.ryvn.kait.tools.sql.ReadOnlyDatabase
 import dev.ryvn.kait.tools.sql.sqlTools
 import io.modelcontextprotocol.kotlin.sdk.server.Server
@@ -24,6 +30,7 @@ import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.DriverManager
 import kotlin.test.Test
@@ -71,6 +78,55 @@ class BomConsumerTest {
         server.kaitTools(Unit) { searchTools(InMemoryDocumentIndex(), about = "the leases") { acme } }
 
         assertEquals(setOf("search", "read_passage"), server.tools.keys)
+    }
+
+    @Test
+    fun aPdfIsReadByPage() = runBlocking {
+        val pdf = readPdf("lease.pdf", Files.write(directory.resolve("lease.pdf"), onePagePdf("The rent is 900.")))
+
+        assertEquals("The rent is 900.", pdf.parts.single().text)
+    }
+
+    @Test
+    fun aSheetIsImportedWithTheDriverOfTheApplication() = runBlocking {
+        val sheets = SheetFile.open(Files.writeString(directory.resolve("sales.csv"), "region,amount\nNorth,3\n"))
+
+        assertEquals(1L, sheets.importTo(directory.resolve("upload.db")).single().rows)
+    }
+
+    @Test
+    fun severalBranchesAreAsked() = runBlocking {
+        val agent = createAgent { model = FakeModel(emptyList()) }
+
+        val answers = agent.runScope(InMemoryExecutionStore(), "contract-7") {
+            readChildren<String>("reviews", 1, boundTo = "sign?", "legal" to { "yes" }, "finance" to { "no" })
+        }
+
+        assertEquals(mapOf("legal" to "yes", "finance" to "no"), answers)
+    }
+
+    // The contract starts no container, so this needs no Docker.
+    @Test
+    fun theCodeToolStatesItsContract() {
+        assertContains(codeToolsContract().toString(), "run_python")
+    }
+
+    private fun onePagePdf(text: String): ByteArray {
+        val content = "BT /F1 12 Tf 50 700 Td ($text) Tj ET"
+        val objects = listOf(
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+            "<< /Length ${content.length} >>\nstream\n$content\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        )
+        val file = StringBuilder("%PDF-1.7\n")
+        val offsets = objects.mapIndexed { index, body -> file.length.also { file.append("${index + 1} 0 obj\n$body\nendobj\n") } }
+        val table = file.length
+        file.append("xref\n0 ${objects.size + 1}\n0000000000 65535 f \n")
+        offsets.forEach { file.append("%010d 00000 n \n".format(it)) }
+        file.append("trailer\n<< /Size ${objects.size + 1} /Root 1 0 R >>\nstartxref\n$table\n%%EOF\n")
+        return file.toString().toByteArray(Charsets.US_ASCII)
     }
 }
 

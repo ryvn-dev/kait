@@ -26,6 +26,7 @@ public sealed class Keep {
         override fun toString(): String = "Keep.atLeast($n)"
     }
 
+    /** Makes a [Keep] that is satisfied by some of the answers. */
     public companion object {
         /** The first [n] answers to arrive; the other branches are cancelled, and failures are passed over while [n] can still arrive. */
         public fun first(n: Int): Keep = First(n)

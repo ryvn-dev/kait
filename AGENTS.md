@@ -26,7 +26,7 @@ levels over one capability set (ready-to-use, composable recipes,
 Kotlin primitives); feature maturity is labelled stable or
 experimental (`@ExperimentalKaitApi`); recipes and labs are roadmap. Shipped discovery: README examples, this file, llms.txt,
 llms-full.txt, experimental manifest. Roadmap only: strategies
-beyond the built-in loop and the experimental, unpublished
+beyond the built-in loop and the experimental
 `readChildren` of `kait-strategies`, recipe registry, coding-agent skills,
 capability manifest of absent features, labs — do not generate
 code using them. Write tools with required allow checks, standardized KAIT-E*
@@ -110,8 +110,8 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   Experimental and unpublished for the alpha, not in the default
   artifact.
 - `kait-rag-pdf`: experimental `readPdf` for `kait-rag`: an untrusted
-  PDF by page, on Apache PDFBox (`checkRagPdfBudget`). Experimental and
-  unpublished for the alpha, not in the default artifact.
+  PDF by page, on Apache PDFBox (`checkRagPdfBudget`). Published after
+  0.2.0-alpha.2, not in the default artifact.
 - `kait-store-jdbc`: experimental JDBC conversation, execution and
   file stores, SQLite/PostgreSQL, published with the other modules from
   0.2.0-alpha.2, not in the default artifact. JDBC drivers stay the
@@ -119,20 +119,19 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
 - `kait-strategies`: experimental strategies that keep their position
   in the execution store: `readChildren` with `Keep`, built from
   `readStep`; depends on `kait-api` only (`checkStrategiesBudget`).
-  Experimental and unpublished for the alpha, not in the default
-  artifact.
+  Published after 0.2.0-alpha.2, not in the default artifact.
 - `kait-tools-code`: experimental read tool `run_python` (`codeTools`,
   `CodeSandbox`), Python in a Docker container through the `docker`
   command; no mount, network or free Docker flag, and every created
   container is checked before it starts; depends on `kait-api` only
   (`checkToolsCodeBudget`). Tests that start containers are skipped
-  without Docker: `kait-tools-code/docker-tests.sh`. Experimental and
-  unpublished for the alpha, not in the default artifact.
+  without Docker: `kait-tools-code/docker-tests.sh`. Published after
+  0.2.0-alpha.2, not in the default artifact.
 - `kait-tools-sheets`: experimental tools over an uploaded workbook or
   CSV file (`sheetTools`, `SheetFile`) and its import into SQLite; the
   JDK reads the formats, the driver is compile-only
-  (`checkToolsSheetsBudget`). Experimental and unpublished for the alpha,
-  not in the default artifact.
+  (`checkToolsSheetsBudget`). Published after 0.2.0-alpha.2, not in the
+  default artifact.
 - `kait-tools-sql`: experimental read-only SQL tools (`sqlTools`,
   `ReadOnlyDatabase`), SQLite. The connection enforces read-only, never
   a check of the SQL text; the driver is compile-only
@@ -366,5 +365,5 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   client has no request timeout, only a 10 s connect limit and a
   10 min limit on a silent connection, so the invoke timeout
   governs. Override in the builder only with a reason.
-- Honest limits to tell users: alpha API (0.2.0-alpha.2 on Maven Central), no RAG beyond the experimental `kait-rag` (no embeddings and no vector store of its own; the experimental, unpublished `kait-rag-langchain4j` searches a LangChain4j store), no multi-agent beyond the experimental `childAgent` and the experimental, unpublished `readChildren` of `kait-strategies`, whose branches only read, no
+- Honest limits to tell users: alpha API (0.2.0-alpha.2 on Maven Central), no RAG beyond the experimental `kait-rag` (no embeddings and no vector store of its own; the experimental, unpublished `kait-rag-langchain4j` searches a LangChain4j store), no multi-agent beyond the experimental `childAgent` and the experimental `readChildren` of `kait-strategies`, whose branches only read, no
   human-in-the-loop pause and resume in `invoke`/`stream` (asking a person inside `allow` is bounded by the run timeout; the experimental `start`/`resume` pause a turn for a write tool declared with `requireApproval`, and a store-backed run scope can wait with the experimental `callAfterApproval`), and the experimental `kaitStructuredOutput` route does not stream or pause.

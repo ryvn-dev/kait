@@ -24,12 +24,14 @@ Artifacts: `io.github.ryvn-dev:kait` (the default dependency: no code
 of its own, `api` dependencies on `kait-core`, `kait-middleware`, and
 `kait-openai`), `kait-api`, `kait-core`, `kait-middleware`,
 `kait-openai`, `kait-ktor`, `kait-test`, `kait-store-jdbc`,
-`kait-mcp`, `kait-otel`, `kait-rag`, `kait-tools-sql`, and `kait-bom`,
-which has no code and gives the others one version. `kait-api`
-arrives with `kait-core`; everything from `kait-ktor` on is not part
-of `kait`. `kait-store-jdbc` (published from 0.2.0-alpha.2 on),
-`kait-mcp`, `kait-otel`, `kait-rag` and `kait-tools-sql` (published
-after it) are experimental. The POMs of `kait-store-jdbc` and
+`kait-mcp`, `kait-otel`, `kait-rag`, `kait-rag-pdf`,
+`kait-strategies`, `kait-tools-code`, `kait-tools-sheets`,
+`kait-tools-sql`, and `kait-bom`, which has no code and gives the
+others one version. `kait-api` arrives with `kait-core`; everything
+from `kait-ktor` on is not part of `kait`. `kait-store-jdbc`
+(published from 0.2.0-alpha.2 on) and the modules after it in this
+list (published after 0.2.0-alpha.2) are experimental, `kait-bom`
+apart. The POMs of `kait-store-jdbc`, `kait-tools-sheets` and
 `kait-tools-sql` name no JDBC driver and that of `kait-otel` no
 OpenTelemetry SDK; these stay the application's own dependencies.
 `gradle/modules.txt` is the checked list. The version is set in one
@@ -169,15 +171,27 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         `preflight` ends with `PostgreSQL: <n> of <m> kait-store-jdbc
         PostgreSQL tests SKIPPED ...; requirePostgresSuite is required
         before a release`: a green preflight then says nothing about
-        the PostgreSQL store, which step 7 checks.
+        the PostgreSQL store, which step 7 checks. The tests of
+        `kait-tools-code` that start containers are skipped where no
+        Docker daemon can start one, so also in the Linux gate, whose
+        container has none; the line `Docker: ...` of `preflight`
+        counts them. When `kait-tools-code/src/main` changed since the
+        commit that
+        [code tools](docs/guide/code-tools.md#state-of-the-evidence)
+        names, run `kait-tools-code/docker-tests.sh` in the repository
+        checkout, on a machine with a Docker daemon and a JDK 21,
+        before step 1, and commit there what it reported.
       - API dumps: `checkKotlinAbi` compares every published module
         with its committed `<module>/api/<module>.api` (`kait/api/kait.api`
         is empty on purpose: the module has no code), and
         `checkCoreBudget` / `checkMiddlewareBudget` /
         `checkStoreJdbcBudget` / `checkToolsSqlBudget` /
-        `checkOpenTelemetryBudget` / `checkRagBudget` hold the kait-core
-        surface and the dependency budgets (kait-store-jdbc and
-        kait-tools-sql may bring no JDBC driver, kait-otel no SDK),
+        `checkOpenTelemetryBudget` / `checkRagBudget` /
+        `checkRagPdfBudget` / `checkStrategiesBudget` /
+        `checkToolsCodeBudget` / `checkToolsSheetsBudget` hold the
+        kait-core surface and the dependency budgets (kait-store-jdbc,
+        kait-tools-sheets and kait-tools-sql may bring no JDBC driver,
+        kait-otel no SDK, kait-tools-code no Docker library),
         and `checkDataClasses`
         allows only the public data classes listed in
         `gradle/data-classes.txt`. A failure means the
@@ -196,7 +210,7 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         `site/docs-server/package.json` and `package-lock.json` with
         `build.gradle.kts`; its message has the command that copies it.
       - Release rehearsal: `rehearseRelease` (run it alone with
-        `./gradlew rehearseRelease`) holds the checks below. All twelve
+        `./gradlew rehearseRelease`) holds the checks below. All sixteen
         modules and `kait-bom` are published unsigned to
         `build/preflight-repo`, and
         `verifyPublishedArtifacts` checks each module has a jar, sources
@@ -211,7 +225,7 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         or for a public function where the module has no class
         (`kait` has no code, so its javadoc jar holds only a manifest).
         `kait-bom` must hold a POM and module metadata, no jar, and
-        list exactly the twelve modules at this version.
+        list exactly the sixteen modules at this version.
         No POM may put a test library (JUnit, kotlin-test,
         coroutines-test, Ktor test host or client mock) in compile or
         runtime scope, `kait-test` included: `ExecutionStoreContract`
@@ -246,8 +260,12 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
       - BOM consumer: `preflight/bom-consumer` names a version for
         `kait-bom` alone. Every Kait module it resolves must have that
         version; it runs one agent with `kait-rag`, `kait-tools-sql` and
-        `kait-otel`, offers tools through `kait-mcp`, and runs
-        `PassageSearchContract` from the test fixtures of `kait-rag`.
+        `kait-otel`, offers tools through `kait-mcp`, runs
+        `PassageSearchContract` from the test fixtures of `kait-rag`,
+        reads a PDF with `kait-rag-pdf`, imports a CSV file with
+        `kait-tools-sheets`, asks two branches with `kait-strategies`,
+        and reads the contract of `kait-tools-code`, which starts no
+        container.
       - Oldest consumer Kotlin of `kait-mcp`: `preflightMcpKotlinFloor`
         builds `preflight/mcp-kotlin-floor` with the plugins at
         `kotlin-mcp-consumer-floor`, compiles one `mcpTools` import
@@ -261,9 +279,12 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         from the POMs only, ignoring the Gradle module metadata, as
         Maven does. It checks that every adapter (`kait-middleware`,
         `kait-openai`, `kait-ktor`, `kait-test`, `kait-store-jdbc`,
-        `kait-mcp`, `kait-otel`, `kait-rag`, `kait-tools-sql`) puts
-        `kait-api` and its kotlinx dependencies on a consumer's compile
-        classpath and never `kait-core`, that `kait-store-jdbc` and
+        `kait-mcp`, `kait-otel`, `kait-rag`, `kait-rag-pdf`,
+        `kait-strategies`, `kait-tools-code`, `kait-tools-sheets`,
+        `kait-tools-sql`) puts `kait-api` and its kotlinx dependencies
+        on a consumer's compile classpath and never `kait-core`, that
+        `kait-rag-pdf` puts Apache PDFBox on the runtime classpath
+        only, that `kait-store-jdbc`, `kait-tools-sheets` and
         `kait-tools-sql` bring no JDBC driver (`org.xerial:sqlite-jdbc`,
         `org.postgresql:postgresql`), `kait-otel` no OpenTelemetry SDK,
         `kait-rag` no JUnit and `kait-mcp` no Ktor engine to the compile
@@ -516,6 +537,10 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    - `kait-mcp`
    - `kait-otel`
    - `kait-rag`
+   - `kait-rag-pdf`
+   - `kait-strategies`
+   - `kait-tools-code`
+   - `kait-tools-sheets`
    - `kait-tools-sql`
    - `kait-bom`
    <!-- published-artifacts:end -->

@@ -1,9 +1,23 @@
 # kait-strategies
 
-Experimental and unpublished: use it from this repository with `implementation(project(":kait-strategies"))`. Its main
-code depends on `kait-api` alone (`checkStrategiesBudget`).
+Experimental: any of it may change in a minor release, and it needs an opt-in to `ExperimentalKaitApi`.
 
-Strategies that keep their position in the execution store, built from the steps of a run scope.
+Strategies that keep their position in the execution store, built from the steps of a run scope. The main code depends
+on `kait-api` alone (`checkStrategiesBudget`).
+
+## Add it
+
+At the version of your other Kait modules. It is on Maven Central after 0.2.0-alpha.2 and is not part of `kait`.
+
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
+```kotlin
+dependencies {
+    implementation("io.github.ryvn-dev:kait:$kaitVersion")
+    implementation("io.github.ryvn-dev:kait-strategies:$kaitVersion")
+}
+```
+
+## What is in it
 
 | Name | What it does |
 |---|---|

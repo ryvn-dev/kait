@@ -29,12 +29,12 @@ flowchart TD
     kait_otel["kait-otel<br/>experimental"]
     kait_rag["kait-rag<br/>experimental"]
     kait_rag_langchain4j["kait-rag-langchain4j<br/>experimental, unpublished"]
-    kait_rag_pdf["kait-rag-pdf<br/>experimental, unpublished"]
+    kait_rag_pdf["kait-rag-pdf<br/>experimental"]
     kait_store_jdbc["kait-store-jdbc<br/>experimental"]
-    kait_strategies["kait-strategies<br/>experimental, unpublished"]
+    kait_strategies["kait-strategies<br/>experimental"]
     kait_test["kait-test"]
-    kait_tools_code["kait-tools-code<br/>experimental, unpublished"]
-    kait_tools_sheets["kait-tools-sheets<br/>experimental, unpublished"]
+    kait_tools_code["kait-tools-code<br/>experimental"]
+    kait_tools_sheets["kait-tools-sheets<br/>experimental"]
     kait_tools_sql["kait-tools-sql<br/>experimental"]
     kait --> kait_core
     kait --> kait_middleware

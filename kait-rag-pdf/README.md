@@ -1,9 +1,24 @@
 # kait-rag-pdf
 
-Experimental and unpublished. Reads the text of a PDF that a user uploaded, page by page, for an index of
-[`kait-rag`](../docs/guide/retrieval.md), so that an answer can cite "lease.pdf, page 12" and your code can check that a
-tool returned that page. Use it from this repository with `implementation(project(":kait-rag-pdf"))`; it brings
-`kait-rag` with it.
+Experimental: any of it may change in a minor release, and it needs an opt-in to `ExperimentalKaitApi`.
+
+Reads the text of a PDF that a user uploaded, page by page, for an index of [`kait-rag`](../docs/guide/retrieval.md), so
+that an answer can cite "lease.pdf, page 12" and your code can check that a tool returned that page.
+
+## Add it
+
+At the version of your other Kait modules. It is on Maven Central after 0.2.0-alpha.2 and is not part of `kait`. It brings `kait-rag`
+with it.
+
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
+```kotlin
+dependencies {
+    implementation("io.github.ryvn-dev:kait:$kaitVersion")
+    implementation("io.github.ryvn-dev:kait-rag-pdf:$kaitVersion")
+}
+```
+
+## Smallest use
 
 <!-- snippet: examples/pdf-chat/src/main/kotlin/dev/ryvn/kait/examples/pdfchat/PdfChat.kt#chat -->
 ```kotlin

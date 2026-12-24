@@ -14,6 +14,10 @@ dependencies {
     implementation("io.github.ryvn-dev:kait-mcp")
     implementation("io.github.ryvn-dev:kait-otel")
     implementation("io.github.ryvn-dev:kait-rag")
+    implementation("io.github.ryvn-dev:kait-rag-pdf")
+    implementation("io.github.ryvn-dev:kait-strategies")
+    implementation("io.github.ryvn-dev:kait-tools-code")
+    implementation("io.github.ryvn-dev:kait-tools-sheets")
     implementation("io.github.ryvn-dev:kait-tools-sql")
     testImplementation("io.github.ryvn-dev:kait-test")
     testImplementation(testFixtures("io.github.ryvn-dev:kait-rag"))
@@ -44,7 +48,10 @@ tasks.register("checkBomVersions") {
             }
         }
         val wrong = resolved.filterValues { it != expected }
-        val missing = setOf("kait", "kait-api", "kait-core", "kait-mcp", "kait-otel", "kait-rag", "kait-test", "kait-tools-sql") - resolved.keys
+        val missing = setOf(
+            "kait", "kait-api", "kait-core", "kait-mcp", "kait-otel", "kait-rag", "kait-rag-pdf", "kait-strategies", "kait-test",
+            "kait-tools-code", "kait-tools-sheets", "kait-tools-sql",
+        ) - resolved.keys
         if (wrong.isNotEmpty() || missing.isNotEmpty()) {
             throw GradleException("With versions from kait-bom:$expected alone, $wrong have another version and $missing are missing.")
         }
