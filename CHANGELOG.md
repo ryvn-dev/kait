@@ -304,6 +304,20 @@ pre-release: the API may change in any 0.x version.
   it out, so an answer that cites it shows in
   `citationsWithoutSource`. `kait-rag-pdf` uses both for its report of
   pages without text.
+- `kait-rag` (experimental): three more read tools from `searchTools`,
+  each offered only over an index that can do it. `find_text` gives every
+  passage with a word or phrase as written, and first how many there are;
+  `list_documents` gives the documents; `read_at` reads a place such as
+  page 12. What they return can be cited. `searchToolsPrompt(index)` is a
+  short text for the system prompt on which tool is for which question.
+  `PassageSearch` has the optional functions `findText` and
+  `listDocuments` for them, and `abilities`, which names what an index
+  has; `PassageSearchContract` checks what it names. An
+  `InMemoryDocumentIndex` has all three, so an agent over one now has
+  five tools instead of two; a `LangChain4jDocumentIndex` has the read by
+  place. `searchToolsContract` takes the index as its first argument.
+  [The guide](docs/guide/retrieval.md#which-tool-for-which-question) has
+  a table of the tools.
 - `kait-tools-sheets`, a new optional module (experimental):
   `SheetFile.open` checks a workbook (`.xlsx`, `.xlsm`) or CSV file a user
   uploaded, and `importTo` writes its sheets as tables of a new SQLite

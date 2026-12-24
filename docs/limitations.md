@@ -35,9 +35,10 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
 
 ## Scope
 
-- Retrieval is the experimental `kait-rag`: a search tool
+- Retrieval is the experimental `kait-rag`: read tools
   with a scope for each caller, over an index of your own or a small
-  in-memory one that matches words ([guide](guide/retrieval.md)). Kait
+  in-memory one that matches words ([guide](guide/retrieval.md)). The
+  exact search takes literal text, not regular expressions. Kait
   has no embeddings and no vector store of its own, and the tokens of an
   embedding model your index calls are not counted in usage or
   `withBudget`. The modules around it are experimental:

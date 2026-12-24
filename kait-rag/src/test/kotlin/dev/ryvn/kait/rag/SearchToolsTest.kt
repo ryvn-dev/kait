@@ -27,14 +27,14 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private class User(val tenant: String)
+internal class User(val tenant: String)
 
 @Serializable
 private class Answer(val text: String, val citations: List<Citation>)
 
-private val scopeOfUser = { user: User -> SearchScope("tenant" to user.tenant) }
+internal val scopeOfUser = { user: User -> SearchScope("tenant" to user.tenant) }
 
-private fun lease(index: InMemoryDocumentIndex, tenant: String, rent: Int): List<Passage> = index.put(
+internal fun lease(index: InMemoryDocumentIndex, tenant: String, rent: Int): List<Passage> = index.put(
     "lease.pdf",
     listOf(
         DocumentPart("The tenant pays a rent of $rent euros a month.", "page 1"),
@@ -43,7 +43,7 @@ private fun lease(index: InMemoryDocumentIndex, tenant: String, rent: Int): List
     SearchScope("tenant" to tenant),
 )
 
-private fun agentOver(
+internal fun agentOver(
     search: PassageSearch,
     model: FakeModel,
     limit: Int = 5,
@@ -55,13 +55,13 @@ private fun agentOver(
     tools { searchTools(search, about = "the user's contracts", limit = limit, maxChars = maxChars, scopeOf = scopeOfUser) }
 }
 
-private fun AgentResult.outputs() = messages.filterIsInstance<Message.ToolOutput>()
+internal fun AgentResult.outputs() = messages.filterIsInstance<Message.ToolOutput>()
 
-private fun Message.ToolOutput.json(): JsonObject = Json.parseToJsonElement(text).jsonObject
+internal fun Message.ToolOutput.json(): JsonObject = Json.parseToJsonElement(text).jsonObject
 
-private fun JsonObject.passages() = getValue("passages").jsonArray.map { it.jsonObject }
+internal fun JsonObject.passages() = getValue("passages").jsonArray.map { it.jsonObject }
 
-private fun JsonObject.string(key: String) = get(key)?.jsonPrimitive?.content
+internal fun JsonObject.string(key: String) = get(key)?.jsonPrimitive?.content
 
 /** Returns what [answer] says, whatever the scope: an index that is wrong or broken. */
 private class ScriptedSearch(

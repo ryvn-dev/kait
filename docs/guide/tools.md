@@ -580,7 +580,7 @@ fun `the card of an agent's order tools names their limit`() {
 ```
 
 The library states the guarantees: Kait prints them and does not check them. `sqlToolsContract()` and
-`searchToolsContract()` are the contracts of the [SQL](sql-tools.md) and [retrieval](retrieval.md) tools.
+`searchToolsContract(index)` are the contracts of the [SQL](sql-tools.md) and [retrieval](retrieval.md) tools.
 
 ## Error codes and the agent manifest
 

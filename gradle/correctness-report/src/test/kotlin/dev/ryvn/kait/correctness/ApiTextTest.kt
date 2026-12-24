@@ -238,6 +238,20 @@ class ApiTextTest {
     }
 
     @Test
+    fun `a class may have what it inherits from an interface of a module it brings in, and of no other`() {
+        render("public class A : Base")
+        write("kait-base/src/main/kotlin/Base.kt", "package base\n\npublic interface Base {\n    public fun go() {}\n}\n")
+        fun problems(brings: String, member: String): List<String> {
+            write("kait-demo/api/kait-demo.api", "public final class demo/A : base/Base {\n\tpublic fun <init> ()V\n\tpublic fun $member ()V\n}\n")
+            val demo = ApiModule("kait-demo", "1.2.3", true, "A demo.", listOf(brings))
+            return checkApiText(root, listOf("kait-demo|1.2.3|true|A demo.|$brings|${jar("a.jar", apiText(root, demo))}")).problems
+        }
+        assertEquals(emptyList(), problems("kait-base", "go"))
+        assertContains(problems("kait-base", "stop").single(), "the API dump has demo.A.stop")
+        assertContains(problems("kait-api", "go").single(), "the API dump has demo.A.go")
+    }
+
+    @Test
     fun `a declaration only one of the sources and the API dump has is a problem`() {
         val dump = "public final class demo/A {\n\tpublic fun <init> ()V\n\tpublic final fun getSize ()I\n}\n"
         fun problems(source: String) = dumpProblems(dump, listOf(publicApi("package demo\n\n$source")))

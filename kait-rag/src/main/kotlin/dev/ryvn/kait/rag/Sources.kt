@@ -10,7 +10,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
-/** Experimental: a citable passage that a search tool returned to the model. What the answer claims is a [Citation]. */
+/**
+ * Experimental: a citable passage that a tool of [searchTools] returned to the model, whole or as an excerpt. What the
+ * answer claims is a [Citation].
+ */
 @ExperimentalKaitApi
 @Serializable
 public class Source internal constructor(
@@ -67,7 +70,8 @@ public class Citation(
 
 /**
  * Experimental: what the tools of [searchTools] returned to the model in this run, each source once, in the order it
- * came. Turns of the conversation before this run do not count. Pass [toolNames] when you gave the tools other names.
+ * came: what the ranked and the exact search found, and what was read by id or by place. Turns of the conversation
+ * before this run do not count. Pass [toolNames] when you gave the tools other names.
  * See the function on a message list for what is not in it.
  */
 @ExperimentalKaitApi
@@ -85,7 +89,7 @@ public fun AgentResult.sources(toolNames: Set<String> = DEFAULT_TOOL_NAMES): Lis
  */
 @ExperimentalKaitApi
 public fun List<Message>.sources(runId: String?, toolNames: Set<String> = DEFAULT_TOOL_NAMES): List<Source> {
-    val head = if (runId == null) anyRun else Regex.fromLiteral("{\"run\":\"${runMark(runId)}\",\"passages\":[")
+    val head = headOf(if (runId == null) "[0-9a-f]*" else runMark(runId))
     return filterIsInstance<Message.ToolOutput>()
         .filter { !it.isError && it.toolName in toolNames && head.matchesAt(it.text, 0) }
         .flatMap { output -> decode(output).passages.filter { it.citable }.map { Source(it.id, it.document, it.locator, it.hash) } }
@@ -106,9 +110,11 @@ public fun citationsWithoutSource(citations: Iterable<Citation>, sources: Iterab
     return citations.filterNot { (it.passageId.trim() to it.locator.trim().lowercase()) in returned }
 }
 
-internal val DEFAULT_TOOL_NAMES: Set<String> = setOf(DEFAULT_SEARCH_NAME, DEFAULT_READ_NAME)
+internal val DEFAULT_TOOL_NAMES: Set<String> =
+    setOf(DEFAULT_SEARCH_NAME, DEFAULT_READ_NAME, DEFAULT_FIND_NAME, DEFAULT_READ_AT_NAME)
 
-private val anyRun = Regex("""\{"run":"[0-9a-f]*","passages":\[""")
+/** How a result with passages starts, of a run whose mark, a hex number, matches [mark]. */
+private fun headOf(mark: String) = Regex("""\{"run":"$mark",("found":"[^"\\]*",)?"passages":\[""")
 
 private fun decode(output: Message.ToolOutput): PassagesResult = try {
     Json.decodeFromString(PassagesResult.serializer(), output.text)

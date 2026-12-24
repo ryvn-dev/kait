@@ -3,8 +3,11 @@
 package dev.ryvn.kait.rag.pdf
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.rag.DocumentPage
 import dev.ryvn.kait.rag.DocumentPart
 import dev.ryvn.kait.rag.Passage
+import dev.ryvn.kait.rag.PassageAbility
+import dev.ryvn.kait.rag.PassageMatches
 import dev.ryvn.kait.rag.PassagePage
 import dev.ryvn.kait.rag.PassageSearch
 import dev.ryvn.kait.rag.SearchScope
@@ -22,6 +25,11 @@ import dev.ryvn.kait.rag.SearchScope
  * takes one of the places on the page; when there is only one place, a match goes first and the report comes only when
  * there is none. It is a note, not [Passage.citable]: `sources` leaves it out, and a citation of it has no source.
  *
+ * It has the [PassageSearch.abilities] of the index. A [PassageSearch.findText] ends its first page with the report in
+ * the same way, of the documents it was asked for, and does not count it as a match. The part behind the report is in the
+ * index like any other: a text search for its own words finds and counts it, and [PassageSearch.listDocuments] counts
+ * it among the passages of its document.
+ *
  * It keeps nothing itself: for each first page it reads the last part of [PdfDocument.parts] by its locator, with
  * [PassageSearch.fetchAt] in the same scope, so no text of a document can hide it. It names up to 50 documents and says
  * when there may be more; then it reads once again, for the documents on this page, and names those first.
@@ -35,17 +43,29 @@ import dev.ryvn.kait.rag.SearchScope
 public fun PassageSearch.withPagesWithoutText(): PassageSearch = PagesWithoutTextSearch(this)
 
 private class PagesWithoutTextSearch(private val index: PassageSearch) : PassageSearch {
+    override val abilities: Set<PassageAbility> get() = index.abilities
+
     override suspend fun search(query: String, scope: SearchScope, limit: Int, cursor: String?): PassagePage {
         val notices = (if (cursor == null) notices(scope) else null) ?: return find(query, scope, limit, cursor)
         val found = find(query, scope, maxOf(1, limit - 1))
-        if (found.passages.size >= limit) return found
-        val ofFound = if (notices.more && found.passages.isNotEmpty()) {
-            read(scope, found.passages.map { it.documentId }.toSet()).orEmpty()
-        } else {
-            emptyList()
-        }
-        return PassagePage(found.passages + report(ofFound + notices.passages, notices.more, scope), found.nextCursor)
+        return found.withPassages(found.passages.withReport(notices, scope, limit))
     }
+
+    override suspend fun findText(
+        terms: List<String>,
+        scope: SearchScope,
+        limit: Int,
+        cursor: String?,
+        documentIds: Set<String>?,
+    ): PassageMatches {
+        val notices = if (cursor == null) notices(scope, documentIds) else null
+        val found = index.findText(terms, scope, if (notices == null) limit else maxOf(1, limit - 1), cursor, documentIds)
+        val passages = found.passages.map { it.marked() }
+        return found.withPassages(if (notices == null) passages else passages.withReport(notices, scope, limit))
+    }
+
+    override suspend fun listDocuments(scope: SearchScope, limit: Int, cursor: String?): DocumentPage =
+        index.listDocuments(scope, limit, cursor)
 
     override suspend fun fetch(id: String, scope: SearchScope): Passage? =
         if (id == REPORT_ID) notices(scope)?.let { report(it.passages, it.more, scope) } else index.fetch(id, scope)?.marked()
@@ -56,12 +76,19 @@ private class PagesWithoutTextSearch(private val index: PassageSearch) : Passage
     private suspend fun find(query: String, scope: SearchScope, limit: Int, cursor: String? = null): PassagePage =
         index.search(query, scope, limit, cursor).let { page -> page.withPassages(page.passages.map { it.marked() }) }
 
+    /** These matches with the report after them, when [limit] has a place for it. */
+    private suspend fun List<Passage>.withReport(notices: Notices, scope: SearchScope, limit: Int): List<Passage> {
+        if (size >= limit) return this
+        val ofFound = if (notices.more && isNotEmpty()) read(scope, map { it.documentId }.toSet()).orEmpty() else emptyList()
+        return this + report(ofFound + notices.passages, notices.more, scope)
+    }
+
     /** The part behind the report can match a query itself, and is a note then too. */
     private fun Passage.marked(): Passage = if (locator == NOTICE_LOCATOR) withCitable(false) else this
 
-    /** The parts that name pages without text, in order of their documents; null when there are none. */
-    private suspend fun notices(scope: SearchScope): Notices? {
-        val all = read(scope) ?: return search(scope)
+    /** The parts that name pages without text, of [documentIds] or of every document; null when there are none. */
+    private suspend fun notices(scope: SearchScope, documentIds: Set<String>? = null): Notices? {
+        val all = read(scope, documentIds) ?: return search(scope, documentIds)
         return if (all.isEmpty()) null else Notices(all.take(MAX_NOTICES), more = all.size > MAX_NOTICES)
     }
 
@@ -83,14 +110,14 @@ private class PagesWithoutTextSearch(private val index: PassageSearch) : Passage
     }
 
     /** The same by the words of the part, for an index that cannot look at a place. */
-    private suspend fun search(scope: SearchScope): Notices? {
+    private suspend fun search(scope: SearchScope, documentIds: Set<String>?): Notices? {
         val notices = mutableListOf<Passage>()
         var cursor: String? = null
         var searches = 0
         do {
             val found = index.search(NOTICE, scope, MAX_NOTICES, cursor)
             val (new, pages) = found.passages.partition { it.locator == NOTICE_LOCATOR }
-            notices += new
+            notices += new.filter { documentIds == null || it.documentId in documentIds }
             cursor = found.nextCursor?.takeIf { found.passages.last().locator == NOTICE_LOCATOR || pages.any { it.copiesNotice() } }
         } while (cursor != null && notices.size <= MAX_NOTICES && ++searches < MAX_SEARCHES)
         val more = cursor != null || notices.size > MAX_NOTICES

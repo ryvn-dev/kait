@@ -170,6 +170,24 @@ class LangChain4jDocumentIndexTest {
     }
 
     @Test
+    fun `the model is offered a read by place, which gives a long page in its order, and no exact search or list`(): Unit = runBlocking {
+        val index = LangChain4jDocumentIndex(InMemoryEmbeddingStore(), WordModel(), chunkChars = 60, overlapChars = 0)
+        val words = listOf("rent", "garage", "deposit", "notice")
+        val page = index.put("lease.pdf", pages((0 until 12).joinToString("\n") { "Rule $it is about the ${words[it % 4]} of the flat." }), acme)
+        val model = FakeModel.ofSteps(
+            FakeStep.toolCall("read_at", """{"document":"lease.pdf","locator":"page 1"}"""),
+            FakeStep.reply("Twelve rules."),
+        )
+
+        val result = agentOver(index, model).invoke("What does page 1 say?", User("acme"))
+
+        assertEquals(12, page.size)
+        assertEquals(page, index.fetchAt("page 1", acme, limit = 20))
+        assertEquals(page.map { it.id }, result.sources().map { it.passageId })
+        assertEquals(listOf("search", "read_passage", "read_at"), model.requests.first().tools.map { it.name })
+    }
+
+    @Test
     fun `put replaces the document of its own scope only`() = runTest {
         val index = indexOver(InMemoryEmbeddingStore())
         val old = index.put("lease.pdf", pages("The rent is 900 euros.", "The notice is one month."), acme)

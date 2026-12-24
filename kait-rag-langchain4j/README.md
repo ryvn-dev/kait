@@ -43,6 +43,8 @@ suspend fun indexPages(index: LangChain4jDocumentIndex, tenant: String, contract
 ```
 
 Pass the index to `searchTools` as you would the in-memory one ([Chat with a PDF](../docs/guide/retrieval.md#chat-with-a-pdf)).
+The model gets the ranked search, `read_passage` and `read_at`. The exact search `find_text` and `list_documents` are not
+offered with this index: a LangChain4j store only ranks by a vector, and cannot look into the text, count or list.
 
 ## What it does with the scope
 
@@ -86,7 +88,7 @@ contract showed on pgvector 1.0.0 and PostgreSQL 17, with a small scope beside a
   vector index yourself.
 - **With an HNSW index that PostgreSQL uses**, `fetch` returned null for some passages that exist. With
   `hnsw.iterative_scan = off`, or with a tenant larger than `hnsw.max_scan_tuples`, a scope with few passages gets an
-  empty page from a search, null from `fetch` and nothing from `fetchAt`.
+  empty page from a search, null from `fetch` and nothing from `fetchAt`, so `read_at` says that the place is empty.
 - **With an IVFFlat index** (`useIndex(true)`), the same happens whenever PostgreSQL uses the index, and a table that
   something else filled can read as empty instead of failing with KAIT-E261. The store makes that index when it makes
   the table, before any row is in it. Only `ivfflat.probes` equal to the number of lists, or

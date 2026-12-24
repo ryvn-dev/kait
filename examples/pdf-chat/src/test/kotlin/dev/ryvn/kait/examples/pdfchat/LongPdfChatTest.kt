@@ -8,6 +8,15 @@ import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.PDPage
 import org.apache.pdfbox.pdmodel.PDPageContentStream
@@ -23,18 +32,20 @@ import kotlin.test.assertTrue
 import kotlin.time.measureTime
 import kotlin.time.measureTimedValue
 
-/** Thirty questions in one conversation about a file of 400 pages, each about another page. */
+/** Questions about a file of 400 pages: thirty in one conversation, each about another page, and three of other kinds. */
 class LongPdfChatTest {
     @TempDir
     lateinit var dir: Path
 
     private val ann = User("acme")
 
+    private fun serviceCode(page: Int) = page * 7919 % 100_000
+
     /** The word only page [page] has. */
     private fun unit(page: Int) = "unit${page.toString().padStart(4, '0')}"
 
-    /** 400 pages of 40 lines each: one line holds the page's own fact, the others are the same on every page. */
-    private fun longPdf(): Path = dir.resolve("manual.pdf").also { file ->
+    /** 400 pages of 40 lines each: one line holds the page's own fact, [others] some more, the rest is the same everywhere. */
+    private fun longPdf(others: Map<Pair<Int, Int>, String> = emptyMap()): Path = dir.resolve("manual.pdf").also { file ->
         PDDocument().use { document ->
             val font = PDType1Font(Standard14Fonts.FontName.HELVETICA)
             for (number in 1..PAGES) {
@@ -44,7 +55,8 @@ class LongPdfChatTest {
                     content.setFont(font, 9f)
                     content.newLineAtOffset(40f, 760f)
                     for (line in 1..40) {
-                        content.showText(if (line == 20) "The service code of ${unit(number)} is ${number * 7919 % 100_000}." else FILLER)
+                        val fact = "The service code of ${unit(number)} is ${serviceCode(number)}."
+                        content.showText(if (line == 20) fact else others[number to line] ?: FILLER)
                         content.newLineAtOffset(0f, -17f)
                     }
                     content.endText()
@@ -125,6 +137,98 @@ class LongPdfChatTest {
         assertEquals(26, closing.last().messages.filterIsInstance<Message.ToolOutput>().size)
         assertTrue(sizes.last() < REQUEST_BOUND, "request 30 has ${sizes.last()} characters")
         assertTrue(sizes[29] - sizes[26] < 2_000, "requests 27 to 30 grew: ${sizes.subList(26, 30)}")
+    }
+
+    private fun Message.ToolOutput.json() = Json.parseToJsonElement(text).jsonObject
+
+    private fun JsonObject.string(key: String) = get(key)?.jsonPrimitive?.content
+
+    private fun Message.ToolOutput.passages() = json().getValue("passages").jsonArray.map { it.jsonObject }
+
+    private fun answer(text: String, passages: List<JsonObject>) = FakeStep.reply(
+        buildJsonObject {
+            put("text", text)
+            putJsonArray("citations") {
+                passages.forEach { passage ->
+                    addJsonObject {
+                        put("passageId", passage.string("id"))
+                        put("locator", passage.string("locator"))
+                    }
+                }
+            }
+        }.toString(),
+    )
+
+    /** What the tools returned to the question that [request] ends with. */
+    private fun outputsOfTurn(request: ModelRequest) =
+        request.messages.takeLastWhile { it !is Message.User }.filterIsInstance<Message.ToolOutput>()
+
+    /** Tries the ranked search, then reads every page of the exact one, and counts and cites the pages of the file. */
+    private fun countPages(request: ModelRequest): FakeStep {
+        val outputs = outputsOfTurn(request)
+        if (outputs.isEmpty()) return FakeStep.toolCall("search", """{"query":"penalty"}""")
+        val exact = outputs.drop(1)
+        val next = exact.lastOrNull()?.json()?.string("next")
+        if (exact.isEmpty() || next != null) {
+            return FakeStep.toolCall("find_text", """{"terms":["penalty"]${next?.let { ""","cursor":"$it"""" }.orEmpty()}}""")
+        }
+        val pages = exact.flatMap { it.passages() }.distinctBy { it.string("locator") }
+        return answer("${pages.size} pages mention it.", pages)
+    }
+
+    private fun quoteClause(request: ModelRequest): FakeStep {
+        val found = outputsOfTurn(request).lastOrNull()
+            ?: return FakeStep.toolCall("find_text", """{"terms":["changes this manual with a notice of ninety days"]}""")
+        val hit = found.passages().single()
+        val clause = Regex("The maker.*?days\\.", RegexOption.DOT_MATCHES_ALL).find(hit.string("excerpt")!!)!!.value
+        return answer(clause.replace('\n', ' '), listOf(hit))
+    }
+
+    private fun readPage(request: ModelRequest): FakeStep {
+        val outputs = outputsOfTurn(request)
+        if (outputs.isEmpty()) return FakeStep.toolCall("list_documents", "{}")
+        val document = outputs.first().json().getValue("documents").jsonArray.single().jsonObject.string("id")
+        if (outputs.size == 1) return FakeStep.toolCall("read_at", """{"document":"$document","locator":"page 321"}""")
+        val fact = Regex("service code of \\w+ is (\\d+)")
+        val passage = outputs.last().passages().first { fact.containsMatchIn(it.string("text")!!) }
+        return answer("The code is ${fact.find(passage.string("text")!!)!!.groupValues[1]}.", listOf(passage))
+    }
+
+    @Test
+    fun `a count, an exact wording and one page of a file of 400`() = runBlocking<Unit> {
+        val withPenalty = (17..PAGES step 17).toList()
+        val penalties = withPenalty.associate {
+            (it to 30) to if (it % 2 == 0) "A penalty is due for a late part." else "PENALTY: see the price list."
+        }
+        val clause = mapOf((250 to 3) to "The maker changes this manual with a notice", (250 to 4) to "of ninety days.")
+        val model = FakeModel { request ->
+            val step = when {
+                "penalty" in request.question() -> countPages(request)
+                "wording" in request.question() -> quoteClause(request)
+                else -> readPage(request)
+            }
+            FakeModel.ofSteps(step).complete(request)
+        }
+        val chat = PdfChat(model)
+        chat.upload("manual.pdf", longPdf(penalties + clause), ann)
+
+        val count = chat.ask("How many pages mention a penalty?", ann, "chat-1")
+        val quoted = chat.ask("What is the exact wording on the notice for a change of the manual?", ann, "chat-1")
+        val read = chat.ask("What is the service code on page 321?", ann, "chat-1")
+
+        assertEquals("23 pages mention it.", count.text)
+        assertEquals(withPenalty.map { "page $it" }, count.sources.map { it.locator }.sortedBy { it.substringAfter(' ').toInt() })
+        assertEquals("The maker changes this manual with a notice of ninety days.", quoted.text)
+        assertEquals(listOf("page 250"), quoted.sources.map { it.locator })
+        assertEquals("The code is ${serviceCode(321)}.", read.text)
+        assertEquals(listOf("page 321"), read.sources.map { it.locator })
+        val outputs = model.requests.last().messages.filterIsInstance<Message.ToolOutput>()
+        assertEquals(
+            listOf("search", "find_text", "find_text", "find_text", "list_documents", "read_at"),
+            outputs.map { it.toolName },
+        )
+        assertEquals(5, outputs.first().passages().size, "the ranked search shows its best five passages of the 23 pages")
+        assertContains(model.requests.first().messages.filterIsInstance<Message.System>().first().text, "every occurrence: find_text")
     }
 
     private companion object {

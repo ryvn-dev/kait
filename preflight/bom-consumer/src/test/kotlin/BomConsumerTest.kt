@@ -83,7 +83,7 @@ class BomConsumerTest {
 
         server.kaitTools(Unit) { searchTools(InMemoryDocumentIndex(), about = "the leases") { acme } }
 
-        assertEquals(setOf("search", "read_passage"), server.tools.keys)
+        assertEquals(setOf("search", "read_passage", "find_text", "list_documents", "read_at"), server.tools.keys)
     }
 
     @Test

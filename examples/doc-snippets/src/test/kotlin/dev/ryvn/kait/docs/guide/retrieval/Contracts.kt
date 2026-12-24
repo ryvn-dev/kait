@@ -14,6 +14,7 @@ import dev.ryvn.kait.rag.PassageSearch
 import dev.ryvn.kait.rag.SearchScope
 import dev.ryvn.kait.rag.citationsWithoutSource
 import dev.ryvn.kait.rag.searchTools
+import dev.ryvn.kait.rag.searchToolsPrompt
 import dev.ryvn.kait.rag.sources
 import kotlinx.serialization.Serializable
 
@@ -34,7 +35,8 @@ fun indexPages(index: InMemoryDocumentIndex, tenant: String, contractId: String,
 fun contractAgent(model: ChatModel, index: PassageSearch, history: Checkpointer): Agent<User> = createAgent<User> {
     this.model = model
     checkpointer = history
-    systemPrompt = "Answer from the contracts only and cite every passage you use. Say so when they do not hold the answer."
+    systemPrompt = "Answer from the contracts only and cite every passage you use. Say so when they do not hold the answer.\n" +
+        searchToolsPrompt(index)
     tools {
         searchTools(index, about = "the user's contracts") { user -> SearchScope("tenant" to user.tenant) }
     }
@@ -46,7 +48,7 @@ suspend fun ask(agent: Agent<User>, history: Checkpointer, question: String, use
     val answer = agent.invokeStructured<Answer>(question, user, conversationId = chat)
     val sources = history.load(chat).sources(answer.runId)
     val invented = citationsWithoutSource(answer.value.citations, sources)
-    check(invented.isEmpty()) { "The answer cites passages that no search returned: $invented" }
+    check(invented.isEmpty()) { "The answer cites passages that no tool returned: $invented" }
     return answer.value
 }
 // endregion
