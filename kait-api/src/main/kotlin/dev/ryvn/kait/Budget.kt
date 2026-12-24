@@ -53,8 +53,9 @@ public class BudgetExceededException internal constructor(
     /** Cost ceiling that was reached, or null when only a token ceiling applied. */
     public val maxCost: Double?,
     internal val scoped: Boolean,
+    because: String? = null,
 ) : KaitException(
-    budgetMessage(usage, maxTokens, cost, maxCost, scoped),
+    budgetMessage(usage, maxTokens, cost, maxCost, scoped) + because?.let { " The limit says: $it" }.orEmpty(),
     outcome = RunOutcome.BudgetExceeded,
     code = "KAIT-E111",
 ) {
@@ -68,6 +69,11 @@ public class BudgetExceededException internal constructor(
         maxTokens: Int?,
         maxCost: Double?,
     ) : this(usage, cost, maxTokens, maxCost, scoped = false)
+
+    /** Experimental: a copy whose message ends with why the limit is there, as `budgetMiddleware(because = ...)` throws it. */
+    @ExperimentalKaitApi
+    public fun withReason(because: String): BudgetExceededException =
+        BudgetExceededException(usage, cost, maxTokens, maxCost, scoped, because)
 }
 
 private fun budgetMessage(usage: Usage, maxTokens: Int?, cost: Double?, maxCost: Double?, scoped: Boolean = false): String {

@@ -153,6 +153,20 @@ public fun <C> toolCallLimitMiddleware(maxToolCalls: Int): AgentMiddleware<C> =
 public fun <C> toolCallLimitMiddleware(tool: String, maxToolCalls: Int): AgentMiddleware<C> =
     ToolCallLimitMiddleware(maxToolCalls, tool)
 
+/**
+ * Experimental: [toolCallLimitMiddleware] for one [tool], with [because]: why the limit is there, for whoever reads the error of
+ * a call over it or the limit in the manifest. A blank one counts as none.
+ */
+@ExperimentalKaitApi
+public fun <C> toolCallLimitMiddleware(tool: String, maxToolCalls: Int, because: String?): AgentMiddleware<C> =
+    ToolCallLimitMiddleware(maxToolCalls, tool, statedReason(because))
+
+/** The reason of a limit as its application gave it; a blank one counts as none, as in `limitTotal`. */
+internal fun statedReason(because: String?): String? = because?.takeUnless { it.isBlank() }
+
+/** What the error of a limit that has a reason says at its end. */
+internal fun reasonText(because: String?): String = because?.let { " The limit says: $it" }.orEmpty()
+
 /** Numbers every limit middleware instance, so each one keeps its own per-run counter. */
 private val limitInstances = AtomicLong()
 
@@ -210,6 +224,8 @@ public class ToolCallLimitMiddleware<C> internal constructor(
     public val maxToolCalls: Int,
     /** The tool whose calls count; null when those of every tool do. */
     internal val tool: String?,
+    /** Why the limit is there, or null. */
+    internal val because: String? = null,
 ) : AgentMiddleware<C> {
     public constructor(maxToolCalls: Int) : this(maxToolCalls, null)
 
@@ -240,7 +256,7 @@ public class ToolCallLimitMiddleware<C> internal constructor(
                 } else {
                     "Tool call limit of $maxToolCalls for tool '$tool' reached $place, so its next call did not run. $FIND_CAUSE " +
                         "Raise maxToolCalls in toolCallLimitMiddleware(tool, maxToolCalls) only when the task needs more calls."
-                },
+                } + reasonText(because),
             )
         }
         return handler(request)

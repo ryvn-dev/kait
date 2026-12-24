@@ -21,21 +21,25 @@ internal class MiddlewareLimit(
     val counter: String?,
     /** What it counts over: a whole turn, or every run with one key. */
     val scope: String = "turn",
+    /** Why the limit is there, when the application said it. */
+    val because: String? = null,
 )
 
 /** The limits that Kait's own [middleware] set, in order. */
 internal fun middlewareLimits(middleware: List<AgentMiddleware<*>>): List<MiddlewareLimit> {
     val seen = mutableMapOf<String, Int>()
     return middleware.flatMap { mw ->
-        fun limit(kind: String, max: Number, counter: String? = null) =
-            MiddlewareLimit("$kind#${seen.merge(kind, 1, Int::plus)}", max, counter)
+        fun limit(kind: String, max: Number, counter: String? = null, scope: String = "turn", because: String? = null) =
+            MiddlewareLimit("$kind#${seen.merge(kind, 1, Int::plus)}", max, counter, scope, because)
         when (mw) {
             is ModelCallLimitMiddleware<*> -> listOf(limit("modelCalls", mw.maxModelCalls, mw.counterName))
             is ToolCallLimitMiddleware<*> ->
-                listOf(limit(mw.tool?.let { "toolCalls:$it" } ?: "toolCalls", mw.maxToolCalls, mw.counterName))
-            is BudgetMiddleware<*> -> listOfNotNull(mw.maxTokens?.let { limit("budgetTokens", it) }, mw.maxCost?.let { limit("budgetCost", it) })
-            is StoredBudgetMiddleware<*> ->
-                listOf(MiddlewareLimit("$STORED_TOKENS#${seen.merge(STORED_TOKENS, 1, Int::plus)}", mw.maxTokens, counter = null, scope = "storedKey"))
+                listOf(limit(mw.tool?.let { "toolCalls:$it" } ?: "toolCalls", mw.maxToolCalls, mw.counterName, because = mw.because))
+            is BudgetMiddleware<*> -> listOfNotNull(
+                mw.maxTokens?.let { limit("budgetTokens", it, because = mw.because) },
+                mw.maxCost?.let { limit("budgetCost", it, because = mw.because) },
+            )
+            is StoredBudgetMiddleware<*> -> listOf(limit(STORED_TOKENS, mw.maxTokens, scope = "storedKey", because = mw.because))
             else -> emptyList()
         }
     }
@@ -99,6 +103,7 @@ internal fun withMiddlewareLimits(manifest: JsonObject, middleware: List<AgentMi
             put("name", limit.name)
             put("scope", limit.scope)
             put("max", limit.max)
+            limit.because?.let { put("because", it) }
         }
     }
     if (added.isEmpty()) return manifest
