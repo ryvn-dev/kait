@@ -238,7 +238,7 @@ Every limit counts over one of five scopes:
 | `toolTimeoutMiddleware`, `toolOutputLimitMiddleware` | `call` | the middleware's name only |
 | `withBudget { }` | the block, in one process | no |
 | `maxFileBytes`, one file a tool keeps | `call` | no |
-| `maxFilesPerRun`, `maxFileBytesPerRun` | a run, in one process | no |
+| `maxFilesPerRun`, `maxFileBytesPerRun` | a run, over every resume of a turn | no |
 
 Only the two with `storedKey` count over several turns, for one customer or one day:
 [a limit over every run](#a-limit-over-every-run).
@@ -636,8 +636,8 @@ The second costs one `loadRun` for each run that has files older than `savedBefo
 
 Size the storage from `maxFileBytesPerRun` (64 MiB by default) times the runs you keep, and lower `maxFileBytes`
 (16 MiB), `maxFilesPerRun` (32) and `maxFileBytesPerRun` to what your tools make; none of the three defaults was
-measured as a need. The two limits of a run are counted in the process that runs it, so a turn resumed in another
-process counts from zero there. A file over a limit is an error result for the model, and nothing of it is kept.
+measured as a need. The two limits of a run count the files the run names, also after a resume: a turn resumed in
+another process starts from the files its stored steps and state name. A file over a limit is an error result for the model, and nothing of it is kept.
 
 Kait serves no file. Your download route checks its caller, passes the owner to `openFile`, and sends the stream as an
 attachment with `X-Content-Type-Options: nosniff`: the name and the media type of a part are what a tool said, and a

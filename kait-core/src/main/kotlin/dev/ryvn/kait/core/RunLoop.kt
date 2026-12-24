@@ -172,6 +172,9 @@ internal class RunLoop<C>(
             keptOutput = turn?.durable?.let { durable -> durable::keptOutput },
             storedBudgets = turn?.above?.storedBudgets.orEmpty() +
                 storedBudgets(middleware, context, turn?.durable?.store ?: executionStore),
+            storedFiles = turn?.takeIf { it.restoredAs != null }?.durable?.let { durable ->
+                { durable.store.loadRun(durable.runId)?.let(::namedFiles).orEmpty().filter { it.run == null || it.run == durable.runId } }
+            },
         )
         val scoped: suspend () -> AgentResult = {
             try {

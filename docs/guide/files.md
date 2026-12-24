@@ -173,8 +173,13 @@ fileMediaTypes = setOf("image/png", "application/pdf")
 | `fileMediaTypes` | any | a set here refuses every other type |
 
 The three numbers are chosen, not measured as a need. The two limits of
-a run are counted in the process that runs it: a turn that is resumed
-in another process, or after a restart, counts from zero again there.
+a run count every file the run names, also after a resume: a turn that
+is resumed, in another process or after a restart, starts from the files
+its stored steps and state name, read once at its first file. A file
+whose call failed after the save is named nowhere and is not counted
+after a resume. A run of `invoke` or `stream` has no stored steps and counts what
+its tools hand over in its one process. A child agent's files count in
+the child's run, not in its parent's.
 
 ## How long a file is kept
 

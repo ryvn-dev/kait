@@ -9,6 +9,8 @@ import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.InputStream
@@ -29,9 +31,27 @@ internal class FileLimits(val maxFileBytes: Long, val maxFilesPerRun: Int, val m
     constructor(spec: AgentSpec<*>) : this(spec.maxFileBytes, spec.maxFilesPerRun, spec.maxFileBytesPerRun, spec.fileMediaTypes)
 }
 
-/** The files the tools of one run handed over in this process, by id with their bytes: what the run's limits count. */
-internal class RunFiles {
+/**
+ * The files of one run, by id with their bytes: what the run's limits count. They are those its tools handed over in
+ * this process and, for a turn that was resumed, those [stored] finds named in the run's kept state and steps.
+ */
+internal class RunFiles(private val stored: (suspend () -> List<FileContentPart>)? = null) {
     private val kept = LinkedHashMap<String, Long>()
+    private val reading = Mutex()
+
+    @Volatile
+    private var read = stored == null
+
+    /** Counts in what the stored run names, once, before the first file of this process is counted. */
+    suspend fun startFromStored() {
+        if (read) return
+        reading.withLock {
+            if (read) return
+            val named = stored?.invoke().orEmpty()
+            synchronized(this) { named.forEach { kept.putIfAbsent(it.id, it.bytes) } }
+            read = true
+        }
+    }
 
     /** Counts file [id] of [bytes] bytes in; null when it fits or was counted before, else the limit it is over. */
     @Synchronized
@@ -121,6 +141,7 @@ internal class ToolFileKeeper(
         }
         val part = FileContentPart(id, bytes, type, plainName(name), runId)
         val store = files.store()
+        counted.startFromStored()
         counted.admit(id, bytes, limits)?.let { throw refused(it, "Hand over fewer or smaller files") }
         try {
             store.save(runId, part, content)
