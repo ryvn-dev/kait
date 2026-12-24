@@ -47,11 +47,14 @@ internal class ServiceDatabase(
 
     fun bookings(): Int = runBlocking { rooms().count() }
 
+    /** Every table the store's own schema creates, read from that schema, so a later format's tables are dropped too. */
+    fun storeTables(): List<String> =
+        store().schema.mapNotNull { Regex("^CREATE TABLE IF NOT EXISTS (\\S+) ").find(it)?.groupValues?.get(1) }
+
     fun dropTables(vararg extra: String) {
         database.first.connection.use { connection ->
             connection.createStatement().use { statement ->
-                (listOf("${tablePrefix}approvals", "${tablePrefix}steps", "${tablePrefix}runs", bookingsTable) + extra)
-                    .forEach { statement.execute("DROP TABLE IF EXISTS $it") }
+                (storeTables() + bookingsTable + extra).forEach { statement.execute("DROP TABLE IF EXISTS $it") }
             }
         }
     }

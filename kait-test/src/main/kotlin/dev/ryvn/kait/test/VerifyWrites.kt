@@ -41,7 +41,8 @@ import kotlin.time.Duration
  *   tool or durable step takes effect again with the same arguments where the history without a fault does not ask for
  *   it, and no call that is made again after its writes took effect writes again in another run;
  * - a write stored as failed took no effect, and one stored as completed took effect;
- * - a started write ends as completed or failed, or the last call or `recover` throws;
+ * - a started write ends as completed or failed, or is reported as unknown: the last call or `recover` throws, and not
+ *   with a conflict about something else, such as a stale version;
  * - a call does not give the answer it gives when all is done while the end of its write is not stored; an answer given
  *   while a run waits for a person is none, nor is one about another run that the call started and whose writes it made;
  * - a call ends although the outside system never answers.
@@ -56,7 +57,8 @@ import kotlin.time.Duration
  *
  * [budget] is how many histories the search may run, those with one fault first; what it leaves out is reported. [seed]
  * decides which pairs of faults come first; the same arguments give the same search. [keyLifetime] is how long the real
- * outside system drops a repeated idempotency key; leave it null when it does not, and every repeated call counts.
+ * outside system drops a repeated idempotency key; leave it null when it does not, and every repeated call counts. Pass
+ * `Duration.INFINITE` when it keeps a key for ever: then no history lets the clock pass the lifetime.
  *
  * Run it in `runTest`, where delays take no time. In `runBlocking`, which an application that works on real threads or a
  * real database needs, every retry really waits: no pair of faults is begun after 60 seconds, no call that is never
@@ -73,8 +75,9 @@ public suspend fun <A> verifyWrites(
     seed: Long = 0,
     scenario: WriteScenario<A>.() -> Unit,
 ) {
-    require(keyLifetime == null || (keyLifetime.isFinite() && keyLifetime.isPositive())) {
-        "keyLifetime is $keyLifetime. Pass how long the outside system drops a repeated key, such as 24.hours, or leave it out."
+    require(keyLifetime == null || keyLifetime.isPositive()) {
+        "keyLifetime is $keyLifetime. Pass how long the outside system drops a repeated key, such as 24.hours, " +
+            "Duration.INFINITE when it keeps a key for ever, or leave it out."
     }
     require(budget >= 0) { "budget is $budget. Pass how many histories to run at most; 0 runs only those of replay." }
     val plan = WriteScenario<A>().apply(scenario).plan(createStore, app, keyLifetime)

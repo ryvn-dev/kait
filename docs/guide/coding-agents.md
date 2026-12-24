@@ -1,55 +1,29 @@
 # Use Kait with a coding agent
 
-Your coding agent can read this documentation while it writes code, instead of relying on what it remembers. Add one
-entry to its settings. The entry gives read access to public pages. It needs no account and no key.
+Your coding agent can read this documentation while it writes code, instead of relying on what it remembers.
 
-The server at this address is run by GitMCP, not by the Kait project. It reads the public pages of the documentation site,
-and it sees what your agent asks it. If you do not want that, [do it without a server](#without-mcp).
+## With the docs server
 
-## Claude Code
+Run this in your project, with the name of your client: `claude`, `cursor`, `vscode`, `codex` or `opencode`.
 
 ```bash
-claude mcp add --transport http kait-docs https://ryvn-dev.gitmcp.io/kait
+npx kait@latest mcp init --client claude
 ```
 
-To share it with your team, add `--scope project`. That writes this `.mcp.json` into the project:
+It adds a server that searches these pages and returns them. The server runs on your machine and needs no account and no
+key. [MCP server](../mcp.md) has the steps for each client.
 
-```json
-{
-  "mcpServers": {
-    "kait-docs": { "type": "http", "url": "https://ryvn-dev.gitmcp.io/kait" }
-  }
-}
+Without Node.js, use the server that the Kait project hosts, at this address:
+
+```text
+https://kait-docs.ryvn-dev.workers.dev/mcp
 ```
 
-## Cursor
-
-Put this in `.cursor/mcp.json` in your project, or in `~/.cursor/mcp.json` for all projects:
-
-```json
-{
-  "mcpServers": {
-    "kait-docs": { "url": "https://ryvn-dev.gitmcp.io/kait" }
-  }
-}
-```
-
-## Codex
-
-```bash
-codex mcp add kait-docs --url https://ryvn-dev.gitmcp.io/kait
-```
-
-Or add this to `~/.codex/config.toml`:
-
-```toml
-[mcp_servers.kait-docs]
-url = "https://ryvn-dev.gitmcp.io/kait"
-```
+[The hosted server](../mcp.md#the-hosted-server) shows where the address goes for each client.
 
 ## Try it
 
-Ask your agent: "Use kait-docs. What does KAIT-E133 mean, and what do I do about it?" The answer should say what
+Ask your agent: "Use the kait server. What does KAIT-E133 mean, and what do I do about it?" The answer should say what
 [the error reference](../errors.md#kait-e133) says.
 
 ## Without MCP

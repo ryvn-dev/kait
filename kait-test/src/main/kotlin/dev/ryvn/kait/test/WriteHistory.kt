@@ -71,6 +71,11 @@ internal class WriteHistory<A>(
         var effects = 0
         var end: String? = null
 
+        /** How the call ended that stored the start and no end, and how often recover had run, and had done something, by then. */
+        var leftBy: String? = null
+        var recoveriesBefore = 0
+        var busyRecoveriesBefore = 0
+
         override fun toString(): String = "step \"${step.id}\" of run \"$runId\""
     }
 
@@ -126,6 +131,9 @@ internal class WriteHistory<A>(
     private val made = mutableListOf<Made>()
     private val answers = LinkedHashMap<String, Answer>()
     private val lastThrown = LinkedHashMap<String, Exception?>()
+    private val lastReturned = HashMap<String, String>()
+    private var recoveries = 0
+    private var busyRecoveries = 0
 
     suspend fun run(): HistoryResult {
         storage = plan.createStore(clock)
@@ -213,9 +221,26 @@ internal class WriteHistory<A>(
             val recovering = call === plan.recover
             say(if (recovering) "The application runs recover" else "The caller calls \"${call.name}\"" + if (at.nth > 1) " again" else "")
             val line = steps.size
+            val writesBefore = writes.size
+            val eventsBefore = events.size
             @Suppress("UNCHECKED_CAST")
             val outcome = outcomeOf { call.block(process, app as A) }
             storeDown = false
+            val who = if (recovering) "recover" else "call \"${call.name}\""
+            val leftBy = when {
+                store.stopped -> "The process stopped inside $who"
+                outcome is Outcome.Threw -> "${who.replaceFirstChar(Char::uppercase)} threw ${thrown(outcome.error)}"
+                else -> "${who.replaceFirstChar(Char::uppercase)} returned ${saying((outcome as Outcome.Returned).value).take(120)}"
+            }
+            writes.drop(writesBefore).filter { it.end == null }.forEach {
+                it.leftBy = leftBy
+                it.recoveriesBefore = recoveries
+                it.busyRecoveriesBefore = busyRecoveries
+            }
+            if (recovering && !store.stopped) {
+                recoveries++
+                if (events.size > eventsBefore) busyRecoveries++
+            }
             if (store.stopped && misuse == null && broken == null) {
                 restart()
                 if (!recovering) plan.recover?.let { make(it) }
@@ -237,6 +262,7 @@ internal class WriteHistory<A>(
             return when (outcome) {
                 is Outcome.Returned -> {
                     lastThrown[call.name] = null
+                    lastReturned[call.name] = saying(outcome.value).take(120)
                     if (!recovering) checkAnswer(call, outcome.value)
                     endIfOver()
                     if (repeatable) repeat(call, at)
@@ -266,8 +292,9 @@ internal class WriteHistory<A>(
                 make(call)
             }
             FaultKind.AgainLater -> {
-                advance(maxOf(1.days, plan.keyLifetime ?: Duration.ZERO) + 1.seconds)
-                sayFault("${maxOf(1.days, plan.keyLifetime ?: Duration.ZERO)} pass, and the caller who got the answer asks once more")
+                val wait = maxOf(1.days, plan.keyLifetime?.takeIf { it.isFinite() } ?: Duration.ZERO)
+                advance(wait + 1.seconds)
+                sayFault("$wait pass, and the caller who got the answer asks once more")
                 make(call)
             }
             else -> Unit
@@ -368,7 +395,8 @@ internal class WriteHistory<A>(
     private fun deadlines(): Map<FaultKind, Instant> {
         val now = clock.instant()
         val leases = writes.filter { it.end == null }.mapNotNull { it.lease }
-        val keys = plan.keyLifetime?.let { life -> lastEffect.values.map { it.plus(life.toJavaDuration()) } }.orEmpty()
+        // A key that is kept for ever has no moment at which it is forgotten.
+        val keys = plan.keyLifetime?.takeIf { it.isFinite() }?.let { life -> lastEffect.values.map { it.plus(life.toJavaDuration()) } }.orEmpty()
         return listOf(FaultKind.LeaseOver to leases, FaultKind.ApprovalOver to expiries.values, FaultKind.KeyOver to keys)
             .mapNotNull { (kind, ends) -> ends.maxOrNull()?.takeIf { it >= now }?.let { kind to it } }
             .toMap()
@@ -585,7 +613,7 @@ internal class WriteHistory<A>(
         val write = from.write
         val now = clock.instant()
         val first = system.firstAnswer(key)
-        val remembered = plan.keyLifetime?.let { life -> lastEffect[key]?.plus(life.toJavaDuration())?.let { now <= it } } == true
+        val remembered = plan.keyLifetime?.let { life -> lastEffect[key]?.let { !life.isFinite() || now <= it.plus(life.toJavaDuration()) } } == true
         if (first != null && remembered) {
             say("It knows the key and answers as before: no new effect")
             return first
@@ -666,10 +694,22 @@ internal class WriteHistory<A>(
     private suspend fun checkEnd() {
         val left = runs.keys.flatMap { id -> storage.loadRun(id)?.steps.orEmpty().filterIsInstance<StepRecord.Started>().map { it.step.id to id } }
         if (left.isNotEmpty() && lastThrown.values.none { it != null && reports(it) }) {
+            val (step, run) = left.first()
+            val write = writes.lastOrNull { it.runId == run && it.step.id == step }
+            val stopped = write?.leftBy.orEmpty().startsWith("The process stopped")
             breaks(
                 "A started write ends as completed or failed, or is reported as unknown",
-                "step \"${left.first().first}\" of run \"${left.first().second}\" is still started, and no call or recover threw at the end",
-                "Settle it in recover { }, or let recover throw while a write is open: check(open.isEmpty()) { \"outcome unknown: \$open\" }.",
+                "${(write?.leftBy ?: "The start of step \"$step\" was stored and no end").trimEnd('.')}. It left run \"$run\" stored as " +
+                    "${storage.loadRun(run)?.run?.status}, with step \"$step\" still started. ${recoverDid(write)}. At the end nothing told " +
+                    "a caller that this write is open${write?.let { ": ${lastAnswer(it.call)}" }.orEmpty()}",
+                "Check two things, in this order. 1. Is the recover { } of this scenario complete? It must do all that the application " +
+                    "does when a process comes up and on its timer, and reach what ${write?.let { "call \"${it.call}\"" } ?: "a call"} " +
+                    "began, also when that call threw or was cut by a stop and so gave the scenario no answer to go by. If the " +
+                    "application has code that settles run \"$run\" and recover does not get to it, the scenario is incomplete, not the " +
+                    "application: let recover get to it, and let it throw while a write is left: " +
+                    "check(left.isEmpty()) { \"outcome unknown: \$left\" }. 2. Only then: is the application's own recovery complete? If " +
+                    "recover does all that the application does, nothing in the application settles a run that " +
+                    "${if (stopped) "a stop" else "such a call"} left, and that is the fault to mend.",
             )
         }
         endIfOver()
@@ -680,6 +720,30 @@ internal class WriteHistory<A>(
             val error = failureOf(invariant, system) ?: continue
             breaksInvariant(invariant, error)
             endIfOver()
+        }
+    }
+
+    /** What the scenario's recover step did after [write] was left. */
+    private fun recoverDid(write: Write?): String {
+        val ran = recoveries - (write?.recoveriesBefore ?: 0)
+        val busy = busyRecoveries - (write?.busyRecoveriesBefore ?: 0)
+        return when {
+            plan.recover == null -> "This scenario has no recover { }"
+            ran == 0 -> "The recover { } of this scenario did not run after that"
+            else -> "The recover { } of this scenario ran ${if (ran == 1) "once" else "$ran times"} after that and " +
+                if (busy == 0) "did nothing: it stored no change and asked the outside system nothing" else "did not settle it"
+        }
+    }
+
+    /** What the caller of [call] heard last. */
+    private fun lastAnswer(call: String): String {
+        val error = lastThrown[call]
+        return when {
+            error != null -> "the last \"$call\" threw ${error::class.simpleName}" + conflictIn(error)?.let { " (${it.reason})" }.orEmpty() +
+                ", and that reason does not say that a write is open, as ${ExecutionConflictReason.StepOutcomeUnknown} or " +
+                "${ExecutionConflictReason.StepRunning} would"
+            call in lastReturned -> "the last \"$call\" returned ${lastReturned.getValue(call)}"
+            else -> "\"$call\" was not answered"
         }
     }
 
@@ -752,11 +816,21 @@ internal class WriteHistory<A>(
             clean == null -> "It breaks without a stop or a lost call, so the application allowed these writes. " +
                 (if (turn != null && turn !== made.first()) "A check made for each call does not see the writes before it. " else "") +
                 "Correct the application, or the rule if it is wrong."
-            effects.size < usual.size -> "A call can fail to arrive and an approval can expire. Let the application make the write later, or let the " +
-                "rule allow a write that is missing when the caller was told so."
+            effects.size < usual.size -> answeredOtherwise() + "A call can fail to arrive and an approval can expire. Let the application " +
+                "make the write later, or let the rule allow a write that is missing when the caller was told so."
             else -> "Read in the history what the fault changed. Correct the application, or the rule if it may break then."
         }
         broken = Broken(invariant.rule, found, advice, turn?.step ?: steps.size, rank = 2)
+    }
+
+    /** Names the first call that returned something else at the end of this history than without a fault; empty when none did. */
+    private fun answeredOtherwise(): String {
+        val call = plan.calls.firstOrNull { call ->
+            val usual = clean?.answers?.get(call.name)?.said
+            lastThrown[call.name] == null && usual != null && call.name in lastReturned && lastReturned[call.name] != usual
+        } ?: return ""
+        return "Call \"${call.name}\" returned ${lastReturned[call.name]} in this history and ${clean?.answers?.get(call.name)?.said} without a " +
+            "fault. A call that returns is taken as answered and is not made again: let it throw while its work is not done. "
     }
 
     /**

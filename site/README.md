@@ -47,8 +47,8 @@ Coding agents get the same pages in another form:
 - `llms-full.txt` is the repository's `llms-full.txt`, followed by the parts of its `llms.txt` about modules, API and routes.
 
 The row above the title of a page is `theme/partials/actions.html`: the page's Markdown, and links that open a
-conversation about it. The address of the documentation server is `docsServer` in `gradle/site.gradle.kts`; to change it, change
-it there and in `docs/guide/coding-agents.md`. The build fails while the two differ.
+conversation about it. The address of the hosted documentation server is `docsServer` in `gradle/site.gradle.kts`; to change it,
+change it there, in `docs/guide/coding-agents.md` and in `docs/mcp.md`. The build fails while the first two differ.
 
 `gradle/site.gradle.kts` copies the pages to `build/site-sources`. On the way it points links to other files of the
 repository to GitHub, at the tag `v<version>` of the version in `build.gradle.kts`, and fails if such a file does not
@@ -102,3 +102,9 @@ tag of the release first: the site's links to GitHub point at it.
 
 GitHub deploys the branch with a run of its own, `pages build and deployment`, listed under Actions. No workflow file is
 needed for it.
+
+## A docs server for coding agents
+
+`docs-server/` holds a small read-only MCP server that searches and returns these pages for a coding agent. It is the npm
+package `kait`, which runs on the user's machine, and a hosted server on Cloudflare Workers. `docs/mcp.md` is its page for
+users. The site build does not build it: its own `README.md` says how to pack and publish it.

@@ -30,6 +30,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 
 class VerifyWritesTest {
@@ -192,6 +193,21 @@ class VerifyWritesTest {
         // Within its lifetime the repeated payment is dropped; after it, the same key pays again.
         val late = found("One idempotency key takes effect once", { PayoutsPayingAgain(store, system) }, keyLifetime = 24.hours)
         assertContains(replayIn(late.text), "key-over@")
+    }
+
+    @Test
+    fun `a key the outside system keeps for ever takes effect once, however late it is repeated`() = runTest {
+        val dropped = found("One idempotency key takes effect once", { PayoutsPayingAgain(store, system) }, keyLifetime = 365.days)
+        assertContains(replayIn(dropped.text), "key-over@")
+
+        val kept = search({ PayoutsPayingAgain(store, system) }, keyLifetime = Duration.INFINITE, scenario = payouts)
+
+        assertFalse(kept.failed, kept.text)
+        assertFalse("key-over" in kept.text, kept.text)
+        val again = search({ PayoutsPayingAgain(store, system) }, keyLifetime = Duration.INFINITE, replay = listOf("again-later@approve#1"), budget = 0, scenario = payouts)
+        assertFalse(again.failed, again.text)
+        assertContains(again.text, "1d pass, and the caller who got the answer asks once more")
+        verifyWrites(memory, { PayoutsPayingAgain(store, system) }, keyLifetime = Duration.INFINITE, scenario = payouts)
     }
 
     @Test
@@ -517,5 +533,6 @@ class VerifyWritesTest {
         refused("repeatable got a blank name") { repeatable(" ") }
         assertFailsWith<IllegalArgumentException> { verifyWrites(memory, { Payouts(store, system) }, budget = -1, scenario = payouts) }
         assertFailsWith<IllegalArgumentException> { verifyWrites(memory, { Payouts(store, system) }, keyLifetime = Duration.ZERO, scenario = payouts) }
+        assertFailsWith<IllegalArgumentException> { verifyWrites(memory, { Payouts(store, system) }, keyLifetime = -Duration.INFINITE, scenario = payouts) }
     }
 }

@@ -277,7 +277,8 @@ again.
 ## What it checks
 
 - One idempotency key takes effect once. If the real system drops a repeated key for a limited time, pass that time, such
-  as `keyLifetime = 24.hours`. Without it every repeated call counts.
+  as `keyLifetime = 24.hours`. Without it every repeated call counts. If it keeps a key for ever, pass
+  `keyLifetime = Duration.INFINITE`: no history then has a `key-over`.
 - The same business write is not made under two keys. When a second such write changes nothing, say
   `repeatable("change_address")` in the scenario. A history with more effects than the one without a fault breaks this
   rule in two cases:
@@ -287,7 +288,13 @@ again.
 - Any other additional write is counted in the report of a pass and breaks no rule. For a limit over several writes, add
   an `invariant`.
 - A write stored as failed took no effect, and one stored as completed took effect.
-- A started write ends as completed or failed, or the last call or `recover` throws.
+- A started write ends as completed or failed, or is reported as unknown: the last call or `recover` throws. A conflict
+  with another reason than `StepOutcomeUnknown` or `StepRunning`, such as a stale version, is no such report.
+  The report of this rule names the call that threw, or the stop, the run it left and that run's stored state, and how
+  often the scenario's `recover` ran afterwards, and whether it did anything. Check the scenario first: does its
+  `recover` do all that the application does when it comes up, and does it reach what a call began also when that call
+  threw or was cut by a stop, and so gave the scenario no answer to go by? Only when it does is the application's own
+  recovery the fault.
 - A call does not give the answer it gives when all is done while the end of its write is not stored. An answer given
   while a run waits for a person is not taken for "done", nor for one about a write of an earlier run that the call left
   alone. What such an answer says of the open write is for an `invariant` to check.

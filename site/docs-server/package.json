@@ -1,0 +1,50 @@
+{
+  "name": "kait",
+  "version": "0.2.0-alpha.2",
+  "description": "The documentation of Kait, the Kotlin library for AI agents, as an MCP server for coding agents",
+  "keywords": [
+    "mcp",
+    "mcp-server",
+    "kotlin",
+    "ai-agents",
+    "documentation"
+  ],
+  "homepage": "https://ryvn-dev.github.io/kait/mcp/",
+  "bugs": "https://github.com/ryvn-dev/kait/issues",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ryvn-dev/kait.git",
+    "directory": "site/docs-server"
+  },
+  "type": "module",
+  "bin": {
+    "kait": "src/cli.js"
+  },
+  "files": [
+    "dist/index.json",
+    "src/cli.js",
+    "src/clients.js",
+    "src/index.js",
+    "src/server.js"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build-package": "../../gradlew -p ../.. -q site && node scripts/build-index.js ../../build/site/kait https://ryvn-dev.github.io/kait/ && npm test && npm pack --pack-destination dist && node scripts/try-package.js dist/kait-$npm_package_version.tgz",
+    "prepublishOnly": "echo 'Publish the tarball that npm run build-package makes: see Publishing in README.md.' && exit 1",
+    "build-index": "node scripts/build-index.js",
+    "measure": "node scripts/measure.js",
+    "serve": "node scripts/serve.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
+    "minisearch": "7.3.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
+}

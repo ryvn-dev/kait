@@ -1,0 +1,14 @@
+// The one Worker that serves the docs server. It has no binding, no route and no stored state.
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "kait-docs",
+	"main": "src/worker.js",
+	"compatibility_date": "2026-12-01",
+	// Served at <name>.<account subdomain>.workers.dev only; no address per uploaded version.
+	"workers_dev": true,
+	"preview_urls": false,
+	// The host keeps no log line of a request: a query is in the answer to its caller and nowhere else.
+	"observability": { "enabled": false },
+	"logpush": false,
+	"send_metrics": false
+}

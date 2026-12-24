@@ -14,7 +14,6 @@ import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -86,7 +85,6 @@ class ChatProviderShapeTest {
         assertEquals(3, response.usage?.inputTokens)
     }
 
-    @Ignore("Finding: Mistral model_length is a length stop but parses as Unknown, not Length.")
     @Test
     fun `mistral finish_reason model_length maps to Length`() {
         val response = complete(
@@ -96,7 +94,6 @@ class ChatProviderShapeTest {
         assertEquals(FinishReason.Length, response.finishReason)
     }
 
-    @Ignore("Finding: Mistral model_length is a length stop but parses as Unknown, not Length.")
     @Test
     fun `mistral streamed finish_reason model_length maps to Length`() {
         val chunks = stream(

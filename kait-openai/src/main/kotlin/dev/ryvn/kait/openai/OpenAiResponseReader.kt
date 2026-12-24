@@ -164,7 +164,8 @@ internal class OpenAiResponseReader(
     fun parseFinishReason(raw: String?): FinishReason = when (raw) {
         "stop" -> FinishReason.Stop
         "tool_calls", "function_call" -> FinishReason.ToolCalls
-        "length" -> FinishReason.Length
+        // "model_length" is how some compatible providers name a stop at the model's own limit: the reply is cut off all the same.
+        "length", "model_length" -> FinishReason.Length
         "content_filter" -> FinishReason.ContentFilter
         else -> FinishReason.Unknown
     }
