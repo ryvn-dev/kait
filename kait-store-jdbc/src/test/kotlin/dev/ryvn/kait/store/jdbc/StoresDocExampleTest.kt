@@ -70,6 +70,8 @@ class StoresDocExampleTest {
                 JdbcExecutionStore(dataSource, JdbcDialect.PostgreSql).migrationFromVersion4.joinToString(";\n\n", postfix = ";"),
                 JdbcExecutionStore(dataSource, JdbcDialect.Sqlite).migrationFromVersion5.joinToString(";\n\n", postfix = ";"),
                 JdbcExecutionStore(dataSource, JdbcDialect.PostgreSql).migrationFromVersion5.joinToString(";\n\n", postfix = ";"),
+                JdbcFileStore(dataSource, JdbcDialect.Sqlite).schema.joinToString(";\n\n", postfix = ";"),
+                JdbcFileStore(dataSource, JdbcDialect.PostgreSql).schema.joinToString(";\n\n", postfix = ";"),
             ),
             documented,
         )
