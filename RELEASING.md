@@ -591,6 +591,13 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
        `+ @ryvn-dev/kait@<version>`. This is permanent: a published
        version can never be changed or used again, not even after it was
        removed.
+
+       The tag is always written out. npm refuses a version with a
+       suffix, such as `0.3.0-alpha.1`, without one, and everybody runs
+       `@ryvn-dev/kait@latest`. As long as every Kait release has a
+       suffix, the newest is `latest`. From the first release without a
+       suffix on, `latest` stays on the newest release without one, and
+       a release with a suffix is published with `--tag next`.
     4. Check what the registry has:
 
        ```bash
@@ -602,8 +609,9 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
 
        `latest` must be `<version>`, the two checksums the same, and the
        last command must print `<version>`. When the registry still
-       gives the state before, wait some minutes and ask again. Then
-       `npm logout`.
+       gives the state before, wait some minutes and ask again. When
+       `next` is listed with an older version than `latest`, remove it:
+       `npm dist-tag rm @ryvn-dev/kait next`. Then `npm logout`.
     5. Deploy the hosted server with the same `dist/index.json`, as
        [CONTRIBUTING.md](site/docs-server/CONTRIBUTING.md#the-hosted-server)
        says.
