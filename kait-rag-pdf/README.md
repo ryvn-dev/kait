@@ -90,9 +90,11 @@ This is the code of [`examples/pdf-chat`](../examples/pdf-chat), whose tests run
 | Code | The file |
 |---|---|
 | KAIT-E235 | is encrypted and does not open without a password |
-| KAIT-E236 | is damaged, cut off, not a PDF, or was written to while it was read |
+| KAIT-E236 | cannot be opened, is damaged, cut off, not a PDF, or was written to while it was read |
 | KAIT-E237 | is over a limit, which the message names |
 | KAIT-E238 | has no text on any page |
+
+A `documentId` or a limit that cannot work is refused with KAIT-E216 before the file is opened.
 
 - A broken cross-reference table is damage, even where a viewer repairs it: the repair can lose pages. Saving the file
   again from a viewer usually helps.

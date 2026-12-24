@@ -26,11 +26,11 @@ import org.apache.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget
 import org.junit.jupiter.api.io.TempDir
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.SocketTimeoutException
 import java.nio.file.Files
-import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
@@ -41,7 +41,9 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 class ReadPdfTest {
@@ -317,11 +319,31 @@ class ReadPdfTest {
     }
 
     @Test
-    fun `a missing file and settings that cannot work are not blamed on the PDF`() {
-        assertFailsWith<NoSuchFileException> { runBlocking { readPdf("lease.pdf", dir.resolve("none.pdf")) } }
-        file.pdf("Text.")
-        assertFailsWith<IllegalArgumentException> { runBlocking { readPdf(" ", file) } }
-        assertFailsWith<IllegalArgumentException> { runBlocking { readPdf("a\nb", file) } }
-        assertFailsWith<IllegalArgumentException> { runBlocking { readPdf("lease.pdf", file, maxPages = 0) } }
+    fun `a file that cannot be read is refused as such, without its path`() {
+        val locked = dir.resolve("locked.pdf").pdf("Text.")
+        val files = listOf(dir.resolve("none.pdf"), dir.resolve("none/a.pdf"), dir) + listOf(locked).filter { it.toFile().setReadable(false) && !Files.isReadable(it) }
+
+        files.forEach { path ->
+            val refused = assertFailsWith<KaitConfigurationException>("$path") { runBlocking { readPdf("lease", path) } }
+            assertEquals("KAIT-E236", refused.code)
+            assertContains(refused.message.orEmpty(), "The PDF 'lease' could not be opened")
+            assertFalse(dir.toString() in refused.message.orEmpty(), refused.message)
+            assertIs<IOException>(refused.cause)
+        }
+    }
+
+    @Test
+    fun `settings that cannot work are refused before the file is opened`() {
+        val none = dir.resolve("none.pdf")
+        val calls = listOf<suspend () -> Unit>(
+            { readPdf(" ", none) },
+            { readPdf("a\nb", none) },
+            { readPdf("lease", none, maxPages = 0) },
+            { readPdf("lease", none, maxDecodedBytes = 3) },
+            { readPdf("lease", none, timeout = Duration.INFINITE) },
+            { readPdf("lease", none, timeout = Duration.ZERO) },
+        )
+
+        calls.forEach { call -> assertEquals("KAIT-E216", assertFailsWith<KaitConfigurationException> { runBlocking { call() } }.code) }
     }
 }

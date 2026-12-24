@@ -75,8 +75,8 @@ public class PdfDocument internal constructor(
  *
  * **All or nothing.** A file that cannot be read whole throws [KaitConfigurationException] and returns no pages:
  * - KAIT-E235: it is encrypted and does not open without a password.
- * - KAIT-E236: it is damaged or not a PDF, or it was written to while it was read. A broken cross-reference table is not
- *   repaired, since pages can get lost.
+ * - KAIT-E236: it cannot be opened, is damaged or not a PDF, or was written to while it was read. A broken
+ *   cross-reference table is not repaired, since pages can get lost.
  * - KAIT-E237: it is over one of the limits below; the message names which.
  * - KAIT-E238: no page has text, as in a scan.
  *
@@ -87,8 +87,8 @@ public class PdfDocument internal constructor(
  * them are, a new call is refused with KAIT-E237. These limits do not bound memory: a small hostile file can fill the
  * heap, so read files of people you do not trust in a process of its own.
  *
- * A file that cannot be opened at all throws the [java.io.IOException] of the file system. Limits below 1 are refused with
- * [IllegalArgumentException].
+ * A [documentId] or a limit that cannot work is refused with KAIT-E216 before the file is opened. No message has the
+ * path of the file; the cause of one can have it.
  */
 @ExperimentalKaitApi
 public suspend fun readPdf(
@@ -101,14 +101,14 @@ public suspend fun readPdf(
     maxDecodedBytes: Long = 256_000_000,
     timeout: Duration = 60.seconds,
 ): PdfDocument {
-    require(documentId.isNotBlank() && documentId.length <= MAX_DOCUMENT_ID_CHARS && documentId.none { it.isISOControl() }) {
+    requireSetting(documentId.isNotBlank() && documentId.length <= MAX_DOCUMENT_ID_CHARS && documentId.none { it.isISOControl() }) {
         "A documentId must be 1 to $MAX_DOCUMENT_ID_CHARS characters, not blank and without control characters; " +
             "this one has ${documentId.length} characters."
     }
-    require(maxFileBytes > 0 && maxPages > 0 && maxPageChars > 0 && maxChars > 0 && maxDecodedBytes >= 4) {
+    requireSetting(maxFileBytes > 0 && maxPages > 0 && maxPageChars > 0 && maxChars > 0 && maxDecodedBytes >= 4) {
         "A limit of readPdf is too small to read any file. Leave it out for the default, or raise it."
     }
-    require(timeout >= 1.milliseconds && timeout.isFinite()) {
+    requireSetting(timeout >= 1.milliseconds && timeout.isFinite()) {
         "The timeout of readPdf is $timeout; use a finite time of 1 millisecond or more."
     }
     val limits = Limits(maxFileBytes, maxPages, maxPageChars, maxChars, maxDecodedBytes, timeout)
@@ -138,6 +138,10 @@ public suspend fun readPdf(
         }
     }
     return (ended ?: throw overLimit(documentId, guard.outOfTime())).getOrThrow()
+}
+
+private inline fun requireSetting(valid: Boolean, problem: () -> String) {
+    if (!valid) throw KaitConfigurationException("KAIT-E216", "${problem()} Nothing was read.")
 }
 
 private const val MAX_DOCUMENT_ID_CHARS = 200

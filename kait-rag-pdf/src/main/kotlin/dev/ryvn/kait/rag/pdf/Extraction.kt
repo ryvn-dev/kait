@@ -111,11 +111,11 @@ private fun withoutText(documentId: String, pages: Int) = KaitConfigurationExcep
 )
 
 internal fun extract(documentId: String, file: Path, limits: Limits, guard: Guard, beforePages: () -> Unit = {}): PdfDocument {
-    val opened = attributes(file)
+    val opened = opening(documentId) { attributes(file) }
     if (opened.size() > limits.fileBytes) {
         throw overLimit(documentId, "has ${opened.size()} bytes, more than maxFileBytes = ${limits.fileBytes}")
     }
-    return RandomAccessReadBufferedFile(file.toFile()).use { source ->
+    return opening(documentId) { RandomAccessReadBufferedFile(file.toFile()) }.use { source ->
         MemoryUsageSetting.setupMixed(SCRATCH_IN_MEMORY).streamCache.create().use { scratch ->
             val parser = BoundedParser(source, scratch, guard)
             try {
@@ -135,6 +135,17 @@ internal fun extract(documentId: String, file: Path, limits: Limits, guard: Guar
             }
         }
     }
+}
+
+private fun <T> opening(documentId: String, open: () -> T): T = try {
+    open()
+} catch (e: IOException) {
+    throw KaitConfigurationException(
+        "KAIT-E236",
+        "The PDF '$documentId' could not be opened, so nothing of it was read. Give readPdf the path of a stored file " +
+            "that this process may read. The cause says what the file system answered.",
+        e,
+    )
 }
 
 private fun attributes(file: Path) = Files.readAttributes(file, BasicFileAttributes::class.java)
