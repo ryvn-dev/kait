@@ -16,6 +16,7 @@ import dev.ryvn.kait.rag.pdf.PdfDocument
 import dev.ryvn.kait.rag.pdf.readPdf
 import dev.ryvn.kait.rag.pdf.withPagesWithoutText
 import dev.ryvn.kait.rag.searchTools
+import dev.ryvn.kait.rag.searchToolsPrompt
 import dev.ryvn.kait.rag.sources
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
@@ -37,7 +38,7 @@ class PdfChat(model: ChatModel) {
         this.model = model
         checkpointer = history
         systemPrompt = "Answer from the user's files only and cite every passage you use. Say so when they do not hold " +
-            "the answer, and when it may be on a page without text."
+            "the answer, and when it may be on a page without text.\n" + searchToolsPrompt(search)
         tools {
             searchTools(search, about = "the user's PDF files") { user -> scopeOf(user) }
         }
@@ -59,7 +60,7 @@ class PdfChat(model: ChatModel) {
         // The report of pages without text is a note, not a source: citing it is no reason to refuse the answer.
         val invented = citationsWithoutSource(answer.value.citations, returned)
             .filterNot { search.fetch(it.passageId.trim(), scopeOf(user))?.citable == false }
-        check(invented.isEmpty()) { "The answer cites pages that no search returned: $invented" }
+        check(invented.isEmpty()) { "The answer cites pages that no tool returned: $invented" }
         val cited = answer.value.citations.map { it.passageId.trim() }.toSet()
         return CheckedAnswer(answer.value.text, returned.filter { it.passageId in cited })
     }

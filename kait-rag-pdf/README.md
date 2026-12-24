@@ -37,6 +37,7 @@ import dev.ryvn.kait.rag.pdf.PdfDocument
 import dev.ryvn.kait.rag.pdf.readPdf
 import dev.ryvn.kait.rag.pdf.withPagesWithoutText
 import dev.ryvn.kait.rag.searchTools
+import dev.ryvn.kait.rag.searchToolsPrompt
 import dev.ryvn.kait.rag.sources
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
@@ -56,7 +57,7 @@ class PdfChat(model: ChatModel) {
         this.model = model
         checkpointer = history
         systemPrompt = "Answer from the user's files only and cite every passage you use. Say so when they do not hold " +
-            "the answer, and when it may be on a page without text."
+            "the answer, and when it may be on a page without text.\n" + searchToolsPrompt(search)
         tools {
             searchTools(search, about = "the user's PDF files") { user -> scopeOf(user) }
         }
@@ -78,7 +79,7 @@ class PdfChat(model: ChatModel) {
         // The report of pages without text is a note, not a source: citing it is no reason to refuse the answer.
         val invented = citationsWithoutSource(answer.value.citations, returned)
             .filterNot { search.fetch(it.passageId.trim(), scopeOf(user))?.citable == false }
-        check(invented.isEmpty()) { "The answer cites pages that no search returned: $invented" }
+        check(invented.isEmpty()) { "The answer cites pages that no tool returned: $invented" }
         val cited = answer.value.citations.map { it.passageId.trim() }.toSet()
         return CheckedAnswer(answer.value.text, returned.filter { it.passageId in cited })
     }
@@ -95,10 +96,10 @@ This is the code of [`examples/pdf-chat`](../examples/pdf-chat), whose tests run
    on the page can differ. The locator of every passage is `page N`, and a passage never spans two pages. A sentence
    that runs over a page break is half in a passage of each page.
 3. **A page without text is reported, never "nothing found".** `PdfDocument.pagesWithoutText` lists them for you, and
-   `withPagesWithoutText()` tells the model at the end of the first page of every search. That report is a note, not a
-   source: `sources()` leaves it out, and `citationsWithoutSource` reports a citation of it, which the example above lets
-   pass. Without that wrapper the model reads about them only when its words happen to match the report, and then as a
-   source. There is no text recognition (OCR) here.
+   `withPagesWithoutText()` tells the model at the end of the first page of every `search` and `find_text`. That report is
+   a note, not a source: `sources()` leaves it out, and `citationsWithoutSource` reports a citation of it, which the
+   example above lets pass. Without that wrapper the model reads about them only when its words happen to match the report,
+   and then as a source. There is no text recognition (OCR) here.
 4. **A file is read whole or refused.** There is no result with pages missing.
 5. **Nothing in the file is run or followed**: no script, no action, no link, no embedded file.
 6. **Page text is data.** It can hold instructions for the model, also in white on white. The search tools tell the
@@ -164,8 +165,9 @@ property `pdfbox.fontcache` names another directory.
 
 ## Tools
 
-This module registers no tool, so it has no contract of its own. The two tools are those of `searchTools`, and every line
-of the card of `searchToolsContract()` holds for PDF documents. Two of its lines need a word:
+This module registers no tool, so it has no contract of its own. The tools are those of `searchTools`, and every line of the
+card of `searchToolsContract(index)` holds for PDF documents. `withPagesWithoutText()` has the abilities of the index under
+it, so the model gets the same tools with it. Two lines of the card need a word:
 
 - "Nothing found is a result that says so": with pages without text in the scope, that result is the report of those pages.
 - "What your PassageSearch does" is not guaranteed: `withPagesWithoutText()` passes `PassageSearchContract` over an
@@ -178,4 +180,6 @@ thousand pages that copy those words are passed over, and behind more the report
 that repeat only some of the words can still hide it there, so a report that is not there is no proof that every page was
 read: `PdfDocument.pagesWithoutText` is.
 
-No tool reads "page 12" by its number: the model finds pages by the words on them.
+`read_at` reads "page 12" by its number, over an index with `fetchAt`. For a page without text it says that nothing is
+stored there. `find_text` finds a phrase over a line break, and not one over a page break. `list_documents` counts the part
+behind the report among the passages of its document.

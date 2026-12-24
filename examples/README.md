@@ -50,7 +50,8 @@ models are always scripted.
   warehouse agent, whose API key expires after the write; the turn
   resumes and reserves once.
 - [`pdf-chat`](pdf-chat) — questions about an uploaded PDF, answered with
-  the file and page of every source, checked by code; needs a key to run.
+  the file and page of every source, checked by code: by topic, by exact
+  wording and count, or by page; needs a key to run.
 - [`ktor-two-tenant`](ktor-two-tenant) — one agent served to
   two tenants over Ktor, with a test kit for the tenant boundary.
 - [`approval-ktor-postgres`](approval-ktor-postgres) — a Ktor
