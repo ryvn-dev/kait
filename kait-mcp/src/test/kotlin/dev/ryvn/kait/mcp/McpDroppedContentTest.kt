@@ -77,10 +77,47 @@ class McpDroppedContentTest {
         assertFalse("SECRETDATA" in text, text)
     }
 
+    private val total = buildJsonObject { put("total", 42) }
+
     @Test
-    fun `structured content is kept beside the line of a dropped block`() = runTest {
-        val result = CallToolResult(content = listOf(image), structuredContent = buildJsonObject { put("total", 42) }, isError = false)
-        assertEquals("{\"total\":42}\n[image/png content not shown]", read(result).text)
+    fun `structured content is withheld when a block that is not text came without text`() = runTest {
+        val text = read(CallToolResult(content = listOf(image), structuredContent = total, isError = false)).text
+        assertFalse("42" in text, text)
+        assertTrue(text.startsWith("[image/png content not shown]"), text)
+    }
+
+    @Test
+    fun `withheld structured content is named in a line of its own`() = runTest {
+        val result = CallToolResult(content = listOf(image), structuredContent = total, isError = false)
+        assertEquals("[image/png content not shown]\n[structured content not shown]", read(result).text)
+        assertEquals("[image/png content not shown]", textOf(image))
+    }
+
+    @Test
+    fun `a result with only structured content still reaches the model`() = runTest {
+        assertEquals("{\"total\":42}", read(CallToolResult(content = emptyList(), structuredContent = total, isError = false)).text)
+        val blank = CallToolResult(content = listOf(TextContent("")), structuredContent = total, isError = false)
+        assertEquals("{\"total\":42}", read(blank).text)
+    }
+
+    @Test
+    fun `text beside structured content and an image is what the model reads`() = runTest {
+        val result = CallToolResult(content = listOf(TextContent("the lobby"), image), structuredContent = total, isError = false)
+        assertEquals("the lobby\n[image/png content not shown]", read(result).text)
+    }
+
+    @Test
+    fun `the base64 of an image never reaches the model through structured content`() = runTest {
+        val data = "QUJD".repeat(34_134) // the base64 of a block of about 100 KB
+        val mirrored = buildJsonObject {
+            put("type", "image")
+            put("data", data)
+            put("mimeType", "image/png")
+        }
+        val result = CallToolResult(content = listOf(ImageContent(data = data, mimeType = "image/png")), structuredContent = mirrored, isError = false)
+        val text = read(result).text
+        assertEquals("[image/png content not shown]\n[structured content not shown]".length, text.length, text.take(200))
+        assertFalse("QUJD" in text, text.take(200))
     }
 
     @Test
