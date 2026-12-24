@@ -362,8 +362,7 @@ class McpPeerTest {
         assertEquals("done", agent.invoke("go").text)
         val toolText = model.requests.last().messages
             .filterIsInstance<Message.ToolOutput>().joinToString("\n") { it.text }
-        assertTrue(toolText.contains("Tool 'search' failed") && toolText.contains("KAIT-E104"), toolText)
-        assertTrue(!toolText.contains("unknown tool"), toolText)
+        assertTrue("""KAIT-E104: MCP tool 'search' failed with MCP error -32602: "unknown tool search".""" in toolText, toolText)
     }
 
     @Test

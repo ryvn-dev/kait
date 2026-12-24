@@ -95,6 +95,16 @@ pre-release: the API may change in any 0.x version.
   (KAIT-E104); an imported write now ends as unknown (KAIT-E123),
   because Kait takes every answer other than a tool result as one that
   may have taken effect.
+- An imported MCP tool whose request ends with a protocol error says so:
+  the message of the read's failure (KAIT-E104) and of the write's
+  unknown outcome (KAIT-E123) ends with `MCP error <code>: "<text>"`,
+  and the SDK's exception is the cause. The text is the server's, so it
+  is quoted on one line with quotes, control and format characters
+  escaped, and cut after 300 characters with the count of the rest. It
+  decides nothing: a write stays unknown whatever the server says. The
+  model reads this message as it reads a failed result's text. Before,
+  a read said only that it failed and a write named neither code nor
+  text.
 - `kait-mcp`'s main code is compiled with language and API version 2.3,
   the lowest the MCP Kotlin SDK 0.17.0 accepts in a build that uses it,
   so a build on Kotlin 2.3.21 can compile against `kait-mcp`. Before, it
