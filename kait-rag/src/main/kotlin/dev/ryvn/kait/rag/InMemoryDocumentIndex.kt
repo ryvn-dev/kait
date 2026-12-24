@@ -16,12 +16,17 @@ import kotlin.math.ln
  * characters and neighbouring pairs. [chunkChars] and [overlapChars] are those of [chunkPassages]. Safe for concurrent
  * use: a search sees each [put] and [remove] whole or not at all. A document changed between two pages of one search
  * can make a passage appear twice or not at all.
+ *
+ * It has every [PassageAbility]. [findText] compares letters whatever way Unicode writes them, a ligature with its plain
+ * letters too, and counts exactly. Documents come in the order in which they were first [put].
  */
 @ExperimentalKaitApi
 public class InMemoryDocumentIndex(
     private val chunkChars: Int = DEFAULT_CHUNK_CHARS,
     private val overlapChars: Int = DEFAULT_OVERLAP_CHARS,
 ) : PassageSearch {
+    override val abilities: Set<PassageAbility> = PassageAbility.entries.toSet()
+
     private val writes = Any()
 
     @Volatile
@@ -96,6 +101,49 @@ public class InMemoryDocumentIndex(
             .take(limit)
     }
 
+    override suspend fun findText(
+        terms: List<String>,
+        scope: SearchScope,
+        limit: Int,
+        cursor: String?,
+        documentIds: Set<String>?,
+    ): PassageMatches {
+        requireLimit(limit)
+        val wanted = terms.map(::foldedTerm)
+        require(wanted.size in 1..MAX_TERMS && wanted.none { it.isEmpty() }) {
+            "findText got ${terms.size} terms, ${wanted.count { it.isEmpty() }} of them blank; pass 1 to $MAX_TERMS words or phrases."
+        }
+        val offset = if (cursor == null) 0 else offsetOf(PassageCursor.positionOf(cursor, terms, scope, documentIds))
+        val matches = state.chunksIn(scope).filter { chunk ->
+            (documentIds == null || chunk.passage.documentId in documentIds) && wanted.any { it in chunk.folded }
+        }
+        val (page, next) = matches.pageAt(offset, limit)
+        return PassageMatches(page.map { it.passage }, matches.size, next?.let { PassageCursor.of(it, terms, scope, documentIds) })
+    }
+
+    override suspend fun listDocuments(scope: SearchScope, limit: Int, cursor: String?): DocumentPage {
+        requireLimit(limit)
+        val offset = if (cursor == null) 0 else offsetOf(PassageCursor.positionOf(cursor, scope))
+        val (page, next) = state.documentsIn(scope).entries.toList().pageAt(offset, limit)
+        return DocumentPage(
+            page.map { (key, chunks) ->
+                IndexedDocument(key.documentId, chunks.size, key.scope).withFirstLocator(chunks.first().passage.locator)
+            },
+            next?.let { PassageCursor.of(it, scope) },
+        )
+    }
+
+    /** The items from [offset] on, and the position of the page after them. */
+    private fun <T> List<T>.pageAt(offset: Int, limit: Int): Pair<List<T>, String?> {
+        if (offset > 0 && offset >= size) {
+            throw CursorRefusedException(
+                "The documents changed since the page before, which left nothing for this cursor. Search again without a cursor.",
+            )
+        }
+        val end = minOf(size.toLong(), offset.toLong() + limit).toInt()
+        return subList(offset, end) to if (end < size) "$end" else null
+    }
+
     private fun requireLimit(limit: Int) = require(limit > 0) { "limit is $limit; ask for 1 passage or more." }
 
     private fun offsetOf(position: String): Int = position.toIntOrNull()?.takeIf { it > 0 }
@@ -132,10 +180,13 @@ public class InMemoryDocumentIndex(
     private class Chunk(val passage: Passage) {
         val counts: Map<String, Int> = terms(passage.text).groupingBy { it }.eachCount()
         val length: Int = counts.values.sum()
+        val folded: String = FoldedText(passage.text).text
     }
 
     private class State(val documents: Map<DocumentKey, List<Chunk>>, val retired: Set<DocumentKey>) {
-        fun chunksIn(scope: SearchScope): List<Chunk> = documents.filterKeys { scope.admits(it.scope) }.values.flatten()
+        fun documentsIn(scope: SearchScope): Map<DocumentKey, List<Chunk>> = documents.filterKeys { scope.admits(it.scope) }
+
+        fun chunksIn(scope: SearchScope): List<Chunk> = documentsIn(scope).values.flatten()
     }
 
     private companion object {

@@ -322,7 +322,7 @@ class PagesWithoutTextTest {
         val tools = ToolsBuilder<String>()
             .apply { searchTools(search, about = "the user's contracts") { SearchScope("tenant" to it) } }.build()
 
-        val card = searchToolsContract().card(tools, agent.manifest())
+        val card = searchToolsContract(search).card(tools, agent.manifest())
 
         assertContains(card, "search, read_passage: read\n- Call limit: none in the agent's manifest.")
         assertContains(card, "Every call has a scope that the application builds from the run's context.")

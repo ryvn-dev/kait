@@ -4,7 +4,11 @@ package dev.ryvn.kait.rag.test
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.rag.CursorRefusedException
+import dev.ryvn.kait.rag.DocumentPage
+import dev.ryvn.kait.rag.IndexedDocument
 import dev.ryvn.kait.rag.Passage
+import dev.ryvn.kait.rag.PassageAbility
+import dev.ryvn.kait.rag.PassageMatches
 import dev.ryvn.kait.rag.PassagePage
 import dev.ryvn.kait.rag.PassageSearch
 import dev.ryvn.kait.rag.SearchScope
@@ -23,7 +27,11 @@ import org.junit.jupiter.api.Test
  * and engine) for your tests. It checks that the scope holds on every path (search, later pages, fetch by id, a cache),
  * that cursors are bound to their query and scope, and that nothing found is an empty page. It cannot make your
  * storage fail: write one test of your own that a failed search throws. It does not judge how well the index ranks.
- * The cases of a read by locator are skipped for an index that does not have [PassageSearch.fetchAt].
+ *
+ * The cases of a text search and of the list of documents are skipped for an index without the [PassageAbility], those of
+ * a read by locator for one whose [PassageSearch.fetchAt] throws [UnsupportedOperationException]; an ability that is
+ * declared and not there fails. Every document here is one passage, so test in your own words that a document of several
+ * comes back in the order of its text.
  */
 @ExperimentalKaitApi
 public abstract class PassageSearchContract {
@@ -259,6 +267,188 @@ public abstract class PassageSearchContract {
         assertEquals(emptyList<Passage>(), search.at("annex 1", acme, documentIds = setOf("theirs")))
     }
 
+    /** Any of the terms is enough, in any case, and the count is that of the scope. */
+    @Test
+    public fun `a text search finds every passage of the scope with one of its terms`(): Unit = runBlocking {
+        val acmeNorth = SearchScope("tenant" to "acme", "project" to "north")
+        val search = searchOver(
+            listOf(
+                StoredDocument("lower", "A penalty is due after ten days.", acme, "page 1"),
+                StoredDocument("upper", "PENALTY AND INTEREST", acme, "page 1"),
+                StoredDocument("other-term", "The late fee is due at once.", acme, "page 1"),
+                StoredDocument("both-terms", "The late fee is a penalty.", acmeNorth, "page 1"),
+                StoredDocument("inside-a-word", "No penalty-free month.", acme, "page 1"),
+                StoredDocument("neither", "The fee for a late payment.", acme, "page 1"),
+                StoredDocument("theirs", "A penalty and a late fee.", globex, "page 1"),
+            ),
+        ).with(PassageAbility.FindText)
+        val wanted = listOf("both-terms", "inside-a-word", "lower", "other-term", "upper")
+
+        val found = search.findText(listOf("Penalty", "late FEE"), acme, limit = 10)
+
+        assertEquals(wanted, found.passages.map { it.documentId }.sorted())
+        assertTotal(5, found)
+        assertNull(found.nextCursor, "every match is on this page")
+        assertEquals(setOf(acme, acmeNorth), found.passages.map { it.scope }.toSet(), "Passage.scope is the stored one")
+        found.passages.forEach { assertEquals(it, search.fetch(it.id, acme), "the same passage by its id") }
+        assertEquals(listOf("both-terms"), search.findText(listOf("penalty"), acmeNorth, limit = 10).passages.map { it.documentId })
+    }
+
+    /** The model writes the terms, and none is a pattern or a piece of a query. */
+    @Test
+    public fun `a term is literal text`(): Unit = runBlocking {
+        val texts = mapOf(
+            "percent" to "The fee is 5% a month.",
+            "number" to "The fee is 50 a month.",
+            "clause" to "Clause 14.2 is void.",
+            "other-clause" to "Clause 1412 is void.",
+            "underscore" to "The code is a_c here.",
+            "letters" to "The code is abc here.",
+            "quotes" to "It is sold \"as is\" and at the buyer's risk (net).",
+            "backslash" to "The path is c:\\files.",
+            "accent" to "The CAFÉ is closed.",
+        )
+        val search = searchOver(texts.map { (id, text) -> StoredDocument(id, text, acme, "page 1") }).with(PassageAbility.FindText)
+        val wanted = mapOf(
+            "5%" to "percent",
+            "14.2" to "clause",
+            "a_c" to "underscore",
+            "\"as is\"" to "quotes",
+            "buyer's" to "quotes",
+            "(net)" to "quotes",
+            "c:\\files" to "backslash",
+            "café" to "accent",
+        )
+
+        for ((term, id) in wanted) {
+            assertEquals(listOf(id), search.findText(listOf(term), acme, limit = 20).passages.map { it.documentId }, "term: $term")
+        }
+        for (term in listOf(".*", "' OR '1'='1", "\\d", "fee AND month", "*")) {
+            assertEquals(PassageMatches(emptyList(), total = 0), search.findText(listOf(term), acme, limit = 20), "term: $term")
+        }
+    }
+
+    /** The text of a file breaks its lines anywhere, and a model writes one space. */
+    @Test
+    public fun `a term is found across a line break`(): Unit = runBlocking {
+        val search = searchOver(
+            listOf(
+                StoredDocument("broken", "The notice\nperiod  is thirty days.", acme, "page 1"),
+                StoredDocument("joined", "The noticeperiod is thirty days.", acme, "page 1"),
+            ),
+        ).with(PassageAbility.FindText)
+
+        for (term in listOf("notice period is", "notice  period", "notice\nperiod")) {
+            assertEquals(listOf("broken"), search.findText(listOf(term), acme, limit = 10).passages.map { it.documentId }, "term: $term")
+        }
+    }
+
+    /** Pages of a text search together hold each match once, in the order of one long page, and each knows the total. */
+    @Test
+    public fun `pages of a text search give every match once and in one order`(): Unit = runBlocking {
+        val search = searchOver(documentsOf(acme, 5) + documentsOf(globex, 5)).with(PassageAbility.FindText)
+        val found = mutableListOf<Passage>()
+        var cursor: String? = null
+        do {
+            val page = search.findText(listOf(TERM), acme, limit = 2, cursor)
+            assertTrue(page.passages.size <= 2, "a page has at most limit passages, this one ${page.passages.size}")
+            assertTotal(5, page)
+            found += page.passages
+            cursor = page.nextCursor
+            assertTrue(found.size <= 5, "the pages hold ${found.size} passages, and 5 match")
+        } while (cursor != null)
+
+        assertFound(acme, 5, PassagePage(found))
+        assertEquals(search.findText(listOf(TERM), acme, limit = 10).passages, found)
+    }
+
+    /** A cursor is bound to the terms, the documents and the scope. */
+    @Test
+    public fun `a cursor of another text search is refused`(): Unit = runBlocking {
+        val search = searchOver(documentsOf(acme, 3) + documentsOf(globex, 3)).with(PassageAbility.FindText)
+        fun next(page: PassageMatches) = page.nextCursor ?: fail("a page of 1 out of 3 matches has no next cursor")
+        val cursor = next(search.findText(listOf(TERM), acme, limit = 1))
+        val foreign = next(search.findText(listOf(TERM), globex, limit = 1))
+
+        assertRefused { search.findText(listOf("thirty days"), acme, limit = 1, cursor) }
+        assertRefused { search.findText(listOf(TERM, "thirty days"), acme, limit = 1, cursor) }
+        assertRefused { search.findText(listOf(TERM), acme, limit = 1, cursor, setOf("acme-2")) }
+        assertRefused { search.findText(listOf(TERM), acme, limit = 1, foreign) }
+        assertRefused { search.findText(listOf(TERM), acme, limit = 1, nextCursor(search.search(TERM, acme, limit = 1))) }
+        assertRefused { search.findText(listOf(TERM), acme, limit = 1, "1") }
+        assertRefused { search.findText(listOf(TERM), acme, limit = 1, "") }
+    }
+
+    /** The limit and the total count what matches, and a document id is not a permission. */
+    @Test
+    public fun `a text search keeps to the documents it names and to the scope`(): Unit = runBlocking {
+        val search = searchOver(
+            List(20) { document("before-$it", globex) } +
+                List(20) { StoredDocument("without-$it", "The rent is due.", acme, "page 1") } +
+                List(4) { document("acme-$it", acme) } +
+                List(20) { document("after-$it", globex) },
+        ).with(PassageAbility.FindText)
+
+        val found = search.findText(listOf(TERM), acme, limit = 4)
+        val named = search.findText(listOf(TERM), acme, limit = 4, documentIds = setOf("acme-1", "acme-3", "without-1", "before-1"))
+
+        assertEquals(List(4) { "acme-$it" }, found.passages.map { it.documentId }.sorted())
+        assertTotal(4, found)
+        assertEquals(listOf("acme-1", "acme-3"), named.passages.map { it.documentId }.sorted())
+        assertTotal(2, named)
+        val nothing = PassageMatches(emptyList(), total = 0)
+        assertEquals(nothing, search.findText(listOf(TERM), acme, limit = 4, documentIds = setOf("before-1")), "another tenant's document")
+        assertEquals(nothing, search.findText(listOf("no such words"), acme, limit = 4), "nothing found is an empty page")
+    }
+
+    /** Another tenant's documents are not in the list, and each entry says under which scope it was stored. */
+    @Test
+    public fun `the list has the documents of the scope`(): Unit = runBlocking {
+        val acmeNorth = SearchScope("tenant" to "acme", "project" to "north")
+        val search = searchOver(documentsOf(acme, 2) + document("north", acmeNorth) + documentsOf(globex, 3)).with(PassageAbility.ListDocuments)
+
+        val listed = search.listDocuments(acme, limit = 10)
+
+        assertEquals(listOf("acme-0" to acme, "acme-1" to acme, "north" to acmeNorth), listed.documents.map { it.id to it.scope }.sortedBy { it.first })
+        assertTrue(listed.documents.all { it.passageCount == 1 }, "each document is one passage: $listed")
+        assertNull(listed.nextCursor, "every document is on this page")
+        assertEquals(listOf("north"), search.listDocuments(acmeNorth, limit = 10).documents.map { it.id })
+        assertEquals(DocumentPage(emptyList()), search.listDocuments(SearchScope("tenant" to "initech"), limit = 10))
+    }
+
+    /** Pages of the list together hold each document once, in the order of one long page. */
+    @Test
+    public fun `pages of the list give every document once and in one order`(): Unit = runBlocking {
+        val search = searchOver(documentsOf(acme, 5) + documentsOf(globex, 5)).with(PassageAbility.ListDocuments)
+        val listed = mutableListOf<IndexedDocument>()
+        var cursor: String? = null
+        do {
+            val page = search.listDocuments(acme, limit = 2, cursor)
+            assertTrue(page.documents.size <= 2, "a page has at most limit documents, this one ${page.documents.size}")
+            listed += page.documents
+            cursor = page.nextCursor
+            assertTrue(listed.size <= 5, "the pages hold ${listed.size} documents, and there are 5")
+        } while (cursor != null)
+
+        assertEquals(List(5) { "acme-$it" }, listed.map { it.id }.sorted())
+        assertEquals(search.listDocuments(acme, limit = 10).documents, listed)
+    }
+
+    /** A cursor of the list is bound to its scope, and one that the index did not make is refused. */
+    @Test
+    public fun `a cursor of another list of documents is refused`(): Unit = runBlocking {
+        val search = searchOver(documentsOf(acme, 3) + documentsOf(globex, 3)).with(PassageAbility.ListDocuments)
+        val foreign = search.listDocuments(globex, limit = 1).nextCursor ?: fail("a page of 1 out of 3 documents has no next cursor")
+
+        assertRefused { search.listDocuments(acme, limit = 1, foreign) }
+        assertRefused { search.listDocuments(acme, limit = 1, nextCursor(search.search(QUERY, acme, limit = 1))) }
+        assertRefused { search.listDocuments(acme, limit = 1, "1") }
+        assertRefused { search.listDocuments(acme, limit = 1, "") }
+    }
+
+    private fun PassageSearch.with(ability: PassageAbility): PassageSearch =
+        if (ability in abilities) this else abort("This index has no $ability in its abilities. It is optional: searchTools then offers no tool for it.")
+
     private suspend fun PassageSearch.at(
         locator: String,
         scope: SearchScope,
@@ -266,7 +456,8 @@ public abstract class PassageSearchContract {
         documentIds: Set<String>? = null,
     ): List<Passage> = try {
         fetchAt(locator, scope, limit, documentIds)
-    } catch (_: UnsupportedOperationException) {
+    } catch (e: UnsupportedOperationException) {
+        if (PassageAbility.FetchAt in abilities) throw e
         abort("This index has no fetchAt. It is optional: withPagesWithoutText then looks for its report by a search.")
     }
 
@@ -282,20 +473,26 @@ public abstract class PassageSearchContract {
         assertTrue(page.passages.all { scope.admits(it.scope) }, "each passage says the scope it was stored under")
     }
 
+    private fun assertTotal(count: Int, page: PassageMatches) {
+        val right = if (page.totalIsAtLeast) page.total <= count else page.total == count
+        assertTrue(right, "$count passages match, and the page says ${if (page.totalIsAtLeast) "at least " else ""}${page.total}")
+    }
+
     private fun nextCursor(page: PassagePage): String =
         page.nextCursor ?: fail("a page of 1 out of 3 matches has no next cursor")
 
-    private suspend fun assertRefused(call: suspend () -> PassagePage) {
+    private suspend fun assertRefused(call: suspend () -> Any) {
         val page = try {
             call()
         } catch (_: CursorRefusedException) {
             return
         }
-        fail<Unit>("the cursor was accepted and returned ${page.passages.map { it.id }}; throw CursorRefusedException")
+        fail<Unit>("the cursor was accepted and returned $page; throw CursorRefusedException")
     }
 
     private companion object {
         const val QUERY = "notice period"
+        const val TERM = "notice period"
         const val STORE_THE_LOCATOR = "searchOver stores StoredDocument.locator as the locator of the passage"
         val acme = SearchScope("tenant" to "acme")
         val globex = SearchScope("tenant" to "globex")

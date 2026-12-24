@@ -120,6 +120,58 @@ class InMemoryDocumentIndexTest {
     }
 
     @Test
+    fun `a text search gives the pages of a document in their order, one document after the other`() = runTest {
+        val pages = List(12) { DocumentPart(if (it % 2 == 0) "The rent of month $it." else "Nothing here.", "page ${it + 1}") }
+        val lease = index.put("lease", pages, acme)
+        val annex = index.put("annex", "The rent again.", acme)
+        val matching = lease.filterIndexed { i, _ -> i % 2 == 0 } + annex
+        assertEquals(matching, index.findText(listOf("rent"), acme, 50).passages)
+
+        val first = index.findText(listOf("rent"), acme, 5)
+        val second = index.findText(listOf("rent"), acme, 5, first.nextCursor)
+
+        assertEquals(matching, first.passages + second.passages)
+        assertEquals(listOf(7, 7), listOf(first.total, second.total))
+        assertFailsWith<IllegalArgumentException> { index.findText(emptyList(), acme, 5) }
+        assertFailsWith<IllegalArgumentException> { index.findText(listOf(" "), acme, 5) }
+        assertFailsWith<IllegalArgumentException> { index.findText(List(11) { "t$it" }, acme, 5) }
+        assertFailsWith<IllegalArgumentException> { index.findText(listOf("rent"), acme, 0) }
+        index.remove("lease", acme)
+        assertContains(assertFailsWith<CursorRefusedException> { index.findText(listOf("rent"), acme, 5, first.nextCursor) }.message!!, "changed")
+    }
+
+    @Test
+    fun `a text search sees one letter in every way a file can write it`() = runTest {
+        index.put("ligature", "The o\uFB03ce is closed.", acme)
+        index.put("two-marks", "The cafe\u0301 is open.", acme)
+        index.put("wide", "Room \uFF11\uFF12.", acme)
+        index.put("german", "Die STRASSE ist lang.", acme)
+
+        val wanted = mapOf("office" to "ligature", "CAF\u00C9" to "two-marks", "room 12" to "wide", "stra\u00DFe" to "german")
+        for ((term, id) in wanted) {
+            assertEquals(listOf(id), index.findText(listOf(term), acme, 5).passages.map { it.documentId }, term)
+        }
+    }
+
+    @Test
+    fun `the list has a document once for each scope it is stored under`() = runTest {
+        index.put("lease", listOf(DocumentPart("One.", "page 1"), DocumentPart("Two.", "page 2")), acme)
+        val north = SearchScope("tenant" to "acme", "project" to "north")
+        index.put("lease", "Three.", north)
+
+        val listed = index.listDocuments(acme, 10).documents
+
+        assertEquals(
+            listOf(
+                IndexedDocument("lease", 2, acme).withFirstLocator("page 1"),
+                IndexedDocument("lease", 1, north).withFirstLocator("characters 1-6"),
+            ),
+            listed,
+        )
+        assertEquals(PassageAbility.entries.toSet(), index.abilities)
+    }
+
+    @Test
     fun `text in scripts without spaces is found by part of a sentence`() = runTest {
         index.put("zh", "租約的押金是兩個月租金。", acme)
         index.put("th", "ค่าเช่าเดือนละเก้าพันบาท", acme)

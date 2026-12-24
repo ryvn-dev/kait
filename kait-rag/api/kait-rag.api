@@ -34,6 +34,18 @@ public final class dev/ryvn/kait/rag/CursorRefusedException : java/lang/IllegalA
 	public fun <init> (Ljava/lang/String;)V
 }
 
+public final class dev/ryvn/kait/rag/DocumentPage {
+	public fun <init> (Ljava/util/List;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDocuments ()Ljava/util/List;
+	public final fun getNextCursor ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withDocuments (Ljava/util/List;)Ldev/ryvn/kait/rag/DocumentPage;
+	public final fun withNextCursor (Ljava/lang/String;)Ldev/ryvn/kait/rag/DocumentPage;
+}
+
 public final class dev/ryvn/kait/rag/DocumentPart {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -52,11 +64,31 @@ public final class dev/ryvn/kait/rag/InMemoryDocumentIndex : dev/ryvn/kait/rag/P
 	public synthetic fun <init> (IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun fetch (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun fetchAt (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun findText (Ljava/util/List;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Ljava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getAbilities ()Ljava/util/Set;
+	public fun listDocuments (Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun put (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;)Ljava/util/List;
 	public final fun put (Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/rag/SearchScope;)Ljava/util/List;
 	public final fun remove (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;)Z
 	public final fun removeAll (Ldev/ryvn/kait/rag/SearchScope;)I
 	public fun search (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/rag/IndexedDocument {
+	public fun <init> (Ljava/lang/String;ILdev/ryvn/kait/rag/SearchScope;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFirstLocator ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPassageCount ()I
+	public final fun getScope ()Ldev/ryvn/kait/rag/SearchScope;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withFirstLocator (Ljava/lang/String;)Ldev/ryvn/kait/rag/IndexedDocument;
+	public final fun withId (Ljava/lang/String;)Ldev/ryvn/kait/rag/IndexedDocument;
+	public final fun withName (Ljava/lang/String;)Ldev/ryvn/kait/rag/IndexedDocument;
+	public final fun withPassageCount (I)Ldev/ryvn/kait/rag/IndexedDocument;
+	public final fun withScope (Ldev/ryvn/kait/rag/SearchScope;)Ldev/ryvn/kait/rag/IndexedDocument;
 }
 
 public final class dev/ryvn/kait/rag/Passage {
@@ -79,10 +111,41 @@ public final class dev/ryvn/kait/rag/Passage {
 	public final fun withText (Ljava/lang/String;)Ldev/ryvn/kait/rag/Passage;
 }
 
+public final class dev/ryvn/kait/rag/PassageAbility : java/lang/Enum {
+	public static final field FetchAt Ldev/ryvn/kait/rag/PassageAbility;
+	public static final field FindText Ldev/ryvn/kait/rag/PassageAbility;
+	public static final field ListDocuments Ldev/ryvn/kait/rag/PassageAbility;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/rag/PassageAbility;
+	public static fun values ()[Ldev/ryvn/kait/rag/PassageAbility;
+}
+
 public final class dev/ryvn/kait/rag/PassageCursor {
 	public static final field INSTANCE Ldev/ryvn/kait/rag/PassageCursor;
+	public final fun of (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;)Ljava/lang/String;
 	public final fun of (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;)Ljava/lang/String;
+	public final fun of (Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/rag/SearchScope;Ljava/util/Set;)Ljava/lang/String;
+	public static synthetic fun of$default (Ldev/ryvn/kait/rag/PassageCursor;Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/rag/SearchScope;Ljava/util/Set;ILjava/lang/Object;)Ljava/lang/String;
+	public final fun positionOf (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;)Ljava/lang/String;
 	public final fun positionOf (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;)Ljava/lang/String;
+	public final fun positionOf (Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/rag/SearchScope;Ljava/util/Set;)Ljava/lang/String;
+	public static synthetic fun positionOf$default (Ldev/ryvn/kait/rag/PassageCursor;Ljava/lang/String;Ljava/util/List;Ldev/ryvn/kait/rag/SearchScope;Ljava/util/Set;ILjava/lang/Object;)Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/rag/PassageMatches {
+	public fun <init> (Ljava/util/List;ILjava/lang/String;)V
+	public synthetic fun <init> (Ljava/util/List;ILjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNextCursor ()Ljava/lang/String;
+	public final fun getPassages ()Ljava/util/List;
+	public final fun getTotal ()I
+	public final fun getTotalIsAtLeast ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withNextCursor (Ljava/lang/String;)Ldev/ryvn/kait/rag/PassageMatches;
+	public final fun withPassages (Ljava/util/List;)Ldev/ryvn/kait/rag/PassageMatches;
+	public final fun withTotal (I)Ldev/ryvn/kait/rag/PassageMatches;
+	public final fun withTotalIsAtLeast (Z)Ldev/ryvn/kait/rag/PassageMatches;
 }
 
 public final class dev/ryvn/kait/rag/PassagePage {
@@ -101,6 +164,11 @@ public abstract interface class dev/ryvn/kait/rag/PassageSearch {
 	public abstract fun fetch (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun fetchAt (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun fetchAt$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/util/Set;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun findText (Ljava/util/List;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Ljava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun findText$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/util/List;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Ljava/util/Set;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun getAbilities ()Ljava/util/Set;
+	public fun listDocuments (Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listDocuments$default (Ldev/ryvn/kait/rag/PassageSearch;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun search (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun search$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
@@ -108,6 +176,11 @@ public abstract interface class dev/ryvn/kait/rag/PassageSearch {
 public final class dev/ryvn/kait/rag/PassageSearch$DefaultImpls {
 	public static fun fetchAt (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun fetchAt$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/util/Set;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun findText (Ldev/ryvn/kait/rag/PassageSearch;Ljava/util/List;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Ljava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun findText$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/util/List;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Ljava/util/Set;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun getAbilities (Ldev/ryvn/kait/rag/PassageSearch;)Ljava/util/Set;
+	public static fun listDocuments (Ldev/ryvn/kait/rag/PassageSearch;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listDocuments$default (Ldev/ryvn/kait/rag/PassageSearch;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun search$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
@@ -122,10 +195,12 @@ public final class dev/ryvn/kait/rag/SearchScope {
 }
 
 public final class dev/ryvn/kait/rag/SearchToolsKt {
-	public static final fun searchTools (Ldev/ryvn/kait/ToolsBuilder;Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/functions/Function1;)V
-	public static synthetic fun searchTools$default (Ldev/ryvn/kait/ToolsBuilder;Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
-	public static final fun searchToolsContract (Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ToolContract;
-	public static synthetic fun searchToolsContract$default (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ToolContract;
+	public static final fun searchTools (Ldev/ryvn/kait/ToolsBuilder;Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/functions/Function1;)V
+	public static synthetic fun searchTools$default (Ldev/ryvn/kait/ToolsBuilder;Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static final fun searchToolsContract (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ToolContract;
+	public static synthetic fun searchToolsContract$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ToolContract;
+	public static final fun searchToolsPrompt (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public static synthetic fun searchToolsPrompt$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
 }
 
 public final class dev/ryvn/kait/rag/Source {
