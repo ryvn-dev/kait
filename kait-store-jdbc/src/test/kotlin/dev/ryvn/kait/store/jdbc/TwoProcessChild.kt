@@ -19,6 +19,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.sqlite.SQLiteDataSource
 import java.sql.SQLException
+import java.time.Clock
+import java.time.Duration
 import javax.sql.DataSource
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -48,6 +50,7 @@ internal enum class TwoProcessMode(
     CutAfterStart(toolName = null, hangs = true, createsRuns = true, leased = true, cut = "started"),
     CutAfterEffect(toolName = null, hangs = true, createsRuns = true, leased = true, cut = "effect"),
     CutAfterOutcome(toolName = null, hangs = true, createsRuns = true, leased = true, cut = "outcome"),
+    HangPlan(toolName = null, hangs = true, createsRuns = true),
 }
 
 /** The lease timing of the leased modes: half the default, so a killed process's lease ends soon and a slow disk sync does not end one. */
@@ -165,6 +168,17 @@ internal suspend fun bookOnce(agent: SimpleAgent, store: ExecutionStore, runId: 
         }
     }
 
+/** A shop whose writes are the effects of [runId]; [written] runs once one took effect. */
+internal fun TwoProcessTables.shop(runId: String, proc: String, written: () -> Unit = {}): Shop = object : Shop {
+    override suspend fun write(key: String): String {
+        effect(runId, proc, key)
+        written()
+        return "done"
+    }
+
+    override suspend fun find(key: String): String? = "done".takeIf { key in effects(runId) }
+}
+
 internal fun outcomeLabel(failure: Throwable): String =
     (failure as? KaitException)?.code
         ?: generateSequence(failure) { it.cause }.filterIsInstance<SQLException>().firstOrNull()?.let { "${it::class.simpleName} ${it.sqlState}" }
@@ -185,7 +199,9 @@ object TwoProcessChild {
         val runs = argv[4].toInt()
         val mode = TwoProcessMode.valueOf(argv[5])
         val tables = TwoProcessTables.of(dialect, argv[1], prefix)
-        val store = JdbcExecutionStore(twoProcessSource(dialect, argv[1]), dialect, prefix)
+        // The plan's process was killed half an hour ago: the lease of its write is over on the database's time.
+        val clock = if (mode == TwoProcessMode.HangPlan) Clock.offset(Clock.systemUTC(), Duration.ofMinutes(-30)) else null
+        val store = JdbcExecutionStore(twoProcessSource(dialect, argv[1]), dialect, prefix, clock)
         if (mode.leased) store.leaseTiming = twoProcessLeaseTiming
         val hang = { if (mode.hangs) Thread.sleep(HANG_MILLIS) }
         val agent = bookingAgent { room, key ->
@@ -198,8 +214,10 @@ object TwoProcessChild {
                 if (!mode.hangs) tables.barrier(runId, proc)
                 trace("$runId begins")
                 val outcome = try {
-                    if (mode.leased) leasedOnce(store, agent, tables, runId, proc, mode) else {
-                        bookOnce(agent, store, runId, mode.toolName) {
+                    when {
+                        mode == TwoProcessMode.HangPlan -> PlanThatWrites(store, tables.shop(runId, proc) { hang() }, runId).approveAndFinish()
+                        mode.leased -> leasedOnce(store, agent, tables, runId, proc, mode)
+                        else -> bookOnce(agent, store, runId, mode.toolName) {
                             tables.effect(runId, proc, "durable")
                             hang()
                         }
