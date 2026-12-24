@@ -58,7 +58,6 @@ suspend fun main() {
   [LangChain4j store](../guide/retrieval.md#an-index-in-a-langchain4j-store), or implement
   [`PassageSearch`](../guide/retrieval.md#your-own-index) over your own search service.
 - You extract the text of your files yourself, page by page. [`kait-rag-pdf`](../../kait-rag-pdf/README.md) does it for
-  a PDF that holds text, not for a scan. It is experimental and not published, so you can use it only from this
-  repository.
+  a PDF that holds text, not for a scan. It is experimental, and on Maven Central after 0.2.0-alpha.2.
 
 The full page is [Answers from your documents](../guide/retrieval.md).

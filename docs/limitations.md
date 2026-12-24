@@ -25,7 +25,7 @@ The limits that most often change a design; details are below.
 - `RunRegistry` and `kaitRuns` know only the runs of their own process.
 - Kait has no embeddings and no vector store. Agents work together
   only as child agents: one at a time, or several through the
-  unpublished `readChildren`, which only reads.
+  experimental `readChildren`, which only reads.
 <!-- first-screen:end -->
 
 What Kait does not do in this release. Each item comes from a disabled
@@ -40,17 +40,17 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   in-memory one that matches words ([guide](guide/retrieval.md)). Kait
   has no embeddings and no vector store of its own, and the tokens of an
   embedding model your index calls are not counted in usage or
-  `withBudget`. The modules around it are experimental and not
-  published, so you can use them only from this repository:
-  [`kait-rag-langchain4j`](../kait-rag-langchain4j/README.md) searches a
+  `withBudget`. The modules around it are experimental:
+  [`kait-rag-langchain4j`](../kait-rag-langchain4j/README.md), which is
+  not published, so you can use it only from this repository, searches a
   LangChain4j embedding store that you bring,
   [`kait-rag-pdf`](../kait-rag-pdf/README.md) reads the text of a PDF
   page by page, without text recognition for scans, and
   [`kait-tools-sheets`](../kait-tools-sheets/README.md) reads workbooks
   and CSV files.
 - There is no multi-agent coordination beyond a model calling one
-  [child agent](guide/delegation.md) at a time and the experimental,
-  unpublished `readChildren` of `kait-strategies`, whose branches only
+  [child agent](guide/delegation.md) at a time and the experimental
+  `readChildren` of `kait-strategies`, whose branches only
   read ([Ask several, keep n](guide/ask-several.md)). A plan of several
   turns that you write by hand in a run scope does not keep its
   position: an approval between two entries ends it

@@ -13,4 +13,4 @@ about a file of yours, set `OPENAI_API_KEY`:
 ```
 
 The rules, the limits and what the text of a PDF can look like: [`kait-rag-pdf`](../../kait-rag-pdf/README.md). It and
-`kait-rag` are experimental, and `kait-rag-pdf` is not published.
+`kait-rag` are experimental, and on Maven Central after 0.2.0-alpha.2.

@@ -261,9 +261,10 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 `kait` / `kait-api` / `kait-core` / `kait-middleware` / `kait-openai` /
 `kait-ktor` / `kait-test` / `kait-store-jdbc` / `kait-mcp` /
-`kait-otel` / `kait-rag` / `kait-tools-sql` / `kait-bom`
+`kait-otel` / `kait-rag` / `kait-rag-pdf` / `kait-strategies` /
+`kait-tools-code` / `kait-tools-sheets` / `kait-tools-sql` / `kait-bom`
 (`gradle/modules.txt` is the checked list; `kait-store-jdbc` is on Maven
-Central from 0.2.0-alpha.2 and the five after it from the release that
+Central from 0.2.0-alpha.2 and those after it from the release that
 follows; `kait-bom` apart, these are experimental). Package:
 `dev.ryvn.kait` for kait-api, `dev.ryvn.kait.core` for the runtime;
 every other artifact has its own subpackage
@@ -672,13 +673,13 @@ kait/
 ├── kait-otel/         experimental
 ├── kait-rag/          experimental
 ├── kait-store-jdbc/   experimental
+├── kait-rag-pdf/      experimental
+├── kait-strategies/   experimental
+├── kait-tools-code/   experimental
+├── kait-tools-sheets/ experimental
 ├── kait-tools-sql/    experimental
 ├── kait-bom/          the versions of all of the above, no code
 ├── kait-rag-langchain4j/ experimental, unpublished
-├── kait-rag-pdf/      experimental, unpublished
-├── kait-strategies/   experimental, unpublished
-├── kait-tools-code/   experimental, unpublished
-├── kait-tools-sheets/ experimental, unpublished
 ├── examples/          twenty example projects
 ├── proofs/
 │   └── koog-bridge/   unpublished proof over Koog primitives

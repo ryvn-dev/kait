@@ -24,7 +24,8 @@ fun calculator(model: ChatModel): SimpleAgent {
 `CodeSandbox.docker()` checks the daemon and the image and starts one container, so it blocks for some seconds. Build
 one sandbox when the application starts, share it between agents, and `close()` it at the end.
 
-> **Note:** It is not published: use it from this repository with `implementation(project(":kait-tools-code"))`.
+> **Note:** Add `implementation("io.github.ryvn-dev:kait-tools-code:$kaitVersion")`, at the version of your other Kait
+> modules. It is on Maven Central after 0.2.0-alpha.2.
 
 It needs the `docker` command and a Linux Docker daemon that is running, and the image has to be there already:
 

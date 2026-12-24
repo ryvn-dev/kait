@@ -18,7 +18,7 @@ The rules:
    matches words, for tests and small data. For more, use a [LangChain4j store](#an-index-in-a-langchain4j-store) or
    implement `PassageSearch`.
 
-Two modules read files. Both are experimental and not published, so you can use them only from this repository:
+Two modules read files. Both are experimental and on Maven Central after 0.2.0-alpha.2:
 
 - [`kait-rag-pdf`](../../kait-rag-pdf/README.md) reads the text of a PDF page by page, for an index of `kait-rag`. It
   has no text recognition: it reports pages without text, such as scans, and refuses a file that has text on no page.
@@ -27,7 +27,7 @@ Two modules read files. Both are experimental and not published, so you can use 
 
 ## Chat with a PDF
 
-Extract the text page by page with a library of your choice or, in this repository, with `readPdf` of `kait-rag-pdf`.
+Extract the text page by page with a library of your choice or with `readPdf` of `kait-rag-pdf`.
 Index it with a locator for each page, and add the tools:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/retrieval/Contracts.kt#agent -->
