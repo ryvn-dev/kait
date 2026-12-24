@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
@@ -296,6 +297,20 @@ abstract class StrategyConformanceTest {
         assertTrue(cancelled, "the in-flight tool was not cancelled")
         assertTrue(executed.isEmpty(), "the cancelled tool completed: $executed")
         assertEquals(requestsAtCancel, model.requests.size)
+    }
+
+    @Test
+    open fun `cancellation - a caller cancelled before the strategy starts calls no model and no tool`() = runTest {
+        val model = ConformanceModel(listOf(validStructuredReply))
+        val job = async {
+            cancel()
+            runStrategy(model)
+        }
+        assertFailsWith<CancellationException> { job.await() }
+        advanceUntilIdle()
+        assertEquals(0, model.requests.size)
+        assertTrue(executed.isEmpty(), "a tool ran: $executed")
+        assertTrue(lookedUp.isEmpty(), "a tool ran: $lookedUp")
     }
 
     @Test

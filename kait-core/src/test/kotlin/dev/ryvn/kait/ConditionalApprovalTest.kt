@@ -165,6 +165,21 @@ class ConditionalApprovalTest {
     }
 
     @Test
+    fun `a call with damaged arguments or a wrong field is an error, and the condition is not asked`() = runBlocking {
+        val damaged = ToolCall("c1", "create_booking", JsonObject(emptyMap()), argumentsError = "not JSON")
+        val wrongField = ToolCall("c2", "create_booking", JsonObject(mapOf("hotel" to JsonPrimitive("hotel-1"), "cost" to JsonPrimitive(900))))
+
+        val done = start(TurnScript(calls(damaged, wrongField)))
+
+        val results = outputs(done)
+        assertEquals(listOf("c1", "c2"), results.map { it.toolCallId })
+        assertTrue(results.all { it.isError }, results.toString())
+        assertEquals(emptyList(), asked)
+        assertEquals(emptyList(), ops)
+        assertEquals(emptyList(), store.loadRun("r1")!!.approvals)
+    }
+
+    @Test
     fun `a call the allow check denies is neither asked about nor run`() = runBlocking {
         allow = { ToolDecision.Deny("booking authority revoked") }
 

@@ -4,11 +4,13 @@ package dev.ryvn.kait
 
 import dev.ryvn.kait.core.budgetMiddleware
 import dev.ryvn.kait.core.createAgent
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.first
@@ -236,6 +238,30 @@ class ModelPortStreamTest {
         val deadline = assertFailsWith<KaitTimeoutException> { bounded.runScope { model.stream(hello).toList() } }
         assertEquals(false, deadline.perModelCall)
         assertEquals(5_000, testScheduler.currentTime - start)
+    }
+
+    @Test
+    fun `modelCallTimeout does not cut a run scope stream that keeps sending`() = runTest {
+        val steady = StreamingModel({ _ ->
+            repeat(6) {
+                delay(500.milliseconds)
+                emit(ModelChunk(textDelta = "a"))
+            }
+            emit(ModelChunk(usage = Usage(4, 2), finishReason = FinishReason.Stop))
+        })
+        val agent = createAgent {
+            model = steady
+            modelCallTimeout = 1.seconds
+            maxRetries = 0
+        }
+        val tokens = mutableListOf<String>()
+        val start = testScheduler.currentTime
+
+        agent.runScope { model.stream(hello).collect { tokens += it.textDelta } }
+
+        assertEquals("aaaaaa", tokens.joinToString(""))
+        assertTrue(testScheduler.currentTime - start >= 3_000, "the stream took ${testScheduler.currentTime - start} ms, three times the limit")
+        assertEquals(1, steady.requests.size)
     }
 
     @Test

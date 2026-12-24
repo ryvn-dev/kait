@@ -62,6 +62,24 @@ class RetryCapAndUnmanagedPortTest {
     }
 
     @Test
+    fun `zero retries is one attempt and no wait`() = runTest {
+        var calls = 0
+        val agent = dev.ryvn.kait.core.createAgent {
+            maxRetries = 0
+            model = FakeModel { _ ->
+                calls++
+                throw ProviderException(503, "busy")
+            }
+        }
+
+        val error = assertFailsWith<ProviderException> { agent.invoke("go") }
+
+        assertEquals(503, error.statusCode)
+        assertEquals(1, calls)
+        assertEquals(0, currentTime)
+    }
+
+    @Test
     fun `providerAttemptCount counts the run's attempts, retries included`() = runTest {
         var calls = 0
         val seen = mutableListOf<Int>()

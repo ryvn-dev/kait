@@ -6,7 +6,13 @@ import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.core.createAgent
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.cio.CIOEngineConfig
+import java.io.IOException
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -19,6 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.withTimeout
 
 /** The adapter's own client gives up a connection that stays silent for its socket timeout, shortened here from 10 minutes. */
 class SilentConnectionTimeoutTest {
@@ -112,6 +119,62 @@ class SilentConnectionTimeoutTest {
         }.use { provider ->
             model(provider, socketTimeoutMillis = 1_000).use { chat ->
                 assertEquals("a".repeat(10), chat.stream(request(chat)).toList().joinToString("") { it.textDelta })
+            }
+        }
+    }
+
+    /** Reads what the client sends until the connection ends, then says how it ended; [arrived] completes with the first byte. */
+    private fun Socket.awaitEnd(arrived: CompletableDeferred<Unit>, ended: CompletableDeferred<String>) {
+        val input = getInputStream()
+        try {
+            if (input.read() == -1) {
+                ended.complete("end of stream before any request")
+            } else {
+                arrived.complete(Unit)
+                while (input.read() != -1) Unit
+                ended.complete("end of stream")
+            }
+        } catch (failure: IOException) {
+            ended.complete("reset: ${failure.message}")
+        }
+    }
+
+    @Test
+    fun `cancelling a call that waits for the answer closes its connection`() = runBlocking {
+        val arrived = CompletableDeferred<Unit>()
+        val ended = CompletableDeferred<String>()
+        Provider { it.awaitEnd(arrived, ended) }.use { provider ->
+            model(provider, socketTimeoutMillis = 30_000).use { chat ->
+                val call = launch(Dispatchers.IO) { chat.complete(request(chat)) }
+                withTimeout(10.seconds) { arrived.await() }
+
+                call.cancelAndJoin()
+
+                // The server sees the connection end, by an orderly close or a reset, long before the socket limit.
+                withTimeout(10.seconds) { ended.await() }
+                assertEquals(1, provider.connections.get())
+            }
+        }
+    }
+
+    @Test
+    fun `cancelling the collector of a stream closes its connection`() = runBlocking {
+        val arrived = CompletableDeferred<Unit>()
+        val ended = CompletableDeferred<String>()
+        val first = CompletableDeferred<String>()
+        Provider {
+            it.openStream()
+            it.sendEvent("""{"choices":[{"delta":{"content":"hel"}}]}""")
+            it.awaitEnd(arrived, ended)
+        }.use { provider ->
+            model(provider, socketTimeoutMillis = 30_000).use { chat ->
+                val collecting = launch(Dispatchers.IO) { chat.stream(request(chat)).collect { first.complete(it.textDelta) } }
+                assertEquals("hel", withTimeout(10.seconds) { first.await() })
+
+                collecting.cancelAndJoin()
+
+                withTimeout(10.seconds) { ended.await() }
+                assertEquals(1, provider.connections.get())
             }
         }
     }

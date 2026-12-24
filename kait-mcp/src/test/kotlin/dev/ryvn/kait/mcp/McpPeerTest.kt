@@ -469,6 +469,17 @@ class McpPeerTest {
     }
 
     @Test
+    fun `a call that ends at callTimeout tells the server that it was cancelled`() = runTest {
+        val peer = ScriptedPeer().apply { callHandler = { _, _ -> awaitCancellation() } }
+        val imported = mcpTools<Unit>(connected(peer), readOnly = setOf("search"), callTimeout = 2.seconds) { _, _, _ ->
+            ToolDecision.Allow
+        }
+        assertEquals(ToolCallOutcome.Failed, outcomeOf(imported, "search"))
+        delay(1.seconds)
+        assertTrue("notifications/cancelled" in peer.notifications, "the server was sent ${peer.notifications}")
+    }
+
+    @Test
     fun `a call longer than the SDK's minute needs a longer callTimeout`() = runTest {
         val peer = ScriptedPeer().apply {
             callHandler = { name, _ ->
