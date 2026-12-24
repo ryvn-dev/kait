@@ -55,4 +55,4 @@ tasks.test { useJUnitPlatform() }
 - `requests` holds what your agent sent, so a test can check the prompt, the tools and what each tool answered.
 - Building the agent in a function that takes the model is what lets the test and the application share it.
 
-The full page: [Testing](../guide/testing.md).
+The full page is [Testing](../guide/testing.md).
