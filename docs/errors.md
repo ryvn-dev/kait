@@ -705,6 +705,17 @@ nothing was read (`KaitConfigurationException`, experimental).
 `appendRunEvent` gets in `refs.config` with the event, and return the documents in the order the run used them; a store
 that wraps another forwards the call.
 
+### KAIT-E247
+
+An agent was to keep a file, its builder sets no `fileStore`, and its execution store is not a `FileStoreProvider`; the
+file was not kept (`KaitConfigurationException`, experimental).
+
+**What to do:** Add `fileStore = ...` to the agent's builder: a `JdbcFileStore`, or a `FileStore` of your own. Without
+it an agent keeps files in the file store of its execution store, which `InMemoryExecutionStore` and
+`JdbcExecutionStore` have. A store that wraps one of them forwards it with
+`override val fileStore: FileStore get() = inner.fileStore`; see
+[which file store an agent uses](stores.md#which-file-store-an-agent-uses).
+
 ## The model provider (KAIT-E3xx)
 
 ### KAIT-E301

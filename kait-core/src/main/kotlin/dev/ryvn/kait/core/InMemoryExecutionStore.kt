@@ -7,6 +7,8 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FileStore
+import dev.ryvn.kait.FileStoreProvider
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunSnapshot
@@ -48,7 +50,17 @@ public class InMemoryExecutionStore(
     public val maxApprovalsPerRun: Int = 100,
     /** Clock that approval expiry, decision times and [StepRecord.Started.startedAt] are read from; default the system UTC clock. Private, unlike the bounds: it is a test seam, not configuration to read back. */
     private val clock: Clock = Clock.systemUTC(),
-) : RunLeases, RunRecords {
+) : RunLeases, RunRecords, FileStoreProvider {
+    private var files: InMemoryFileStore = InMemoryFileStore(clock = clock)
+
+    /** For tests: the store with the file store [files], which may have a smaller limit. */
+    internal constructor(maxRuns: Int, files: InMemoryFileStore) : this(maxRuns) {
+        this.files = files
+    }
+
+    /** The files of this store's runs, in memory: those of a finished run go first when room is needed, and a run's files go when the run is evicted. */
+    override val fileStore: FileStore get() = files
+
     private class StoredApproval(
         val approvalId: String,
         val binding: ApprovalBinding,
@@ -155,6 +167,7 @@ public class InMemoryExecutionStore(
                 runs[runId] = run
                 row?.created = true
                 run.record.add(saveFact(null, status, next, epoch = row?.let { checkNotNull(lease).grant.epoch }), clock.millis())
+                if (status == RunStatus.Finished) files.runFinished(runId)
                 return next
             }
             val run = writable(runId, expectedVersion)
@@ -164,6 +177,7 @@ public class InMemoryExecutionStore(
             run.snapshot = RunSnapshot(runId, status, state, next)
             val open = if (status == RunStatus.Finished) run.steps.values.count { it is StepRecord.Started }.toLong() else null
             run.record.add(saveFact(previous, status, next, state = state, openSteps = open), clock.millis())
+            if (status == RunStatus.Finished) files.runFinished(runId)
             return next
         }
     }
@@ -532,6 +546,7 @@ public class InMemoryExecutionStore(
         }
         runs.remove(finished.key)
         finished.value.approvals.values.forEach { references.remove(it.reference) }
+        files.forgetRun(finished.key)
     }
 
     private fun requireRecordedVersion(expectedVersion: Long) {

@@ -47,6 +47,14 @@ public class InMemoryFileStore(
         }
     }
 
+    /** Forgets every file of [runId] and that it finished, for a run its execution store no longer keeps. */
+    internal fun forgetRun(runId: String) {
+        synchronized(lock) {
+            used -= files.remove(runId)?.values?.sumOf { it.bytes.size.toLong() } ?: 0L
+            finished -= runId
+        }
+    }
+
     override suspend fun save(runId: String, file: FileContentPart, content: () -> InputStream) {
         if (synchronized(lock) { files[runId]?.containsKey(file.id) == true }) return
         val bytes = withContext(Dispatchers.IO) { content().use { read(it, file) } }

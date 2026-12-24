@@ -57,7 +57,7 @@ public final class dev/ryvn/kait/core/InMemoryConversationStore : dev/ryvn/kait/
 	public fun save (Ljava/lang/String;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class dev/ryvn/kait/core/InMemoryExecutionStore : dev/ryvn/kait/RunLeases, dev/ryvn/kait/RunRecords {
+public final class dev/ryvn/kait/core/InMemoryExecutionStore : dev/ryvn/kait/FileStoreProvider, dev/ryvn/kait/RunLeases, dev/ryvn/kait/RunRecords {
 	public fun <init> ()V
 	public fun <init> (IIILjava/time/Clock;)V
 	public synthetic fun <init> (IIILjava/time/Clock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -70,6 +70,7 @@ public final class dev/ryvn/kait/core/InMemoryExecutionStore : dev/ryvn/kait/Run
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun failStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getFileStore ()Ldev/ryvn/kait/FileStore;
 	public final fun getMaxApprovalsPerRun ()I
 	public final fun getMaxRuns ()I
 	public final fun getMaxStepsPerRun ()I

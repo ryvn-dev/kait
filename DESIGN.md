@@ -391,6 +391,7 @@ every other artifact has its own subpackage
   | KAIT-E239 | `readChildren` refused the call before any branch ran, and nothing was stored: no branch, more than 16, a blank key, a key that holds `/`, two branches with one key, an n of `Keep.first` or `Keep.atLeast` below 1 or above the number of branches, or an answer type without a serializer or with an interface or open class in it (`KaitConfigurationException`, kait-strategies, experimental) |
   | KAIT-E245 | An execution store that does not list its runs by status or idempotency key (the default `listRuns`); no run was looked for (`KaitConfigurationException`, experimental) |
   | KAIT-E246 | An execution store that does not keep the configurations its runs used (the default `RunRecords.runConfigurations`); nothing was read (`KaitConfigurationException`, experimental) |
+  | KAIT-E247 | An agent was to keep a file, its builder sets no `fileStore`, and its execution store is not a `FileStoreProvider`; the file was not kept (`KaitConfigurationException`, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 
