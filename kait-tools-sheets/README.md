@@ -112,7 +112,8 @@ A column's type comes from all of its rows:
   `10:30:00`, elapsed time `30:00:00`. Excel's 29 February 1900, which
   never was, stays `1900-02-29`. A date in a CSV file is text as written.
 - **CSV** follows RFC 4180. The separator is the comma, semicolon or tab
-  the first line has most of. The text must be UTF-8, or UTF-16 with a
+  the first line has most of. A first line `sep=;`, which some
+  spreadsheets write, sets it and is no header. The text must be UTF-8, or UTF-16 with a
   byte order mark. An empty field is no value.
 
 | Format | |

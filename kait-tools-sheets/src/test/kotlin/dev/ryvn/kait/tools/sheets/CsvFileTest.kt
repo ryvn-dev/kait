@@ -42,6 +42,22 @@ class CsvFileTest {
     }
 
     @Test
+    fun `a first line that states the separator is followed and is no header`() {
+        val table = listOf(listOf("a,b,c", "d"), listOf("1", "2"))
+
+        assertEquals(table, rows("sep=;\na,b,c;d\n1;2\n"))
+        assertEquals(table, rows("\uFEFFSEP=|\r\na,b,c|d\r\n1|2"))
+        assertEquals(table, rows("sep=\t\ra,b,c\td\r1\t2"))
+        assertEquals(emptyList(), rows("sep=;"))
+        assertContains(refusal("sep=;\r\na;b\r\n\"1\"2;3"), "line 3 has text behind a closing quote")
+
+        assertEquals(listOf(listOf("sep=", "x"), listOf("1")), rows("sep=;x\n1"))
+        assertEquals(listOf(listOf("sep=\n;a", "b")), rows("\"sep=\n;a\",b"))
+        assertEquals(listOf(listOf("sep=a"), listOf("1")), rows("sep=a\n1"))
+        assertEquals(listOf(listOf("sep="), listOf("1", "2")), rows("sep=\n1,2"))
+    }
+
+    @Test
     fun `empty lines are skipped and empty fields at the end are left out`() {
         assertEquals(listOf(listOf("a", "b"), listOf(null, "2"), listOf("3")), rows("a,b,,\n\n,,,\n,2\n3,\n\n"))
         assertEquals(emptyList(), rows(""))

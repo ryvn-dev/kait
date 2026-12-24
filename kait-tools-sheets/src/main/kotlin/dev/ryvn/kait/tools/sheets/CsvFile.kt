@@ -13,7 +13,8 @@ import java.nio.file.Path
 
 /**
  * A CSV file by RFC 4180: quoted fields may hold separators, line ends and doubled quotes. The separator is the comma,
- * semicolon or tab that the first line has most of. An empty field is no value, quoted or not.
+ * semicolon or tab that the first line has most of, or what a first line `sep=;` states. An empty field is no value,
+ * quoted or not.
  */
 internal class CsvFile(private val file: Path, private val budget: Budget) : SheetSource {
     override val typed = false
@@ -26,7 +27,8 @@ internal class CsvFile(private val file: Path, private val budget: Budget) : She
     override fun extent(sheet: Sheet): Pair<Int, Int>? = null
 
     override fun rows(sheet: Sheet, onRow: (List<Cell?>) -> Boolean) = reader().use { reader ->
-        val records = Records(reader, separatorIn(reader), budget)
+        val stated = statedSeparator(reader)
+        val records = Records(reader, stated ?: separatorIn(reader), budget, firstLine = if (stated == null) 1 else 2)
         while (true) {
             val row = records.next() ?: return@use
             if (row.isNotEmpty() && !onRow(row)) return@use
@@ -41,6 +43,25 @@ internal class CsvFile(private val file: Path, private val budget: Budget) : She
         val bytes = Files.newInputStream(file).apply { skipNBytes(mark.size.toLong()) }
         return BufferedReader(strictReader(bytes, charset), LOOK_AHEAD)
     }
+
+    /** The separator in a first line such as `sep=;`, which is then read; null, with nothing read, when there is none. */
+    private fun statedSeparator(reader: BufferedReader): Char? {
+        reader.mark(LOOK_AHEAD)
+        val start = generateSequence { reader.read().takeIf { it >= 0 }?.toChar() }.take(STATED.length + 1).joinToString("")
+        val separator = start.lastOrNull()
+        val end = reader.read()
+        if (separator == null || !start.dropLast(1).equals(STATED, ignoreCase = true) || !separator.canSeparate() || end !in LINE_ENDS) {
+            reader.reset()
+            return null
+        }
+        if (end == '\r'.code) {
+            reader.mark(1)
+            if (reader.read() != '\n'.code) reader.reset()
+        }
+        return separator
+    }
+
+    private fun Char.canSeparate() = this == '\t' || !isLetterOrDigit() && !isISOControl() && this != '"'
 
     private fun separatorIn(reader: BufferedReader): Char {
         reader.mark(LOOK_AHEAD)
@@ -61,6 +82,8 @@ internal class CsvFile(private val file: Path, private val budget: Budget) : She
     private companion object {
         const val LOOK_AHEAD = 65_536
         const val SEPARATORS = ",;\t"
+        const val STATED = "sep="
+        val LINE_ENDS = setOf('\r'.code, '\n'.code, -1)
         val MARKS = listOf(
             listOf(0xEF, 0xBB, 0xBF).map(Int::toByte) to Charsets.UTF_8,
             listOf(0xFE, 0xFF).map(Int::toByte) to Charsets.UTF_16BE,
@@ -79,8 +102,8 @@ internal fun strictReader(bytes: InputStream, charset: Charset = Charsets.UTF_8)
     charset.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT),
 )
 
-private class Records(private val reader: BufferedReader, private val separator: Char, private val budget: Budget) {
-    private var line = 1L
+private class Records(private val reader: BufferedReader, private val separator: Char, private val budget: Budget, firstLine: Long) {
+    private var line = firstLine
     private var peeked = NOTHING_PEEKED
 
     /** The next record without the empty fields at its end, or null after the last one. */
