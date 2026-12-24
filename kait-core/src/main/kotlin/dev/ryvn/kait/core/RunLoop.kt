@@ -82,9 +82,8 @@ internal class RunLoop<C>(
     private val threadLocks = ThreadLocks()
     private val limitNames = limitNamesByCounter(middleware)
 
-    /** The agent's tools, and once one of the run's [calls] had its output cut, the tool that reads on in it. */
-    private fun offered(calls: RunCalls): List<ToolSpec> =
-        if (calls.holdCut()) toolSpecs + listOfNotNull(toolPipeline.readingTool?.spec) else toolSpecs
+    /** The tool that reads on in a cut output, once one of the run's [calls] had its output cut. */
+    private fun reading(calls: RunCalls): ToolSpec? = toolPipeline.readingTool?.spec?.takeIf { calls.holdCut() }
 
     suspend fun <T> invokeStructuredOutput(
         message: String,
@@ -420,11 +419,12 @@ internal class RunLoop<C>(
                 }
 
                 val prefix = again?.prefix ?: modelCaller.systemMessages(structured?.schema, context, snapshot())
+                val reading = if (inRepair) null else reading(ends)
                 val request = ModelRequest(
                     model = model,
                     messages = prefix + messages,
                 )
-                    .withTools(if (inRepair) emptyList() else offered(ends))
+                    .withTools(if (inRepair) emptyList() else toolSpecs + listOfNotNull(reading))
                     .withStep(step)
                     .withTemperature(temperature)
                     .withResponseSchema(structured?.schema, structured?.schemaName)
@@ -442,7 +442,7 @@ internal class RunLoop<C>(
                     }
                 }
                 val (response, providerUsage) = try {
-                    modelCaller.callModel(request, context, emit, beforeSend = beforeSend) { sent ->
+                    modelCaller.callModel(request, context, emit, beforeSend = beforeSend, reading = reading) { sent ->
                         val shown = sent.tools.map { it.name }.toSet()
                         visibleTools.updateAndGet { current -> if (current == null) shown else shown intersect current }
                     }
