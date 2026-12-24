@@ -228,6 +228,14 @@ pre-release: the API may change in any 0.x version.
   bound and which bound had no value. A rule leaves the move out with
   `without = setOf(MoveEvent.TimePasses)`.
   [Time as a move](docs/guide/search-moves.md#time-as-a-move).
+- `searchMoves` fails when it did nothing: when no sequence it played
+  left a write in the outside system or a write of a tool in the
+  store, no rule had anything to look at, and the AssertionError says
+  so in its first sentence. A replayed sequence of which no move could
+  happen fails in the same way. For an application that is meant to
+  let nothing happen, pass the new `mayDoNothing = true`; the report
+  then begins with that nothing happened.
+  [When nothing is found](docs/guide/search-moves.md#when-nothing-is-found).
 - `kait-test` can stop a turn that writes and restart it (all
   experimental). `CrashTest.atEveryPoint` runs a scenario once for each
   change its run stores, stops the process before or after that change or
