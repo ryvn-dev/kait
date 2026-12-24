@@ -216,10 +216,13 @@ grants nothing.
 
 ## Tests that are skipped
 
-Three tests in the tree are marked `@Ignore`, each with its reason:
+Six tests in the tree are marked `@Ignore`, each with its reason:
 
 - Two are in `ChatProviderShapeTest`. Mistral's finish reason `model_length` is read as `Unknown`, not `Length`, so
   calls of a reply cut off that way can run when their arguments parse.
+- Three are in `SettlementProductTest`. A paused turn keeps the result of a read, and not that a middleware answered it.
+  The run record has no move from a call that reached its handler to one that a middleware answered. A resume streams a
+  call to a child agent again that threw, when the turn it ended was not finished.
 - One is in `ChildRunCancellationTest`. Runs owned by the runtime do not exist yet, so there is no ownership rule to
   test.
 
