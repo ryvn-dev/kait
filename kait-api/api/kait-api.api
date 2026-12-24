@@ -31,6 +31,7 @@ public final class dev/ryvn/kait/AgentBuilder {
 	public final fun getCleanupTimeout-FghU774 ()Lkotlin/time/Duration;
 	public final fun getClock ()Ljava/time/Clock;
 	public final fun getExecutionStore ()Ldev/ryvn/kait/ExecutionStore;
+	public final fun getFileStore ()Ldev/ryvn/kait/FileStore;
 	public final fun getMaxParallelTools ()I
 	public final fun getMaxProviderAttempts ()I
 	public final fun getMaxReasks ()I
@@ -53,6 +54,7 @@ public final class dev/ryvn/kait/AgentBuilder {
 	public final fun setCleanupTimeout-BwNAW2A (Lkotlin/time/Duration;)V
 	public final fun setClock (Ljava/time/Clock;)V
 	public final fun setExecutionStore (Ldev/ryvn/kait/ExecutionStore;)V
+	public final fun setFileStore (Ldev/ryvn/kait/FileStore;)V
 	public final fun setMaxParallelTools (I)V
 	public final fun setMaxProviderAttempts (I)V
 	public final fun setMaxReasks (I)V
@@ -284,6 +286,7 @@ public final class dev/ryvn/kait/AgentSpec {
 	public final fun getClock ()Ljava/time/Clock;
 	public final fun getDynamicSystemPrompt ()Lkotlin/jvm/functions/Function3;
 	public final fun getExecutionStore ()Ldev/ryvn/kait/ExecutionStore;
+	public final fun getFileStore ()Ldev/ryvn/kait/FileStore;
 	public final fun getMaxParallelTools ()I
 	public final fun getMaxProviderAttempts ()I
 	public final fun getMaxReasks ()I
@@ -692,6 +695,10 @@ public abstract interface class dev/ryvn/kait/FileStore {
 public final class dev/ryvn/kait/FileStore$DefaultImpls {
 	public static synthetic fun delete$default (Ldev/ryvn/kait/FileStore;Ljava/lang/String;Ljava/util/Set;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun saved$default (Ldev/ryvn/kait/FileStore;Ljava/time/Instant;Ldev/ryvn/kait/SavedFile;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract interface class dev/ryvn/kait/FileStoreProvider {
+	public abstract fun getFileStore ()Ldev/ryvn/kait/FileStore;
 }
 
 public final class dev/ryvn/kait/FinishReason : java/lang/Enum {
