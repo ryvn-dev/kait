@@ -74,6 +74,12 @@ import kotlin.time.Duration
  * that time is over; without it every call is a new effect. The report says which bounds a sequence went past and which
  * had no value.
  *
+ * **A search that did nothing fails.** A rule reads what the outside system holds and the writes the store has. When no
+ * sequence left either, no rule had anything to look at, and the test fails with an AssertionError that says so first:
+ * the write tools do not call `system.act`, the agents have another store, or every write waits for a person and the
+ * scenario has no `approve { }`. A replayed sequence of which no move could happen fails in the same way. For an
+ * application that is meant to let nothing happen, pass [mayDoNothing]: the report then begins with that nothing happened.
+ *
  * Run it in `runTest`. It tries no two requests at once and no failure of the store, which [verifyWrites] tries.
  */
 @ExperimentalKaitApi
@@ -89,9 +95,10 @@ public suspend fun <A> searchMoves(
     seed: Long = 0,
     replay: List<String> = emptyList(),
     keyLifetime: Duration? = null,
+    mayDoNothing: Boolean = false,
     scenario: MoveScenario<A>.() -> Unit,
 ) {
-    val report = searchMovesIn(createStore, app, seeds, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, keyLifetime, scenario)
+    val report = searchMovesIn(createStore, app, seeds, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, keyLifetime, mayDoNothing, scenario)
     if (report.failed) throw AssertionError(report.text)
     println(report.text)
 }
@@ -110,6 +117,7 @@ internal suspend fun <A> searchMovesIn(
     seed: Long = 0,
     replay: List<String> = emptyList(),
     keyLifetime: Duration? = null,
+    mayDoNothing: Boolean = false,
     scenario: MoveScenario<A>.() -> Unit,
 ): MoveReport {
     require(depth >= 1) { "depth is $depth. Pass how many moves a sequence has at most, such as 4." }
@@ -122,7 +130,7 @@ internal suspend fun <A> searchMovesIn(
             "Duration.INFINITE when it keeps a key for ever, or leave it out."
     }
     val plan = MoveScenario<A>().apply(scenario).plan(createStore, app, seeds)
-    return MoveSearch(plan, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, keyLifetime).run()
+    return MoveSearch(plan, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, keyLifetime, mayDoNothing).run()
 }
 
 /** What [searchMoves] builds an application from; made anew for every sequence, and again after a restart. */
