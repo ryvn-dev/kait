@@ -1621,8 +1621,8 @@ each run it deletes, in the same transaction, when the file tables are
 in its database under its prefix; a stop between the two leaves both.
 Files in another store stay, and so do the files of a run that the
 released 0.2.0-alpha.2 deletes: that version does not know the tables.
-It opens such a database, resumes its runs and finishes them as before
-(`TwoVersionTest`). For those, list with `saved` and remove with
+A process of it that is running resumes the runs of such a database and
+finishes them as before (`TwoVersionTest`). For those, list with `saved` and remove with
 `delete`.
 
 Tested on SQLite and PostgreSQL in `SqliteFileStoreContractTest`,

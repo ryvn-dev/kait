@@ -231,16 +231,16 @@ abstract class TwoVersionTest {
     }
 
     /**
-     * The file tables and a run's files are nothing the released version knows: it checks its schema, reads, refuses,
-     * goes on and finishes as without them. Its own deleteFinishedRuns deletes the run and leaves the file's rows.
+     * The file tables and a run's files are nothing the released version knows: a process of it reads a run that has a
+     * file, goes on with a turn it paused and finishes it as without them. Its own deleteFinishedRuns deletes the run and
+     * leaves the file's rows.
      */
     @TestFactory
     fun theReleasedVersionDoesNotNoticeTheFileTablesOrARunsFiles() = Build.entries.map { goesOn ->
         DynamicTest.dynamicTest("$goesOn goes on") {
             val turn = Turn(Errand.Payment)
-            val asked = turn.pausedBy(Current)
+            val asked = turn.pausedBy(goesOn)
             assertEquals(true, newest.must("saveFile", turn.run).getValue("kept").jsonPrimitive.boolean)
-            worker(Released).must("createSchema")
             val before = turn.view(Current)
             assertEquals(before.getValue("run"), turn.view(Released).getValue("run"), "both builds read the same run")
 

@@ -277,9 +277,9 @@ version stopped. This version stores a turn in format 6, which
   The rows of `readChildren` (kait-strategies) are read steps, one for
   each branch and one for the kept keys, and the same holds for them.
 - **The file tables and a run's files** ([File store](stores.md#file-store)):
-  0.2.0-alpha.2 does not read them. Its `createSchema()` accepts the
-  database, and it views, resumes and finishes a run that has files as
-  one that has none. Its `deleteFinishedRuns` deletes the run and leaves
+  0.2.0-alpha.2 does not read them. A process of it that is running
+  views, resumes and finishes a run that has files as one that has
+  none. Its `deleteFinishedRuns` deletes the run and leaves
   the files; delete those with `JdbcFileStore.delete(runId)`.
 
 ## How changes are caught
