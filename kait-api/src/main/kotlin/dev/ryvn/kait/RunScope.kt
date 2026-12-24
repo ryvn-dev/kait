@@ -228,8 +228,8 @@ public abstract class KaitRunScope<C> {
      *
      * No write runs in [block]: a write tool or child agent called in the block's coroutines, through [tools], a nested
      * agent or run scope, [Tool.admit], [ManagedTool] or [asUnmanagedPort], throws [KaitConfigurationException] KAIT-E146
-     * before its allow check is asked, and so do [durableStep] and [callAfterApproval]. A coroutine that does not inherit the
-     * block's context (another CoroutineScope, GlobalScope, runBlocking, a [RunRegistry] run) and an effect your own code
+     * before its allow check is asked, and so do [durableStep], [turnStep] and [callAfterApproval]. A coroutine that does not
+     * inherit the block's context (another CoroutineScope, GlobalScope, runBlocking, a [RunRegistry] run) and an effect your own code
      * has are not seen. A read step may hold other read steps, and a durable step may hold read steps.
      *
      * Before [block] runs, and before each repeat, the run must be open and still this scope's: a finished run throws
@@ -294,6 +294,47 @@ public abstract class KaitRunScope<C> {
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
         noinline block: suspend KaitRunScope<C>.() -> T,
     ): T = readStep(id, version, JsonPrimitive(boundTo), serializer<T>(), retry, block)
+
+    /**
+     * Experimental turn step: runs one turn of the scope's agent, started with [message] for [owner], as step [id] at
+     * [version] of this run, and returns what the turn came to. The turn may ask its model, write with its tools and wait for a
+     * person, as one begun with [Agent.start]. Every later entry of the run calls the same [turnStep] and finds the same turn:
+     * - it completed: [Turn.Completed] is read from the step, without a model call. That one has the answer and the run id
+     *   alone, no messages and no usage;
+     * - it waits: [Turn.AwaitingApproval] with the same approvals again, and nothing runs. Record decisions with
+     *   [Agent.decide], which takes the returned [Turn.runId], and open the scope again; the turn goes on from there;
+     * - it stopped on the way, with its process or with a failure that keeps a turn: it goes on from what it recorded. A write
+     *   it recorded never runs again, and one without a known outcome throws KAIT-E126 at every entry, naming the turn's run
+     *   and the step to reconcile there;
+     * - it failed for good: the first call throws the failure and records the step as failed, and later ones throw
+     *   [DurableStepFailedException] (KAIT-E127), which names the write tools that took effect. For a new try use a new
+     *   [version] once you know that repeating them is right;
+     * - someone asked for this run to stop: [Turn.Stopped]. A step that has not started yet throws KAIT-E126
+     *   (`StopRequested`) instead.
+     *
+     * The turn is a run of its own, whose id follows from this run's id, [id] and [version]; [Turn.runId] names it. The step is
+     * bound to [message] and [owner], so another one throws KAIT-E133: keep a message that a model wrote in a [readStep]. An
+     * agent with other tools than the turn began with throws KAIT-E221. The turn counts toward its own agent's limits, the
+     * scope's timeout bounds the whole entry, and one run holds at most 64 turn steps (`LimitReached`).
+     *
+     * One worker at a time runs the turn: a second one gets `StepRunning`. The scope needs an execution store with run leases,
+     * such as `InMemoryExecutionStore` or `JdbcExecutionStore`, and the agent the same instance (KAIT-E210, KAIT-E220). In the
+     * block of a [readStep] this throws KAIT-E146 and in that of a [durableStep] KAIT-E254, before anything is written. A run
+     * scope that has no turn steps throws UnsupportedOperationException.
+     */
+    @ExperimentalKaitApi
+    public open suspend fun turnStep(id: String, version: Int, message: String, owner: TurnOwner): Turn = throw UnsupportedOperationException(
+        "This run scope has no turn steps, so no turn of step '$id' ran; call turnStep on a run scope from Kait's runtime.",
+    )
+
+    /**
+     * Experimental [turnStep] whose turn runs on [agent] instead of the scope's own. It is built with `createAgent { }`
+     * (KAIT-E219), has the scope's store as its `executionStore`, and gets the scope's context.
+     */
+    @ExperimentalKaitApi
+    public open suspend fun turnStep(id: String, version: Int, agent: Agent<C>, message: String, owner: TurnOwner): Turn = throw UnsupportedOperationException(
+        "This run scope has no turn steps, so no turn of step '$id' ran; call turnStep on a run scope from Kait's runtime.",
+    )
 
     /**
      * Experimental, for a runtime only: runs [block] so that no write tool runs in its coroutines. [Tool.admit] and

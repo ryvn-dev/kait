@@ -10,6 +10,7 @@ import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolCallOutcome
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.serializer
 
@@ -27,7 +28,8 @@ import kotlinx.serialization.serializer
  * started in a finished run `RunFinished`, a run another writer changed meanwhile `StaleVersion`, a run this store does
  * not hold `RunNotFound`, a step that `readStep` recorded, which is never left started, KAIT-E133, and a step without a
  * record, or one your own code started with `startStep` in a form of its own, [IllegalArgumentException]; nothing is
- * recorded then.
+ * recorded then. A turn step throws KAIT-E255 while the store has the run of its turn, because the run scope records what
+ * the turn came to; once that run is gone, [result] is the answer the step returns.
  * A leased run is reconciled inside [dev.ryvn.kait.RunLeases.withRunLease], as with [ExecutionStore.completeStep].
  */
 @ExperimentalKaitApi
@@ -46,7 +48,7 @@ public suspend fun <T> ExecutionStore.reconcileCompleted(
     val encoded = encodedResult(serializer, result)
     val payload = when (started.kind) {
         StepKind.Durable -> durableResultPayload(encoded)
-        StepKind.Tool -> toolStepPayload(ToolCallOutcome.Completed, textOf(encoded))
+        StepKind.Tool, StepKind.Turn -> toolStepPayload(ToolCallOutcome.Completed, textOf(encoded))
         StepKind.Read -> throw neverStarted(step)
     }
     recordOutcome(runId, step, "completed") { completeStep(runId, step, payload, started.runVersion) }
@@ -65,7 +67,7 @@ public suspend fun <T> ExecutionStore.reconcileCompleted(
 public suspend fun ExecutionStore.reconcileFailed(runId: String, step: StepKey, reason: String) {
     val started = startedStep(runId, step)
     val payload = when (started.kind) {
-        StepKind.Durable -> durableFailurePayload(RECONCILED, code = null, message = reason)
+        StepKind.Durable, StepKind.Turn -> durableFailurePayload(RECONCILED, code = null, message = reason)
         StepKind.Tool -> toolStepPayload(ToolCallOutcome.Failed, reason)
         StepKind.Read -> throw neverStarted(step)
     }
@@ -105,6 +107,10 @@ private suspend fun ExecutionStore.startedStep(runId: String, step: StepKey): St
         "$name was not started by durableStep or by a tool call that runs after approval, so its record is in a form " +
             "only your code knows. Record it with completeStep or failStep in that form.",
     )
+    if (kind == StepKind.Turn) {
+        val turn = (intent as? JsonObject).textField("turn")?.let { loadRun(it) }
+        if (turn != null) throw turnStillOpen(runId, step, turn.run.runId, turn.run.status, "Reconciling", otherwise = "")
+    }
     return StartedStep(kind, stored.run.version)
 }
 

@@ -119,10 +119,12 @@ internal class TurnCalls<C>(
 
     /**
      * Loads run [runId] for [owner] to resume. A run the store does not have and one of another owner get the same
-     * `RunNotFound` conflict, before anything else is read from it.
+     * `RunNotFound` conflict, before anything else is read from it. The turn of a run scope's step goes on in that step
+     * alone (KAIT-E255), which records its answer.
      */
     suspend fun ownedTurn(runId: String, owner: TurnOwner?, call: String): OwnedTurn {
         val (store, stored) = turnApprovals.ownedRun(runId, owner, call)
+        TurnCheckpoint.scopeStepOf(stored.run.state)?.let { throw resumedAlone(runId, TurnCheckpoint.parentOf(stored.run.state), it, call) }
         return OwnedTurn(store, stored, store is RunLeases && TurnCheckpoint.isLeased(stored.run.state))
     }
 

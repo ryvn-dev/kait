@@ -389,7 +389,8 @@ public class AnswerRejectedException(
  *   executed twice), E146 (a write in the block of a read step), E215 (an operation id reused for a different call),
  *   E218 (a `WriteRepeat.NewWrite` tool called outside a durable step of a scope with a store).
  * - Durable and read steps: E132 (a recorded result that cannot be read, or a result that cannot be encoded), E133 (a
- *   record bound to other input than the call's `boundTo`, or of another kind of step).
+ *   record bound to other input than the call's `boundTo`, or of another kind of step), E254 (a turn step in the block
+ *   of a durable step), E255 (the turn of a turn step continued or ended without that step).
  * - Turns and approvals: E135 (a tool that needs a person's approval reached by a call that cannot pause), E137 (a
  *   resume of a run no turn started), E138 (turn state that cannot be read), E139 (a decision for an approval the run
  *   does not have or no longer waits for), E140 and E142 (changed arguments the approval cannot take, or over the

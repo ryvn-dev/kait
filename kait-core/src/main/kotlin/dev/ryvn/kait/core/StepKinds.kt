@@ -25,6 +25,9 @@ internal enum class StepKind(val words: String) {
 
     /** A write of a turn or a call after approval, whose intent names the tool, or a read of a turn, which has none. */
     Tool("a tool call"),
+
+    /** `turnStep`, whose intent names the run that holds the turn. */
+    Turn("a turn step"),
 }
 
 /** Which of the runtime's calls started a step with [intent]; null for one the application wrote. */
@@ -32,8 +35,9 @@ internal fun kindOfIntent(intent: JsonElement): StepKind? {
     val fields = intent as? JsonObject
     return when {
         fields.textField("tool") != null -> StepKind.Tool
-        fields.textField("step") != null && fields.textField("boundTo") != null -> StepKind.Durable
-        else -> null
+        fields.textField("step") == null || fields.textField("boundTo") == null -> null
+        fields.textField("turn") != null -> StepKind.Turn
+        else -> StepKind.Durable
     }
 }
 
@@ -73,6 +77,13 @@ internal fun JsonObject?.numberField(key: String): Int? = (this?.get(key) as? Js
 /** The record of [step] for `durableStep`; KAIT-E133 when a read step or a tool call wrote it. */
 internal fun StoredRun.durableRecord(step: StepKey): StepRecord? = recordFor(step, StepKind.Durable)
 
+/** The record of [step] for `turnStep`; KAIT-E133 when anything else wrote it. */
+internal fun StoredRun.turnRecord(step: StepKey): StepRecord? =
+    recordFor(step, StepKind.Turn)?.also { if (it.kind == null) throw otherKind(it, StepKind.Turn) }
+
+/** The run that holds the turn of this record, a turn step's; null for a record of another kind. */
+internal val StepRecord.turnRunId: String? get() = (intent as? JsonObject).textField("turn")
+
 /** The record of [step] for a tool call; KAIT-E133 when a read step or a durable step wrote it. */
 internal fun StoredRun.toolRecord(step: StepKey): StepRecord? = recordFor(step, StepKind.Tool)
 
@@ -80,8 +91,9 @@ internal fun StoredRun.toolRecord(step: StepKey): StepRecord? = recordFor(step, 
 internal fun StoredRun.readRecord(step: StepKey): StepRecord? =
     recordFor(step, StepKind.Read)?.also { if (it.kind == null) throw otherKind(it, StepKind.Read) }
 
-/** The record of [step] for a reconciler, who ends durable steps and tool calls; KAIT-E133 when a read step wrote it. */
-internal fun StoredRun.reconcilableRecord(step: StepKey): StepRecord? = recordFor(step, StepKind.Durable, StepKind.Tool)
+/** The record of [step] for a reconciler, who ends whatever has a start; KAIT-E133 when a read step wrote it. */
+internal fun StoredRun.reconcilableRecord(step: StepKey): StepRecord? =
+    recordFor(step, StepKind.Durable, StepKind.Tool, StepKind.Turn)
 
 /** The record of [step] when it is of a tool call, else null: for a reader that has nothing to say of other records. */
 internal fun StoredRun.startedToolRecord(step: StepKey): StepRecord? = stepRecord(step)?.takeIf { it.kind == StepKind.Tool }
@@ -102,7 +114,7 @@ private fun StoredRun.recordFor(step: StepKey, vararg wanted: StepKind): StepRec
 
 private fun StoredRun.otherKind(record: StepRecord, wanted: StepKind): KaitConfigurationException {
     val step = record.step
-    val open = if (record is StepRecord.Started) {
+    val open = if (record is StepRecord.Started && record.kind != StepKind.Turn) {
         "That step was started and its outcome is not recorded, so its call may already have happened: first ask the " +
             "other system by your idempotency key and record what it says with reconcileCompleted or reconcileFailed. "
     } else {

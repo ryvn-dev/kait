@@ -54,7 +54,8 @@ public sealed class Turn : TurnEvent {
     /**
      * The turn paused at a model step whose write tools need a person: [approvals] lists every approval that step
      * waits for, in call order. Decide each with `resume(runId, ..., ApprovalDecision.approve(...))` or
-     * [ApprovalDecision.reject]; the step's reads have run, and none of its writes has.
+     * [ApprovalDecision.reject]; the step's reads have run, and none of its writes has. For the turn of a run scope's
+     * [KaitRunScope.turnStep], record them with [Agent.decide] and open the run scope again.
      */
     public class AwaitingApproval internal constructor(
         override val runId: String,

@@ -18,8 +18,8 @@ import kotlinx.serialization.json.JsonObject
  * Experimental: what became of a request to stop a run, as the store has it when `stopRun` or `runStop` read it. A request is not
  * a stop: [stopped] says whether the run came to it.
  *
- * The three lists cover the run and the runs of the child agents it handed work to. They hold calls to tools; what the
- * `durableStep` blocks of a run scope did is in `loadRun(runId).steps`.
+ * The three lists cover the run, the runs of the child agents it handed work to and the turns of a run scope's `turnStep`s.
+ * They hold calls to tools; what the `durableStep` blocks of a run scope did is in `loadRun(runId).steps`.
  */
 @ExperimentalKaitApi
 public class RunStop internal constructor(
@@ -66,8 +66,8 @@ public class RunStop internal constructor(
  * [finishRun] once the scope returned.
  *
  * [by] and [reason] are kept with the request, and are in no event and no model request. The request reaches the runs of the child
- * agents below this one too. Asking twice changes nothing, except that a request to finish the run replaces a resumable one, so
- * calling this again is safe. A finished run throws [ExecutionConflictException] with
+ * agents below this one and the turns of its turn steps too. Asking twice changes nothing, except that a request to finish the
+ * run replaces a resumable one, so calling this again is safe. A finished run throws [ExecutionConflictException] with
  * [ExecutionConflictReason.RunFinished] unless it has a request, which is returned then; a run the store does not have,
  * [ExecutionConflictReason.RunNotFound]. A store that takes no requests throws [KaitConfigurationException] KAIT-E252.
  */
@@ -75,20 +75,22 @@ public class RunStop internal constructor(
 public suspend fun ExecutionStore.stopRun(runId: String, by: String, reason: String? = null, resumable: Boolean = false): RunStop {
     val stops = takingRequests("run '$runId' was not asked to stop")
     val request = stops.requestStop(runId, by, reason, resumable)
-    val runs = arrayListOf(runId)
+    val below = LinkedHashMap<String, List<String>>()
+    val next = ArrayDeque(listOf(runId))
     // A child that its parent links and creates after this read looks at its parent's request before it asks its model.
-    while (runs.size <= MAX_CHILD_DEPTH) {
-        val child = TurnCheckpoint.childOf(loadRun(runs.last())?.run?.state ?: break) ?: break
+    while (next.isNotEmpty()) {
+        val asked = next.removeFirst()
+        if (asked in below) continue
         try {
-            stops.requestStop(child, request.by, request.reason, request.resumable)
+            if (asked != runId) stops.requestStop(asked, request.by, request.reason, request.resumable)
         } catch (e: ExecutionConflictException) {
             if (e.reason != ExecutionConflictReason.RunNotFound && e.reason != ExecutionConflictReason.RunFinished) throw e
-            break
+            continue
         }
-        runs += child
+        below[asked] = loadRun(asked)?.let(::openBelow).orEmpty()
+        next += below.getValue(asked)
     }
-    // The child first: a parent that is finished resumes nothing below it.
-    if (!request.resumable) runs.asReversed().all { finishWaiting(it) }
+    if (!request.resumable) finishFromBelow(runId, below)
     return runStop(runId) ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
 }
 
@@ -111,7 +113,7 @@ public suspend fun ExecutionStore.runStop(runId: String): RunStop? {
         notStarted += calls.map {
             RunToolCall(id, turnStep(it.at.step, it.at.index), it.tool, it.writes ?: false, ToolCallOutcome.Rejected, handlerCalled = false)
         }
-        next += children
+        next += children + stored.turnStepRuns()
     }
     val root = runs[runId]?.run ?: return null
     val writes = runs.values.flatMap { it.toolWrites() }.filter { it.handlerCalled }
@@ -134,15 +136,39 @@ private fun ExecutionStore.takingRequests(notDone: String): RunStops = this as? 
         "inner, with RunLeases and RunRecords as before; in a store of your own, implement requestStop and stopRequest.",
 )
 
+/** The runs that [stored] handed work to and may still wait for: the child run of a turn, the turns of a run scope's steps. */
+@OptIn(ExperimentalKaitApi::class)
+private fun openBelow(stored: StoredRun): List<String> =
+    listOfNotNull(TurnCheckpoint.childOf(stored.run.state)) + stored.outcomeUnknown.mapNotNull { it.turnRunId }
+
+/** Finishes the runs [below] run [runId] and then that one, as [finishWaiting] does: a finished run resumes nothing below it. */
+@OptIn(ExperimentalKaitApi::class)
+private suspend fun ExecutionStore.finishFromBelow(runId: String, below: Map<String, List<String>>): Boolean =
+    below[runId].orEmpty().map { finishFromBelow(it, below) }.all { it } && finishWaiting(runId)
+
 /**
  * Finishes run [runId] if it still waits, at the version read; true when it is finished then. One that is at work, or that has a
  * write to reconcile, is left to whoever continues it.
  */
 @OptIn(ExperimentalKaitApi::class)
-private suspend fun ExecutionStore.finishWaiting(runId: String): Boolean {
-    val stored = loadRun(runId) ?: return true
-    if (stored.run.status == RunStatus.Finished) return true
-    if (stored.run.status != RunStatus.Waiting || stored.outcomeUnknown.isNotEmpty()) return false
+private suspend fun ExecutionStore.finishWaiting(runId: String): Boolean =
+    try {
+        finishAtRest(runId)
+    } catch (e: ExecutionConflictException) {
+        // Someone resumed it meanwhile and comes to the request.
+        if (e.reason !in setOf(ExecutionConflictReason.StaleVersion, ExecutionConflictReason.RunFinished, ExecutionConflictReason.StepRunning)) {
+            throw e
+        }
+        false
+    }
+
+@OptIn(ExperimentalKaitApi::class)
+private suspend fun ExecutionStore.finishAtRest(runId: String): Boolean {
+    val read = loadRun(runId) ?: return true
+    if (read.run.status == RunStatus.Finished) return true
+    if (read.run.status != RunStatus.Waiting) return false
+    val stored = settleTurnSteps(read)
+    if (stored.outcomeUnknown.isNotEmpty()) return false
     val state = stored.run.state
     val last = if (state !is JsonObject || !TurnCheckpoint.isTurn(state)) {
         state
@@ -153,14 +179,6 @@ private suspend fun ExecutionStore.finishWaiting(runId: String): Boolean {
         TurnCheckpoint.abandoned(stored, by = "finishRun", receipt, stopSeen(runId, state))
     }
     val finish: suspend () -> Unit = { saveRun(runId, RunStatus.Finished, last, stored.run.version) }
-    return try {
-        if (this is RunLeases && TurnCheckpoint.isLeased(state)) withRunLease(runId) { finish() } else finish()
-        true
-    } catch (e: ExecutionConflictException) {
-        // Someone resumed it meanwhile and comes to the request.
-        if (e.reason !in setOf(ExecutionConflictReason.StaleVersion, ExecutionConflictReason.RunFinished, ExecutionConflictReason.StepRunning)) {
-            throw e
-        }
-        false
-    }
+    if (this is RunLeases && TurnCheckpoint.isLeased(state)) withRunLease(runId) { finish() } else finish()
+    return true
 }
