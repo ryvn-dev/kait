@@ -11,6 +11,9 @@ boundary than a virtual machine. Read
 first; the [guide](../docs/guide/code-tools.md) has the settings, the
 image, the refusals and what a restart does.
 
+It is not published: use it from this repository with
+`implementation(project(":kait-tools-code"))`.
+
 The tests that start containers are skipped where no container can start.
 `./docker-tests.sh` runs them on a machine with a Docker daemon and a
 JDK 21.
