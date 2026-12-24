@@ -3,7 +3,7 @@ package dev.ryvn.kait
 /**
  * Experimental: one tool call the model asked for in a run that is over for its run, and how it ended.
  * [AgentResult.toolCalls] and [KaitException.toolCalls] list them, and `StoredRun.toolWrites()` of kait-core reads those
- * that have a step from a stored run. It holds neither the call's arguments nor its result: [AgentResult.messages] has both.
+ * that have a step from a stored run. [content] is what its tool returned; the arguments are in [AgentResult.messages].
  *
  * What it says of a write, a call with [writes] true:
  * - [outcome] [ToolCallOutcome.Completed] and [handlerCalled]: its handler returned, so it took effect as far as the
@@ -44,8 +44,22 @@ public class RunToolCall private constructor(
     public val idempotencyKey: String?,
     /** Id of the child run a call to a child agent handed its work to; null for any other call. That run has its own calls. */
     public val childRunId: String?,
+    /**
+     * What the call returned, with the text as the model read it, the output limit's cut included, and the artifacts only
+     * the application gets. Null for a call that has not ended, and for one that ended before the run was paused or taken
+     * over when nothing but a message that is gone, or not told apart by its [toolCallId], held it. A call handed to a
+     * child agent has the child's answer as text.
+     */
+    public val content: ToolContent?,
+    /** Characters the tool returned when the output limit cut its text for the model; null for a text the model got whole. */
+    public val fullLength: Int?,
+    /**
+     * The whole text of a call the output limit cut, while the process that ran it holds it. Null after a pause or a
+     * restart: `ExecutionStore.stepOutput` reads it then, by [runId] and [step].
+     */
+    public val fullText: String?,
 ) {
-    /** A call without the id the model gave it, an idempotency key or a child run; set them with the `with` functions. */
+    /** A call without the id the model gave it, an idempotency key, a child run or content; set them with the `with` functions. */
     public constructor(
         runId: String,
         step: StepKey,
@@ -53,7 +67,10 @@ public class RunToolCall private constructor(
         writes: Boolean,
         outcome: ToolCallOutcome,
         handlerCalled: Boolean,
-    ) : this(runId, step, toolName, writes, outcome, handlerCalled, toolCallId = null, idempotencyKey = null, childRunId = null)
+    ) : this(
+        runId, step, toolName, writes, outcome, handlerCalled, toolCallId = null, idempotencyKey = null, childRunId = null,
+        content = null, fullLength = null, fullText = null,
+    )
 
     private fun with(
         runId: String = this.runId,
@@ -65,8 +82,12 @@ public class RunToolCall private constructor(
         toolCallId: String? = this.toolCallId,
         idempotencyKey: String? = this.idempotencyKey,
         childRunId: String? = this.childRunId,
-    ): RunToolCall =
-        RunToolCall(runId, step, toolName, writes, outcome, handlerCalled, toolCallId, idempotencyKey, childRunId)
+        content: ToolContent? = this.content,
+        fullLength: Int? = this.fullLength,
+        fullText: String? = this.fullText,
+    ): RunToolCall = RunToolCall(
+        runId, step, toolName, writes, outcome, handlerCalled, toolCallId, idempotencyKey, childRunId, content, fullLength, fullText,
+    )
 
     /** Returns a copy with [runId] replaced. */
     public fun withRunId(runId: String): RunToolCall = with(runId = runId)
@@ -95,6 +116,15 @@ public class RunToolCall private constructor(
     /** Returns a copy with [childRunId] replaced. */
     public fun withChildRunId(childRunId: String?): RunToolCall = with(childRunId = childRunId)
 
+    /** Returns a copy with [content] replaced. */
+    public fun withContent(content: ToolContent?): RunToolCall = with(content = content)
+
+    /** Returns a copy with [fullLength] replaced. */
+    public fun withFullLength(fullLength: Int?): RunToolCall = with(fullLength = fullLength)
+
+    /** Returns a copy with [fullText] replaced. */
+    public fun withFullText(fullText: String?): RunToolCall = with(fullText = fullText)
+
     override fun equals(other: Any?): Boolean =
         other is RunToolCall &&
             runId == other.runId &&
@@ -105,14 +135,20 @@ public class RunToolCall private constructor(
             handlerCalled == other.handlerCalled &&
             toolCallId == other.toolCallId &&
             idempotencyKey == other.idempotencyKey &&
-            childRunId == other.childRunId
+            childRunId == other.childRunId &&
+            content == other.content &&
+            fullLength == other.fullLength &&
+            fullText == other.fullText
 
     override fun hashCode(): Int =
-        listOf(runId, step, toolName, writes, outcome, handlerCalled, toolCallId, idempotencyKey, childRunId).hashCode()
+        listOf(
+            runId, step, toolName, writes, outcome, handlerCalled, toolCallId, idempotencyKey, childRunId, content, fullLength, fullText,
+        ).hashCode()
 
     override fun toString(): String =
         "RunToolCall(runId=$runId, step=$step, toolName=$toolName, writes=$writes, outcome=$outcome, " +
-            "handlerCalled=$handlerCalled, toolCallId=$toolCallId, idempotencyKey=$idempotencyKey, childRunId=$childRunId)"
+            "handlerCalled=$handlerCalled, toolCallId=$toolCallId, idempotencyKey=$idempotencyKey, childRunId=$childRunId, " +
+            "content=$content, fullLength=$fullLength, fullText=$fullText)"
 }
 
 /**

@@ -75,7 +75,7 @@ public sealed interface Message {
     /** History entry for one tool call's output, as stored and sent back to the model; the [ToolResult] middleware sees also carries the outcome. The JSON type name stays the one written before the rename. */
     @Serializable
     @SerialName("dev.ryvn.kait.Message.ToolResult")
-    public class ToolOutput(
+    public class ToolOutput private constructor(
         /** Id of the tool call this result answers. */
         public val toolCallId: String,
         /** Tool result text the model reads, or the error feedback when [isError]. */
@@ -85,30 +85,47 @@ public sealed interface Message {
         /** Name of the tool the model called; the loop fills it, and null is omitted from JSON. */
         @EncodeDefault(EncodeDefault.Mode.NEVER)
         public val toolName: String? = null,
+        /**
+         * Experimental: what the tool returned beside the text, from [ToolContent.parts]; empty by default and then omitted
+         * from JSON. A version of Kait before this field cannot read a message that has parts.
+         */
+        @ExperimentalKaitApi
+        @EncodeDefault(EncodeDefault.Mode.NEVER)
+        public val parts: List<ContentPart> = emptyList(),
     ) : Message {
+        /** Output without parts; set them with [withParts]. */
+        public constructor(toolCallId: String, text: String, isError: Boolean = false, toolName: String? = null) :
+            this(toolCallId, text, isError, toolName, emptyList())
+
         /** Returns a copy answering [toolCallId]. */
-        public fun withToolCallId(toolCallId: String): ToolOutput = ToolOutput(toolCallId, text, isError, toolName)
+        public fun withToolCallId(toolCallId: String): ToolOutput = ToolOutput(toolCallId, text, isError, toolName, parts)
 
         /** Returns a copy with [text] replaced. */
-        public fun withText(text: String): ToolOutput = ToolOutput(toolCallId, text, isError, toolName)
+        public fun withText(text: String): ToolOutput = ToolOutput(toolCallId, text, isError, toolName, parts)
 
         /** Returns a copy with [isError] replaced. */
-        public fun withIsError(isError: Boolean): ToolOutput = ToolOutput(toolCallId, text, isError, toolName)
+        public fun withIsError(isError: Boolean): ToolOutput = ToolOutput(toolCallId, text, isError, toolName, parts)
 
         /** Returns a copy with [toolName] replaced. */
-        public fun withToolName(toolName: String?): ToolOutput = ToolOutput(toolCallId, text, isError, toolName)
+        public fun withToolName(toolName: String?): ToolOutput = ToolOutput(toolCallId, text, isError, toolName, parts)
+
+        /** Experimental: returns a copy with [parts] replaced. */
+        @ExperimentalKaitApi
+        public fun withParts(parts: List<ContentPart>): ToolOutput = ToolOutput(toolCallId, text, isError, toolName, parts)
 
         override fun equals(other: Any?): Boolean =
             other is ToolOutput &&
                 toolCallId == other.toolCallId &&
                 text == other.text &&
                 isError == other.isError &&
-                toolName == other.toolName
+                toolName == other.toolName &&
+                parts == other.parts
 
-        override fun hashCode(): Int = listOf(toolCallId, text, isError, toolName).hashCode()
+        override fun hashCode(): Int = listOf(toolCallId, text, isError, toolName, parts).hashCode()
 
         override fun toString(): String =
-            "ToolOutput(toolCallId=$toolCallId, text=$text, isError=$isError, toolName=$toolName)"
+            "ToolOutput(toolCallId=$toolCallId, text=$text, isError=$isError, toolName=$toolName" +
+                (if (parts.isEmpty()) ")" else ", parts=$parts)")
     }
 }
 

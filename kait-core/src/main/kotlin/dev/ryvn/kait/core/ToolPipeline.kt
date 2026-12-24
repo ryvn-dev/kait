@@ -352,8 +352,7 @@ internal class ToolPipeline<C>(
             return result
         }
         val produced = try {
-            ToolResult(
-                call.id,
+            ToolResult(call.id, "").withContent(
                 whileRunning(toolRunning(call.name), if (tool.writes) runningWrite(input, gate) else null) {
                     withinLease(lease, gate) {
                         executeWithRetry(

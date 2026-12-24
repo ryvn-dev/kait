@@ -2,6 +2,7 @@ package dev.ryvn.kait
 
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -44,6 +45,20 @@ class ToolOutputMessageWireTest {
             "[$oldFull]",
             withDefaults.encodeToString(ListSerializer(Message.serializer()), listOf(message)),
         )
+    }
+
+    @OptIn(ExperimentalKaitApi::class)
+    @Test
+    fun `parts are absent by default, and a file part this version has no type for reads back as a part`() {
+        val file = """{"type":"file","payload":{"id":"ab12","bytes":3,"mediaType":"image/png"}}"""
+        val json = """{"type":"dev.ryvn.kait.Message.ToolResult","toolCallId":"c1","text":"ok","toolName":"plot","parts":[$file]}"""
+
+        val decoded = Json.decodeFromString(Message.serializer(), json) as Message.ToolOutput
+
+        assertEquals("file", decoded.parts.single().type)
+        assertEquals("ab12", decoded.parts.single().payload()["id"]!!.jsonPrimitive.content)
+        assertEquals(json, Json.encodeToString(Message.serializer(), decoded))
+        assertEquals(oldFull, withDefaults.encodeToString(Message.serializer(), Message.ToolOutput("c1", "ok").withParts(emptyList())))
     }
 
     @Test

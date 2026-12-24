@@ -337,7 +337,7 @@ private class UnmanagedToolPort(
         val key = admitted.declaredIdempotencyKey ?: "${operationIdPart(runId)}:$step:$index"
         if (tool.writes) currentCoroutineContext()[WriteCallRecorder]?.record(tool.name, key)
         return try {
-            ToolResult(id, admitted.execute(key))
+            ToolResult(id, "").withContent(admitted.executeForContent(key))
         } catch (e: TimeoutCancellationException) {
             if (!tool.writes || !currentCoroutineContext().isActive) {
                 recordIfWrite(tool, call, key, e)
