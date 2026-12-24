@@ -150,6 +150,9 @@ internal class MoveSearch<A>(
     private var unread: String? = "No run recorded a configuration."
     private var takesStops = false
 
+    /** The sentences of the stored steps that were in no form this check reads, each once. */
+    private val notRead = linkedSetOf<String>()
+
     /** What one step of a sequence was: its [title], what was seen in it, and how many effects there were after it. */
     private class StepLog(val title: String) {
         val seen = mutableListOf<String>()
@@ -350,10 +353,12 @@ internal class MoveSearch<A>(
             val effects = system.effects
             return runs().flatMap { run ->
                 run.steps.mapNotNull { step ->
-                    val intent = step.intent as? JsonObject ?: return@mapNotNull null
-                    val tool = intent.text("tool") ?: return@mapNotNull null
-                    val key = intent.text("idempotencyKey") ?: return@mapNotNull null
-                    val hash = intent.text("argumentsHash")
+                    val stored = storedStep(step)
+                    if (stored is StoredStep.NotRead) notRead += stored.why
+                    val write = stored as? StoredStep.ToolWrite ?: return@mapNotNull null
+                    val tool = write.tool
+                    val key = write.key ?: return@mapNotNull null
+                    val hash = write.argumentsHash
                     val approval = run.approvals.lastOrNull { it.binding.step == step.step && it.state == ApprovalState.Approved }
                     MoveWrite(
                         tool,
@@ -610,6 +615,11 @@ internal class MoveSearch<A>(
                 (if (lost > 0) "; $lost were stopped because the model was asked more than $MAX_MODEL_CALLS times" else "") + ".",
         )
         if (held == 0 && found.isEmpty()) appendLine("No sequence made an effect in the outside system: let the write tools call system.act(key), or nothing was tried.")
+        if (notRead.isNotEmpty()) {
+            appendLine("Stored steps no rule saw:")
+            notRead.take(MAX_NOT_READ).forEach { appendLine("  - $it") }
+            if (notRead.size > MAX_NOT_READ) appendLine("  - and ${notRead.size - MAX_NOT_READ} more")
+        }
         appendLine("Never tried:")
         NEVER_TRIED.forEach { appendLine("  - $it") }
     }.trimEnd()
@@ -619,6 +629,7 @@ internal class MoveSearch<A>(
     private companion object {
         const val MAX_MODEL_CALLS = 200
         const val MAX_RUNS = 1000
+        const val MAX_NOT_READ = 5
         const val MAX_AGENT_DEPTH = 4
 
         val NEVER_TRIED = listOf(

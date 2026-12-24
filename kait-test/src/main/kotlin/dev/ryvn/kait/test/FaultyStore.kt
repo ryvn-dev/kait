@@ -282,7 +282,7 @@ public sealed class FaultyStore : ExecutionStore {
         }
 
     override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
-        changing(StorePoint.StepStart, runId, step, expectedVersion = expectedVersion, until = leaseEnd(intent), intent = intent) {
+        changing(StorePoint.StepStart, runId, step, expectedVersion = expectedVersion, until = storedStep(step, intent).leaseUntil, intent = intent) {
             store.startStep(runId, step, intent, expectedVersion)
         }
 
@@ -424,20 +424,6 @@ internal interface StoreWatch {
     /** [change] was stored. */
     fun stored(change: StoreChange)
 }
-
-/**
- * The lease end in the [intent] of a step Kait started (docs/stores.md, "The approval lease"); null for any other. It is
- * read here because a search needs it from the start of the step on, to let the clock pass it and to time a late effect,
- * and nothing was thrown by then. Once Kait throws, `ExecutionConflictException.leaseUntil` says it.
- */
-private fun leaseEnd(intent: JsonElement): Instant? =
-    ((intent as? JsonObject)?.get("leaseUntil") as? JsonPrimitive)?.contentOrNull?.let {
-        try {
-            Instant.parse(it)
-        } catch (other: DateTimeParseException) {
-            null
-        }
-    }
 
 private fun decisionWord(approved: Boolean): String = if (approved) "approved" else "rejected"
 

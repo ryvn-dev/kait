@@ -922,10 +922,15 @@ internal class WriteHistory<A>(
 
         val identity = Regex("[\\w.$]+@[0-9a-f]+")
 
-        /** The work that [intent] records for [step]: a tool call's tool and arguments, or a step's name and what it is bound to. */
-        fun workOf(step: StepKey, intent: JsonElement?): Work {
-            fun text(field: String) = ((intent as? JsonObject)?.get(field) as? JsonPrimitive)?.content
-            return Work(text("tool") ?: step.id, text("argumentsHash") ?: text("boundTo") ?: intent.toString())
+        /**
+         * The work that [intent] records for [step]: a tool call's tool and arguments, or a step's name and what it is bound
+         * to. A step in a form [storedStep] does not read is its own work, alike only for the same intent.
+         */
+        fun workOf(step: StepKey, intent: JsonElement?): Work = when (val stored = storedStep(step, intent)) {
+            is StoredStep.ToolWrite -> Work(stored.tool, stored.argumentsHash ?: intent.toString())
+            is StoredStep.DurableStep -> Work(step.id, stored.boundTo)
+            is StoredStep.TurnStep -> Work(step.id, stored.boundTo)
+            else -> Work(step.id, intent.toString())
         }
 
         /** What a caller is told by [value], in a form that is alike for the same answer in two histories. */
