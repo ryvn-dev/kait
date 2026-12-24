@@ -107,7 +107,8 @@ question below remains an open design decision.
 - **Development infrastructure.** Experimental agent manifest
   shipped (`agent.manifest()`, opt-in, schemaVersion 2: tools with
   their schema, origin, `writes`/`allow` presence and approval,
-  restrictions, middleware, model, stores, limits with their scope);
+  restrictions, middleware, model, stores, limits with their scope,
+  and in `notEstablished` what that setup leaves open);
   verifiable recipes and MCP adapter via standard SDKs remain
   proposals; optional modules only, core holds execution model and
   contracts.
@@ -423,7 +424,7 @@ every other artifact has its own subpackage
   `idempotencyKey`, `retryMaxAttempts`, its `parameters` and `origin`, and `timeoutSeconds`, `approval` and
   `delegatesTo` when set; top-level `restrictions`
   names in evaluation order; middleware with its `origin`, provider kind and model name, `stores`, `kaitVersion`,
-  limits, each with its scope in `limits.declared`)
+  limits, each with its scope in `limits.declared`, and `notEstablished`, what the setup leaves open)
   for tooling and coding agents.
 - API stability: library modules compile with `explicitApi()`.
   `@ExperimentalKaitApi` (opt-in, may change before 1.0) currently

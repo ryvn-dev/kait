@@ -4,6 +4,7 @@ package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.KAIT_VERSION
+import dev.ryvn.kait.core.openPoints
 import dev.ryvn.kait.core.budgetMiddleware
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.modelCallLimitMiddleware
@@ -263,7 +264,16 @@ class ManifestTest {
                     "conversation": null,
                     "conversationVersions": null
                 },
-                "kaitVersion": "$KAIT_VERSION"
+                "kaitVersion": "$KAIT_VERSION",
+                "notEstablished": [
+                    {
+                        "id": "outside-the-agent",
+                        "where": [],
+                        "class": "lost",
+                        "says": "${openPoints.last().says}",
+                        "faults": []
+                    }
+                ]
             }
         """.trimIndent()
         assertEquals(

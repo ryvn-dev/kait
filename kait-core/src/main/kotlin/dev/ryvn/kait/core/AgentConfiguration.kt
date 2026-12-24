@@ -30,7 +30,8 @@ internal class AgentConfiguration(val document: JsonObject) {
 /**
  * The manifest [declared] by an agent's spec with what only the runtime knows added: which tool hands work to which child
  * agent, which [middleware] is Kait's own, what keeps runs ([store]) and conversations ([checkpointer]) and what those
- * can do, and the version of Kait. It names classes and flags, and nothing a class was given: no URL, no key.
+ * can do, the version of Kait, and last what all of this leaves open ([notEstablished]). It names classes and flags, and
+ * nothing a class was given: no URL, no key.
  */
 internal fun configurationOf(
     declared: JsonObject,
@@ -53,7 +54,7 @@ internal fun configurationOf(
         put("conversation", checkpointer?.let { className((it as? ConversationStoreCheckpointer)?.store ?: it) })
         put("conversationVersions", historyMode(checkpointer))
     }
-    return JsonObject(
+    val configuration = JsonObject(
         declared + mapOf(
             "tools" to JsonArray(tools),
             "middleware" to JsonArray(hooks),
@@ -61,6 +62,7 @@ internal fun configurationOf(
             "kaitVersion" to JsonPrimitive(KAIT_VERSION),
         ),
     )
+    return JsonObject(configuration + ("notEstablished" to notEstablished(configuration)))
 }
 
 /** The name of [part]'s class, or `custom` for one without a name, as [AgentMiddleware.middlewareName] has it. */
