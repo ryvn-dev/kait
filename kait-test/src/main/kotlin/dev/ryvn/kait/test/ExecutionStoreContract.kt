@@ -54,6 +54,17 @@ import java.time.Duration
 import java.time.Instant
 import java.util.Base64
 
+
+/**
+ * Who asks a run to stop in the contract's cases. A case looks for these names in the whole text of a run record, which
+ * holds random ids: UUIDs, of the letters a to f, digits and `-`, and references in base64url, of letters, digits, `-`
+ * and `_`. The `@` is in neither alphabet, nor in a time or a number, so a name is found only where a store wrote it.
+ */
+internal const val STOP_ASKER: String = "ada@desk"
+
+/** A second person who asks; see [STOP_ASKER]. */
+internal const val STOP_OTHER: String = "grace@desk"
+
 /**
  * JUnit 5 contract every [ExecutionStore] must pass; extend it, implement [createStore], and declare JUnit Jupiter
  * (API and engine) for your tests: kait-test is compiled against JUnit Jupiter API 5.10 but does not bring it, so
@@ -1147,18 +1158,18 @@ public abstract class ExecutionStoreContract {
         val version = newRun()
         assertNull(stops.stopRequest(RUN))
 
-        val asked = stops.requestStop(RUN, by = "ada", reason = WHY)
+        val asked = stops.requestStop(RUN, by = STOP_ASKER, reason = WHY)
         clock.advance(Duration.ofMinutes(1))
-        val again = stops.requestStop(RUN, by = "grace", reason = "another reason")
-        val softer = stops.requestStop(RUN, by = "grace", resumable = true)
+        val again = stops.requestStop(RUN, by = STOP_OTHER, reason = "another reason")
+        val softer = stops.requestStop(RUN, by = STOP_OTHER, resumable = true)
 
-        assertEquals(StopRequest(asked.id, "ada", WHY, false, clock.instant().minus(Duration.ofMinutes(1)), false), asked)
+        assertEquals(StopRequest(asked.id, STOP_ASKER, WHY, false, clock.instant().minus(Duration.ofMinutes(1)), false), asked)
         assertEquals(listOf(asked, asked), listOf(again, softer))
         assertEquals(asked, (second as RunStops).stopRequest(RUN))
         assertEquals(RunSnapshot(RUN, RunStatus.Running, state("created"), version), store.loadRun(RUN)!!.run)
         store.saveRun(RUN, RunStatus.Running, state("going on"), version)
         assertEndings("finish")
-        listOf("ada", "grace", WHY, asked.id).forEach { assertFalse(it in recordOf(RUN).toString(), "no event may hold $it") }
+        listOf(STOP_ASKER, STOP_OTHER, WHY, asked.id).forEach { assertFalse(it in recordOf(RUN).toString(), "no event may hold $it") }
     }
 
     @Test
@@ -1166,19 +1177,19 @@ public abstract class ExecutionStoreContract {
         val stops = store as? RunStops ?: return@runBlocking
         val version = newRun()
 
-        val first = stops.requestStop(RUN, by = "ada", resumable = true)
-        assertEquals(first, stops.requestStop(RUN, by = "grace", resumable = true))
+        val first = stops.requestStop(RUN, by = STOP_ASKER, resumable = true)
+        assertEquals(first, stops.requestStop(RUN, by = STOP_OTHER, resumable = true))
         val saved = store.saveRun(RUN, RunStatus.Running, stoppedState(first), version)
         assertEquals(first.withSeen(true), stops.stopRequest(RUN))
-        val next = stops.requestStop(RUN, by = "grace", resumable = true)
-        val finish = stops.requestStop(RUN, by = "ada", reason = WHY)
+        val next = stops.requestStop(RUN, by = STOP_OTHER, resumable = true)
+        val finish = stops.requestStop(RUN, by = STOP_ASKER, reason = WHY)
 
         assertEquals(3, setOf(first.id, next.id, finish.id).size)
         assertEquals(listOf(true, true, false), listOf(first, next, finish).map { it.resumable })
         assertFalse(finish.seen || next.seen, "a new request was seen by nobody")
         assertEquals(finish, (second as RunStops).stopRequest(RUN))
         store.saveRun(RUN, RunStatus.Running, stoppedState(finish), saved)
-        assertEquals(finish.withSeen(true), stops.requestStop(RUN, by = "grace", resumable = true))
+        assertEquals(finish.withSeen(true), stops.requestStop(RUN, by = STOP_OTHER, resumable = true))
         assertEndings("resumable", "resumable", "finish")
     }
 
@@ -1186,7 +1197,7 @@ public abstract class ExecutionStoreContract {
     public fun `no step starts once a stop is requested, while a started step and a read record their end`(): Unit = runBlocking {
         val stops = store as? RunStops ?: return@runBlocking
         val started = store.startStep(RUN, book, intent, newRun())
-        stops.requestStop(RUN, by = "ada")
+        stops.requestStop(RUN, by = STOP_ASKER)
 
         val refused = conflictOf { store.startStep(RUN, search, counting(100, "refunds" to 60), started) }
 
@@ -1208,14 +1219,14 @@ public abstract class ExecutionStoreContract {
     @Test
     public fun `a resumable request lets steps start again once a save has seen it, by its id or by waiting`(): Unit = runBlocking {
         val stops = store as? RunStops ?: return@runBlocking
-        val named = stops.run { newRun().also { requestStop(RUN, by = "ada", resumable = true) } }
+        val named = stops.run { newRun().also { requestStop(RUN, by = STOP_ASKER, resumable = true) } }
         val other = store.saveRun(RUN, RunStatus.Running, stoppedState(stops.stopRequest(RUN)!!.withId("another-id")), named)
         assertFalse(stops.stopRequest(RUN)!!.seen, "a save that names another request has not seen this one")
         assertEquals(ExecutionConflictReason.StopRequested, conflictOf { store.startStep(RUN, book, intent, other) }.reason)
         val seen = store.saveRun(RUN, RunStatus.Running, stoppedState(stops.stopRequest(RUN)!!), other)
         val started = store.completeStep(RUN, book, result, store.startStep(RUN, book, intent, seen))
 
-        val next = stops.requestStop(RUN, by = "ada", resumable = true)
+        val next = stops.requestStop(RUN, by = STOP_ASKER, resumable = true)
         assertFalse(next.seen)
         assertEquals(ExecutionConflictReason.StopRequested, conflictOf { store.startStep(RUN, search, intent, started) }.reason)
         val waiting = store.saveRun(RUN, RunStatus.Waiting, state("at rest"), started)
@@ -1228,8 +1239,8 @@ public abstract class ExecutionStoreContract {
         val stops = store as? RunStops ?: return@runBlocking
         val waiting = store.saveRun(RUN, RunStatus.Waiting, state("asked"), newRun())
 
-        val resumable = stops.requestStop(RUN, by = "ada", resumable = true)
-        val finish = stops.requestStop(RUN, by = "ada")
+        val resumable = stops.requestStop(RUN, by = STOP_ASKER, resumable = true)
+        val finish = stops.requestStop(RUN, by = STOP_ASKER)
 
         assertTrue(resumable.seen)
         assertFalse(finish.seen)
@@ -1244,17 +1255,17 @@ public abstract class ExecutionStoreContract {
     public fun `a stop of a missing run, of one that finished, or without a proper name or reason is refused`(): Unit = runBlocking {
         val stops = store as? RunStops ?: return@runBlocking
         assertNull(stops.stopRequest("missing"))
-        assertEquals(ExecutionConflictReason.RunNotFound, conflictOf { stops.requestStop("missing", by = "ada") }.reason)
+        assertEquals(ExecutionConflictReason.RunNotFound, conflictOf { stops.requestStop("missing", by = STOP_ASKER) }.reason)
         val version = newRun()
         rejects { stops.requestStop(RUN, by = " ") }
         listOf("", " ", "x".repeat(StopRequest.MAX_REASON_LENGTH + 1), "two\nlines", "nul\u0000").forEach { reason ->
-            rejects { stops.requestStop(RUN, by = "ada", reason = reason) }
+            rejects { stops.requestStop(RUN, by = STOP_ASKER, reason = reason) }
         }
         assertNull(stops.stopRequest(RUN))
 
         store.saveRun(RUN, RunStatus.Finished, state("done"), version)
 
-        assertEquals(ExecutionConflictReason.RunFinished, conflictOf { stops.requestStop(RUN, by = "ada") }.reason)
+        assertEquals(ExecutionConflictReason.RunFinished, conflictOf { stops.requestStop(RUN, by = STOP_ASKER) }.reason)
         assertNull(stops.stopRequest(RUN))
         assertEndings()
     }
@@ -1263,10 +1274,10 @@ public abstract class ExecutionStoreContract {
     public fun `a run that finished with a request keeps it, and asking again returns it`(): Unit = runBlocking {
         val stops = store as? RunStops ?: return@runBlocking
         val version = newRun()
-        val asked = stops.requestStop(RUN, by = "ada", resumable = true)
+        val asked = stops.requestStop(RUN, by = STOP_ASKER, resumable = true)
         store.saveRun(RUN, RunStatus.Finished, state("done"), version)
 
-        assertEquals(asked, stops.requestStop(RUN, by = "grace"))
+        assertEquals(asked, stops.requestStop(RUN, by = STOP_OTHER))
         assertEquals(asked, stops.stopRequest(RUN), "a run that finished on its own has not seen the request")
     }
 
@@ -1288,7 +1299,7 @@ public abstract class ExecutionStoreContract {
 
         val outcomes = race { writer, store ->
             val (runId, version) = runs[writer / 2]
-            if (writer % 2 == 0) (store as RunStops).requestStop(runId, by = "ada") else started { second.startStep(runId, book, intent, version) }
+            if (writer % 2 == 0) (store as RunStops).requestStop(runId, by = STOP_ASKER) else started { second.startStep(runId, book, intent, version) }
         }
 
         outcomes.filter { it.first % 2 == 0 }.forEach { it.second.getOrThrow() }
