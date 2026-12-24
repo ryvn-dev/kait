@@ -29,7 +29,8 @@ Kait does not:
 - record the writes of `invoke` and `stream`, or the start of a
   `readStep`: its block may run again, so write tools are refused there
   (KAIT-E146).
-- count over several turns, one customer or one day.
+- count over several turns, a customer or a day, except in a limit you
+  declare with a `key`.
 - authenticate anyone, or stop what a tool started elsewhere.
 <!-- first-screen:end -->
 
@@ -264,6 +265,39 @@ middleware's own counters, which are in memory. The tokens of an answer
 that came while the process stopped. A read that ran before a crash and
 runs again counts once. A budget is checked between model calls, so the
 call that crosses it completes.
+
+### A limit over every run counts a call before it runs
+
+**Guarantee.** For a tool declared with `limits = listOf(limitTotal(max,
+key, amount))`, what the calls of every run with one key use and hold
+together never passes `max` by a call that no person let go over it, in
+any number of processes on one execution store. The amount is held in
+the change that records the start of the call's step, before the handler
+runs. The change that records its end moves the amount to used or gives
+it back, once, whoever records it. A call without a recorded end keeps
+its amount held.
+
+**Enforcement boundary.** `kait-store-jdbc`,
+[`JdbcExecutionStore.kt`](../kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt):
+`hold()` adds the amount where it fits, in the transaction that inserts
+the started step, and `settle()` ends it in the transaction of the
+step's end; `kait-core`,
+[`StoredLimits.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/StoredLimits.kt):
+`asIntent()` writes what the call counts into the step's intent, and
+[`InMemoryExecutionStore.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt)
+holds and settles it under the store's lock.
+
+**Verification boundary.** `StoredLimitTest`, `SqliteStoredLimitTest`,
+`PostgresStoredLimitTest`, `TwoVersionTest`.
+
+**Evidence level.** Tested; rests on: store compare-and-set.
+
+**Outside the guarantee.** What `amount` returns and which `key` it
+counts under. A call a person approved over the limit. A write its
+handler reported as failed though it took effect. A process of
+0.2.0-alpha.2 on the same store: its agents do not count, and a step it
+ends stays held. Totals changed with SQL. Tokens: `budgetMiddleware` with
+a `key` counts after the model answered and holds nothing.
 
 ### An approval authorises one operation once, for exact arguments
 

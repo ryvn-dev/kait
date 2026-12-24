@@ -160,7 +160,10 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   `requireApproval`/`ToolApproval`/`childAgent`/`Agent.start`/`resume`/`streamTurn`/
   `streamResume`/`Turn`/`TurnEvent`/`TurnOwner`/`PendingApproval`/
   `ApprovalDecision.approve`/`ApprovalDecision.reject`/
-  `externalTool`/`addAll`/`ToolContract`), `Description`, `Tool.timeout`, `ToolContent`/`ToolArtifact`/`NextToolCall`,
+  `externalTool`/`addAll`/`ToolContract`), the limits over every run
+  (`limitTotal`/`Tool.limits`/`ToolLimit`/`LimitClaim`/`LimitTotal`/
+  `Agent.limitClaims`/`budgetMiddleware(maxTokens, key)`/
+  `ExecutionStore.limitTotal`/`addToLimitTotal`), `Description`, `Tool.timeout`, `ToolContent`/`ToolArtifact`/`NextToolCall`,
   `maxToolOutputChars`, `AgentMiddleware.runsAfterAgent`, the conversation/execution stores and
   their types and implementations, the run registry, the Ktor helpers
   (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`/`kaitRuns`/
@@ -285,7 +288,8 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
 - Production middleware (`budgetMiddleware` is in kait-core; the
   rest need `kait-middleware`): `budgetMiddleware` (soft ceiling:
   calls in flight when it is crossed complete, so the overshoot is
-  bounded by the calls in flight, one call when they are sequential),
+  bounded by the calls in flight, one call when they are sequential;
+  with a `key` it counts tokens over every run that gives the same key),
   `inputGuardrailMiddleware` /
   `outputGuardrailMiddleware` (under `stream()` the output check
   fires after tokens were delivered), `toolTimeoutMiddleware`,

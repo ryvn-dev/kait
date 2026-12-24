@@ -407,7 +407,10 @@ Reconcile a started step like this:
    or, with the reason `RunFinished`, that the run was finished over the
    started step and takes no record any more: keep the other system's
    answer in your own records. A store that fails meanwhile is tried
-   again as for the runtime's own records (`ReconcileStepsTest`).
+   again as for the runtime's own records (`ReconcileStepsTest`). What the
+   step holds in a [limit over every run](production.md#a-limit-over-every-run)
+   is used after `reconcileCompleted` and given back after
+   `reconcileFailed`.
 4. Know what happens if step 1 was wrong and the owner was alive.
    Its effect can still happen after you recorded a result. Its own
    record attempt then fails with KAIT-E126 (`StaleVersion`, outcome

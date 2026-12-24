@@ -162,8 +162,9 @@ public class AgentBuilder<C> internal constructor() {
 
     /**
      * Experimental: where [Agent.start] and [Agent.resume] keep a turn that pauses for a person, its approvals and the
-     * record of each write it runs; null by default. An agent with a tool declared with `requireApproval` needs one,
-     * and building it without one throws KAIT-E216.
+     * record of each write it runs, and the totals of limits over every run; null by default. An agent with a tool declared
+     * with `requireApproval` or `limitTotal`, or with a `budgetMiddleware` that has a `key`, needs one, and building it
+     * without one throws KAIT-E216.
      */
     @ExperimentalKaitApi
     public var executionStore: ExecutionStore? = null

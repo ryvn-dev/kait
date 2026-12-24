@@ -1339,6 +1339,39 @@ do {
 itself. Tested on SQLite and PostgreSQL in `SqliteFinishedRunsTest` and
 `PostgresFinishedRunsTest`.
 
+### Totals of limits
+
+[A limit over every run](production.md#a-limit-over-every-run)
+(`limitTotal`, `budgetMiddleware` with a `key`) has one row for each key
+in `<prefix>limit_totals`: what is `used`, and what started steps `held`.
+Read one with `store.limitTotal(key)`.
+
+Kait deletes no total. Delete the rows of old periods in a job of your
+own, and leave those that hold something: `DELETE FROM kait_limit_totals
+WHERE limit_key LIKE 'refund-cents/%/2026-11-%' AND held = 0`.
+
+An amount can stay held with no step that will end it: a process of
+0.2.0-alpha.2 recorded the end of the step, or deleted its run. The total
+is then too high, so calls are refused that would fit when that step had
+failed. Once no run counts toward the key, set what is used by hand:
+`UPDATE kait_limit_totals SET used = 6000, held = 0 WHERE limit_key =
+'refund-cents/customer-7/2026-12-24'`.
+
+`deleteFinishedRuns` moves what a step without an end holds to `used`.
+`InMemoryExecutionStore` keeps its totals as long as the store lives.
+
+A store of your own counts when it does this; `ExecutionStoreContract`
+has the cases, and passes a store that throws KAIT-E249 instead:
+
+- `startStep` reads the intent's field `limits`, a list of `{"name",
+  "key", "amount", "max"}`. It holds each amount in the change that
+  records the start, and refuses the start with
+  `ExecutionConflictReason.LimitReached` when `used + held + amount`
+  would pass `max`. A null `max` beside an `approvalId` always fits.
+- `completeStep` moves the amounts to `used` and `failStep` drops them,
+  once, in the change that records the end.
+- `addToLimitTotal(key, amount)` adds to `used` in one change.
+
 ### Run leases
 
 Experimental. `JdbcExecutionStore` and `InMemoryExecutionStore`

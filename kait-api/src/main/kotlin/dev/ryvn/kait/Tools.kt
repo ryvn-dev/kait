@@ -1160,8 +1160,8 @@ public class ToolsBuilder<C> public constructor() {
      *
      * When a middleware shortened the history so far that the arguments of an earlier call are gone, the total is not
      * known, and the call needs a person. The rule counts this tool in this turn only: not another tool, not a child
-     * agent's run, not another turn of the conversation, and not a turn that runs at the same time. A limit over those
-     * belongs in `allow` or in the system the tool writes to. The rest is as for the condition on one call.
+     * agent's run, not another turn of the conversation, and not a turn that runs at the same time. For a total over
+     * those, give the tool a [limitTotal] too. The rest is as for the condition on one call.
      */
     @ExperimentalKaitApi
     public fun <Input> requireApproval(

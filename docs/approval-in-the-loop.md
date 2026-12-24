@@ -19,8 +19,8 @@ Rules of a tool declared with `requireApproval`:
   tool, also after a restart; if one cannot be told, a person is asked.
   This rests on the store's compare-and-set. Let `allow` refuse negative
   amounts.
-- That counts one tool in one turn. Keep a limit over several turns or a
-  day in your own database.
+- That counts one tool in one turn. For several turns or a day, declare
+  [a limit over every run](production.md#a-limit-over-every-run).
 - The approver reads `because` with the arguments. Both hold text from
   the model: escape it.
 - A write still running when its lease ends is `Unknown`: it may still
@@ -174,16 +174,18 @@ though none has run:
 - When a middleware shortened the history so far that an earlier call's
   arguments are gone, the total is not known: the call needs a person,
   and `because` says why.
-- Only this tool in this turn counts. A limit over another tool, a child
-  agent's run, several turns, turns that run at the same time, or a day
-  needs a total in your own database, checked in `allow` or in the
-  tool. A total read from the other system is not enough there: it
+- Only this tool in this turn counts. For a limit over several tools,
+  several turns, turns that run at the same time, a customer or a day,
+  declare [a limit over every run](production.md#a-limit-over-every-run):
+  Kait holds each amount before the write is sent, and a call over the
+  limit waits for a person when the tool has an approval. A total you
+  read from the other system in `allow` or in the tool is not enough: it
   misses a write in flight, one that was sent and whose answer did not
   come, so the next call passes the check and both can land
-  (`WriteInFlightLimitsTest`). Note each amount in your own database
-  before you send the write, and count it until you know the write did
-  not happen or the other system's total has it. Check and note under
-  one lock or transaction when runs can overlap.
+  (`WriteInFlightLimitsTest`). A total of your own needs the same care:
+  note each amount before you send the write, count it until you know
+  the write did not happen, and check and note under one lock or
+  transaction when runs can overlap.
 
 What every other limit counts over:
 [what each limit counts over](production.md#what-each-limit-counts-over).

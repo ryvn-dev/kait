@@ -36,6 +36,7 @@ on and what it leaves out.
 - [Whether a call needs a person is asked once and kept](guarantees.md#whether-a-call-needs-a-person-is-asked-once-and-kept)
 - [A limit over a turn's calls counts every call that may have taken effect](guarantees.md#a-limit-over-a-turns-calls-counts-every-call-that-may-have-taken-effect)
 - [The limits of a turn go on after a pause or a restart](guarantees.md#the-limits-of-a-turn-go-on-after-a-pause-or-a-restart)
+- [A limit over every run counts a call before it runs](guarantees.md#a-limit-over-every-run-counts-a-call-before-it-runs)
 - [An approval authorises one operation once, for exact arguments](guarantees.md#an-approval-authorises-one-operation-once-for-exact-arguments)
 - [An approval with changed arguments permits only those arguments](guarantees.md#an-approval-with-changed-arguments-permits-only-those-arguments)
 - [The expiry sweep finishes only turns that can run no write](guarantees.md#the-expiry-sweep-finishes-only-turns-that-can-run-no-write)

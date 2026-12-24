@@ -101,8 +101,9 @@ public class PendingApproval private constructor(
     public val reference: String?,
     /**
      * Experimental: why this call needs a person, with what the turn did so far, as the tool's
-     * `requireApproval(because = ...)` says at the moment the approval is read; null for a tool that declares none. It is
-     * built from arguments the model wrote, as [arguments] are, so escape it before you show it.
+     * `requireApproval(because = ...)` says at the moment the approval is read, and that the call would go over a limit over
+     * every run (`limitTotal`), where that is so; null when neither applies. It is built from arguments the model wrote, as
+     * [arguments] are, so escape it before you show it.
      */
     public val because: String?,
 ) {
