@@ -353,6 +353,14 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
+- Two run scopes of one process that began the same `readStep` at the
+  same moment could both run its block, where the second is to be told
+  that the step is running (KAIT-E126, `StepRunning`). A scope's first
+  step names the scope's configuration in the run record, and that write
+  came between the check and the mark. With `readChildren` two such
+  workers could each hold a branch the other needed, so that neither
+  returned before the run's timeout. The step is now marked as running
+  before anything is written.
 - An agent of `createAgent { }` (the form without a typed context) was
   never freed when its model, a tool or its store referred back to the
   object that owned it, so an application that builds such an agent for

@@ -73,9 +73,14 @@ internal class ReadStepCall<T>(
                 return recorded(record)
             }
             requireOpen(stored)
-            if (state.inFlight(key)) throw stepConflict(state.runId, ExecutionConflictReason.StepRunning, key, startedHere = false, null)
-            state.recorder?.useConfiguration()
-            state.enter(key)
+            // Entered before anything suspends: another scope of this process that begins the same step is told so.
+            if (!state.enterIfFree(key)) throw stepConflict(state.runId, ExecutionConflictReason.StepRunning, key, startedHere = false, null)
+            try {
+                state.recorder?.useConfiguration()
+            } catch (e: Throwable) {
+                state.leave(key)
+                throw e
+            }
         }
         try {
             val result = attempt(retry, block)

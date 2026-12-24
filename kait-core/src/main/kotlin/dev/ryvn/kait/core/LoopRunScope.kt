@@ -720,6 +720,9 @@ internal class DurableRunState(
     /** Whether step [key] of this run, in this store, is running in a block of this process now. */
     fun inFlight(key: StepKey): Boolean = running.containsKey(RunningStep(underlying, runId, key))
 
+    /** Marks [key] as running here when no block of this process runs it; false, and nothing changed, when one does. */
+    fun enterIfFree(key: StepKey): Boolean = running.putIfAbsent(RunningStep(underlying, runId, key), 1) == null
+
     fun enter(key: StepKey) {
         running.merge(RunningStep(underlying, runId, key), 1, Int::plus)
     }

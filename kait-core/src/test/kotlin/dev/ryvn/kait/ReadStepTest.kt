@@ -8,14 +8,30 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FaultyStore
 import dev.ryvn.kait.test.StorePoint
 import dev.ryvn.kait.testlogging.CapturedLogs
+import java.io.IOException
+import java.time.Instant
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.KSerializer
@@ -29,18 +45,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.slf4j.event.Level
-import java.io.IOException
-import java.time.Instant
-import kotlin.test.BeforeTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.test.assertNull
-import kotlin.test.assertSame
-import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
 
 @Serializable
 private data class Outline(val title: String, val parts: Int)
@@ -369,6 +373,58 @@ class ReadStepTest {
         assertEquals(List(8) { "part $it" }, branches())
         assertEquals(List(8) { "part $it" }, branches())
         assertEquals(8, runs)
+    }
+
+    @Test
+    fun `two scopes that begin one read step at once - one runs its block and the other is told that it is running`() = runBlocking<Unit> {
+        val firstNamesItsConfiguration = CompletableDeferred<Unit>()
+        val goOn = CompletableDeferred<Unit>()
+        val named = AtomicInteger()
+        val slow = object : RunRecords by store, RunLeases {
+            override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = store.withRunLease(runId, block)
+
+            override suspend fun checkRunLease(runId: String) = store.checkRunLease(runId)
+
+            override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
+                if (event["kind"] == JsonPrimitive("config.used")) {
+                    if (named.incrementAndGet() == 1) {
+                        firstNamesItsConfiguration.complete(Unit)
+                        goOn.await()
+                    } else {
+                        goOn.complete(Unit)
+                    }
+                }
+                store.appendRunEvent(runId, eventId, event)
+            }
+        }
+        val inBlock = AtomicInteger()
+        val together = AtomicInteger()
+        suspend fun worker(): Result<String> = runCatching {
+            agent.runScope(slow, "r1") {
+                readStep<String>("outline", 1, boundTo = "topic") {
+                    runs++
+                    together.accumulateAndGet(inBlock.incrementAndGet(), ::maxOf)
+                    delay(50)
+                    inBlock.decrementAndGet()
+                    "outline"
+                }
+            }
+        }
+
+        val results = coroutineScope {
+            val first = async(Dispatchers.Default) { worker() }
+            firstNamesItsConfiguration.await()
+            val second = async(Dispatchers.Default) { worker() }
+            second.join()
+            goOn.complete(Unit)
+            listOf(first.await(), second.await())
+        }
+
+        assertEquals(1, together.get(), "blocks of one read step running at the same time: $results")
+        assertEquals(1, runs)
+        assertEquals("outline", results.first().getOrThrow())
+        val told = assertIs<ExecutionConflictException>(results.last().exceptionOrNull(), "the second scope: $results")
+        assertEquals(ExecutionConflictReason.StepRunning, told.reason)
     }
 
     @Test
