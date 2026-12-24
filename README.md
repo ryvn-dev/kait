@@ -13,11 +13,11 @@
 AI agents in ordinary Kotlin.
 
 > Status: alpha. `0.2.0-alpha.2` is on Maven Central, and the API may change before 1.0.
-> This page describes that version; the [changelog](CHANGELOG.md) lists what to change when you upgrade.
+> This page describes that version. The [changelog](CHANGELOG.md) lists what to change when you upgrade.
 
 Kait is a Kotlin library for building AI agents. You write a function, a few data classes and your tools. Kait runs the
 conversation with the model: it offers your tools, checks the arguments, runs your code, and tells you what happened,
-also when a write may or may not have gone through.
+even when a write may or may not have gone through.
 
 The documentation is at <https://ryvn-dev.github.io/kait/>.
 
@@ -40,7 +40,7 @@ suspend fun main() {
 }
 ```
 
-`build.gradle.kts`, the whole file:
+This is the whole `build.gradle.kts`:
 
 <!-- illustrative: Gradle build file; the version is the release on Maven Central. -->
 ```kotlin
@@ -59,8 +59,8 @@ dependencies {
 application { mainClass.set("MainKt") }
 ```
 
-`settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`. Then set your OpenAI key and run it; it prints one
-answer from the model:
+`settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`. Then set your OpenAI key and run the program.
+It prints one answer from the model:
 
 ```bash
 export OPENAI_API_KEY=sk-...
