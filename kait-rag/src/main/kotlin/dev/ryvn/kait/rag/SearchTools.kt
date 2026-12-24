@@ -28,7 +28,8 @@ import kotlinx.serialization.json.Json
  * - Each result is JSON of at most [maxChars] characters: the passages with id, document, locator and text, and `next`
  *   when there are more. A passage too long for its share is cut, never dropped, and has `nextFrom` to read on from.
  *   One that is not [Passage.citable] has `"citable":false`, and the model is told not to cite it.
- *   Keep a `toolOutputLimitMiddleware` limit above [maxChars]: a result it cuts cannot be read back by [sources].
+ *   Keep the agent's `maxToolOutputChars` (20,000 by default) and a `toolOutputLimitMiddleware` limit above [maxChars]:
+ *   a result that either cuts cannot be read back by [sources].
  * - Nothing found is a normal result that says so. When [search] or [scopeOf] throws, the call is an error result
  *   without the details, and the turn goes on; the exception goes to the log or `onToolError`.
  * - A hit stored under a scope that [scopeOf] does not admit fails the call in the same way: no passage of that page

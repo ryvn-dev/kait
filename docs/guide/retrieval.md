@@ -184,5 +184,6 @@ uses it to find its report of the pages without text.
 - Sources are read from the messages. A result that a [summary](../production.md#long-conversations) replaced is gone,
   and a citation of it is reported as having no source. The sources of a [child agent](delegation.md) stay in the
   child's run.
-- A `toolOutputLimitMiddleware` limit below `maxChars` cuts the JSON. `sources` then throws and names the tool. Give the
-  two tools a `perTool` limit above `maxChars`.
+- A limit below `maxChars` cuts the JSON. `sources` then throws and names the tool. If you raise `maxChars` over 20,000,
+  set the agent's `maxToolOutputChars` above it. Give a `toolOutputLimitMiddleware` a `perTool` limit above `maxChars` for
+  the two tools.
