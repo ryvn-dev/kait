@@ -347,9 +347,9 @@ compiling examples, AGENTS.md, llms files, experimental manifest.
 
 ## Links
 
-- README.md — first program with its build file, and what to read next
+- README.md — a first agent and its test without a key, the first program with a real model, their build file, and what to read next
 - docs/README.md — index of every page, by kind
-- docs/quickstart.md — from an empty directory to an answer, then a first tool, streaming, testing without a key
+- docs/quickstart.md — from an empty directory to an agent and its test without a key, then a real model, a first tool, streaming
 - docs/modules.md — what each artifact holds, and the JDK and Kotlin versions it needs
 - docs/recipes — eight whole programs: retry a tool call, approve a tool call, a data class from text, a chat endpoint with memory, a local model, a test without a network, a cost cap, answers from your documents
 - docs/guide/tools.md — read tools (no-argument, one-argument, value-returning), seeing a failing tool, checking a result before the model reads it, write tools, the allow check, idempotency keys, a booking agent, approval by a person, MCP tools

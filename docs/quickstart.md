@@ -1,18 +1,148 @@
 # Quickstart
 
-This page goes from an empty directory to an answer, then to a first tool, a streamed answer, and a test that needs no
-key.
+This page goes from an empty directory to an agent and its test, without an account or an API key. Then it goes to a
+real model, a first tool that reads, a streamed answer, and a test of a tool call.
 
 > **Note:** These pages describe `0.2.0-alpha.2`, which is on Maven Central. The API may change before 1.0. The
 > [changelog](../CHANGELOG.md) lists what to change when you upgrade.
 
 ## Your first agent
 
-You need JDK 17 or newer and Gradle. The first agent takes three steps.
+A scripted model stands in for the real one, so you need no key and no network once Gradle has the libraries. You need
+JDK 17 or newer and Gradle. The first agent takes three steps.
+
+### 1. Write the agent and its test
+
+The agent has one tool, which pays a payout. In an empty directory, create `src/test/kotlin/PayoutsTest.kt`:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/payouts/PayoutsTest.kt -->
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.*
+import dev.ryvn.kait.core.*
+import dev.ryvn.kait.test.*
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.Serializable
+import kotlin.test.Test
+
+@Serializable
+data class Payout(val id: String)
+
+fun payoutAgent(chatModel: ChatModel, store: ExecutionStore, bank: suspend (key: String) -> String) = createAgent {
+    model = chatModel
+    executionStore = store
+    tools {
+        writeTool<Payout>(
+            "pay",
+            "Pays a payout.",
+            allow = { payout, _ -> if (payout.id == "p1") ToolDecision.Allow else ToolDecision.Deny("No such payout.") },
+            repeat = WriteRepeat.NewWrite,
+        ) { _, _, key -> bank(key) }
+    }
+}
+
+class PayoutsTest {
+    private fun scriptedModel() = FakeModel.byRound(FakeStep.toolCall("pay", """{"id":"p1"}"""), FakeStep.reply("Paid."))
+
+    @Test
+    fun `no payout is made twice`() = runTest {
+        verifyWrites(
+            createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+            app = { payoutAgent(scriptedModel(), store, bank = { key -> system.act(key) }) },
+        ) {
+            call("pay") { agent ->
+                if (store.loadRun("p1") == null) agent.start("Pay p1.", runId = "p1") else agent.resume("p1", owner = null)
+            }
+        }
+    }
+}
+```
+
+- `allow` is your check of each call. It runs before the tool does.
+- The tool's handler gets a `key`, which is the same when the same call goes on after a restart. Hand it to the system
+  you write to.
+- A caller who asks again with the same run id goes on with the same payout.
+- `FakeModel` answers from a script: first it asks for the tool, then it says "Paid."
+
+### 2. Write the build file
+
+This is the whole `build.gradle.kts`:
+
+<!-- illustrative: Gradle build file; the version is the release on Maven Central. -->
+```kotlin
+plugins {
+    kotlin("jvm") version "2.5.0"
+    kotlin("plugin.serialization") version "2.5.0"
+    application
+}
+repositories { mavenCentral() }
+dependencies {
+    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")
+    testImplementation("io.github.ryvn-dev:kait-test:0.2.0-alpha.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    testImplementation(kotlin("test"))
+}
+application { mainClass.set("MainKt") }
+tasks.test {
+    useJUnitPlatform()
+    testLogging.showStandardStreams = true
+    testLogging.setExceptionFormat("full")
+}
+```
+
+`settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`. With Maven, also
+[declare `kotlin-stdlib`](compatibility.md#with-maven).
+
+Without the two `testLogging` lines Gradle prints only the class of a failed assertion and where it was thrown, and
+nothing of what a passing test prints.
+
+### 3. Run the test
+
+In a directory without the Gradle wrapper, `gradle test` does the same:
+
+```bash
+./gradlew test
+```
+
+`verifyWrites` (experimental) makes the payout many times, each time with another history. It stops the application at a
+change it stores, loses or delays the bank's answer, or repeats the request: one fault at a time, then two. The test
+passes, and its report says what it tried:
+
+```text
+verifyWrites: no counterexample found in 264 histories of these kinds:
+  1 without a fault
+  29 of 29 with one fault
+  234 of 234 with two faults, seed 0
+```
+
+The report also lists what it did not search, and what the setup of the agent leaves open. One of these is yours to
+settle: when the bank's answer is lost, the call throws, and the payout stays open until your code has asked the bank.
+[A recovery that passes](guide/verify.md#a-recovery-that-passes) does that.
+
+### See it fail
+
+Now make the mistake the test looks for. In the tool, replace `bank(key)` with
+`try { bank(key) } catch (e: java.io.IOException) { bank(key) }`, which pays again when the answer is lost. Run the test
+again. It fails, and the report has the history that pays twice:
+
+```text
+  3. The outside system gets a call with key "p1:0:0".
+  4. The write with key "p1:0:0" takes effect.
+  5. Its answer is lost: the application sees an IOException [lost@act#1].
+  6. The outside system gets a call with key "p1:0:0".
+  7. The write with key "p1:0:0" takes effect, for the second time.
+```
+
+[Search for a history that writes twice](guide/verify.md) has the test for an application of your own.
+
+## Ask a real model
+
+The same project can run a program with a model of OpenAI. This step needs an API key.
 
 ### 1. Write the program
 
-In an empty directory, create `src/main/kotlin/Main.kt`:
+Create `src/main/kotlin/Main.kt`:
 
 <!-- snippet: examples/hello/src/main/kotlin/Main.kt -->
 ```kotlin
@@ -28,31 +158,7 @@ suspend fun main() {
 }
 ```
 
-### 2. Write the build file
-
-This is the whole `build.gradle.kts`:
-
-<!-- illustrative: Gradle build file; the version is the release on Maven Central. -->
-```kotlin
-plugins {
-    kotlin("jvm") version "2.5.0"
-    kotlin("plugin.serialization") version "2.5.0"
-    application
-}
-
-repositories { mavenCentral() }
-
-dependencies {
-    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")
-}
-
-application { mainClass.set("MainKt") }
-```
-
-`settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`. With Maven, also
-[declare `kotlin-stdlib`](compatibility.md#with-maven).
-
-### 3. Set the key and run it
+### 2. Set the key and run it
 
 Set your OpenAI key and run it. In a directory without the Gradle wrapper, `gradle run` does the same:
 
@@ -143,34 +249,9 @@ agent.stream("Write a haiku about Kotlin.").collect { event ->
 
 ## Test it without an API key
 
-`kait-test` ships `FakeModel`, a model that answers from a script, so a test needs no key and no network.
-
-### 1. Add the test library
-
-Add to `build.gradle.kts`:
-
-<!-- illustrative: Gradle build file; the version is the release on Maven Central. -->
-```kotlin
-dependencies {
-    testImplementation("io.github.ryvn-dev:kait-test:0.2.0-alpha.2")
-    testImplementation(kotlin("test"))
-}
-tasks.test {
-    useJUnitPlatform()
-    testLogging {
-        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-        showStandardStreams = true
-    }
-}
-```
-
-Without the `testLogging` lines Gradle prints only the class of a failed assertion and where it was thrown, and nothing
-of what a passing test prints.
-
-### 2. Write the test and run it
-
-Then create `src/test/kotlin/FirstAgentTest.kt` and run it with `./gradlew test`. The test has its own `City`. In the
-same project as the program of [Give it a tool](#give-it-a-tool), leave that data class out:
+`FakeModel`, the scripted model of `kait-test`, also tests an agent like this one. The build file above has the library.
+Create `src/test/kotlin/FirstAgentTest.kt` and run it with `./gradlew test`. The test has its own `City`. In the same
+project as the program of [Give it a tool](#give-it-a-tool), leave that data class out:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/offline/FirstAgentTest.kt -->
 ```kotlin
