@@ -215,7 +215,9 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         against the `kait-mcp` jar and the MCP Kotlin SDK of the build,
         and runs it; it must print
         `kait-mcp import compiled by Kotlin <floor> (metadata ...)`.
-        The first run downloads those plugins; later runs work offline.
+        `checkKotlinFloor` fails when docs/compatibility.md states
+        another floor for `kait-mcp`. The first run downloads those
+        plugins; later runs work offline.
       - Maven-style consumer: `preflight/maven-consumer` resolves Kait
         from the POMs only, ignoring the Gradle module metadata, as
         Maven does. It checks that every adapter (`kait-middleware`,

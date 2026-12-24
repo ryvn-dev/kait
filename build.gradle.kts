@@ -319,8 +319,9 @@ val preflightMcpKotlinFloor = tasks.register<GradleBuild>("preflightMcpKotlinFlo
 
 tasks.register("checkKotlinFloor") {
     group = "verification"
-    description = "Checks that docs/compatibility.md, README.md, llms.txt and llms-full.txt state the consumer Kotlin floor that preflight/kotlin-floor compiles with (kotlin-consumer-floor in gradle/libs.versions.toml)."
+    description = "Checks that docs/compatibility.md, README.md, llms.txt and llms-full.txt state the consumer Kotlin floor that preflight/kotlin-floor compiles with (kotlin-consumer-floor in gradle/libs.versions.toml), and that docs/compatibility.md states the floor of kait-mcp that preflight/mcp-kotlin-floor compiles with (kotlin-mcp-consumer-floor)."
     val floor = consumerKotlinFloor
+    val mcpFloor = mcpConsumerKotlinFloor
     val pages = mapOf(
         "docs/compatibility.md" to file("docs/compatibility.md"),
         "README.md" to file("README.md"),
@@ -329,6 +330,7 @@ tasks.register("checkKotlinFloor") {
     )
     inputs.files(pages.values)
     inputs.property("floor", floor)
+    inputs.property("mcpFloor", mcpFloor)
     doLast {
         val statement = Regex("""Oldest consumer Kotlin tested: (\S+?)\.?(\s|$)""")
         val problems = pages.mapNotNull { (name, page) ->
@@ -339,8 +341,17 @@ tasks.register("checkKotlinFloor") {
                 else -> null
             }
         }
-        if (problems.isNotEmpty()) throw GradleException(problems.joinToString("\n"))
+        val mcpStatement = Regex("""Oldest consumer Kotlin tested with `kait-mcp`: (\S+?)\.?(\s|$)""")
+        val mcpStated = mcpStatement.findAll(pages.getValue("docs/compatibility.md").readText()).map { it.groupValues[1] }.toSet()
+        val mcpProblem = when {
+            mcpStated.isEmpty() -> "docs/compatibility.md has no line \"Oldest consumer Kotlin tested with `kait-mcp`: $mcpFloor\"."
+            mcpStated != setOf(mcpFloor) -> "docs/compatibility.md states the consumer Kotlin floor of kait-mcp as ${mcpStated.sorted().joinToString()}, but preflight/mcp-kotlin-floor compiles with $mcpFloor (kotlin-mcp-consumer-floor in gradle/libs.versions.toml). Change the page or the catalog so they agree."
+            else -> null
+        }
+        val all = problems + listOfNotNull(mcpProblem)
+        if (all.isNotEmpty()) throw GradleException(all.joinToString("\n"))
         logger.lifecycle("Consumer Kotlin floor: ${pages.keys.joinToString()} state $floor, the version preflight/kotlin-floor compiles with.")
+        logger.lifecycle("Consumer Kotlin floor of kait-mcp: docs/compatibility.md states $mcpFloor, the version preflight/mcp-kotlin-floor compiles with.")
     }
 }
 
