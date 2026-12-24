@@ -216,6 +216,9 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   their first 1536 bytes, checked by `./gradlew checkFirstScreen`.
   Shorten the block to add a rule; state none more strongly than the
   page does below it.
+- A test marked `@Ignore` needs its entry under "Disabled tests" in
+  docs/coverage-ledger.md: its file, its name and what is missing.
+  Remove the entry with the annotation (`./gradlew checkDisabledTests`).
 - Error messages must name the fix (what is wrong, what to pass
   instead), so a developer or coding agent can self-correct.
   Every KaitException carries a stable code (E1xx runtime, E2xx

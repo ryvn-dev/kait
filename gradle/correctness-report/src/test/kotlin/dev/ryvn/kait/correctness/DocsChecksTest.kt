@@ -125,6 +125,66 @@ class DocsChecksTest {
         assertContains(checkThreatModel(root).single(), "does not list: EvenTest.kt: current behaviour - even")
     }
 
+    private fun disabledTests(vararg entries: String, heading: String = "### Disabled tests") = write(
+        COVERAGE_LEDGER_PAGE,
+        "# Coverage ledger\n\n## Known gaps\n\n- `NotATest.kt`: `a gap`.\n\n$heading\n\nEvery one:\n\n${entries.joinToString("\n")}\n\n## After\n\n- More.\n",
+    )
+
+    @Test
+    fun `the ledger lists every disabled test and no other`() {
+        testSource("OddTest", "class OddTest {\n    @Test\n    @Ignore(\"Not yet.\")\n    fun `it is odd`() = Unit\n\n    @Test\n    fun `it runs`() = Unit\n}\n")
+        val odd = "- `OddTest.kt`:\n  `it is odd`. Not yet."
+        disabledTests(odd)
+        assertEquals(emptyList(), checkDisabledTests(root).problems)
+        assertContains(checkDisabledTests(root).summary, "1 test")
+
+        disabledTests("None.")
+        assertContains(checkDisabledTests(root).single(), "does not list a disabled test: OddTest.kt: it is odd (kait-core/src/test/kotlin/OddTest.kt)")
+        disabledTests(odd, "- `OddTest.kt`: `it runs`. Not yet.")
+        assertContains(checkDisabledTests(root).single(), "lists a test that no @Ignore marks: OddTest.kt: it runs")
+        disabledTests(odd, odd)
+        assertContains(checkDisabledTests(root).single(), "lists a test that no @Ignore marks: OddTest.kt: it is odd")
+        disabledTests(odd, "- A test of `OddTest`.")
+        assertContains(checkDisabledTests(root).single(), "'A test of `OddTest`.' must start with the file and the name of the test")
+        disabledTests(odd, heading = "### Skipped tests")
+        assertTrue(checkDisabledTests(root).problems.any { "has no '### Disabled tests'" in it })
+    }
+
+    @Test
+    fun `a disabled test is found by its annotation, in Kotlin and in Java`() {
+        testSource(
+            "ManyTest",
+            """
+            /** Remove the @Ignore of a test when it passes. */
+            class ManyTest {
+                // @Ignore fun commented() = Unit
+                private val text = "remove the @Ignore"
+
+                @Ignore @Test fun oneLine() = Unit
+
+                @kotlin.test.Ignore("a ) in the reason, and a fun name()")
+                @Suppress("unused")
+                @Test
+                internal fun <T> `the run's name`() = Unit
+
+                @Ignored fun notDisabled() = Unit
+            }
+
+            @Disabled
+            class WholeTest
+            """.trimIndent(),
+        )
+        write(
+            "kait-core/src/test/java/JavaTest.java",
+            "class JavaTest {\n    @Disabled(\"Not yet.\")\n    @Test\n    void inJava() {\n    }\n\n    @Test\n    void runs() {\n    }\n}\n",
+        )
+        write("kait-core/build/generated/CopyTest.kt", "@Ignore fun copied() = Unit\n")
+        assertEquals(
+            listOf("JavaTest.java: inJava", "ManyTest.kt: oneLine", "ManyTest.kt: the run's name", "ManyTest.kt: WholeTest"),
+            disabledTests(root).map { it.name },
+        )
+    }
+
     private val graph = ModuleGraph.parse("kait-core=kait-api;kait-api=;kait=kait-core")
 
     private fun architecture(block: String, row: String = "| gate | `check()` | [`Gate.kt`](../Gate.kt) |") = write(
