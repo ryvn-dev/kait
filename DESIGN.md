@@ -251,6 +251,7 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 | `kait-rag-pdf` | Experimental import of untrusted PDF files by page, for kait-rag | kait-rag, Apache PDFBox |
 | `kait-store-jdbc` | Experimental JDBC conversation and execution stores (SQLite, PostgreSQL) | kait-api |
 | `kait-strategies` | Experimental strategies that keep their position in the execution store: `readChildren` over read steps | kait-api |
+| `kait-tools-code` | Experimental tool that runs a Python program the model wrote in a Docker container the module creates and checks | kait-api (the `docker` command is the application's) |
 | `kait-tools-sheets` | Experimental tools that list, describe and read an uploaded workbook or CSV file, and its import into SQLite | kait-api (the JDBC driver is the application's) |
 | `kait-tools-sql` | Experimental tools that list, describe and query a SQLite database read-only | kait-api (the JDBC driver is the application's) |
 | `kait-bom` | Every published module at one version, no code | none; constrains Kait's own modules only |
@@ -365,7 +366,7 @@ every other artifact has its own subpackage
   | KAIT-E213 | Tool name does not match `^[a-zA-Z0-9_-]{1,64}$`, at registration or MCP import (`KaitConfigurationException`) |
   | KAIT-E214 | Retry setting rejected: `initialBackoff`, `maxBackoff` or `maxRetryAfter` not positive and finite, `maxBackoff` under `initialBackoff`, or `maxRetries` negative; the retry middleware or `ToolRetryPolicy.Transient` was not built (`KaitConfigurationException`) |
   | KAIT-E215 | A run scope's operation id reused for a different tool or different arguments; that call not executed (`KaitConfigurationException`) |
-  | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two tools with one name (at registration or build), a tool declared with `requireApproval` and no `executionStore`, a `toolCallLimitMiddleware` for a tool the agent does not have, a `requireApproval` `expiresIn` or `lease` that is not positive and finite, a kait-mcp `callTimeout` or a `sqlTools`, `sheetTools`, `SheetFile` or `readPdf` limit out of range, or a `childAgent` whose store has no run leases or is not its parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`) |
+  | KAIT-E216 | Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two tools with one name (at registration or build), a tool declared with `requireApproval` and no `executionStore`, a `toolCallLimitMiddleware` for a tool the agent does not have, a `requireApproval` `expiresIn` or `lease` that is not positive and finite, a kait-mcp `callTimeout`, a `sqlTools`, `sheetTools`, `SheetFile` or `readPdf` limit or a `codeTools` or `CodeSandbox.docker` setting out of range, or a `childAgent` whose store has no run leases or is not its parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`) |
   | KAIT-E217 | `createSchema()` or `migrateSchema()` of a JDBC store found a table without the columns this version reads and writes (or, for the conversation tables, without `conversation_id` as its key), a schema marker with another version, a run lease table already there before the move to version 5 or a run record table before the move to version 6, a run lease row it cannot read, a conversation table without a marker, or a PostgreSQL conversation table name whose last part is over 56 characters; or a store read a stored row whose payload format, fields or state it does not know; nothing created or changed (`KaitConfigurationException`, kait-store-jdbc, experimental) |
   | KAIT-E218 | Write tool declared with `repeat = WriteRepeat.NewWrite` called through the tool port of a run scope with an execution store, outside `durableStep`; not executed, pass a key function or call it inside `durableStep` (`KaitConfigurationException`, experimental) |
   | KAIT-E219 | `start`, `resume` or `streamTurn` of an `Agent` whose runtime does not override them, or a `childAgent` given an agent that `createAgent { }` did not build; nothing run (`KaitConfigurationException`, experimental) |
@@ -389,6 +390,11 @@ every other artifact has its own subpackage
   | KAIT-E237 | `readPdf` stopped at one of its limits, which the message names: file size, pages, characters, unpacked data, the table of a font or time, or while four earlier reads had not stopped yet; no page returned (`KaitConfigurationException`, kait-rag-pdf, experimental) |
   | KAIT-E238 | `readPdf` found no text on any page, as in a scan; nothing to index (`KaitConfigurationException`, kait-rag-pdf, experimental) |
   | KAIT-E239 | `readChildren` refused the call before any branch ran, and nothing was stored: no branch, more than 16, a blank key, a key that holds `/`, two branches with one key, an n of `Keep.first` or `Keep.atLeast` below 1 or above the number of branches, or an answer type without a serializer or with an interface or open class in it (`KaitConfigurationException`, kait-strategies, experimental) |
+  | KAIT-E240 | `CodeSandbox.docker` could not ask the Docker daemon, and no program ran: the `docker` command is missing, or the daemon did not answer or answered something Kait cannot read (`KaitConfigurationException`, kait-tools-code, experimental) |
+  | KAIT-E241 | `CodeSandbox.docker` found a daemon without a condition the module needs, which the message names, and no program ran: it is not Linux, has no seccomp, cannot limit memory, swap, processes or processor time, has the cgroup driver `none`, does not have the `runtime` asked for, or has no user namespace while `requireUserNamespace` is set (`KaitConfigurationException`, kait-tools-code, experimental) |
+  | KAIT-E242 | The image given to `CodeSandbox.docker` is not present locally, or lacks `sh`, `tar`, `timeout` or `python3`; it was not pulled, and no program ran (`KaitConfigurationException`, kait-tools-code, experimental) |
+  | KAIT-E243 | A container kait-tools-code created is not what it asked for, or `docker create` printed a warning; the container was removed without being started, and the run failed (`KaitConfigurationException`, kait-tools-code, experimental) |
+  | KAIT-E244 | The `results` directory of `CodeSandbox.docker` cannot be used, and no program ran: it cannot be created or written, belongs to another user, or can be written by other users (`KaitConfigurationException`, kait-tools-code, experimental) |
   | KAIT-E245 | An execution store that does not list its runs by status or idempotency key (the default `listRuns`); no run was looked for (`KaitConfigurationException`, experimental) |
   | KAIT-E246 | An execution store that does not keep the configurations its runs used (the default `RunRecords.runConfigurations`); nothing was read (`KaitConfigurationException`, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
@@ -480,7 +486,8 @@ every other artifact has its own subpackage
   `runIdFor`, `kaitStructuredOutput`); the MCP adapter (`mcpTools`, `pinnedMcpTools`,
   `Server.kaitTools`); `openTelemetryListener` in kait-otel;
   `sqlTools` and `ReadOnlyDatabase` in kait-tools-sql; `readChildren` and
-  `Keep` in kait-strategies; and all of kait-rag,
+  `Keep` in kait-strategies; `codeTools` and
+  `CodeSandbox` in kait-tools-code; and all of kait-rag,
   kait-rag-pdf and kait-tools-sheets.
   Everything else is stable and graduates only by removing the
   annotation in a release note.
@@ -656,8 +663,9 @@ kait/
 ├── kait-bom/          the versions of all of the above, no code
 ├── kait-rag-pdf/      experimental, unpublished
 ├── kait-strategies/   experimental, unpublished
+├── kait-tools-code/   experimental, unpublished
 ├── kait-tools-sheets/ experimental, unpublished
-├── examples/          nineteen example projects
+├── examples/          twenty example projects
 ├── proofs/
 │   └── koog-bridge/   unpublished proof over Koog primitives
 ├── preflight/         consumer builds run by ./gradlew preflight

@@ -26,6 +26,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | N | Strategies: `readChildren` keeps all, the first n or at least n; failures, timeouts and cancelled branches; writes refused; stops between the stored rows; refused calls; two workers without a lease. Each case on the in-memory store, SQLite and PostgreSQL (`ReadChildrenCases`, 24 cases, 72 runs) | `kait-strategies/src/test` | 24 |
 | O | Uploaded sheets: what a CSV field or a workbook cell becomes, limits on size, rows, characters and time, damaged and protected files, the import into SQLite and what a reader sees during it, the tools' contract | `kait-tools-sheets/src/test` | 74 |
 | P | Text of a PDF: one part for each page, pages without text, damaged and protected files, limits on size, memory and time, the report on unread pages inside the caller's scope | `kait-rag-pdf/src/test` | 50 |
+| Q | Code tool: the exact `docker` commands, what a start and a run refuse, the returned tar, stored results, the sweep of leftovers, the tool's contract, against a fake `docker` command; what a program reaches in a real container, skipped without a daemon | `kait-tools-code/src/test` | 83 |
 
 Sections B, C and D share `kait-core/src/test` (1648 tests) and are split by file name rather than by module.
 `kait-store-jdbc` adds 191 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set.
@@ -601,6 +602,24 @@ maintainer decision before it becomes a fix, and the test flips when the behavio
     - when a `durableStep` is rerun under a new version, under a new key (`ResumedOperationIdTest`)
 - No test in any gate talks to a real provider, a real MCP server or a real executor of another framework. They use
   `FakeModel`, Ktor's test host and mock engine, scripted transports and a scripted executor.
+- Containers: the tests of `kait-tools-code` against the fake `docker`
+  command show what the module asks for and refuses, not what a daemon
+  does with it. The ones that start containers are assumption-skipped
+  where no container can start, and no gate runs them;
+  `kait-tools-code/docker-tests.sh` does, on a machine with Docker. It
+  ran last on commit d4765b2d, on Linux (WSL2 kernel 6.18), Docker
+  Engine 29.1.3, systemd cgroup driver, cgroup v2, built-in seccomp
+  profile, not rootless: of 22 tests that start containers 19 passed and
+  one failed, `halfGigabyteOfOutputLeavesJvmHeapFlat`, most likely by a
+  fault in the test's own Python program. The one for the `runsc` runtime
+  and the one for a rootless or user-namespace daemon did not run,
+  because that daemon had neither. Not run: rootless, user namespaces,
+  `runsc`, Docker Desktop on macOS and Windows, cgroup v1, other container
+  engines. `outputLargerThanTheJvmHeapComesBack`,
+  `fileWithHolesMeetsTheBoundOnWhatIsSentBack` and
+  `programThatWritesIntoTheWrappersStreamMeetsTheSameBound` replace the
+  failed test and have not run on a daemon, nor has the script inside the
+  container since it starts one process less.
 - PostgreSQL store contracts are assumption-skipped without `KAIT_TEST_POSTGRES_URL`, in `preflight` and in the Docker
   gates of RELEASING.md step 3, so a green local run says nothing about them. `preflight` ends with a line that says how
   many were skipped and that `requirePostgresSuite` is required before a release. The Central upload runs them first

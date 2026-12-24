@@ -18,5 +18,6 @@ kait-rag         published    experimental
 kait-rag-pdf     unpublished  experimental
 kait-store-jdbc  published    experimental
 kait-strategies  unpublished  experimental
+kait-tools-code  unpublished  experimental
 kait-tools-sheets unpublished  experimental
 kait-tools-sql   published    experimental

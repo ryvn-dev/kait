@@ -35,6 +35,7 @@ This index lists every page, by kind. If you are new here, start with the [quick
 
 - [Answers from your documents](guide/retrieval.md): search as a tool, a scope for each caller, citations you can check (experimental)
 - [SQL tools](guide/sql-tools.md): the model reads a SQLite database and cannot write to it (experimental)
+- [Code tools](guide/code-tools.md): the model writes a Python program that runs in a Docker container, with what that isolates and what it does not (experimental)
 
 ### Test and run
 

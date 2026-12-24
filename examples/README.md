@@ -9,11 +9,11 @@ approval.
 - [`tools-module-template`](tools-module-template) — a module of tools for other people's agents, to copy: it
   depends on `kait-api` alone ([guide](../docs/guide/tools-module.md)).
 
-Fourteen small apps under `examples/`, each one file of application code
+Fifteen small apps under `examples/`, each one file of application code
 plus tests that run on `FakeModel`. With `OPENAI_API_KEY` set they call
 a real model; without it they say so and fall back to a fake one,
-except `approval-ktor-postgres` and `child-agent`, whose models are
-always scripted.
+except `approval-ktor-postgres`, `child-agent` and `code-chart`, whose
+models are always scripted.
 
 - [`ktor-chat`](ktor-chat) — a Ktor chat endpoint with one
   tool behind Basic auth, so every user gets their own history.
@@ -56,6 +56,11 @@ always scripted.
   experimental turn routes and the JDBC execution store (SQLite or
   PostgreSQL), decided by a second person and resumed after a restart;
   two demo principals, no authentication of its own.
+- [`code-chart`](code-chart) — rows in a CSV file become a chart: the
+  scripted model writes a plotting program, it runs in a Docker container
+  with the experimental `kait-tools-code`, and the PNG comes back through
+  `onFile`. Needs a Docker daemon and the image built from the example's
+  Dockerfile.
 
 Run one from the repository root:
 
@@ -75,7 +80,7 @@ coordinates instead: `implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")` b
 `kait-middleware` and `kait-openai`; add `io.github.ryvn-dev:kait-ktor` for the Ktor routes and
 `io.github.ryvn-dev:kait-test` for `FakeModel` in tests. The experimental JDBC stores are
 `io.github.ryvn-dev:kait-store-jdbc`; `kait-mcp`, `kait-otel`, `kait-tools-sql` and `kait-rag` are published after
-0.2.0-alpha.2. `kait-rag-pdf`, `kait-strategies` and
+0.2.0-alpha.2. `kait-rag-pdf`, `kait-strategies`, `kait-tools-code` and
 `kait-tools-sheets` are not published.
 
 `ktor-chat` puts `kait-test` on its main class path on purpose: without `OPENAI_API_KEY` it answers from

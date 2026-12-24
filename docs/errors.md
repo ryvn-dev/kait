@@ -464,9 +464,9 @@ A run scope's operation id reused for a different tool or different arguments; t
 Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two
 tools with one name (at registration or build), a tool declared with `requireApproval` and no `executionStore`, a
 `toolCallLimitMiddleware` for a tool the agent does not have, a `requireApproval` `expiresIn` or `lease` that is not
-positive and finite, a kait-mcp `callTimeout` or a `sqlTools`, `sheetTools`, `SheetFile` or `readPdf` limit out of
-range, or a `childAgent` whose store has no run leases or is not its parent's, or that nests more than 8 deep; nothing
-built (`KaitConfigurationException`).
+positive and finite, a kait-mcp `callTimeout`, a `sqlTools`, `sheetTools`, `SheetFile` or `readPdf` limit or a
+`codeTools` or `CodeSandbox.docker` setting out of range, or a `childAgent` whose store has no run leases or is not its
+parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`).
 
 **What to do:** Fix the setting the message names; the defaults are in [Production](guide/production.md#defaults).
 
@@ -684,6 +684,52 @@ branches, or an answer type without a serializer or with an interface or open cl
 **What to do:** Do what the message names. Give each branch its own key without a slash, ask more than 16 branches in
 several calls with their own ids, and return one type from every branch that kotlinx.serialization can store: a
 `String`, or a class marked `@Serializable` ([Ask several, keep n](guide/ask-several.md)).
+
+### KAIT-E240
+
+`CodeSandbox.docker` could not ask the Docker daemon, and no program ran: the `docker` command is missing, or the
+daemon did not answer or answered something Kait cannot read (`KaitConfigurationException`, kait-tools-code,
+experimental).
+
+**What to do:** Run the command the message names in a shell on the same machine. Install Docker or put `docker` on
+the `PATH` of this process, start the daemon, and let the process's user reach it ([code tools](guide/code-tools.md)).
+
+### KAIT-E241
+
+`CodeSandbox.docker` found a daemon without a condition the module needs, which the message names, and no program ran:
+it is not Linux, has no seccomp, cannot limit memory, swap, processes or processor time, has the cgroup driver `none`,
+does not have the `runtime` asked for, or has no user namespace while `requireUserNamespace` is set
+(`KaitConfigurationException`, kait-tools-code, experimental).
+
+**What to do:** Fix the daemon or point `docker` at another one. Register the runtime with the daemon, or leave
+`runtime` out; run the daemon rootless or with user namespaces, or decide that you accept one without and leave
+`requireUserNamespace` at `false` ([what it isolates](guide/code-tools.md#what-it-isolates-and-what-it-does-not)).
+
+### KAIT-E242
+
+The image given to `CodeSandbox.docker` is not present locally, or lacks `sh`, `tar`, `timeout` or `python3`; it was
+not pulled, and no program ran (`KaitConfigurationException`, kait-tools-code, experimental).
+
+**What to do:** Pull or build the image on the daemon's machine before the application starts, such as `docker pull
+python:3.13-slim`; add the command the message names to your own image ([the image](guide/code-tools.md#the-image)).
+
+### KAIT-E243
+
+A container kait-tools-code created is not what it asked for, or `docker create` printed a warning; the container was
+removed without being started, and the run failed (`KaitConfigurationException`, kait-tools-code, experimental).
+
+**What to do:** The message names the field or the warning. Something between Kait and the daemon changes containers
+or cannot apply a limit: look at the daemon's configuration, its version and any plugin or proxy in front of it. Kait
+has no setting that skips the check.
+
+### KAIT-E244
+
+The `results` directory of `CodeSandbox.docker` cannot be used, and no program ran: it cannot be created or written,
+belongs to another user, or can be written by other users (`KaitConfigurationException`, kait-tools-code,
+experimental).
+
+**What to do:** Pass a `results` directory that belongs to the user of this process and that nobody else can write, or
+let Kait create it.
 
 ### KAIT-E245
 
