@@ -307,3 +307,5 @@ class dev.ryvn.kait.RevokedDelegationTest = approval/guardrail/budget
 class dev.ryvn.kait.EndedDelegationTest = approval/guardrail/budget
 class dev.ryvn.kait.CancelledBeforeRecordTest = timeout
 class dev.ryvn.kait.middleware.SettlementProductTest = matched only
+class dev.ryvn.kait.TimeoutOfAnotherBoundTest = timeout
+class dev.ryvn.kait.middleware.MiddlewareManifestTest = matched only
