@@ -80,8 +80,8 @@ coordinates instead: `implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")` b
 `kait-middleware` and `kait-openai`; add `io.github.ryvn-dev:kait-ktor` for the Ktor routes and
 `io.github.ryvn-dev:kait-test` for `FakeModel` in tests. The experimental JDBC stores are
 `io.github.ryvn-dev:kait-store-jdbc`; `kait-mcp`, `kait-otel`, `kait-tools-sql` and `kait-rag` are published after
-0.2.0-alpha.2. `kait-rag-pdf`, `kait-strategies`, `kait-tools-code` and
-`kait-tools-sheets` are not published.
+0.2.0-alpha.2. `kait-rag-langchain4j`, `kait-rag-pdf`, `kait-strategies`,
+`kait-tools-code` and `kait-tools-sheets` are not published.
 
 `ktor-chat` puts `kait-test` on its main class path on purpose: without `OPENAI_API_KEY` it answers from
 `FakeModel` so it runs offline. In your own application, keep `kait-test` in `testImplementation`.
