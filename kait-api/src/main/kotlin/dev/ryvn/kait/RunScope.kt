@@ -412,6 +412,7 @@ public abstract class KaitRunScope<C> {
         block: suspend KaitRunScope<C>.() -> T,
     ): T {
         val finished = withTimeoutOrNull(timeout) { DeadlineResult(block()) } ?: throw KaitTimeoutException(timeout)
+            .withBound("withDeadline", "Its block had not ended. Raise the timeout passed to withDeadline, or shorten the block.")
         return finished.value
     }
 }

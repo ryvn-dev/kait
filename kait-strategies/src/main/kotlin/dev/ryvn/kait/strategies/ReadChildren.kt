@@ -223,8 +223,11 @@ private class Join<T>(
             val ended = withContext(NonCancellable) { withTimeoutOrNull(CANCELLED_BRANCH_WAIT) { jobs.values.joinAll() } } != null
             if (!ended && verdict != null) {
                 val running = jobs.filterValues { !it.isCompleted }.keys
-                throw KaitTimeoutException(CANCELLED_BRANCH_WAIT)
-                    .withStillRunning("${named(running)} of readChildren '$id' had not ended after being cancelled (a branch must end when it is cancelled: this wait is not the agent's timeout)")
+                throw KaitTimeoutException(CANCELLED_BRANCH_WAIT).withBound(
+                    "The wait of readChildren '$id' for its cancelled branches",
+                    "${named(running).replaceFirstChar(Char::uppercase)} had not ended, so the kept keys were not stored. " +
+                        "A branch must end when it is cancelled: do not catch CancellationException in it, and keep blocking work off the caller's thread.",
+                )
             }
         }
         return when (val end = verdict) {
@@ -307,7 +310,13 @@ private class Join<T>(
     private fun atTimeout(): Verdict {
         if (keep is Keep.AtLeast && answered.size >= keep.n) return Verdict.Kept(answered.toList())
         val limit = timeout ?: Duration.INFINITE
-        return Verdict.Failed(KaitTimeoutException(limit).withStillRunning("${named(pending)} of readChildren '$id' ${if (pending.size == 1) "was" else "were"} still running (this is the timeout passed to readChildren: raise that argument)"))
+        return Verdict.Failed(
+            KaitTimeoutException(limit).withBound(
+                "readChildren '$id'",
+                "${named(pending).replaceFirstChar(Char::uppercase)} ${if (pending.size == 1) "was" else "were"} still running. " +
+                    "Raise the timeout argument of readChildren, or pass Keep.atLeast(n) to go on with the answers there are.",
+            ),
+        )
     }
 
     /**

@@ -55,6 +55,10 @@ class DeadlineOwnershipTest {
 
         val timeout = assertIs<KaitTimeoutException>(failure)
         assertEquals(50.milliseconds, timeout.timeout)
+        assertEquals(
+            "KAIT-E103: withDeadline timed out after 50ms. Its block had not ended. Raise the timeout passed to withDeadline, or shorten the block.",
+            timeout.message,
+        )
     }
 
     @Test

@@ -95,6 +95,11 @@ pre-release: the API may change in any 0.x version.
 
 ### Changed
 
+- A timeout of `withDeadline` or of `readChildren` now names that bound and
+  where to raise it; it said "Agent run timed out" and gave the advice
+  for the agent's `timeout`. The code stays KAIT-E103.
+  `KaitTimeoutException.withBound(bound, advice)` (experimental) makes
+  such a copy for a bound of your own.
 - `onlyWhen` of `requireApproval` (experimental) is a `suspend` function,
   so it can read a limit from a database or a service. Source stays the
   same; code compiled against 0.2.0-alpha.2 or earlier that calls

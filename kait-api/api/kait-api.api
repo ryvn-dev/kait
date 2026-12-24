@@ -728,6 +728,7 @@ public final class dev/ryvn/kait/KaitTimeoutException : dev/ryvn/kait/KaitExcept
 	public synthetic fun <init> (JLjava/lang/Throwable;ZLkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getPerModelCall ()Z
 	public final fun getTimeout-UwyO8pc ()J
+	public final fun withBound (Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/KaitTimeoutException;
 	public final fun withStillRunning (Ljava/lang/String;)Ldev/ryvn/kait/KaitTimeoutException;
 }
 
