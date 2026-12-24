@@ -46,13 +46,18 @@ class PayoutRequest(val principal: String, val tenant: String, val invoiceVersio
 @Serializable
 data class PayoutReceipt(val receiptId: String, val invoiceId: String, val amountUsd: Int, val idempotencyKey: String)
 
+/** What the write tool needs of the payment service; in production a client of it. */
+interface PaymentService {
+    suspend fun payOnce(draft: PayoutDraft, key: String): PayoutReceipt
+}
+
 /** In-memory stand-in for a payment service that deduplicates by idempotency key. */
-class Payouts {
+class Payouts : PaymentService {
     private val byKey = mutableMapOf<String, PayoutReceipt>()
     var paidCount: Int = 0
         private set
 
-    fun payOnce(draft: PayoutDraft, key: String): PayoutReceipt =
+    override suspend fun payOnce(draft: PayoutDraft, key: String): PayoutReceipt =
         byKey.getOrPut(key) {
             paidCount++
             PayoutReceipt("receipt-$paidCount", draft.invoiceId, draft.amountUsd, key)
@@ -216,7 +221,7 @@ private fun payoutArguments(draft: PayoutDraft): JsonObject = buildJsonObject {
 }
 
 /** The tool is declared with `requireApproval`, so a model that calls it by itself pays nothing. */
-fun payoutAgent(chatModel: ChatModel, payouts: Payouts, store: ExecutionStore): Agent<PayoutRequest> =
+fun payoutAgent(chatModel: ChatModel, payouts: PaymentService, store: ExecutionStore): Agent<PayoutRequest> =
     createAgent<PayoutRequest> {
         model = chatModel
         executionStore = store
