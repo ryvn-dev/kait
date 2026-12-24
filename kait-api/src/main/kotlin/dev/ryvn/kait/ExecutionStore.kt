@@ -35,7 +35,8 @@ import java.time.Instant
  *   outside the run and never hold its version. Rejected: a decision that bumps the run version, which would fail the
  *   run's own next write for no reason.
  * - Payloads are JSON the store gives back as it took it. Kait's stores also read what the runtime wrote in one, such as
- *   an intent's tool and idempotency key, to find a step by it; a payload without that is stored all the same. The one
+ *   an intent's tool and idempotency key, to find a step by it, and an intent's `limits`, to hold what the call counts
+ *   ([limitTotal]); a payload without that is stored all the same. The one
  *   thing they do not give back in place is the whole text of a cut tool output, which [stepOutput] reads. A store
  *   persists payloads in its own versioned envelope and refuses a format it cannot read; no public Kait class is
  *   serialized, so changing one never changes stored data. Version your own payloads inside them.
@@ -149,6 +150,30 @@ public interface ExecutionStore {
         )
         return (text as? JsonPrimitive)?.takeIf { it.isString }?.content
     }
+
+    /**
+     * Experimental: the stored total [key], which the calls of tools with a limit (`limitTotal`) count toward, and 0 of both
+     * for a key nothing counted.
+     *
+     * A store that has it keeps the total with the steps. An intent's field `limits` is a list of
+     * `{"name", "key", "amount", "max"}`, no key twice, the amounts from 1 and [LimitTotal.used] plus [LimitTotal.held]
+     * whole numbers to 2^53. [startStep] holds each amount in the change that records the start, and refuses the start with
+     * [ExecutionConflictReason.LimitReached] when `used + held + amount` would pass `max`; a null `max`, which is legal only
+     * beside an `approvalId`, holds the amount all the same, since a person let the call go over. [completeStep] of that
+     * step moves the amounts from held to used and [failStep] drops them, each in its own change and once, however often
+     * the same end is recorded. A run that is removed while a step of it has no end leaves what the step holds in `used`.
+     *
+     * The runtime asks it before a call of such a tool starts. The default throws KaitConfigurationException KAIT-E249 for a
+     * store that does not count, so that the call does not run uncounted.
+     */
+    @ExperimentalKaitApi
+    public suspend fun limitTotal(key: String): LimitTotal = throw KaitConfigurationException(
+        "KAIT-E249",
+        "This execution store does not count toward the limits of a tool, so nothing was counted and the tool did not run. " +
+            "Use InMemoryExecutionStore or JdbcExecutionStore. In a store that wraps one of them, add override suspend fun " +
+            "limitTotal(key: String) = inner.limitTotal(key), or compile it again when it delegates with 'by'; in a store " +
+            "of your own, hold the amounts of an intent's limits in startStep as ExecutionStore.limitTotal says.",
+    )
 
     /**
      * Records a pending approval [approvalId] on run [runId] for [binding] that expires at [expiresAt] and returns the
@@ -780,6 +805,13 @@ public enum class ExecutionConflictReason {
      * are told apart by nothing, so a caller learns nothing about a run that is not theirs.
      */
     RunNotFound,
+
+    /**
+     * The step was not started, because what its call counts would take a stored total ([ExecutionStore.limitTotal]) over
+     * its limit. Nothing was held or recorded, and the call did not run. In a turn the model reads the limit's text and the
+     * turn goes on.
+     */
+    LimitReached,
 }
 
 /**
@@ -787,8 +819,8 @@ public enum class ExecutionConflictReason {
  * deciding again. Unlike other Kait exceptions its [outcome] depends on [reason]: `UnknownOutcome` for
  * [ExecutionConflictReason.StepOutcomeUnknown], `Rejected` for [ExecutionConflictReason.ApprovalDecided],
  * [ExecutionConflictReason.ApprovalExpired], [ExecutionConflictReason.ApproverRefused],
- * [ExecutionConflictReason.ApprovalBindingMismatch] and [ExecutionConflictReason.RunNotFound], and
- * `CheckpointFailure` for every other reason.
+ * [ExecutionConflictReason.ApprovalBindingMismatch], [ExecutionConflictReason.RunNotFound] and
+ * [ExecutionConflictReason.LimitReached], and `CheckpointFailure` for every other reason.
  *
  * The longer constructor also takes what is known of the start of [step], [startedHere] and [leaseUntil].
  */
@@ -824,7 +856,7 @@ public class ExecutionConflictException(
         ExecutionConflictReason.StepOutcomeUnknown -> RunOutcome.UnknownOutcome
         ExecutionConflictReason.ApprovalDecided, ExecutionConflictReason.ApprovalExpired,
         ExecutionConflictReason.ApproverRefused, ExecutionConflictReason.ApprovalBindingMismatch,
-        ExecutionConflictReason.RunNotFound,
+        ExecutionConflictReason.RunNotFound, ExecutionConflictReason.LimitReached,
         -> RunOutcome.Rejected
         else -> RunOutcome.CheckpointFailure
     },
@@ -966,6 +998,10 @@ private fun conflictMessage(
             "No run '$runId' for this owner in the execution store, so nothing was resumed or recorded. Resume with " +
                 "the run id start returned and the owner it was started for, taken from the authenticated session, " +
                 "through an agent built with the same execution store."
+        ExecutionConflictReason.LimitReached ->
+            "$stepName was not started, because its call would take a stored total over the limit its tool declares, so " +
+                "nothing was held or recorded and the call did not run. Read the total with limitTotal; it goes down when a " +
+                "started step that holds some of it is recorded as failed, and a new period needs a new key."
     }
 }
 

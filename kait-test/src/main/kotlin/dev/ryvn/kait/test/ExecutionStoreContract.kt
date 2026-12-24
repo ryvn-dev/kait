@@ -8,6 +8,7 @@ import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.LimitTotal
 import dev.ryvn.kait.RunOutcome
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
@@ -28,6 +29,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -53,7 +55,8 @@ import java.util.Base64
  * the concurrency and restart cases cross instances. Hooks run on the test thread; [disposeStore] runs after every
  * case, including failures, and a hook exception fails the case. A store that does not implement `listRuns` passes the case
  * about it when every such call throws KAIT-E245, as the default does. One that wraps another store and does not forward
- * `stepOutput` passes when reading a kept output throws KAIT-E251, as the default does.
+ * `stepOutput` passes when reading a kept output throws KAIT-E251, as the default does. The cases about the limits of a tool
+ * pass for a store whose `limitTotal` throws KAIT-E249, as the default does: the runtime then runs no call that counts.
  */
 @ExperimentalKaitApi
 public abstract class ExecutionStoreContract {
@@ -927,6 +930,128 @@ public abstract class ExecutionStoreContract {
     }
 
     @Test
+    public fun `a started step holds what its call counts, and its end moves that to used or drops it`(): Unit = runBlocking {
+        if (!counts()) return@runBlocking
+        assertEquals(LimitTotal(0, 0), store.limitTotal("refunds/customer-1"))
+
+        val held = store.startStep(RUN, book, counting(100, "refunds/customer-1" to 60), newRun())
+        assertEquals(LimitTotal(0, 60), openSameStorage(clock).limitTotal("refunds/customer-1"))
+        val used = store.completeStep(RUN, book, result, held)
+        assertEquals(LimitTotal(60, 0), store.limitTotal("refunds/customer-1"))
+
+        val again = store.startStep(RUN, search, counting(100, "refunds/customer-1" to 40), used)
+        assertEquals(LimitTotal(60, 40), store.limitTotal("refunds/customer-1"))
+        store.failStep(RUN, search, error, again)
+        assertEquals(LimitTotal(60, 0), store.limitTotal("refunds/customer-1"))
+        assertEquals(LimitTotal(0, 0), store.limitTotal("refunds/customer-2"))
+    }
+
+    @Test
+    public fun `a step whose outcome is unknown keeps its hold until it is reconciled, which settles it once`(): Unit = runBlocking {
+        if (!counts()) return@runBlocking
+        val first = store.startStep(RUN, book, counting(100, "refunds" to 60), newRun())
+        val second = store.startStep(RUN, search, counting(100, "refunds" to 30), first)
+        val saved = store.saveRun(RUN, RunStatus.Waiting, state("somebody has to look"), second)
+
+        val restarted = openSameStorage(clock)
+        assertEquals(LimitTotal(0, 90), restarted.limitTotal("refunds"))
+
+        val completed = restarted.completeStep(RUN, book, result, saved)
+        assertEquals(completed, restarted.completeStep(RUN, book, result, saved))
+        assertEquals(LimitTotal(60, 30), store.limitTotal("refunds"))
+        val failed = restarted.failStep(RUN, search, error, completed)
+        assertEquals(failed, restarted.failStep(RUN, search, error, completed))
+        assertEquals(LimitTotal(60, 0), store.limitTotal("refunds"))
+    }
+
+    @Test
+    public fun `a start that would take a total over its limit is refused, and neither recorded nor held`(): Unit = runBlocking {
+        if (!counts()) return@runBlocking
+        val held = store.startStep(RUN, book, counting(100, "refunds" to 60), newRun())
+
+        val refused = conflictOf { store.startStep(RUN, search, counting(100, "tickets" to 1, "refunds" to 41), held) }
+
+        assertEquals(ExecutionConflictReason.LimitReached, refused.reason)
+        assertEquals(RunOutcome.Rejected, refused.outcome)
+        assertFalse("refunds" in refused.message!!, "a key may name a customer, so the message does not hold it: ${refused.message}")
+        assertEquals(LimitTotal(0, 60), store.limitTotal("refunds"))
+        assertEquals(LimitTotal(0, 0), store.limitTotal("tickets"))
+        val stored = store.loadRun(RUN)!!
+        assertEquals(held, stored.run.version)
+        assertEquals(listOf(book), stored.steps.map { it.step })
+        store.startStep(RUN, search, counting(100, "tickets" to 1, "refunds" to 40), held)
+        assertEquals(LimitTotal(0, 100), store.limitTotal("refunds"))
+        assertEquals(LimitTotal(0, 1), store.limitTotal("tickets"))
+    }
+
+    @Test
+    public fun `a call a person let go over its limit is held, and later calls without a person are refused`(): Unit = runBlocking {
+        if (!counts()) return@runBlocking
+        val used = store.completeStep(RUN, book, result, store.startStep(RUN, book, counting(100, "refunds" to 90), newRun()))
+        val approved = JsonObject(counting(null, "refunds" to 60) + ("approvalId" to JsonPrimitive("ap-1")))
+
+        val over = store.startStep(RUN, search, approved, used)
+        assertEquals(LimitTotal(90, 60), store.limitTotal("refunds"))
+        val refused = conflictOf { store.startStep(RUN, StepKey("small", 1), counting(100, "refunds" to 1), over) }
+        assertEquals(ExecutionConflictReason.LimitReached, refused.reason)
+        store.completeStep(RUN, search, result, over)
+        assertEquals(LimitTotal(150, 0), store.limitTotal("refunds"))
+    }
+
+    @Test
+    public fun `a list of limits that cannot be counted is refused before anything changes`(): Unit = runBlocking {
+        if (!counts()) return@runBlocking
+        val version = newRun()
+
+        rejects { store.startStep(RUN, book, counting(100, "refunds" to -1), version) }
+        rejects { store.startStep(RUN, book, counting(100, "refunds" to 1.5), version) }
+        rejects { store.startStep(RUN, book, counting(100, "refunds" to (1L shl 53) + 1), version) }
+        rejects { store.startStep(RUN, book, counting(-1, "refunds" to 1), version) }
+        rejects { store.startStep(RUN, book, counting(100, "refunds" to 1, "refunds" to 1), version) }
+        rejects { store.startStep(RUN, book, counting(100, " " to 1), version) }
+        rejects { store.startStep(RUN, book, counting(null, "refunds" to 1), version) }
+
+        assertEquals(StoredRun(RunSnapshot(RUN, RunStatus.Running, state("created"), version), emptyList(), emptyList()), store.loadRun(RUN))
+        assertEquals(LimitTotal(0, 0), store.limitTotal("refunds"))
+        store.startStep(RUN, book, buildJsonObject { putJsonArray("limits") { add("an application's own field") } }, version)
+    }
+
+    @Test
+    public fun `concurrent starts of eight runs under one limit from two store instances never hold more than it`(): Unit = runBlocking {
+        if (!counts()) return@runBlocking
+        val runs = (0 until WRITERS).map { "run-$it" to store.saveRun("run-$it", RunStatus.Running, state("created"), RunSnapshot.NO_VERSION) }
+
+        val outcomes = race { writer, store ->
+            val (runId, version) = runs[writer]
+            started { store.startStep(runId, book, counting(100, "refunds" to 30), version) }
+        }
+
+        outcomes.filter { it.second.isFailure }.forEach { (_, outcome) ->
+            assertEquals(ExecutionConflictReason.LimitReached, conflictIn(outcome).reason)
+        }
+        assertEquals(3, outcomes.count { it.second.isSuccess })
+        assertEquals(LimitTotal(0, 90), store.limitTotal("refunds"))
+        val ended = race { writer, store ->
+            outcomes[writer].second.getOrNull()?.let { version -> started { store.completeStep("run-$writer", book, result, version) } }
+        }
+        ended.forEach { it.second.getOrThrow() }
+        assertEquals(LimitTotal(90, 0), second.limitTotal("refunds"))
+    }
+
+    @Test
+    public fun `a run removed with a step that has no end leaves what the step held as used`(): Unit = runBlocking {
+        if (!counts()) return@runBlocking
+        val completed = store.completeStep(RUN, book, result, store.startStep(RUN, book, counting(100, "refunds" to 10), newRun()))
+        val open = store.startStep(RUN, search, counting(100, "refunds" to 60), completed)
+        store.saveRun(RUN, RunStatus.Finished, state("given up"), open)
+        assertEquals(LimitTotal(10, 60), store.limitTotal("refunds"))
+        if (!removeFinishedRun(store, RUN)) return@runBlocking
+
+        assertNull(store.loadRun(RUN))
+        assertEquals(LimitTotal(70, 0), store.limitTotal("refunds"))
+    }
+
+    @Test
     public fun `concurrent run saves on one version from two store instances have exactly one winner`(): Unit = runBlocking {
         val base = newRun()
 
@@ -1037,6 +1162,41 @@ public abstract class ExecutionStoreContract {
         )
     }
 
+    /** Whether the store counts toward the limits of a tool; one that does not refuses every question about a total. */
+    private suspend fun counts(): Boolean {
+        if (codeOf { store.limitTotal("refunds") } != "KAIT-E249") return true
+        assertEquals("KAIT-E249", codeOf { store.limitTotal("tickets") })
+        return false
+    }
+
+    /** The intent of a tool call that counts [amounts] by key, each toward a limit of [max]. */
+    private fun counting(max: Long?, vararg amounts: Pair<String, Number>): JsonObject = buildJsonObject {
+        put("v", 1)
+        put("tool", "refund")
+        putJsonArray("limits") {
+            amounts.forEachIndexed { index, (key, amount) ->
+                addJsonObject {
+                    put("name", "total:refund#${index + 1}")
+                    put("key", key)
+                    put("amount", amount)
+                    put("max", max)
+                }
+            }
+        }
+    }
+
+    /** What [change] returns, made again when only the database's own contention refused it. */
+    private suspend fun started(change: suspend () -> Long): Long {
+        repeat(CONTENDED) {
+            try {
+                return change()
+            } catch (e: ExecutionConflictException) {
+                if (e.reason != ExecutionConflictReason.StaleVersion) throw e
+            }
+        }
+        return change()
+    }
+
     private suspend fun newRun(): Long = store.saveRun(RUN, RunStatus.Running, state("created"), RunSnapshot.NO_VERSION)
 
     /**
@@ -1118,6 +1278,7 @@ public abstract class ExecutionStoreContract {
     private companion object {
         const val RUN = "run-1"
         const val WRITERS = 8
+        const val CONTENDED = 20
 
         /** Numbers a store changes when it keeps JSON in a column type that reads them as numbers. */
         const val NUMBERS =
