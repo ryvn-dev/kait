@@ -140,6 +140,10 @@ public final class dev/ryvn/kait/core/RetryMiddleware : dev/ryvn/kait/AgentMiddl
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class dev/ryvn/kait/core/StoredToolWritesKt {
+	public static final fun toolWrites (Ldev/ryvn/kait/StoredRun;)Ljava/util/List;
+}
+
 public final class dev/ryvn/kait/core/ToolCallLimitMiddleware : dev/ryvn/kait/AgentMiddleware {
 	public fun <init> (I)V
 	public fun afterAgent (Ldev/ryvn/kait/AgentState;Ldev/ryvn/kait/RunEnd;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
