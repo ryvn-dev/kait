@@ -296,7 +296,7 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
         migrating.migrateSchema()
         migrating.createSchema()
 
-        assertEquals(listOf("execution" to "7", "execution_reads" to "7"), rows("SELECT name, version FROM ${tablePrefix}schema ORDER BY name"))
+        assertEquals(listOf("execution" to "7", "execution_reads" to "7", "files" to "1"), rows("SELECT name, version FROM ${tablePrefix}schema ORDER BY name"))
         assertEquals(listOf("legacy" to "1"), rows("SELECT mode, created FROM ${tablePrefix}run_leases WHERE run_id = 'r1'"))
         assertEquals(listOf("legacyPrefixMissing" to "0"), rows("SELECT coverage, sealed FROM ${tablePrefix}run_record_heads WHERE run_id = 'r1'"))
         val loaded = migrating.loadRun("r1")!!

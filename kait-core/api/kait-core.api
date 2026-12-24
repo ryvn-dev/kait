@@ -87,6 +87,17 @@ public final class dev/ryvn/kait/core/InMemoryExecutionStore : dev/ryvn/kait/Run
 	public fun withRunLease (Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class dev/ryvn/kait/core/InMemoryFileStore : dev/ryvn/kait/FileStore {
+	public fun <init> ()V
+	public fun <init> (JLjava/time/Clock;)V
+	public synthetic fun <init> (JLjava/time/Clock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun delete (Ljava/lang/String;Ljava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getMaxBytes ()J
+	public fun open (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun save (Ljava/lang/String;Ldev/ryvn/kait/FileContentPart;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun saved (Ljava/time/Instant;Ldev/ryvn/kait/SavedFile;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class dev/ryvn/kait/core/KaitRuntime : dev/ryvn/kait/AgentRuntime {
 	public static final field INSTANCE Ldev/ryvn/kait/core/KaitRuntime;
 	public fun agent (Ldev/ryvn/kait/AgentSpec;)Ldev/ryvn/kait/Agent;

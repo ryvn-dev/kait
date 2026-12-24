@@ -230,6 +230,8 @@ approval in the agent loop (`requireApproval`, `ToolApproval`,
 conversation and execution stores and their record, conflict, and
 hash types, the in-memory and JDBC store implementations,
 `ConversationStoreCheckpointer`, and `ExecutionStoreContract`; the
+file stores (`FileContentPart`, `FileStore`, `SavedFile`,
+`InMemoryFileStore`, `JdbcFileStore`, `FileStoreContract`); the
 crash tests of `kait-test` (`FakeStep.toolCalls`, `FakeModel.byRound`,
 `FakeModel.byPrompt`, `CountingSystem`, `FaultyStore`, `StorePoint`,
 `ProcessStopped`, `CrashTest`, `WriteRequest`, `assertSameWriteKey`,
@@ -274,6 +276,11 @@ version stopped. This version stores a turn in format 6, which
   with KAIT-E133 and its block does not run, as in this version.
   The rows of `readChildren` (kait-strategies) are read steps, one for
   each branch and one for the kept keys, and the same holds for them.
+- **The file tables and a run's files** ([File store](stores.md#file-store)):
+  0.2.0-alpha.2 does not read them. Its `createSchema()` accepts the
+  database, and it views, resumes and finishes a run that has files as
+  one that has none. Its `deleteFinishedRuns` deletes the run and leaves
+  the files; delete those with `JdbcFileStore.delete(runId)`.
 
 ## How changes are caught
 

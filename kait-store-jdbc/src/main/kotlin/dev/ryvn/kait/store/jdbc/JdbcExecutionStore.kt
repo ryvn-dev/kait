@@ -137,6 +137,7 @@ public class JdbcExecutionStore(
     private val configs = "${tablePrefix}run_configs"
     private val totals = "${tablePrefix}limit_totals"
     private val transactions = JdbcTransactions(dataSource, dialect)
+    private val fileTables = FileTables(tablePrefix, dialect, transactions)
     private val records = RunRecordTables(tablePrefix, dialect, if (dialect == JdbcDialect.Sqlite) "INTEGER" else "BIGINT")
     private val fillStepSql = "UPDATE $steps SET tool = ?, idempotency_key = ?, outcome = ? WHERE run_id = ? AND step_id = ? AND step_version = ?"
     private val columns = records.columns + mapOf(
@@ -507,7 +508,8 @@ public class JdbcExecutionStore(
      * and leave the new columns of the steps they write empty. Call it again when the last of them has ended: at version
      * 7 it fills the columns that are empty and changes nothing else. Tables a later version made are checked, not
      * changed. Tables of any other version, or without a schema marker, throw [KaitConfigurationException] KAIT-E217 and
-     * nothing is changed. Other failures throw the driver's [SQLException], and nothing is changed either.
+     * nothing is changed. Other failures throw the driver's [SQLException], and nothing is changed either. Last, at any version, it makes the
+     * two tables of a [JdbcFileStore] under this prefix when they are missing.
      */
     public suspend fun migrateSchema() {
         withContext(dispatcher) {
@@ -533,6 +535,7 @@ public class JdbcExecutionStore(
                         if (recorded == EXECUTION_SCHEMA_VERSION.toLong()) fillSteps(connection)
                     }
                 }
+                fileTables.create(connection)
             }
         }
     }
@@ -966,7 +969,8 @@ public class JdbcExecutionStore(
      *
      * Deleting removes what keeps work from running twice: a deleted run id is a new run to the next `start` or
      * `runScope`, numbered from version 1 again. Choose [before] further back than the last retry or resume of a run
-     * can come. A database failure throws the driver's [SQLException], and then nothing was deleted.
+     * can come. A database failure throws the driver's [SQLException], and then nothing was deleted. The files a
+     * [JdbcFileStore] keeps for a deleted run under this prefix in this database go with it, in the same transaction.
      */
     public suspend fun deleteFinishedRuns(before: Instant, limit: Int): Int {
         require(limit > 0) { "limit must be positive; got $limit." }
@@ -975,18 +979,18 @@ public class JdbcExecutionStore(
             transactions.run { connection ->
                 // On SQLite a write comes first, so the transaction never upgrades a read lock.
                 if (dialect == JdbcDialect.Sqlite) connection.update(lockLeaseSql, "")
-                deleteOldest(connection, cutoff, limit)
+                deleteOldest(connection, cutoff, limit, withFiles = fileTables.exist(connection))
             }
         }
     }
 
     /** Deletes up to [limit] finished runs changed before [cutoff], reading on past the ones that have to stay. */
-    private fun deleteOldest(connection: Connection, cutoff: Any, limit: Int): Int {
+    private fun deleteOldest(connection: Connection, cutoff: Any, limit: Int, withFiles: Boolean): Int {
         var deleted = 0
         var page = connection.query(finishedFirstSql, cutoff, limit, read = ::finishedOf)
         while (true) {
             for (run in page) {
-                if (deleted < limit && deleteFinished(connection, run, cutoff)) deleted++
+                if (deleted < limit && deleteFinished(connection, run, cutoff, withFiles)) deleted++
             }
             if (deleted == limit || page.size < limit) return deleted
             val last = page.last()
@@ -995,7 +999,7 @@ public class JdbcExecutionStore(
     }
 
     /** Deletes every row of [run], locked in the order a change locks them; false when the run has to stay. */
-    private fun deleteFinished(connection: Connection, run: FinishedRow, cutoff: Any): Boolean {
+    private fun deleteFinished(connection: Connection, run: FinishedRow, cutoff: Any, withFiles: Boolean): Boolean {
         val lease = readLease(connection, run.runId)
         if (lease?.nonce != null && maxOf(lease.lastMs, leaseTime(connection)) < lease.untilMs) return false
         if (awaitedByParent(connection, run)) return false
@@ -1004,6 +1008,7 @@ public class JdbcExecutionStore(
         connection.update(deleteApprovalsSql, run.runId)
         records.drop(connection, run.runId)
         connection.update(deleteLeaseSql, run.runId)
+        if (withFiles) fileTables.deleteRun(connection, run.runId)
         return true
     }
 

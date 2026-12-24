@@ -8,6 +8,20 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- File stores (experimental), the storage half of files by reference.
+  `FileContentPart` in `kait-api` names a file by the SHA-256 of its
+  bytes, its length, media type, optional name and the run that owns it.
+  `FileStore` keeps the bytes under the run and that id: `save` is whole
+  or absent and refuses bytes the part does not name, `open` returns null
+  for a file that is not kept, `delete` can be repeated, and `saved`
+  lists files by age. `InMemoryFileStore` in `kait-core` and
+  `JdbcFileStore` in `kait-store-jdbc` (SQLite and PostgreSQL, rows of
+  1 MiB) implement it, and `FileStoreContract` in `kait-test` checks a
+  store of your own. `JdbcExecutionStore.migrateSchema()` makes the two
+  file tables, and `deleteFinishedRuns` deletes the files of the runs it
+  deletes in the same transaction. No tool can hand a file over yet and
+  an agent takes no file store. [File store](docs/stores.md#file-store)
+  has the rules and an example over object storage.
 - The documentation can be read by a coding agent over MCP: the npm
   package `@ryvn-dev/kait` runs a server on your machine
   (`npx @ryvn-dev/kait@latest mcp`) with the pages of its release and

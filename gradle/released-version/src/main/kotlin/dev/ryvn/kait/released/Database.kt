@@ -51,7 +51,7 @@ class Database(val dialect: JdbcDialect, val url: String, val prefix: String) {
 
         val storeTables: List<String> = listOf(
             "runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases",
-            "run_configs", "limit_totals",
+            "run_configs", "limit_totals", "files", "file_chunks",
         )
         val allTables: List<String> = storeTables +
             listOf("conversations", "conversations_hwm", "conversations_schema", "arrivals", "heard")
