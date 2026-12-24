@@ -26,7 +26,7 @@ These defaults are on, and you can override each one in one line in the builder:
 | `ToolRetryPolicy.Transient` waits (per tool, between attempts) | 100 to 200 ms, doubling, at most 5 s | `initialBackoff = 500.milliseconds` |
 | `openAi(...)` connect limit / silence on an open connection | 10 seconds / 10 minutes | your own `httpClient`; `modelCallTimeout` for a shorter bound |
 | `openAi(...)` reply size / one stream event / error body | 32 MiB / 16 MiB / 1 MiB, then KAIT-E301 | fixed |
-| `maxToolOutputChars` (experimental; characters of one tool's output the model is sent; a longer one is cut, says so, and is kept) | 20,000; not measured | `maxToolOutputChars = 50_000`, or `null` for no limit |
+| `maxToolOutputChars` (experimental; characters of one tool's output the model is sent; [a longer one is cut and can be read on](tools.md#a-long-output)) | 20,000; not measured | `maxToolOutputChars = 50_000`, or `null` for no limit |
 | Arguments of one tool call | 1 MiB and 64 levels of nesting, then KAIT-E142 and the tool does not run | fixed |
 | `install(Kait)` request body (experimental) | 1 MiB, then 413 | `maxRequestBytes` |
 | `install(Kait)` chat message (experimental) | 100000 characters, then 413 | `maxMessageChars` |
