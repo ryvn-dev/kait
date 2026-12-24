@@ -26,8 +26,9 @@ java {
 dependencies {
     api(project(":kait-api"))
     api(libs.mcp.kotlin.sdk)
-    // JsonObject is in the signatures of mcpTools and pinnedMcpTools.
-    api(libs.kotlinx.serialization.json)
+    // JsonObject is in the signatures of mcpTools and pinnedMcpTools. The version is the one the SDK requires,
+    // newer than the other modules declare: a build with kait-mcp resolves it anyway.
+    api(libs.mcp.kotlinx.serialization.json)
 
     testImplementation(project(":kait-core"))
     testImplementation(project(":kait-test"))

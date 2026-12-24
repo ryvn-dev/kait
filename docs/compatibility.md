@@ -91,13 +91,17 @@ newer than its own.
 
 ### kait-mcp needs Kotlin 2.3
 
-`kait-mcp` exposes the MCP Kotlin SDK 0.16.0, which requires
+`kait-mcp` exposes the MCP Kotlin SDK 0.17.0, which requires
 kotlin-stdlib 2.4.21. A Kotlin 2.2 compiler cannot read that library, so
 a build with `kait-mcp` needs Kotlin 2.3 or newer: tried once by hand,
 2.2.0 fails with "Module was compiled with an incompatible version of
 Kotlin" and 2.3.21 compiles and runs. The other modules compile and run
 with 2.2.0; `kait-otel`, `kait-rag` and `kait-tools-sql` were tried by
 hand too.
+
+The SDK also requires kotlinx-serialization-json 1.12.0, so `kait-mcp`
+declares 1.12.0 where the other modules declare 1.11.0. A build with
+`kait-mcp` resolves 1.12.0 for all of them.
 
 The SDK is a 0.x library and may break its API in any minor release, so
 keep the version `kait-mcp` names and upgrade the two together. The

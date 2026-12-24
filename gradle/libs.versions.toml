@@ -8,6 +8,8 @@ serialization = "1.11.0"
 ktor = "3.6.3"
 slf4j = "2.0.20"
 mcp-kotlin-sdk = "0.17.0"
+# What the MCP Kotlin SDK above requires; kait-mcp declares it so its POM and module metadata agree.
+mcp-serialization = "1.12.0"
 sqlite-jdbc = "3.55.0.0"
 poi = "6.0.1"
 postgresql = "42.7.15"
@@ -38,6 +40,7 @@ ktor-server-test-host = { module = "io.ktor:ktor-server-test-host", version.ref 
 ktor-server-auth = { module = "io.ktor:ktor-server-auth", version.ref = "ktor" }
 
 mcp-kotlin-sdk = { module = "io.modelcontextprotocol:kotlin-sdk", version.ref = "mcp-kotlin-sdk" }
+mcp-kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "mcp-serialization" }
 opentelemetry-api = { module = "io.opentelemetry:opentelemetry-api", version.ref = "opentelemetry" }
 opentelemetry-sdk-testing = { module = "io.opentelemetry:opentelemetry-sdk-testing", version.ref = "opentelemetry" }
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }

@@ -19,7 +19,7 @@ dependencies {
 
 - Your build needs a Kotlin 2.3 compiler or newer
   ([why](../docs/compatibility.md#kait-mcp-needs-kotlin-23)).
-- It brings the MCP Kotlin SDK 0.16.0, client and server. That SDK is a 0.x library: keep this version, and upgrade it
+- It brings the MCP Kotlin SDK 0.17.0, client and server. That SDK is a 0.x library: keep this version, and upgrade it
   together with `kait-mcp`.
 - The transport, its Ktor engine and OAuth are your application's.
 
