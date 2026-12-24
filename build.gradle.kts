@@ -315,6 +315,25 @@ val preflightKotlinFloor = tasks.register<GradleBuild>("preflightKotlinFloor") {
     mustRunAfter(buildableModules.map { "${it.path}:build" })
 }
 
+val mcpConsumerKotlinFloor = libs.versions.kotlin.mcp.consumer.floor.get()
+
+// kait-mcp is not published: its consumer gets the jar of this build and names the MCP SDK itself.
+val preflightMcpKotlinFloor = tasks.register<GradleBuild>("preflightMcpKotlinFloor") {
+    group = "verification"
+    description = "Compiles and runs one mcpTools import against the kait-mcp jar and the MCP Kotlin SDK of this build with the oldest consumer Kotlin kait-mcp supports, kotlin-mcp-consumer-floor in gradle/libs.versions.toml, so that an SDK that needs a newer compiler fails here."
+    dir = file("preflight/mcp-kotlin-floor")
+    tasks = listOf("run")
+    val jar = project(":kait-mcp").tasks.named<Jar>("jar")
+    startParameter.projectProperties = mapOf(
+        "kaitRepository" to preflightRepository.get().asFile.toURI().toString(),
+        "kaitVersion" to version.toString(),
+        "kaitMcpJar" to jar.get().archiveFile.get().asFile.absolutePath,
+    )
+    dependsOn(jar)
+    dependsOn(":kait-api:publishAllPublicationsToPreflightRepository")
+    mustRunAfter(buildableModules.map { "${it.path}:build" })
+}
+
 tasks.register("checkKotlinFloor") {
     group = "verification"
     description = "Checks that docs/compatibility.md, README.md, llms.txt and llms-full.txt state the consumer Kotlin floor that preflight/kotlin-floor compiles with (kotlin-consumer-floor in gradle/libs.versions.toml)."
@@ -488,7 +507,7 @@ apply(from = "gradle/api-text.gradle.kts")
 
 tasks.register("preflight") {
     group = "verification"
-    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware and kait-store-jdbc dependency budgets, main code of providers, middleware, stores and the test kit on kait-api only, ABI dumps of every library module, public data classes against gradle/data-classes.txt, documentation snippets against compiled sources, the API text inside every library jar against its sources and API dump, at a path no other module's jar has (checkApiText), the module manifest, the consumer Kotlin floor stated in the docs, the guarantees page against the test results (checkGuarantees), the threat model, the module graph, the wording and the first screen of the docs (checkThreatModel, checkArchitecture, checkOverclaims, checkFirstScreen), the correctness report of the committed model-checking evidence (correctnessReport), and the release rehearsal (rehearseRelease): local publish, artifact and POM checks, pinned module names, a consumer smoke test, the quickstart compiled with the oldest supported consumer Kotlin, a toy runtime built on kait-api alone, a consumer that takes every Kait version from kait-bom, and a Maven-style consumer on the class path and the module path."
+    description = "Runs every release check that needs no credentials: clean build with all tests, core dependency and API budget, kait-middleware and kait-store-jdbc dependency budgets, main code of providers, middleware, stores and the test kit on kait-api only, ABI dumps of every library module, public data classes against gradle/data-classes.txt, documentation snippets against compiled sources, the API text inside every library jar against its sources and API dump, at a path no other module's jar has (checkApiText), the module manifest, the consumer Kotlin floor stated in the docs, the guarantees page against the test results (checkGuarantees), the threat model, the module graph, the wording and the first screen of the docs (checkThreatModel, checkArchitecture, checkOverclaims, checkFirstScreen), the correctness report of the committed model-checking evidence (correctnessReport), and the release rehearsal (rehearseRelease): local publish, artifact and POM checks, pinned module names, a consumer smoke test, the quickstart compiled with the oldest supported consumer Kotlin, one kait-mcp import compiled with the oldest consumer Kotlin kait-mcp supports, a toy runtime built on kait-api alone, a consumer that takes every Kait version from kait-bom, and a Maven-style consumer on the class path and the module path."
     dependsOn(buildableModules.map { "${it.path}:clean" })
     dependsOn(buildableModules.map { "${it.path}:build" })
     dependsOn(":kait-api:checkCoreBudget")

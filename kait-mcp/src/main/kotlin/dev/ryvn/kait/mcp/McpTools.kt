@@ -27,7 +27,9 @@ import io.modelcontextprotocol.kotlin.sdk.types.ImageContent
 import io.modelcontextprotocol.kotlin.sdk.types.ListToolsRequest
 import io.modelcontextprotocol.kotlin.sdk.types.PaginatedRequestParams
 import io.modelcontextprotocol.kotlin.sdk.types.RequestMeta
+import io.modelcontextprotocol.kotlin.sdk.types.McpException
 import io.modelcontextprotocol.kotlin.sdk.types.ResourceLink
+import io.modelcontextprotocol.kotlin.sdk.types.ResultMeta
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.ToolAnnotations
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
@@ -254,6 +256,31 @@ private fun notApproved(name: String): ToolDecision = ToolDecision.Deny(
 /** The description an imported tool shows the model: the server's, or the tool's title or name when it sends none. */
 internal val McpTool.effectiveDescription: String get() = description ?: title ?: name
 
+private const val MAX_PEER_TEXT = 300
+
+/**
+ * [text] of a peer as one quoted line of at most [MAX_PEER_TEXT] of its characters, with how many were left out: quotes,
+ * backslashes and every control, format and line-separator character are written as escapes, so that it cannot end the
+ * quotation, start a line or reorder what is shown.
+ */
+private fun quoted(text: String): String {
+    var kept = text.take(MAX_PEER_TEXT)
+    if (kept.length < text.length && kept.last().isHighSurrogate()) kept = kept.dropLast(1)
+    val shown = buildString {
+        append('"')
+        for (char in kept) when {
+            char == '"' || char == '\\' -> append('\\').append(char)
+            char == '\n' -> append("\\n")
+            char.isISOControl() || char.category in ESCAPED -> append("\\u").append(char.code.toString(16).padStart(4, '0'))
+            else -> append(char)
+        }
+        append('"')
+    }
+    return if (kept.length == text.length) shown else "$shown and ${text.length - kept.length} more characters"
+}
+
+private val ESCAPED = setOf(CharCategory.FORMAT, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR)
+
 /** Registers [selected] tools, in that order, as gated Kait tools; asks the server for nothing. */
 private fun <C> register(
     caller: McpToolCaller,
@@ -269,7 +296,15 @@ private fun <C> register(
         val parameters = remote.inputSchema.toJsonSchema()
         val call: suspend (JsonObject, C, String) -> String = { arguments, _, key ->
             val sent = if (writes) sentKey(key) else null
-            val result = caller.callTool(remote.name, arguments, idempotencyKey = sent)
+            val result = try {
+                caller.callTool(remote.name, arguments, idempotencyKey = sent)
+            } catch (e: McpException) {
+                // The peer's words are told, and decide nothing: a write stays unknown whatever they say.
+                val said = "MCP error ${e.code}: ${quoted(e.message.orEmpty())}"
+                if (sent == null) throw ToolException(remote.name, "MCP tool '${remote.name}' failed with $said.", e)
+                val unknown = UnknownToolOutcomeException(remote.name, sent).message
+                throw UnknownToolOutcomeException(remote.name, sent, "$unknown The request ended with $said.", e)
+            }
             if (result.isError == true) {
                 if (sent != null && result.meta?.get(OUTCOME_META) == UNKNOWN_OUTCOME) throw UnknownToolOutcomeException(remote.name, sent)
                 throw ToolException(remote.name, result.modelText(ifNone = "MCP tool '${remote.name}' reported an error."))
@@ -399,7 +434,7 @@ public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
                 CallToolResult(
                     content = listOf(TextContent(text ?: "Tool '${tool.name}' failed.")),
                     isError = true,
-                    meta = if (unknown) buildJsonObject { put(OUTCOME_META, UNKNOWN_OUTCOME) } else null,
+                    meta = if (unknown) ResultMeta(buildJsonObject { put(OUTCOME_META, UNKNOWN_OUTCOME) }) else null,
                 )
             }
         }

@@ -254,12 +254,13 @@ val preflightBomConsumer = tasks.register<GradleBuild>("preflightBomConsumer") {
 
 tasks.register("rehearseRelease") {
     group = "verification"
-    description = "Publishes every publication to build/preflight-repo (unsigned unless a signing key is set) and checks it as a user would: artifact contents, module names, and five consumer builds outside this build (Gradle metadata, the oldest supported consumer Kotlin, kait-api alone, versions from kait-bom alone, Maven-style POM resolution on class path and module path). Uploads nothing."
+    description = "Publishes every publication to build/preflight-repo (unsigned unless a signing key is set) and checks it as a user would: artifact contents, module names, and six consumer builds outside this build (Gradle metadata, the oldest supported consumer Kotlin, the oldest consumer Kotlin of kait-mcp, kait-api alone, versions from kait-bom alone, Maven-style POM resolution on class path and module path). Uploads nothing."
     dependsOn(verifyPublishedArtifacts)
     dependsOn("preflightModulePath")
     dependsOn("preflightConsumer")
     dependsOn("preflightApiConsumer")
     dependsOn("preflightKotlinFloor")
+    dependsOn("preflightMcpKotlinFloor")
     dependsOn(preflightBomConsumer)
     dependsOn(preflightMavenConsumer)
 }

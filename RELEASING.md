@@ -225,6 +225,13 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         version; it runs one agent with `kait-rag`, `kait-tools-sql` and
         `kait-otel`, offers tools through `kait-mcp`, and runs
         `PassageSearchContract` from the test fixtures of `kait-rag`.
+      - Oldest consumer Kotlin of `kait-mcp`: `preflightMcpKotlinFloor`
+        builds `preflight/mcp-kotlin-floor` with the plugins at
+        `kotlin-mcp-consumer-floor`, compiles one `mcpTools` import
+        against the `kait-mcp` jar and the MCP Kotlin SDK of the build,
+        and runs it; it must print
+        `kait-mcp import compiled by Kotlin <floor> (metadata ...)`.
+        The first run downloads those plugins; later runs work offline.
       - Maven-style consumer: `preflight/maven-consumer` resolves Kait
         from the POMs only, ignoring the Gradle module metadata, as
         Maven does. It checks that every adapter (`kait-middleware`,

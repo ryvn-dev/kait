@@ -15,6 +15,7 @@ import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.shared.Transport
 import io.modelcontextprotocol.kotlin.sdk.shared.TransportSendOptions
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
+import io.modelcontextprotocol.kotlin.sdk.types.EmptyResult
 import io.modelcontextprotocol.kotlin.sdk.types.Implementation
 import io.modelcontextprotocol.kotlin.sdk.types.InitializeResult
 import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCError
@@ -42,6 +43,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -58,6 +60,7 @@ private class ScriptedPeer : Transport {
     var page: (cursor: String) -> ListToolsResult = { ListToolsResult(tools = emptyList(), nextCursor = null) }
     var protocolVersion: String? = null
     var closeOnInitialize: Boolean = false
+    var listsOnlyWithParams: Boolean = false
     var callHandler: suspend (name: String, arguments: JsonObject) -> CallToolResult =
         { name, _ -> CallToolResult(content = listOf(TextContent("result of $name")), isError = false) }
     val sent = mutableListOf<JSONRPCMessage>()
@@ -104,6 +107,10 @@ private class ScriptedPeer : Transport {
                 )
             }
             "tools/list" -> {
+                if (listsOnlyWithParams && request.params == null) {
+                    handler(JSONRPCResponse(request.id, EmptyResult()))
+                    return
+                }
                 val cursor = (request.params as? JsonObject)?.get("cursor")?.jsonPrimitive?.contentOrNull
                 val result = if (cursor == null) ListToolsResult(tools = tools, nextCursor = nextCursor) else page(cursor)
                 handler(JSONRPCResponse(request.id, result))
@@ -345,6 +352,17 @@ class McpPeerTest {
         assertTrue(toolMessage.isError)
     }
 
+    // A server on MCP Kotlin SDK 0.2.0 or 0.3.0 does this: it answers a tools/list without params with an empty result.
+    @Test
+    @Ignore("The first tools/list of an import has no params, and the SDK's client fails on the empty result with ClassCastException.")
+    fun `tools are imported from a server that lists them only when the request has params`() = runTest {
+        val peer = ScriptedPeer().apply { listsOnlyWithParams = true }
+
+        val imported = mcpTools<Unit>(connected(peer), readOnly = setOf("search"))
+
+        assertEquals(listOf("search", "book"), imported.map { it.name })
+    }
+
     @Test
     fun `unknown tool at call time becomes tool error feedback`() = runTest {
         val peer = ScriptedPeer()
@@ -362,8 +380,7 @@ class McpPeerTest {
         assertEquals("done", agent.invoke("go").text)
         val toolText = model.requests.last().messages
             .filterIsInstance<Message.ToolOutput>().joinToString("\n") { it.text }
-        assertTrue(toolText.contains("Tool 'search' failed") && toolText.contains("KAIT-E104"), toolText)
-        assertTrue(!toolText.contains("unknown tool"), toolText)
+        assertTrue("""KAIT-E104: MCP tool 'search' failed with MCP error -32602: "unknown tool search".""" in toolText, toolText)
     }
 
     @Test
