@@ -6,6 +6,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import kotlin.io.path.fileSize
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.listDirectoryEntries
@@ -19,6 +20,34 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTimedValue
+
+/**
+ * Lists the processes above the program in `/work/out/which`, each with its command and where its descriptors lead, and
+ * sets `chosen`: the top-most one below pid 1, unless its output is a file of the work directory; then pid 1.
+ */
+private val ABOVE = """
+    import os
+    def link(pid, fd=1):
+        try:
+            return os.readlink('/proc/%d/fd/%s' % (pid, fd))
+        except OSError as e:
+            return 'unreadable: %s' % e
+    def all(pid):
+        try:
+            return ' '.join('%s=%s' % (fd, link(pid, fd)) for fd in sorted(os.listdir('/proc/%d/fd' % pid), key=int))
+        except OSError as e:
+            return 'unreadable: %s' % e
+    def parent(pid):
+        return int(open('/proc/%d/stat' % pid).read().rsplit(')', 1)[1].split()[1])
+    above = [os.getppid()]
+    while above[-1] > 1 and parent(above[-1]) > 0:
+        above.append(parent(above[-1]))
+    chosen = above[-2] if len(above) > 1 and not link(above[-2]).startswith('/work') else above[-1]
+    with open('/work/out/which', 'w') as f:
+        f.write('chosen %d\n' % chosen)
+        for pid in above:
+            f.write('%d %r %s\n' % (pid, open('/proc/%d/cmdline' % pid, 'rb').read()[:24], all(pid)))
+""".trimIndent()
 
 /** Leaves a file of 500 MB that takes no space, and ends with exit code 0. */
 private const val HOLES = "with open('/work/out/holes', 'wb') as f:\n    f.truncate(500 * 1048576)"
@@ -140,44 +169,46 @@ internal class DockerLimitsTest : DockerTest() {
         bench.assertNoContainerLeft(outcome)
     }
 
+    /**
+     * The program first reports the processes above it and where their streams lead, then writes into the one that leads
+     * out of the container. Skipped with what was seen when this daemon gives the program no such stream to open.
+     */
     @Test
     fun programThatWritesIntoTheWrappersStreamMeetsTheSameBound() = runBlocking<Unit> {
         DockerTestDaemon.assumeAvailable("the test that a program writing into the wrapper's own stream is stopped")
+        val name = "programThatWritesIntoTheWrappersStreamMeetsTheSameBound"
+        val sandbox = bench.open()
         var which = "nothing came back"
 
-        val outcome = bench.open().outcome(
-            """
-            import os
-            def link(pid):
-                try:
-                    return os.readlink('/proc/%d/fd/1' % pid)
-                except OSError as e:
-                    return 'unreadable: %s' % e
-            above = [os.getppid()]
-            while above[-1] > 1:
-                above.append(int(open('/proc/%d/stat' % above[-1]).read().rsplit(')', 1)[1].split()[1]))
-            # The top-most one below pid 1, unless its output is a file of the work directory; then pid 1.
-            chosen = above[-2] if len(above) > 1 and not link(above[-2]).startswith('/work') else above[-1]
-            with open('/work/out/which', 'w') as f:
-                f.write('chosen %d\n' % chosen)
-                for pid in above:
-                    f.write('%d %r %s\n' % (pid, open('/proc/%d/cmdline' % pid, 'rb').read()[:40], link(pid)))
-            try:
-                stream = open('/proc/%d/fd/1' % chosen, 'wb', buffering=0)
-            except OSError as e:
-                raise SystemExit('the stream cannot be opened: %s' % e)
-            for _ in range(500):
-                stream.write(b'x' * 1048576)
-            """.trimIndent(),
+        val report = sandbox.outcome(
+            "$ABOVE\nprint('reported')",
             onFile = { _, file -> if (file.name == "which") which = file.path.readText() },
+        )
+        observed(name, "which: $which; ${report.text.take(200)}")
+        assertContains(which, "chosen ", message = report.toString())
+
+        val outcome = sandbox.outcome(
+            """
+            |$ABOVE
+            |try:
+            |    stream = open('/proc/%d/fd/1' % chosen, 'wb', buffering=0)
+            |except OSError as e:
+            |    raise SystemExit('the stream cannot be opened: %s' % e)
+            |for _ in range(500):
+            |    stream.write(b'x' * 1048576)
+            """.trimMargin(),
         )
 
         val stopped = "sent back more than the 8 MB" in outcome.text
         val unopened = "the stream cannot be opened" in outcome.text
         val how = if (stopped) "stopped at the bound" else if (unopened) "the stream could not be opened" else "neither"
-        observed("programThatWritesIntoTheWrappersStreamMeetsTheSameBound", "$how; which: $which; ${outcome.text.take(300)}")
-        assertTrue(outcome.failed && (stopped || unopened), "The program wrote somewhere else. which: $which\n${outcome.text.take(1_000)}")
+        observed(name, "$how; ${outcome.text.take(300)}")
         bench.assertNoContainerLeft(outcome.text.take(300))
+        assumeTrue(
+            !unopened,
+            "A program in a container of this daemon cannot open the stream that leads out (${outcome.text.take(300)}), so $name did not reach the bound.",
+        )
+        assertTrue(outcome.failed && stopped, "The program wrote somewhere else. which: $which\n${outcome.text.take(1_000)}")
     }
 
     private fun assertSaysFull(text: String, advice: String, bound: String = "8 MB") =
