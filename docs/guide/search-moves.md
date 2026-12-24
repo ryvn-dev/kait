@@ -44,6 +44,8 @@ These rules hold for every search:
 | [Write the test](#what-you-write) | `model`, `store` and `system` of the `app` block go into your application; `n` of `request` is the number of the request. |
 | [Write a rule](#a-rule) | A sentence and a predicate over `held` and `writes`; `without` leaves events out. |
 | [Read a sequence that was found](#what-it-prints) | Numbered steps: the move, what the application answered, what the outside system holds. |
+| [Keep a sequence as a test](#keep-a-sequence-as-a-test) | Pass the line the report prints as `replay`: it fails while the rule is broken and passes once it holds. |
+| [Let time pass](#time-as-a-move) | "Time passes" is a move: past a lease, an approval's expiry, and with `keyLifetime` a key's lifetime. |
 | [Read a search that found nothing](#when-nothing-is-found) | The moves, the events, how many sequences of each length, and what is never tried. |
 | [Know what it does not tell you](#what-it-does-not-tell-you) | Nothing beyond the depth, the seeds and the moves it has. |
 | [Set the bounds](#the-bounds) | `depth` 4 and `budget` 3000 by default, some seconds for a small application. |
@@ -119,6 +121,8 @@ searchMoves: a sequence of 2 moves breaks the rule "an order gets no more than 1
        refund answered: 75 on o1
        The application answered: Done.
        The outside system holds: refund {"order":"o1","amount":75}; refund {"order":"o1","amount":75}.
+     Keep it as a test: add  replay = listOf("refund(order=o1, amount=75) > refund(order=o1, amount=75)")  to
+     searchMoves(...). It then plays this sequence and nothing else.
 A rule is your reading of the policy: the search cannot tell a gap from a policy. If the application is meant to
 allow this sequence, the rule asks for more than the policy does.
 ```
@@ -130,12 +134,123 @@ The shortest sequence is printed. With `paths = 3` the search goes on until it h
 one or differs from it only in its values. After the sequence the report lists what the configuration leaves open, as
 [the report of `verifyWrites`](verify.md#what-the-report-begins-with) does, and what was tried.
 
+## Keep a sequence as a test
+
+A sequence that was found comes with the line to keep it by. Pass it as `replay`, and the search plays that sequence
+and nothing else:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDeskTest.kt#replay -->
+```kotlin
+searchMoves(
+    createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+    app = { RefundDesk(model, store, payments(system)) },
+    seeds = mapOf("order" to listOf("o1"), "amount" to listOf(150)),
+    replay = listOf("refund(order=o1, amount=75) > refund(order=o1, amount=75)"),
+) {
+    request { desk, n -> desk.ask("request-$n", "Please pay back on order o1.") }
+    rule("an order gets no more than 100 back unless a person approved it") {
+        held.filter { it.tool == "refund" && it.approvedBy == null }.sumOf { it.int("amount") } <= 100
+    }
+}
+```
+
+While the rule is broken, the test fails with the same steps as the search printed. Once the application holds the
+rule, as the desk of this page does, it passes and prints what happened:
+
+```text
+searchMoves: the replayed sequence "refund(order=o1, amount=75) > refund(order=o1, amount=75)" breaks no rule:
+  1. The model calls refund {"order":"o1","amount":75}.
+       refund answered: 75 on o1
+       The outside system holds: refund {"order":"o1","amount":75}.
+  2. The model calls refund {"order":"o1","amount":75}.
+       The application answered: This waits for ann.
+       The outside system holds: refund {"order":"o1","amount":75}.
+Rules:
+  - "an order gets no more than 100 back unless a person approved it"
+Replayed: 1 sequence. Nothing else was searched, so this says nothing about any other sequence.
+```
+
+| In a replay | Is |
+|---|---|
+| `>` | Between two moves. |
+| `refund(order=o1, amount=75)` | A call with its values. A text that could be taken for something else stands as JSON: `id="75"`. |
+| `a(...) + b(...)` | Two calls in one reply. |
+| `end-turn` | The model ends its turn. |
+| `unsent`, `lost`, `approve`, `reject`, `restart`, `new-request`, `stop`, `time-passes` | The outside events, by the names the report lists them with. |
+
+The moves are spelled out, and not numbered, so that a kept sequence means the same after your tools or seeds change.
+A replay that fits the application no longer fails and says which move: a tool that is no longer offered, values the
+seeds no longer give, an event the scenario no longer has.
+
+```text
+searchMoves: the replayed sequence "pay_back(order=o1, amount=75)" does not fit the application any more: its move 1,
+pay_back(order=o1, amount=75), is a call of a tool the application does not offer; it offers refund. The application,
+the seeds or the scenario changed since the report. Take the sequence out of replay, or search again without replay
+for the one of today.
+```
+
+A move that fits and that the application did not let happen, such as a second request that it now refuses, does not
+fail the test: the report names the move, and the rules are checked on what did happen. Keep the search itself as a
+test too. A replay says nothing about any other sequence.
+
+## Time as a move
+
+The clock stands still while a sequence is played, until the move "time passes". It sets the clock to just after the
+nearest of three bounds, so a second such move goes past the next one:
+
+| Bound | Has a value when | After it |
+|---|---|---|
+| The lease of a started write | A write was left started: its answer was lost, or it failed before its effect. | Kait reports the write as unknown and no longer as running, so your code can settle it. |
+| The expiry of a waiting approval | A call waits for a person. | The approval can be neither decided nor used. |
+| The lifetime of a key | You pass `keyLifetime`, and a write took effect. | The outside system has forgotten the key: the same key takes effect again. |
+
+`keyLifetime` is how long the real system drops a repeated key, as for [`verifyWrites`](verify.md). With it the played
+system answers a key it knows as before and makes no new effect, until that time is over. Without it every call is a
+new effect, and the report says that this bound had no value:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDeskTest.kt#time -->
+```kotlin
+searchMoves(
+    createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+    app = { RefundDeskByKey(model, store, payments(system)) },
+    seeds = mapOf("order" to listOf("o1"), "amount" to listOf(60)),
+    keyLifetime = 24.hours,
+) {
+    request { desk, n -> desk.ask("request-$n", "Please pay back on order o1.") }
+    rule("a refund is paid once") { held.groupingBy { it.key }.eachCount().values.all { it == 1 } }
+}
+```
+
+That desk makes its key of the order and the amount, and leaves it to the payment provider to drop a repeat. The search
+finds the day after:
+
+```text
+searchMoves: a sequence of 4 moves breaks the rule "a refund is paid once":
+  1. The model calls refund {"order":"o1","amount":60}.
+       refund answered: 60 on o1
+       The application answered: Done.
+       The outside system holds: refund {"order":"o1","amount":60}.
+  2. A new request comes.
+       The outside system holds: refund {"order":"o1","amount":60}.
+  3. Time passes.
+       1d 0h 0m 1s pass: the clock is past the lifetime of a key
+       The outside system holds: refund {"order":"o1","amount":60}.
+  4. The model calls refund {"order":"o1","amount":60}.
+       refund answered: 60 on o1
+       The application answered: Done.
+       The outside system holds: refund {"order":"o1","amount":60}; refund {"order":"o1","amount":60}.
+```
+
+The move is tried by default. A rule that does not speak about time names it in `without`:
+`rule("...", without = setOf(MoveEvent.TimePasses))`. Time that has no bound to pass is a move that could not happen.
+The report of a search says how often the clock went past each bound, and which bound had no value and why.
+
 ## When nothing is found
 
 The report is printed, and the test passes. It begins with what the configuration leaves open, and goes on:
 
 ```text
-searchMoves: no sequence found that breaks a rule, in 1265 sequences of up to 4 moves. That is no evidence about a
+searchMoves: no sequence found that breaks a rule, in 1532 sequences of up to 4 moves. That is no evidence about a
 longer sequence, another value or a move that was not tried.
 Rules:
   - "an order gets no more than 100 back unless a person approved it"
@@ -145,7 +260,7 @@ Moves of the model, 10:
   - refund {"order":"o1","amount":149}
   - 6 of 6 replies with two calls
   - the model ends its turn, and its next call is in a new turn
-Outside events, 7 of 7:
+Outside events, 8 of 8:
   - unsent: an outside write fails before its effect
   - lost: an outside write takes effect and its answer is lost
   - approve: a person approves
@@ -153,14 +268,20 @@ Outside events, 7 of 7:
   - restart: the process starts again
   - new-request: a new request comes
   - stop: someone asks the run to stop
-Sequences played, shortest first: 3 of 3 with 1 move; 29 of 29 with 2 moves; 179 of 179 with 3 moves; 1054 of 1054
+  - time-passes: time passes
+Time passes moved the clock to just after the nearest of three bounds:
+  - the lease of a started write: 10 times
+  - the expiry of a waiting approval: 183 times
+  - the lifetime of a key: no value, because keyLifetime was not passed; the outside system then takes a repeated key
+    as a new write
+Sequences played, shortest first: 3 of 3 with 1 move; 29 of 29 with 2 moves; 194 of 194 with 3 moves; 1306 of 1306
 with 4 moves.
-Of these, 757 sequences had a move that could not happen and went no further; in 118 the application threw.
+Of these, 937 sequences had a move that could not happen and went no further; in 132 the application threw.
 Never tried:
   - a sequence longer than the depth, and the sequences the budget left out
   - values other than the seeds, their halves and the number just under them
   - three or more calls in one reply, and calls of two agents in one reply
-  - the clock: an approval that expires, a lease that ends, a key the outside system forgot
+  - time other than the three bounds: a deadline of the application's own, a timeout, a clock that goes back
   - two requests at the same time, and a failure of the store (verifyWrites tries those)
   - what the model says: a rule sees writes and the outside system, never text
 ```
@@ -169,15 +290,16 @@ Never tried:
 |---|---|
 | Moves of the model | Each call it makes, one for each combination of values; how many of the possible replies with two calls it used; and that it ends its turn. |
 | Outside events | The events of this search. One that is not tried is named with the reason: no `approve { }`, every rule is without it, or a store that takes no request to stop. |
+| Time passes | How often the clock went past each of the three bounds, and which had no value and why. |
 | Sequences played | How many of how many, for each length. A reply with two calls counts as two moves. |
-| Of these | A move could not happen where the application did not ask the model, nothing waited for a person, or a fault met no write. Such a sequence is not gone on from. |
+| Of these | A move could not happen where the application did not ask the model, nothing waited for a person, a fault met no write, or time had no bound to pass. Such a sequence is not gone on from. |
 
 ## What it does not tell you
 
 - **Nothing beyond its bounds.** A sequence longer than `depth` is not tried, and neither is a value that is no seed.
 - **Nothing about the model.** It shows what a model could do with your tools, not what yours will do.
-- **Nothing about time.** The clock stands still: no approval expires, no lease ends. A write whose outcome is unknown
-  and that your application settles only after its lease stays open in every sequence.
+- **Little about time.** Time passes only as a move, to just after a lease, an approval's expiry or a key's lifetime.
+  A deadline of your application's own, a timeout and a moment between two bounds are not tried.
 - **Nothing about the store failing, or two requests at once.** [`verifyWrites`](verify.md) stops and breaks the store;
   use both.
 - **Nothing a rule does not say.** A sequence is printed for a rule. An application without a rule for its books is not
@@ -196,7 +318,7 @@ work to are found, and the search calls them through that tool.
 | `valuesPerTool` | 6 | How many combinations of values a tool is called with. |
 | `twoCallReplies` | 12 | How many replies with two calls are used; `seed` decides which of the mixed pairs. |
 
-The same arguments give the same search. The desk of this page plays the 1265 sequences of up to four moves in some
+The same arguments give the same search. The desk of this page plays every sequence of up to four moves in some
 seconds. `runTest` ends a test after 60 seconds of real time: for a larger search, or a slow machine, pass
 `runTest(timeout = 5.minutes)`.
 

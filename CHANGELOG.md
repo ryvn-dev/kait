@@ -211,6 +211,23 @@ pre-release: the API may change in any 0.x version.
   how many, and what it never tries. A rule is your reading of the
   policy. [Search the model's moves](docs/guide/search-moves.md) has
   the test to copy.
+- A sequence that `searchMoves` prints comes with the line to keep it
+  as a test: `replay = listOf("refund(order=o1, amount=75) >
+  refund(order=o1, amount=75)")` plays that sequence and nothing else,
+  fails with the same steps while the rule is broken and passes once
+  it holds. The moves are spelled out, so a replay that names a tool
+  the application no longer offers, or values the seeds no longer
+  give, fails and says which move does not fit.
+  [Keep a sequence as a test](docs/guide/search-moves.md#keep-a-sequence-as-a-test).
+- "Time passes" is a move of `searchMoves` (`MoveEvent.TimePasses`),
+  tried by default: the clock goes to just after the nearest of the
+  lease of a started write, the expiry of a waiting approval and, with
+  the new `keyLifetime`, the moment the outside system forgets a key.
+  With `keyLifetime` the played system drops a repeated key until that
+  time is over. The report says how often the clock went past each
+  bound and which bound had no value. A rule leaves the move out with
+  `without = setOf(MoveEvent.TimePasses)`.
+  [Time as a move](docs/guide/search-moves.md#time-as-a-move).
 - `kait-test` can stop a turn that writes and restart it (all
   experimental). `CrashTest.atEveryPoint` runs a scenario once for each
   change its run stores, stops the process before or after that change or

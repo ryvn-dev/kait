@@ -30,19 +30,39 @@ import java.io.IOException
 import java.math.BigDecimal
 import java.time.Instant
 import kotlin.random.Random
+import kotlin.time.Duration
+import kotlin.time.toJavaDuration
+import kotlin.time.toKotlinDuration
 
 /** One call of a tool as the played model makes it. */
 internal data class MoveCall(val tool: String, val arguments: JsonObject) {
     override fun toString(): String = "$tool $arguments"
+
+    /** The call as a replay names it: `refund(order=o1, amount=75)`. */
+    fun compact(): String = "$tool(" + arguments.entries.joinToString(", ") { (name, value) -> "$name=${compactValue(value)}" } + ")"
+
+    private companion object {
+        val bare = Regex("[A-Za-z0-9_.:/@-]+")
+        val literal = Regex("-?[0-9].*|true|false|null")
+
+        /** A text that cannot be taken for anything else stands as it is; any other value stands as JSON. */
+        fun compactValue(value: JsonElement): String =
+            if (value is JsonPrimitive && value.isString && bare.matches(value.content) && !literal.matches(value.content)) value.content else value.toString()
+    }
 }
 
 /** One thing a sequence is made of; [cost] is what it counts towards the length of a sequence. */
 internal sealed interface Move {
     val cost: Int
 
+    /** The move as a replay names it. */
+    fun compact(): String
+
     /** One reply of the model with [calls]. */
     data class Reply(val calls: List<MoveCall>) : Move {
         override val cost: Int get() = calls.size
+
+        override fun compact(): String = calls.joinToString(" + ") { it.compact() }
 
         override fun toString(): String =
             if (calls.size == 1) "the model calls ${calls[0]}" else "the model calls, in one reply, ${calls.joinToString(" and ")}"
@@ -52,13 +72,22 @@ internal sealed interface Move {
     data object EndTurn : Move {
         override val cost: Int get() = 1
 
+        override fun compact(): String = END_TURN
+
         override fun toString(): String = "the model ends its turn"
     }
 
     data class Happens(val event: MoveEvent) : Move {
         override val cost: Int get() = 1
 
+        override fun compact(): String = event.id
+
         override fun toString(): String = event.says
+    }
+
+    companion object {
+        const val END_TURN = "end-turn"
+        const val THEN = " > "
     }
 }
 
@@ -74,6 +103,9 @@ internal class MoveValues(private val seeds: Map<String, List<Any>>, private val
         if (all.size > perTool) notes += "${tool.name}: $perTool of ${all.size} combinations of its values were used (valuesPerTool)"
         return all.take(perTool).map { MoveCall(tool.name, it) }
     }
+
+    /** Every call the seeds give for [tool], the ones [callsOf] cuts too. */
+    fun allCallsOf(tool: ToolSpec): List<MoveCall> = objects(tool.name, tool.parameters).distinct().map { MoveCall(tool.name, it) }
 
     /** A value that fits [schema], for a reply that must have a form. */
     fun sample(schema: JsonObject): JsonElement = values("reply", "reply", schema, required = true).firstOrNull() ?: JsonNull
@@ -131,6 +163,13 @@ internal class MoveValues(private val seeds: Map<String, List<Any>>, private val
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
 
+/** A bound the move "time passes" can go past; [none] says why a search had no value for it. */
+private enum class TimeBound(val says: String, val none: String) {
+    Lease("the lease of a started write", "no write was left started when time passed"),
+    Approval("the expiry of a waiting approval", "no approval waited when time passed"),
+    Key("the lifetime of a key", "no write had taken effect when time passed"),
+}
+
 /** A breadth-first search over sequences of moves; see [searchMoves]. */
 internal class MoveSearch<A>(
     private val plan: MovePlan<A>,
@@ -140,6 +179,8 @@ internal class MoveSearch<A>(
     valuesPerTool: Int,
     private val twoCallReplies: Int,
     private val seed: Long,
+    private val replay: List<String> = emptyList(),
+    private val keyLifetime: Duration? = null,
 ) {
     private val values = MoveValues(plan.seeds, valuesPerTool)
     private val tools = LinkedHashMap<String, ToolSpec>()
@@ -149,6 +190,12 @@ internal class MoveSearch<A>(
     private var configurations: List<JsonObject>? = null
     private var unread: String? = "No run recorded a configuration."
     private var takesStops = false
+
+    /** How often a move of the clock went past each bound, over every sequence played. */
+    private val passed = mutableMapOf<TimeBound, Int>()
+
+    /** The sentences of the stored steps that were in no form this check reads, each once. */
+    private val notRead = linkedSetOf<String>()
 
     /** What one step of a sequence was: its [title], what was seen in it, and how many effects there were after it. */
     private class StepLog(val title: String) {
@@ -162,6 +209,9 @@ internal class MoveSearch<A>(
         val steps = mutableListOf<StepLog>()
         val made = mutableListOf<MoveCall>()
         var dropped = false
+
+        /** The move that could not happen, as a replay names it, when the sequence was dropped. */
+        var stopped: String? = null
         var threw = false
         var lost = false
         private val stepOfCall = mutableMapOf<String, Int>()
@@ -172,6 +222,7 @@ internal class MoveSearch<A>(
         private val clock = SettableClock(Instant.parse("2026-01-05T09:00:00Z"))
         private val kept = mutableListOf<Any>()
         val system = CountingSystem()
+        private val lastEffect = mutableMapOf<String, Instant>()
         lateinit var storage: ExecutionStore
         private lateinit var process: MoveProcess
         private var app: A? = null
@@ -182,7 +233,17 @@ internal class MoveSearch<A>(
                 override suspend fun act(key: String, answer: String): String {
                     val fault = armed.also { armed = null }
                     if (fault == MoveEvent.Unsent) throw IOException("The outside system could not be reached. Nothing was done.")
+                    val first = system.firstAnswer(key)
+                    val now = clock.instant()
+                    // With a lifetime the outside system drops a repeated key until it has forgotten it; without one it takes each call.
+                    val remembered = keyLifetime?.let { life -> lastEffect[key]?.let { !life.isFinite() || !now.isAfter(it.plus(life.toJavaDuration())) } } == true
+                    if (first != null && remembered) {
+                        note("The outside system knows the key and answers as before: no new effect")
+                        if (fault == MoveEvent.Lost) throw IOException("The connection dropped before the answer came.")
+                        return first
+                    }
                     system.effect(key, answer)
+                    lastEffect[key] = now
                     if (fault == MoveEvent.Lost) throw IOException("The connection dropped before the answer came.")
                     return answer
                 }
@@ -215,13 +276,18 @@ internal class MoveSearch<A>(
                         val before = queue.size
                         answered(attempt { plan.request(process, theApp(), request) })
                         // The application never let the model make this move: it refused the request, or waits for a person.
-                        if (queue.size == before && head != null) dropped = true
+                        if (queue.size == before && head != null) drop(head.compact())
                     }
                 }
                 steps.lastOrNull()?.effects = system.effects.size
             }
             // A fault that met no write changed nothing: the sequence without it says the same.
-            if (armed != null) dropped = true
+            armed?.let { drop(it.id) }
+        }
+
+        private fun drop(move: String) {
+            dropped = true
+            if (stopped == null) stopped = move
         }
 
         private suspend fun perform(event: MoveEvent) {
@@ -239,26 +305,49 @@ internal class MoveSearch<A>(
                     val block = plan.approve
                     val no = plan.reject
                     answered(attempt { if (event == MoveEvent.Approve) block!!(process, theApp()) else no!!(process, theApp(), "Not this one.") })
-                    if (decided() == before) dropped = true
+                    if (decided() == before) drop(event.id)
                 }
                 MoveEvent.Restart -> build()
                 MoveEvent.NewRequest -> request++
                 MoveEvent.Stop -> stop()
+                MoveEvent.TimePasses -> passTime()
             }
+        }
+
+        /** Moves the clock to just after the nearest bound that has a value; without one the move cannot happen. */
+        private suspend fun passTime() {
+            val now = clock.instant()
+            val bounds = buildList {
+                for (run in runs()) {
+                    run.steps.filterIsInstance<StepRecord.Started>().forEach { step -> storedStep(step).leaseUntil?.let { add(TimeBound.Lease to it) } }
+                    run.approvals.filter { it.state == ApprovalState.Pending }.forEach { add(TimeBound.Approval to it.expiresAt) }
+                }
+                keyLifetime?.takeIf { it.isFinite() }?.let { life -> lastEffect.values.forEach { add(TimeBound.Key to it.plus(life.toJavaDuration())) } }
+            }.filter { !it.second.isBefore(now) }
+            val nearest = bounds.minOfOrNull { it.second }
+            if (nearest == null) {
+                drop(MoveEvent.TimePasses.id)
+                return
+            }
+            val after = nearest.plusSeconds(1)
+            val over = bounds.filter { !it.second.isAfter(after) }.map { it.first }.distinct().sorted()
+            clock.set(after)
+            over.forEach { passed.merge(it, 1, Int::plus) }
+            note("${java.time.Duration.between(now, after).toKotlinDuration()} pass: the clock is past ${over.joinToString(" and ") { it.says }}")
         }
 
         private suspend fun stop() {
             val stops = storage as? RunStops
             val open = runs().filter { it.run.status != RunStatus.Finished }
             if (stops == null || open.isEmpty()) {
-                dropped = true
+                drop(MoveEvent.Stop.id)
                 return
             }
             for (run in open) {
                 try {
                     stops.requestStop(run.run.runId, by = "operator", reason = "asked to stop")
                 } catch (_: KaitException) {
-                    dropped = true
+                    drop(MoveEvent.Stop.id)
                 }
             }
         }
@@ -350,10 +439,12 @@ internal class MoveSearch<A>(
             val effects = system.effects
             return runs().flatMap { run ->
                 run.steps.mapNotNull { step ->
-                    val intent = step.intent as? JsonObject ?: return@mapNotNull null
-                    val tool = intent.text("tool") ?: return@mapNotNull null
-                    val key = intent.text("idempotencyKey") ?: return@mapNotNull null
-                    val hash = intent.text("argumentsHash")
+                    val stored = storedStep(step)
+                    if (stored is StoredStep.NotRead) notRead += stored.why
+                    val write = stored as? StoredStep.ToolWrite ?: return@mapNotNull null
+                    val tool = write.tool
+                    val key = write.key ?: return@mapNotNull null
+                    val hash = write.argumentsHash
                     val approval = run.approvals.lastOrNull { it.binding.step == step.step && it.state == ApprovalState.Approved }
                     MoveWrite(
                         tool,
@@ -460,6 +551,8 @@ internal class MoveSearch<A>(
             Move.EndTurn -> before is Move.Reply
             is Move.Happens -> when (move.event) {
                 MoveEvent.Unsent, MoveEvent.Lost -> true
+                // Time can pass twice: the second move goes past the next bound.
+                MoveEvent.TimePasses -> before != null
                 else -> before != null && before != move
             }
         }
@@ -484,9 +577,95 @@ internal class MoveSearch<A>(
 
     private class Level(val length: Int, var played: Int = 0, var all: Int = 0)
 
+    /** A replayed sequence that broke no rule: its [text], what happened, and the first move that could not happen, if one. */
+    private class Kept(val text: String, val steps: List<String>, val stoppedAt: String?)
+
+    /** Why a replayed sequence cannot be played against the application of today. */
+    private class Misfit(val why: String) : Exception(why)
+
+    /** Plays the sequences of [replay] and nothing else. */
+    private suspend fun replayed(alphabet: Alphabet): MoveReport {
+        val found = mutableListOf<FoundPath>()
+        val kept = mutableListOf<Kept>()
+        for (text in replay) {
+            try {
+                val sequence = parse(text, alphabet)
+                val events = eventsOf(sequence)
+                val rules = plan.rules.filter { rule -> events.none { it in rule.without } }
+                if (rules.isEmpty()) throw Misfit("no rule is checked in a sequence with ${events.joinToString(" and ") { it.id }}: every rule is without one of them")
+                val one = Played(sequence)
+                one.play()
+                if (one.lost) throw Misfit("the model was asked more than $MAX_MODEL_CALLS times, so it did not come to an end")
+                val outcome = one.outcome()
+                val failed = rules.firstOrNull { !it.holds(outcome) }
+                if (failed != null) {
+                    found += FoundPath(failed.says, sequence.map { it.toString() }, sequence.sumOf { it.cost }, stepsOf(one, outcome), text)
+                } else {
+                    kept += Kept(text, stepsOf(one, outcome), one.stopped)
+                }
+            } catch (misfit: Misfit) {
+                return MoveReport(
+                    "searchMoves: the replayed sequence \"$text\" does not fit the application any more: ${misfit.why}. The application, the seeds " +
+                        "or the scenario changed since the report. Take the sequence out of replay, or search again without replay for the one of today.",
+                    emptyList(), found.size + kept.size, alphabet.moves.size, failed = true,
+                )
+            }
+        }
+        val text = buildString {
+            val rows = notEstablishedLines(configurations, unread, keyLifetime)
+            if (found.isEmpty()) rows.forEach { appendLine(it) }
+            appendFound(found)
+            if (found.isNotEmpty()) rows.forEach { appendLine(it) }
+            for (one in kept) {
+                appendLine("searchMoves: the replayed sequence \"${one.text}\" breaks no rule:")
+                one.steps.forEach { appendLine(it) }
+                if (one.stoppedAt != null) {
+                    appendLine(
+                        "     Its move ${one.stoppedAt} could not happen: the application did not let the model make it, or the event had " +
+                            "nothing to act on. The sequence ended there, and the rules were checked on what had happened.",
+                    )
+                }
+            }
+            appendRules()
+            if (replay.any { MoveEvent.TimePasses.id in splitOutside(it, '>') }) appendTime()
+            appendLine("Replayed: ${count(replay.size, "sequence")}. Nothing else was searched, so this says nothing about any other sequence.")
+        }.trimEnd()
+        return MoveReport(text, found, replay.size, alphabet.moves.size, failed = found.isNotEmpty())
+    }
+
+    /** The moves that [text] names, each one a move of the application of today. */
+    private fun parse(text: String, alphabet: Alphabet): List<Move> {
+        val calls = tools.values.flatMap { values.allCallsOf(it) }.associateBy { it.compact() }
+        val parts = splitOutside(text, '>')
+        if (text.isBlank()) throw Misfit("it is empty")
+        return parts.mapIndexed { index, part ->
+            val event = MoveEvent.entries.firstOrNull { it.id == part }
+            when {
+                part == Move.END_TURN -> Move.EndTurn
+                event != null -> {
+                    alphabet.notTried.firstOrNull { it.startsWith("${event.id} (") }?.let { throw Misfit("its move ${index + 1}, $it, cannot happen") }
+                    Move.Happens(event)
+                }
+                else -> Move.Reply(
+                    splitOutside(part, '+').map { call ->
+                        calls[call] ?: throw Misfit("its move ${index + 1}, $call, is ${noCall(call)}")
+                    },
+                )
+            }
+        }
+    }
+
+    private fun noCall(call: String): String {
+        val name = call.substringBefore('(')
+        val tool = tools[name] ?: return "a call of a tool the application does not offer; it offers ${tools.keys.joinToString()}"
+        val given = values.allCallsOf(tool).map { it.compact() }
+        return "no call the seeds give for \"$name\"; they give ${given.take(MAX_NAMED).joinToString("; ")}" + if (given.size > MAX_NAMED) " and ${given.size - MAX_NAMED} more" else ""
+    }
+
     suspend fun run(): MoveReport {
         discover()
         val alphabet = alphabet()
+        if (replay.isNotEmpty()) return replayed(alphabet)
         val byCost = alphabet.moves.groupBy { it.cost }.toSortedMap()
         val alive = mutableListOf<List<List<Move>>>(listOf(emptyList()))
         val found = mutableListOf<FoundPath>()
@@ -533,7 +712,7 @@ internal class MoveSearch<A>(
                         val known = broken.any { (rule, earlier) -> rule == failed.says && (holds(sequence, earlier) || shape(sequence) == shape(earlier)) }
                         broken += failed.says to sequence
                         if (!known) {
-                            found += FoundPath(failed.says, sequence.map { it.toString() }, sequence.sumOf { it.cost }, stepsOf(one, outcome))
+                            found += FoundPath(failed.says, sequence.map { it.toString() }, sequence.sumOf { it.cost }, stepsOf(one, outcome), sequence.joinToString(Move.THEN) { it.compact() })
                             if (found.size >= paths) break@search
                         }
                     }
@@ -542,7 +721,7 @@ internal class MoveSearch<A>(
             alive += next
             if (played >= budget) break
         }
-        return MoveReport(report(alphabet, found, levels, played, dropped, threw, lost, held), found, played, alphabet.moves.size)
+        return MoveReport(report(alphabet, found, levels, played, dropped, threw, lost, held), found, played, alphabet.moves.size, failed = found.isNotEmpty())
     }
 
     private fun stepsOf(played: Played, outcome: MoveOutcome<A>): List<String> = buildList {
@@ -559,7 +738,7 @@ internal class MoveSearch<A>(
     }
 
     private fun report(alphabet: Alphabet, found: List<FoundPath>, levels: List<Level>, played: Int, dropped: Int, threw: Int, lost: Int, held: Int): String = buildString {
-        val rows = notEstablishedLines(configurations, unread)
+        val rows = notEstablishedLines(configurations, unread, keyLifetime)
         val ended = found.size >= paths
         if (found.isEmpty()) {
             rows.forEach { appendLine(it) }
@@ -568,24 +747,9 @@ internal class MoveSearch<A>(
                     "${if (levels.last().length == 1) "move" else "moves"}. That is no evidence about a longer sequence, another value or a move that was not tried.",
             )
         }
-        found.forEachIndexed { index, path ->
-            appendLine(
-                "searchMoves: a sequence of ${count(path.length, "move")} breaks the rule \"${path.rule}\"" +
-                    (if (found.size > 1) " (${index + 1} of ${found.size}, shortest first)" else "") + ":",
-            )
-            path.steps.forEach { appendLine(it) }
-        }
-        if (found.isNotEmpty()) {
-            appendLine(
-                "A rule is your reading of the policy: the search cannot tell a gap from a policy. If the application is meant to " +
-                    "allow this sequence, the rule asks for more than the policy does.",
-            )
-            rows.forEach { appendLine(it) }
-        }
-        appendLine("Rules:")
-        for (rule in plan.rules) {
-            appendLine("  - \"${rule.says}\"" + if (rule.without.isEmpty()) "" else ", not checked in a sequence with ${rule.without.joinToString { it.id }}")
-        }
+        appendFound(found)
+        if (found.isNotEmpty()) rows.forEach { appendLine(it) }
+        appendRules()
         appendLine("Moves of the model, ${alphabet.singles + alphabet.pairs + 1}:")
         alphabet.moves.filterIsInstance<Move.Reply>().filter { it.calls.size == 1 }.forEach { appendLine("  - ${it.calls[0]}") }
         appendLine("  - ${alphabet.pairs} of ${alphabet.allPairs} replies with two calls" + if (alphabet.pairs < alphabet.allPairs) " (twoCallReplies)" else "")
@@ -594,6 +758,7 @@ internal class MoveSearch<A>(
         appendLine("Outside events, ${alphabet.events.size} of ${MoveEvent.entries.size}:")
         alphabet.events.forEach { appendLine("  - ${it.id}: ${it.says}") }
         if (alphabet.notTried.isNotEmpty()) appendLine("  - not tried: ${alphabet.notTried.joinToString("; ")}")
+        if (MoveEvent.TimePasses in alphabet.events) appendTime()
         appendLine(
             "Sequences played, shortest first: " +
                 levels.joinToString("; ") { level ->
@@ -610,25 +775,101 @@ internal class MoveSearch<A>(
                 (if (lost > 0) "; $lost were stopped because the model was asked more than $MAX_MODEL_CALLS times" else "") + ".",
         )
         if (held == 0 && found.isEmpty()) appendLine("No sequence made an effect in the outside system: let the write tools call system.act(key), or nothing was tried.")
+        if (notRead.isNotEmpty()) {
+            appendLine("Stored steps no rule saw:")
+            notRead.take(MAX_NOT_READ).forEach { appendLine("  - $it") }
+            if (notRead.size > MAX_NOT_READ) appendLine("  - and ${notRead.size - MAX_NOT_READ} more")
+        }
         appendLine("Never tried:")
         NEVER_TRIED.forEach { appendLine("  - $it") }
     }.trimEnd()
 
+    /** The sequences that broke a rule, each with what to pass to play it alone; the same lines in a search and in a replay. */
+    private fun StringBuilder.appendFound(found: List<FoundPath>) {
+        found.forEachIndexed { index, path ->
+            appendLine(
+                "searchMoves: a sequence of ${count(path.length, "move")} breaks the rule \"${path.rule}\"" +
+                    (if (found.size > 1) " (${index + 1} of ${found.size}, shortest first)" else "") + ":",
+            )
+            path.steps.forEach { appendLine(it) }
+            appendLine("     Keep it as a test: add  replay = listOf(\"${kotlinText(path.replay)}\")  to searchMoves(...). It then plays this sequence and nothing else.")
+        }
+        if (found.isNotEmpty()) {
+            appendLine(
+                "A rule is your reading of the policy: the search cannot tell a gap from a policy. If the application is meant to " +
+                    "allow this sequence, the rule asks for more than the policy does.",
+            )
+        }
+    }
+
+    /** Which bounds a move of the clock went past, and which it had no value for and why. */
+    private fun StringBuilder.appendTime() {
+        appendLine("Time passes moved the clock to just after the nearest of three bounds:")
+        for (bound in TimeBound.entries) {
+            val times = passed[bound]
+            val none = when {
+                bound != TimeBound.Key -> bound.none
+                keyLifetime == null -> "keyLifetime was not passed; the outside system then takes a repeated key as a new write"
+                !keyLifetime.isFinite() -> "keyLifetime is infinite: the outside system never forgets a key"
+                else -> bound.none
+            }
+            appendLine("  - ${bound.says}: " + if (times != null) count(times, "time") else "no value, because $none")
+        }
+    }
+
+    private fun StringBuilder.appendRules() {
+        appendLine("Rules:")
+        for (rule in plan.rules) {
+            appendLine("  - \"${rule.says}\"" + if (rule.without.isEmpty()) "" else ", not checked in a sequence with ${rule.without.joinToString { it.id }}")
+        }
+    }
+
     private fun count(number: Int, word: String): String = "$number $word${if (number == 1) "" else "s"}"
 
-    private companion object {
+    companion object {
         const val MAX_MODEL_CALLS = 200
         const val MAX_RUNS = 1000
+        const val MAX_NOT_READ = 5
+        const val MAX_NAMED = 6
         const val MAX_AGENT_DEPTH = 4
 
         val NEVER_TRIED = listOf(
             "a sequence longer than the depth, and the sequences the budget left out",
             "values other than the seeds, their halves and the number just under them",
             "three or more calls in one reply, and calls of two agents in one reply",
-            "the clock: an approval that expires, a lease that ends, a key the outside system forgot",
+            "time other than the three bounds: a deadline of the application's own, a timeout, a clock that goes back",
             "two requests at the same time, and a failure of the store (verifyWrites tries those)",
             "what the model says: a rule sees writes and the outside system, never text",
         )
+
+        /** [text] as it stands between the quotes of a Kotlin string. */
+        fun kotlinText(text: String): String = text.replace("\\", "\\\\").replace("\"", "\\\"").replace("$", "\\$")
+
+        /** The parts of [text] between [mark]s that stand outside quotes and brackets, trimmed. */
+        fun splitOutside(text: String, mark: Char): List<String> {
+            val parts = mutableListOf<String>()
+            val part = StringBuilder()
+            var depth = 0
+            var quoted = false
+            var escaped = false
+            for (c in text) {
+                when {
+                    escaped -> escaped = false
+                    quoted && c == '\\' -> escaped = true
+                    c == '"' -> quoted = !quoted
+                    quoted -> Unit
+                    c == '(' || c == '[' || c == '{' -> depth++
+                    c == ')' || c == ']' || c == '}' -> depth--
+                }
+                if (c == mark && !quoted && depth == 0) {
+                    parts += part.toString().trim()
+                    part.clear()
+                } else {
+                    part.append(c)
+                }
+            }
+            return parts + part.toString().trim()
+        }
 
         fun short(text: String): String = text.replace('\n', ' ').let { if (it.length <= 240) it else it.take(237) + "..." }
     }
