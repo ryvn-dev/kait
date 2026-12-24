@@ -8,6 +8,13 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- The documentation can be read by a coding agent over MCP: the npm
+  package `@ryvn-dev/kait` runs a server on your machine
+  (`npx @ryvn-dev/kait@latest mcp`) with the pages of its release and
+  two tools, `search_kait_docs` and `read_kait_page`, and
+  `mcp init --client <name>` writes the client's configuration. The
+  package has the version of the Kait release whose pages it holds. See
+  [docs/mcp.md](docs/mcp.md).
 - `kait-mcp`, `kait-otel`, `kait-rag` and `kait-tools-sql` are published
   with the other modules, all experimental and none of them part of
   `kait`. `kait-rag` is published with its test fixtures, so
