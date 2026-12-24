@@ -19,9 +19,21 @@ container and returns what the program printed and the files it wrote.
   [what it isolates and what it does not](#what-it-isolates-and-what-it-does-not)
   before you hand in data that matters.
 
-State of the evidence: at the time of writing the project has not yet run
-the tests that start containers. This page says what the module asks
-Docker for and what it checks, not what was observed in a container.
+State of the evidence: the tests that start containers ran once, with
+`kait-tools-code/docker-tests.sh` on commit 94edcbfd, on Linux (WSL2
+kernel 6.18) with Docker Engine 29.1.3, the systemd cgroup driver, cgroup
+v2 and Docker's built-in seccomp profile, not rootless. 19 of the 21
+tests ran and passed. Two did not run, because that daemon had neither:
+the one for the `runsc` runtime, and the one for a rootless or
+user-namespace daemon.
+
+Not run at all: a rootless daemon, user namespaces, `runsc`, Docker
+Desktop on macOS and Windows, cgroup v1 and other container engines.
+Changed after that run, and not run on a daemon since: the script inside
+the container, which now reports a full work directory; the new test
+`tmpStopsAtSixteenMegabytes`; and what was added to
+`programCannotWriteOutsideWork`, `fullWorkSpaceIsAnErrorInsideOnly` and
+`halfGigabyteOfOutputLeavesJvmHeapFlat`.
 
 It is not published: use it from this repository with
 `implementation(project(":kait-tools-code"))`. It needs the `docker`
@@ -144,7 +156,8 @@ Runs one Python 3 program in a new, empty sandbox and returns its exit code, wha
 | ends with exit code 0 | `The program ended with exit code 0.`, what it printed, and the name, type and size of each file |
 | ends with another exit code | an error result: `The program failed with exit code 1.`, and what it printed, the traceback included |
 | runs past `timeout` | an error result: `The program was stopped after 30 s, its time limit.`, with what it had printed if that still came back |
-| needs more than `memory` | an error result: `The program was stopped: over 512 MB of memory.` |
+| needs more than `memory` | an error result: `The program was stopped: over 512 MB of memory.`, and that files and printed output in the work directory count as memory too |
+| leaves its work directory full | first, that it filled the directory, how large that is, how many bytes its output and its files take, and what to do; then the line for its exit code. What no longer fitted is missing |
 | prints more than `maxCharacters` | the start and the end, and between them how many characters were left out |
 | finds no free place, or Docker fails | an error result: the sandbox is busy, or is not available; your log has the cause |
 
@@ -164,7 +177,7 @@ guarantees and what it does not.
 | `memory` | 512 MB | bytes for one container, with no swap on top, 32 MB to 64 GB |
 | `cpus` | 1.0 | processors one container may use, 0.1 to 64 |
 | `processes` | 64 | processes and threads in one container, 8 to 4,096 |
-| `workSpace` | 64 MB | bytes for the input, the output and the program's files together, held in memory, 1 MB to 4 GB |
+| `workSpace` | 64 MB | bytes for the input, the output and the program's files together, 1 MB to 4 GB. They are held in memory and count against `memory`, so a `workSpace` larger than `memory` cannot be filled: the program is stopped for its memory first. Kait does not refuse such a pair |
 | `maxConcurrent` | 2 | containers of this sandbox at once, 1 to 64 |
 | `results` | `kait-code` in the temporary directory | where finished results are kept |
 | `keepResults` | 1 h | how long, 1 minute to 30 days |
@@ -190,6 +203,20 @@ Docker flag of your own. Each could undo what this page says. Every
 container gets Docker's built-in seccomp profile, whatever profile the
 daemon uses by default, and the proxy settings your Docker client would
 add to a container, which can hold a password, are blanked.
+
+## Where a program can write
+
+| Place | What bounds it | Flag of `docker create` |
+|---|---|---|
+| `/work` | held in memory, `workSpace` bytes. What is written there counts against `memory`: 100 MB into it under a 64 MB limit was killed | `--tmpfs /work:…size=<workSpace>,noexec,nosuid,nodev` |
+| `/tmp` | held in memory, 16 MB by its flag. That it stops there, and that it counts against `memory`, was not observed for `/tmp` itself | `--tmpfs /tmp:…size=16m,noexec,nosuid,nodev` |
+| `/dev/mqueue` | no bytes for message queues: creating one was refused with errno 24 | `--ulimit msgqueue=0:0` |
+| device nodes: `/dev/null`, `zero`, `full`, `random`, `urandom`, `tty`, `ptmx`, `pts/ptmx` | a write to them is kept nowhere, and `/dev` itself was not writable for the program's user | none |
+| `/dev/stdin`, `stdout`, `stderr`, `core` | links. The first three point at the program's own streams; the target of `core` is masked by the runtime, which is read from Docker's source and was not observed | none |
+
+Everything else is the image, which is read-only (`--read-only`). `/proc`
+and `/sys` were not part of that observation: a test that tries to open
+some of their files for writing exists and has not run yet.
 
 ## What is refused
 

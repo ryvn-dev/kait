@@ -54,8 +54,10 @@ public sealed class CodeSandbox : AutoCloseable {
          *
          * **Limits.** Each program gets at most [timeout], [memory] bytes with no swap on top, [cpus] processors (to three
          * decimal places), [processes] processes and threads, and [workSpace] bytes, held in memory, for its input, what it
-         * prints and its files together. The places a program can write are the work directory and a 16 MB `/tmp`, both in memory
-         * and limited in size. A container still there 5 seconds after the time limit is killed from outside. At
+         * prints and its files together. Those bytes count against [memory] too, so a [workSpace] larger than [memory] cannot be
+         * filled. A program can write to the work directory (`--tmpfs /work`, [workSpace] bytes), to `/tmp` (`--tmpfs /tmp`,
+         * 16 MB) and to device nodes that keep nothing, such as `/dev/null`; message queues in `/dev/mqueue` get no bytes
+         * (`--ulimit msgqueue=0:0`), and the image is read-only. A container still there 5 seconds after the time limit is killed from outside. At
          * most [maxConcurrent] run at once in this instance. A result is kept in the directory [results] for [keepResults],
          * and the same program on the same files gets it again without running. Kait makes that directory for its owner alone.
          * Containers and unfinished results of a process that died are removed by the next start or run on the same daemon
