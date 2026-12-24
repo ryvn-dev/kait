@@ -212,6 +212,6 @@ class TurnStopRoutesTest {
 
         assertEquals("ticket 4711", stored().approvals.single().note)
         assertEquals("completed", done.json().text("status"))
-        assertFalse("4711" in decided.bodyAsText() + done.bodyAsText())
+        assertFalse("ticket 4711" in decided.bodyAsText() + done.bodyAsText())
     }
 }

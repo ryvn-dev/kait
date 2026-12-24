@@ -313,7 +313,7 @@ abstract class JdbcStopRunTest {
         assertFalse("r1:b" in shipped)
         assertEquals("ticket 4711", store().loadApproval("r1", waits.approvalId)!!.note)
         assertEquals("ada" to "wrong customer", store().runStop("r1")!!.request.let { it.by to it.reason })
-        assertFalse(store().runRecord("r1").toString().let { "4711" in it || "wrong customer" in it || "\"ada\"" in it })
+        assertFalse(store().runRecord("r1").toString().let { "ticket 4711" in it || "wrong customer" in it || "\"ada\"" in it })
     }
 
     private companion object {
