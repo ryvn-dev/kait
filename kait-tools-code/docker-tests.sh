@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Runs what kait-tools-code needs a Docker daemon for.
 #
-#   kait-tools-code/docker-tests.sh [a|d]     no argument runs both groups
+#   kait-tools-code/docker-tests.sh [a|c|d]     no argument runs all three groups
 #
 # Needs a Docker daemon that can start containers, a JDK 21 and this checkout.
 # Group A reports what a short program around `docker run` does, and what the daemon does with the flags the module
-# uses. It prints `A<n> <name>: OBSERVED <what happened>` and never judges. Group D runs the module's own tests.
+# uses. Group C prints whole answers of the daemon, without the values of environment variables, proxies, registries, labels
+# of the daemon and its name. Both print `<group><n> <name>: OBSERVED <what happened>` and never judge. Group D runs the
+# module's own tests.
 # Exit 2: nothing was run, and the one line printed says what is missing.
 #
 # It removes only containers it started, and its one temporary directory. It pulls the image only when it is absent.
@@ -23,7 +25,7 @@ stop() {
 }
 
 usage() {
-    echo "usage: $0 [a|d]" >&2
+    echo "usage: $0 [a|c|d]" >&2
     exit 2
 }
 
@@ -434,6 +436,141 @@ group_a() {
     a12
 }
 
+### GROUP C
+#
+# Prints whole answers of the daemon, for the ones the module's tests with a fake docker command hold.
+
+# Reads JSON on one line. The value of a key that matches the pattern $1, in lower case, becomes "REDACTED" unless it is
+# empty, and of each variable under "Env" only the name stays.
+redacted() {
+    awk -v pattern="$1" '
+        # The position after the string, or after the value, that starts at i.
+        function string_end(i) {
+            for (i++; i <= length(s); i++) {
+                if (substr(s, i, 1) == "\\") i++
+                else if (substr(s, i, 1) == "\"") return i + 1
+            }
+            return i
+        }
+        function value_end(i,   c, depth) {
+            while (i <= length(s)) {
+                c = substr(s, i, 1)
+                if (c == "\"") { i = string_end(i); if (!depth) return i; continue }
+                if (!depth && c ~ /[],}]/) return i
+                if (c ~ /[[{]/) depth++
+                if (c ~ /[]}]/ && !--depth) return i + 1
+                i++
+            }
+            return i
+        }
+        function names(i, end,   next_one, out, item) {
+            while (i < end) {
+                if (substr(s, i, 1) != "\"") { out = out substr(s, i, 1); i++; continue }
+                next_one = string_end(i)
+                item = substr(s, i + 1, next_one - i - 2)
+                sub(/=.*$/, "=...", item)
+                out = out "\"" item "\""
+                i = next_one
+            }
+            return out
+        }
+        { s = s $0 }
+        END {
+            for (i = 1; i <= length(s); ) {
+                if (substr(s, i, 1) != "\"") { printf "%s", substr(s, i, 1); i++; continue }
+                end = string_end(i)
+                token = substr(s, i, end - i)
+                printf "%s", token
+                i = end
+                if (substr(s, i, 1) != ":") continue
+                printf ":"
+                i++
+                key = tolower(substr(token, 2, length(token) - 2))
+                if (key != "env" && (pattern == "" || key !~ pattern)) continue
+                end = value_end(i)
+                value = substr(s, i, end - i)
+                if (value ~ /^(null|""|\[\]|\{\}|false|true)$/) printf "%s", value
+                else if (key == "env") printf "%s", names(i, end)
+                else printf "\"REDACTED\""
+                i = end
+            }
+            print ""
+        }' | if [ -n "${HOME-}" ] && [ "$HOME" != / ]; then sed "s|$HOME|~|g"; else cat; fi
+}
+
+# whole <n and name> <pattern of keys to redact> <docker arguments>: one answer in JSON.
+whole() {
+    local label=$1 pattern=$2 status
+    shift 2
+    docker "$@" >"$WORK/c.out" 2>"$WORK/c.err"
+    status=$?
+    observed "$label" "docker $1 exit $status, $(wc -c <"$WORK/c.out" | tr -d ' ') bytes, stderr: $(errors)"
+    redacted "$pattern" <"$WORK/c.out" | detail
+}
+
+errors() { if [ -s "$WORK/c.err" ]; then one_line <"$WORK/c.err"; else echo empty; fi; }
+
+# answered <n and name> <command>: its exit code and what it wrote to stderr.
+answered() {
+    local label=$1 status
+    shift
+    bounded 60 "$@" >"$WORK/c.out" 2>"$WORK/c.err"
+    status=$?
+    observed "$label" "exit $status, stderr: $(errors)"
+}
+
+# prepared <name> <memory> <script> [flags]: a container by the module's line that cleanup removes.
+prepared() {
+    NAMED="$NAMED $1"
+    hardened_create "$@" >"$WORK/c.id" 2>"$WORK/c.err" || echo "docker create of $1 failed: $(errors)" | detail
+}
+
+state_of() { docker inspect --type container --format '{{json .State}}' "$1" 2>&1 | one_line; }
+
+group_c() {
+    local name="$RUN_TAG-c" id tab
+    tab=$(printf '\t')
+    whole "C1 versionAnswer" "" version --format '{{json .}}'
+    whole "C2 infoAnswer" 'proxy|^(name|hostname|id|labels|mirrors|registryconfig|swarm)$' info --format '{{json .}}'
+    whole "C3 imageInspectAnswer" "" image inspect --format '{{json .}}' "$IMAGE"
+
+    prepared "$name-exit" 536870912 true
+    id=$(tr -d '\r\n' <"$WORK/c.id")
+    whole "C4 containerInspectAnswer" "" inspect --type container --format '{{json .}}' "$name-exit"
+    observed "C5 psLine" "$(docker ps --all --no-trunc --filter label=dev.ryvn.kait.code=1 --format "{{.ID}}$tab{{.Label \"dev.ryvn.kait.code.deadline\"}}" 2>&1 |
+        grep -F "${id:-none}" | sed "s/$tab/<TAB>/g" | one_line)"
+
+    bounded 60 docker start --attach --interactive "$name-exit" >/dev/null 2>&1
+    observed "C6 stateAfterExit" "$(state_of "$name-exit")"
+
+    prepared "$name-kill" 536870912 'sleep 60'
+    docker start "$name-kill" >/dev/null 2>&1
+    wait_running "$name-kill" 30
+    docker kill "$name-kill" >/dev/null 2>&1
+    bounded 30 docker wait "$name-kill" >/dev/null 2>&1
+    observed "C7 stateAfterKill" "$(state_of "$name-kill")"
+
+    prepared "$name-oom" 67108864 "python3 -c 'b = bytearray(200 * 1024 * 1024)
+for i in range(0, len(b), 4096): b[i] = 1'"
+    bounded 60 docker start --attach --interactive "$name-oom" >/dev/null 2>&1
+    observed "C8 stateAfterOutOfMemory" "$(state_of "$name-oom")"
+
+    answered "C9 inspectOfAbsentImage" docker image inspect --format '{{json .}}' "$RUN_TAG-absent:none"
+    answered "C10 createWithNameInUse" hardened_create "$name-exit" 536870912 true
+    answered "C11 killOfExitedContainer" docker kill "$name-exit"
+    answered "C12 killOfAbsentContainer" docker kill "$RUN_TAG-absent"
+    answered "C13 rmOfAbsentContainer" docker rm --force --volumes "$RUN_TAG-absent"
+
+    prepared "$name-entry" 536870912 true --entrypoint /nonexistent
+    answered "C14 startWithoutEntrypoint" docker start --attach --interactive "$name-entry"
+    echo "state: $(state_of "$name-entry")" | detail
+
+    NAMED="$NAMED $name-runtime $name-small"
+    answered "C15 createWithUnknownRuntime" hardened_create "$name-runtime" 536870912 true --runtime kait-no-such-runtime
+    answered "C16 createBelowMinimumMemory" hardened_create "$name-small" 1048576 true
+    for id in exit kill oom entry runtime small; do docker rm --force --volumes "$name-$id" >/dev/null 2>&1; done
+}
+
 ### GROUP D
 #
 # Needs the network for the Gradle wrapper, the dependencies of the build, two image pulls and one `pip install` in the
@@ -532,8 +669,9 @@ GRADLE
 [ "$#" -le 1 ] || usage
 case ${1-} in
     a) groups="group_a" ;;
+    c) groups="group_c" ;;
     d) groups="group_d" ;;
-    '') groups="group_a group_d" ;;
+    '') groups="group_a group_c group_d" ;;
     *) usage ;;
 esac
 
