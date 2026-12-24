@@ -392,7 +392,7 @@ run, never on the instance.
 
 `budgetMiddleware` is in `kait-core`. The others are in the `kait-middleware` artifact (package
 `dev.ryvn.kait.middleware`), which the default `kait` artifact already includes. Depend on
-`io.github.ryvn-dev:kait-middleware:0.2.0-alpha.2` directly only if you assemble the modules yourself. Their exceptions,
+`io.github.ryvn-dev:kait-middleware:0.3.0-alpha.1` directly only if you assemble the modules yourself. Their exceptions,
 `GuardrailTripwireException` and `ToolTimeoutException`, stay in `kait-api`.
 
 | Factory | Module | Default | On a hit |

@@ -28,8 +28,8 @@ module the same version:
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")
-    implementation("io.github.ryvn-dev:kait-store-jdbc:0.2.0-alpha.2")
+    implementation("io.github.ryvn-dev:kait:0.3.0-alpha.1")
+    implementation("io.github.ryvn-dev:kait-store-jdbc:0.3.0-alpha.1")
     runtimeOnly("org.postgresql:postgresql:42.7.15") // or org.xerial:sqlite-jdbc
 }
 ```

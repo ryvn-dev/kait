@@ -12,7 +12,7 @@
 
 AI agents in ordinary Kotlin.
 
-> Status: alpha. `0.2.0-alpha.2` is on Maven Central, and the API may change before 1.0.
+> Status: alpha. `0.3.0-alpha.1` is on Maven Central, and the API may change before 1.0.
 > This page describes that version. The [changelog](CHANGELOG.md) lists what to change when you upgrade.
 
 Kait is a Kotlin library for building AI agents. You write a function, a few data classes and your tools. Kait runs the
@@ -24,8 +24,8 @@ The documentation is at <https://ryvn-dev.github.io/kait/>.
 ## Run it without a key
 
 This example needs no account and no API key: a scripted model stands in for the real one. The agent has one tool, which
-pays a payout, and the test looks for a way to pay twice. You need JDK 17 or newer and Gradle. Oldest consumer Kotlin
-tested: 2.2.0. In an empty directory, create `src/test/kotlin/PayoutsTest.kt`:
+pays a payout, and the test looks for a way to pay twice. You need JDK 17 or newer and Gradle.
+Oldest consumer Kotlin tested: 2.2.0. In an empty directory, create `src/test/kotlin/PayoutsTest.kt`:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/payouts/PayoutsTest.kt -->
 ```kotlin
@@ -82,8 +82,8 @@ plugins {
 }
 repositories { mavenCentral() }
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")
-    testImplementation("io.github.ryvn-dev:kait-test:0.2.0-alpha.2")
+    implementation("io.github.ryvn-dev:kait:0.3.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.3.0-alpha.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation(kotlin("test"))
 }

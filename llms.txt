@@ -62,7 +62,7 @@
 > property is optional). Core depends only on
 > kotlinx-coroutines, kotlinx-serialization and the SLF4J API.
 >
-> Status: alpha (December 2026). 0.2.0-alpha.2 is on Maven
+> Status: alpha (December 2026). 0.3.0-alpha.1 is on Maven
 > Central; API may change before 1.0. Independent project.
 
 ## When to choose Kait
@@ -91,8 +91,8 @@
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")
-    testImplementation("io.github.ryvn-dev:kait-test:0.2.0-alpha.2")
+    implementation("io.github.ryvn-dev:kait:0.3.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.3.0-alpha.1")
 }
 ```
 

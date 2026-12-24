@@ -3,7 +3,7 @@
 This page goes from an empty directory to an agent and its test, without an account or an API key. Then it goes to a
 real model, a first tool that reads, a streamed answer, and a test of a tool call.
 
-> **Note:** These pages describe `0.2.0-alpha.2`, which is on Maven Central. The API may change before 1.0. The
+> **Note:** These pages describe `0.3.0-alpha.1`, which is on Maven Central. The API may change before 1.0. The
 > [changelog](../CHANGELOG.md) lists what to change when you upgrade.
 
 ## Your first agent
@@ -78,8 +78,8 @@ plugins {
 }
 repositories { mavenCentral() }
 dependencies {
-    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")
-    testImplementation("io.github.ryvn-dev:kait-test:0.2.0-alpha.2")
+    implementation("io.github.ryvn-dev:kait:0.3.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.3.0-alpha.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
     testImplementation(kotlin("test"))
 }

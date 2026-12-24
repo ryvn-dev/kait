@@ -45,7 +45,7 @@ The whole program is in [Tools](tools.md#a-write-tool).
 | [Why Kait?](#why-kait) | AI features inside a Kotlin backend, without a whole new programming model. |
 | [How deep can I go?](#three-levels-one-capability-set) | Ready-to-use strategies, building blocks, or Kotlin execution primitives, in one runtime. |
 | [Should I use it?](#when-to-use-kait--and-when-not-to) | Kait is pre-release and not production-ready yet. |
-| [What is shipped?](#status) | `0.2.0-alpha.2` is on Maven Central. Its new features are experimental. |
+| [What is shipped?](#status) | `0.3.0-alpha.1` is on Maven Central. Its new features are experimental. |
 | [What is planned?](#roadmap) | Do not generate code using what is listed there as not shipped. |
 
 ## What Kait is
@@ -265,7 +265,7 @@ dominates end-to-end time regardless of framework.
 
 ## Status
 
-> **Note:** Kait is in alpha. `0.2.0-alpha.2` is on Maven Central. Kait is under active development, and the API might
+> **Note:** Kait is in alpha. `0.3.0-alpha.1` is on Maven Central. Kait is under active development, and the API might
 > change before 1.0.
 
 Feedback is welcome. Kait is an independent project.
@@ -287,6 +287,25 @@ New in `0.2.0-alpha.2`, all experimental:
 
 `0.2.0-alpha.2` also changes some stable calls of `0.1.0-alpha.1`. The [changelog](../../CHANGELOG.md) lists each change
 with the call before and after.
+
+### `0.3.0-alpha.1`
+
+New in `0.3.0-alpha.1`, all experimental but the last two:
+
+- nine optional modules on Maven Central for the first time ([Modules](../modules.md)): MCP tools, OpenTelemetry spans,
+  retrieval with a LangChain4j store and a PDF reader, several read-only branches at once, Python in a Docker container,
+  workbooks, and SQL
+- a turn as a step of a run scope, so that a [plan](run-a-plan.md) is a loop you write
+- [stopping a run](../durable-steps.md#stopping-a-run) from any process
+- [limits over every run](../production.md#a-limit-over-every-run) on one store
+- [files](files.md) that a tool hands over
+- [tool search](tool-search.md), for an agent with many tools
+- two searches in `kait-test`: for [a history that writes twice](verify.md), and for
+  [a model's moves](search-moves.md) that break a rule of yours
+- `kait-bom`, one version for all modules
+- a [documentation server](../mcp.md) for coding agents
+
+The [changelog](../../CHANGELOG.md) begins with what to change when you upgrade.
 
 ### Models of the design
 
@@ -322,6 +341,10 @@ Kait is in alpha, and has been on Maven Central since `0.1.0-alpha.1`.
 - `kait-store-jdbc` as a published module.
 
 [Guarantees](../guarantees.md) says what each of these guarantees, and names the tests behind it.
+
+### Added in `0.3.0-alpha.1`
+
+The list is under [Status](#status).
 
 ### The TLA+ models
 

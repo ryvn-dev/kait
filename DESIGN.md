@@ -545,7 +545,7 @@ every other artifact has its own subpackage
   from 0.3.0-alpha.1, an MCP tool bridge (kait-mcp), an OpenTelemetry
   listener (kait-otel), read-only SQL tools (kait-tools-sql) and
   retrieval as read tools (kait-rag).
-- Planned, not in 0.2.0-alpha.2: Anthropic and Gemini providers;
+- Planned, not in 0.3.0-alpha.1: Anthropic and Gemini providers;
   PII-redaction middleware.
 - v0.3: minimal RAG — a search tool with a scope for each caller,
   chunking, an in-memory keyword index (kait-rag), and an index in a

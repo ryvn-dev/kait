@@ -376,5 +376,5 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   client has no request timeout, only a 10 s connect limit and a
   10 min limit on a silent connection, so the invoke timeout
   governs. Override in the builder only with a reason.
-- Honest limits to tell users: alpha API (0.2.0-alpha.2 on Maven Central), no RAG beyond the experimental `kait-rag` (no embeddings and no vector store of its own; the experimental `kait-rag-langchain4j` searches a LangChain4j store), no multi-agent beyond the experimental `childAgent` and the experimental `readChildren` of `kait-strategies`, whose branches only read, no
+- Honest limits to tell users: alpha API (0.3.0-alpha.1 on Maven Central), no RAG beyond the experimental `kait-rag` (no embeddings and no vector store of its own; the experimental `kait-rag-langchain4j` searches a LangChain4j store), no multi-agent beyond the experimental `childAgent` and the experimental `readChildren` of `kait-strategies`, whose branches only read, no
   human-in-the-loop pause and resume in `invoke`/`stream` (asking a person inside `allow` is bounded by the run timeout; the experimental `start`/`resume` pause a turn for a write tool declared with `requireApproval`, and a store-backed run scope can wait with the experimental `callAfterApproval`), and the experimental `kaitStructuredOutput` route does not stream or pause.

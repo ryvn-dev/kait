@@ -63,7 +63,7 @@ it needs the network once):
 ```bash
 ./gradlew publishAllPublicationsToPreflightRepository
 ./gradlew -p preflight/kotlin-floor run \
-  -PkaitRepository=file://$PWD/build/preflight-repo/ -PkaitVersion=0.2.0-alpha.2 \
+  -PkaitRepository=file://$PWD/build/preflight-repo/ -PkaitVersion=0.3.0-alpha.1 \
   -PconsumerKotlin=<version>
 ```
 
