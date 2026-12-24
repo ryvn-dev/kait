@@ -320,7 +320,7 @@ private class ToolNames(
             "This place has more text than fits here.",
             "The passage above is cut: read on with $read, its id and its nextFrom as from.".takeIf { cut },
             "Read what comes next with $read, by these ids: ${named.joinToString()}.".takeIf { named.isNotEmpty() },
-            "Still more passages follow that are not named: look for them with ${find ?: search}.".takeIf { unnamed },
+            "It has still more passages, which are not named here: look for them with ${find ?: search}.".takeIf { unnamed },
         ).joinToString(" ")
     }
 }
