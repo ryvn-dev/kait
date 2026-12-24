@@ -4,7 +4,7 @@
 
 Kait is a Kotlin library for building AI agents. You write a function, a few data classes and your tools. Kait runs the
 conversation with the model: it offers your tools, checks the arguments, runs your code, and tells you what happened,
-also when a write may or may not have gone through.
+even when a write may or may not have gone through.
 
 Alpha: `@version@` is on Maven Central, and the API may change before 1.0.
 

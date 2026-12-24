@@ -1,14 +1,15 @@
 # Why Kait, and when not to use it
 
-*Kait is the Kotlin AI Toolkit. Pronounced "kite".*
+**Build freely. Verify by design.**
 
-This page explains the design behind Kait, when to use it and when not to, and what is shipped and what is
-planned. To build something first, start with the [quickstart](../quickstart.md).
+Kait is the Kotlin AI Toolkit. The name is pronounced "kite".
 
-**Build agents that humans and coding agents can reason about.**
+This page helps you decide whether to use Kait: the design behind it, when to use it and when not to, and what is
+shipped and what is planned. To build something first, start with the [quickstart](../quickstart.md).
 
-This is the design in one tool. The model proposes an order; `allow` is your code and compares the proposal with what
-the user confirmed; only then does the last block run, with a key your own system can recognise a repeat by:
+The aim is an agent that people and coding agents can reason about. The following tool shows the design. The model
+proposes an order. Your `allow` code compares the proposal with what the user confirmed. The last block runs only if
+`allow` allows the call, and it receives a key by which your own system can recognise a repeat:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/writetool/WriteTool.kt#agent -->
 ```kotlin
@@ -34,309 +35,272 @@ val agent = createAgent<Caller> {
 
 The whole program is in [Tools](tools.md#a-write-tool).
 
-Kait is a Kotlin-native toolkit built on coroutines, `Flow`, and DSLs: a pragmatic, verification-native agent
-runtime for Kotlin.
-You write ordinary Kotlin — coroutines, `Flow`, DSLs, data classes —
-and the runtime underneath keeps execution predictable, guarantees
-explicit, and correctness checkable. The programming model is
-Kotlin, and Kait runs the loop under it; what that loop relies on
-from you is in the [threat model](../threat-model.md).
+Kait is a verification-native agent runtime for Kotlin. You write ordinary Kotlin: coroutines, `Flow`, DSLs and data
+classes. Kait runs the agent loop under that code, and keeps execution predictable, guarantees explicit and correctness
+checkable. For what the loop relies on from you, see the [threat model](../threat-model.md).
 
-**Build freely. Verify by design.**
-
-> Use intelligence where uncertainty exists. Use software
-> everywhere else.
+The design follows one principle: use a model where there is uncertainty, and use software everywhere else.
 
 ## What verification-native means
 
-It does not mean Kait is formally verified. There is no proof of any
-of it, and the Kotlin code is not checked against a model. What exists
-is narrower: three TLA+ models of the design, of one tool operation,
-of durable steps under a run lease and of a child run under two leases,
-checked with TLC within stated
-bounds. [Verification](../../verification/README.md)
-names the properties, the bounds, the assumptions and how to rerun
-them. No trace of the implementation has been replayed into any
-model yet, so for the code the verification boundary is still tests.
+Verification-native does not mean that Kait is formally verified. There is no proof of any part of it, and the Kotlin
+code is not checked against a model. What exists is narrower: three TLA+ models of the design, checked with TLC within
+stated bounds. They cover one tool operation, durable steps under a run lease, and a child run under two leases.
+[Verification](../../verification/README.md) names the properties, the bounds, the assumptions and how to rerun the
+models. No trace of the implementation has been replayed into any model yet, so for the code the verification boundary
+is still tests.
 
-It means verifiability is a design condition, not an add-on:
+Verification-native means that verifiability is a condition of the design:
 
-- **Execution state is precise.** A tool call the model proposes,
-  the check that allows it, the moment it starts, and whether its
-  outcome is confirmed or unknown are distinct states with defined
-  meaning, not booleans scattered through middleware.
-- **State transitions can be analysed.** Retry, cancellation,
-  budgets, approval and recovery follow stated rules, without
-  turning your agent into a graph. The three models above cover
-  part of those rules, as a design; no check compares the code
-  with a model yet.
-- **Verification constrains real execution.** A guarantee counts
-  only where neither the model nor a request can get past the
-  runtime boundary that enforces it. Code in the same process can:
-  if a host bypasses the tool gate, Kait stops claiming the
-  guarantee for that path.
+- Execution state is precise. A tool call the model proposes, the check that allows it, the moment it starts, and
+  whether its outcome is confirmed or unknown are distinct states with defined meaning.
+- State transitions can be analysed. Retry, cancellation, budgets, approval and recovery follow stated rules, and your
+  agent does not have to become a graph. The three models cover part of those rules, as a design. No check compares the
+  code with a model yet.
+- Verification constrains real execution. A guarantee counts only where neither the model nor a request can get past
+  the runtime boundary that enforces it. Code in the same process can get past it. If a host bypasses the tool gate,
+  Kait stops claiming the guarantee for that path.
 
-One rule decides what Kait may claim:
+One rule decides what Kait may claim: each guarantee must have an enforcement boundary and a verification boundary. The
+enforcement boundary is the code that makes the guarantee hold. The verification boundary is what checks it.
 
-> Each guarantee must have an enforcement boundary and a
-> verification boundary.
+[Guarantees](../guarantees.md) lists each guarantee with both: the module, file and functions that enforce it, and the
+test classes that exercise it. Each entry also gives an evidence level (`Tested`, `Trusted` or `Unverified`), the
+premises the guarantee rests on, and what it leaves out. If a sentence elsewhere promises more than the entry there,
+that sentence is a mistake. Today every verification boundary is tests, and a guarantee that no test backs yet is marked
+`Unverified`. See also the [coverage ledger](../coverage-ledger.md).
 
-The enforcement boundary is the code that makes the guarantee hold; the verification boundary is what checks it.
-[Guarantees](../guarantees.md) lists the guarantees with both: the
-module, file and functions that enforce each one, and the
-test classes that exercise it, with an evidence level (`Tested`,
-`Trusted` or `Unverified`), the premises it rests on and what it
-leaves out. A sentence elsewhere that promises more than its entry
-there is a mistake. Today every
-verification boundary is tests, and a guarantee no test backs yet is
-marked `Unverified` (see also the
-[coverage ledger](../coverage-ledger.md)). Strategies stay ordinary
-Kotlin: ReAct, search and multi-agent code are yours to write;
-what Kait manages is that, whatever strategy you choose, its
-execution can be constrained, observed and checked.
+Strategies stay ordinary Kotlin: you write ReAct, search and multi-agent code yourself. Kait's part is that the
+execution of any strategy you choose can be constrained, observed and checked.
 
 ## Three ideas shape it
 
-Kait is designed for developers and the coding agents who
-increasingly write their code:
+Kait is designed for developers and for the coding agents that increasingly write their code.
 
-- **Calm Technology — quiet by default, explicit at risk.** A read
-  tool is one lambda. Nothing asks for your attention until a call
-  can move money, delete data, or retry a side effect — then the
-  tool is a `writeTool` whose `allow` check is a required
-  parameter and whose `idempotencyKey` is a required choice, so a
-  `writeTool` without a check, or without a decision about repeats,
-  does not compile. A tool that writes but is declared with
-  `readTool` is not caught. Decisions, not knowledge-base articles.
-- **Agent Experience (AX) — correctness by construction.** The
-  design target is that even the weakest coding agent can build a
-  highly customised agent: one obvious way per
-  task, constrained and validated building blocks, standardized
-  `KAIT-E*` error codes, a machine-readable agent manifest,
-  and examples that compile verbatim. Whether they do is being
-  measured, not claimed ([Roadmap](#roadmap)). Don't make the agent
-  remember what the system can enforce.
-- **Thinking-order writing.** You express intent in the order you
-  think it — model, tools, prompt, middleware — not in the order a
-  graph runtime demands. Execution Model is not Programming Model:
-  no nodes, no edges, no state reducers to wire before the first
-  answer. Orchestration stays in your Kotlin: `coroutineScope`,
-  `async`, `Flow`, and ordinary functions.
+The first idea is Calm Technology: quiet by default, explicit at risk. A read tool is one lambda. Nothing asks for your
+attention until a call can move money, delete data, or retry a side effect. For such a call you declare a `writeTool`.
+Its `allow` check is a required parameter and its `idempotencyKey` is a required choice, so a `writeTool` without a
+check, or without a decision about repeats, does not compile. A tool that writes but is declared with `readTool` is not
+caught.
 
-No annotation-driven wiring, no reflection, no code generation, no
-graph runtime. The only annotation you need
-is `@Serializable` on your own data classes (the experimental
-`@Description` on a property is optional). Running a Kait
-capability inside another framework is experimental, shown once
-so far (see [Why Kait?](#why-kait)).
+The second idea is agent experience (AX): correctness by construction. The design target is that even the weakest coding
+agent can build a highly customised agent. Kait has one obvious way per task, constrained and validated
+building blocks, standardized `KAIT-E*` error codes, a machine-readable agent manifest, and examples that compile
+verbatim. Whether coding agents reach that target is being measured and is not claimed ([Roadmap](#roadmap)). A coding
+agent should not have to remember what the system can enforce.
+
+The third idea is thinking-order writing. You express intent in the order you think it: model, tools, prompt,
+middleware. No graph runtime dictates that order. The execution model is separate from the programming model, so you
+wire no nodes, edges or state reducers before the first answer. Orchestration stays in your Kotlin: `coroutineScope`,
+`async`, `Flow`, and ordinary functions.
+
+Kait has no annotation-driven wiring, no reflection, no code generation and no graph runtime. The only annotation you
+need is `@Serializable` on your own data classes. The experimental `@Description` on a property is optional. Running a
+Kait capability inside another framework is experimental, and has been shown once so far (see [Why Kait?](#why-kait)).
 
 ## Why Kait?
 
-Kait is for Kotlin developers who want AI ability inside their
-backend without adopting a whole new programming model:
+Kait is for Kotlin developers who want AI features inside their backend without adopting a whole new programming model:
 
-- **Kotlin-native.** `suspend` hooks (one async form, not sync/async
-  twins), `Flow` streaming, immutable state, `@Serializable` data
-  classes for tool inputs and structured outputs.
-- **Lightweight.** The core depends only on coroutines,
-  kotlinx.serialization and the SLF4J API. Providers and integrations are separate
-  modules — you only pull in what you use.
-- **Ktor-first integration; framework independence is experimental.**
-  Install the `kait-ktor` plugin for ready-made JSON and SSE agent
-  endpoints with auth-namespaced conversation history, or call Kait
-  from any JVM backend through its own runtime. Hosting a Kait
-  capability inside another agent framework is not a shipped
-  feature: it was shown once, by an unpublished proof of concept, where an agent
-  of another framework runs a capability written against `kait-api`
-  only, with no Kait runtime on the classpath. What survives there:
-  the allow check, declared idempotency keys, typed context,
-  cancellation, and unknown-outcome reporting. What the host
-  replaces: model retries, the attempt cap, and events for model
-  calls. What is lost: restrictions, middleware hooks, Kait events
-  and streaming, the run deadline, operation-id reuse detection,
-  tool retries, and refusal mapping; budget survives only in part.
-  Adding `kait-api` also forces dependency upgrades on the host
-  application. The proof's
-  [README](../../proofs/koog-host/README.md) names the host and its
-  version, the test behind each row, and each forced upgrade.
-  No compatibility promise; bring your own host, keep your
-  expectations experimental.
-- **Testable.** A fake model ships with the toolkit, so your tests
-  never need a network connection or an API key. Your CI stays
-  blissfully offline.
+- The API is Kotlin: `suspend` hooks in one async form (no sync and async twins), `Flow` streaming, immutable state, and
+  `@Serializable` data classes for tool inputs and structured outputs.
+- The core depends only on coroutines, kotlinx.serialization and the SLF4J API. Providers and integrations are separate
+  modules, so you add only what you use.
+- Integration is Ktor-first. Install the `kait-ktor` plugin for ready-made JSON and SSE agent endpoints with
+  auth-namespaced conversation history, or call Kait from any JVM backend through its own runtime.
+- A fake model ships with Kait, so your tests, in CI too, never need a network connection or an API key.
+
+Hosting a Kait capability inside another agent framework is experimental and is not a shipped feature. An unpublished
+proof of concept showed it once: an agent of another framework runs a capability written against `kait-api` only, with
+no Kait runtime on the classpath. In that proof of concept:
+
+- The allow check, declared idempotency keys, typed context, cancellation, and unknown-outcome reporting survive.
+- The host replaces model retries, the attempt cap, and events for model calls.
+- Restrictions, middleware hooks, Kait events and streaming, the run deadline, operation-id reuse detection, tool
+  retries, and refusal mapping are lost.
+- The budget survives only in part.
+
+Adding `kait-api` also forces dependency upgrades on the host application. The
+[README of the proof of concept](../../proofs/koog-host/README.md) names the host and its version, the test behind each
+row of its table, and each forced upgrade. There is no compatibility promise. You bring your own host, and you should
+expect no more than an experiment.
 
 ## Three levels, one capability set
 
-Simple things in one line. Complex things composed freely. New
-agent architectures without reinventing the bottom layer. The same
-capabilities at three depths — not three runtimes:
+Kait gives you the same capabilities at three depths, in one runtime. Simple things take one line, complex things are
+composed freely, and a new agent architecture does not have to reinvent the bottom layer:
 
-1. **Ready-to-use strategies and components.** `createAgent { }` with typed tools, structured
-   output, streaming, middleware, and production-shaped defaults.
-   A booking agent is read tools for search and availability plus a
-   `writeTool` for the booking itself; the code is in [Tools](tools.md#a-booking-agent).
-2. **Composable recipes and building blocks.** Replace one part, keep the rest: parallel
-   searches across sources are ordinary `coroutineScope` + `async`,
-   a planner is a structured-output invoke, an evaluator is a
-   function. No parallel-agent node to learn; the framework runs and
-   observes the calls, and asks them to stop when the run is
+1. Ready-to-use strategies and components. You call `createAgent { }` with typed tools, structured output, streaming,
+   middleware, and production-shaped defaults. For example, a booking agent has read tools for search and availability,
+   and a `writeTool` for the booking itself. The code is in [Tools](tools.md#a-booking-agent).
+2. Composable recipes and building blocks. You replace one part and keep the rest. Parallel searches across sources are
+   ordinary `coroutineScope` and `async`, a planner is a structured-output invoke, and an evaluator is a function. There
+   is no parallel-agent node to learn. Kait runs and observes the calls, and asks them to stop when the run is
    cancelled.
-3. **Kotlin execution primitives.** Research-grade architectures are plain
-   `suspend` functions over the same model, tool, budget, and
-   streaming contracts: no new graph node, no core change. The
-   experimental run scope is this level's home: it runs the agent's
-   middleware hooks (`beforeAgent`/`afterAgent` once around the
-   block, `beforeModel`/`afterModel` around each model port call),
-   the budget checks, streaming model calls, and an optional event
-   collector for tool and token events. What it still lacks:
-   conversation history and a checkpointer, so `beforeAgent` and
-   `afterAgent` see no messages there and their returned state is
-   unused. A tested composition can be packaged back up as a
+3. Kotlin execution primitives. Research-grade architectures are plain `suspend` functions over the same model, tool,
+   budget, and streaming contracts, with no new graph node and no core change. The experimental run scope belongs to
+   this level. It runs the agent's middleware hooks (`beforeAgent` and `afterAgent` once around the block, `beforeModel`
+   and `afterModel` around each model port call), the budget checks, streaming model calls, and an optional event
+   collector for tool and token events. It still lacks conversation history and a checkpointer, so `beforeAgent` and
+   `afterAgent` see no messages there and their returned state is unused. You can package a tested composition as a
    ready-to-use strategy for the next developer.
 
-Features exist at different maturity levels, and the level is
-always labelled: **stable** (the shipped surface above) or
-**experimental**, marked `@ExperimentalKaitApi` in code and listed
-under [API stability](../compatibility.md#stable-and-experimental-api). Complete copy-and-modify
-examples such as `examples/booking` and `examples/react-chat` ship
-today; a recipe registry with versioned, compiling entries and
-research labs are roadmap, not shipped labels. Rich features and
-low abstraction burden are separate axes: a missing capability forces a coding agent to
-reinvent it inconsistently, so breadth itself is an AX feature —
-as long as each feature states its maturity.
+Features differ in maturity, and the level is always labelled: stable (the shipped surface) or experimental. An
+experimental feature is marked `@ExperimentalKaitApi` in code and listed under
+[API stability](../compatibility.md#stable-and-experimental-api). Complete examples to copy and modify, such as
+`examples/booking` and `examples/react-chat`, ship today. A recipe registry with versioned, compiling entries and
+research labs are on the roadmap and not shipped.
 
-Discovery is part of the product, because an API a coding agent
-cannot find might as well not exist. Shipped today: the README and guides
-with compiling examples, `AGENTS.md`, `llms.txt` / `llms-full.txt`,
-the experimental agent manifest (`agent.manifestJson()`), typed
-contracts that fail at compile or registration time, and
-diagnostics that name the fix. Roadmap, not shipped: task-oriented
-skills for coding agents, a recipe registry, and a capability
-manifest covering what Kait does *not* have yet, so agents stop
-inventing APIs. Correct usage should come from discoverable APIs,
-strong types, executable examples, and contract tests — not from
-remembering a long best-practices document.
+Rich features and a low abstraction burden are separate axes. If a capability is missing, a coding agent has to reinvent
+it, and does so inconsistently. Breadth is therefore an AX feature, as long as each feature states its maturity.
+
+Discovery is part of the product, because a coding agent cannot use an API it cannot find. Shipped today:
+
+- the README and guides, with compiling examples
+- `AGENTS.md`, `llms.txt` and `llms-full.txt`
+- the experimental agent manifest (`agent.manifestJson()`)
+- typed contracts that fail at compile or registration time
+- diagnostics that name the fix
+
+On the roadmap, not shipped:
+
+- task-oriented skills for coding agents
+- a recipe registry
+- a capability manifest covering what Kait does not have yet, so that agents stop inventing APIs
+
+Correct usage should come from discoverable APIs, strong types, executable examples, and contract tests. It should not
+depend on remembering a long best-practices document.
 
 ## When to use Kait — and when not to
 
-Use Kait when you are building a Kotlin backend (Ktor or any JVM
-service) and want an agent loop with tools, middleware, streaming,
-and structured output, with minimal dependencies. It fits chatbots,
-internal copilots, and structured extraction from LLM replies.
-Hosting Kait inside another framework is experimental (one
-unpublished proof, above), so do not pick it today for that.
+Use Kait if you are building a Kotlin backend (Ktor or any JVM service) and want an agent loop with tools, middleware,
+streaming, and structured output, with minimal dependencies. It fits chatbots, internal copilots, and structured
+extraction from LLM replies. Hosting Kait inside another framework is experimental and rests on one unpublished proof of
+concept, so do not pick Kait for that today.
 
-Do not use Kait (yet) when you need: a large catalog of prebuilt
-integrations (vector stores, document loaders, chains); deep Spring
-integration; graph-based multi-agent orchestration, which this release does not have; a stable
-human-in-the-loop pause and resume inside the agent loop — it exists
-but is experimental (`start` and `resume`; a plain Kotlin run scope
-can wait for approval with the experimental `callAfterApproval`); or a
-stable 1.0 API — Kait is pre-release and the API may still change.
+Do not use Kait yet if you need one of these:
 
-**Is it production-ready?** Not yet: pre-release, API may change
-before 1.0. The defaults are production-shaped (bounded steps,
-timeout, retries with jittered backoff, parallel tool calls,
-`afterAgent` hooks that still run after a cancellation, for at most
-`cleanupTimeout`), and the core is reflection-free, but treat
-this alpha as software for early adopters.
+- a large catalog of prebuilt integrations (vector stores, document loaders, chains)
+- deep Spring integration
+- graph-based multi-agent orchestration, which this release does not have
+- a stable human-in-the-loop pause and resume inside the agent loop, which exists but is experimental (`start` and
+  `resume`; a plain Kotlin run scope can wait for approval with the experimental `callAfterApproval`)
+- a stable 1.0 API, because Kait is pre-release and the API might still change
 
-**Is Kait designed for coding agents?** Yes — agent experience (AX)
-is a design target alongside developer experience: typed context,
-typed tools/outputs, middleware contracts with documented authority
-tiers, bounded retries and budgets, idempotency keys on tool calls,
-offline `FakeModel` tests, diagnostics that name the fix, write
-tools that do not compile without an `allow` check, standardized
-`KAIT-E*` error codes, and an
-experimental agent manifest (`agent.manifestJson()`, opt-in).
-Whether weaker coding agents succeed more often with this surface
-— Time to First Correct Agent, including follow-up changes — is
-being measured, not claimed; see [Roadmap](#roadmap).
+Kait is not production-ready yet: it is pre-release, and the API might change before 1.0. The defaults are
+production-shaped: bounded steps, a timeout, retries with jittered backoff, parallel tool calls, and `afterAgent` hooks
+that still run after a cancellation, for at most `cleanupTimeout`. The core is reflection-free. Even so, treat this
+alpha as software for early adopters.
 
-**How fast is it?** Framework overhead is measured with fake models (no API calls) in
-`benchmarks/`; the methodology is documented there. Numbers will be
-published once they are reproduced on a quiet machine — with a real
-model call, provider latency dominates end-to-end time regardless of
-framework.
+Kait is designed for coding agents: agent experience is a design target alongside developer experience. It includes:
+
+- typed context, and typed tools and outputs
+- middleware contracts with documented authority tiers
+- bounded retries and budgets
+- idempotency keys on tool calls
+- offline `FakeModel` tests
+- diagnostics that name the fix, and standardized `KAIT-E*` error codes
+- write tools that do not compile without an `allow` check
+- an experimental agent manifest (`agent.manifestJson()`, opt-in)
+
+Whether weaker coding agents succeed more often with this surface is being measured and is not claimed. The measure is
+Time to First Correct Agent, including follow-up changes; see [Roadmap](#roadmap).
+
+Framework overhead is measured with fake models (no API calls) in `benchmarks/`, where the methodology is documented.
+The numbers will be published after they are reproduced on a quiet machine. With a real model call, provider latency
+dominates end-to-end time regardless of framework.
 
 ## Status
 
-Status: alpha. `0.2.0-alpha.2` is on Maven Central; Kait is
-under active development and the API may change before 1.0.
-Feedback is very
-welcome. Shipped in `0.1.0-alpha.1`: typed read and write tools, the
-tool-call gate, structured output, streaming, middleware hooks,
-dynamic system prompts, tool retry in the tool contract, typed
-model refusals, error codes, and the agent manifest.
-New in `0.2.0-alpha.2`, all experimental: approval by a person
-in the main agent loop (`start`, `decide`, `resume`: the turn
-pauses, is saved in an execution store and resumes after a
-restart), Ktor routes for it, a [child agent](delegation.md) a turn
-can hand a task to, and the JDBC store as a published
-module. A model of the tool operation design is checked in
-the [verification folder](../../verification/README.md); it is not yet tied to the
-code. See [Approval by a person](approval.md),
-[Guarantees](../guarantees.md) and [Roadmap](#roadmap).
-`0.2.0-alpha.2` also changes some stable calls of `0.1.0-alpha.1`; the [changelog](../../CHANGELOG.md) lists each
-change with the call before and after.
+Kait is in alpha. `0.2.0-alpha.2` is on Maven Central. Kait is under active development, and the API might change before
+1.0. Feedback is welcome.
+
+`0.1.0-alpha.1` shipped typed read and write tools, the tool-call gate, structured output, streaming, middleware hooks,
+dynamic system prompts, tool retry in the tool contract, typed model refusals, error codes, and the agent manifest.
+
+New in `0.2.0-alpha.2`, all experimental:
+
+- approval by a person in the main agent loop (`start`, `decide`, `resume`): the turn pauses, is saved in an execution
+  store and resumes after a restart
+- Ktor routes for that approval
+- a [child agent](delegation.md) that a turn can hand a task to
+- the JDBC store as a published module
+
+A model of the tool operation design is checked in to the [verification folder](../../verification/README.md). It is not
+yet tied to the code. See [Approval by a person](approval.md), [Guarantees](../guarantees.md) and [Roadmap](#roadmap).
+
+`0.2.0-alpha.2` also changes some stable calls of `0.1.0-alpha.1`. The [changelog](../../CHANGELOG.md) lists each change
+with the call before and after.
 
 Kait is an independent project.
 
 ## Roadmap
 
-Shipped: `createAgent`, six middleware hooks, typed read and
-write tools, the tool-call gate, structured output, streaming,
-dynamic system prompts, tool retry in the tool contract, typed
-model refusals, standardized error codes, an experimental
-agent manifest, in-memory checkpointer, OpenAI provider
-(Chat Completions and Responses), Ktor integration, production
-middleware, and a fake model for tests. Alpha, on Maven Central since
-`0.1.0-alpha.1`.
+Shipped:
 
-Added in `0.2.0-alpha.2`, all experimental: approval by a person in
-the main agent loop (`start`, `decide`, `resume` and their streaming
-forms; the turn pauses, is saved in the execution store and resumes
-after a restart), with each approval bound to one call, one principal
-the application names, and an expiry; `kaitTurns` routes for it in `kait-ktor`; one
-transition table for every tool call
-([tool call states](../tool-operation-states.md)); a
-[child agent](delegation.md) as one tool call of a turn; and
-`kait-store-jdbc` as a published module. What each of these
-guarantees, and the tests behind it, is in
-[Guarantees](../guarantees.md).
+- `createAgent` and six middleware hooks
+- typed read and write tools, the tool-call gate, and tool retry in the tool contract
+- structured output, streaming, and dynamic system prompts
+- typed model refusals and standardized error codes
+- an experimental agent manifest
+- an in-memory checkpointer
+- the OpenAI provider (Chat Completions and Responses)
+- the Ktor integration
+- production middleware
+- a fake model for tests
 
-Checked in, as a model of the design: the tool call state machine,
-with the properties that an unauthorised write never reaches its
-handler, an approval never authorises a different call, arguments
-other than the ones its approver approved, or the same call twice,
-the expiry sweep finishes only runs whose approvals expired, a confirmed write is not run again on resume, and an
-unknown outcome is never retried automatically. See
-[Verification](../../verification/README.md) for bounds and assumptions.
-Next, not shipped: tying those results to the Kotlin code by
-conformance tests that replay traces of the runtime into the model.
+Kait is in alpha, and has been on Maven Central since `0.1.0-alpha.1`.
 
-Also being measured: Time to First
-Correct Agent — a booking-agent benchmark in five stages (mock
-search agent; parallel multi-source search with bounded
-concurrency; multi-turn date changes; confirmed, idempotent
-booking creation; Ktor SSE with error recovery and redaction),
-run with coding agents on Kait and on other frameworks with their
-full official docs, skills, and templates, scoring compile and
-first-test success, repair rounds, framework boilerplate, and
-tool-contract violations at each stage. Also measured: whether
-plain Kotlin coroutines already express multi-agent orchestration
-(`experiments/no-dsl-orchestration`) and how many decisions the
-common Ktor scenario requires. New public concepts wait for those
-results; runtime correctness fixes and labelled recipes/labs work
-proceed in parallel, and anything touching real writes must pass
-the core safety contracts first.
+Added in `0.2.0-alpha.2`, all experimental:
 
-Roadmap, not shipped: ready-made strategies beyond the built-in
-loop (plan-and-execute, reflection, supervisor), memory components,
-retrieval beyond the experimental `kait-rag`, a recipe
-registry, task-oriented coding-agent skills,
-a capability manifest of absent features, and labs research
-implementations. Do not generate code using them yet.
+- Approval by a person in the main agent loop, with `start`, `decide`, `resume` and their streaming forms. The turn
+  pauses, is saved in the execution store and resumes after a restart. Each approval is bound to one call, one principal
+  the application names, and an expiry.
+- `kaitTurns` routes for that approval in `kait-ktor`.
+- One transition table for every tool call ([tool call states](../tool-operation-states.md)).
+- A [child agent](delegation.md) as one tool call of a turn.
+- `kait-store-jdbc` as a published module.
 
-Explicit non-goals for core: RAG catalogs, dozens of providers or
-integrations, vector stores, graph designers, hosted UI.
+[Guarantees](../guarantees.md) says what each of these guarantees, and names the tests behind it.
+
+The tool call state machine is checked in as a model of the design, with these properties:
+
+- An unauthorised write never reaches its handler.
+- An approval never authorises a different call, arguments other than the ones its approver approved, or the same call
+  twice.
+- The expiry sweep finishes only runs whose approvals expired.
+- A confirmed write is not run again on resume.
+- An unknown outcome is never retried automatically.
+
+For the bounds and assumptions, see [Verification](../../verification/README.md). The next step, not shipped, is to tie
+those results to the Kotlin code by conformance tests that replay traces of the runtime into the model.
+
+Time to First Correct Agent is also being measured. It is a booking-agent benchmark in five stages:
+
+1. a mock search agent
+2. parallel multi-source search with bounded concurrency
+3. multi-turn date changes
+4. confirmed, idempotent booking creation
+5. Ktor SSE with error recovery and redaction
+
+The benchmark is run with coding agents on Kait and on other frameworks with their full official docs, skills, and
+templates. Each stage is scored on compile and first-test success, repair rounds, framework boilerplate, and
+tool-contract violations.
+
+Two more questions are being measured: whether plain Kotlin coroutines already express multi-agent orchestration
+(`experiments/no-dsl-orchestration`), and how many decisions the common Ktor scenario requires. New public concepts wait
+for those results. Runtime correctness fixes and labelled recipes and labs work proceed in parallel. Anything that
+touches real writes must pass the core safety contracts first.
+
+On the roadmap, not shipped (do not generate code using them yet):
+
+- ready-made strategies beyond the built-in loop (plan-and-execute, reflection, supervisor)
+- memory components
+- retrieval beyond the experimental `kait-rag`
+- a recipe registry
+- task-oriented skills for coding agents
+- a capability manifest of absent features
+- labs research implementations
+
+Explicit non-goals for the core are RAG catalogs, dozens of providers or integrations, vector stores, graph designers,
+and a hosted UI.

@@ -23,49 +23,43 @@ agent.invoke("My name is Ryvn.", conversationId = "user-42")
 val result = agent.invoke("What's my name?", conversationId = "user-42") // remembers
 ```
 
-`InMemoryCheckpointer` bounds memory with `maxMessages` per conversation
-(default 100, orphan tool results trimmed) and `maxConversations`
-(default 1000, least-recently-used eviction; a run whose conversation
-is evicted mid-run fails its save with KAIT-E124).
+`InMemoryCheckpointer` bounds memory in two ways:
+
+- `maxMessages` per conversation (default 100). Orphan tool results are trimmed.
+- `maxConversations` (default 1000), with least-recently-used eviction. A run whose conversation is evicted mid-run fails
+  its save with KAIT-E124.
 
 History kept in memory is lost when the process stops. Stores that keep it in a database (SQLite, PostgreSQL) are
 experimental and described in [stores](../stores.md).
 
 ## Concurrent calls on one conversation
 
-Concurrent runs on the same `conversationId` are serialized per agent
-instance, so history stays coherent — including across a structured
-output repair attempt; runs on different threads proceed in
-parallel. Waiting for a busy thread counts toward the invoke
-`timeout`. If saving history fails after a run completes,
-Kait throws `CheckpointException` with the finished answer attached
-as `exception.result` instead of silently losing it.
+Concurrent runs on the same `conversationId` are serialized per agent instance, so history stays coherent, including
+across a structured output repair attempt. Runs on different threads proceed in parallel. Waiting for a busy thread
+counts toward the invoke `timeout`. If saving history fails after a run completes, Kait throws `CheckpointException` with
+the finished answer attached as `exception.result` instead of silently losing it.
 
-A turn (`start`, `resume`) that stopped while it saved its history keeps
-its answer. When the checkpointer checks versions, `resume` saves it if
-the conversation has not moved, and saves nothing if the conversation
-already holds this turn. See
-[what is stored](../approval-in-the-loop.md#what-is-stored).
+A turn (`start`, `resume`) that stopped while it saved its history keeps its answer. When the checkpointer checks
+versions, `resume` saves it if the conversation has not moved, and saves nothing if the conversation already holds this
+turn. See [what is stored](../approval-in-the-loop.md#what-is-stored).
 
-Per-thread serialization is per agent instance: two agent instances
-serving one thread race on the same history. The stale save fails
-with `ConversationVersionConflictException` (KAIT-E124) instead of
-overwriting the other turn when the checkpointer's `versioning` is
-the experimental `CompareAndSet`: the `InMemoryCheckpointer` the agents share in one
-process, or the experimental `ConversationStoreCheckpointer` over a
-store that spans your replicas, also behind a wrapper that forwards
-`versioning`. A checkpointer that declares
-`versioning = CheckpointVersioning.LastWriterWins` gets an unchecked
-`save`, so the last writer wins and the other turn is lost silently. The
-losing turn is never re-run. Route a thread to one agent instance,
-or handle the conflict and retry the turn yourself if that is safe
-for your tools.
+Two agent instances serving one thread race on the same history. What happens to the stale save depends on the
+checkpointer's `versioning`:
+
+- With the experimental `CompareAndSet`, it fails with `ConversationVersionConflictException` (KAIT-E124) instead of
+  overwriting the other turn. The `InMemoryCheckpointer` the agents share in one process has it. So does the experimental
+  `ConversationStoreCheckpointer` over a store that spans your replicas. Both keep it behind a wrapper that forwards
+  `versioning`.
+- With `versioning = CheckpointVersioning.LastWriterWins`, the `save` is unchecked, so the last writer wins and the other
+  turn is lost silently.
+
+The losing turn is never re-run. Route a thread to one agent instance, or handle the conflict and retry the turn yourself
+if that is safe for your tools.
 
 ## Typed per-request context
 
-One agent instance should serve every request. Pass per-run context —
-user, tenant, request id — as a typed value instead of closing over
-request state in tools and hooks:
+One agent instance should serve every request. Pass per-run context (user, tenant, request id) as a typed value instead of
+closing over request state in tools and hooks:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/context/TypedContext.kt#context-agent+context-invoke -->
 ```kotlin
@@ -96,14 +90,11 @@ val result = agent.invoke(message, RequestContext(userId, tenantId), conversatio
 ```
 
 `AccountInput` is a `@Serializable` data class, and `accounts` and `audit` stand for your own services.
-Context is passed per call, reaches every tool and hook, and is never
-stored in agent state or conversation history. The snippet passes a
-raw `sessionId` as the `conversationId`; in a real handler, namespace
-that client-supplied id under the authenticated user first, with a
-key no other user can produce (one that carries the user id and its
-length, say), so the stored history is keyed by principal plus
-session and two users cannot join each other's history by sending
-the same id. The experimental `conversationIdFor(userId, sessionId)`
-from `kait-ktor` is one way: it namespaces the id as the built-in
-routes do. Without
-`createAgent<Ctx>`, everything works exactly as in the quickstart.
+Context is passed per call, reaches every tool and hook, and is never stored in agent state or conversation history.
+Without `createAgent<Ctx>`, everything works exactly as in the quickstart.
+
+The snippet passes a raw `sessionId` as the `conversationId`. In a real handler, first namespace that client-supplied id
+under the authenticated user, with a key no other user can produce, such as one that carries the user id and its length.
+The stored history is then keyed by principal plus session, and two users cannot join each other's history by sending
+the same id. The experimental `conversationIdFor(userId, sessionId)` from `kait-ktor` is one way: it namespaces the id as
+the built-in routes do.

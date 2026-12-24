@@ -1,9 +1,9 @@
 # Run on a local model with Ollama
 
-Ollama speaks the protocol of OpenAI's Chat Completions, so `openAi` with another `baseUrl` is all it takes. There is no key,
+Ollama speaks the protocol of OpenAI's Chat Completions, so you call `openAi` with another `baseUrl`. There is no key,
 and none is sent.
 
-Start Ollama, get the model with `ollama pull llama3.2`, then run:
+Start Ollama, get the model with `ollama pull llama3.2`, then run this program:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/recipes/ollama/LocalModel.kt -->
 ```kotlin
@@ -28,4 +28,4 @@ suspend fun main() {
 - Another server with the same protocol, such as vLLM, needs only its own `baseUrl`. If it wants a key, pass
   `apiKey = ApiKey(...)`.
 
-The full page: [Models](../guide/models.md).
+The full page is [Models](../guide/models.md).

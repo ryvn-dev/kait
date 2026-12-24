@@ -3,16 +3,18 @@
 `MaxStepsExceededException` (KAIT-E101) carries `completedToolCalls`, a `List<String>` of tool names. No other
 exception has it.
 
-- **What it is:** one name for each tool call of the run that is over when `maxSteps` stops it, in the order the model
-  asked for them. A tool called twice is named twice.
-- **What it guarantees:** a write of this run that took effect, or may have, is named. The one exception is a handler
-  that writes and then throws `ToolDeniedException`, which says that it refused the call.
-- **What it does not say:** that a call succeeded. "Completed" means over. A call that failed is named, and so is a
-  write whose outcome is unknown (KAIT-E123).
-- **Before you send the request again:** if a write tool is named, ask the system it writes to first, by the call's
-  idempotency key. Nothing that ran is undone.
-- **Never use it** as proof that a write took effect, or as a list of what to run again: it has no arguments, no
-  results, no outcomes and no idempotency keys.
+- It holds one name for each tool call of the run that is over when `maxSteps` stops it, in the order the model asked
+  for them. A tool called twice is named twice.
+- It guarantees that a write of this run that took effect, or may have, is named. The one exception is a handler that
+  writes and then throws `ToolDeniedException`, which says that it refused the call.
+- It does not say that a call succeeded. "Completed" means over. A call that failed is named, and so is a write whose
+  outcome is unknown (KAIT-E123).
+
+Before you send the request again, look for a write tool in the list. If one is named, first ask the system it writes
+to, by the call's idempotency key. Nothing that ran is undone.
+
+Never use the list as proof that a write took effect, or as a list of what to run again. It has no arguments, no
+results, no outcomes and no idempotency keys.
 
 ## What is named and what is not
 
@@ -30,8 +32,8 @@ exception has it.
 | Asked for in the last round, which the limit stopped before it ran | no |
 | Made in an earlier turn of the same conversation | no |
 
-A turn that paused and was resumed keeps its list, so the calls before the pause are named too. One case is wrong after
-a pause: a read that a middleware answered in the step that paused [is named](limitations.md).
+A turn that paused and was resumed keeps its list, so the calls before the pause are named too. After a pause one case
+is wrong: a read that a middleware answered in the step that paused [is named](limitations.md).
 
 The count in the message of KAIT-E101 ("2 tool call(s) ran") is the size of this list.
 `CompletedToolCallsTest`, `TruncatedToolCallTest` and `SettlementProductTest` check these rules.

@@ -1,8 +1,8 @@
 # Answer from your own documents, with sources
 
 `searchTools` gives the model a search over documents you index, and `sources()` tells you which passages it was given.
-Experimental: add `implementation("io.github.ryvn-dev:kait-rag:$kaitVersion")`, at the version of your other Kait modules
-(on Maven Central after 0.2.0-alpha.2).
+`kait-rag` is experimental. Add `implementation("io.github.ryvn-dev:kait-rag:$kaitVersion")`, at the version of your
+other Kait modules (on Maven Central after 0.2.0-alpha.2).
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/recipes/documents/DocumentAnswers.kt -->
 ```kotlin
@@ -58,4 +58,4 @@ suspend fun main() {
   [`PassageSearch`](../guide/retrieval.md#your-own-index) over your own search service.
 - Kait reads no PDF: extract the text yourself, page by page.
 
-The full page: [Answers from your documents](../guide/retrieval.md).
+The full page is [Answers from your documents](../guide/retrieval.md).

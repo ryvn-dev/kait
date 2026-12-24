@@ -1,15 +1,15 @@
 # Approval by a person (experimental)
 
 A write tool can wait for a person. Declare it with
-`approval = requireApproval(principal, tenant, domainVersion, approvers, expiresIn)`,
-give the agent an `executionStore`, and run the turn with `start`
-instead of `invoke`. When the model calls the tool, the step's reads
-run, none of its writes does, and `start` returns
-`Turn.AwaitingApproval`. Record the decision with `decide`, then go on
-with `resume`, in this process or another one over the same store.
+`approval = requireApproval(principal, tenant, domainVersion, approvers, expiresIn)`, give the agent an
+`executionStore`, and run the turn with `start` instead of `invoke`.
 
-A program that runs as it is: [Approve a tool call before it runs](../recipes/approve-a-tool-call.md). Every rule, what
-is stored and what is enforced where: [Approval turns](../approval-in-the-loop.md).
+When the model calls the tool, the step's reads run, none of its writes does, and `start` returns
+`Turn.AwaitingApproval`. Record the decision with `decide`, then go on with `resume`, in this process or another one
+over the same store.
+
+For a program that runs as it is, see [Approve a tool call before it runs](../recipes/approve-a-tool-call.md).
+[Approval turns](../approval-in-the-loop.md) has every rule, what is stored and what is enforced where.
 
 ## Start, decide, resume
 
@@ -36,28 +36,24 @@ if (turn is Turn.AwaitingApproval) {
 val answer = (turn as Turn.Completed).result.text
 ```
 
-An approval lets one call run once: that run, step, tool and
-arguments, for that principal, tenant and domain version, before its
-expiry, decided by someone the `approvers` rule accepts. A write whose
-start was recorded is never run again on resume, and a turn does not
-complete while one has no known outcome: `resume` throws KAIT-E126
-naming the step, and `store.runRecord(runId)` says what happened to the
-run ([what happened to this run](../durable-steps.md#what-happened-to-this-run)). `invoke` and `stream`
-refuse such a step with `KAIT-E135` before any of its tools runs. Kait
-authenticates no one: the owner and a decision's `by` must come from
-your authenticated session.
+An approval lets one call run once: that run, step, tool and arguments, for that principal, tenant and domain version.
+It holds before its expiry, when someone the `approvers` rule accepts decided it.
 
-A `checkpointer` keeps the conversation; an `executionStore` keeps a
-paused or recoverable run. Approval and
-[delegation](delegation.md) need only the second. Add a checkpointer
-when a later turn should remember this one.
+A write whose start was recorded is never run again on resume, and a turn does not complete while one has no known
+outcome. `resume` then throws KAIT-E126 naming the step, and `store.runRecord(runId)` says what happened to the run
+([what happened to this run](../durable-steps.md#what-happened-to-this-run)).
+
+`invoke` and `stream` refuse a step that calls such a tool with `KAIT-E135`, before any of its tools runs.
+
+Kait authenticates no one: the owner and a decision's `by` must come from your authenticated session.
+
+A `checkpointer` keeps the conversation. An `executionStore` keeps a paused or recoverable run. Approval and
+[delegation](delegation.md) need only the execution store. If a later turn should remember this one, add a checkpointer.
 
 ## Ask when a limit is passed
 
-In this example refunds of more than 100
-in one turn need a manager, also when the model splits the amount over
-several calls. `Refund` is a `@Serializable` class with `order` and
-`cents`, `Staff` is the context with the signed-in `user`, and
+In this example, refunds of more than 100 in one turn need a manager, even when the model splits the amount over several
+calls. `Refund` is a `@Serializable` class with `order` and `cents`. `Staff` is the context with the signed-in `user`.
 `chatModel` is any model:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/TurnApproval.kt#turn-approval -->
@@ -110,11 +106,9 @@ if (turn is Turn.AwaitingApproval) {
 val answer = (turn as Turn.Completed).result.text
 ```
 
-Two refunds of 60 in one reply both stay under the limit alone. The
-second one makes 120, so it waits for a manager, who reads "Refunds in
-this turn come to 12000 cents." with its arguments; the first waits
-with it and runs in the same resume. `onlyWhen` and `because` are
-optional: without them every call of the tool needs a person.
+Two refunds of 60 in one reply both stay under the limit alone. The second one makes 120, so it waits for a manager, who
+reads "Refunds in this turn come to 12000 cents." with its arguments. The first waits with it and runs in the same
+resume. `onlyWhen` and `because` are optional: without them every call of the tool needs a person.
 
 - `principal`, `tenant` and `domainVersion` say what the approval is bound to: on whose behalf, for which customer, and
   which version of the thing the person looked at. When one of them changed by the time the turn goes on, the approval
@@ -125,8 +119,8 @@ optional: without them every call of the tool needs a person.
 - Only this tool in this turn counts. A limit per customer or per day needs a total in your own database, noted before
   each write is sent: a total read from the other system misses a write that is still in flight.
 
-The rules of the count, such as what an earlier call that failed does to it:
-[a limit over the turn](../approval-in-the-loop.md#a-limit-over-the-turn).
+[A limit over the turn](../approval-in-the-loop.md#a-limit-over-the-turn) has the rules of the count, such as what an
+earlier call that failed does to it.
 
 ## Ask for some calls only
 
@@ -144,8 +138,9 @@ approval = requireApproval(
 ),
 ```
 
-A call it is false for runs like any other write: `allow` still decides, and no one is asked. A condition that throws
-asks a person. More: [asking only for some calls](../approval-in-the-loop.md#asking-only-for-some-calls).
+When the condition is false, the call runs like any other write: `allow` still decides, and no one is asked. When the
+condition throws, a person is asked. See
+[asking only for some calls](../approval-in-the-loop.md#asking-only-for-some-calls).
 
 `approval = null` asks no one, so a function that registers tools can hand on what its caller chose
 ([tools in a library](tools.md#tools-in-a-library-experimental)).
@@ -153,8 +148,8 @@ asks a person. More: [asking only for some calls](../approval-in-the-loop.md#ask
 ## When the next message comes first
 
 A paused turn has saved nothing to its conversation. If the user writes again and you answer with `invoke` or `start`,
-the conversation moves on and the waiting turn can no longer finish (`KAIT-E124`). Kait does not check for this. Keep the
-run id of a turn that paused with its conversation, and look before you start the next one:
+the conversation moves on and the waiting turn can no longer finish (`KAIT-E124`). Kait does not check for this. When a
+turn pauses, keep its run id with its conversation, and look at it before you start the next one:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/NextMessage.kt#next-message -->
 ```kotlin
@@ -167,18 +162,15 @@ if (waitingRun != null) {
 return agent.start(message, staff, runId, conversationId, owner)
 ```
 
-When the new message matters more than the waiting call, reject the call and resume its turn first. More:
+When the new message matters more than the waiting call, reject the call and resume its turn first. See
 [a new message while a call waits](../approval-in-the-loop.md#a-new-message-while-a-call-waits).
 
 ## Over HTTP
 
-`kaitTurns` in `kait-ktor` serves start, decide and resume
-routes for the owner and an approver
-([the routes](../approval-in-the-loop.md#over-http-with-kait-ktor));
-[`examples/approval-ktor-postgres`](../../examples/approval-ktor-postgres)
-is a Ktor service on the JDBC execution store (SQLite or PostgreSQL)
-that pauses a booking, survives a restart, lets a second person
-approve it and resumes.
+`kaitTurns` in `kait-ktor` serves start, decide and resume routes for the owner and an approver
+([the routes](../approval-in-the-loop.md#over-http-with-kait-ktor)).
+[`examples/approval-ktor-postgres`](../../examples/approval-ktor-postgres) is a Ktor service on the JDBC execution store
+(SQLite or PostgreSQL). It pauses a booking, survives a restart, lets a second person approve it and resumes.
 
 ## Turns nobody comes back to
 
@@ -186,4 +178,4 @@ A paused turn stays in the store, with its messages and arguments, until someone
 `store.finishExpiredTurns(...)` from your scheduler
 ([expired and abandoned approvals](../approval-in-the-loop.md#expired-and-abandoned-approvals)).
 
-Each guarantee with the tests behind it: [Guarantees](../guarantees.md).
+[Guarantees](../guarantees.md) lists each guarantee with the tests behind it.

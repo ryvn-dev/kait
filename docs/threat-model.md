@@ -1,28 +1,24 @@
 # Threat model
 
-What Kait protects, what it relies on you for, and where it falls
-short today. Read it before an agent of yours can change something that
-matters. The long form, part by part, is in
+This page says what Kait protects, what it relies on you for, and where it falls short today. Read it before an agent of
+yours can change something that matters. The long form, part by part, is in
 [Threat model details](threat-model-details.md).
 
 ## Scope
 
-The model is the adversary Kait is built for. Its replies, and every
-document, tool result and user message that steers them, can ask for
-any tool with any arguments. Kait stands between that request and your
-tool's handler: it checks the call, asks a person when you said so,
-records it, runs it, and says what happened, also when a process dies,
-two processes race or an answer never comes.
+The model is the adversary Kait is built for. Its replies, and every document, tool result and user message that steers
+them, can ask for any tool with any arguments. Kait stands between that request and your tool's handler. It checks the
+call, asks a person when you said so, records it, runs it, and says what happened, even when a process dies, two
+processes race or an answer never comes.
 
 It does not defend against:
 
-- code in the same process, which can call a handler, subclass `Agent`
-  or change the store without asking Kait;
-- a store, a clock or an application that tells it something false;
-- what your tools reveal. The model reads every tool result, and what
-  it read can go into its answer or into any other tool you gave it;
-- a wrong or harmful answer in text. Guardrails are yours to add;
-- the network, the operating system and the dependencies under it.
+- Code in the same process, which can call a handler, subclass `Agent` or change the store without asking Kait.
+- A store, a clock or an application that tells it something false.
+- What your tools reveal. The model reads every tool result, and what it read can go into its answer or into any other
+  tool you gave it.
+- A wrong or harmful answer in text. Guardrails are yours to add.
+- The network, the operating system and the dependencies under it.
 
 Most of what this page covers beyond the plain tool loop is
 experimental (`@ExperimentalKaitApi`): approvals by a person, the
@@ -66,35 +62,32 @@ on and what it leaves out.
 
 ## What is trusted
 
-Kait does not check these. Where one is wrong, the right column is what
-can happen.
+Kait does not check these. The right column is what can happen where one of them is wrong.
 
 | Part | What a bug there could do |
 |---|---|
 | The principal and tenant your application passes | One person reads another's history, resumes their turn or decides their approval |
-| Your `allow` check | A write runs that should not have; Kait enforces the answer, not its correctness |
+| Your `allow` check | A write runs that should not have. Kait enforces the answer, not its correctness |
 | Your choice of `readTool` or `writeTool` | A write declared as a read runs with no required check, no idempotency key and no unknown outcome |
 | The store's compare-and-set | Two processes both start one call, or a stale save replaces a newer one |
-| The store's clock | An approval lives longer than you set, or a lease ends while its owner still runs; on SQLite the clock is the host's |
+| The store's clock | An approval lives longer than you set, or a lease ends while its owner still runs. On SQLite the clock is the host's |
 | The systems your writes call dropping a repeated idempotency key | A retry, or a repeat after an unknown outcome, takes effect twice |
 | Cancellation stopping what a handler started | The effect lands after the call was reported unknown |
 | An MCP server reading the key Kait sends in `_meta` | As for any other system: a repeated call takes effect twice |
-| The model provider | It sees every message, tool description, result and changed argument; the tool-call ids and finish reason it sends are used as sent |
+| The model provider | It sees every message, tool description, result and changed argument. The tool-call ids and finish reason it sends are used as sent |
 | The JVM, the Kotlin libraries and Ktor | Anything |
 
 ## The host
 
-What only your application can do:
+Only your application can do the following:
 
 - Authenticate, and take `principalId`, `tenantOf` and an approver's
   name from that session, never from the request.
 - Write an `allow` check for every write, and a check on every read
   whose results not every user may see. Where an approval rule adds up
   amounts, let `allow` refuse one that is negative or out of range.
-- Declare `requireApproval` for writes a person must see, with an
-  `approvers` rule that refuses the requester and other tenants: the
-  rule decides, and one that accepts everyone lets people approve their
-  own requests.
+- Declare `requireApproval` for writes a person must see, with an `approvers` rule that refuses the requester and other
+  tenants. The rule decides, and one that accepts everyone lets people approve their own requests.
 - Derive idempotency keys from the business request, such as an order
   id, and call systems that drop a repeated key.
 - Pass cancellation on to the remote request, or reconcile by the key
@@ -106,8 +99,7 @@ What only your application can do:
 
 ## Known holes
 
-Things Kait does not stop today, each described in
-[Limitations](limitations.md).
+Kait does not stop these today. [Limitations](limitations.md) describes each one.
 
 - A write tool can run more than once, and only the system it calls can
   drop the repeat: [writes that can run twice](limitations.md#writes-that-can-run-twice).
@@ -154,7 +146,7 @@ tests, so one cannot be added or fixed without this page.
 
 - `ApprovalAndBudgetContractTest.kt`:
   `current behaviour - number spelling changes the canonical hash`.
-  An approval for `1.0` does not permit `1`; the call asks again.
+  An approval for `1.0` does not permit `1`. The call asks again.
 - `BuilderValidationAndTenantTest.kt`:
   `current behaviour - typed tenant context alone does not namespace conversation history`.
   Two tenants using one conversation id share its history unless the id
@@ -181,20 +173,17 @@ tests, so one cannot be added or fixed without this page.
 
 ## How it has been tested
 
-- Each guarantee names its test classes, and `./gradlew checkGuarantees`
-  fails when one of them did not run or skipped a test. The PostgreSQL
-  classes are the exception: they run only when `KAIT_TEST_POSTGRES_URL`
-  is set, and the check then counts the others.
+- Each guarantee names its test classes, and `./gradlew checkGuarantees` fails when one of them did not run or skipped a
+  test. The PostgreSQL classes are the exception. They run only when `KAIT_TEST_POSTGRES_URL` is set, and the check then
+  counts the others.
 - One store contract runs against the in-memory, SQLite and PostgreSQL
   stores.
-- Races and crashes run between two real processes: one is killed at
-  each cut of a durable step, and another resumes the run.
+- Races and crashes run between two real processes. One is killed at each cut of a durable step, and another resumes the
+  run.
 - Approval hashes and operation ids are also tested on random input from
   fixed seeds.
-- Three TLA+ models of the design are checked within stated bounds:
-  [verification](../verification/README.md). They describe the design;
-  no run of the Kotlin code has been compared with them.
+- Three TLA+ models of the design are checked within stated bounds ([verification](../verification/README.md)). They
+  describe the design. No run of the Kotlin code has been compared with them.
 
-Not done: no outside security review is recorded in this repository, no
-long-running load test is part of the build, and the build calls no real
-model provider.
+Some testing is not done. No outside security review is recorded in this repository, no long-running load test is part
+of the build, and the build calls no real model provider.

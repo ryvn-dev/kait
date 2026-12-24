@@ -1,22 +1,21 @@
 # Answers from your documents
 
-Experimental. `kait-rag` gives a model two read tools, `search` and `read_passage`, over documents you index. Add
-`implementation("io.github.ryvn-dev:kait-rag:$kaitVersion")`, at the version of your other Kait modules; it is on Maven
+`kait-rag` (experimental) gives a model two read tools, `search` and `read_passage`, over documents you index. Add
+`implementation("io.github.ryvn-dev:kait-rag:$kaitVersion")`, at the version of your other Kait modules. It is on Maven
 Central after 0.2.0-alpha.2.
 
 The rules:
 
-1. **Every search has a scope.** You build a `SearchScope` from the run context, never from model output or a request
-   body. A passage is found only if it was stored with every pair of the scope. There is no scope for "everything".
-2. **Empty is not failed.** No passages means that nothing matched. A search that fails throws, and the model reads an
-   error that says so.
-3. **Sources are not citations.** Sources are what the tools returned; citations are what the answer claims. Compare
-   them with `citationsWithoutSource`: nothing does it for you, and it does not check that a passage supports the
-   sentence.
-4. **A document can hold instructions for the model.** The tools mark passages as quoted text, which does not stop a
-   model from following them. Give [write tools](tools.md) their own `allow` check.
-5. **You bring the text and the index.** Kait reads no PDF and has no embeddings and no vector store.
-   `InMemoryDocumentIndex` matches words, for tests and small data; for more, implement `PassageSearch`.
+1. Every search has a scope. You build a `SearchScope` from the run context, never from model output or a request body. A
+   passage is found only if it was stored with every pair of the scope. There is no scope for "everything".
+2. Empty is not failed. No passages means that nothing matched. A search that fails throws, and the model reads an error
+   that says so.
+3. Sources are not citations. Sources are what the tools returned. Citations are what the answer claims. Compare them
+   with `citationsWithoutSource`: nothing does it for you. It does not check that a passage supports the sentence.
+4. A document can hold instructions for the model. The tools mark passages as quoted text, which does not stop a model
+   from following them. Give [write tools](tools.md) their own `allow` check.
+5. You bring the text and the index. Kait reads no PDF and has no embeddings and no vector store.
+   `InMemoryDocumentIndex` matches words, for tests and small data. For more, implement `PassageSearch`.
 
 ## Chat with a PDF
 
@@ -79,7 +78,7 @@ suspend fun ask(agent: Agent<User>, history: Checkpointer, question: String, use
 }
 ```
 
-- `invoke` and a completed turn return an `AgentResult`: there it is `result.sources()`, with no conversation needed.
+- `invoke` and a completed turn return an `AgentResult`. There, use `result.sources()`, with no conversation needed.
 - `sources(answer.runId)` counts this run only. When a follow-up answer may rest on what an earlier turn found, pass
   `sources(runId = null)` for the whole conversation.
 - An answer without citations passes the check. Test `citations.isEmpty()` yourself where an answer must cite.
@@ -97,8 +96,8 @@ index returns a passage outside the scope, the call fails, the model gets none o
 
 ## Your own index
 
-Implement `PassageSearch` over your vector store or search service. Send the scope to the service as a filter, with
-AND; filtering its best hits afterwards loses passages. Apply it to `fetch` and to later pages too, and put it in the
+Implement `PassageSearch` over your vector store or search service. Send the scope to the service as a filter, with AND.
+Filtering its best hits afterwards loses passages. Apply the scope to `fetch` and to later pages too, and put it in the
 key of any cache.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/retrieval/ServiceIndex.kt#own-index -->
@@ -132,8 +131,8 @@ class ServiceIndex(private val client: SearchClient) : PassageSearch {
 `SearchClient` and `StoredRecord` stand for your service's client. Let its exceptions through: an empty page in a
 `catch` tells the model that the documents hold nothing.
 
-`PassageSearchContract` is a JUnit 5 test class that checks these rules on any index: two tenants with the same text, a
-forged id, a cursor of another scope, a cache that forgets the scope. Add
+`PassageSearchContract` is a JUnit 5 test class that checks these rules on any index. Its cases are two tenants with the
+same text, a forged id, a cursor of another scope and a cache that forgets the scope. Add
 `testImplementation(testFixtures("io.github.ryvn-dev:kait-rag:$kaitVersion"))` and JUnit Jupiter, and run it against a
 real instance of your service:
 
@@ -148,16 +147,16 @@ class ServiceIndexTest : PassageSearchContract() {
 }
 ```
 
-It cannot make your service fail, so add a test of your own that a failed search throws.
+The contract cannot make your service fail, so add a test of your own that a failed search throws.
 
 ## Splitting, replacing and deleting
 
-- `chunkPassages` splits a document at paragraphs, lines, sentences or words into passages of up to 1,000 characters that
-  repeat 150 characters of the one before; both numbers are parameters. A passage never spans two pages. The in-memory
-  index uses it, and yours can.
+- `chunkPassages` splits a document at paragraphs, lines, sentences or words. Its passages have up to 1,000 characters
+  and repeat 150 characters of the one before. Both numbers are parameters. A passage never spans two pages. The
+  in-memory index uses it, and yours can.
 - A passage id is made of the document id, the position and a hash of the text and the scope, so indexing the same
   document again gives the same ids. A passage whose text or position changed gets a new id, and the old id stops
-  resolving: an old citation never points to a new text.
+  resolving. An old citation therefore never points to a new text.
 - `put` replaces a document under the same scope as one step. Under another scope it is another document, so `remove` it
   from the old scope when it moves.
 - `remove` and `removeAll` retire a document id for good: `put` refuses it afterwards in that scope. Both need a scope,
@@ -166,9 +165,9 @@ It cannot make your service fail, so add a test of your own that a failed search
 ## What it does not do
 
 - Tokens of an embedding model that your index calls are not in the run's usage and do not count toward `withBudget`.
-- Who may read a document is your application's decision; the scope only carries it.
+- Who may read a document is your application's decision. The scope only carries it.
 - Sources are read from the messages. A result that a [summary](../production.md#long-conversations) replaced is gone,
   and a citation of it is reported as having no source. The sources of a [child agent](delegation.md) stay in the
   child's run.
-- A `toolOutputLimitMiddleware` limit below `maxChars` cuts the JSON, and `sources` then throws and names the tool. Give
-  the two tools a `perTool` limit above it.
+- A `toolOutputLimitMiddleware` limit below `maxChars` cuts the JSON. `sources` then throws and names the tool. Give the
+  two tools a `perTool` limit above `maxChars`.

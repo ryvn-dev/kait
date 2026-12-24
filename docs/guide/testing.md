@@ -1,8 +1,8 @@
 # Testing
 
-Test an agent without an API key and without a network. `kait-test` ships `FakeModel`, a scripted
-model, so tests run offline and in CI, and the whole agent loop runs as it does with a real model. Every Kotlin
-snippet on this page compiles in the repository's build.
+You can test an agent without an API key and without a network. `kait-test` ships `FakeModel`, a scripted model, so
+tests run offline and in CI. The whole agent loop runs as it does with a real model. Every Kotlin snippet on this page
+compiles in the repository's build.
 
 ## Dependencies
 
@@ -18,7 +18,7 @@ tasks.test { useJUnitPlatform() }
 
 ## A scripted reply
 
-`src/test/kotlin/HelloAgentTest.kt`, run with `./gradlew test`:
+Save this test as `src/test/kotlin/HelloAgentTest.kt` and run it with `./gradlew test`:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/testing/HelloAgentTest.kt -->
 ```kotlin
@@ -41,9 +41,7 @@ class HelloAgentTest {
 
 ## A scripted tool call
 
-Run a first agent offline. `kait-test` ships `FakeModel`, a scripted
-model, so this needs no API key and no network; put it in a test
-source set:
+A script can also make the model call a tool. This first agent has one read tool. Put the test in a test source set:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/offline/FirstAgentTest.kt -->
 ```kotlin
@@ -73,16 +71,17 @@ class FirstAgentTest {
 }
 ```
 
-The fake model asks for the `weather` tool and then answers; between
-the two calls Kait decodes the arguments, runs the tool and sends its
-result back, as it does for a real model. Arguments that are not a JSON object fail
-when the script is built. `model.remainingSteps` is the number of scripted steps no call has taken: assert
-that it is 0 to show that the run used the whole script. `0.1.0-alpha.1` has neither: there, pass
-`buildJsonObject { put("name", "Oslo") }` as the arguments.
+The fake model asks for the `weather` tool and then answers. Between the two calls Kait decodes the arguments, runs the
+tool and sends its result back, as it does for a real model.
+
+Arguments that are not a JSON object fail when the script is built. `model.remainingSteps` is the number of scripted
+steps no call has taken. To show that the run used the whole script, assert that it is 0. `0.1.0-alpha.1` has no
+`remainingSteps` and takes no JSON text: there, pass `buildJsonObject { put("name", "Oslo") }` as the arguments.
 
 ## A scripted stream
 
-`FakeStep.replyChunks` streams an answer in exactly the chunks you give; `FakeStep.reply` streams it word by word:
+`FakeStep.replyChunks` streams an answer in exactly the chunks you give. `FakeStep.reply` streams it word by word. This
+test scripts three chunks:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/testing/ScriptedStreamTest.kt -->
 ```kotlin
@@ -113,8 +112,8 @@ class ScriptedStreamTest {
 ## A scripted error, and what the agent sent
 
 `FakeStep.error` throws the exception you give it, so a test can show what your agent does when the provider fails.
-`requests` on the fake model holds every request the agent sent, in order, failed ones included, with the messages and
-tools of each:
+`requests` on the fake model holds every request the agent sent, in order, with the messages and tools of each. It
+includes the requests that failed:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/testing/ScriptedErrorTest.kt -->
 ```kotlin
@@ -160,8 +159,8 @@ Scripted steps go through the full agent loop, middleware included.
 [`examples/fake-model-testing`](../../examples/fake-model-testing) tests an agent offline: tool loop, tool error,
 provider failure, streaming events.
 
-For an application whose tools write, [search for a history that writes twice](verify.md): `verifyWrites` stops it at every
-change it stores and loses or delays its outside calls (experimental).
+For an application whose tools write, [search for a history that writes twice](verify.md). `verifyWrites` (experimental)
+stops the application at every change it stores, and loses or delays its outside calls.
 
-Authors of an execution store can run `ExecutionStoreContract` (experimental) from `kait-test` against their store;
-see [stores](../stores.md).
+Authors of an execution store can run `ExecutionStoreContract` (experimental) from `kait-test` against their store
+([stores](../stores.md)).
