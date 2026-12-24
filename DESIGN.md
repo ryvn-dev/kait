@@ -402,6 +402,7 @@ every other artifact has its own subpackage
   | KAIT-E249 | An execution store that does not count toward a limit over every run (the default `limitTotal` and `addToLimitTotal`); nothing was counted, and the tool did not run or the model was not asked (`KaitConfigurationException`, experimental) |
   | KAIT-E250 | The `key` of a limit over every run returned a blank text, one over 512 characters or one with a NUL character, or two limits of one tool returned the same key for a call; the tool did not run or the model was not asked (`KaitConfigurationException`, experimental) |
   | KAIT-E251 | An execution store that does not read the whole output of a cut tool result which the store it wraps keeps apart (the default `stepOutput`); nothing was returned (`KaitConfigurationException`, experimental) |
+  | KAIT-E256 | The file given to `baseline` of `verifyWrites` is a baseline of a newer version than this kait-test reads, or is no baseline; it was not compared and not written over (`KaitConfigurationException`, kait-test, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 

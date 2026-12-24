@@ -412,6 +412,7 @@ public class AnswerRejectedException(
  * - Files: E247 (a file to keep, no `fileStore` set and an execution store that offers none).
  * - Limits over every run: E248 (a tool with one reached by a call that has no step), E249 (a store that does not count),
  *   E250 (a key that cannot name a total).
+ * - Tests: E256 (a baseline file of kait-test's `verifyWrites` that this version cannot read).
  */
 public class KaitConfigurationException(
     override val code: String,

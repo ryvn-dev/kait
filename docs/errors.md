@@ -804,6 +804,15 @@ store](stores.md#wrapping-a-store)). A store that wraps with `ExecutionStore by 
 against this version. Until then a run goes on: after a `resume` the model reads that the rest of a cut output is gone,
 and Kait logs this code at WARN.
 
+### KAIT-E256
+
+The file given to `baseline` of `verifyWrites` is a baseline of a newer version than this kait-test reads, or is no
+baseline; it was not compared and not written over (`KaitConfigurationException`, kait-test, experimental).
+
+**What to do:** For a newer version, use the `kait-test` that wrote the file or a newer one. To go back to this one,
+delete the file and write it again: run the test once with `KAIT_VERIFY_BASELINE=write`. For a file that is no baseline,
+pass the path of the baseline ([Keep what was searched as a file](guide/verify.md#keep-what-was-searched-as-a-file)).
+
 ## The model provider (KAIT-E3xx)
 
 ### KAIT-E301
