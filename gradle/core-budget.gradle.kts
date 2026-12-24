@@ -257,6 +257,16 @@ project(":kait-rag-pdf") {
     )
 }
 
+// Strategies are built from the run scope's steps, so they bring nothing of their own.
+project(":kait-strategies") {
+    runtimeDependencyBudget(
+        "checkStrategiesBudget",
+        coreDependencyBudget + "project :kait-api",
+        "kait-strategies may depend only on kait-api and the core dependency budget.",
+        "Build the strategy from the steps of KaitRunScope; what it needs beyond them belongs in the application.",
+    )
+}
+
 // Providers, middleware, stores and the test kit are written against kait-api;
 // only their tests may run on the default runtime in kait-core.
 val apiOnlyModules = rootProject.subprojects

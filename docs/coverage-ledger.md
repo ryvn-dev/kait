@@ -22,6 +22,7 @@ claims coverage the tree does not have.
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 51 |
 | M | SQL tools: a connection that cannot write, limits on rows, characters and time, paging, tool descriptions, the tools' contract | `kait-tools-sql/src/test` | 38 |
+| N | Strategies: `readChildren` keeps all, the first n or at least n; failures, timeouts and cancelled branches; writes refused; stops between the stored rows; refused calls; two workers without a lease. Each case on the in-memory store, SQLite and PostgreSQL (`ReadChildrenCases`, 24 cases, 72 runs) | `kait-strategies/src/test` | 24 |
 
 Sections B, C and D share `kait-core/src/test` (1575 tests) and are split by file name rather than by module.
 `kait-store-jdbc` adds 171 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set.
@@ -581,6 +582,11 @@ maintainer decision before it becomes a fix, and the test flips when the behavio
   process kills are not used: a stop is a cancellation right after a store write, or a store that fails.
 - Disabled acceptance tests: child runs with a chosen ownership, the only one left. See
   [Acceptance scenarios](acceptance-scenarios.md).
+- Strategies written by hand in a run scope keep no position of their own. A plan whose steps are turns cannot pass a
+  finished step on its second entry, charges twice when each entry takes a new run id, and runs a stored turn under
+  another step's name when the plan is asked from a model again; the intended behaviour, a step that holds a turn, is
+  a disabled test (`HandWrittenPlanTest`). A first two of three written with coroutines picks other winners on a
+  second entry, and a loser that writes is cancelled in its write and writes again (`HandWrittenFanOutTest`).
 - Repeated writes: the suite records that a key function's key reused for other arguments repeats after a restart, which
   Kait does not refuse (`ResumedOperationIdTest`). It also records that a write runs again in these cases (see
   [When a write can run twice](production.md#when-a-write-can-run-twice)):

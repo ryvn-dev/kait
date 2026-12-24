@@ -364,7 +364,8 @@ public class AnswerRejectedException(
  *   (history without a checkpointer, or a durable call without a store), E211 (external write without `allow` or an
  *   idempotency key choice), E212 (unsendable content part), E213 (tool name), E214 (retry settings), E216 (agent
  *   builder settings), E224 and E225 (OpenAI base URL and key), E226 (kait-ktor install and routes), E229 (pinned MCP
- *   tools), E230 (a database kait-tools-sql cannot open read-only).
+ *   tools), E230 (a database kait-tools-sql cannot open read-only), E239 (a `readChildren` call kait-strategies
+ *   refuses).
  * - Uploaded files: E231 (a wrong path, or no SQLite driver, for kait-tools-sheets), E232 (a workbook or CSV file it
  *   cannot read), E233 (one over a limit), E234 (an import that put no database in place); E235 (a PDF kait-rag-pdf
  *   cannot open without a password), E236 (a damaged one), E237 (one over a limit), E238 (one without any text).

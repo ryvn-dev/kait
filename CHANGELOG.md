@@ -20,6 +20,16 @@ pre-release: the API may change in any 0.x version.
 - A template for a module of tools that other people can use,
   `examples/tools-module-template`, and
   [its guide](docs/guide/tools-module.md).
+- `kait-strategies`, a new optional, unpublished module (experimental):
+  `readChildren` on a run scope asks several read-only branches at once
+  and returns the kept answers by key. Each answer is a read step and so
+  are the keys that were kept, so a later entry returns the same answers
+  and asks nobody. `Keep.All`, `Keep.first(n)` and `Keep.atLeast(n)` say
+  which answers are kept. A write in a branch is refused (KAIT-E146), a
+  call that cannot run is refused before any branch with KAIT-E239, and
+  a timeout names the branches still running (KAIT-E103). At most 16
+  branches; a cancelled branch is waited for 10 seconds.
+  [Ask several, keep n](docs/guide/ask-several.md) has the recipe.
 - `readStep` on a run scope (experimental) is a step for work without an
   outside effect, such as a model call. It records only how its block
   ended, so nothing stays started after a crash and the block runs again

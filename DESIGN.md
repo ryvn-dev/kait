@@ -249,6 +249,7 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 | `kait-rag` | Experimental retrieval as read tools: mandatory scope, checkable sources, in-memory keyword index | kait-api |
 | `kait-rag-pdf` | Experimental import of untrusted PDF files by page, for kait-rag | kait-rag, Apache PDFBox |
 | `kait-store-jdbc` | Experimental JDBC conversation and execution stores (SQLite, PostgreSQL) | kait-api |
+| `kait-strategies` | Experimental strategies that keep their position in the execution store: `readChildren` over read steps | kait-api |
 | `kait-tools-sheets` | Experimental tools that list, describe and read an uploaded workbook or CSV file, and its import into SQLite | kait-api (the JDBC driver is the application's) |
 | `kait-tools-sql` | Experimental tools that list, describe and query a SQLite database read-only | kait-api (the JDBC driver is the application's) |
 | `kait-bom` | Every published module at one version, no code | none; constrains Kait's own modules only |
@@ -386,6 +387,7 @@ every other artifact has its own subpackage
   | KAIT-E236 | `readPdf` got a file that cannot be opened, is not a PDF, is cut off or is damaged, a broken cross-reference table included, or was written to while it was read; no page returned, not even the readable ones (`KaitConfigurationException`, kait-rag-pdf, experimental) |
   | KAIT-E237 | `readPdf` stopped at one of its limits, which the message names: file size, pages, characters, unpacked data, the table of a font or time, or while four earlier reads had not stopped yet; no page returned (`KaitConfigurationException`, kait-rag-pdf, experimental) |
   | KAIT-E238 | `readPdf` found no text on any page, as in a scan; nothing to index (`KaitConfigurationException`, kait-rag-pdf, experimental) |
+  | KAIT-E239 | `readChildren` refused the call before any branch ran, and nothing was stored: no branch, more than 16, a blank key, a key that holds `/`, two branches with one key, an n of `Keep.first` or `Keep.atLeast` below 1 or above the number of branches, or an answer type without a serializer or with an interface or open class in it (`KaitConfigurationException`, kait-strategies, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 
@@ -472,7 +474,8 @@ every other artifact has its own subpackage
   (`conversationIdFor`, `writeAgentSse`, `kaitHttpError`, `kaitRuns`,
   `runIdFor`, `kaitStructuredOutput`); the MCP adapter (`mcpTools`, `pinnedMcpTools`,
   `Server.kaitTools`); `openTelemetryListener` in kait-otel;
-  `sqlTools` and `ReadOnlyDatabase` in kait-tools-sql; and all of kait-rag,
+  `sqlTools` and `ReadOnlyDatabase` in kait-tools-sql; `readChildren` and
+  `Keep` in kait-strategies; and all of kait-rag,
   kait-rag-pdf and kait-tools-sheets.
   Everything else is stable and graduates only by removing the
   annotation in a release note.
@@ -647,6 +650,7 @@ kait/
 ├── kait-tools-sql/    experimental
 ├── kait-bom/          the versions of all of the above, no code
 ├── kait-rag-pdf/      experimental, unpublished
+├── kait-strategies/   experimental, unpublished
 ├── kait-tools-sheets/ experimental, unpublished
 ├── examples/          nineteen example projects
 ├── proofs/

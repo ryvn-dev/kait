@@ -41,7 +41,12 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   the tokens of an embedding model your index calls are not counted in
   usage or `withBudget`.
 - There is no multi-agent coordination beyond a model calling one
-  [child agent](guide/delegation.md) at a time.
+  [child agent](guide/delegation.md) at a time and the experimental,
+  unpublished `readChildren` of `kait-strategies`, whose branches only
+  read ([Ask several, keep n](guide/ask-several.md)). A plan of several
+  turns that you write by hand in a run scope does not keep its
+  position: an approval between two entries ends it
+  (`HandWrittenPlanTest`, with the disabled test of the intended form).
 - In `invoke` and `stream`, tool approval is a synchronous decision
   inside the run: they cannot pause for a human, and refuse a step
   that calls a tool declared with `requireApproval` (KAIT-E135). The

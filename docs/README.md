@@ -29,6 +29,7 @@ This index lists every page, by kind. If you are new here, start with the [quick
 - [Streaming](guide/streaming.md): events as the run goes, failures, cancellation
 - [Models](guide/models.md): OpenAI, the Responses API, Ollama and other compatible servers
 - [Delegating to another agent](guide/delegation.md): one agent hands a task to another, and a stopped turn resumes
+- [Ask several, keep n](guide/ask-several.md): ask several agents at once, in memory or with the kept answers stored (experimental)
 
 ### Connect data
 

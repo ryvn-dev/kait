@@ -674,6 +674,17 @@ experimental).
 **What to do:** Run text recognition (OCR) on the file and read its result. Single pages without text do not fail: see
 `PdfDocument.pagesWithoutText`.
 
+### KAIT-E239
+
+`readChildren` refused the call before any branch ran, and nothing was stored: no branch, more than 16, a blank key, a
+key that holds `/`, two branches with one key, an n of `Keep.first` or `Keep.atLeast` below 1 or above the number of
+branches, or an answer type without a serializer or with an interface or open class in it
+(`KaitConfigurationException`, kait-strategies, experimental).
+
+**What to do:** Do what the message names. Give each branch its own key without a slash, ask more than 16 branches in
+several calls with their own ids, and return one type from every branch that kotlinx.serialization can store: a
+`String`, or a class marked `@Serializable` ([Ask several, keep n](guide/ask-several.md)).
+
 ## The model provider (KAIT-E3xx)
 
 ### KAIT-E301

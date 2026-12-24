@@ -159,6 +159,18 @@ tests, so one cannot be added or fixed without this page.
 - `CurrentBehaviourCharacterizationTest.kt`:
   `current behaviour - a retried invoke gets a new run id and so a new NewWrite key`.
   A repeated request is a new write unless you derive the key yourself.
+- `HandWrittenFanOutTest.kt`:
+  `current behaviour - a hand-written first two of three picks other winners on a second entry and the bound step refuses`.
+  Coroutines keep nothing: store the answers and which were kept.
+- `HandWrittenFanOutTest.kt`:
+  `current behaviour - a hand-written loser that writes is cancelled in its write and writes again on the next entry`.
+  Let no branch that can be cancelled write; write after the answers.
+- `HandWrittenPlanTest.kt`:
+  `current behaviour - a hand-written plan that starts or resumes each step cannot pass a finished step`.
+- `HandWrittenPlanTest.kt`:
+  `current behaviour - a hand-written plan with a new run id for each entry charges twice`.
+- `HandWrittenPlanTest.kt`:
+  `current behaviour - a hand-written plan asked from a model again runs a stored turn under another step's name`.
 - `JdbcExecutionStoreContract.kt`:
   `current behaviour - a run deleted with SQL and created again reuses its versions`.
 - `ManagedStrategyOperationsTest.kt`:

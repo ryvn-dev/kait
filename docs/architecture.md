@@ -21,6 +21,7 @@ flowchart TD
     kait_rag["kait-rag<br/>experimental"]
     kait_rag_pdf["kait-rag-pdf<br/>experimental, unpublished"]
     kait_store_jdbc["kait-store-jdbc<br/>experimental"]
+    kait_strategies["kait-strategies<br/>experimental, unpublished"]
     kait_test["kait-test"]
     kait_tools_sheets["kait-tools-sheets<br/>experimental, unpublished"]
     kait_tools_sql["kait-tools-sql<br/>experimental"]
@@ -36,6 +37,7 @@ flowchart TD
     kait_rag --> kait_api
     kait_rag_pdf --> kait_rag
     kait_store_jdbc --> kait_api
+    kait_strategies --> kait_api
     kait_test --> kait_api
     kait_tools_sheets --> kait_api
     kait_tools_sql --> kait_api
@@ -55,6 +57,7 @@ flowchart TD
 - `kait-tools-sheets` lets the model read an uploaded workbook or CSV file, and imports it into SQLite.
 - `kait-rag` searches your documents.
 - `kait-rag-pdf` reads the text of an uploaded PDF by page for `kait-rag`.
+- `kait-strategies` asks several read-only branches at once and stores which answers were kept.
 - `kait-otel` reports runs to OpenTelemetry.
 - `kait-test` has `FakeModel` and the execution store contract.
 - `kait` is the one dependency most applications name.
