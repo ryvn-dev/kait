@@ -41,8 +41,7 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   has no embeddings and no vector store of its own, and the tokens of an
   embedding model your index calls are not counted in usage or
   `withBudget`. The modules around it are experimental:
-  [`kait-rag-langchain4j`](../kait-rag-langchain4j/README.md), which is
-  not published, so you can use it only from this repository, searches a
+  [`kait-rag-langchain4j`](../kait-rag-langchain4j/README.md) searches a
   LangChain4j embedding store that you bring,
   [`kait-rag-pdf`](../kait-rag-pdf/README.md) reads the text of a PDF
   page by page, without text recognition for scans, and

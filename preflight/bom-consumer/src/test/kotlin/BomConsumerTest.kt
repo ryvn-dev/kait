@@ -1,5 +1,10 @@
 @file:OptIn(ExperimentalKaitApi::class)
 
+import dev.langchain4j.data.embedding.Embedding
+import dev.langchain4j.data.segment.TextSegment
+import dev.langchain4j.model.embedding.EmbeddingModel
+import dev.langchain4j.model.output.Response
+import dev.langchain4j.store.embedding.inmemory.InMemoryEmbeddingStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.core.InMemoryExecutionStore
@@ -11,6 +16,7 @@ import dev.ryvn.kait.rag.DocumentPart
 import dev.ryvn.kait.rag.InMemoryDocumentIndex
 import dev.ryvn.kait.rag.PassageSearch
 import dev.ryvn.kait.rag.SearchScope
+import dev.ryvn.kait.rag.langchain4j.LangChain4jDocumentIndex
 import dev.ryvn.kait.rag.pdf.readPdf
 import dev.ryvn.kait.rag.searchTools
 import dev.ryvn.kait.rag.test.PassageSearchContract
@@ -81,6 +87,14 @@ class BomConsumerTest {
     }
 
     @Test
+    fun aLangChain4jStoreIsSearched() = runBlocking {
+        val index = LangChain4jDocumentIndex(InMemoryEmbeddingStore(), OneVector)
+        index.put("lease", listOf(DocumentPart("The rent is 900.", "page 1")), acme)
+
+        assertEquals("The rent is 900.", index.search("rent", acme, limit = 5).passages.single().text)
+    }
+
+    @Test
     fun aPdfIsReadByPage() = runBlocking {
         val pdf = readPdf("lease.pdf", Files.write(directory.resolve("lease.pdf"), onePagePdf("The rent is 900.")))
 
@@ -128,6 +142,12 @@ class BomConsumerTest {
         file.append("trailer\n<< /Size ${objects.size + 1} /Root 1 0 R >>\nstartxref\n$table\n%%EOF\n")
         return file.toString().toByteArray(Charsets.US_ASCII)
     }
+}
+
+/** Gives every text the same vector: the test asks whether the published classes fit together, not what is close. */
+private object OneVector : EmbeddingModel {
+    override fun embedAll(segments: List<TextSegment>): Response<List<Embedding>> =
+        Response.from(segments.map { Embedding.from(floatArrayOf(1f, 1f)) })
 }
 
 class PublishedPassageSearchContractTest : PassageSearchContract() {

@@ -1,9 +1,25 @@
 # kait-rag-langchain4j
 
-Experimental and unpublished. An index for [`kait-rag`](../docs/guide/retrieval.md) whose passages are in a LangChain4j
-`EmbeddingStore`, found by meaning instead of by words. You bring the store and the embedding model. Use it from this
-repository with `implementation(project(":kait-rag-langchain4j"))`; it brings `kait-rag` and `langchain4j-core` with it,
-and no store or model provider.
+Experimental: any of it may change in a minor release, and it needs an opt-in to `ExperimentalKaitApi`.
+
+An index for [`kait-rag`](../docs/guide/retrieval.md) whose passages are in a LangChain4j `EmbeddingStore`, found by
+meaning instead of by words. You bring the store and the embedding model.
+
+## Add it
+
+At the version of your other Kait modules. It is on Maven Central after 0.2.0-alpha.2 and is not part of `kait`. It
+brings `kait-rag` with it, and no store or model provider. It also brings `langchain4j-core` 1.25.0, so take the
+artifacts of your store and model from the 1.25 line of LangChain4j.
+
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
+```kotlin
+dependencies {
+    implementation("io.github.ryvn-dev:kait:$kaitVersion")
+    implementation("io.github.ryvn-dev:kait-rag-langchain4j:$kaitVersion")
+}
+```
+
+## Smallest use
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/retrieval/VectorIndex.kt#vector-index -->
 ```kotlin
