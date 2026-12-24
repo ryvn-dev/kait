@@ -45,6 +45,13 @@ pre-release: the API may change in any 0.x version.
   ones call again with the same arguments and fromRow = 101." It now
   tells the model to read on before it answers. `sqlTools` keeps the
   earlier sentence.
+- `toolSearchMiddleware`: a search that matched no tool answers "No tool
+  matched these words. Before you tell the user that you cannot do it,
+  call search_tools once more yourself with other words for the same
+  thing; when that finds nothing either, there is no tool for it.",
+  with the search tool's own name; it answered "The search finished and
+  no tool matched these words. Try other words for the same thing; when
+  that finds nothing either, there is no tool for it."
 
 ## [0.3.0-alpha.1] - 2026-12-25
 
