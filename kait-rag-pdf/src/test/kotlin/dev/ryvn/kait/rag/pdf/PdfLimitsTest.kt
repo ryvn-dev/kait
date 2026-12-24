@@ -90,21 +90,24 @@ class PdfLimitsTest {
     }
 
     /** A page that shows the code 0041 in a font of its own, set by its name or by a graphics state. */
-    private fun withFont(widths: String = "", ranges: String = "", set: String = "/F2 12 Tf"): Path = file.rawPdf(
+    private fun withFont(widths: String = "", ranges: String = "", set: String = "/F2 12 Tf", encoding: String = ""): Path = file.rawPdf(
         obj("<< /Type /Catalog /Pages 2 0 R >>"),
         obj("<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>"),
         obj("<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F2 5 0 R >> /ExtGState << /G1 << /Font [5 0 R 12] >> >> >> >>"),
         stream("", obj("BT $set 50 700 Td <0041> Tj ET")),
-        obj("<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H /DescendantFonts [6 0 R] /ToUnicode 7 0 R >>"),
+        obj("<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding ${if (encoding.isEmpty()) "/Identity-H" else "8 0 R"} /DescendantFonts [6 0 R] /ToUnicode 7 0 R >>"),
         obj("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> $widths >>"),
         stream("", obj("begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0041> <0041> endbfchar $ranges endcmap")),
+        stream("/Type /CMap /CMapName /X", obj("begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange $encoding endcmap")),
     )
 
     @Test
     fun `a font whose tables name more characters than a font can have gets no memory for them`() {
-        fun refused(widths: String = "", ranges: String = "", set: String = "/F2 12 Tf") =
-            overLimit("a font with a table of more than 65536 characters") { readPdf("a", withFont(widths, ranges, set)) }
+        fun refused(widths: String = "", ranges: String = "", set: String = "/F2 12 Tf", encoding: String = "") =
+            overLimit("a font with a table of more than 65536 characters") { readPdf("a", withFont(widths, ranges, set, encoding)) }
         fun ranges(text: String) = refused(ranges = "$text endbfrange")
+
+        refused(encoding = "1 beginbfrange <00000000> <007FFFFF> <0041> endbfrange")
 
         refused("/W [0 2000000000 500]")
         refused("/W [2147483647 2147483647 500]")
