@@ -433,7 +433,12 @@ internal class ChildCalls<C>(
         receipt: ChildReceipt,
         outcome: ToolCallOutcome = outcomeOf(receipt),
     ): ToolResult {
-        if (outcome == ToolCallOutcome.Completed) return ToolResult(call.id, receipt.text)
+        if (outcome == ToolCallOutcome.Completed) {
+            if (receipt.files.isEmpty()) return ToolResult(call.id, receipt.text)
+            // A child's answer is not fitted to the output limit, so the line for each of its files is added here.
+            val text = receipt.text + "\n\n" + receipt.files.joinToString("\n", transform = ::fileLine)
+            return ToolResult(call.id, text).run { withContent(content.withParts(receipt.files)) }
+        }
         if (outcome == ToolCallOutcome.Rejected) {
             val refused = "the call was refused before this turn was resumed, and nothing more of it will run"
             if (failures == ToolFailureMode.Throw) throw ToolDeniedException(call.name, refused)
@@ -622,9 +627,10 @@ internal class ChildCalls<C>(
 
     /** [receipt] of the [finished] run of [child] with its writes, which one saved before receipts held them reads from the run. */
     private suspend fun withWrites(receipt: ChildReceipt, finished: StoredRun, child: LoopAgent<C>): ChildReceipt {
-        if (receipt.writes != null) return receipt
-        val writes = store.writesOf(finished, child.lastDelegatingStep).filter { it.mayHaveTakenEffect }
-        return ChildReceipt(receipt.completed, receipt.text, receipt.code, receipt.charge, writes)
+        // The files the child's tools kept are under the child's run; the parent's result names them from there.
+        val files = namedFiles(finished)
+        val writes = receipt.writes ?: store.writesOf(finished, child.lastDelegatingStep).filter { it.mayHaveTakenEffect }
+        return ChildReceipt(receipt.completed, receipt.text, receipt.code, receipt.charge, writes, files)
     }
 
     /** The [writesToTell] of the child of [link], which returned the result the turn holds. */

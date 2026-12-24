@@ -3,6 +3,7 @@
 package dev.ryvn.kait.core
 
 import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.FileContentPart
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunStatus
@@ -135,7 +136,8 @@ internal class ChildCharge(val attempts: Int, val inputTokens: Long, val outputT
  * What a finished child run returned to its parent, kept in its finished state: [completed] with the answer [text],
  * or failed with [code] and the [text] the parent's model reads, with the child's own usage and provider attempts, and
  * the [writes] of it and of the runs below it that took effect or may have; null in a receipt written before it named
- * them, when they are read from the child's steps instead.
+ * them, when they are read from the child's steps instead. [files] are the files its run names, read from the run and
+ * never kept in the receipt.
  */
 internal class ChildReceipt(
     val completed: Boolean,
@@ -143,6 +145,7 @@ internal class ChildReceipt(
     val code: String?,
     val charge: ChildCharge,
     val writes: List<ChildWrite>? = null,
+    val files: List<FileContentPart> = emptyList(),
 )
 
 /**

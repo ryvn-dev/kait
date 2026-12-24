@@ -3,6 +3,7 @@
 package dev.ryvn.kait.core
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FileContentPart
 import dev.ryvn.kait.NextToolCall
 import dev.ryvn.kait.ToolContent
 import dev.ryvn.kait.ToolResult
@@ -18,8 +19,11 @@ internal class FullText(val length: Int, val text: String?)
 
 /** What a tool call ended with: its [result] as the model reads it, and the [full] text when the output limit cut that. */
 internal class ToolEnd(val result: ToolResult, val full: FullText? = null) {
-    /** Whether a message alone would lose some of it, so that a turn keeps it in a step, for a read too. */
-    val needsStep: Boolean get() = full != null || result.content.artifacts.isNotEmpty()
+    /**
+     * Whether a message alone would lose some of it, so that a turn keeps it in a step, for a read too. A file is one such:
+     * the step end is what names it for as long as the run is kept.
+     */
+    val needsStep: Boolean get() = full != null || result.content.artifacts.isNotEmpty() || result.content.parts.any { it is FileContentPart }
 
     /** Whether its step holds more than the text the model reads. */
     val holdsMore: Boolean get() = needsStep || result.content.parts.isNotEmpty() || result.content.next != null
@@ -33,7 +37,9 @@ internal class ToolOutputLimit(private val limit: Int?, private val readable: Bo
     /** The end of the call at [at], whose tool returned [result]. */
     fun fit(result: ToolResult, at: CallPosition): ToolEnd {
         val content = result.content
-        val whole = content.text.followedBy(content.next?.let { "[There is more. ${readOn(it)}]" })
+        // A file is not text and is never cut: the model reads one line for each, after the text it is shown.
+        val files = content.parts.filterIsInstance<FileContentPart>().takeIf { it.isNotEmpty() }?.joinToString("\n", transform = ::fileLine)
+        val whole = content.text.followedBy(files).followedBy(content.next?.let { "[There is more. ${readOn(it)}]" })
         if (limit == null || content.text.length <= limit) return ToolEnd(result.withText(whole))
         val shown = content.text.head(limit)
         // Where the end of the text is not kept, the tool's own way on would leave out what is missing.
@@ -41,10 +47,10 @@ internal class ToolOutputLimit(private val limit: Int?, private val readable: Bo
         val cut = "Cut: the tool returned ${content.text.length} characters and only the first ${shown.length} are shown."
         if (!readable) {
             val next = content.next?.let { " There is more. ${readOn(it)}" }.orEmpty()
-            return ToolEnd(result.withText(shown.followedBy("[$cut$next]")), full)
+            return ToolEnd(result.withText(shown.followedBy(files).followedBy("[$cut$next]")), full)
         }
         val next = nextPage(turnStepId(at.step, at.index), shown.length)
-        val text = shown.followedBy("[$cut To read on in this turn, ${callOf(next)}.]")
+        val text = shown.followedBy(files).followedBy("[$cut To read on in this turn, ${callOf(next)}.]")
         return ToolEnd(result.withContent(content.withText(text).withNext(next)), full)
     }
 }
@@ -63,6 +69,10 @@ internal fun nextPage(output: String, from: Int): NextToolCall = NextToolCall(
         put("from", from)
     },
 )
+
+/** The one line the model reads for [file]: its name, type and size, and nothing of its content. */
+internal fun fileLine(file: FileContentPart): String =
+    "[file${file.name?.let { " $it" }.orEmpty()}, ${file.mediaType}, ${file.bytes} bytes]"
 
 private fun readOn(next: NextToolCall): String = "To read on, ${callOf(next)}."
 

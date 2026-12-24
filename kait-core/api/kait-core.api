@@ -30,6 +30,11 @@ public final class dev/ryvn/kait/core/ExpiredTurnsKt {
 	public static synthetic fun finishExpiredTurns-dWUq8MI$default (Ldev/ryvn/kait/ExecutionStore;JILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class dev/ryvn/kait/core/FileStoresKt {
+	public static final fun deleteUnnamedFiles (Ldev/ryvn/kait/ExecutionStore;Ldev/ryvn/kait/FileStore;Ljava/time/Instant;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun deleteUnnamedFiles$default (Ldev/ryvn/kait/ExecutionStore;Ldev/ryvn/kait/FileStore;Ljava/time/Instant;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public final class dev/ryvn/kait/core/FinishRunKt {
 	public static final fun finishRun (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun finishRun$default (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;

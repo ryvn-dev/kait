@@ -57,6 +57,9 @@ internal class LoopRun(
     /** How each of the model's calls ended, and the child runs they handed work to. */
     val calls: RunCalls = RunCalls()
 
+    /** The files this run's tools handed over in this process, which its limits count. */
+    val files: RunFiles = RunFiles()
+
     /** The calls, by operation id, that the counter of a tool call limit already held when the turn was resumed. */
     val alreadyCounted: MutableSet<Pair<String, String>> = ConcurrentHashMap.newKeySet()
 

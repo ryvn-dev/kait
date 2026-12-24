@@ -48,6 +48,7 @@ internal class ToolPipeline<C>(
     spec: AgentSpec<C>,
     private val middleware: List<AgentMiddleware<C>>,
     approvals: ApprovalAdmission,
+    private val files: AgentFiles,
 ) {
     private val toolsByName: Map<String, Tool> = spec.tools.associateBy { it.name }
     private val throwOnToolError: Boolean = spec.throwOnToolError
@@ -55,6 +56,7 @@ internal class ToolPipeline<C>(
     private val onToolError: ((String, Throwable) -> Unit)? = spec.onToolError
     private val toolCallTimeout: Duration? = spec.toolCallTimeout
     private val toolGate = ToolGate(spec.restrictions, approvals)
+    private val fileLimits = FileLimits(spec)
 
     /** The tool by which the model reads on in a cut output; null without a limit, or where the agent has its own of that name. */
     val readingTool: Tool? = spec.maxToolOutputChars?.takeIf { READ_TOOL_OUTPUT !in toolsByName }?.let(::toolOutputReader)
@@ -379,6 +381,7 @@ internal class ToolPipeline<C>(
                             trace = frame.trace,
                             limit = tool.timeout ?: toolCallTimeout,
                             settled = { frame.executed.get() != null },
+                            files = (currentCoroutineContext()[KaitRun] as? LoopRun)?.let { ToolFileKeeper(files, fileLimits, it.files, it.runId, call.name) },
                         )
                     }
                 },

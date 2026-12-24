@@ -38,6 +38,7 @@ internal fun configurationOf(
     middleware: List<AgentMiddleware<*>>,
     store: ExecutionStore?,
     checkpointer: Checkpointer?,
+    files: String? = null,
 ): JsonObject {
     val children = middleware.filterIsInstance<ChildRegistration<*>>().mapTo(mutableSetOf()) { it.name }
     val tools = declared.getValue("tools").jsonArray.map { it.jsonObject }.map { tool ->
@@ -51,6 +52,7 @@ internal fun configurationOf(
         put("execution", store?.let(::className))
         put("leases", store is RunLeases)
         put("records", store is RunRecords)
+        put("files", files)
         put("conversation", checkpointer?.let { className((it as? ConversationStoreCheckpointer)?.store ?: it) })
         put("conversationVersions", historyMode(checkpointer))
     }
