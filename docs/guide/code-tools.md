@@ -19,21 +19,24 @@ container and returns what the program printed and the files it wrote.
   [what it isolates and what it does not](#what-it-isolates-and-what-it-does-not)
   before you hand in data that matters.
 
-State of the evidence: the tests that start containers ran once, with
-`kait-tools-code/docker-tests.sh` on commit 94edcbfd, on Linux (WSL2
+State of the evidence: the tests that start containers ran last with
+`kait-tools-code/docker-tests.sh` on commit d4765b2d, on Linux (WSL2
 kernel 6.18) with Docker Engine 29.1.3, the systemd cgroup driver, cgroup
-v2 and Docker's built-in seccomp profile, not rootless. 19 of the 21
-tests ran and passed. Two did not run, because that daemon had neither:
-the one for the `runsc` runtime, and the one for a rootless or
-user-namespace daemon.
+v2 and Docker's built-in seccomp profile, not rootless. Of 22 tests, 19
+passed and one failed, `halfGigabyteOfOutputLeavesJvmHeapFlat`. Most
+likely the fault was in the test's own Python program, which was to write
+past the work directory and most likely wrote into it; the next run is to
+show it. Two did not run, because that daemon had neither: the one for the
+`runsc` runtime, and the one for a rootless or user-namespace daemon.
 
 Not run at all: a rootless daemon, user namespaces, `runsc`, Docker
-Desktop on macOS and Windows, cgroup v1 and other container engines.
-Changed after that run, and not run on a daemon since: the script inside
-the container, which now reports a full work directory; the new test
-`tmpStopsAtSixteenMegabytes`; and what was added to
-`programCannotWriteOutsideWork`, `fullWorkSpaceIsAnErrorInsideOnly` and
-`halfGigabyteOfOutputLeavesJvmHeapFlat`.
+Desktop on macOS and Windows, cgroup v1 and other container engines. New
+since that run, and not run on a daemon:
+`outputLargerThanTheJvmHeapComesBack`,
+`fileWithHolesMeetsTheBoundOnWhatIsSentBack` and
+`programThatWritesIntoTheWrappersStreamMeetsTheSameBound`, which replace
+the failed test, and a script inside the container that starts one
+process less.
 
 It is not published: use it from this repository with
 `implementation(project(":kait-tools-code"))`. It needs the `docker`
@@ -158,6 +161,7 @@ Runs one Python 3 program in a new, empty sandbox and returns its exit code, wha
 | runs past `timeout` | an error result: `The program was stopped after 30 s, its time limit.`, with what it had printed if that still came back |
 | needs more than `memory` | an error result: `The program was stopped: over 512 MB of memory.`, and that files and printed output in the work directory count as memory too |
 | leaves its work directory full | first, that it filled the directory, how large that is, how many bytes its output and its files take, and what to do; then the line for its exit code. What no longer fitted is missing |
+| sends back more than `workSpace`, an eighth of it and 1 MB | an error result: `The program was stopped: it sent back more than the 64 MB of files a run may have.`, and what to do. Printed output and ordinary files fill the work directory first; this bound is for what takes more room on the way back than there: a file with holes, many thousands of empty files or of small ones with long names, or a program that writes into the stream itself |
 | prints more than `maxCharacters` | the start and the end, and between them how many characters were left out |
 | finds no free place, or Docker fails | an error result: the sandbox is busy, or is not available; your log has the cause |
 
@@ -209,14 +213,16 @@ add to a container, which can hold a password, are blanked.
 | Place | What bounds it | Flag of `docker create` |
 |---|---|---|
 | `/work` | held in memory, `workSpace` bytes. What is written there counts against `memory`: 100 MB into it under a 64 MB limit was killed | `--tmpfs /work:…size=<workSpace>,noexec,nosuid,nodev` |
-| `/tmp` | held in memory, 16 MB by its flag. That it stops there, and that it counts against `memory`, was not observed for `/tmp` itself | `--tmpfs /tmp:…size=16m,noexec,nosuid,nodev` |
+| `/tmp` | held in memory, 16 MB. Observed: writing stopped at 16,777,216 bytes with errno 28, and the memory charged to the container rose from 6,266,880 to 23,240,704 bytes | `--tmpfs /tmp:…size=16m,noexec,nosuid,nodev` |
 | `/dev/mqueue` | no bytes for message queues: creating one was refused with errno 24 | `--ulimit msgqueue=0:0` |
 | device nodes: `/dev/null`, `zero`, `full`, `random`, `urandom`, `tty`, `ptmx`, `pts/ptmx` | a write to them is kept nowhere, and `/dev` itself was not writable for the program's user | none |
-| `/dev/stdin`, `stdout`, `stderr`, `core` | links. The first three point at the program's own streams; the target of `core` is masked by the runtime, which is read from Docker's source and was not observed | none |
+| `/dev/stdin`, `stdout`, `stderr`, `core` | links. The first three point at the program's own streams; `docker inspect` lists the target of `core`, `/proc/kcore`, among the masked paths; reading it was not tried | none |
 
 Everything else is the image, which is read-only (`--read-only`). `/proc`
-and `/sys` were not part of that observation: a test that tries to open
-some of their files for writing exists and has not run yet.
+and `/sys` were not searched. Six of their files were tried, and opening
+each for writing was refused with errno 13: the host name, the `sysrq`
+trigger, and `memory.max`, `pids.max`, `cpu.max` and `cgroup.procs` of the
+container's own control group.
 
 ## What is refused
 
