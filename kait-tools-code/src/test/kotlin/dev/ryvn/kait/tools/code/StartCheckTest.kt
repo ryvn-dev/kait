@@ -166,6 +166,9 @@ class StartCheckTest {
         assertContains(refusal, "timeout")
         assertContains(refusal, "python3")
         assertEquals(1, fixture.docker.calls("rm").size)
+
+        fixture.docker.answerOnce("start", stderr = "[FATAL tini (7)] exec /bin/sh failed: No such file or directory\n", exit = 127)
+        assertContains(refused("KAIT-E242"), "has no /bin/sh")
     }
 
     @Test

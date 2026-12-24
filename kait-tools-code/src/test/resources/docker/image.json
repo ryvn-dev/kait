@@ -1,7 +1,27 @@
 {
   "Id": "sha256:4f1c0c6b1d2e3a4958677685940312233445566778899aabbccddeeff0011223",
   "RepoTags": ["python:3.13-slim"],
-  "Os": "linux",
+  "RepoDigests": ["python@sha256:4f1c0c6b1d2e3a4958677685940312233445566778899aabbccddeeff0011223"],
+  "Comment": "buildkit.dockerfile.v0",
+  "Created": "2026-12-16T02:52:43.987249102Z",
+  "Config": {
+    "Env": ["PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "GPG_KEY=0", "PYTHON_VERSION=3.13.0", "PYTHON_SHA256=0"],
+    "Cmd": ["python3"],
+    "WorkingDir": "/"
+  },
   "Architecture": "amd64",
-  "Config": {"Env": ["PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "GPG_KEY=0", "PYTHON_VERSION=3.13.0", "PYTHON_SHA256=0"], "Cmd": ["python3"], "WorkingDir": "/"}
+  "Os": "linux",
+  "Size": 16992882,
+  "RootFS": {
+    "Type": "layers",
+    "Layers": ["sha256:192ef72f2d77ba1ab2ecf129e48326122398b53a3b67f8b5301e97c807a02eb3", "sha256:a35661cf0cbaf79efea1701b4030c2a44516d446bdcb1de081afa39422ddb928", "sha256:e3abe7dd649e524bf88ab2ae2eb83a2071931aae76f81cbe647556336867af43", "sha256:d94e5e9fc1a2cdd03a9322ed5aae8301d9707979e91ab43a15dad5cab5b690c5"]
+  },
+  "Metadata": {
+    "LastTagTime": "2026-12-24T01:21:05.416469265Z"
+  },
+  "Descriptor": {
+    "mediaType": "application/vnd.oci.image.index.v1+json",
+    "digest": "sha256:4f1c0c6b1d2e3a4958677685940312233445566778899aabbccddeeff0011223",
+    "size": 10301
+  }
 }

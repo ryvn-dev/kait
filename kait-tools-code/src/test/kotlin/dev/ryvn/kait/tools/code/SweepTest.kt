@@ -77,4 +77,14 @@ class SweepTest {
 
         assertEquals(listOf(removal(id('a')), removal(id('b'))), removed())
     }
+
+    @Test
+    fun sweepTreatsAContainerThatIsGoneAsDone() {
+        listed(id('a') to now - 1, id('b') to now - 1)
+        fixture.docker.answer("rm", stderr = "Error response from daemon: No such container: ${id('a')}")
+
+        fixture.open()
+
+        assertEquals(listOf(removal(id('a')), removal(id('b'))), removed())
+    }
 }
