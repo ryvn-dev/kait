@@ -196,6 +196,7 @@ class CodeToolsTest {
         fixture.docker.answer("inspect-state", recorded("state").with("OOMKilled", JsonPrimitive(true)).toString())
         val memory = assertFailsWith<ToolException> { sandbox.kit().run("hog()") }
         assertContains(memory.message.orEmpty(), "512 MB of memory")
+        assertContains(memory.message.orEmpty(), "Files and printed output in the work directory count as memory too.")
     }
 
     @Test

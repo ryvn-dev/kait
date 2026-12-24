@@ -36,7 +36,8 @@ internal object Texts {
         append(
             when {
                 run.timedOut -> "The program was stopped after ${time(settings.timeout)}, its time limit. Make it do less."
-                run.outOfMemory -> "The program was stopped: over ${size(settings.memory)} of memory. Make it hold less at once."
+                run.outOfMemory -> "The program was stopped: over ${size(settings.memory)} of memory. Make it hold less at once. " +
+                    "Files and printed output in the work directory count as memory too."
                 run.exitCode == 0 -> "The program ended with exit code 0."
                 else -> "The program failed with exit code ${run.exitCode}."
             },
