@@ -2,6 +2,7 @@ package dev.ryvn.kait.tools.code
 
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.io.TempDir
+import org.opentest4j.TestAbortedException
 import java.io.ByteArrayInputStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -10,7 +11,9 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -22,23 +25,61 @@ class WrapperTest {
     @TempDir
     lateinit var directory: Path
 
-    private fun run(program: String): ReturnedOutput {
+    /** The name in the header of each entry of the last tar the wrapper sent, the ones that only rename another left out. */
+    private var sentNames: List<String> = emptyList()
+
+    private fun run(program: String, tarFirst: Path? = null): ReturnedOutput {
         val missing = (NEEDED_COMMANDS + "sh").filter { command ->
             System.getenv("PATH").orEmpty().split(':').none { it.isNotEmpty() && Files.isExecutable(Path.of(it, command)) }
         }
         assumeTrue(missing.isEmpty(), "This machine has no $missing, so the wrapper was not run.")
         val work = Files.createTempDirectory(directory, "work")
         val sheet = directory.resolve("sales.csv").apply { writeText("North,3") }
-        val process = ProcessBuilder("sh", "-c", WRAPPER.replace("cd /work", "cd '$work'"), "kait-code", "10")
-            .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+        val builder = ProcessBuilder("sh", "-c", WRAPPER.replace("cd /work", "cd '$work'"), "kait-code", "10")
+            .redirectError(ProcessBuilder.Redirect.DISCARD)
+        // On macOS this asks tar not to send a `._` entry beside each file that has extended attributes.
+        builder.environment()["COPYFILE_DISABLE"] = "1"
+        if (tarFirst != null) builder.environment()["PATH"] = "$tarFirst:${System.getenv("PATH")}"
+        val process = builder.start()
         process.outputStream.use { ProgramInput.of(program, listOf(sheet), 1_000_000).writeTo(it) }
         val sent = process.inputStream.readAllBytes()
         assertTrue(process.waitFor(20, TimeUnit.SECONDS))
+        sentNames = tarNames(sent)
         return readOutputTar(ByteArrayInputStream(sent), work.resolve("returned").createDirectories(), 10_000_000)
     }
 
     @Test
-    fun wrapperAndTarReaderFitTogether() {
+    fun wrapperAndTarReaderFitTogether() = fitTogether()
+
+    /** A stand-in for a tar that sends, beside each name it was given, an entry `._<name>` that nobody asked for. */
+    @Test
+    fun tarThatAddsEntriesOfItsOwnIsSkippedWithWhatItAdded() {
+        val real = System.getenv("PATH").orEmpty().split(':').map { Path.of(it, "tar") }.firstOrNull { Files.isExecutable(it) }
+        assumeTrue(real != null, "This machine has no tar, so the wrapper was not run.")
+        val bin = directory.resolve("bin").createDirectories()
+        val script = bin.resolve("tar")
+        script.writeText(
+            """
+            #!/bin/sh
+            [ "${'$'}1" = "-cf" ] || exec "$real" "${'$'}@"
+            shift 2
+            for name in "${'$'}@"; do
+                added="${'$'}(dirname "${'$'}name")/._${'$'}(basename "${'$'}name")"
+                printf x >"${'$'}added"
+                set -- "${'$'}@" "${'$'}added"
+            done
+            exec "$real" -cf - "${'$'}@"
+            """.trimIndent() + "\n",
+        )
+        assumeTrue(script.toFile().setExecutable(true), "A script cannot be made executable here.")
+
+        val skipped = assertFailsWith<TestAbortedException> { fitTogether(tarFirst = bin) }
+
+        assertContains(skipped.message.orEmpty(), "._exit")
+        assertContains(skipped.message.orEmpty(), "was not checked")
+    }
+
+    private fun fitTogether(tarFirst: Path? = null) {
         val returned = run(
             """
             import os, sys
@@ -50,6 +91,7 @@ class WrapperTest {
             os.mkdir("out/below")
             sys.exit(7)
             """.trimIndent(),
+            tarFirst,
         )
 
         assertTrue(returned.complete)
@@ -57,6 +99,12 @@ class WrapperTest {
         assertEquals("North,3\n", returned.stdout)
         assertEquals("warned\n", returned.stderr)
         assertEquals(listOf("chart.txt" to "x".repeat(1000)), returned.files.map { it.name to it.path.readText() })
+        // Four files of the wrapper, `out`, and the four things the program left in it.
+        assumeTrue(
+            sentNames.size == 9,
+            "This machine's tar sent ${sentNames.size} entries where the tar of an image sends 9: $sentNames. The reader " +
+                "counts each entry it does not keep, so how many it left out was not checked.",
+        )
         assertEquals(2, returned.leftOut)
         assertFalse(returned.full)
     }
