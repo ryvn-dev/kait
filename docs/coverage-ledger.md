@@ -620,10 +620,6 @@ fails when this list and the annotations in the tree differ.
 - `HandWrittenPlanTest.kt`:
   `a plan of two steps with an approval between its entries makes each write once`.
   A run scope has no step that holds a turn yet.
-- `McpPeerTest.kt`:
-  `tools are imported from a server that lists them only when the request has params`.
-  The first `tools/list` of an import has no params, and the MCP SDK's client fails on the empty result such a server
-  sends.
 - `SettlementProductTest.kt`:
   `a read a middleware answered is not named among the calls that ran after its turn paused`.
   A paused turn keeps the result of a read, and not that a middleware answered it.
