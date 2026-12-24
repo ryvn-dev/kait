@@ -10,10 +10,13 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.LimitTotal
 import dev.ryvn.kait.RunOutcome
+import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.RunStops
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.StopRequest
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.CancellationException
@@ -31,6 +34,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -57,7 +63,8 @@ import java.util.Base64
  * about it when every such call throws KAIT-E245, as the default does. One that wraps another store and does not forward
  * `stepOutput` passes when reading a kept output throws KAIT-E251, as the default does. The cases about the limits of a tool
  * pass for a store whose `limitTotal` or `addToLimitTotal` throws KAIT-E249, as the default does: the runtime then runs
- * nothing that counts.
+ * nothing that counts. Those about a note pass for a store that decides nothing and throws KAIT-E253, as the default does, and
+ * those about a request to stop a run check a store that implements [RunStops].
  */
 @ExperimentalKaitApi
 public abstract class ExecutionStoreContract {
@@ -1083,6 +1090,220 @@ public abstract class ExecutionStoreContract {
     }
 
     @Test
+    public fun `a note is kept with the decision it was given with, on every instance, and in no event`(): Unit = runBlocking {
+        var version = store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), newRun())
+        if (!keepsNotes()) return@runBlocking
+        version = store.requestApproval(RUN, "ap-2", binding.withStep(search), inTenMinutes(), version)
+        version = store.requestApproval(RUN, "ap-3", binding.withStep(StepKey("pay", 1)), inTenMinutes(), version)
+
+        val approved = store.decideApproval(RUN, "ap-1", approved = true, decidedBy = "alice", note = NOTE)
+        val changedCall = store.decideApproval(RUN, "ap-2", approved = true, decidedBy = "alice", note = NOTE, arguments = changed)
+        val denied = store.decideApproval(RUN, "ap-3", approved = false, decidedBy = "bob", note = NOTE)
+
+        assertEquals(listOf(NOTE, NOTE, NOTE), listOf(approved, changedCall, denied).map { it!!.note })
+        assertEquals(listOf(ApprovalState.Approved, ApprovalState.Approved, ApprovalState.Denied), listOf(approved, changedCall, denied).map { it!!.state })
+        assertEquals(changed, changedCall!!.editedArguments)
+        assertEquals(listOf(approved, changedCall, denied), second.loadRun(RUN)!!.approvals)
+        assertEquals(approved, second.loadApproval(RUN, "ap-1"))
+        assertEquals(version, second.loadRun(RUN)!!.run.version)
+        assertFalse(NOTE in recordOf(RUN).toString(), "no event may hold a note")
+    }
+
+    @Test
+    public fun `a decision with a note is final like any other, and a refused one keeps no note`(): Unit = runBlocking {
+        val requested = store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), newRun())
+        if (!keepsNotes()) return@runBlocking
+        store.requestApproval(RUN, "ap-2", binding.withStep(search), inTenMinutes(), requested)
+        store.decideApproval(RUN, "ap-1", approved = true, decidedBy = "alice")
+
+        val again = conflictOf { store.decideApproval(RUN, "ap-1", approved = true, decidedBy = "alice", note = NOTE) }
+        assertEquals(ExecutionConflictReason.ApprovalDecided, again.reason)
+        assertNull(store.loadApproval(RUN, "ap-1")!!.note)
+        assertNull(store.decideApproval(RUN, "missing", approved = true, decidedBy = "alice", note = NOTE))
+
+        clock.advance(Duration.ofMinutes(11))
+        val late = conflictOf { store.decideApproval(RUN, "ap-2", approved = true, decidedBy = "alice", note = NOTE) }
+        assertEquals(ExecutionConflictReason.ApprovalExpired, late.reason)
+        assertNull(store.loadApproval(RUN, "ap-2")!!.note)
+    }
+
+    @Test
+    public fun `a note that is blank, too long or holds a control character decides nothing`(): Unit = runBlocking {
+        store.requestApproval(RUN, "ap-1", binding, inTenMinutes(), newRun())
+        if (!keepsNotes()) return@runBlocking
+
+        listOf("", "  ", "x".repeat(ApprovalRecord.MAX_NOTE_LENGTH + 1), "two\nlines", "nul\u0000").forEach { note ->
+            rejects { store.decideApproval(RUN, "ap-1", approved = true, decidedBy = "alice", note = note) }
+        }
+        assertEquals(ApprovalState.Pending, store.loadApproval(RUN, "ap-1")!!.state)
+
+        val longest = "x".repeat(ApprovalRecord.MAX_NOTE_LENGTH)
+        assertEquals(longest, store.decideApproval(RUN, "ap-1", approved = true, decidedBy = "alice", note = longest)!!.note)
+    }
+
+    @Test
+    public fun `a request to stop is kept beside the run, leaves its version alone, and asking again returns the first`(): Unit = runBlocking {
+        val stops = store as? RunStops ?: return@runBlocking
+        val version = newRun()
+        assertNull(stops.stopRequest(RUN))
+
+        val asked = stops.requestStop(RUN, by = "ada", reason = WHY)
+        clock.advance(Duration.ofMinutes(1))
+        val again = stops.requestStop(RUN, by = "grace", reason = "another reason")
+        val softer = stops.requestStop(RUN, by = "grace", resumable = true)
+
+        assertEquals(StopRequest(asked.id, "ada", WHY, false, clock.instant().minus(Duration.ofMinutes(1)), false), asked)
+        assertEquals(listOf(asked, asked), listOf(again, softer))
+        assertEquals(asked, (second as RunStops).stopRequest(RUN))
+        assertEquals(RunSnapshot(RUN, RunStatus.Running, state("created"), version), store.loadRun(RUN)!!.run)
+        store.saveRun(RUN, RunStatus.Running, state("going on"), version)
+        assertEndings("finish")
+        listOf("ada", "grace", WHY, asked.id).forEach { assertFalse(it in recordOf(RUN).toString(), "no event may hold $it") }
+    }
+
+    @Test
+    public fun `a request that finishes the run replaces a resumable one, and a resumable one that was seen gives way to a new one`(): Unit = runBlocking {
+        val stops = store as? RunStops ?: return@runBlocking
+        val version = newRun()
+
+        val first = stops.requestStop(RUN, by = "ada", resumable = true)
+        assertEquals(first, stops.requestStop(RUN, by = "grace", resumable = true))
+        val saved = store.saveRun(RUN, RunStatus.Running, stoppedState(first), version)
+        assertEquals(first.withSeen(true), stops.stopRequest(RUN))
+        val next = stops.requestStop(RUN, by = "grace", resumable = true)
+        val finish = stops.requestStop(RUN, by = "ada", reason = WHY)
+
+        assertEquals(3, setOf(first.id, next.id, finish.id).size)
+        assertEquals(listOf(true, true, false), listOf(first, next, finish).map { it.resumable })
+        assertFalse(finish.seen || next.seen, "a new request was seen by nobody")
+        assertEquals(finish, (second as RunStops).stopRequest(RUN))
+        store.saveRun(RUN, RunStatus.Running, stoppedState(finish), saved)
+        assertEquals(finish.withSeen(true), stops.requestStop(RUN, by = "grace", resumable = true))
+        assertEndings("resumable", "resumable", "finish")
+    }
+
+    @Test
+    public fun `no step starts once a stop is requested, while a started step and a read record their end`(): Unit = runBlocking {
+        val stops = store as? RunStops ?: return@runBlocking
+        val started = store.startStep(RUN, book, intent, newRun())
+        stops.requestStop(RUN, by = "ada")
+
+        val refused = conflictOf { store.startStep(RUN, search, counting(100, "refunds" to 60), started) }
+
+        assertEquals(ExecutionConflictReason.StopRequested, refused.reason)
+        assertEquals(RunOutcome.Rejected, refused.outcome)
+        assertEquals(search, refused.step)
+        assertEquals(started, store.loadRun(RUN)!!.run.version, "a refused start changes nothing")
+        assertEquals(listOf(book), store.loadRun(RUN)!!.steps.map { it.step })
+        if (counts()) assertEquals(LimitTotal(0, 0), store.limitTotal("refunds"))
+        val unknown = conflictOf { store.startStep(RUN, book, intent, started) }
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason, "a started step still says so")
+        val completed = store.completeStep(RUN, book, result, started)
+        val read = store.completeStep(RUN, StepKey("look", 1), result, completed)
+        val state = store.saveRun(RUN, RunStatus.Running, stoppedState(stops.stopRequest(RUN)!!), read)
+        val afterSeen = conflictOf { store.startStep(RUN, search, intent, state) }
+        assertEquals(ExecutionConflictReason.StopRequested, afterSeen.reason, "a request that finishes the run is never over")
+    }
+
+    @Test
+    public fun `a resumable request lets steps start again once a save has seen it, by its id or by waiting`(): Unit = runBlocking {
+        val stops = store as? RunStops ?: return@runBlocking
+        val named = stops.run { newRun().also { requestStop(RUN, by = "ada", resumable = true) } }
+        val other = store.saveRun(RUN, RunStatus.Running, stoppedState(stops.stopRequest(RUN)!!.withId("another-id")), named)
+        assertFalse(stops.stopRequest(RUN)!!.seen, "a save that names another request has not seen this one")
+        assertEquals(ExecutionConflictReason.StopRequested, conflictOf { store.startStep(RUN, book, intent, other) }.reason)
+        val seen = store.saveRun(RUN, RunStatus.Running, stoppedState(stops.stopRequest(RUN)!!), other)
+        val started = store.completeStep(RUN, book, result, store.startStep(RUN, book, intent, seen))
+
+        val next = stops.requestStop(RUN, by = "ada", resumable = true)
+        assertFalse(next.seen)
+        assertEquals(ExecutionConflictReason.StopRequested, conflictOf { store.startStep(RUN, search, intent, started) }.reason)
+        val waiting = store.saveRun(RUN, RunStatus.Waiting, state("at rest"), started)
+        assertEquals(next.withSeen(true), stops.stopRequest(RUN))
+        store.startStep(RUN, search, intent, store.saveRun(RUN, RunStatus.Running, state("again"), waiting))
+    }
+
+    @Test
+    public fun `a waiting run is at rest, so it has seen a resumable request at once, and one that finishes it is not seen by waiting`(): Unit = runBlocking {
+        val stops = store as? RunStops ?: return@runBlocking
+        val waiting = store.saveRun(RUN, RunStatus.Waiting, state("asked"), newRun())
+
+        val resumable = stops.requestStop(RUN, by = "ada", resumable = true)
+        val finish = stops.requestStop(RUN, by = "ada")
+
+        assertTrue(resumable.seen)
+        assertFalse(finish.seen)
+        val saved = store.saveRun(RUN, RunStatus.Waiting, state("still asked"), waiting)
+        assertFalse(stops.stopRequest(RUN)!!.seen)
+        assertEquals(ExecutionConflictReason.StopRequested, conflictOf { store.startStep(RUN, book, intent, saved) }.reason)
+        store.saveRun(RUN, RunStatus.Finished, stoppedState(finish), saved)
+        assertEquals(finish.withSeen(true), stops.stopRequest(RUN), "the request stays readable once the run is finished")
+    }
+
+    @Test
+    public fun `a stop of a missing run, of one that finished, or without a proper name or reason is refused`(): Unit = runBlocking {
+        val stops = store as? RunStops ?: return@runBlocking
+        assertNull(stops.stopRequest("missing"))
+        assertEquals(ExecutionConflictReason.RunNotFound, conflictOf { stops.requestStop("missing", by = "ada") }.reason)
+        val version = newRun()
+        rejects { stops.requestStop(RUN, by = " ") }
+        listOf("", " ", "x".repeat(StopRequest.MAX_REASON_LENGTH + 1), "two\nlines", "nul\u0000").forEach { reason ->
+            rejects { stops.requestStop(RUN, by = "ada", reason = reason) }
+        }
+        assertNull(stops.stopRequest(RUN))
+
+        store.saveRun(RUN, RunStatus.Finished, state("done"), version)
+
+        assertEquals(ExecutionConflictReason.RunFinished, conflictOf { stops.requestStop(RUN, by = "ada") }.reason)
+        assertNull(stops.stopRequest(RUN))
+        assertEndings()
+    }
+
+    @Test
+    public fun `a run that finished with a request keeps it, and asking again returns it`(): Unit = runBlocking {
+        val stops = store as? RunStops ?: return@runBlocking
+        val version = newRun()
+        val asked = stops.requestStop(RUN, by = "ada", resumable = true)
+        store.saveRun(RUN, RunStatus.Finished, state("done"), version)
+
+        assertEquals(asked, stops.requestStop(RUN, by = "grace"))
+        assertEquals(asked, stops.stopRequest(RUN), "a run that finished on its own has not seen the request")
+    }
+
+    @Test
+    public fun `eight people who ask at once from two store instances get one request`(): Unit = runBlocking {
+        if (store !is RunStops) return@runBlocking
+        newRun()
+
+        val asked = race { writer, store -> (store as RunStops).requestStop(RUN, by = "person-$writer") }.map { it.second.getOrThrow() }
+
+        assertEquals(1, asked.toSet().size, "every caller gets the request that was stored: $asked")
+        assertEndings("finish")
+    }
+
+    @Test
+    public fun `a step that races a request to stop started before it or was refused`(): Unit = runBlocking {
+        if (store !is RunStops) return@runBlocking
+        val runs = (0 until WRITERS / 2).map { "run-$it" to store.saveRun("run-$it", RunStatus.Running, state("created"), RunSnapshot.NO_VERSION) }
+
+        val outcomes = race { writer, store ->
+            val (runId, version) = runs[writer / 2]
+            if (writer % 2 == 0) (store as RunStops).requestStop(runId, by = "ada") else started { second.startStep(runId, book, intent, version) }
+        }
+
+        outcomes.filter { it.first % 2 == 0 }.forEach { it.second.getOrThrow() }
+        outcomes.filter { it.first % 2 == 1 }.forEach { (writer, outcome) ->
+            val runId = runs[writer / 2].first
+            if (outcome.isFailure) assertEquals(ExecutionConflictReason.StopRequested, conflictIn(outcome).reason)
+            assertEquals(outcome.isSuccess, store.loadRun(runId)!!.steps.isNotEmpty())
+            val kinds = eventsIn(recordOf(runId)).map { it.getValue("kind").jsonPrimitive.content }
+            if (outcome.isSuccess && kinds.isNotEmpty()) {
+                assertTrue(kinds.indexOf("step.started") < kinds.indexOf("run.stopRequested"), "the step started after the request: $kinds")
+            }
+        }
+    }
+
+    @Test
     public fun `concurrent run saves on one version from two store instances have exactly one winner`(): Unit = runBlocking {
         val base = newRun()
 
@@ -1207,6 +1428,32 @@ public abstract class ExecutionStoreContract {
         return false
     }
 
+    /** Whether the store keeps the note of a decision on approval ap-1; one that does not refuses and decides nothing. */
+    private suspend fun keepsNotes(): Boolean {
+        if (codeOf { store.decideApproval(RUN, "missing", approved = true, decidedBy = "alice", note = NOTE) } != "KAIT-E253") return true
+        assertEquals("KAIT-E253", codeOf { store.decideApproval(RUN, "ap-1", approved = true, decidedBy = "alice", note = NOTE) })
+        assertEquals(ApprovalState.Pending, store.loadApproval(RUN, "ap-1")!!.state)
+        return false
+    }
+
+    /** The record of run [runId]; empty for a store that keeps none. */
+    private suspend fun recordOf(runId: String): JsonObject = (store as? RunRecords)?.runRecord(runId) ?: JsonObject(emptyMap())
+
+    private fun eventsIn(record: JsonObject): List<JsonObject> = record["events"]?.jsonArray?.map { it.jsonObject }.orEmpty()
+
+    /** Checks the endings of the requests to stop in the run's record, oldest first; nothing for a store without records. */
+    private suspend fun assertEndings(vararg endings: String) {
+        if (store !is RunRecords) return
+        val requests = eventsIn(recordOf(RUN)).filter { it.getValue("kind").jsonPrimitive.content == "run.stopRequested" }
+        assertEquals(endings.toList(), requests.map { it.getValue("ending").jsonPrimitive.content })
+    }
+
+    /** A run's state that says it saw [request]. */
+    private fun stoppedState(request: StopRequest): JsonElement = buildJsonObject {
+        put("label", "stopped")
+        putJsonObject("stop") { put("id", request.id) }
+    }
+
     /** The intent of a tool call that counts [amounts] by key, each toward a limit of [max]. */
     private fun counting(max: Long?, vararg amounts: Pair<String, Number>): JsonObject = buildJsonObject {
         put("v", 1)
@@ -1317,6 +1564,8 @@ public abstract class ExecutionStoreContract {
         const val RUN = "run-1"
         const val WRITERS = 8
         const val CONTENDED = 20
+        const val NOTE = "ticket 4711, checked with the customer"
+        const val WHY = "the wrong customer was billed"
 
         /** Numbers a store changes when it keeps JSON in a column type that reads them as numbers. */
         const val NUMBERS =

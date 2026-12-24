@@ -4,12 +4,14 @@ package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FailureRules
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.PendingApproval
+import dev.ryvn.kait.StopRequest
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
 import dev.ryvn.kait.TurnOwner
@@ -19,6 +21,7 @@ import dev.ryvn.kait.decide
 import dev.ryvn.kait.decideAsApprover
 import dev.ryvn.kait.pendingApprovals
 import dev.ryvn.kait.pendingApprovalsFor
+import dev.ryvn.kait.requestStop
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
 import dev.ryvn.kait.streamResume
@@ -42,6 +45,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -55,8 +59,13 @@ import kotlinx.serialization.json.put
  *   call's arguments only when the plugin's `exposeToolPayloads` is set, null otherwise.
  * - `POST [path]/{runId}/decisions` records one decision without running anything: `{"approvalId":"...",
  *   "decision":"approve"}`, with `"arguments":{...}` to approve the call with changed arguments when its tool is
- *   declared editable, or `{"approvalId":"...","decision":"reject","message":"..."}`.
+ *   declared editable, or `{"approvalId":"...","decision":"reject","message":"..."}`. Either may carry `"note":"..."`,
+ *   kept with the approval ([ApprovalDecision.note]) and answered by no route.
  * - `POST [path]/{runId}/resume` continues the turn and answers it as JSON; `POST [path]/{runId}/resume/stream` as SSE.
+ * - `POST [path]/{runId}/stop` asks the turn to stop, also while another request or process runs it: `{}` finishes it where it
+ *   stops, `{"resumable":true}` lets a later resume go on from there, and `"reason":"..."` is kept with the request and answered
+ *   by no route. The answer's `status` is `stop_requested`, or `stopped` once the turn came to the request; the request that runs
+ *   the turn answers `stopped` too.
  *
  * For an approver, any authenticated principal, addressed by the `approvalRef` each pending approval carries, which
  * the application hands to the person who should decide. It is the reference the execution store issued for the
@@ -68,8 +77,8 @@ import kotlinx.serialization.json.put
  * - `POST [approvalsPath]/{approvalRef}/decisions` records one decision, with the same body as the owner's, for the
  *   approval the reference names only: a body that names another is 400 and records nothing.
  *
- * The owner ([turnOwnerFor], with the tenant of the plugin's `tenantOf`) and the decider of every decision are the
- * principal the plugin's `principalId` resolves for the request, never a field of its body; a request without one is
+ * The owner ([turnOwnerFor], with the tenant of the plugin's `tenantOf`), the decider of every decision and who asks for a
+ * stop are the principal the plugin's `principalId` resolves for the request, never a field of its body; a request without one is
  * 401, also when `allowAnonymous` is set. Owner run ids and conversation ids are namespaced under the principal and,
  * with the plugin's `tenantOf`, under the tenant ([runIdFor] and [conversationIdFor] with a tenant), and the agent
  * checks the owner again, so another principal's turn answers 404 exactly as one that
@@ -108,6 +117,7 @@ public fun <C> Route.kaitTurns(
     post("$base/{runId}/decisions") { if (requireJsonBody(call)) turns.decide(call) }
     post("$base/{runId}/resume") { if (requireJsonBody(call)) turns.resume(call, stream = false) }
     post("$base/{runId}/resume/stream") { if (requireJsonBody(call)) turns.resume(call, stream = true) }
+    post("$base/{runId}/stop") { if (requireJsonBody(call)) turns.stop(call) }
     get("$approvalsBase/{approvalRef}") { turns.approverList(call) }
     post("$approvalsBase/{approvalRef}/decisions") { if (requireJsonBody(call)) turns.approverDecide(call) }
 }
@@ -245,6 +255,20 @@ private class TurnRoutes<C>(
         } else {
             respondTurn(call, turn.clientRunId, turn.runId) { agent.resume(turn.runId, turnContext, turn.owner) }
         }
+    }
+
+    suspend fun stop(call: ApplicationCall) {
+        val turn = turnCaller(call) ?: return
+        val asked = readStop(call, runtime.maxRequestBytes) ?: return
+        val request = try {
+            agent.requestStop(turn.runId, turn.owner, by = turn.caller.principal, reason = asked.reason, resumable = asked.resumable)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val (status, error) = turnHttpError(e, afterWrite = false, runId = turn.runId)
+            return call.respondFailure(e, status, error, turn.runId, turn.clientRunId)
+        }
+        call.respondJson(stopJson(turn.clientRunId, if (request.seen) "stopped" else "stop_requested", request))
     }
 
     /** The request's authenticated principal, or null after answering 401 without one (anonymous included) or 500. */
@@ -430,6 +454,13 @@ private fun turnJson(clientRunId: String, turn: Turn, arguments: Boolean): JsonO
         put("status", "awaiting_approval")
         put("approvals", approvalsJson(turn.approvals, arguments))
     }
+    is Turn.Stopped -> stopJson(clientRunId, "stopped", turn.request)
+}
+
+private fun stopJson(clientRunId: String, status: String, request: StopRequest): JsonObject = buildJsonObject {
+    put("runId", clientRunId)
+    put("status", status)
+    put("resumable", request.resumable)
 }
 
 /**
@@ -452,6 +483,63 @@ private fun approvalJson(approval: PendingApproval, arguments: Boolean): JsonObj
 private const val decisionExample =
     "{\"approvalId\":\"...\",\"decision\":\"approve\"} or {\"approvalId\":\"...\",\"decision\":\"reject\",\"message\":\"...\"}"
 
+/** The JSON object [call]'s body holds, null after [bad] answered 400, or after answering 413 for a body over [maxBytes]. */
+private suspend fun readObject(
+    call: ApplicationCall,
+    maxBytes: Long,
+    bad: suspend (problem: String) -> Unit,
+): JsonObject? {
+    val body = try {
+        receiveBoundedText(call, maxBytes)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        bad("Request body could not be read.")
+        return null
+    }
+    if (body == null) {
+        call.respondError(HttpStatusCode.PayloadTooLarge, bodyTooLarge(maxBytes))
+        return null
+    }
+    val root = try {
+        kaitJson.parseToJsonElement(body)
+    } catch (e: SerializationException) {
+        bad("Request body must be JSON.")
+        return null
+    }
+    if (root !is JsonObject) bad("Request body must be a JSON object.")
+    return root as? JsonObject
+}
+
+/** What a stop request asks for. */
+private class StopAsked(val reason: String?, val resumable: Boolean)
+
+/**
+ * The stop [call]'s body asks for, or null after answering 400, or 413 for a body over [maxBytes]. A field it does not know is
+ * refused: a misspelt `resumable` would finish a turn that was meant to go on.
+ */
+private suspend fun readStop(call: ApplicationCall, maxBytes: Long): StopAsked? {
+    suspend fun bad(problem: String): StopAsked? {
+        val example = "Send JSON such as {} or {\"resumable\":true,\"reason\":\"...\"}; nothing was asked to stop."
+        call.respondError(HttpStatusCode.BadRequest, errorResponse("bad_request", "$problem $example", retryable = false))
+        return null
+    }
+    val root = readObject(call, maxBytes) { bad(it) } ?: return null
+    (root.keys - setOf("reason", "resumable")).firstOrNull()?.let {
+        return bad("A stop request has the fields \"reason\" and \"resumable\" and no other.")
+    }
+    val resumable = root["resumable"]?.let { field ->
+        (field as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull ?: return bad("Field \"resumable\" must be true or false.")
+    }
+    val reason = root["reason"]?.takeUnless { it is JsonNull }?.let { field ->
+        (field as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { oneLine(it, StopRequest.MAX_REASON_LENGTH) }
+            ?: return bad("Field \"reason\" must be text of 1 to ${StopRequest.MAX_REASON_LENGTH} characters on one line, with no control characters.")
+    }
+    return StopAsked(reason, resumable == true)
+}
+
+private fun oneLine(text: String, max: Int): Boolean = text.isNotBlank() && text.length <= max && text.none { it.isISOControl() }
+
 /**
  * The decision of [call]'s body by [decider], or null after answering 400, or 413 for a body over [maxBytes]; fields
  * other than these are ignored.
@@ -461,22 +549,7 @@ private suspend fun readDecision(call: ApplicationCall, decider: String, maxByte
         call.respondError(HttpStatusCode.BadRequest, errorResponse("bad_request", "$problem Send JSON such as $decisionExample.", retryable = false))
         return null
     }
-    val body = try {
-        receiveBoundedText(call, maxBytes) ?: run {
-            call.respondError(HttpStatusCode.PayloadTooLarge, bodyTooLarge(maxBytes))
-            return null
-        }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        return bad("Request body could not be read.")
-    }
-    val root = try {
-        kaitJson.parseToJsonElement(body)
-    } catch (e: SerializationException) {
-        return bad("Request body must be JSON.")
-    }
-    if (root !is JsonObject) return bad("Request body must be a JSON object.")
+    val root = readObject(call, maxBytes) { bad(it) } ?: return null
     fun text(key: String): String? = (root[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
     val approvalId = text("approvalId")
     if (approvalId.isNullOrBlank() || approvalId.length > 128 || approvalId.any { it.isISOControl() }) {
@@ -486,10 +559,20 @@ private suspend fun readDecision(call: ApplicationCall, decider: String, maxByte
     if (arguments != null && arguments !is JsonObject && arguments !is JsonNull) {
         return bad("Field \"arguments\" must be a JSON object, the call's arguments as the approver changed them.")
     }
+    val note = root["note"]?.takeUnless { it is JsonNull }?.let {
+        text("note")?.takeIf { note -> oneLine(note, ApprovalRecord.MAX_NOTE_LENGTH) } ?: return bad(
+            "Field \"note\" must be text of 1 to ${ApprovalRecord.MAX_NOTE_LENGTH} characters on one line, with no control " +
+                "characters; nothing was recorded.",
+        )
+    }
     return when (text("decision")) {
         "approve" -> if (arguments is JsonObject) {
             try {
-                ApprovalDecision.approve(approvalId, by = decider, arguments = arguments)
+                if (note == null) {
+                    ApprovalDecision.approve(approvalId, by = decider, arguments = arguments)
+                } else {
+                    ApprovalDecision.approve(approvalId, by = decider, arguments = arguments, note = note)
+                }
             } catch (e: KaitConfigurationException) {
                 call.respondError(
                     HttpStatusCode.BadRequest,
@@ -503,8 +586,10 @@ private suspend fun readDecision(call: ApplicationCall, decider: String, maxByte
                 )
                 null
             }
-        } else {
+        } else if (note == null) {
             ApprovalDecision.approve(approvalId, by = decider)
+        } else {
+            ApprovalDecision.approve(approvalId, by = decider, note = note)
         }
         "reject" -> {
             val message = text("message")
@@ -515,7 +600,11 @@ private suspend fun readDecision(call: ApplicationCall, decider: String, maxByte
                         "with no control characters; nothing was recorded.",
                 )
             }
-            ApprovalDecision.reject(approvalId, by = decider, message = message)
+            if (note == null) {
+                ApprovalDecision.reject(approvalId, by = decider, message = message)
+            } else {
+                ApprovalDecision.reject(approvalId, by = decider, message = message, note = note)
+            }
         }
         else -> bad("Field \"decision\" must be \"approve\" or \"reject\".")
     }
@@ -558,6 +647,10 @@ private fun turnConflict(reason: ExecutionConflictReason): TurnConflict? = when 
         HttpStatusCode.Conflict, "unknown_outcome",
         "A write of this turn may already have taken effect. Reconcile it by its idempotency key before acting again.",
         retryable = false,
+    )
+    ExecutionConflictReason.StopRequested -> TurnConflict(
+        HttpStatusCode.Conflict, "stop_requested",
+        "This turn was asked to stop, and its next step did not start. Resume it, or start a new turn.", retryable = false,
     )
     else -> null
 }

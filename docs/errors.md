@@ -203,10 +203,10 @@ application's approver rule refused a decider (the approval stays pending), a re
 under another binding (no result returned), an approval step is still leased to another process (`StepRunning`),
 another worker holds a live run lease (`StepRunning` without a step), a leased run was changed from outside a live
 lease of it (`StaleVersion` without an expected version), a step's start would take a total over its limit
-(`LimitReached`), or `resume` named a run the store does not have or one
-started for another owner (`RunNotFound`, the same for both); nothing written, reload the run before deciding again; a
-durable step's owner gets it when a reconciler recorded the step first, though the owner's effect happened
-(`ExecutionConflictException`).
+(`LimitReached`), someone asked for the run to stop, so no further step of it starts (`StopRequested`), or `resume`
+named a run the store does not have or one started for another owner (`RunNotFound`, the same for both); nothing
+written, reload the run before deciding again; a durable step's owner gets it when a reconciler recorded the step
+first, though the owner's effect happened (`ExecutionConflictException`).
 
 **What to do:** Read the reason on the exception, reload the run, and decide again;
 [`runRecord(runId)`](durable-steps.md#what-happened-to-this-run) says what the run did and what to do next. For
@@ -222,7 +222,9 @@ suppressed exception names what differs: for the principal or the tenant, resume
 started the turn, not of the approver; for the domain version, start a new turn on current data; for a
 `callAfterApproval`, pass the values the approval was requested with. An expired approval needs a new request: the
 model may call the tool again. For `RunNotFound`, check the run id and the owner. In a turn, `LimitReached` never
-reaches you: the model reads that the call was refused. For a run lease, try again once the
+reaches you: the model reads that the call was refused. For `StopRequested`,
+[`store.runStop(runId)`](durable-steps.md#stopping-a-run) says who asked, why and what the run did: resume it if the
+request is resumable, and otherwise do new work under a new run id. For a run lease, try again once the
 other worker's lease ended (at most 30 seconds after it stops renewing), or continue the run in a new `withRunLease`;
 see [durable steps](durable-steps.md#run-leases). See [approval in the loop](approval-in-the-loop.md).
 
@@ -803,6 +805,25 @@ default `stepOutput`); nothing was returned (`KaitConfigurationException`, exper
 store](stores.md#wrapping-a-store)). A store that wraps with `ExecutionStore by inner` forwards it once it is compiled
 against this version. Until then a run goes on: after a `resume` the model reads that the rest of a cut output is gone,
 and Kait logs this code at WARN.
+
+### KAIT-E252
+
+An execution store that takes no requests to stop a run (it is no `RunStops`), given to `stopRun`, `runStop` or an agent's
+`requestStop`; the run was not asked to stop (`KaitConfigurationException`, experimental).
+
+**What to do:** Use `InMemoryExecutionStore` or `JdbcExecutionStore`. A store that wraps one of them declares `RunStops`
+and forwards `requestStop` and `stopRequest` ([Wrapping a store](stores.md#wrapping-a-store)). In a store of your own,
+implement both as [stop requests](stores.md#stop-requests) says; `ExecutionStoreContract` checks it.
+
+### KAIT-E253
+
+An execution store that keeps no note with a decision (the default `decideApproval` with a `note`); the approval was not
+decided (`KaitConfigurationException`, experimental).
+
+**What to do:** Decide without a note, or use `InMemoryExecutionStore` or `JdbcExecutionStore`. A store that wraps one of
+them forwards `decideApproval(runId, approvalId, approved, decidedBy, note, arguments)`; one written as `ExecutionStore by
+inner` forwards it once it is compiled against this version. In a store of your own, write the note in the change that
+records the decision.
 
 ### KAIT-E260
 

@@ -9,6 +9,7 @@ import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.StopRequest
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -18,6 +19,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import java.time.DateTimeException
 import java.time.Instant
@@ -111,6 +113,40 @@ internal fun decodeEditedArguments(table: String, runId: String, approvalId: Str
     return row.open(column, EXECUTION_PAYLOAD_FORMAT).required("arguments", row) as? JsonObject
         ?: row.unreadable("are not a JSON object")
 }
+
+/** The `stop_request` of a run: the request as it was made, without whether the run saw it, which its own column says. */
+internal fun encodeStopRequest(request: StopRequest): String = buildJsonObject {
+    put("v", STOP_REQUEST_FORMAT)
+    put("id", request.id)
+    put("by", request.by)
+    request.reason?.let { put("reason", it) }
+    put("ending", request.ending)
+    put("atMs", request.requestedAt.toEpochMilli())
+}.toString()
+
+/** The request in the columns `stop_request` ([column]) and `stop_seen` ([seen]) of run [runId]. */
+internal fun decodeStopRequest(table: String, runId: String, column: String, seen: String?): StopRequest {
+    val row = StoredRow(table, "request to stop run '$runId'")
+    val root = try {
+        Json.parseToJsonElement(column) as? JsonObject
+    } catch (malformed: SerializationException) {
+        null
+    } ?: row.unreadable("is ${column.length} characters that are not a JSON object")
+    fun field(name: String) = root[name] as? JsonPrimitive
+    fun text(name: String) = field(name)?.takeIf { it.isString }?.content
+    if (field("v")?.intOrNull != STOP_REQUEST_FORMAT) row.unreadable("has format ${root["v"]}, and this kait-store-jdbc reads only $STOP_REQUEST_FORMAT")
+    val id = text("id") ?: row.unreadable("has no text field 'id'")
+    val by = text("by")?.takeIf { it.isNotBlank() } ?: row.unreadable("has no text field 'by'")
+    val atMs = field("atMs")?.longOrNull ?: row.unreadable("has no whole number in 'atMs'")
+    val resumable = when (val ending = text("ending")) {
+        "finish" -> false
+        "resumable" -> true
+        else -> row.unknownValue("ending", ending ?: "")
+    }
+    return StopRequest(id, by, text("reason"), resumable, Instant.ofEpochMilli(atMs), seen == id)
+}
+
+private const val STOP_REQUEST_FORMAT: Int = 1
 
 /** The `decided_at` of approval [approvalId], stored as an ISO instant. */
 internal fun decodeDecidedAt(table: String, runId: String, approvalId: String, column: String): Instant =

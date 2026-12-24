@@ -62,26 +62,36 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun a confirmed failure is final and repeating the identical failure is idempotent ()V
 	public final fun a decided approval cannot be decided again ()V
 	public final fun a decider the approver rule refuses leaves the approval pending ()V
+	public final fun a decision with a note is final like any other, and a refused one keeps no note ()V
 	public final fun a finished run is never changed again ()V
 	public final fun a lease in a started step's intent reads back on another instance and is timed by the store's time ()V
 	public final fun a list of limits that cannot be counted is refused before anything changes ()V
 	public final fun a new run is created at no version and round-trips its status and state ()V
 	public final fun a new step version is a separate step ()V
+	public final fun a note is kept with the decision it was given with, on every instance, and in no event ()V
+	public final fun a note that is blank, too long or holds a control character decides nothing ()V
 	public final fun a reference names its approval on every instance and after a decision, and an unknown one names none ()V
+	public final fun a request that finishes the run replaces a resumable one, and a resumable one that was seen gives way to a new one ()V
+	public final fun a request to stop is kept beside the run, leaves its version alone, and asking again returns the first ()V
 	public final fun a requested approval is pending, keeps its binding and moves the run version ()V
+	public final fun a resumable request lets steps start again once a save has seen it, by its id or by waiting ()V
 	public final fun a run created again after the store removed it never gets a version the removed run had ()V
 	public final fun a run removed with a step that has no end leaves what the step held as used ()V
+	public final fun a run that finished with a request keeps it, and asking again returns it ()V
 	public final fun a stale step write conflicts and records nothing ()V
 	public final fun a start that would take a total over its limit is refused, and neither recorded nor held ()V
 	public final fun a started step holds what its call counts, and its end moves that to used or drops it ()V
 	public final fun a started step keeps its intent and is reported as outcome unknown ()V
 	public final fun a started step's start time is the store clock's instant at the start, or is not recorded ()V
 	public final fun a step can be completed or failed without a recorded start ()V
+	public final fun a step that races a request to stop started before it or was refused ()V
 	public final fun a step whose outcome is unknown is never started again, not even at the current version with the same intent ()V
 	public final fun a step whose outcome is unknown keeps its hold until it is reconciled, which settles it once ()V
 	public final fun a step without a whole text, an unknown step and an unknown run have none to read ()V
 	public final fun a step's result comes back with every number spelled as written ()V
+	public final fun a stop of a missing run, of one that finished, or without a proper name or reason is refused ()V
 	public final fun a store reopened over the same storage resumes a run whose third step has an unknown outcome ()V
+	public final fun a waiting run is at rest, so it has seen a resumable request at once, and one that finishes it is not seen by waiting ()V
 	public final fun an approval id already used in the run conflicts ()V
 	public final fun an approval of a finished run cannot be decided ()V
 	public final fun an approval request at a stale version conflicts ()V
@@ -108,6 +118,7 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	protected fun disposeStore ()V
 	public final fun each approval gets a reference of its own that names it and reveals nothing about it ()V
 	public final fun each change returns a greater version that load reports ()V
+	public final fun eight people who ask at once from two store instances get one request ()V
 	public final fun expected version that the run never reached conflicts and creates nothing ()V
 	public final fun invalid versions limits and ids are rejected without touching the store ()V
 	public final fun listing approvals narrows by run, tenant, principal and expiry, each filter given ()V
@@ -115,6 +126,7 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun listing resumable runs pages through running and waiting runs only ()V
 	public final fun listing runs pages through all of them, finished ones too, and each filter narrows the list ()V
 	public final fun load of an unknown run returns null ()V
+	public final fun no step starts once a stop is requested, while a started step and a read record their end ()V
 	protected fun openSameStorage (Ljava/time/Clock;)Ldev/ryvn/kait/ExecutionStore;
 	public final fun openStore ()V
 	protected fun removeFinishedRun (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;)Z
@@ -218,6 +230,7 @@ public abstract class dev/ryvn/kait/test/FaultyStore : dev/ryvn/kait/ExecutionSt
 	public fun approveWithArguments (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun assertEveryFaultFired ()V
 	public fun completeStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun fail (Ldev/ryvn/kait/test/StorePoint;ILjava/lang/Throwable;)V

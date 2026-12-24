@@ -170,7 +170,7 @@ class EndedDelegationTest {
                     runId == "r1" && store.loadRun(child)!!.run.status == RunStatus.Finished
                 }
                 assertFailsWith<IOException> { allowing(losing).resume("r1", alice, aliceOwner, decision(alias)) }
-                assertEquals(listOf<RunStatus?>(RunStatus.Waiting, RunStatus.Finished), statuses())
+                assertEquals(listOf<RunStatus?>(RunStatus.Running, RunStatus.Finished), statuses())
                 assertEquals(reserved, shop.reserved)
 
                 val done = assertIs<Turn.Completed>(allowing().resume("r1", alice, aliceOwner, decision(alias)))

@@ -42,6 +42,25 @@ class DurableStepTest {
         assertEquals(RunStatus.Waiting, owned.status)
     }
 
+    @Test fun `a run at rest is running while a scope makes a step in it, and rests again after the scope`() = runTest {
+        for (fails in listOf(false, true)) {
+            val store = InMemoryExecutionStore()
+            store.saveRun("r1", RunStatus.Waiting, JsonPrimitive("cart"), RunSnapshot.NO_VERSION)
+            val during = mutableListOf<RunStatus>()
+
+            runCatching {
+                agent().runScope(store, "r1") {
+                    readStep<StepResult>("look", 1, boundTo = "look") { during += store.loadRun("r1")!!.run.status; StepResult("seen") }
+                    durableStep<StepResult>("search", 1, boundTo = "search") { during += store.loadRun("r1")!!.run.status; StepResult("found") }
+                    check(!fails)
+                }
+            }
+
+            assertEquals(listOf(RunStatus.Running, RunStatus.Running), during)
+            assertEquals(RunStatus.Waiting, store.loadRun("r1")!!.run.status)
+        }
+    }
+
     @Test fun `completed step is not re-run by a second scope on the same run id`() = runTest {
         val store = InMemoryExecutionStore()
         var runs = 0

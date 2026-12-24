@@ -48,9 +48,9 @@ import java.time.Instant
  *   that was committed shows as [StepRecord.Started] although no call was made; the store cannot tell that apart from
  *   a crash after the call, so reconcile it like any unknown outcome.
  *
- * A store may also implement [RunLeases] and [RunRecords], which the runtime finds with an `is` check. A store that
- * wraps another must therefore itself implement each of them that the wrapped store has, and forward it: delegation
- * with `ExecutionStore by inner` hides both, without an error (docs/stores.md, "Wrapping a store").
+ * A store may also implement [RunLeases], [RunRecords] and [RunStops], which the runtime finds with an `is` check. A store
+ * that wraps another must therefore itself implement each of them that the wrapped store has, and forward it: delegation
+ * with `ExecutionStore by inner` hides them, without an error (docs/stores.md, "Wrapping a store").
  *
  * kait-test's `ExecutionStoreContract` checks every operation, [failStep] included, and every
  * [ExecutionConflictReason]; the in-memory and JDBC stores run it, and a new store should too.
@@ -257,6 +257,32 @@ public interface ExecutionStore {
         "This execution store does not record an approval with changed arguments, so approval '$approvalId' of run " +
             "'$runId' was not decided. Use InMemoryExecutionStore or JdbcExecutionStore, or implement " +
             "approveWithArguments in your store.",
+    )
+
+    /**
+     * Experimental: [decideApproval], or with [arguments] [approveWithArguments], that keeps [note] with the decision, in the
+     * same change, as [ApprovalRecord.note]. It refuses as those do, and asks no approver rule: ask it first, or decide through
+     * the agent, which does.
+     *
+     * The note is for people who read the approval later, such as a ticket number: no event, no model and no error text gets it.
+     * One that is blank, longer than [ApprovalRecord.MAX_NOTE_LENGTH] characters or holds a control character, a line break
+     * included, throws IllegalArgumentException. The default throws KaitConfigurationException KAIT-E253 for a store that keeps
+     * no note, and decides nothing.
+     */
+    @ExperimentalKaitApi
+    public suspend fun decideApproval(
+        runId: String,
+        approvalId: String,
+        approved: Boolean,
+        decidedBy: String,
+        note: String,
+        arguments: JsonObject? = null,
+    ): ApprovalRecord? = throw KaitConfigurationException(
+        "KAIT-E253",
+        "This execution store does not keep a note with a decision, so approval '$approvalId' of run '$runId' was not decided. " +
+            "Decide it without a note, or use InMemoryExecutionStore or JdbcExecutionStore. In a store that wraps one of them, " +
+            "forward decideApproval(runId, approvalId, approved, decidedBy, note, arguments) to it, or compile it again when it " +
+            "delegates with 'by'; in a store of your own, write the note in the change that records the decision.",
     )
 
     /** Returns the approval [approvalId] of [runId], or null; a pending approval past its expiry reads as [ApprovalState.Expired]. */
@@ -680,8 +706,9 @@ public enum class ApprovalState {
 }
 
 /**
- * A stored approval: its [binding], [expiresAt], decision [state], who decided and when, and the arguments the
- * approver approved in place of the requested ones, if any. A plain class: changed copies come from the `with` functions.
+ * A stored approval: its [binding], [expiresAt], decision [state], who decided and when, the arguments the approver approved
+ * in place of the requested ones, if any, and the approver's [note]. A plain class: changed copies come from the `with`
+ * functions.
  */
 @ExperimentalKaitApi
 public class ApprovalRecord private constructor(
@@ -702,8 +729,16 @@ public class ApprovalRecord private constructor(
      * call was approved, or denied, as requested. The approval then permits only [approvedBinding].
      */
     public val editedArguments: JsonObject?,
+    /**
+     * Experimental: what the one who decided wrote down for later readers, such as a ticket number; null when they wrote
+     * nothing. It is in no event and no model reads it.
+     */
+    public val note: String?,
 ) {
-    /** A record without changed arguments; a store that records them sets them with [withEditedArguments]. */
+    /**
+     * A record without changed arguments or a note; a store that records them sets them with [withEditedArguments] and
+     * [withNote].
+     */
     public constructor(
         approvalId: String,
         binding: ApprovalBinding,
@@ -711,7 +746,7 @@ public class ApprovalRecord private constructor(
         state: ApprovalState,
         decidedBy: String?,
         decidedAt: Instant?,
-    ) : this(approvalId, binding, expiresAt, state, decidedBy, decidedAt, null)
+    ) : this(approvalId, binding, expiresAt, state, decidedBy, decidedAt, null, null)
 
     /** The call the approval permits: [binding], with the hash of [editedArguments] when the approver changed them. */
     public val approvedBinding: ApprovalBinding
@@ -719,31 +754,36 @@ public class ApprovalRecord private constructor(
 
     /** Returns a copy with [approvalId] replaced. */
     public fun withApprovalId(approvalId: String): ApprovalRecord =
-        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments)
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments, note)
 
     /** Returns a copy with [binding] replaced. */
     public fun withBinding(binding: ApprovalBinding): ApprovalRecord =
-        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments)
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments, note)
 
     /** Returns a copy with [expiresAt] replaced. */
     public fun withExpiresAt(expiresAt: Instant): ApprovalRecord =
-        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments)
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments, note)
 
     /** Returns a copy with [state] replaced. */
     public fun withState(state: ApprovalState): ApprovalRecord =
-        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments)
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments, note)
 
     /** Returns a copy with [decidedBy] replaced. */
     public fun withDecidedBy(decidedBy: String?): ApprovalRecord =
-        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments)
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments, note)
 
     /** Returns a copy with [decidedAt] replaced. */
     public fun withDecidedAt(decidedAt: Instant?): ApprovalRecord =
-        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments)
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments, note)
 
     /** Returns a copy with [editedArguments] replaced. */
     public fun withEditedArguments(editedArguments: JsonObject?): ApprovalRecord =
-        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments)
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments, note)
+
+    /** Experimental: returns a copy with [note] replaced. */
+    @ExperimentalKaitApi
+    public fun withNote(note: String?): ApprovalRecord =
+        ApprovalRecord(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments, note)
 
     override fun equals(other: Any?): Boolean =
         other is ApprovalRecord &&
@@ -753,13 +793,14 @@ public class ApprovalRecord private constructor(
             state == other.state &&
             decidedBy == other.decidedBy &&
             decidedAt == other.decidedAt &&
-            editedArguments == other.editedArguments
+            editedArguments == other.editedArguments &&
+            note == other.note
 
-    override fun hashCode(): Int = listOf(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments).hashCode()
+    override fun hashCode(): Int = listOf(approvalId, binding, expiresAt, state, decidedBy, decidedAt, editedArguments, note).hashCode()
 
     override fun toString(): String =
         "ApprovalRecord(approvalId=$approvalId, binding=$binding, expiresAt=$expiresAt, state=$state, " +
-            "decidedBy=$decidedBy, decidedAt=$decidedAt, editedArguments=$editedArguments)"
+            "decidedBy=$decidedBy, decidedAt=$decidedAt, editedArguments=$editedArguments, note=$note)"
 
     /**
      * True only when approved, bound to exactly [binding], which is [approvedBinding], and [now] is before [expiresAt];
@@ -767,6 +808,13 @@ public class ApprovalRecord private constructor(
      */
     public fun permits(binding: ApprovalBinding, now: Instant): Boolean =
         state == ApprovalState.Approved && approvedBinding == binding && now.isBefore(expiresAt)
+
+    /** Holds the bound of a [note]. */
+    public companion object {
+        /** Experimental: the longest [note] a decision takes, in characters. */
+        @ExperimentalKaitApi
+        public const val MAX_NOTE_LENGTH: Int = 1000
+    }
 }
 
 /** Why an [ExecutionStore] change was refused. */
@@ -834,6 +882,13 @@ public enum class ExecutionConflictReason {
      * turn goes on.
      */
     LimitReached,
+
+    /**
+     * Someone asked for the run to stop ([RunStops.requestStop]), so no step of it starts: nothing was recorded and the call did
+     * not run. A turn stops for it and returns [Turn.Stopped]. A run scope throws this from its next step, and what the
+     * application does then is its own; work that undoes earlier steps runs under a run id of its own.
+     */
+    StopRequested,
 }
 
 /**
@@ -841,8 +896,9 @@ public enum class ExecutionConflictReason {
  * deciding again. Unlike other Kait exceptions its [outcome] depends on [reason]: `UnknownOutcome` for
  * [ExecutionConflictReason.StepOutcomeUnknown], `Rejected` for [ExecutionConflictReason.ApprovalDecided],
  * [ExecutionConflictReason.ApprovalExpired], [ExecutionConflictReason.ApproverRefused],
- * [ExecutionConflictReason.ApprovalBindingMismatch], [ExecutionConflictReason.RunNotFound] and
- * [ExecutionConflictReason.LimitReached], and `CheckpointFailure` for every other reason.
+ * [ExecutionConflictReason.ApprovalBindingMismatch], [ExecutionConflictReason.RunNotFound],
+ * [ExecutionConflictReason.LimitReached] and [ExecutionConflictReason.StopRequested], and `CheckpointFailure` for every other
+ * reason.
  *
  * The longer constructor also takes what is known of the start of [step], [startedHere] and [leaseUntil].
  */
@@ -878,7 +934,7 @@ public class ExecutionConflictException(
         ExecutionConflictReason.StepOutcomeUnknown -> RunOutcome.UnknownOutcome
         ExecutionConflictReason.ApprovalDecided, ExecutionConflictReason.ApprovalExpired,
         ExecutionConflictReason.ApproverRefused, ExecutionConflictReason.ApprovalBindingMismatch,
-        ExecutionConflictReason.RunNotFound, ExecutionConflictReason.LimitReached,
+        ExecutionConflictReason.RunNotFound, ExecutionConflictReason.LimitReached, ExecutionConflictReason.StopRequested,
         -> RunOutcome.Rejected
         else -> RunOutcome.CheckpointFailure
     },
@@ -1024,6 +1080,11 @@ private fun conflictMessage(
             "$stepName was not started, because its call would take a stored total over the limit its tool declares, so " +
                 "nothing was held or recorded and the call did not run. Read the total with limitTotal; it goes down when a " +
                 "started step that holds some of it is recorded as failed, and a new period needs a new key."
+        ExecutionConflictReason.StopRequested ->
+            "$stepName was not started, because someone asked for the run to stop, so nothing was recorded and the call did " +
+                "not run. runStop in kait-core says who asked, why and what the run did. After a resumable request, open or " +
+                "resume the run again to go on; after one that finishes the run, do new work under a new run id, also work " +
+                "that undoes earlier steps."
     }
 }
 

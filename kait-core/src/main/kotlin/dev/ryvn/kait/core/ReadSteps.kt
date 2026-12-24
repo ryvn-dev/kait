@@ -96,7 +96,7 @@ internal class ReadStepCall<T>(
         }
     }
 
-    /** Refuses to run the block for a run that is finished, that another process moved on, or whose lease is not held. */
+    /** Refuses to run the block for a run that is finished or was asked to stop, that another process moved on, or whose lease is not held. */
     private suspend fun requireOpen(stored: StoredRun) {
         val refusal = when {
             stored.run.status == RunStatus.Finished -> ExecutionConflictReason.RunFinished
@@ -109,6 +109,8 @@ internal class ReadStepCall<T>(
             )
         }
         state.checkLease()
+        state.working(stored.run)
+        state.requireNoStop(key)
     }
 
     /** Runs [block] until an attempt returns, or a failure ends the call: recorded when it is final, as it is otherwise. */

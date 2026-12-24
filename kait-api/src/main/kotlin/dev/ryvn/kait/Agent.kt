@@ -615,6 +615,10 @@ public abstract class Agent<C> {
     protected fun awaitingApproval(runId: String, approvals: List<PendingApproval>): Turn.AwaitingApproval =
         Turn.AwaitingApproval(runId, approvals)
 
+    /** Experimental, for a runtime only: run [runId] stopped for [request], which it has seen; see [Turn.Stopped]. */
+    @ExperimentalKaitApi
+    protected fun stoppedTurn(runId: String, request: StopRequest): Turn.Stopped = Turn.Stopped(runId, request)
+
     /**
      * Experimental, for a runtime only: [error], which ends a run, once it says which calls the run made; see
      * [KaitException.toolCalls]. What an inner run put on the same exception is replaced, and an error of another type is

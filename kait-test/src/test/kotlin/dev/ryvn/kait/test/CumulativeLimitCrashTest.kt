@@ -21,6 +21,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.test.fail
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 
@@ -90,6 +91,7 @@ class CumulativeLimitCrashTest {
                     assertEquals(listOf("110 in total", "115 in total"), turn.approvals.map { it.because })
                 }
                 is Turn.Completed -> assertTrue(refunded < 90, "$refunded was refunded, and no person was asked about the rest")
+                is Turn.Stopped -> fail("nobody asked the turn to stop")
             }
         }
         assertTrue(waited > 0)

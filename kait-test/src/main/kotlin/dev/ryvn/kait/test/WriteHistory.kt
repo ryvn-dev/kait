@@ -896,6 +896,7 @@ internal class WriteHistory<A>(
             is String -> "\"$value\""
             is Turn.Completed -> "Turn.Completed"
             is Turn.AwaitingApproval -> "Turn.AwaitingApproval"
+            is Turn.Stopped -> "Turn.Stopped"
             else -> value.toString().let { text -> if (identity.matches(text)) text.substringBefore('@').substringAfterLast('.') else text }
         }
 

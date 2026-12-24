@@ -512,7 +512,8 @@ internal class ModelTrace(private val recorder: RunRecorder, request: ModelReque
     private val startId = UUID.randomUUID().toString()
 
     /** True once the record shows the call's start. */
-    private var begun = false
+    var begun = false
+        private set
 
     /** Why the start was not recorded: no provider is asked by this call then, whatever a middleware makes of it. */
     private var notBegun: Throwable? = null

@@ -89,8 +89,8 @@ run id the route learns only from a successful answer.
 ### Every other code
 
 Every other KAIT code (KAIT-E107, KAIT-E118 to KAIT-E120, KAIT-E122, KAIT-E125, KAIT-E127, KAIT-E132 to KAIT-E135,
-KAIT-E137, KAIT-E138, KAIT-E143, KAIT-E146 to KAIT-E148, KAIT-E207, KAIT-E209 to KAIT-E223, and KAIT-E248 to KAIT-E250)
-falls back by outcome. Configuration errors return HTTP 500 with error type `configuration_error`, and other failures
+KAIT-E137, KAIT-E138, KAIT-E143, KAIT-E146 to KAIT-E148, KAIT-E207, KAIT-E209 to KAIT-E223, KAIT-E248 to KAIT-E250,
+KAIT-E252 and KAIT-E253) falls back by outcome. Configuration errors return HTTP 500 with error type `configuration_error`, and other failures
 return HTTP 500 with error type `kait_error`. Both are not retryable and keep their KAIT code in the body. A failure
 that is not a Kait exception returns HTTP 500, error type `internal_error`, no code, and no internal detail.
 
@@ -154,6 +154,7 @@ The experimental turn routes (`kaitTurns`) map a failure as the JSON and SSE rou
 | `ApprovalDecided` | 409 | approval_decided | false |
 | `StepRunning` | 409 | step_running | true |
 | `StepOutcomeUnknown` | 409 | unknown_outcome | false |
+| `StopRequested` | 409 | stop_requested | false |
 
 ### `RunNotFound`
 
@@ -196,7 +197,8 @@ ended. After a write ran in the same request, it is not retryable either, like e
 ### Requests the turn routes refuse
 
 The turn routes answer 401 `unauthorized` without a principal, even when `allowAnonymous` is set, or, with the plugin's
-`tenantOf`, without a tenant. They answer 400 `bad_request` for an invalid run id, chat request or decision body. The
+`tenantOf`, without a tenant. They answer 400 `bad_request` for an invalid run id, chat request, decision body or
+stop body, which may hold `resumable` and `reason` only. The
 code is `KAIT-E142` for decision `arguments` over 1048576 characters or nesting objects and arrays deeper than 64
 levels.
 

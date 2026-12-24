@@ -13,7 +13,9 @@ import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.RunStops
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StopRequest
 import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.StoredRun
 import kotlinx.serialization.json.JsonElement
@@ -71,8 +73,9 @@ public class ProcessStopped internal constructor(message: String) : VirtualMachi
  * store.restart { reopened -> agent(reopened).resume("r1", owner = null) }
  * ```
  *
- * Make one with the function `FaultyStore(store)`. It implements [RunLeases] and [RunRecords] exactly when the wrapped
- * store does. Ask for faults before the run or while it goes on; each is counted from the moment it is asked for.
+ * Make one with the function `FaultyStore(store)`. It implements [RunLeases], [RunRecords] and [RunStops] exactly when the
+ * wrapped store does; a request to stop is no [StorePoint]. Ask for faults before the run or while it goes on; each is
+ * counted from the moment it is asked for.
  * Faults due at the same change take turns in the order they were asked for, before those that apply to every one. Safe
  * for concurrent calls.
  *
@@ -323,6 +326,17 @@ public sealed class FaultyStore : ExecutionStore {
             store.approveWithArguments(runId, approvalId, arguments, decidedBy)
         }
 
+    override suspend fun decideApproval(
+        runId: String,
+        approvalId: String,
+        approved: Boolean,
+        decidedBy: String,
+        note: String,
+        arguments: JsonObject?,
+    ): ApprovalRecord? = changing(StorePoint.ApprovalDecision, runId, approvalId = approvalId, detail = decisionWord(approved)) {
+        store.decideApproval(runId, approvalId, approved, decidedBy, note, arguments)
+    }
+
     override suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord? = reading { store.loadApproval(runId, approvalId) }
 
     override suspend fun approvalReference(runId: String, approvalId: String): String? = reading { store.approvalReference(runId, approvalId) }
@@ -372,10 +386,14 @@ public sealed class FaultyStore : ExecutionStore {
 
 /**
  * Wraps [store] in a [FaultyStore]: a store that behaves as [store] until a test asks it to fail or to stop. It keeps
- * the run leases and run records of a [store] that has them.
+ * the run leases, run records and requests to stop of a [store] that has them.
  */
 @ExperimentalKaitApi
 public fun FaultyStore(store: ExecutionStore): FaultyStore = when {
+    store is RunStops && store is RunLeases && store is RunRecords -> StoppableLeasedRecordedFaultyStore(store, store, store)
+    store is RunStops && store is RunLeases -> StoppableLeasedFaultyStore(store, store)
+    store is RunStops && store is RunRecords -> StoppableRecordedFaultyStore(store, store)
+    store is RunStops -> StoppableFaultyStore(store)
     store is RunLeases && store is RunRecords -> LeasedRecordedFaultyStore(store, store)
     store is RunLeases -> LeasedFaultyStore(store)
     store is RunRecords -> RecordedFaultyStore(store)
@@ -425,13 +443,13 @@ private fun decisionWord(approved: Boolean): String = if (approved) "approved" e
 
 private class PlainFaultyStore(override val store: ExecutionStore) : FaultyStore()
 
-private class LeasedFaultyStore(override val store: RunLeases) : FaultyStore(), RunLeases {
+private open class LeasedFaultyStore(override val store: RunLeases) : FaultyStore(), RunLeases {
     override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = reading { store.withRunLease(runId, block) }
 
     override suspend fun checkRunLease(runId: String): Unit = reading { store.checkRunLease(runId) }
 }
 
-private class RecordedFaultyStore(override val store: RunRecords) : FaultyStore(), RunRecords {
+private open class RecordedFaultyStore(override val store: RunRecords) : FaultyStore(), RunRecords {
     override suspend fun runRecord(runId: String): JsonObject = reading { store.runRecord(runId) }
 
     override suspend fun runConfigurations(runId: String): List<JsonObject?> = reading { store.runConfigurations(runId) }
@@ -440,16 +458,40 @@ private class RecordedFaultyStore(override val store: RunRecords) : FaultyStore(
         appending(runId) { store.appendRunEvent(runId, eventId, event) }
 }
 
-private class LeasedRecordedFaultyStore(override val store: RunLeases, private val records: RunRecords) :
-    FaultyStore(), RunLeases, RunRecords {
-    override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = reading { store.withRunLease(runId, block) }
-
-    override suspend fun checkRunLease(runId: String): Unit = reading { store.checkRunLease(runId) }
-
+private open class LeasedRecordedFaultyStore(store: RunLeases, private val records: RunRecords) : LeasedFaultyStore(store), RunRecords {
     override suspend fun runRecord(runId: String): JsonObject = reading { records.runRecord(runId) }
 
     override suspend fun runConfigurations(runId: String): List<JsonObject?> = reading { records.runConfigurations(runId) }
 
     override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject): Unit =
         appending(runId) { records.appendRunEvent(runId, eventId, event) }
+}
+
+private class StoppableFaultyStore(override val store: RunStops) : FaultyStore(), RunStops {
+    override suspend fun requestStop(runId: String, by: String, reason: String?, resumable: Boolean): StopRequest =
+        reading { store.requestStop(runId, by, reason, resumable) }
+
+    override suspend fun stopRequest(runId: String): StopRequest? = reading { store.stopRequest(runId) }
+}
+
+private class StoppableLeasedFaultyStore(store: RunLeases, private val stops: RunStops) : LeasedFaultyStore(store), RunStops {
+    override suspend fun requestStop(runId: String, by: String, reason: String?, resumable: Boolean): StopRequest =
+        reading { stops.requestStop(runId, by, reason, resumable) }
+
+    override suspend fun stopRequest(runId: String): StopRequest? = reading { stops.stopRequest(runId) }
+}
+
+private class StoppableRecordedFaultyStore(store: RunRecords, private val stops: RunStops) : RecordedFaultyStore(store), RunStops {
+    override suspend fun requestStop(runId: String, by: String, reason: String?, resumable: Boolean): StopRequest =
+        reading { stops.requestStop(runId, by, reason, resumable) }
+
+    override suspend fun stopRequest(runId: String): StopRequest? = reading { stops.stopRequest(runId) }
+}
+
+private class StoppableLeasedRecordedFaultyStore(store: RunLeases, records: RunRecords, private val stops: RunStops) :
+    LeasedRecordedFaultyStore(store, records), RunStops {
+    override suspend fun requestStop(runId: String, by: String, reason: String?, resumable: Boolean): StopRequest =
+        reading { stops.requestStop(runId, by, reason, resumable) }
+
+    override suspend fun stopRequest(runId: String): StopRequest? = reading { stops.stopRequest(runId) }
 }

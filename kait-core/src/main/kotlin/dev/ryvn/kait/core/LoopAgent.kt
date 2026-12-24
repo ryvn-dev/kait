@@ -17,6 +17,7 @@ import dev.ryvn.kait.FileStore
 import dev.ryvn.kait.KaitRunScope
 import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.RunLeases
+import dev.ryvn.kait.StopRequest
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.StructuredOutput
 import dev.ryvn.kait.StructuredResult
@@ -267,6 +268,10 @@ internal class LoopAgent<C>(
         turnApprovals.decide(runId, owner, decisions)
 
     @ExperimentalKaitApi
+    override suspend fun requestStop(runId: String, owner: TurnOwner?, by: String, reason: String?, resumable: Boolean): StopRequest =
+        turnApprovals.requestStop(runId, owner, by, reason, resumable)
+
+    @ExperimentalKaitApi
     override suspend fun pendingApprovalsFor(runId: String, approvalId: String, approver: String): List<PendingApproval> =
         turnApprovals.pendingApprovalsFor(runId, approvalId, approver)
 
@@ -316,5 +321,6 @@ internal class LoopAgent<C>(
     }
 
     private fun turnOf(turn: TurnSession, result: AgentResult): Turn =
-        turn.paused?.let { awaitingApproval(turn.durable.runId, it) } ?: completedTurn(result)
+        turn.stopped?.let { stoppedTurn(turn.durable.runId, it) }
+            ?: turn.paused?.let { awaitingApproval(turn.durable.runId, it) } ?: completedTurn(result)
 }

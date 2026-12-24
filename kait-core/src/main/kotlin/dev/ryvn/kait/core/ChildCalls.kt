@@ -18,6 +18,7 @@ import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.StopRequest
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
@@ -119,6 +120,9 @@ private sealed interface ChildEnd {
 
     /** The child run stopped with [error] and keeps its state for a resume; so does its parent. */
     class Kept(val error: Throwable) : ChildEnd
+
+    /** The child run, or the parent it finished for, was asked to stop: the parent stops at this call. */
+    object Stopped : ChildEnd
 }
 
 /**
@@ -143,7 +147,8 @@ internal class ChildCalls<C>(
      * Runs the calls of model step [step] of [turn], one of which delegates: a step of more than one call runs none of
      * them and answers each with a refusal (KAIT-E135); a sole call runs its child, then saves its result in the turn
      * before the turn goes on, or saves the turn waiting with the child's approvals under aliases and returns null.
-     * [link] is the delegation the turn was linked to before it stopped, [known] the results it already has.
+     * [link] is the delegation the turn was linked to before it stopped, [known] the results it already has. A turn that was
+     * asked to stop, or whose child was, throws [DurableRunState.stopRefusal] before it goes on.
      */
     suspend fun execute(
         turn: TurnSession,
@@ -170,7 +175,7 @@ internal class ChildCalls<C>(
         val at = CallPosition(step, 0)
         val run = currentCoroutineContext()[KaitRun] as? LoopRun ?: throw IllegalStateException("A child agent call runs in a turn's run.")
         turn.delegated = null
-        turn.touch { checkpoint(known, emptyMap()).withLink(link) }
+        if (turn.outdated) turn.touch { checkpoint(known, emptyMap()).withLink(link) }
         known[0]?.let { result ->
             // The turn stopped after it saved the result: what its record still misses of the call is added first.
             link?.let {
@@ -189,6 +194,8 @@ internal class ChildCalls<C>(
         val authorized = link != null && (stopped?.let { !turn.durable.store.hasUnstartedWork(it) } ?: link.created)
         var current = link
         val tally = ChildTally(run, maxProviderAttempts, budgets, link?.charged ?: ChildCharge.NONE)
+        turn.stopsAt = { checkpoint(emptyMap(), emptyMap()).withLink(current?.withCharged(tally.charged)) }
+        turn.durable.requireNoStop()
         // A call that threw has its end in the record alone until its turn is finished: that end stands. It is recorded
         // only once no child is open, so an open one spares reading the record.
         if (link != null && (stopped == null || stopped.run.status == RunStatus.Finished)) {
@@ -272,9 +279,9 @@ internal class ChildCalls<C>(
                 keep = { settled ->
                     val end = settledEnd()
                     // The turn stays open over a child that did not finish.
-                    turn.childOpen = end is ChildEnd.Kept || end is ChildEnd.Paused
+                    turn.childOpen = end is ChildEnd.Kept || end is ChildEnd.Paused || end is ChildEnd.Stopped
                     when (end) {
-                        is ChildEnd.Kept, is ChildEnd.Paused -> null
+                        is ChildEnd.Kept, is ChildEnd.Paused, is ChildEnd.Stopped -> null
                         is ChildEnd.Returned -> returned(end.receipt, settled)
                         null -> if (link == null) settled else ended(link, settled)
                     }
@@ -296,6 +303,7 @@ internal class ChildCalls<C>(
                 when (end) {
                     is ChildEnd.Returned -> resultOf(parentId, step, call, end.receipt)
                     is ChildEnd.Paused -> ToolResult(call.id, "Waiting for a person's approval.")
+                    is ChildEnd.Stopped -> ToolResult(call.id, "The run was asked to stop.")
                     is ChildEnd.Kept -> throw end.error
                 }
             },
@@ -313,6 +321,7 @@ internal class ChildCalls<C>(
                 listOf(result)
             }
             is ChildEnd.Kept -> throw stopOf(call, end.error, null)
+            is ChildEnd.Stopped -> throw turn.durable.stopRefusal()
             is ChildEnd.Paused -> {
                 val linked = current ?: throw IllegalStateException("A paused child call has its link.")
                 val aliases = linked.aliases.toMutableMap()
@@ -322,6 +331,7 @@ internal class ChildCalls<C>(
                     approval.withApprovalId(alias)
                 }
                 val waiting = linked.withAliases(aliases).withCharged(tally.charged)
+                current = waiting
                 turn.save(checkpoint(emptyMap(), emptyMap()).withLink(waiting), RunStatus.Waiting)
                 turn.paused = approvals
                 null
@@ -496,7 +506,7 @@ internal class ChildCalls<C>(
      * resumes them any more, and the approvals they asked for go with them. One that cannot be finished keeps the turn
      * open, and its next resume finishes it. [code] is what the call failed with, null when it was answered.
      */
-    private suspend fun giveUp(turn: TurnSession, link: ParentLink, code: String?) {
+    suspend fun giveUp(turn: TurnSession, link: ParentLink, code: String?) {
         turn.childOpen = true
         finishBelow(turn.durable.runId, link.childId, code)
         turn.childOpen = false
@@ -512,10 +522,9 @@ internal class ChildCalls<C>(
                 val state = open.run.state
                 open.outcomeUnknown.firstOrNull()?.let { throw startedConflict(store, childId, it) }
                 TurnCheckpoint.childOf(state)?.let { finishBelow(childId, it, code) }
-                val writes = store.writesOf(open, TurnCheckpoint.stepOf(state)).filter { it.mayHaveTakenEffect }
-                val receipt = ChildReceipt(completed = false, "", code, TurnCheckpoint.spentIn(childId, state), writes)
+                val last = TurnCheckpoint.abandoned(open, by = null, store.receiptOfAbandoned(open, code), store.stopSeen(childId, state))
                 ancestry.check()
-                store.saveRun(childId, RunStatus.Finished, TurnCheckpoint.abandoned(open, by = null, receipt), open.run.version)
+                store.saveRun(childId, RunStatus.Finished, last, open.run.version)
             }
         }
     }
@@ -565,10 +574,14 @@ internal class ChildCalls<C>(
             if (!current.created) save(current.withCreated(recordIdOf(childId)))
             record(turn, "child.linked", step, current)
         }
-        /** The end of a child that finished as [finished] holds it, with everything it spent counted. */
+        /**
+         * The end of a child that finished as [finished] holds it, with everything it spent counted. One that a request to
+         * stop finished ends this turn as well when it was asked too.
+         */
         suspend fun returned(finished: StoredRun): ChildEnd {
             val receipt = withWrites(receiptOf(parentId, childId, finished, expected), finished, child)
             tally.count(receipt.charge)
+            if (stopIdIn(finished.run.state) != null && turn.durable.stopAsked() != null) return ChildEnd.Stopped
             return ChildEnd.Returned(receipt)
         }
         if (link == null) save(current) else onLink(current)
@@ -593,6 +606,8 @@ internal class ChildCalls<C>(
                         }
                     }
                 }
+                // A child that only gives its receipt, or is given up, leaves the turn at rest.
+                turn.touch { checkpoint(emptyMap(), emptyMap()).withLink(current) }
                 session.above = tally
                 session.childEvents = turn.childEvents
                 val ran = try {
@@ -603,9 +618,12 @@ internal class ChildCalls<C>(
                     val finished = store.loadRun(childId)?.takeIf { it.run.status == RunStatus.Finished } ?: throw e
                     return@withRunLease returned(finished)
                 }
-                session.paused?.let { approvals ->
+                val rests = session.stopped?.takeIf { it.resumable }
+                if (rests != null || session.paused != null && session.stopped == null) {
                     tally.count(ChildCharge(ran.providerAttempts, ran.usage.inputTokens.toLong(), ran.usage.outputTokens.toLong()))
-                    return@withRunLease ChildEnd.Paused(approvals)
+                    if (rests == null) return@withRunLease ChildEnd.Paused(session.paused.orEmpty())
+                    if (turn.durable.stopAsked() == null) turn.stoppedBelow = rests
+                    return@withRunLease ChildEnd.Stopped
                 }
                 val finished = store.loadRun(childId)?.takeIf { it.run.status == RunStatus.Finished }
                     ?: throw IllegalStateException("Child run of agent '${call.name}' returned without finishing.")

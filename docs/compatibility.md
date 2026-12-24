@@ -233,6 +233,8 @@ the limits over every run (`limitTotal`, `ToolLimit`, `LimitClaim`,
 `LimitTotal`, `Tool.limits`, the `writeTool` overloads with `limits`,
 `Agent.limitClaims`, `budgetMiddleware(maxTokens, key)`,
 `ExecutionStore.limitTotal` and `ExecutionStore.addToLimitTotal`);
+stopping a run (`stopRun`, `runStop`, `RunStop`, `RunStops`, `StopRequest`,
+`Agent.requestStop`, `Turn.Stopped`);
 approval in the agent loop (`requireApproval`, `ToolApproval`,
 `Tool.approval`, `executionStore`, `start`, `resume`, `streamTurn`,
 `streamResume`, `decide`, `pendingApprovals`, `pendingApprovalsFor`,
@@ -307,6 +309,11 @@ version stopped. This version stores a turn in format 6, which
   the call's amount stays held: later calls are refused too early, never
   let through too late. [Correct the
   total](stores.md#totals-of-limits) with SQL.
+- **A stop** (`stopRun`): 0.2.0-alpha.2 does not look for the request. A
+  run it is working on goes on to its end, and `stopped` stays false. The
+  first process of this version that resumes the run stops there. A turn
+  that waits for a person is finished by the request itself, whichever
+  version paused it.
 - **The file tables and a run's files** ([File store](stores.md#file-store)):
   0.2.0-alpha.2 does not read them. A process of it that is running
   views, resumes and finishes a run that has files as one that has

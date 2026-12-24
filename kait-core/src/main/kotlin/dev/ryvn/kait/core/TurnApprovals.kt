@@ -15,6 +15,7 @@ import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StopRequest
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolApproval
@@ -42,17 +43,26 @@ internal class TurnApprovals(
      * owner get the same `RunNotFound` conflict, before anything else is read from it, and a finished run `RunFinished`.
      */
     suspend fun ownedRun(runId: String, owner: TurnOwner?, call: String): Pair<ExecutionStore, StoredRun> {
+        val (store, stored) = ownedOrFinished(runId, owner, call)
+        if (stored.run.status == RunStatus.Finished) {
+            throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished, actualVersion = stored.run.version)
+        }
+        return store to stored
+    }
+
+    /** [ownedRun], and a finished run of [owner] too. */
+    private suspend fun ownedOrFinished(runId: String, owner: TurnOwner?, call: String): Pair<ExecutionStore, StoredRun> {
         require(runId.isNotBlank()) { "$call needs the run id that start returned in Turn.AwaitingApproval.runId." }
         val store = executionStore ?: throw noTurnStore(call)
         val stored = store.loadRun(runId)
         if (stored == null || TurnCheckpoint.ownerOf(stored.run.state) != owner || childOnly(runId, stored)) {
             throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
         }
-        if (stored.run.status == RunStatus.Finished) {
-            throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished, actualVersion = stored.run.version)
-        }
         return store to stored
     }
+
+    suspend fun requestStop(runId: String, owner: TurnOwner?, by: String, reason: String?, resumable: Boolean): StopRequest =
+        ownedOrFinished(runId, owner, "requestStop").first.stopRun(runId, by, reason, resumable).request
 
     suspend fun pendingApprovals(runId: String, owner: TurnOwner?): List<PendingApproval> {
         val (store, stored) = ownedRun(runId, owner, "pendingApprovals")
@@ -303,6 +313,7 @@ internal class TurnApprovals(
                 // A decision starts no step and requests no approval.
                 ExecutionConflictReason.StepOutcomeUnknown, ExecutionConflictReason.ApprovalExists,
                 ExecutionConflictReason.ApprovalBindingMismatch, ExecutionConflictReason.LimitReached,
+                ExecutionConflictReason.StopRequested,
                 -> throw e
             }
             throw ExecutionConflictException(runId, reason, approvalId = alias).also { it.addSuppressed(e) }
@@ -407,15 +418,20 @@ internal class TurnApprovals(
             recorded != null && recorded.decidedBy == decision.decidedBy && recorded.editedArguments == edit &&
                 recorded.state == if (decision.approved) ApprovalState.Approved else ApprovalState.Denied
         try {
-            if (edit == null) {
+            val note = decision.note
+            if (edit == null && note == null) {
                 store.decideApproval(runId, decision.approvalId, decision.approved, decision.decidedBy) { pending, by ->
                     declared.accepts(pending, by)
                 }
-            } else {
-                val pending = store.loadApproval(runId, decision.approvalId)
-                if (pending?.state == ApprovalState.Pending && !declared.accepts(pending, decision.decidedBy)) {
-                    throw ExecutionConflictException(runId, ExecutionConflictReason.ApproverRefused, approvalId = decision.approvalId)
-                }
+                return
+            }
+            val pending = store.loadApproval(runId, decision.approvalId)
+            if (pending?.state == ApprovalState.Pending && !declared.accepts(pending, decision.decidedBy)) {
+                throw ExecutionConflictException(runId, ExecutionConflictReason.ApproverRefused, approvalId = decision.approvalId)
+            }
+            if (note != null) {
+                store.decideApproval(runId, decision.approvalId, decision.approved, decision.decidedBy, note, edit)
+            } else if (edit != null) {
                 store.approveWithArguments(runId, decision.approvalId, edit, decision.decidedBy)
             }
         } catch (e: ExecutionConflictException) {
@@ -459,13 +475,18 @@ private const val NO_SUCH_APPROVAL: String = "KAIT-E139"
  */
 internal fun childOnly(runId: String, stored: StoredRun): Boolean = isChildRunId(runId) && !TurnCheckpoint.isLegacy(stored.run.state)
 
-/** This decision for approval [approvalId] instead: the same verdict, decider, message and arguments. */
+/** This decision for approval [approvalId] instead: the same verdict, decider, message, arguments and note. */
 private fun ApprovalDecision.forApproval(approvalId: String): ApprovalDecision {
     val edited = arguments
+    val said = message ?: "Rejected."
+    val kept = note
     return when {
-        !approved -> ApprovalDecision.reject(approvalId, decidedBy, message ?: "Rejected.")
-        edited != null -> ApprovalDecision.approve(approvalId, decidedBy, edited)
-        else -> ApprovalDecision.approve(approvalId, decidedBy)
+        kept == null && !approved -> ApprovalDecision.reject(approvalId, decidedBy, said)
+        kept == null && edited != null -> ApprovalDecision.approve(approvalId, decidedBy, edited)
+        kept == null -> ApprovalDecision.approve(approvalId, decidedBy)
+        !approved -> ApprovalDecision.reject(approvalId, decidedBy, said, kept)
+        edited != null -> ApprovalDecision.approve(approvalId, decidedBy, edited, kept)
+        else -> ApprovalDecision.approve(approvalId, decidedBy, kept)
     }
 }
 

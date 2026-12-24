@@ -686,6 +686,89 @@ KAIT-E126 `RunFinished`, which names the step. Finish a leased run
 inside `withRunLease`; outside one it is refused at once. Tested in
 `FinishRunTest`.
 
+## Stopping a run
+
+Experimental. `stopRun` (in `dev.ryvn.kait.core`) asks a stored run to
+stop and says what the run has done so far. Call it from any process
+that has the store:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/StopRuns.kt#stop-run -->
+```kotlin
+val stop = store.stopRun(runId, by = "ada", reason = "wrong customer")
+if (!stop.stopped) println("asked; the call that is running ends first")
+stop.completedWrites.forEach { println("done: ${it.toolName}") }
+stop.unknownWrites.forEach { println("ask the other system: ${it.toolName} ${it.idempotencyKey}") }
+stop.notStarted.forEach { println("never ran: ${it.toolName}") }
+```
+
+**A request is not a stop.** Once it is stored, the store refuses the
+start of every further step of the run, whichever process runs it. A
+handler that has started is left to end, and its end is recorded. The
+worker reads the request before each model attempt and each read, and
+stops there. `stopped` is true once the run and the runs of its [child
+agents](guide/delegation.md) stand still; until then read
+`store.runStop(runId)` again.
+
+By default the run is over. With `resumable = true` it rests, and goes
+on later from the same place:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/StopRuns.kt#stop-resumable -->
+```kotlin
+store.stopRun(runId, by = "ops", reason = "deploy", resumable = true)
+```
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/StopRuns.kt#stop-resumed -->
+```kotlin
+val turn = agent.resume(runId, owner)
+```
+
+| | `stopRun(runId, by)` | with `resumable = true` |
+|---|---|---|
+| `start` or `resume` returns | `Turn.Stopped` | `Turn.Stopped` |
+| The run is then | `Finished` | `Waiting` |
+| A later `resume` | is refused with `RunFinished` | goes on; the calls that never ran are made then |
+| A run that waits for a person | is finished at once, and a "yes" given before runs nothing | keeps waiting; a `resume` goes on |
+| A write without a recorded end | keeps the turn open: `start` or `resume` throws `StepOutcomeUnknown` and `next` is `reconcile`. [Reconcile](#reconciling-a-started-step) it, then `resume` finishes the turn without asking the model | the run rests; a `resume` is refused until the write is [reconciled](#reconciling-a-started-step) |
+
+What the answer holds:
+
+| Field | What it lists |
+|---|---|
+| `request` | who asked, why and when, and whether the run saw the request |
+| `stopped`, `seenAtStep` | whether the run stands still, and the model step at which it stopped |
+| `completedWrites` | the writes that took effect |
+| `unknownWrites` | the writes that started and have no recorded end: ask the other system by the idempotency key |
+| `notStarted` | the calls the model asked for whose handlers never ran |
+
+Rules:
+
+- **Asking twice** changes nothing and returns the first request. Two
+  requests replace one: a request to finish replaces a resumable one,
+  and a resumable one the run has already stopped for is replaced by
+  the next.
+- **Child agents** below the run get the same request. One asked of a
+  child's own run stops that run: after a request to finish, the
+  parent goes on and reads the call as failed; a resumable one rests
+  the parent with it.
+- **In a run scope** the next step, read or tool call that would start
+  throws `ExecutionConflictException` with `StopRequested`. The scope
+  decides what to do then, and starts no further step; undo earlier
+  steps under a new run id. After a request to finish, call
+  `finishRun` once the scope returned.
+- **A run at rest** (`Waiting`) is saved as `Running` before a resumed
+  turn or a scope starts work in it, so that a stop requested
+  meanwhile reaches that work. After the scope it rests again.
+- **`by` and `reason`** (at most 1000 characters on one line) stay with
+  the run in the store. No event and no model gets them.
+- **A run whose process is gone** stays `Running`, and `stopped` false,
+  until a `resume` comes to the request or you call `finishRun`.
+- **A finished run** that nobody asked to stop throws KAIT-E126
+  `RunFinished`; a store that takes no requests, KAIT-E252.
+
+A worker of version 0.2 does not look for the request:
+[two versions on one store](compatibility.md#two-versions-on-one-store).
+Tested in `StopRunTest`, `StopRunChildTest` and `JdbcStopRunTest`.
+
 ## What happened to this run?
 
 Experimental. A store that implements `RunRecords`, as
@@ -760,6 +843,7 @@ commit or roll back together:
 | `run.finished` | `version` | the run is saved finished; the record is sealed and refuses later events |
 | `step.started`, `step.completed`, `step.failed` | `op`, `version`, `write` (false for the end of a [read step](#read-steps), which has no start) | a step's start, result or failure is recorded |
 | `approval.requested`, `approval.approved`, `approval.denied`, `approval.expired`, `approval.used` | `op`, `approval`, `version` | an approval is requested, decided, decided after it expired, or used by the step it approved |
+| `run.stopRequested` | `ending`: `finish` or `resumable` | someone asks for the run to stop; who and why are in no event, and it says that it was asked, not that the run stopped |
 | `lease.acquired`, `lease.lost`, `lease.released` | `epoch` | a run lease is taken, taken over from a lease that was not given up, or given up |
 
 The agent records what it does in a run that its store keeps, with

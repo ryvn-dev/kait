@@ -88,6 +88,7 @@ import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -817,12 +818,13 @@ class SettlementProductTest {
     }
 
     @Test
-    fun `everyone tells the same of an approved write whose start is stored and whose run's status is refused`() {
-        val started: FaultyStore.() -> Unit = {
-            startStep = { start -> start().also { saveRun = { _, _, _ -> conflict() } } }
-        }
+    fun `nobody tells of an approved write whose run's status is refused before its start`() {
+        val refused: FaultyStore.() -> Unit = { saveRun = { _, _, _ -> conflict() } }
         for (person in listOf(Person.Approves, Person.Edits)) {
-            assertCells(mapOf("$person" to ({ Case(store = started) } to story(ToolCallOutcome.Unknown, runGoesOn = false))), person)
+            assertCells(
+                mapOf("$person" to ({ Case(handler = { error("The handler ran.") }, store = refused) } to nothing)),
+                person,
+            )
         }
     }
 
@@ -1096,7 +1098,7 @@ class SettlementProductTest {
     }
 
     @Test
-    fun `a call after approval whose start is stored and whose run's status is refused is told as unknown`() = runTest {
+    fun `a call after approval whose run's status is refused before its start runs nothing and is told by nobody`() = runTest {
         for (tool in listOf("look", "book")) {
             val watched = watched(Case(tool, handler = { error("The handler ran.") }), Person.NotAsked)
             val until = clock.now.plusSeconds(3600)
@@ -1105,12 +1107,12 @@ class SettlementProductTest {
             }
             val waiting = assertIs<ApprovalCall.Waiting>(call()).approval
             kept.decideApproval(tool, waiting.approvalId, approved = true, decidedBy = "bob")
-            watched.store.startStep = { start -> start().also { watched.store.saveRun = { _, _, _ -> conflict() } } }
+            watched.store.saveRun = { _, _, _ -> conflict() }
 
             assertIs<ExecutionConflictException>(runCatching { call() }.exceptionOrNull(), tool)
 
-            assertIs<StepRecord.Started>(kept.loadRun(tool)!!.stepRecord(StepKey("call", 1)), tool)
-            assertEquals(listOf(ToolCallOutcome.Unknown), watched.heard.calls.map { it.outcome }, tool)
+            assertNull(kept.loadRun(tool)!!.stepRecord(StepKey("call", 1)), tool)
+            assertEquals(emptyList(), watched.heard.calls.map { it.outcome }, tool)
         }
     }
 

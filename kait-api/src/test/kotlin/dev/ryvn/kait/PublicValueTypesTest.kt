@@ -398,6 +398,21 @@ class PublicValueTypesTest {
                 "decidedBy" to approval.withDecidedBy(null),
                 "decidedAt" to approval.withDecidedAt(null),
                 "editedArguments" to approval.withEditedArguments(kotlinx.serialization.json.buildJsonObject { put("hotel", JsonPrimitive("h-2")) }),
+                "note" to approval.withNote("Asked the front desk."),
+            ),
+        )
+
+        val stop = StopRequest("stop-1", "ada", "wrong customer", false, at, false)
+        assertValueContract(
+            stop,
+            same = StopRequest("stop-1", "ada", "wrong customer", false, at, false),
+            variants = mapOf(
+                "id" to stop.withId("stop-2"),
+                "by" to stop.withBy("bob"),
+                "reason" to stop.withReason(null),
+                "resumable" to stop.withResumable(true),
+                "requestedAt" to stop.withRequestedAt(at.plusSeconds(1)),
+                "seen" to stop.withSeen(true),
             ),
         )
 

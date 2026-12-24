@@ -40,7 +40,7 @@ internal const val MAX_RUN_EVENTS: Long = 100_000L
 
 private enum class FieldType {
     Count, Positive, Flag, Uuid, OpAlias, ApprovalAlias, KeyAlias, Code, Status, Target, Source, State, Event, Outcome, ChildRun, Tool,
-    ChildStep, Tools, Reason, EndedBy, FinishedBy, RunState, Config,
+    ChildStep, Tools, Reason, EndedBy, FinishedBy, RunState, Config, Ending,
 }
 
 /** Every field an event may carry, with what it holds, in the order a record shows them. */
@@ -82,6 +82,7 @@ private val fieldTypes: Map<String, FieldType> = linkedMapOf(
     "openSteps" to FieldType.Count,
     "by" to FieldType.EndedBy,
     "store" to FieldType.Flag,
+    "ending" to FieldType.Ending,
 )
 
 /** What a field holds in a kind where it is not what [fieldTypes] says. */
@@ -148,6 +149,7 @@ private val eventKinds: Map<String, EventKind> = mapOf(
     "lease.acquired" to storeKind("epoch"),
     "lease.lost" to storeKind("epoch"),
     "lease.released" to storeKind("epoch"),
+    "run.stopRequested" to EventKind(setOf("ending"), byStore = true, since = 2L),
     "error.raised" to EventKind(setOf("code"), setOf("op", "call"), since2 = setOf("store")),
     "child.linked" to EventKind(setOf("op", "childRecordId")),
     "child.returned" to EventKind(setOf("op", "childRecordId")),
@@ -203,7 +205,7 @@ private val outcomeOfState: Map<String, String> = mapOf(
 
 private val outcomes: Set<String> = setOf("Completed", "Failed", "Rejected", "Unknown", "Cancelled")
 
-/** Why a call was refused before its handler was called. `stop` is not written yet. */
+/** Why a call was refused before its handler was called. */
 private val refusalReasons: Set<String> =
     setOf("arguments", "unknownTool", "notOffered", "allow", "restriction", "limit", "approval", "stop")
 
@@ -408,6 +410,7 @@ private fun fits(type: FieldType, value: JsonElement): Boolean {
         FieldType.FinishedBy -> word() in finishers
         FieldType.RunState -> word() in runStates
         FieldType.Config -> word()?.let(configText::matches) == true
+        FieldType.Ending -> word() in setOf("finish", "resumable")
     }
 }
 
@@ -435,6 +438,7 @@ private fun describe(type: FieldType): String = when (type) {
     FieldType.FinishedBy -> "one of ${finishers.joinToString()}"
     FieldType.RunState -> "one of ${runStates.joinToString()}"
     FieldType.Config -> "a SHA-256 of 64 lowercase hex digits"
+    FieldType.Ending -> "finish or resumable"
 }
 
 /** The payload a store keeps for [input] once its alias fields are mapped to [aliases]: kind first, then fields in order. */
@@ -827,7 +831,7 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
                     openChildWrites -= write
                 }
             }
-            "lease.acquired", "lease.lost", "lease.released" -> work = false
+            "lease.acquired", "lease.lost", "lease.released", "run.stopRequested" -> work = false
             "error.raised" -> {
                 val call = field("call")
                 if (call != null && call !in calls) bad("names a call that did not start")

@@ -168,7 +168,9 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   `externalTool`/`addAll`/`ToolContract`), the limits over every run
   (`limitTotal`/`Tool.limits`/`ToolLimit`/`LimitClaim`/`LimitTotal`/
   `Agent.limitClaims`/`budgetMiddleware(maxTokens, key)`/
-  `ExecutionStore.limitTotal`/`addToLimitTotal`), `Description`, `Tool.timeout`, `ToolContent`/`ToolArtifact`/`NextToolCall`,
+  `ExecutionStore.limitTotal`/`addToLimitTotal`), stopping a run
+  (`stopRun`/`runStop`/`RunStop`/`RunStops`/`StopRequest`/
+  `Agent.requestStop`/`Turn.Stopped`), `Description`, `Tool.timeout`, `ToolContent`/`ToolArtifact`/`NextToolCall`,
   `maxToolOutputChars`, `AgentMiddleware.runsAfterAgent`, the conversation/execution stores and
   their types and implementations, the run registry, the Ktor helpers
   (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`/`kaitRuns`/
