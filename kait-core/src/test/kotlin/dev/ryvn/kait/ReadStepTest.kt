@@ -428,6 +428,53 @@ class ReadStepTest {
     }
 
     @Test
+    fun `a durable step whose start is on its way and a read step under its id - the store takes one of them`() = runBlocking<Unit> {
+        val startOnItsWay = CompletableDeferred<Unit>()
+        val readInBlock = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        val slow = object : RunRecords by store, RunLeases {
+            override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = store.withRunLease(runId, block)
+
+            override suspend fun checkRunLease(runId: String) = store.checkRunLease(runId)
+
+            override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long {
+                startOnItsWay.complete(Unit)
+                readInBlock.await()
+                return store.startStep(runId, step, intent, expectedVersion).also { started.complete(Unit) }
+            }
+        }
+        var durableRuns = 0
+
+        val (durable, read) = coroutineScope {
+            val durable = async(Dispatchers.Default) {
+                runCatching { agent.runScope(slow, "r1") { durableStep<String>("outline", 1, boundTo = "topic") { durableRuns++; "durable" } } }
+            }
+            startOnItsWay.await()
+            val read = async(Dispatchers.Default) {
+                runCatching {
+                    agent.runScope(slow, "r1") {
+                        readStep<String>("outline", 1, boundTo = "topic") { runs++; readInBlock.complete(Unit); started.await(); "read" }
+                    }
+                }
+            }
+            durable.await() to read.await()
+        }
+
+        assertEquals("durable", durable.getOrThrow())
+        assertEquals(1, durableRuns)
+        assertEquals(1, runs, "the read's block has no effect outside and may run")
+        val notStored = assertIs<ReadStepNotStoredException>(read.exceptionOrNull(), "the read step: $read")
+        assertEquals(ExecutionConflictReason.StaleVersion, assertIs<ExecutionConflictException>(notStored.cause).reason)
+        val record = assertIs<StepRecord.Completed>(store.loadRun("r1")!!.stepRecord(StepKey("outline", 1)))
+        assertEquals(JsonPrimitive("durable"), record.result.jsonObject["result"])
+        val later = assertFailsWith<KaitConfigurationException> {
+            agent.runScope(store, "r1") { readStep<String>("outline", 1, boundTo = "topic") { runs++; "again" } }
+        }
+        assertEquals("KAIT-E133", later.code)
+        assertEquals(1, runs)
+    }
+
+    @Test
     fun `nothing else starts under the id of a read step whose block is running`() = runTest {
         val inside = CompletableDeferred<Unit>()
         val finish = CompletableDeferred<Unit>()
