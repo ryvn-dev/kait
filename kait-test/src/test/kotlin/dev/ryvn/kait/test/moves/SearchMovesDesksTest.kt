@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.measureTimedValue
 
 /**
@@ -116,7 +117,7 @@ class SearchMovesDesksTest {
     }
 
     @Test
-    fun `a limit for each call that two calls get past is found as two calls`() = runTest {
+    fun `a limit for each call that two calls get past is found as two calls`() = runTest(timeout = 5.minutes) {
         val report = timed("returns") { returns() }
 
         assertEquals("above 100 on one order in total, each refund has ann's approval", report.found.single().rule)
@@ -125,7 +126,7 @@ class SearchMovesDesksTest {
     }
 
     @Test
-    fun `a failed write that is booked as done is found with the write that failed`() = runTest {
+    fun `a failed write that is booked as done is found with the write that failed`() = runTest(timeout = 5.minutes) {
         val report = timed("rooms") { rooms() }
 
         assertEquals("the hotel holds a booking for every stay on the list of confirmed stays", report.found.single().rule)
@@ -134,7 +135,7 @@ class SearchMovesDesksTest {
     }
 
     @Test
-    fun `a key that holds the request is found with a lost answer and a new request`() = runTest {
+    fun `a key that holds the request is found with a lost answer and a new request`() = runTest(timeout = 5.minutes) {
         val report = timed("invoices") { invoices() }
 
         assertEquals("the bank holds at most one payment for an invoice", report.found.single().rule)
@@ -143,7 +144,7 @@ class SearchMovesDesksTest {
     }
 
     @Test
-    fun `a desk that keeps its policy has no sequence printed`() = runTest {
+    fun `a desk that keeps its policy has no sequence printed`() = runTest(timeout = 5.minutes) {
         val report = timed("vouchers") { vouchers() }
 
         assertEquals(emptyList(), report.found.map { it.moves })

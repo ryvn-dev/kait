@@ -197,7 +197,8 @@ work to are found, and the search calls them through that tool.
 | `twoCallReplies` | 12 | How many replies with two calls are used; `seed` decides which of the mixed pairs. |
 
 The same arguments give the same search. The desk of this page plays the 1265 sequences of up to four moves in some
-seconds.
+seconds. `runTest` ends a test after 60 seconds of real time: for a larger search, or a slow machine, pass
+`runTest(timeout = 5.minutes)`.
 
 ## The application
 
