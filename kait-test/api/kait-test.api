@@ -237,6 +237,29 @@ public final class dev/ryvn/kait/test/FaultyStoreKt {
 	public static final fun FaultyStore (Ldev/ryvn/kait/ExecutionStore;)Ldev/ryvn/kait/test/FaultyStore;
 }
 
+public abstract class dev/ryvn/kait/test/FileStoreContract {
+	public fun <init> ()V
+	public final fun a file is read back as it was saved ()V
+	public final fun a file that is not there is null, not an exception ()V
+	public final fun a save that is cancelled half way leaves no file ()V
+	public final fun a save whose content fails half way leaves no file ()V
+	public final fun a second save of a file changes nothing and is no error ()V
+	public final fun closeStore ()V
+	public final fun content that is longer, shorter or other bytes than the part names is refused and nothing is stored ()V
+	protected abstract fun createStore (Ljava/time/Clock;)Ldev/ryvn/kait/FileStore;
+	public final fun delete says how many files there were, can be repeated, and the id can be saved again ()V
+	protected fun disposeStore ()V
+	public final fun files saved and deleted during a listing do not hide a file that was there all along ()V
+	protected fun getLargeFileBytes ()I
+	protected fun openSameStorage (Ljava/time/Clock;)Ldev/ryvn/kait/FileStore;
+	public final fun openStore ()V
+	public final fun run ids and ids are data ()V
+	public final fun the listing returns each file saved before a time once, oldest first, over pages of any size ()V
+	public final fun the same bytes under two runs are two files, and deleting one leaves the other ()V
+	public final fun two readers at once each get every byte ()V
+	public final fun two saves of the same file at once leave one whole file ()V
+}
+
 public final class dev/ryvn/kait/test/ProcessStopped : java/lang/VirtualMachineError {
 }
 
