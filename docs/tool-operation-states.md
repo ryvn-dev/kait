@@ -104,7 +104,8 @@ so the next call reads that instead of running it again (`ApprovalCallTest`).
 In the agent loop, a call to a tool declared with `requireApproval` takes the same path in a turn of `start`, `resume` or
 `streamTurn`. A call its `onlyWhen` needed no person for takes the path of a write without an approval.
 
-The call is AwaitingApproval once the gate let it through, and stays there while the turn is paused. On resume:
+A call that needs an approval is AwaitingApproval once the gate let it through, and stays there while the turn is
+paused. On resume:
 
 - It is Authorized and starts once.
 - It ends Rejected when the approval was denied, with the rejection's message as its result, or when its binding changed
