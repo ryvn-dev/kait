@@ -511,7 +511,7 @@ tasks.register("preflight") {
         }
         logger.lifecycle(line)
         val docker = dockerResults.flatMap { directory ->
-            directory.get().asFile.listFiles { file -> file.name.startsWith("TEST-") && "Docker" in file.name && file.name.endsWith(".xml") }
+            directory.get().asFile.listFiles { file -> file.name.startsWith("TEST-") && ".Docker" in file.name && file.name.endsWith(".xml") }
                 .orEmpty().map { factory.newDocumentBuilder().parse(it).documentElement }
         }
         val dockerTests = docker.sumOf { it.getAttribute("tests").toInt() }
