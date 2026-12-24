@@ -46,7 +46,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.sqlite.SQLiteDataSource
 import java.io.File
-import java.lang.reflect.InvocationTargetException
 import java.nio.file.Files
 import java.time.Clock
 import kotlin.test.Test
@@ -118,26 +117,6 @@ class CompiledConsumerTest {
             told.toSet(),
         )
     }
-
-    @Test
-    fun `an agent with a store compiled against the released version is built, and its first file is refused with the line to add`() {
-        // The function this build asks for an agent's file store. The released version has none, so it is found by name.
-        val fileStoreOf = Class.forName("dev.ryvn.kait.core.FileStoresKt").getMethod("fileStoreOf", Agent::class.java)
-        val own = createAgent<String> {
-            model = FakeModel.scripted("done")
-            executionStore = OwnStore(InMemoryExecutionStore())
-        }
-        val inMemory = createAgent<String> {
-            model = FakeModel.scripted("done")
-            executionStore = InMemoryExecutionStore()
-        }
-
-        val refused = assertFailsWith<InvocationTargetException> { fileStoreOf.invoke(null, own) }.targetException
-
-        assertEquals("KAIT-E247", assertIs<KaitException>(refused).code)
-        assertTrue("fileStore = " in refused.message.orEmpty() && "OwnStore" in refused.message.orEmpty(), refused.message)
-        assertTrue(fileStoreOf.invoke(null, inMemory) != null, "the in-memory store made with the released constructor has a file store")
-    }
 }
 
 /** The released contract of a store, on a user's own store. */
@@ -165,8 +144,11 @@ class SqliteStoreContractTest : ExecutionStoreContract() {
 @Serializable
 internal class Amount(val amount: Int)
 
-/** Has the methods [ExecutionStore] had in the released version and no other. */
-private class OwnStore(store: ExecutionStore) : ExecutionStore by store
+/** Has the methods [ExecutionStore] had in the released version and no other; the tests compiled against this build use it too. */
+class OwnStore(store: ExecutionStore) : ExecutionStore by store
+
+/** The in-memory store as an application compiled against the released version makes it. */
+fun releasedInMemoryStore(): ExecutionStore = InMemoryExecutionStore()
 
 private class OwnModel(private val model: ChatModel) : ChatModel by model
 

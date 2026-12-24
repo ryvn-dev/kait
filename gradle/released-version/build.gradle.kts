@@ -48,7 +48,25 @@ configurations.testRuntimeClasspath {
         publishedModules.forEach { substitute(module("io.github.ryvn-dev:$it")).using(project(":$it")) }
     }
 }
-tasks.test { useJUnitPlatform() }
+// A few tests need what only this build has, such as a tool that keeps a file, next to a class compiled against the
+// released modules. They are compiled against this build, see the classes of the tests above, and run with them.
+val withThisBuild: SourceSet = sourceSets.create("withThisBuild") {
+    compileClasspath += sourceSets.test.get().output
+    runtimeClasspath += sourceSets.test.get().output
+}
+dependencies {
+    "withThisBuildImplementation"(project(":kait-api"))
+    "withThisBuildImplementation"(project(":kait-core"))
+    "withThisBuildImplementation"(project(":kait-test"))
+    "withThisBuildImplementation"(libs.kotlinx.serialization.json)
+    "withThisBuildImplementation"(libs.kotlin.test.junit5)
+    "withThisBuildImplementation"(libs.kotlinx.coroutines.test)
+}
+tasks.test {
+    useJUnitPlatform()
+    testClassesDirs += withThisBuild.output.classesDirs
+    classpath += withThisBuild.output
+}
 
 val checkReleasedModules = tasks.register("checkReleasedModules") {
     group = "verification"
