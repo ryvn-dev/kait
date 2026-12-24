@@ -28,10 +28,11 @@ class MiddlewareManifestTest {
                 use(inputGuardrailMiddleware("in") { GuardrailResult.Pass })
                 use(outputGuardrailMiddleware("out") { GuardrailResult.Pass })
                 use(toolOutputLimitMiddleware(1000))
+                use(toolSearchMiddleware { readTool<CityInput>("weather", "Weather in a city") { "rain" } })
             }
         }
         val manifest = agent.manifest()
-        assertEquals(List(6) { "kait" }, manifest.getValue("middleware").jsonArray.map { it.jsonObject.getValue("origin").jsonPrimitive.content })
+        assertEquals(List(7) { "kait" }, manifest.getValue("middleware").jsonArray.map { it.jsonObject.getValue("origin").jsonPrimitive.content })
         assertEquals(
             listOf("outside-the-agent"),
             manifest.getValue("notEstablished").jsonArray.map { it.jsonObject.getValue("id").jsonPrimitive.content },
