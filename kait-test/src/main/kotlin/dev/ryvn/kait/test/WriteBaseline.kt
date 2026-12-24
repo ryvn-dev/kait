@@ -94,7 +94,7 @@ internal fun notEstablishedLines(configurations: List<JsonObject>?, unread: Stri
     val lines = mutableListOf<String>()
     configurations.forEachIndexed { index, configuration ->
         val rows = (configuration["notEstablished"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-        val who = if (index == 0) "this application" else "another agent of it (tools: ${toolNames(configuration).joinToString().ifEmpty { "none" }})"
+        val who = if (index == 0) "this application" else "another agent of it (${agentLabel(index, configurations)})"
         if (rows.isEmpty()) {
             lines += "Not established for $who: nothing that the list of this version of Kait has."
             return@forEachIndexed
@@ -113,6 +113,17 @@ internal fun notEstablishedLines(configurations: List<JsonObject>?, unread: Stri
         }
     }
     return lines
+}
+
+/**
+ * Which agent the configuration at [index] is of, for a reader who has only the documents: the one a tool hands work to
+ * when the first configuration has exactly one such tool and there is one other agent, and always its own tools.
+ */
+internal fun agentLabel(index: Int, configurations: List<JsonObject>): String {
+    val tools = "tools: ${toolNames(configurations[index]).joinToString().ifEmpty { "none" }}"
+    val handingOver = (configurations.first()["tools"] as? JsonArray).orEmpty()
+        .mapNotNull { tool -> (tool as? JsonObject)?.takeIf { "delegatesTo" in it }?.text("name") }
+    return if (configurations.size == 2 && handingOver.size == 1) "the child agent that the tool ${handingOver[0]} hands work to; $tools" else tools
 }
 
 private fun orList(words: List<String>): String = if (words.size == 1) words[0] else words.dropLast(1).joinToString() + " or " + words.last()
@@ -168,7 +179,13 @@ internal fun baselineChanges(old: JsonObject, now: JsonObject): List<BaselineCha
     val before = (old["otherConfigurations"] as? JsonArray).orEmpty()
     val after = (now["otherConfigurations"] as? JsonArray).orEmpty()
     for (index in 0 until maxOf(before.size, after.size)) {
-        configurationChanges("otherConfigurations[$index].", before.getOrNull(index) as? JsonObject, after.getOrNull(index) as? JsonObject, changes)
+        val found = mutableListOf<BaselineChange>()
+        configurationChanges("otherConfigurations[$index].", before.getOrNull(index) as? JsonObject, after.getOrNull(index) as? JsonObject, found)
+        // The place alone does not say which agent that is, so each change names it as the rows of the report do.
+        val holder = if (index < before.size) old else now
+        val all = listOfNotNull(holder["configuration"] as? JsonObject) + (holder["otherConfigurations"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        val who = if (index + 1 < all.size) " (otherConfigurations[$index] is ${agentLabel(index + 1, all)})" else ""
+        found.forEach { changes += BaselineChange(it.kind, it.says + who) }
     }
     val searchedNow = rulesOf(now)
     for ((rule, faults) in rulesOf(old)) {
