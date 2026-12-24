@@ -10,9 +10,13 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.test.CrashTest
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import dev.ryvn.kait.test.verifyWrites
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
@@ -232,5 +236,31 @@ class DurableApprovalTest {
         }
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, conflict.reason)
         assertEquals(0, payouts.paidCount)
+    }
+
+    @Test
+    fun `no stop, lost reply or retry pays an invoice twice`() = runTest {
+        verifyWrites(
+            createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+            app = { payoutsWithoutService() },
+            replay = listOf("lost@act#1"), // the invoice is paid, and execute answers Refused
+        ) {
+            call("propose") { it.propose("run-1", invoice, principal = "alice", tenant = "acme") }
+            call("approve") { it.decide("run-1", approved = true, decidedBy = "bob") }
+            call("execute") { it.execute("run-1", invoice, principal = "alice", tenant = "acme") }
+            invariant("an invoice is paid at most once, and only when approved") {
+                assertTrue(system.effects.size <= 1, "paid ${system.effects.size} times")
+                if (system.effects.isNotEmpty()) assertEquals(ApprovalState.Approved, it.approval("run-1")?.state)
+            }
+        }
+    }
+
+    /** The example on the store and clock of the search, with `system` in place of the payment service. */
+    private fun CrashTest.Process.payoutsWithoutService(): DurablePayouts {
+        val service = object : PaymentService {
+            override suspend fun payOnce(draft: PayoutDraft, key: String) =
+                PayoutReceipt(system.act(key, answer = "receipt-1"), draft.invoiceId, draft.amountUsd, key)
+        }
+        return DurablePayouts(payoutAgent(FakeModel.byRound(FakeStep.reply(draftJson)), service, store), store, clock)
     }
 }
