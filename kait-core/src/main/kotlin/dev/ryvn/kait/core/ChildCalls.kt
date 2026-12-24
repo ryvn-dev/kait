@@ -162,16 +162,19 @@ internal class ChildCalls<C>(
                 "in a later step."
             return calls.mapIndexed { index, call ->
                 known[index]?.withToolCallId(call.id)
-                    ?: pipeline.refuse(call, operationIdFor(turn.durable.runId, step, index), refusal, emit)
+                    ?: pipeline.refuse(call, operationIdFor(turn.durable.runId, step, index), CallPosition(step, index), refusal, emit)
             }
         }
         val call = calls.single()
+        val at = CallPosition(step, 0)
+        val run = currentCoroutineContext()[KaitRun] as? LoopRun ?: throw IllegalStateException("A child agent call runs in a turn's run.")
         turn.delegated = null
+        turn.touch { checkpoint(known, emptyMap()).withLink(link) }
         known[0]?.let { result ->
             // The turn stopped after it saved the result: what its record still misses of the call is added first.
             link?.let {
                 if (it.returned) recordWrites(turn, step, it, writesReturned(it))
-                recordEnd(turn, step, it, result.outcome)
+                recordEnd(turn, step, it, result.outcome, run.calls[at])
                 if (!it.returned) giveUp(turn, it, code = null)
             }
             return listOf(result.withToolCallId(call.id))
@@ -184,12 +187,12 @@ internal class ChildCalls<C>(
         val stopped = link?.let { turn.durable.store.loadRun(it.childId) }
         val authorized = link != null && (stopped?.let { !turn.durable.store.hasUnstartedWork(it) } ?: link.created)
         var current = link
-        val run = currentCoroutineContext()[KaitRun] as? LoopRun ?: throw IllegalStateException("A child agent call runs in a turn's run.")
         val tally = ChildTally(run, maxProviderAttempts, budgets, link?.charged ?: ChildCharge.NONE)
         // A call that threw has its end in the record alone until its turn is finished: that end stands. It is recorded
         // only once no child is open, so an open one spares reading the record.
         if (link != null && (stopped == null || stopped.run.status == RunStatus.Finished)) {
             turn.durable.recorder?.endOf(link.ids)?.let { ended ->
+                run.calls.settled(delegatedCall(call, at, parentId, ended, handlerEnded(ended), AnsweredBy.Handler))
                 return listOf(resultOfEnded(turn, step, call, link, stopped, ended, tally, emit, checkpoint))
             }
         }
@@ -214,10 +217,12 @@ internal class ChildCalls<C>(
                 return null
             }
             val to = linked.withCharged(tally.charged).withReturned()
+            val kept = delegatedCall(call, at, parentId, settled.outcome, settled.handler, AnsweredBy.Handler)
+            run.calls.settled(kept)
             if (failure == null) save(settled.result(call.id), to)
             return recorded(settled) {
                 recordWrites(turn, step, to, writesToTell(receipt))
-                recordEnd(turn, step, to, settled.outcome)
+                recordEnd(turn, step, to, settled.outcome, kept)
             }
         }
         /**
@@ -227,13 +232,18 @@ internal class ChildCalls<C>(
         suspend fun ended(before: ParentLink, settled: Settlement): Settlement? {
             val failure = settled.failure
             if (failure != null && (isFatal(failure) || keepsTurn(failure))) return null
+            // Every middleware is told of a call that writes, as each one to a child agent does.
+            val answered = if (failure == null && Reader.Listener in settled.hears) AnsweredBy.Middleware else AnsweredBy.Nobody
+            fun kept(outcome: ToolCallOutcome) =
+                delegatedCall(call, at, parentId, outcome, HandlerEnd.StillRunning, answered).also(run.calls::settled)
             try {
                 val wrote = writesBelow(turn, step, before)
                 if (failure == null) {
                     val told = if (wrote.isEmpty()) settled else settled.unknown("${settled.text} ${unfinished(wrote)}")
+                    val kept = kept(told.outcome)
                     save(told.result(call.id), before)
                     return recorded(told) {
-                        recordEnd(turn, step, before, told.outcome)
+                        recordEnd(turn, step, before, told.outcome, kept)
                         giveUp(turn, before, code = null)
                     }
                 }
@@ -243,7 +253,7 @@ internal class ChildCalls<C>(
                 }
                 // Until its child is finished a later resume may still run it, so the call has not ended before that.
                 giveUp(turn, before, recordCode(failure))
-                recordEnd(turn, step, before, settled.outcome)
+                recordEnd(turn, step, before, settled.outcome, kept(settled.outcome))
                 return settled
             } catch (open: Exception) {
                 if (failure != null && open.cause !== failure) open.addSuppressed(failure)
@@ -251,7 +261,7 @@ internal class ChildCalls<C>(
             }
         }
         val invocation = ToolInvocation.loop(
-            call, context, operationIdFor(parentId, step, 0), failures, visible, emit,
+            call, context, operationIdFor(parentId, step, 0), at, failures, visible, emit,
             ToolDispatch.Child(
                 ids, resumed = link != null, authorized,
                 keep = { settled ->
@@ -266,6 +276,10 @@ internal class ChildCalls<C>(
                 },
             ) { request ->
                 ended.set(running)
+                run.calls.handedOver(ChildCall(at, childRunId(parentId, step, 0)))
+                run.calls.noted(
+                    delegatedCall(call, at, parentId, ToolCallOutcome.Unknown, HandlerEnd.StillRunning, AnsweredBy.Handler),
+                )
                 val end = try {
                     delegate(turn, call, context, step, current, ids, tally, { current = it }, checkpoint)
                 } catch (e: Throwable) {
@@ -343,6 +357,15 @@ internal class ChildCalls<C>(
         turn.delegated = answered
         emit?.invoke(AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError, result.outcome))
         return result
+    }
+
+    /** How the handler of a call ended whose record says that it ended with [outcome] once it was handed over. */
+    private fun handlerEnded(outcome: ToolCallOutcome): HandlerEnd = when (outcome) {
+        ToolCallOutcome.Completed -> HandlerEnd.Returned
+        ToolCallOutcome.Failed -> HandlerEnd.FailedNothingDone
+        ToolCallOutcome.Rejected -> HandlerEnd.Refused
+        ToolCallOutcome.Cancelled -> HandlerEnd.Cancelled
+        ToolCallOutcome.Unknown -> HandlerEnd.OutcomeUnknown
     }
 
     /** [settled] once [record] recorded it in the parent's record; a record that does not take it stops the turn. */
@@ -484,7 +507,7 @@ internal class ChildCalls<C>(
                 val writes = store.writesOf(open, TurnCheckpoint.stepOf(state)).filter { it.mayHaveTakenEffect }
                 val receipt = ChildReceipt(completed = false, "", code, TurnCheckpoint.spentIn(childId, state), writes)
                 ancestry.check()
-                store.saveRun(childId, RunStatus.Finished, TurnCheckpoint.abandoned(state, receipt), open.run.version)
+                store.saveRun(childId, RunStatus.Finished, TurnCheckpoint.abandoned(open, by = null, receipt), open.run.version)
             }
         }
     }
@@ -675,10 +698,14 @@ internal class ChildCalls<C>(
     private suspend fun recordIdOf(childId: String): String? =
         ((store as? RunRecords)?.runRecord(childId)?.get("recordId") as? JsonPrimitive)?.content
 
-    /** Records that the call of [link] ended with [outcome], and first that its child returned when it did; once each. */
-    private suspend fun recordEnd(turn: TurnSession, step: Int, link: ParentLink, outcome: ToolCallOutcome) {
+    /**
+     * Records that the call of [link] ended with [outcome], and first that its child returned when it did; once each. [kept]
+     * is what the turn keeps of the end, null in a turn of an earlier format, which does not say that a middleware gave it.
+     */
+    private suspend fun recordEnd(turn: TurnSession, step: Int, link: ParentLink, outcome: ToolCallOutcome, kept: SettledCall?) {
         if (link.returned) record(turn, "child.returned", step, link)
-        turn.durable.recorder?.let { ToolTrace(it, sourceOf(turn, step), write = false, link.ids).ended(outcome) }
+        val substituted = kept?.answered == AnsweredBy.Middleware && outcome != ToolCallOutcome.Unknown
+        turn.durable.recorder?.let { ToolTrace(it, sourceOf(turn, step), write = false, link.ids).ended(outcome, substituted) }
     }
 
     /** The private key the parent's record maps to the operation alias of the call of model step [step]. */

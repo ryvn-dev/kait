@@ -11,13 +11,12 @@ import kotlinx.serialization.json.put
 
 /**
  * A limit that one of Kait's own middleware sets on a turn. Its [name] is its kind and its number among the limits of that
- * kind, from 1 in the order they were added: `modelCalls#1`, `toolCalls:<tool>#2`. The manifest lists it by that name.
+ * kind, from 1 in the order they were added: `modelCalls#1`, `toolCalls:<tool>#2`. The manifest lists it by that name,
+ * and a turn keeps its count under it.
  */
 internal class MiddlewareLimit(
     val name: String,
     val max: Number,
-    /** The key a paused turn stores its count under, see [limitCountsByName]. */
-    val storedKey: String,
     /** The run's counter for it; null for a budget, which adds up the usage instead. */
     val counter: String?,
 )
@@ -25,9 +24,9 @@ internal class MiddlewareLimit(
 /** The limits that Kait's own [middleware] set, in order. */
 internal fun middlewareLimits(middleware: List<AgentMiddleware<*>>): List<MiddlewareLimit> {
     val seen = mutableMapOf<String, Int>()
-    return middleware.flatMapIndexed { position, mw ->
+    return middleware.flatMap { mw ->
         fun limit(kind: String, max: Number, counter: String? = null) =
-            MiddlewareLimit("$kind#${seen.merge(kind, 1, Int::plus)}", max, "$kind@$position", counter)
+            MiddlewareLimit("$kind#${seen.merge(kind, 1, Int::plus)}", max, counter)
         when (mw) {
             is ModelCallLimitMiddleware<*> -> listOf(limit("modelCalls", mw.maxModelCalls, mw.counterName))
             is ToolCallLimitMiddleware<*> ->
@@ -41,6 +40,35 @@ internal fun middlewareLimits(middleware: List<AgentMiddleware<*>>): List<Middle
 /** The name of each limit that Kait's own [middleware] count, by its counter, for the errors that name a limit. */
 internal fun limitNamesByCounter(middleware: List<AgentMiddleware<*>>): Map<String, String> =
     middlewareLimits(middleware).mapNotNull { limit -> limit.counter?.let { it to limit.name } }.toMap()
+
+/**
+ * What a turn counted for one limit: [used], and what each of its calls, named `<step>:<index>`, holds of the limit until
+ * its end is known. This version holds nothing itself and keeps what it reads.
+ */
+internal class LimitCount(val used: Long, val held: Map<String, Long> = emptyMap()) {
+    fun encode(): JsonObject = buildJsonObject {
+        put("used", used)
+        put("held", buildJsonObject { for ((call, amount) in held.toSortedMap()) put(call, amount) })
+    }
+
+    companion object {
+        /** The largest count, which every JSON reader holds exactly. */
+        private const val MAX_COUNT = 1L shl 53
+
+        private val callName = Regex("[0-9]+:[0-9]+")
+
+        fun decode(fields: JsonObject): LimitCount {
+            val holds = fields.getValue("held").jsonObject
+            return LimitCount(amountIn(fields, "used"), holds.mapValues { (call, _) ->
+                require(callName.matches(call)) { "a limit holds something for '$call', which is no call" }
+                amountIn(holds, call)
+            })
+        }
+
+        private fun amountIn(fields: JsonObject, key: String): Long =
+            countLongIn(fields, key).also { require(it <= MAX_COUNT) { "the limit count $key is over 2^53" } }
+    }
+}
 
 /**
  * The counts a turn [stored], by the names of their limits. Format 5 stores a count under its limit's kind and the position

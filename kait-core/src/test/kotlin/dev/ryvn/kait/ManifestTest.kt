@@ -3,6 +3,8 @@
 package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.KAIT_VERSION
+import dev.ryvn.kait.core.openPoints
 import dev.ryvn.kait.core.budgetMiddleware
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.modelCallLimitMiddleware
@@ -46,6 +48,23 @@ class ManifestTest {
     }
 
     @Test
+    fun `the manifest says which middleware is Kait's own and which the application wrote`() {
+        val agent = createAgent {
+            model = FakeModel.scripted("x")
+            middleware {
+                use(modelCallLimitMiddleware(9))
+                use(AuditMiddleware())
+                wrapToolCall { request, _, next -> next(request) }
+            }
+        }
+        assertEquals(
+            listOf("ModelCallLimitMiddleware" to "kait", "AuditMiddleware" to "custom", "wrapToolCall" to "hook", "RetryMiddleware" to "kait"),
+            agent.manifest().getValue("middleware").jsonArray.map { it.jsonObject }
+                .map { it.getValue("name").jsonPrimitive.content to it["origin"]?.jsonPrimitive?.content },
+        )
+    }
+
+    @Test
     fun `every builder carries the KaitDsl marker`() {
         listOf(AgentBuilder::class.java, MiddlewareBuilder::class.java, ToolsBuilder::class.java).forEach {
             assertTrue(it.isAnnotationPresent(KaitDsl::class.java), it.name)
@@ -63,7 +82,7 @@ class ManifestTest {
             }
         }
         val manifest = agent.manifest()
-        assertEquals(1, manifest["schemaVersion"]!!.jsonPrimitive.content.toInt())
+        assertEquals(2, manifest["schemaVersion"]!!.jsonPrimitive.content.toInt())
         assertEquals(
             "kait.agent-manifest",
             manifest["kind"]!!.jsonPrimitive.content,
@@ -191,10 +210,11 @@ class ManifestTest {
         }
         val expected = """
             {
-                "schemaVersion": 1,
+                "schemaVersion": 2,
                 "kind": "kait.agent-manifest",
                 "model": {
-                    "providerKind": "fake"
+                    "providerKind": "fake",
+                    "name": null
                 },
                 "tools": [
                     {
@@ -204,7 +224,14 @@ class ManifestTest {
                         "parallel": false,
                         "allow": false,
                         "idempotencyKey": false,
-                        "retryMaxAttempts": 1
+                        "retryMaxAttempts": 1,
+                        "parameters": {
+                            "type": "object",
+                            "properties": {"city": {"type": "string"}},
+                            "required": ["city"],
+                            "additionalProperties": false
+                        },
+                        "origin": "kait"
                     }
                 ],
                 "middleware": [],
@@ -229,7 +256,24 @@ class ManifestTest {
                         {"name": "cleanupTimeoutSeconds", "scope": "invocation", "max": 10},
                         {"name": "retries", "scope": "call", "max": 0}
                     ]
-                }
+                },
+                "stores": {
+                    "execution": null,
+                    "leases": false,
+                    "records": false,
+                    "conversation": null,
+                    "conversationVersions": null
+                },
+                "kaitVersion": "$KAIT_VERSION",
+                "notEstablished": [
+                    {
+                        "id": "outside-the-agent",
+                        "where": [],
+                        "class": "lost",
+                        "says": "${openPoints.last().says}",
+                        "faults": []
+                    }
+                ]
             }
         """.trimIndent()
         assertEquals(

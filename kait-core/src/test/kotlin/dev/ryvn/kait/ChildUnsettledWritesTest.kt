@@ -280,7 +280,7 @@ class ChildUnsettledWritesTest {
         val lineage = TurnCheckpoint.decodeTurn(child, run.state).lineage
         val receipt = ChildReceipt(completed = true, "reserved the lamp", null, ChildCharge.NONE)
         store.withRunLease(child) {
-            store.saveRun(child, RunStatus.Finished, TurnCheckpoint.finished(aliceOwner, lineage, receipt), run.version)
+            store.saveRun(child, RunStatus.Finished, TurnCheckpoint.finished(aliceOwner, "0".repeat(64), lineage, receipt), run.version)
         }
 
         val read = output(parent().resume("r1", alice, aliceOwner))

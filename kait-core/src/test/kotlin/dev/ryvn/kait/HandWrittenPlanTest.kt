@@ -9,6 +9,7 @@ import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Ignore
 import kotlin.test.Test
@@ -78,7 +79,7 @@ class HandWrittenPlanTest {
 
         assertEquals(ExecutionConflictReason.RunFinished, stuck.reason)
         assertEquals(listOf("charge 7 plan-1/step-0:0:0"), effects, "the approved refund never runs")
-        assertEquals("""{"kaitTurn":5,"owner":{"principal":"ann","tenant":"acme"},"phase":"finished"}""", store.loadRun("plan-1/step-0")!!.run.state.toString())
+        assertEquals(finishedTurnFields, store.loadRun("plan-1/step-0")!!.run.state.jsonObject.keys, "the finished step keeps no answer")
     }
 
     @Test

@@ -33,7 +33,8 @@ results, no outcomes and no idempotency keys.
 | Made in an earlier turn of the same conversation | no |
 
 A turn that paused and was resumed keeps its list, so the calls before the pause are named too. After a pause one case
-is wrong: a read that a middleware answered in the step that paused [is named](limitations.md).
+is wrong: a read that a middleware answered in the step in which 0.2.0-alpha.2 paused the turn
+[is named](limitations.md).
 
 The count in the message of KAIT-E101 ("2 tool call(s) ran") is the size of this list.
 `CompletedToolCallsTest`, `TruncatedToolCallTest` and `SettlementProductTest` check these rules.
@@ -54,6 +55,52 @@ val answer = try {
     }
 }
 ```
+
+## Which calls a run made, and whether every write went through
+
+Experimental. `AgentResult.toolCalls` has one `RunToolCall` for each tool call of the run that is over, in the order the
+model made them: the tool, whether it writes, its outcome, whether its handler was called, and the idempotency key of a
+write.
+`KaitException.toolCalls` has the same list for a run that failed.
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/errors/RunToolCalls.kt#every-write -->
+```kotlin
+val result = agent.invoke("Refund order 7")
+val answer = if (result.allWritesCompleted) {
+    "Refunded."
+} else {
+    "Not sure: " + result.toolCalls.filter { it.writes }.joinToString { "${it.toolName} ${it.outcome}" }
+}
+```
+
+`allWritesCompleted` is true when the run made a write and, for each tool and idempotency key, the last write completed
+in its handler. So it is false, and `toolCalls` says why, when
+
+- the run made no write;
+- a write failed, was refused or has an unknown outcome, and no later write with its key completed;
+- a write was refused before it had a key, also when the model corrected it and the next one completed;
+- a `wrapToolCall` middleware answered a write without calling its tool;
+- a call went to a child agent, even when every write of the child completed: they are in the child's own run
+  (`childRunId`);
+- the calls are not all known: 0.2.0-alpha.2 stored the turn after it had made calls. `allToolCallsRecorded` is then
+  false, and `toolCalls` begins where this version went on.
+
+It speaks of the calls the model made. A write of your own code, in a handler, a middleware or a `durableStep`, is not in
+it. Without an execution store it holds as well, but nothing is left to ask once the process stops.
+
+When the process is gone, ask the store. `toolWrites()` reads the writes of a run from its steps, and `listRuns` finds the
+run by the idempotency key of a write:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/errors/RunToolCalls.kt#by-key -->
+```kotlin
+val outcomes = store.listRuns(limit = 10, idempotencyKey = key).flatMap { run ->
+    store.loadRun(run.runId)?.toolWrites().orEmpty().filter { it.idempotencyKey == key }.map { it.outcome }
+}
+```
+
+An empty list does not say that the write was never made: `invoke` and `stream` store no steps, and a deleted run is
+gone. A key of more than 512 characters is found by reading every step of the JDBC store, so keep keys short.
+`RunToolCallsTest`, `StoredToolWritesTest` and `StepColumnsContract` check these rules.
 
 ## Where the rest is
 

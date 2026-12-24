@@ -1,8 +1,11 @@
 package dev.ryvn.kait.openai
 
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelRequest
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.manifestJson
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -35,6 +38,16 @@ class ApiKeyTest {
         val model = openAi("m", apiKey, baseUrl = baseUrl, httpClient = client)
         model.complete(ModelRequest(model = model, messages = listOf(Message.User("Hi"))))
         return sent.removeAt(sent.lastIndex)
+    }
+
+    @OptIn(ExperimentalKaitApi::class)
+    @Test
+    fun `the agent manifest names the model and holds neither the key nor the server`() {
+        val model = openAi("gpt-6-luna", ApiKey(secret), baseUrl = "https://gateway.example.com/v1", httpClient = client)
+        assertEquals("gpt-6-luna", model.modelName)
+        val manifest = createAgent(model) {}.manifestJson()
+        assertTrue("\"name\": \"gpt-6-luna\"" in manifest, manifest)
+        assertFalse(secret in manifest || "example.com" in manifest, manifest)
     }
 
     @Test

@@ -7,6 +7,7 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunOutcome
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
@@ -48,7 +49,8 @@ import java.util.Base64
  * (API and engine) for your tests: kait-test is compiled against JUnit Jupiter API 5.10 but does not bring it, so
  * `FakeModel` users get no JUnit. Override [openSameStorage] to return a store on a new connection or data source over the same storage, so
  * the concurrency and restart cases cross instances. Hooks run on the test thread; [disposeStore] runs after every
- * case, including failures, and a hook exception fails the case.
+ * case, including failures, and a hook exception fails the case. A store that does not implement `listRuns` passes the case
+ * about it when every such call throws KAIT-E245, as the default does.
  */
 @ExperimentalKaitApi
 public abstract class ExecutionStoreContract {
@@ -834,6 +836,49 @@ public abstract class ExecutionStoreContract {
             next,
         )
         assertEquals(emptyList<RunSnapshot>(), last)
+    }
+
+    @Test
+    public fun `listing runs pages through all of them, finished ones too, and each filter narrows the list`(): Unit = runBlocking {
+        fun ids(runs: List<RunSnapshot>): List<String> = runs.map { it.runId }
+        suspend fun codeOf(list: suspend () -> List<RunSnapshot>): String? = try {
+            list()
+            null
+        } catch (refused: KaitConfigurationException) {
+            refused.code
+        }
+        // A store that cannot list its runs says so whatever it is asked: an empty list would read as "there is none".
+        if (codeOf { store.listRuns(limit = 1) } == "KAIT-E245") {
+            assertEquals("KAIT-E245", codeOf { store.listRuns(limit = 10, status = RunStatus.Finished) })
+            assertEquals("KAIT-E245", codeOf { store.listRuns(limit = 10, idempotencyKey = "order-7") })
+            return@runBlocking
+        }
+        suspend fun paid(runId: String, status: RunStatus, vararg keys: String): Long {
+            var version = store.saveRun(runId, RunStatus.Running, state(runId), RunSnapshot.NO_VERSION)
+            keys.forEachIndexed { at, key -> version = store.startStep(runId, StepKey("pay-$at", 1), json("tool" to "pay", "idempotencyKey" to key), version) }
+            return store.saveRun(runId, status, state("$runId saved"), version)
+        }
+        val r1 = paid("r1", RunStatus.Finished, "order-7", "order-8")
+        val r2 = paid("r2", RunStatus.Waiting)
+        paid("r3", RunStatus.Running, "order-7", "order-7")
+        paid("r4", RunStatus.Finished, "order-70")
+
+        val first = store.listRuns(limit = 2)
+        assertEquals(
+            listOf(RunSnapshot("r1", RunStatus.Finished, state("r1 saved"), r1), RunSnapshot("r2", RunStatus.Waiting, state("r2 saved"), r2)),
+            first,
+        )
+        assertEquals(listOf("r3", "r4"), ids(store.listRuns(limit = 2, afterRunId = first.last().runId)))
+        assertEquals(emptyList<String>(), ids(store.listRuns(limit = 2, afterRunId = "r4")))
+        assertEquals(listOf("r1", "r4"), ids(store.listRuns(limit = 10, status = RunStatus.Finished)))
+        assertEquals(listOf("r2"), ids(store.listRuns(limit = 10, status = RunStatus.Waiting)))
+        assertEquals(listOf("r1", "r3"), ids(store.listRuns(limit = 10, idempotencyKey = "order-7")))
+        assertEquals(listOf("r1"), ids(store.listRuns(limit = 1, idempotencyKey = "order-7")))
+        assertEquals(listOf("r3"), ids(store.listRuns(limit = 10, afterRunId = "r1", idempotencyKey = "order-7")))
+        assertEquals(listOf("r3"), ids(store.listRuns(limit = 10, status = RunStatus.Running, idempotencyKey = "order-7")))
+        assertEquals(emptyList<String>(), ids(store.listRuns(limit = 10, idempotencyKey = "order")))
+        rejects { store.listRuns(limit = 0) }
+        rejects { store.listRuns(limit = 10, idempotencyKey = "order\u0000") }
     }
 
     @Test

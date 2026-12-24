@@ -699,7 +699,7 @@ For a run whose process stopped while its `charge-card` step was
 charging the card, it prints one line:
 
 ```text
-{"summary":{"status":"incomplete","lastCode":null,"next":"reconcile","uncertain":["o1"]},"format":1,"table":1,"recordId":"3b0f6d2a-5c1e-4f7a-9d2b-8e4c1a7f0b65","coverage":"fromCreation","through":1,"events":[{"seq":0,"atMs":1803891600000,"kind":"run.created","version":1},{"seq":1,"atMs":1803891600000,"kind":"step.started","op":"o1","version":2,"write":true}]}
+{"summary":{"status":"incomplete","lastCode":null,"next":"reconcile","uncertain":["o1"]},"read":{"atMs":1803891600000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":false},"format":2,"table":2,"recordId":"3b0f6d2a-5c1e-4f7a-9d2b-8e4c1a7f0b65","coverage":"fromCreation","through":2,"events":[{"seq":0,"atMs":1803891600000,"kind":"run.created","version":1,"status":"Running"},{"seq":1,"atMs":1803891600000,"kind":"config.used","config":"b923c3ee493209f0160397db94f757209aa016eab2335a52a3c755ced83bf3a4"},{"seq":2,"atMs":1803891600000,"kind":"step.started","op":"o1","version":2,"write":true}]}
 ```
 
 The summary comes first. `status` is `running`, `paused`,
@@ -771,7 +771,8 @@ tool call, the same for its attempts and retries:
 
 | Kind | Fields | Recorded when |
 |---|---|---|
-| `model.started`, `model.completed`, `model.failed` | `call`, `step`; token counts when completed, `code` when failed | a model call starts and ends, its retries included |
+| `config.used` | `config`, the SHA-256 of the configuration | before the first thing a `start`, a `resume` or a run scope does, as in [which configuration a run worked under](#which-configuration-a-run-worked-under) |
+| `model.started`, `model.completed`, `model.failed` | `call`, `step`; `offered` when the model was offered other tools than the configuration's; token counts when completed, `code` when failed | a model call starts and ends, its retries included |
 | `attempt.started`, `attempt.completed`, `attempt.failed` | `call`, `attempt`, `target` (`model` or `tool`); `durationMs` when ended; `code` and HTTP `status` when failed | one provider request or one handler run starts and ends |
 | `retry.scheduled`, `retry.abandoned` | `call`, `attempt`; `delayMs`, `source` (`policy`, or `header` for a provider's retry hint) and `code` when scheduled | a failed attempt is retried after a wait, or it is not: the retries ran out, or the wait was over `maxRetryAfter` or the run's end |
 | `tool.proposed` | `op`, `call`, `traversal`, `write`; `within`, the step's alias, for a call made in the block of a durable step | the model's tool call reaches the agent, one that is refused at once included, such as a call from a reply that was cut off |
@@ -782,7 +783,8 @@ tool call, the same for its attempts and retries:
 | `error.raised` | `code`, `op` | a durable step's block threw, on its last attempt |
 | `run.returned`, `run.failed`, `run.cancelled` | `version`; `code` when failed or cancelled | a scope returned or a turn paused; the turn or scope failed or was cancelled. A turn that completed records none of them: `run.finished` is its end |
 
-A plain read tool call adds six events and a model call four. When an
+A plain read tool call adds six events, a model call four, and each
+`start`, `resume` or run scope that does something one. When an
 event before a handler cannot be written the call fails and its
 handler does not run. When one after a write's handler cannot be
 written, a write with a step of its own, whose end that step already
@@ -815,8 +817,9 @@ the summary built from it, name a child agent's write by the child's
 run id, the tool's name and the step id, because that is what you need
 to reconcile it, and never by its arguments or its result. The child's
 run id is a hash (`kait:child:v1:` and 64 hex digits) and the step id
-counts the model step and the call (`tool-call:0:1`), so the tool's
-name is the only word of your own in a record. Every other step or
+counts the model step and the call (`tool-call:0:1`). `offered` of a
+`model.started` event names tools too. So names of tools are the only
+words of your own in a record. Every other step or
 tool call shows as `o1`, `o2`, an approval as `a1` and an idempotency
 key as `k1`, numbered in the order the run first named them; the store
 keeps the map from those to the real ids, and to a hash of the key, to
@@ -832,6 +835,59 @@ KAIT-E126 `RunNotFound` for a run the store does not have, and
 KAIT-E228 for a record it cannot replay, naming the first bad event;
 it never renumbers or drops one. What the store writes for it and how
 long it keeps it: [stores](stores.md#run-records).
+
+### Which configuration a run worked under
+
+Experimental. `agent.manifest()` says how an agent is set up: its tools
+with their descriptions and schemas, restrictions, middleware, limits,
+model and stores, and the version of Kait. It holds what your code
+declares, and no key, URL, prompt or argument. Each `start`, `resume`
+and run scope names in the run's record the manifest it works under,
+before it asks a model or runs a tool, and the store keeps each
+manifest once. After a deploy between a pause and its `resume`, the run
+shows both:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#run-configurations -->
+```kotlin
+val used = store.runConfigurations("order-7")
+if (used.size > 1) println("order-7 worked under ${used.size} configurations")
+if (used.lastOrNull() != agent.manifest()) println("the agent has changed since")
+```
+
+They come in the order the run used them, one that did not change once.
+An entry is null for work under a configuration that was not recorded,
+as all work of 0.2.0-alpha.2 is: Kait does not guess it from the agent
+you have now. The list is empty for a run that has done nothing yet.
+A `resume` under other tools, rules or limits is recorded and not
+refused for that; what it does refuse is KAIT-E221 in
+[errors](errors.md). A run scope names the store it was given.
+
+### What an agent leaves open
+
+Experimental. The last field of the manifest, `notEstablished`, lists
+what this setup cannot tell you or does not do, so read it before you
+rely on an agent that writes:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#not-established -->
+```kotlin
+for (row in agent.manifest().getValue("notEstablished").jsonArray) {
+    println("${row.jsonObject["where"]}: ${row.jsonObject["says"]}")
+}
+```
+
+`where` names the tools, the middleware or the store that a row is
+about, and is empty for the whole agent. `class` is `takenOver` when
+somebody else answers for it, `weaker` when it holds in part,
+`cannotBeVerified` when it may hold and Kait cannot tell, and `lost`
+when it does not hold. `faults` names the faults with which
+[`verifyWrites`](guide/verify.md) can show it in your application, and
+is empty when it cannot. The list is complete over what this version of
+Kait looks at, not over your application: it is made from names and
+flags, never from your code. It is about the setup, so it is the same
+before and after a run. For one run,
+[`allWritesCompleted`](completed-tool-calls.md#which-calls-a-run-made-and-whether-every-write-went-through)
+of its result says whether its writes are known to have completed, and
+its record says what became of each.
 
 ## The serializer
 

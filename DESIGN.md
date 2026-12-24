@@ -105,9 +105,10 @@ question below remains an open design decision.
   defaults hide middleware order/checkpointing/retry safety; deletion,
   payment, cross-service writes, unsafe retry surface actively.
 - **Development infrastructure.** Experimental agent manifest
-  shipped (`agent.manifest()`, opt-in, schemaVersion 1: tools with
-  `writes`/`allow` presence and approval, restrictions, middleware,
-  provider kind, limits with their scope);
+  shipped (`agent.manifest()`, opt-in, schemaVersion 2: tools with
+  their schema, origin, `writes`/`allow` presence and approval,
+  restrictions, middleware, model, stores, limits with their scope,
+  and in `notEstablished` what that setup leaves open);
   verifiable recipes and MCP adapter via standard SDKs remain
   proposals; optional modules only, core holds execution model and
   contracts.
@@ -388,6 +389,8 @@ every other artifact has its own subpackage
   | KAIT-E237 | `readPdf` stopped at one of its limits, which the message names: file size, pages, characters, unpacked data, the table of a font or time, or while four earlier reads had not stopped yet; no page returned (`KaitConfigurationException`, kait-rag-pdf, experimental) |
   | KAIT-E238 | `readPdf` found no text on any page, as in a scan; nothing to index (`KaitConfigurationException`, kait-rag-pdf, experimental) |
   | KAIT-E239 | `readChildren` refused the call before any branch ran, and nothing was stored: no branch, more than 16, a blank key, a key that holds `/`, two branches with one key, an n of `Keep.first` or `Keep.atLeast` below 1 or above the number of branches, or an answer type without a serializer or with an interface or open class in it (`KaitConfigurationException`, kait-strategies, experimental) |
+  | KAIT-E245 | An execution store that does not list its runs by status or idempotency key (the default `listRuns`); no run was looked for (`KaitConfigurationException`, experimental) |
+  | KAIT-E246 | An execution store that does not keep the configurations its runs used (the default `RunRecords.runConfigurations`); nothing was read (`KaitConfigurationException`, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 
@@ -432,9 +435,11 @@ every other artifact has its own subpackage
   `idempotencyKey` (a key function or `repeat = WriteRepeat.NewWrite`); there is no bare
   `tool`. Agent-wide rules use `restrictTools(name) { ... }`.
   `agent.manifest()` / `agent.manifestJson()` (experimental,
-  opt-in) expose the schemaVersion 1 agent manifest (per tool `writes`, `parallel`, `allow`,
-  `idempotencyKey`, `retryMaxAttempts`, and `timeoutSeconds` and `approval` when set; top-level `restrictions`
-  names in evaluation order; middleware, provider kind, limits, each with its scope in `limits.declared`)
+  opt-in) expose the schemaVersion 2 agent manifest (per tool `writes`, `parallel`, `allow`,
+  `idempotencyKey`, `retryMaxAttempts`, its `parameters` and `origin`, and `timeoutSeconds`, `approval` and
+  `delegatesTo` when set; top-level `restrictions`
+  names in evaluation order; middleware with its `origin`, provider kind and model name, `stores`, `kaitVersion`,
+  limits, each with its scope in `limits.declared`, and `notEstablished`, what the setup leaves open)
   for tooling and coding agents.
 - API stability: library modules compile with `explicitApi()`.
   `@ExperimentalKaitApi` (opt-in, may change before 1.0) currently

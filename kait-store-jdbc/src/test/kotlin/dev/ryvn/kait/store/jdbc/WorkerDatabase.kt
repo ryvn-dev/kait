@@ -8,6 +8,8 @@ import dev.ryvn.kait.released.StoredRunsWriter
 import dev.ryvn.kait.released.Worker
 import dev.ryvn.kait.released.WorkerProcess
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import java.nio.file.Files
 
@@ -49,15 +51,28 @@ internal class WorkerDatabase(
         }
     }
 
+    /** This build's store over this database, for a test that works on it in its own process. */
+    fun store(): JdbcExecutionStore = JdbcExecutionStore(database.dataSource(), database.dialect, database.prefix)
+
     /**
      * Reads back the record of every run in this database and throws where one does not replay (KAIT-E228), as
-     * `RunRecordsReplayExtension` does for the runs a test records in its own process.
+     * `RunRecordsReplayExtension` does for the runs a test records in its own process. A record in format 1 must say the same
+     * when it is read as format 2, as it is once this version adds an event to it.
      */
     fun replayEveryRecord() = runBlocking {
-        val store = JdbcExecutionStore(database.dataSource(), database.dialect, database.prefix)
+        val store = store()
         val runs = database.rows("SELECT run_id FROM ${database.prefix}runs").map { it.single()!! }
         check(runs.isNotEmpty()) { "This database holds no run." }
-        for (run in runs) store.runRecord(run)
+        for (run in runs) {
+            val record = store.runRecord(run)
+            if (record["format"] != JsonPrimitive(1)) continue
+            val later = JsonObject(record + mapOf("format" to JsonPrimitive(2), "table" to JsonPrimitive(2)))
+            for (live in everyLiveness) {
+                check(replayRunRecord(run, record).summary(live) == replayRunRecord(run, later).summary(live)) {
+                    "The record of run '$run' says something else when it is read as format 2: $record"
+                }
+            }
+        }
     }
 
     private fun dropAll() = when (database.dialect) {
@@ -77,6 +92,14 @@ internal class WorkerDatabase(
     private companion object {
         const val STARTED_AHEAD = 3
 
+        val everyLiveness = listOf(false, true).let { flags ->
+            flags.flatMap { lease ->
+                flags.flatMap { step ->
+                    flags.flatMap { waits -> flags.map { RecordLiveness(lease, step, waits, runFinished = it) } }
+                }
+            }
+        }
+
         /** How far behind a victim's clock is, in seconds, so that the lease of the step it started is over. */
         const val AN_HOUR = 3_600L
     }
@@ -92,7 +115,7 @@ internal object ReleasedRuns {
 /** Whose jars a worker process runs on, and the newest format of a stored turn those read and write. */
 internal enum class Build(val turnFormat: Int) {
     Released(turnFormat = 5),
-    Current(turnFormat = 5),
+    Current(turnFormat = 6),
     ;
 
     val classpath: String

@@ -14,7 +14,7 @@ import kotlin.time.DurationUnit
 
 @OptIn(ExperimentalKaitApi::class)
 internal fun agentManifest(
-    providerKind: String,
+    model: ChatModel,
     tools: List<Tool>,
     middleware: List<AgentMiddleware<*>>,
     maxSteps: Int,
@@ -30,10 +30,11 @@ internal fun agentManifest(
     modelCallTimeout: Duration? = null,
     toolCallTimeout: Duration? = null,
 ): JsonObject = buildJsonObject {
-    put("schemaVersion", 1)
+    put("schemaVersion", 2)
     put("kind", "kait.agent-manifest")
     putJsonObject("model") {
-        put("providerKind", providerKind)
+        put("providerKind", model.providerKind)
+        put("name", model.modelName)
     }
     putJsonArray("tools") {
         for (tool in tools) {
@@ -58,6 +59,8 @@ internal fun agentManifest(
                             put("approverRule", true)
                         }
                     }
+                    put("parameters", tool.parameters)
+                    put("origin", tool.origin.name.lowercase())
                 },
             )
         }

@@ -59,6 +59,9 @@ internal open class StoreCalls(private val store: ExecutionStore, private val fa
     override suspend fun listResumableRuns(limit: Int, afterRunId: String?): List<RunSnapshot> =
         made { store.listResumableRuns(limit, afterRunId) }
 
+    override suspend fun listRuns(limit: Int, afterRunId: String?, status: RunStatus?, idempotencyKey: String?): List<RunSnapshot> =
+        made { store.listRuns(limit, afterRunId, status, idempotencyKey) }
+
     override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long =
         made { store.saveRun(runId, status, state, expectedVersion) }
 

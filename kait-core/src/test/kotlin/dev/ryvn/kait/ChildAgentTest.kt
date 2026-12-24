@@ -46,7 +46,7 @@ class ChildAgentTest {
         assertEquals(30, turn.result.usage.inputTokens)
         assertEquals(6, turn.result.usage.outputTokens)
         assertEquals(4, turn.result.providerAttempts)
-        assertEquals(setOf("kaitTurn", "owner", "phase"), store.loadRun("r1")!!.run.state.jsonObject.keys)
+        assertEquals(finishedTurnFields, store.loadRun("r1")!!.run.state.jsonObject.keys)
     }
 
     @Test

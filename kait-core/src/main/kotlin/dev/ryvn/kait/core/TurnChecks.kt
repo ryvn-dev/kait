@@ -17,6 +17,7 @@ import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolCall
+import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -99,11 +100,21 @@ internal fun TurnCheckpoint.withRecordedEnds(stored: StoredRun): TurnCheckpoint 
     is TurnCheckpoint.Started, is TurnCheckpoint.Committing -> this
 }
 
+/** This call, when its turn kept its outcome as unknown, as [stored] says now that it ended. */
+private fun SettledCall.withRecordedEnd(stored: StoredRun): SettledCall {
+    if (!writes || outcome != ToolCallOutcome.Unknown) return this
+    return when (val record = stored.toolRecord(turnStep(at.step, at.index))) {
+        is StepRecord.Completed -> endedAs(ToolCallOutcome.Completed)
+        is StepRecord.Failed -> endedAs(recordedResult(callId, record.error, completed = false).outcome)
+        is StepRecord.Started, null -> this
+    }
+}
+
 /** [withRecordedEnds] of a turn whose model answered last in model step [lastAnswer], once in each step. */
 private fun TurnProgress.withRecordedEnds(stored: StoredRun, lastAnswer: Int): TurnProgress {
     var step = lastAnswer - messages.count { it is Message.Assistant }
     var calls = emptyList<ToolCall>()
-    return withMessages(
+    return withEnds(
         messages.map { message ->
             if (message is Message.Assistant) {
                 step++
@@ -111,6 +122,7 @@ private fun TurnProgress.withRecordedEnds(stored: StoredRun, lastAnswer: Int): T
             }
             if (message is Message.ToolOutput && message.isError) message.withRecordedEnd(stored, step, calls) else message
         },
+        settled.map { it.withRecordedEnd(stored) },
     )
 }
 

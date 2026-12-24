@@ -227,6 +227,7 @@ class ShortenedHistoryTest {
             val decision = turn.paused()
             // Format 4 named the discarded messages by position and kept the size of the history the turn had loaded.
             turn.rewrite {
+                it.becomeFormatFive()
                 it["kaitTurn"] = JsonPrimitive(4)
                 it.remove("messageIds")
                 it["discarded"] = JsonArray(listOf(JsonPrimitive(1), JsonPrimitive(2)))

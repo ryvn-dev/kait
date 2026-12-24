@@ -9,6 +9,7 @@ import dev.ryvn.kait.RunOutcome
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.released.Database
 import dev.ryvn.kait.runScope
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
@@ -168,6 +169,6 @@ class PostgresLiveOwnerReconcileTest : JdbcLiveOwnerReconcileTest() {
     override fun newDataSource(): DataSource = PostgresTestDatabase.dataSource()
 
     override fun disposeStorage() {
-        PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases").map { tablePrefix + it }.toTypedArray())
+        PostgresTestDatabase.dropTables(*Database.storeTables.map { tablePrefix + it }.toTypedArray())
     }
 }

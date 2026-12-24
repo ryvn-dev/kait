@@ -100,19 +100,15 @@ class TurnLimitsTest {
         val agent = desk.agent(TurnScript(calls(search("c1"), book("c2"))).model(), store, use = use)
         assertIs<Turn.AwaitingApproval>(agent.start("Book it", alice, "r1", owner = aliceOwner))
 
-        val stored = store.loadRun("r1")!!.run.state.jsonObject.getValue("limitCounts").jsonObject.mapValues { it.value.jsonPrimitive.int }
-        // Format 5, which 0.2 reads too: a key it does not find there starts its limit from zero.
-        assertEquals(
-            setOf("toolCalls:search_hotels@0", "modelCalls@1", "toolCalls@2", "toolCalls:add_note@3", "toolCalls:search_hotels@4", "toolCalls@5"),
-            stored.keys,
-        )
+        val stored = store.loadRun("r1")!!.run.state.jsonObject.getValue("limits").jsonObject
         val declared = agent.manifest().getValue("limits").jsonObject.getValue("declared").jsonArray
             .map { it.jsonObject.getValue("name").jsonPrimitive.content }.filter { "Calls" in it && it != "retries" }
         assertEquals(
             listOf("toolCalls:search_hotels#1", "modelCalls#1", "toolCalls#1", "toolCalls:add_note#1", "toolCalls:search_hotels#2", "toolCalls#2"),
             declared,
         )
-        assertEquals(declared.toSet(), limitCountsByName(stored).keys)
+        assertEquals(declared.toSet(), stored.keys)
+        assertEquals(1, stored.getValue("toolCalls:search_hotels#2").jsonObject.getValue("used").jsonPrimitive.int)
     }
 
     @Test

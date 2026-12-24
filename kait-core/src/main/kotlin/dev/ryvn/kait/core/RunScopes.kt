@@ -50,6 +50,7 @@ internal class RunScopes<C>(
     private val toolsByName: Map<String, Tool>,
     private val toolPipeline: ToolPipeline<C>,
     private val modelCaller: ModelCaller<C>,
+    private val configurationIn: (ExecutionStore) -> AgentConfiguration,
 ) {
     private val model: ChatModel = spec.model
     private val timeout: Duration? = spec.timeout
@@ -84,7 +85,7 @@ internal class RunScopes<C>(
         val cutOff = java.util.concurrent.ConcurrentHashMap<Int, Set<String>>()
         val operationIds = OperationIds()
         val coroutines = ScopeCoroutines(id)
-        val durable = executionStore?.let { DurableRunState(it, id, currentCoroutineContext()) }
+        val durable = executionStore?.let { DurableRunState(it, id, currentCoroutineContext()) { configurationIn(it) } }
         val hooks = object : ScopeHooks {
             override suspend fun <R> run(block: suspend () -> R): R = scopeRun(context, step, ::scopeUsage, block)
         }
@@ -108,7 +109,9 @@ internal class RunScopes<C>(
                     inStep == null && reading == null -> ToolPortPlace.StoredOutsideStep
                     else -> ToolPortPlace.StoredInStep
                 }
-                toolPipeline.execute(ToolInvocation.port(call, context, operationId, place, reply, offered[callStep], emit))
+                toolPipeline.execute(
+                    ToolInvocation.port(call, context, operationId, CallPosition(callStep, index), place, reply, offered[callStep], emit),
+                )
             },
             usageOf = ::scopeUsage,
             modelCalls = modelCalls,

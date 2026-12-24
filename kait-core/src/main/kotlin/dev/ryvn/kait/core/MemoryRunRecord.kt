@@ -19,6 +19,9 @@ internal class MemoryRunRecord {
     private val aliases = HashMap<Pair<String, String>, String>()
     private val counts = HashMap<String, Long>()
 
+    /** The documents of the configurations the run used, by their hashes. */
+    val configurations = HashMap<String, JsonObject>()
+
     fun hasRoom(events: Int = 1): Boolean = this.events.size + events <= MAX_RUN_EVENTS
 
     /** Records [input] at [atMs], under [eventId] when appendRunEvent gave one, giving each new source key the next alias. */
@@ -30,6 +33,7 @@ internal class MemoryRunRecord {
         val payload = storedRunEvent(input, mapped)
         events += StoredRunEvent(events.size.toLong(), recordTime(atMs), payload)
         if (eventId != null) appended[eventId] = payload
+        input.document?.let { configurations[configOf(it)] = it }
     }
 
     /**

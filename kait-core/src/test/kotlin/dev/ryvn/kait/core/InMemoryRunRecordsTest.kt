@@ -4,7 +4,9 @@ package dev.ryvn.kait.core
 
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.Test
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class InMemoryRunRecordsTest : RunRecordsContract() {
     private var store = InMemoryExecutionStore()
@@ -61,6 +64,20 @@ class InMemoryRunRecordsTest : RunRecordsContract() {
         store.saveRun("gone", RunStatus.Finished, state, v)
         repeat(3) { store.saveRun("other-$it", RunStatus.Running, state, RunSnapshot.NO_VERSION) }
         assertEquals(ExecutionConflictReason.RunNotFound, assertFailsWith<ExecutionConflictException> { store.runRecord("gone") }.reason)
+    }
+
+    @Test
+    fun `a store of a user that keeps no configurations says so instead of answering that there are none`() = runBlocking {
+        val kept = recordStore()
+        val older = object : ExecutionStore by kept, RunRecords {
+            override suspend fun runRecord(runId: String): JsonObject = kept.runRecord(runId)
+
+            override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) = kept.appendRunEvent(runId, eventId, event)
+        }
+        older.saveRun("trip", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        val refused = assertFailsWith<KaitConfigurationException> { older.runConfigurations("trip") }
+        assertEquals("KAIT-E246", refused.code)
+        assertTrue("runConfigurations" in refused.message!!, refused.message)
     }
 
     private val state = JsonObject(emptyMap())

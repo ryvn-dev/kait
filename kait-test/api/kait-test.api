@@ -105,6 +105,7 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun listing approvals narrows by run, tenant, principal and expiry, each filter given ()V
 	public final fun listing approvals pages through unfinished runs by expiry, in every state, an expired one read as expired ()V
 	public final fun listing resumable runs pages through running and waiting runs only ()V
+	public final fun listing runs pages through all of them, finished ones too, and each filter narrows the list ()V
 	public final fun load of an unknown run returns null ()V
 	protected fun openSameStorage (Ljava/time/Clock;)Ldev/ryvn/kait/ExecutionStore;
 	public final fun openStore ()V
@@ -122,6 +123,7 @@ public final class dev/ryvn/kait/test/FakeModel : dev/ryvn/kait/ChatModel {
 	public fun <init> (Ljava/util/List;)V
 	public fun <init> (Lkotlin/jvm/functions/Function2;)V
 	public fun complete (Ldev/ryvn/kait/ModelRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getModelName ()Ljava/lang/String;
 	public fun getProviderKind ()Ljava/lang/String;
 	public final fun getRemainingSteps ()I
 	public final fun getRequests ()Ljava/util/List;
@@ -215,6 +217,7 @@ public abstract class dev/ryvn/kait/test/FaultyStore : dev/ryvn/kait/ExecutionSt
 	public final fun getStopped ()Z
 	public fun listApprovals (ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun listResumableRuns (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun listRuns (ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun loadApproval (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun loadRun (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun loseAnswer (Ldev/ryvn/kait/test/StorePoint;I)V

@@ -96,7 +96,7 @@ internal suspend fun executeWithRetry(
                 if (watch == null) handler() else watch.watching(handler)
             }
         } catch (e: Throwable) {
-            if (started != null) trace?.attemptFailed(attempt, started, e)
+            started?.let { trace?.attemptFailed(it, e) }
             if (e is CancellationException || e is UnknownToolOutcomeException || e is ToolDeniedException ||
                 e is KaitConfigurationException || isFatal(e)
             ) {
@@ -108,7 +108,7 @@ internal suspend fun executeWithRetry(
                 e.after(earlier)
                 if (policy != null && retryable) {
                     logToolRetriesExhausted(request.runId, request.name, e, attempt)
-                    trace?.retryAbandoned(attempt, e)
+                    started?.let { trace?.retryAbandoned(it, e) }
                     exhausted()
                 }
                 // A ToolException says only that its own attempt did nothing; an earlier attempt may have landed.
@@ -119,7 +119,7 @@ internal suspend fun executeWithRetry(
             if (e !is ToolException) openAttempt = true
             logToolRetry(request.runId, request.name, e, attempt, wait)
             try {
-                trace?.retryScheduled(attempt, wait, e)
+                started?.let { trace?.retryScheduled(it, wait, e) }
             } catch (failure: Throwable) {
                 throw ending(failure).also { it.addSuppressed(e) }
             }
@@ -142,7 +142,7 @@ internal suspend fun executeWithRetry(
         if (returned != null) {
             if (started != null) {
                 try {
-                    trace?.attemptCompleted(attempt, started)
+                    trace?.attemptCompleted(started)
                 } catch (e: Throwable) {
                     // The attempt ran: a write that cannot be shown to have ended has an unknown outcome.
                     openAttempt = true

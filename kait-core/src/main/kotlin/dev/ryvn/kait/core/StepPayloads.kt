@@ -90,3 +90,7 @@ internal fun toolStepPayload(outcome: ToolCallOutcome, text: String): JsonObject
     put("outcome", outcome.name.lowercase())
     put("text", text)
 }
+
+/** The end of a call of [tool] refused with [text] before its write started, so that no intent names the tool. */
+internal fun refusedStepPayload(tool: String, text: String): JsonObject =
+    JsonObject(toolStepPayload(ToolCallOutcome.Rejected, text) + ("tool" to JsonPrimitive(tool)))

@@ -29,11 +29,13 @@ import kotlinx.serialization.json.JsonObject
 public interface RunRecords : ExecutionStore {
     /**
      * Returns the record of run [runId]: `summary` first, holding `status`, `lastCode`, `next` and `uncertain`, then
-     * `format`, `table`, `recordId`, `coverage`, `through` (the last sequence, -1 for none) and `events` in sequence
-     * order, each with `seq`, `atMs` on the store's time and `kind`. `next` is one of `reconcile`, `wait`, `inspect`,
-     * `decide`, `resume` and `done`, and `uncertain` lists the steps and tool calls whose write may have landed with no
-     * outcome recorded, oldest first; `childWrites`, there only when a child agent left such a write, names each by the
-     * child's `runId`, the `tool` and the `step` (docs/durable-steps.md, "What happened to this run?").
+     * `read`, `format`, `table`, `recordId`, `coverage`, `through` (the last sequence, -1 for none) and `events` in
+     * sequence order, each with `seq`, `atMs` on the store's time and `kind`. `next` is one of `reconcile`, `wait`,
+     * `inspect`, `decide`, `resume` and `done`, and `uncertain` lists the steps and tool calls whose write may have
+     * landed with no outcome recorded, oldest first; `childWrites`, there only when a child agent left such a write,
+     * names each by the child's `runId`, the `tool` and the `step` (docs/durable-steps.md, "What happened to this
+     * run?"). `read` holds what was true when the record was read and may change with time alone: `atMs`, `leaseLive`,
+     * `stepLeaseLive`, `awaitingDecision`, `approvalExpired` and `runFinished`.
      *
      * It changes nothing, and checks every event against the format before it answers: a record this version cannot
      * read, or one with a missing sequence or a move the transition table does not have, throws
@@ -48,7 +50,8 @@ public interface RunRecords : ExecutionStore {
      * is a new lowercase UUID; sending the same [eventId] with the same [event] again records nothing and returns.
      * [event] is `{"v":1,"kind":...,"data":{...},"refs":{...}}`: a kind the runtime records, the fields that kind lists
      * in docs/durable-steps.md, and in `refs` the private source key of an `op`, `approval`, `within` or `key`, which
-     * the store keeps apart and shows only as its alias.
+     * the store keeps apart and shows only as its alias. A `config.used` has in `refs`, as `config`, the document its
+     * hash is of: the store keeps it once, for [runConfigurations], in the same write as the event.
      *
      * Throws [KaitConfigurationException] KAIT-E228 for an event the format does not have, a field its kind does not
      * list, a kind only the store records, or an [eventId] already recorded with other content; and
@@ -58,4 +61,32 @@ public interface RunRecords : ExecutionStore {
      */
     @ExperimentalKaitApi
     public suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject)
+
+    /**
+     * Returns the configurations run [runId] worked under, in the order it used them: each is what `manifest()` was
+     * for the agent that started or resumed the run, one that did not change from one resume to the next is listed once,
+     * and one the run came back to is listed again. So `size > 1` says that the run went on under another configuration.
+     *
+     * An element is null for work under a configuration that was not recorded: work of a version before the record named
+     * one, or steps stored without an agent. A run of such a version that this one resumed has null first, and then the
+     * configuration it was resumed under. The list is empty for a run that did nothing yet. One case is not told apart: a
+     * durable step without a model or tool call, run by such a version in a run this one worked on before.
+     *
+     * A document holds what the application's code declares, such as the tools with their descriptions and schemas, the
+     * limits and the class names of the stores; no prompt, key, URL or text of a run. The store keeps one document per
+     * content for all runs, and keeps it after they are deleted.
+     *
+     * Throws [KaitConfigurationException] KAIT-E228 for a record this version cannot read or a document that is missing
+     * or is not the one its hash names, and [ExecutionConflictException] (KAIT-E126) with
+     * [ExecutionConflictReason.RunNotFound] for a run the store does not have. The default throws
+     * [KaitConfigurationException] KAIT-E246, for a store that does not keep the documents: an empty list would say that
+     * the run did nothing.
+     */
+    @ExperimentalKaitApi
+    public suspend fun runConfigurations(runId: String): List<JsonObject?> = throw KaitConfigurationException(
+        "KAIT-E246",
+        "This store does not keep the configurations its runs used, so the ones of this run were not read. Use " +
+            "InMemoryExecutionStore or JdbcExecutionStore, or implement runConfigurations in your store: keep the document " +
+            "appendRunEvent gets in refs.config, or forward the call to the store yours wraps.",
+    )
 }

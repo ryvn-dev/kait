@@ -10,6 +10,7 @@ import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.canonicalArgumentsHash
 import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.core.reconcileFailed
 import kotlinx.coroutines.CompletableDeferred
@@ -17,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
@@ -92,6 +94,13 @@ abstract class RunRecordsContract {
         )
     }
 
+    /** [record] without what its store read at the time it was asked for, which two reads differ in. */
+    protected fun stored(record: JsonObject): JsonObject = JsonObject(record - "read")
+
+    /** Which of the facts in the record's `read` hold. */
+    private fun readFacts(record: JsonObject): Set<String> =
+        record["read"]?.jsonObject.orEmpty().filter { (_, value) -> value == JsonPrimitive(true) }.keys
+
     protected suspend fun conflict(block: suspend () -> Unit): ExecutionConflictException {
         try {
             block()
@@ -121,20 +130,24 @@ abstract class RunRecordsContract {
         val store = recordStore()
         val version = store.saveRun("open", RunStatus.Running, state, RunSnapshot.NO_VERSION)
         val record = store.runRecord("open")
-        assertEquals(listOf("summary", "format", "table", "recordId", "coverage", "through", "events"), record.keys.toList())
+        assertEquals(listOf("summary", "read", "format", "table", "recordId", "coverage", "through", "events"), record.keys.toList())
         assertEquals(listOf("status", "lastCode", "next", "uncertain"), record["summary"]!!.jsonObject.keys.toList())
-        assertEquals(1L, record["format"]!!.jsonPrimitive.long)
-        assertEquals(1L, record["table"]!!.jsonPrimitive.long)
+        assertEquals(
+            listOf("atMs", "leaseLive", "stepLeaseLive", "awaitingDecision", "approvalExpired", "runFinished"),
+            record["read"]!!.jsonObject.keys.toList(),
+        )
+        assertEquals(2L, record["format"]!!.jsonPrimitive.long)
+        assertEquals(2L, record["table"]!!.jsonPrimitive.long)
         UUID.fromString(record["recordId"]!!.jsonPrimitive.content)
         assertEquals("fromCreation", record["coverage"]!!.jsonPrimitive.content)
         assertEquals(0L, record["through"]!!.jsonPrimitive.long)
         val created = events(record).single()
-        assertEquals(listOf("seq", "atMs", "kind", "version"), created.keys.toList())
+        assertEquals(listOf("seq", "atMs", "kind", "version", "status"), created.keys.toList())
         assertEquals(0L, created["seq"]!!.jsonPrimitive.long)
         assertEquals(version, created["version"]!!.jsonPrimitive.long)
         assertEquals(Triple("incomplete", "resume", emptyList<String>()), summary(record))
         assertEquals(JsonNull, record["summary"]!!.jsonObject["lastCode"])
-        assertEquals(record, store.runRecord("open"), "reading the record changed it")
+        assertEquals(stored(record), stored(store.runRecord("open")), "reading the record changed it")
     }
 
     @Test
@@ -319,7 +332,7 @@ abstract class RunRecordsContract {
         unreadable { store.appendRunEvent("refuse", "not-a-uuid", modelStarted(UUID.randomUUID().toString())) }
         unreadable { store.appendRunEvent("refuse", UUID.randomUUID().toString(), runEvent("run.finished", buildJsonObject { put("version", 9) })) }
         unreadable { store.appendRunEvent("refuse", UUID.randomUUID().toString(), runEvent("model.said", JsonObject(emptyMap()))) }
-        assertEquals(before, store.runRecord("refuse"))
+        assertEquals(stored(before), stored(store.runRecord("refuse")))
     }
 
     @Test
@@ -377,6 +390,101 @@ abstract class RunRecordsContract {
     }
 
     @Test
+    fun `a record names the status its run began with, and at its finish the steps left open and who finished it`() = runBlocking {
+        val store = recordStore()
+        fun turn(phase: String, by: String? = null) = buildJsonObject {
+            put("kaitTurn", 6)
+            put("phase", phase)
+            by?.let { put("by", it) }
+        }
+        val finishes = listOf(
+            state to "scope", JsonNull to "scope", turn("finished") to "turn", turn("abandoned", "finishRun") to "finishRun",
+            turn("abandoned", "expiry") to "expiry", turn("abandoned") to null,
+        )
+        finishes.forEachIndexed { index, (finish, by) ->
+            val runId = "finish-$index"
+            val status = if (index % 2 == 0) RunStatus.Running else RunStatus.Waiting
+            var v = store.saveRun(runId, status, state, RunSnapshot.NO_VERSION)
+            repeat(index) { v = store.startStep(runId, StepKey("charge", it + 1), state, v) }
+            if (index > 0) v = store.completeStep(runId, StepKey("charge", 1), state, v)
+            store.saveRun(runId, RunStatus.Finished, finish, v)
+
+            val shown = events(store.runRecord(runId))
+
+            assertEquals(status.name, shown.first()["status"]?.text(), runId)
+            assertEquals("run.finished", shown.last()["kind"]!!.text())
+            assertEquals((index - 1).coerceAtLeast(0).toLong(), shown.last()["openSteps"]?.jsonPrimitive?.long, runId)
+            assertEquals(by, shown.last()["by"]?.text(), runId)
+        }
+    }
+
+    @Test
+    fun `a step's start names the call of its intent, and its end says whether the lease that started it ended it`() = runBlocking {
+        val store = recordStore()
+        val leases = store as RunLeases
+        val call = UUID.randomUUID().toString()
+        val (own, left) = StepKey("own", 1) to StepKey("left", 1)
+        var v = RunSnapshot.NO_VERSION
+        leases.withRunLease("ends") {
+            v = store.saveRun("ends", RunStatus.Running, state, v)
+            v = store.startStep("ends", own, buildJsonObject { put("tool", "charge"); put("call", call) }, v)
+            v = store.completeStep("ends", own, state, v)
+            v = store.startStep("ends", left, buildJsonObject { put("call", "not a call's id") }, v)
+        }
+        leases.withRunLease("ends") {
+            v = store.failStep("ends", left, state, v)
+            v = store.failStep("ends", StepKey("never", 1), state, v)
+        }
+        v = store.saveRun("unleased", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        v = store.startStep("unleased", own, state, v)
+        store.completeStep("unleased", own, state, v)
+
+        fun steps(runId: String, field: String) = runBlocking { events(store.runRecord(runId)) }
+            .filter { it["kind"]!!.text().startsWith("step.") }.map { it["kind"]!!.text() to it[field]?.text() }
+        assertEquals(
+            listOf("step.started" to call, "step.completed" to null, "step.started" to null, "step.failed" to null, "step.failed" to null),
+            steps("ends", "call"),
+        )
+        assertEquals(
+            listOf(
+                "step.started" to null, "step.completed" to "owner", "step.started" to null, "step.failed" to "other", "step.failed" to null,
+            ),
+            steps("ends", "by"),
+        )
+        assertEquals(listOf("step.started" to null, "step.completed" to null), steps("unleased", "by"))
+    }
+
+    @Test
+    fun `an approval that expired unused is recorded with the refusal of its call, and only there`() = runBlocking {
+        val store = recordStore()
+        val book = StepKey("book", 1)
+        for (approved in listOf(false, true)) {
+            val runId = "late-$approved"
+            var v = store.saveRun(runId, RunStatus.Running, state, RunSnapshot.NO_VERSION)
+            v = store.requestApproval(runId, "approval-1", binding(runId, book), store.now().plusMillis(400), v)
+            v = store.requestApproval(runId, "approval-2", binding(runId, StepKey("ship", 1)), store.now().plusSeconds(600), v)
+            if (approved) store.decideApproval(runId, "approval-1", approved = true, decidedBy = "manager")
+            v = store.saveRun(runId, RunStatus.Waiting, state, v)
+            assertEquals(setOf("awaitingDecision"), readFacts(store.runRecord(runId)))
+            while (store.now().isBefore(store.loadApproval(runId, "approval-1")!!.expiresAt)) delay(20)
+            val undecided = if (approved) emptySet() else setOf("approvalExpired")
+            assertEquals(setOf("awaitingDecision") + undecided, readFacts(store.runRecord(runId)))
+
+            v = store.failStep(runId, StepKey("ship", 1), state, v)
+            store.failStep(runId, book, state, v)
+
+            val record = store.runRecord(runId)
+            assertEquals(listOf("step.failed", "step.failed", "approval.expired"), kinds(record).takeLast(3), "approved: $approved")
+            assertEquals("a1", events(record).last()["approval"]!!.text())
+            assertEquals(setOf("awaitingDecision"), readFacts(record))
+            val late = conflict { store.decideApproval(runId, "approval-1", approved = true, decidedBy = "manager") }
+            assertEquals(if (approved) ExecutionConflictReason.ApprovalDecided else ExecutionConflictReason.ApprovalExpired, late.reason)
+            assertEquals(kinds(record), kinds(store.runRecord(runId)))
+            assertEquals(if (approved) "manager" else null, store.loadApproval(runId, "approval-1")!!.decidedBy)
+        }
+    }
+
+    @Test
     fun `privacy - the store's events hold no id, name, payload, principal or lease nonce`() = runBlocking {
         val store = recordStore()
         val leases = store as RunLeases
@@ -403,6 +511,75 @@ abstract class RunRecordsContract {
         assertFalse(nonce!! in exported, "the record names the lease nonce")
         assertTrue("\"approval.used\"" in exported, exported)
     }
+
+    @Test
+    fun `the configurations of a run are the documents it used, in order, an unchanged one once`() = runBlocking {
+        val store = recordStore()
+        store.saveRun("trip", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        assertEquals(emptyList<JsonObject?>(), store.runConfigurations("trip"))
+        for (name in listOf("a", "a", "b", "a")) {
+            store.use("trip", configuration(name))
+            store.appendRunEvent("trip", UUID.randomUUID().toString(), modelStarted(UUID.randomUUID().toString()))
+        }
+        assertEquals(listOf("a", "b", "a").map(::configuration), store.runConfigurations("trip"))
+        assertEquals(listOf("a", "b", "a").map(::configuration), secondStore().runConfigurations("trip"))
+        assertEquals(4, kinds(store.runRecord("trip")).count { it == "config.used" }, "each start or resume names its own")
+        assertFalse("cancel_booking" in store.runRecord("trip").toString(), "the record shows the document")
+        assertEquals(ExecutionConflictReason.RunNotFound, conflict { store.runConfigurations("other") }.reason)
+    }
+
+    @Test
+    fun `work before the first configuration was under one that is not recorded`() = runBlocking {
+        val store = recordStore()
+        store.saveRun("older", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        store.appendRunEvent("older", UUID.randomUUID().toString(), modelStarted(UUID.randomUUID().toString()))
+        assertEquals(listOf<JsonObject?>(null), store.runConfigurations("older"))
+        store.use("older", configuration("a"))
+        assertEquals(listOf(null, configuration("a")), store.runConfigurations("older"))
+
+        val v = store.saveRun("steps", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        store.startStep("steps", StepKey("charge", 1), state, v)
+        assertEquals(listOf<JsonObject?>(null), store.runConfigurations("steps"), "a step stored without an agent")
+
+        val asked = store.saveRun("asked", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        store.requestApproval("asked", "approval-1", binding("asked", StepKey("book", 1)), Instant.now().plusSeconds(600), asked)
+        assertEquals(listOf<JsonObject?>(null), store.runConfigurations("asked"), "a person was asked")
+    }
+
+    @Test
+    fun `work of an earlier version after a configuration was named is under one that is not recorded`() = runBlocking {
+        val store = recordStore()
+        store.saveRun("back", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        store.use("back", configuration("a"))
+        val call = UUID.randomUUID().toString()
+        fun attempt(vararg more: Pair<String, String>) = runEvent(
+            "attempt.started",
+            buildJsonObject { put("call", call); put("attempt", 1); put("target", "model"); more.forEach { (key, value) -> put(key, value) } },
+        )
+        store.appendRunEvent("back", UUID.randomUUID().toString(), modelStarted(call))
+        store.appendRunEvent("back", UUID.randomUUID().toString(), attempt("attemptId" to UUID.randomUUID().toString()))
+        assertEquals(listOf<JsonObject?>(configuration("a")), store.runConfigurations("back"))
+        store.appendRunEvent("back", UUID.randomUUID().toString(), attempt())
+        assertEquals(listOf(configuration("a"), null), store.runConfigurations("back"))
+    }
+
+    /** What an agent with one tool of [description] could have as its manifest. */
+    protected fun configuration(description: String): JsonObject = buildJsonObject {
+        put("schemaVersion", 2)
+        put("tools", JsonArray(listOf(buildJsonObject { put("name", "cancel_booking"); put("description", description) })))
+    }
+
+    /** Records that run [runId] uses [document] from here on, as the runtime does. */
+    protected suspend fun RunRecords.use(runId: String, document: JsonObject, eventId: String = UUID.randomUUID().toString()) = appendRunEvent(
+        runId, eventId,
+        runEvent(
+            "config.used",
+            buildJsonObject { put("config", configOf(document)) },
+            buildJsonObject { put("config", document) },
+        ),
+    )
+
+    protected fun configOf(document: JsonObject): String = canonicalArgumentsHash(document).removePrefix("sha256:")
 
     protected fun JsonElement.text(): String = jsonPrimitive.content
 

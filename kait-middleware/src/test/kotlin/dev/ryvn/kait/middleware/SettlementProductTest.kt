@@ -195,8 +195,8 @@ class SettlementProductTest {
 
     /**
      * What each reader says of one call: the outcomes of its ToolFinished [events], of what the listener [heard] and of
-     * its end in the run's [record], how its [step] is stored, how many calls the record lists as [uncertain], and what
-     * the [model] reads.
+     * its end in the run's [record], how its [step] is stored, how many calls the record lists as [uncertain], what
+     * the [model] reads, and what its turn says of it while it is [paused] by a later call, if it is.
      */
     private data class Told(
         val events: List<String>,
@@ -205,6 +205,7 @@ class SettlementProductTest {
         val step: String,
         val uncertain: Int,
         val model: String,
+        val paused: String = "nothing",
     )
 
     private companion object {
@@ -233,6 +234,7 @@ class SettlementProductTest {
         val runId = "r1"
         val events = mutableListOf<AgentEvent>()
         var read: Message.ToolOutput? = null
+        var paused: String = "nothing"
         private var ended: Any = "nothing"
         lateinit var agent: SimpleAgent
 
@@ -272,7 +274,9 @@ class SettlementProductTest {
         suspend fun told(): Told {
             val stored = kept.loadRun(runId)
             val record = if (stored == null) null else kept.runRecord(runId)
-            val ends = record?.getValue("events")?.jsonArray.orEmpty().map { it.jsonObject }.mapNotNull { event ->
+            val events = record?.getValue("events")?.jsonArray.orEmpty().map { it.jsonObject }
+            val later = events.filter { it["kind"]?.jsonPrimitive?.content == "tool.proposed" && it["step"]?.jsonPrimitive?.content == "1" }.map { it["call"] }
+            val ends = events.filter { it["call"] !in later }.mapNotNull { event ->
                 val outcome = event["outcome"]?.jsonPrimitive?.content
                 when (event.getValue("kind").jsonPrimitive.content) {
                     "tool.moved" -> outcome
@@ -293,6 +297,7 @@ class SettlementProductTest {
                 },
                 uncertain = record?.getValue("summary")?.jsonObject?.getValue("uncertain")?.jsonArray.orEmpty().size,
                 model = read?.let { if (it.text == end?.result && it.isError == end.isError) "the event's result" else "'${it.text}'" } ?: "nothing",
+                paused = paused,
             )
         }
     }
@@ -400,6 +405,47 @@ class SettlementProductTest {
             case.store(watched.store)
             watched.resume(approval(waiting.approvals.single().approvalId, person))
         }
+        return watched
+    }
+
+    /**
+     * The turn of [case] whose next model step asks a person about another write: the turn pauses after the call ended, and
+     * another process goes on with it once they approved.
+     */
+    private suspend fun endedBeforeAPause(case: Case): Watched {
+        val watched = Watched(FaultyStore(kept), case.tool, Heard(case.heard))
+        fun process() = createAgent {
+            model = FakeModel { request ->
+                val outputs = request.messages.filterIsInstance<Message.ToolOutput>()
+                when (outputs.size) {
+                    0 -> calls(ToolCall("call-1", case.tool, room("r-7")))
+                    1 -> calls(ToolCall("call-2", "sign", room("r-7")))
+                    else -> ModelResponse(Message.Assistant("done")).also { watched.read = outputs.first() }
+                }
+            }
+            maxRetries = 0
+            executionStore = watched.store
+            tools {
+                book(case, Person.NotAsked)
+                readTool<Room>("look", "Looks at a room.") { case.handler() }
+                writeTool<Room>(
+                    "sign", "Signs for a room.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { room, _ -> "sign:${room.id}" },
+                    approval = requireApproval({ _, _ -> "alice" }, { _, _ -> "acme" }, { _, _ -> "rooms@1" }, { _, by -> by == "bob" }, 30.minutes),
+                ) { _, _, _ -> "signed" }
+            }
+            middleware {
+                use(listenerMiddleware(watched.heard))
+                wrapToolCall { request, handler -> if (request.name == "sign") handler(request) else case.around(request) { handler(request) } }
+            }
+        }
+        watched.agent = process()
+        val waiting = assertIs<Turn.AwaitingApproval>(watched.start())
+        val state = kept.loadRun(watched.runId)!!.run.state.jsonObject
+        val call = state.getValue("settled").jsonArray.single().jsonObject.mapValues { (_, value) -> value.toString().trim('"') }
+        watched.paused = call.getValue("outcome").replaceFirstChar(Char::uppercaseChar) +
+            if (call["answered"] == "middleware") " without its handler" else ""
+        watched.agent = process()
+        assertIs<Turn.Completed>(watched.resume(approval(waiting.approvals.single().approvalId, Person.Approves)))
         return watched
     }
 
@@ -657,10 +703,35 @@ class SettlementProductTest {
             } else {
                 watched.resume(ApprovalDecision.reject(waiting.approvals.single().approvalId, by = "bob", message = "Too expensive."))
             }
-            assertEquals(
-                story(ToolCallOutcome.Rejected, step = if (late) "none" else "rejected", reachedMiddleware = false), watched.told(), "late: $late",
-            )
+            assertEquals(story(ToolCallOutcome.Rejected, reachedMiddleware = false), watched.told(), "late: $late")
         }
+    }
+
+    @Test
+    fun `everyone tells the same of a call that ended before its turn paused, once, and the turn keeps it so`() {
+        fun kept(told: Told) = told.copy(paused = told.record.single())
+        val substituted = listOf("Completed without its handler")
+        assertCells(
+            mapOf(
+                "a write returned" to ({ Case() } to kept(story(ToolCallOutcome.Completed))),
+                "a write failed with nothing done" to
+                    ({ Case(handler = { throw ToolException("book", "The hotel is full.") }) } to kept(story(ToolCallOutcome.Failed))),
+                "a write's handler refused it" to
+                    ({ Case(handler = { throw ToolDeniedException("book", "Not in your city.") }) } to kept(story(ToolCallOutcome.Rejected))),
+                "a middleware rewrote a write's result" to
+                    ({ Case(around = { _, handler -> handler().withText("booked, ask at the desk") }) } to kept(story(ToolCallOutcome.Completed))),
+                "a middleware answered a write" to
+                    ({ Case(around = answered) } to kept(story(ToolCallOutcome.Completed, step = "none").copy(record = substituted))),
+                "the gate refused a write" to (
+                    { Case(allow = { ToolDecision.Deny("Not in your city.") }) } to
+                        kept(story(ToolCallOutcome.Rejected, step = "none", reachedMiddleware = false))
+                    ),
+                "a read returned" to ({ Case("look") } to kept(story(ToolCallOutcome.Completed, step = "none"))),
+                "a read failed" to ({ Case("look", handler = { reset() }) } to kept(story(ToolCallOutcome.Failed, step = "none"))),
+                "a middleware answered a read" to
+                    ({ Case("look", around = answered) } to kept(story(ToolCallOutcome.Completed, step = "none").copy(record = substituted))),
+            ),
+        ) { case -> endedBeforeAPause(case) }
     }
 
     @Test
@@ -693,7 +764,8 @@ class SettlementProductTest {
         assertCells(
             mapOf(
                 "it returned" to ({ Case() } to child(ToolCallOutcome.Completed)),
-                "a middleware answered it" to ({ Case(around = answered) } to child(ToolCallOutcome.Completed)),
+                "a middleware answered it" to
+                    ({ Case(around = answered) } to child(ToolCallOutcome.Completed).copy(record = listOf("Completed without its handler"))),
                 "the gate refused it" to
                     ({ Case(allow = { ToolDecision.Deny("Not in your city.") }) } to child(ToolCallOutcome.Rejected).copy(heard = emptyList())),
             ),
@@ -890,7 +962,7 @@ class SettlementProductTest {
             clock.now += JavaDuration.ofHours(1)
             handler()
         })
-        assertEquals(story(ToolCallOutcome.Rejected, step = "none"), ended(case, Person.Approves).told())
+        assertEquals(story(ToolCallOutcome.Rejected), ended(case, Person.Approves).told())
     }
 
     @Test
@@ -986,7 +1058,6 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("A paused turn keeps the result of a read, and not that a middleware answered it.")
     fun `a read a middleware answered is not named among the calls that ran after its turn paused`() = runTest {
         val agent = createAgent {
             model = FakeModel { calls(ToolCall("call-1", "look", room("r-7")), ToolCall("call-2", "book", room("r-7"))) }
@@ -1104,7 +1175,6 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("The run record's moves have none from a call that reached its handler to one that a middleware answered.")
     fun `the run's record says that a middleware answered a call whose child waited for a person`() = runTest {
         assertEquals(listOf("Completed without its handler"), paused(Case(around = answered)).told().record)
     }

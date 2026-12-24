@@ -299,7 +299,7 @@ class TurnRecoveryTest {
     @Test
     fun `a turn stopped among its afterAgent hooks gives its answer in the error and runs no hook again`() {
         val history = CutHistory()
-        val script = TurnScript(ModelResponse(Message.Assistant("answer")))
+        val script = TurnScript(calls(note("c1", "one")), ModelResponse(Message.Assistant("answer")))
         var down = false
         val watched = WatchedStore(store) { _, _, _ -> if (down) throw IllegalStateException("store down") }
         val dies = object : AgentMiddleware<Customer> {
@@ -320,9 +320,12 @@ class TurnRecoveryTest {
         assertTrue(unknown.message!!.endsWith("then end the run with finishRun(\"r1\")."), unknown.message)
         assertEquals("answer", unknown.result.text)
         assertFalse(unknown.uncertain, "the history was saved")
+        assertEquals(listOf("add_note" to "note:alice:one"), unknown.result.toolCalls.map { it.toolName to it.idempotencyKey })
+        assertTrue(unknown.result.allWritesCompleted)
+        assertFalse(unknown.allToolCallsRecorded, "this resume ran nothing")
         assertEquals(listOf("afterAgent"), hooks)
         assertEquals(1, history.saves.get())
-        assertEquals(1, script.requests.size)
+        assertEquals(2, script.requests.size)
     }
 
     @Test

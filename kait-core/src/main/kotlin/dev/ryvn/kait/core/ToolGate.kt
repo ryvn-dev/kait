@@ -13,6 +13,7 @@ import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
+import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolRestriction
 import kotlinx.coroutines.CancellationException
 import java.time.Instant
@@ -35,7 +36,14 @@ internal class GateDenial(
     } else {
         "Error: ${exception.message}"
     },
-) : GateOutcome
+) : GateOutcome {
+    /** The run record's word for what refused the call; null when it has none, as for an idempotency key that is blank. */
+    val reason: String? = when {
+        exception is ToolDeniedException -> if (exception.restriction == null) "allow" else "restriction"
+        exception is ToolException && exception.cause is IllegalArgumentException -> "arguments"
+        else -> null
+    }
+}
 
 /** KAIT-E135: tool [toolName] needs a person's approval and [path] cannot pause for one, so it did not run. */
 internal fun approvalNeededError(toolName: String, path: String): KaitConfigurationException =

@@ -64,7 +64,7 @@ internal class WatchedDataSource(private val delegate: DataSource) {
     companion object {
         const val COMMIT: String = "COMMIT"
         const val CLOSE: String = "CLOSE"
-        private val executions = setOf("execute", "executeQuery", "executeUpdate", "executeLargeUpdate")
+        private val executions = setOf("execute", "executeQuery", "executeUpdate", "executeLargeUpdate", "executeBatch")
 
         private fun <T> proxy(type: Class<T>, handle: (Method, Array<out Any?>?) -> Any?): T =
             type.cast(

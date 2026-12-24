@@ -25,6 +25,20 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
 }
 
+// KAIT_VERSION, which the agent manifest names: written from the project's own version, so the two cannot differ.
+val writeVersion = tasks.register("writeVersion") {
+    val version = project.version.toString()
+    val sources = layout.buildDirectory.dir("generated/version")
+    inputs.property("version", version)
+    outputs.dir(sources)
+    doLast {
+        sources.get().file("dev/ryvn/kait/core/KaitVersion.kt").asFile.apply { parentFile.mkdirs() }.writeText(
+            "package dev.ryvn.kait.core\n\n/** The version of this module. */\ninternal const val KAIT_VERSION: String = \"$version\"\n",
+        )
+    }
+}
+kotlin.sourceSets.named("main") { kotlin.srcDir(writeVersion) }
+
 // The tests read what the module logs through a capturing SLF4J provider; the published module binds none.
 kotlin.sourceSets.named("test") {
     kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/test-logging/kotlin"))

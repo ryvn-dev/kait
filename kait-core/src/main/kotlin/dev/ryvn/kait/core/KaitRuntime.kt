@@ -10,6 +10,7 @@ import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.createAgent
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -42,7 +43,7 @@ public fun createAgent(block: AgentBuilder<Unit>.() -> Unit): SimpleAgent {
         override fun <C> agent(spec: AgentSpec<C>): Agent<C> = KaitRuntime.agent(spec).also { built = it as LoopAgent<Unit> }
     }
     val agent = capturing.createAgent(block)
-    built?.let { simpleAgents[agent] = it }
+    built?.let { simpleAgents[agent] = WeakReference(it) }
     return agent
 }
 
@@ -52,11 +53,15 @@ public fun createAgent(model: ChatModel, block: AgentBuilder<Unit>.() -> Unit): 
     block()
 }
 
-/** The agent each [SimpleAgent] of [createAgent] forwards to, so a parent can run it as a child; held weakly by key. */
-private val simpleAgents: MutableMap<SimpleAgent, LoopAgent<Unit>> = Collections.synchronizedMap(WeakHashMap())
+/**
+ * The agent each [SimpleAgent] of [createAgent] forwards to, so a parent can run it as a child. Key and value are both held
+ * weakly: a value held strongly would keep its own key for ever when a model, tool or store of the agent refers back to
+ * the object that owns the agent. The [SimpleAgent] holds the same agent itself, so the value lives as long as its key.
+ */
+private val simpleAgents: MutableMap<SimpleAgent, WeakReference<LoopAgent<Unit>>> = Collections.synchronizedMap(WeakHashMap())
 
 /** The built-in agent [agent] forwards to, when [createAgent] of this module built it; else null. */
-internal fun simpleAgentDelegate(agent: SimpleAgent): LoopAgent<Unit>? = simpleAgents[agent]
+internal fun simpleAgentDelegate(agent: SimpleAgent): LoopAgent<Unit>? = simpleAgents[agent]?.get()
 
 /** Creates an [Agent] with typed per-run context [C] on the built-in [KaitRuntime] from the builder block; a model is required. */
 @JvmName("createAgentWithContext")

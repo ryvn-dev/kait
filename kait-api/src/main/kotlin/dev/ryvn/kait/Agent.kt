@@ -325,10 +325,13 @@ public class AgentSpec<C> internal constructor(
     @ExperimentalKaitApi
     public val executionStore: ExecutionStore?,
 ) {
-    /** Experimental: versioned manifest; pass the [middleware] the runtime actually runs. */
+    /**
+     * Experimental: versioned manifest; pass the [middleware] the runtime actually runs. It says what this spec declares.
+     * A runtime adds what only it knows: which middleware is its own, the limits those set, the stores and its version.
+     */
     @ExperimentalKaitApi
     public fun manifest(middleware: List<AgentMiddleware<C>> = this.middleware): JsonObject = agentManifest(
-        providerKind = model.providerKind,
+        model = model,
         tools = tools,
         middleware = middleware,
         maxSteps = maxSteps,
@@ -517,6 +520,17 @@ public abstract class Agent<C> {
     @ExperimentalKaitApi
     protected fun awaitingApproval(runId: String, approvals: List<PendingApproval>): Turn.AwaitingApproval =
         Turn.AwaitingApproval(runId, approvals)
+
+    /**
+     * Experimental, for a runtime only: [error], which ends a run, once it says which calls the run made; see
+     * [KaitException.toolCalls]. What an inner run put on the same exception is replaced, and an error of another type is
+     * returned unchanged.
+     */
+    @ExperimentalKaitApi
+    protected fun <E : Throwable> failedRun(error: E, toolCalls: List<RunToolCall>, allToolCallsRecorded: Boolean): E {
+        if (error is KaitException) error.calls = FailedRunCalls(toolCalls.toList(), allToolCallsRecorded)
+        return error
+    }
 
     /** Experimental, for a runtime only: one event of a turn's run; see [TurnEvent.Progress]. */
     @ExperimentalKaitApi

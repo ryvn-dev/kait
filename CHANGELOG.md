@@ -79,8 +79,7 @@ pre-release: the API may change in any 0.x version.
   whose outcome is unknown keeps counting until it is reconciled, and an
   approver's changed arguments count as changed.
   [A limit over the turn](docs/approval-in-the-loop.md#a-limit-over-the-turn)
-  Do not run 0.2.0-alpha.2 workers on a store with turns paused under
-  such a rule: they finish the turn without it and ask nobody
+  0.2.0-alpha.2 refuses a turn paused under such a rule (KAIT-E138)
   ([compatibility](docs/compatibility.md#two-versions-on-one-store)).
 - `PendingApproval.because` (experimental) tells the approver why the call
   needs a person. The `kaitTurns` routes send it as `because`, null where
@@ -92,6 +91,26 @@ pre-release: the API may change in any 0.x version.
   whether it is conditional, counts over the call or the turn, and is
   editable (`tools[].approval`), and lists every limit that is set with
   its scope: `call`, `reply`, `invocation` or `turn` (`limits.declared`).
+- The agent manifest is schema version 2 (experimental). New are each
+  tool's schema (`parameters`), where it comes from (`origin`: `kait`,
+  `mcp` or `external`; `Tool.withOrigin` sets it for a library that
+  imports tools) and the child agent it hands work to (`delegatesTo`),
+  whose middleware each entry is, the model's name (`ChatModel.modelName`,
+  null for a model that does not say), the stores and what they can do,
+  and `kaitVersion`.
+- `notEstablished` in the manifest (experimental) lists what an agent's
+  setup leaves open, in sentences: a write that a person has to settle, a
+  key whose lifetime nobody declared, a store without leases, what an MCP
+  server or an adapter answers for. It is made from names and flags, never
+  from your code
+  ([what an agent leaves open](docs/durable-steps.md#what-an-agent-leaves-open)).
+- `RunRecords.runConfigurations(runId)` (experimental) returns the
+  manifests a run worked under, in order: two when it was resumed after a
+  deploy that changed the agent. An entry is null where the configuration
+  was not recorded, as for all work of 0.2.0-alpha.2. A store of your own
+  that implements `RunRecords` refuses the call with KAIT-E246 until it
+  implements it
+  ([which configuration a run worked under](docs/durable-steps.md#which-configuration-a-run-worked-under)).
 - `FailureRules` (experimental, for runtimes) is the one place that says
   which failures are transient, which keep a turn, and after which codes
   a resume may pass.
@@ -137,6 +156,27 @@ pre-release: the API may change in any 0.x version.
   time are bounded, and formulas give the value the file stores. The
   codes are KAIT-E231 to E234
   ([kait-tools-sheets](kait-tools-sheets/README.md)).
+- A result says which tool calls the run made and how each ended (all
+  experimental): `AgentResult.toolCalls`, a list of `RunToolCall`, also on
+  the exception of a run that failed (`KaitException.toolCalls`).
+  `AgentResult.allWritesCompleted` is true only when the run made a write
+  and the last one for each tool and idempotency key completed in its
+  handler. `allToolCallsRecorded` is false for a turn that
+  0.2.0-alpha.2 stored after it had made calls: those calls are not
+  known, so `allWritesCompleted` is false too. The calls count when
+  results are compared: the results of two runs that called a tool differ
+  in the run id of each call.
+  [Which calls a run made](docs/completed-tool-calls.md#which-calls-a-run-made-and-whether-every-write-went-through)
+- `StoredRun.toolWrites()` (experimental) lists the writes of a stored run
+  with their keys and outcomes, for a run whose process is gone.
+- `ExecutionStore.listRuns` (experimental) lists runs, finished ones too,
+  by status and by the idempotency key of a write. Your own store keeps
+  compiling and refuses the call with KAIT-E245 until it implements it;
+  `ExecutionStoreContract` has a test for it, which such a store passes. A
+  write of 0.2.0-alpha.2 is found by its key once `migrateSchema()` has
+  filled the columns of its step.
+- `Agent.failedRun` (protected, experimental, for runtimes) puts the calls
+  of a run on the exception it fails with.
 
 ### Changed
 
@@ -178,6 +218,47 @@ pre-release: the API may change in any 0.x version.
   [docs/compatibility.md](docs/compatibility.md) says what it checks,
   and `checkKotlinFloor` fails when the floor that page states for
   `kait-mcp` is not the one the build uses.
+- `JdbcExecutionStore` keeps its tables at schema version 7: call
+  `migrateSchema()` once before `createSchema()`, which refuses the
+  tables of 0.2.0-alpha.2 until then. The migration adds columns and two
+  tables and removes nothing. It holds a lock while it reads every step:
+  about 2 seconds for 100,000 steps on a laptop. Processes of
+  0.2.0-alpha.2 that are already running may go on meanwhile; one that
+  starts after it is refused (KAIT-E217). Call `migrateSchema()` again
+  when the last of them has ended: it fills the new columns of the steps
+  they stored. Going back to 0.2.0-alpha.2 needs the backup you took.
+- A turn (`start` and `resume`, experimental) is stored in format 6. It
+  also holds how each call that ended is known to have ended, which calls
+  of the reply write, which child runs it started and, once it finished,
+  which calls of its last reply were never started. While a turn is open,
+  that includes the arguments and the idempotency key of each write, in
+  clear text. A turn that 0.2.0-alpha.2 paused goes on, and is stored in
+  format 6 before a tool runs or the model is asked for it. From then on
+  0.2.0-alpha.2 refuses it with KAIT-E138 and changes nothing, so finish
+  such turns before you go back
+  ([compatibility](docs/compatibility.md#two-versions-on-one-store)).
+- A run's record (`runRecord`, experimental) is written in format 2 with
+  transition table 2. Everything format 1 says is said the same way, a
+  record that 0.2.0-alpha.2 wrote reads as before, and it becomes format 2
+  with the first event this version adds. New in what `runRecord` returns:
+  `read` says what held while it was read (a live lease, an approval
+  waiting for a person or expired, a finished run). A call names its
+  place in the model's reply, and one refused before its handler says why
+  in one word, `reason`. A start names the call it is of, an end
+  whether the worker that started the step recorded it, and the end of a
+  run who ended it and how many steps it left open. Each attempt has an
+  id, so attempts of one model call that ran side by side are recorded
+  as they happened.
+  0.2.0-alpha.2 refuses to read a record with such an event (KAIT-E228).
+- Each `start`, `resume` and run scope records one event more,
+  `config.used`, before the first thing it does; when it cannot be
+  recorded, nothing runs. `model.started` is recorded once every
+  `wrapModelCall` middleware has passed the request on, and says in
+  `offered` which tools the model got when they are not the agent's.
+- A `ChatModel` of your own that already has a `modelName` property must
+  mark it `override`.
+- A call of a turn whose approval expired has its refusal stored in its
+  step, as a denied one has. Only the turn's own state held it.
 - `onlyWhen` of `requireApproval` (experimental) is a `suspend` function,
   so it can read a limit from a database or a service. Source stays the
   same; code compiled against 0.2.0-alpha.2 or earlier that calls
@@ -244,6 +325,13 @@ pre-release: the API may change in any 0.x version.
   a 429 the provider said not to retry, names the next step: what to check
   in the request, `baseUrl` or the model name, or that an agent retries
   the status and the request can be sent again later.
+- `MaxStepsExceededException.completedToolCalls` no longer names a read
+  that a `wrapToolCall` middleware answered when the turn paused in that
+  step and was then resumed. It still does for a turn that 0.2.0-alpha.2
+  paused.
+- The run record of a turn says so (`tool.substituted`) when a
+  `wrapToolCall` middleware answers a call to a child agent on a `resume`
+  without calling it. It showed the call as if the child had answered.
 - [docs/completed-tool-calls.md](docs/completed-tool-calls.md) says what
   `MaxStepsExceededException.completedToolCalls` names and what it does
   not: a failed call and a write with an unknown outcome are in it.
@@ -254,6 +342,11 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
+- An agent of `createAgent { }` (the form without a typed context) was
+  never freed when its model, a tool or its store referred back to the
+  object that owned it, so an application that builds such an agent for
+  each request ran out of memory in the end. The agent is now freed with
+  its owner. An agent built once and kept was not affected.
 - A cancelled run starts nothing new after code that blocked its thread
   without suspending, as a JDBC or a blocking HTTP call does (stable API
   behaviour). When the caller left, or the run's `timeout` ended, while a
@@ -286,8 +379,8 @@ pre-release: the API may change in any 0.x version.
   durable step created the run recorded its end without its start. Such a
   call is now left out of the record whole. A `wrapModelCall` middleware
   that called its handler twice at once recorded the start of the second
-  attempt while the first was open. The second is now recorded once the
-  first has ended, and a retry names the attempt that failed.
+  attempt while the first was open. Both are now recorded as they
+  happened, and a retry names the attempt that failed.
   0.2.0-alpha.1 and 0.2.0-alpha.2 have all three; a record already
   written this way stays unreadable.
 - `modelCallLimitMiddleware` and `toolCallLimitMiddleware` keep their

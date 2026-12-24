@@ -41,9 +41,9 @@ class JdbcExecutionStoreSchemaTest {
         assertEquals(null, plain.loadRun("r1"))
         assertEquals(
             listOf(
-                "durable_approvals", "durable_run_leases", "durable_run_record_aliases", "durable_run_record_events",
+                "durable_approvals", "durable_limit_totals", "durable_run_configs", "durable_run_leases", "durable_run_record_aliases", "durable_run_record_events",
                 "durable_run_record_heads", "durable_runs", "durable_schema", "durable_steps",
-                "kait_approvals", "kait_run_leases", "kait_run_record_aliases", "kait_run_record_events",
+                "kait_approvals", "kait_limit_totals", "kait_run_configs", "kait_run_leases", "kait_run_record_aliases", "kait_run_record_events",
                 "kait_run_record_heads", "kait_runs", "kait_schema", "kait_steps",
             ),
             tables(),
@@ -62,11 +62,13 @@ class JdbcExecutionStoreSchemaTest {
     fun `postgres schema qualifies tables and keeps the index name unqualified`() {
         val schema = JdbcExecutionStore(dataSource, JdbcDialect.PostgreSql, tablePrefix = "app.kait_").schema
 
-        assertEquals("CREATE INDEX IF NOT EXISTS kait_runs_unfinished ON app.kait_runs (run_id) WHERE status IN ('running', 'waiting')", schema[8])
+        assertEquals("CREATE INDEX IF NOT EXISTS kait_runs_unfinished ON app.kait_runs (run_id) WHERE status IN ('running', 'waiting')", schema[10])
         assertTrue(schema[4].startsWith("CREATE TABLE IF NOT EXISTS app.kait_run_leases ("), schema[4])
         assertTrue(schema[5].startsWith("CREATE TABLE IF NOT EXISTS app.kait_run_record_heads ("), schema[5])
         assertTrue(schema[6].startsWith("CREATE TABLE IF NOT EXISTS app.kait_run_record_events ("), schema[6])
         assertTrue(schema[7].startsWith("CREATE TABLE IF NOT EXISTS app.kait_run_record_aliases ("), schema[7])
+        assertTrue(schema[8].startsWith("CREATE TABLE IF NOT EXISTS app.kait_run_configs ("), schema[8])
+        assertTrue(schema[9].startsWith("CREATE TABLE IF NOT EXISTS app.kait_limit_totals ("), schema[9])
         assertTrue(schema[6].contains("seq BIGINT NOT NULL"), schema[6])
         assertTrue(schema[0].startsWith("CREATE TABLE IF NOT EXISTS app.kait_runs ("), schema[0])
         assertTrue(schema[0].contains("version BIGINT NOT NULL"), schema[0])

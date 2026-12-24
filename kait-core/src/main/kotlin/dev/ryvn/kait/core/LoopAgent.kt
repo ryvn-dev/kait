@@ -79,15 +79,23 @@ internal class LoopAgent<C>(
         ::approvalReason, childCalls,
     )
     private val modelCaller = ModelCaller(spec, middleware)
-    private val runScopes = RunScopes(spec, middleware, toolSpecs, toolsByName, toolPipeline, modelCaller)
-    private val loop = RunLoop(spec, middleware, toolSpecs, toolsByName, toolPipeline, toolBatch, turnTools, modelCaller, children.keys)
+    private val runScopes = RunScopes(spec, middleware, toolSpecs, toolsByName, toolPipeline, modelCaller, ::configurationIn)
+    private val loop = RunLoop(spec, middleware, toolSpecs, toolsByName, toolPipeline, toolBatch, turnTools, modelCaller, ::failedRun, children.keys)
     private val runStreams = RunStreams(loop, toolsByName)
     private val turnApprovals: TurnApprovals =
         TurnApprovals(executionStore, toolsByName, ::inputError, ::pendingApproval, ::approvalReason) { name -> children[name]?.turnApprovals }
-    private val turnCalls = TurnCalls(executionStore, checkpointer, toolsByName, turnApprovals, children)
+    private val configuration: AgentConfiguration by lazy { AgentConfiguration(manifest()) }
+    private val turnCalls = TurnCalls(executionStore, checkpointer, toolsByName, turnApprovals, children) { configuration }
 
     @ExperimentalKaitApi
-    override fun manifest(): JsonObject = withMiddlewareLimits(spec.manifest(middleware), middleware)
+    override fun manifest(): JsonObject = manifestIn(executionStore)
+
+    /** The manifest of work of this agent that is kept in [store]: a run scope may be given another store than the agent's. */
+    private fun manifestIn(store: ExecutionStore?): JsonObject =
+        configurationOf(withMiddlewareLimits(spec.manifest(middleware), middleware), middleware, store, checkpointer)
+
+    private fun configurationIn(store: ExecutionStore): AgentConfiguration =
+        if (store === executionStore) configuration else AgentConfiguration(manifestIn(store))
 
     override suspend fun invoke(
         message: String,

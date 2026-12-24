@@ -5,6 +5,7 @@ package dev.ryvn.kait.store.jdbc
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.records.RunRecordsRuntimeContract
+import dev.ryvn.kait.released.Database
 import kotlinx.coroutines.runBlocking
 import org.sqlite.SQLiteDataSource
 import java.io.File
@@ -66,9 +67,7 @@ class PostgresRunRecordsRuntimeTest : JdbcRunRecordsRuntimeContract() {
 
     override fun disposeRuntime() {
         PostgresTestDatabase.dropTables(
-            *listOf(
-                "runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases",
-            ).map { tablePrefix + it }.toTypedArray(),
+            *Database.storeTables.map { tablePrefix + it }.toTypedArray(),
         )
     }
 }

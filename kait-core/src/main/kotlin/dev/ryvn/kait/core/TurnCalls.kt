@@ -20,7 +20,8 @@ import kotlinx.coroutines.currentCoroutineContext
 /**
  * The turns kept in [executionStore], runs that can pause for a person: [checkStart] and [openTurn] create one, and
  * [resumeTurn] loads a paused one through [turnApprovals], checks that it resumes only as it paused and records the
- * decisions passed. An agent that [delegates] to child agents runs each of its turns under the run's lease.
+ * decisions passed. An agent that [delegates] to child agents runs each of its turns under the run's lease. Each turn
+ * names the agent's [configuration] by the hash of its manifest.
  */
 internal class TurnCalls<C>(
     private val executionStore: ExecutionStore?,
@@ -28,6 +29,7 @@ internal class TurnCalls<C>(
     private val toolsByName: Map<String, Tool>,
     private val turnApprovals: TurnApprovals,
     private val children: Map<String, LoopAgent<C>> = emptyMap(),
+    private val configuration: () -> AgentConfiguration,
 ) {
     private val delegates: Boolean get() = children.isNotEmpty()
 
@@ -89,7 +91,8 @@ internal class TurnCalls<C>(
 
     /**
      * Creates turn [runId] in [store], started with [message], as [lineage] places it; under the run's lease when it is
-     * leased, so the run is leased for good.
+     * leased, so the run is leased for good. The run's record then names the configuration it starts under; a start that
+     * stops before that leaves a turn that ran nothing and can be resumed.
      */
     suspend fun openTurn(
         store: ExecutionStore,
@@ -99,12 +102,13 @@ internal class TurnCalls<C>(
         owner: TurnOwner?,
         lineage: TurnLineage,
     ): TurnSession {
-        val durable = DurableRunState(store, runId, currentCoroutineContext())
+        val durable = DurableRunState(store, runId, currentCoroutineContext(), configuration)
         durable.version = durable.store.saveRun(
-            runId, RunStatus.Running, TurnCheckpoint.encode(TurnCheckpoint.Started(message, conversationId), owner, lineage),
+            runId, RunStatus.Running, TurnCheckpoint.encode(TurnCheckpoint.Started(message, conversationId), owner, configuration().hash, lineage),
             RunSnapshot.NO_VERSION,
         )
-        return TurnSession(durable, null, owner, lineage = lineage)
+        durable.recorder?.useConfiguration()
+        return TurnSession(durable, null, owner, configuration().hash, lineage = lineage)
     }
 
     /** True when a new turn of this agent runs under its run's lease: it delegates and its store keeps leases. */
@@ -136,7 +140,7 @@ internal class TurnCalls<C>(
     ): TurnSession {
         val store = turn.store
         val stored = if (turn.leased) turnApprovals.ownedRun(runId, owner, call).second else turn.stored
-        val durable = DurableRunState(store, runId, currentCoroutineContext())
+        val durable = DurableRunState(store, runId, currentCoroutineContext(), configuration)
         durable.version = stored.run.version
         val decoded = TurnCheckpoint.decodeTurn(runId, stored.run.state)
         val checkpoint = requireFinishable(checkpointer, runId, decoded.checkpoint)
@@ -146,7 +150,10 @@ internal class TurnCalls<C>(
         requireSettledBindings(toolsByName, runId, checkpoint, context, stored)
         requireSameChildren(store, runId, checkpoint, owner, context)
         val rejections = turnApprovals.decide(store, runId, decisions)
-        return TurnSession(durable, current.withRecordedEnds(stored), owner, rejections, decoded.lineage)
+        return TurnSession(
+            durable, current.withRecordedEnds(stored), owner, configuration().hash, rejections, decoded.lineage,
+            TurnSession.StoredAs(stored.run.status, decoded.format),
+        )
     }
 
     /**
@@ -169,9 +176,12 @@ internal class TurnCalls<C>(
         requireEarlierStepsEnded(store, decoded.checkpoint, stored)
         requireSameTools(toolsByName, childId, decoded.checkpoint, stored)
         requireSettledBindings(toolsByName, childId, decoded.checkpoint, context, stored)
-        val durable = DurableRunState(store, childId, currentCoroutineContext())
+        val durable = DurableRunState(store, childId, currentCoroutineContext(), configuration)
         durable.version = stored.run.version
-        return TurnSession(durable, decoded.checkpoint.withRecordedEnds(stored), owner, lineage = decoded.lineage)
+        return TurnSession(
+            durable, decoded.checkpoint.withRecordedEnds(stored), owner, configuration().hash, lineage = decoded.lineage,
+            restoredAs = TurnSession.StoredAs(stored.run.status, decoded.format),
+        )
     }
 }
 

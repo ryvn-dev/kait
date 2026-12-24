@@ -74,6 +74,14 @@ class ToolOperationTransitionTest {
         ),
         walk("a middleware answer", GateAllowed, AnsweredWithoutHandler, ends = OperationState.Substituted, reports = null),
         walk(
+            "a middleware answer to a call whose child agent an earlier process started", GateAllowed, HandlerCalled, AnsweredWithoutHandler,
+            ends = OperationState.Substituted, reports = null,
+        ),
+        walk(
+            "an answer to a call that waits for a person", ApprovalNeeded, AnsweredWithoutHandler,
+            ends = OperationState.Substituted, reports = null,
+        ),
+        walk(
             "an approval that expired before the handler", ApprovalNeeded, ApprovalGranted, ApprovalExpired,
             ends = OperationState.Expired, reports = ToolCallOutcome.Rejected,
         ),

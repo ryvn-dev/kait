@@ -6,6 +6,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.released.Errand
 import dev.ryvn.kait.released.Worker
 import dev.ryvn.kait.released.goOn
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -19,7 +20,9 @@ import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.TestFactory
 import java.io.File
 import java.time.Duration
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 
 /**
  * This build on databases a released version wrote (`:released-version:writeStoredRuns`): it reads every run as that
@@ -55,10 +58,52 @@ abstract class ReleasedRunsTest {
             storage.replayEveryRecord()
 
             assertEquals(expected["view"], worker.ask("view", run))
+            val before = storage.configurationsOf(run)
+            assertEquals(if (expected.recorded().any { it in WORKED }) listOf(null) else emptyList(), before, "no configuration is made up")
             assertEquals(expected["resumed"], JsonArray(goOn(worker, run, expected.text("errand")?.let(Errand::valueOf))))
-            assertEquals(sinceChanged(run, expected.getValue("story").jsonObject), sinceChanged(run, worker.ask("story", run)))
+            val told = worker.ask("story", run)
+            val added = storage.configurationsOf(run).also { assertEquals(before, it.take(before.size)) }.drop(before.size)
+            assertEquals(NAMED in told.getValue("events").jsonArray, added.isNotEmpty())
+            for (configuration in added) assertEquals("2", assertNotNull(configuration).text("schemaVersion"))
+            val story = withoutUpgrade(expected, withoutConfigurations(expected, told))
+            assertEquals(sinceChanged(run, expected.getValue("story").jsonObject), sinceChanged(run, story))
             storage.replayEveryRecord()
         }
+    }
+
+    private fun WorkerDatabase.configurationsOf(run: String): List<JsonObject?> = runBlocking { store().runConfigurations(run) }
+
+    /** The kinds of the events the released version recorded, in their order. */
+    private fun JsonObject.recorded(): List<JsonPrimitive> =
+        getValue("view").jsonObject.getValue("record").jsonObject.getValue("events").jsonArray.map { it.jsonObject.getValue("kind").jsonPrimitive }
+
+    /**
+     * [story] without the events that name the configuration this version works under. A run it only reads gets none; of
+     * one it goes on with, the first stands before anything that this version did.
+     */
+    private fun withoutConfigurations(expected: JsonObject, story: JsonObject): JsonObject {
+        val events = story.getValue("events").jsonArray
+        val added = events.drop(expected.recorded().size)
+        if (added.any { it in GOES_ON }) assertContains(added.takeWhile { it !in GOES_ON }, NAMED, "$added")
+        return JsonObject(story + ("events" to JsonArray(events.filter { it != NAMED })))
+    }
+
+    /**
+     * [story] without the save that upgraded its turn to this version's format, the one thing more CHANGELOG.md says this
+     * version stores of a turn it goes on with. It is the first save, and comes before a model is asked or a step started. A
+     * turn whose one call only has to be read back from its step is upgraded by the save of its next model request.
+     */
+    private fun withoutUpgrade(expected: JsonObject, story: JsonObject): JsonObject {
+        val view = expected.getValue("view").jsonObject
+        val before = view.getValue("run").jsonObject
+        val isOpenTurn = "kaitTurn" in before.getValue("state").jsonObject && before.text("status") != "Finished"
+        if (!isOpenTurn || story.text("status") != "Finished" || expected.text("run") in READS_BACK) return story
+        val events = story.getValue("events").jsonArray.toMutableList()
+        val stored = view.getValue("record").jsonObject.getValue("events").jsonArray.size
+        val added = events.drop(stored)
+        assertEquals(emptyList(), added.takeWhile { it != SAVED }.filter { it in GOES_ON }, "a turn is upgraded before it goes on: $added")
+        events.removeAt(stored + added.indexOf(SAVED))
+        return JsonObject(story + ("events" to JsonArray(events)))
     }
 
     /**
@@ -80,6 +125,11 @@ abstract class ReleasedRunsTest {
     private fun JsonObject.text(key: String): String? = getValue(key).jsonPrimitive.contentOrNull
 
     private companion object {
+        val READS_BACK = setOf("tools-write-in-flight", "resumed-write-in-flight")
+        val NAMED = JsonPrimitive("config.used")
+        val SAVED = JsonPrimitive("run.checkpoint")
+        val GOES_ON = setOf("model.started", "attempt.started", "step.started", "child.linked").map(::JsonPrimitive)
+        val WORKED = setOf("model.started", "tool.proposed", "approval.requested", "step.started").map(::JsonPrimitive)
         val CALL_MOVED = JsonPrimitive("tool.moved")
         val STEP_ENDED = JsonPrimitive("step.completed")
         val CHILD_CALL_FAILED = JsonPrimitive("desk-1 Failed")

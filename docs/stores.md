@@ -72,7 +72,7 @@ store failed keeps its state, so `resume` it with its run id once the
 database answers.
 
 The driver's own `SQLException` comes from the calls over many runs
-(`listResumableRuns`, `listApprovals`, `approvalByReference`,
+(`listResumableRuns`, `listRuns`, `listApprovals`, `approvalByReference`,
 `deleteFinishedRuns`), from `now`, `withRunLease`, `createSchema` and
 `migrateSchema`, and from every call of `JdbcConversationStore`.
 
@@ -830,7 +830,9 @@ CREATE TABLE IF NOT EXISTS kait_runs (
     version INTEGER NOT NULL,
     status TEXT NOT NULL,
     payload TEXT NOT NULL,
-    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    stop_request TEXT,
+    stop_seen TEXT
 );
 
 CREATE TABLE IF NOT EXISTS kait_steps (
@@ -842,6 +844,10 @@ CREATE TABLE IF NOT EXISTS kait_steps (
     payload TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     start_epoch INTEGER,
+    tool TEXT,
+    idempotency_key TEXT,
+    outcome TEXT,
+    output TEXT,
     PRIMARY KEY (run_id, step_id, step_version)
 );
 
@@ -859,6 +865,7 @@ CREATE TABLE IF NOT EXISTS kait_approvals (
     tenant TEXT,
     principal TEXT,
     expires_at INTEGER,
+    note TEXT,
     PRIMARY KEY (run_id, approval_id)
 );
 
@@ -882,7 +889,9 @@ CREATE TABLE IF NOT EXISTS kait_run_record_heads (
     record_id TEXT NOT NULL UNIQUE,
     next_seq INTEGER NOT NULL,
     coverage TEXT NOT NULL,
-    sealed INTEGER NOT NULL
+    sealed INTEGER NOT NULL,
+    format INTEGER NOT NULL DEFAULT 1,
+    move_table INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS kait_run_record_events (
@@ -904,13 +913,30 @@ CREATE TABLE IF NOT EXISTS kait_run_record_aliases (
     UNIQUE (run_id, alias)
 );
 
+CREATE TABLE IF NOT EXISTS kait_run_configs (
+    config_id TEXT NOT NULL PRIMARY KEY,
+    payload TEXT NOT NULL,
+    created_ms INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS kait_limit_totals (
+    limit_key TEXT NOT NULL PRIMARY KEY,
+    used INTEGER NOT NULL,
+    held INTEGER NOT NULL,
+    CHECK (used >= 0 AND held >= 0)
+);
+
 CREATE INDEX IF NOT EXISTS kait_runs_unfinished ON kait_runs (run_id) WHERE status IN ('running', 'waiting');
 
 CREATE UNIQUE INDEX IF NOT EXISTS kait_approvals_by_reference ON kait_approvals (reference);
 
 CREATE INDEX IF NOT EXISTS kait_approvals_by_expiry ON kait_approvals (expires_at, run_id, approval_id);
 
-INSERT INTO kait_schema (name, version) VALUES ('execution', 6) ON CONFLICT (name) DO NOTHING;
+CREATE INDEX IF NOT EXISTS kait_steps_by_key ON kait_steps (idempotency_key) WHERE length(idempotency_key) <= 512;
+
+INSERT INTO kait_schema (name, version) VALUES ('execution_reads', 7) ON CONFLICT (name) DO NOTHING;
+
+INSERT INTO kait_schema (name, version) VALUES ('execution', 7) ON CONFLICT (name) DO NOTHING;
 ```
 
 PostgreSQL:
@@ -921,7 +947,9 @@ CREATE TABLE IF NOT EXISTS kait_runs (
     version BIGINT NOT NULL,
     status TEXT NOT NULL,
     payload TEXT NOT NULL,
-    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    stop_request TEXT,
+    stop_seen TEXT
 );
 
 CREATE TABLE IF NOT EXISTS kait_steps (
@@ -933,6 +961,10 @@ CREATE TABLE IF NOT EXISTS kait_steps (
     payload TEXT NOT NULL,
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
     start_epoch BIGINT,
+    tool TEXT,
+    idempotency_key TEXT,
+    outcome TEXT,
+    output TEXT,
     PRIMARY KEY (run_id, step_id, step_version)
 );
 
@@ -950,6 +982,7 @@ CREATE TABLE IF NOT EXISTS kait_approvals (
     tenant TEXT,
     principal TEXT,
     expires_at BIGINT,
+    note TEXT,
     PRIMARY KEY (run_id, approval_id)
 );
 
@@ -973,7 +1006,9 @@ CREATE TABLE IF NOT EXISTS kait_run_record_heads (
     record_id TEXT NOT NULL UNIQUE,
     next_seq BIGINT NOT NULL,
     coverage TEXT NOT NULL,
-    sealed INTEGER NOT NULL
+    sealed INTEGER NOT NULL,
+    format INTEGER NOT NULL DEFAULT 1,
+    move_table INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS kait_run_record_events (
@@ -995,13 +1030,30 @@ CREATE TABLE IF NOT EXISTS kait_run_record_aliases (
     UNIQUE (run_id, alias)
 );
 
+CREATE TABLE IF NOT EXISTS kait_run_configs (
+    config_id TEXT NOT NULL PRIMARY KEY,
+    payload TEXT NOT NULL,
+    created_ms BIGINT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS kait_limit_totals (
+    limit_key TEXT NOT NULL PRIMARY KEY,
+    used BIGINT NOT NULL,
+    held BIGINT NOT NULL,
+    CHECK (used >= 0 AND held >= 0)
+);
+
 CREATE INDEX IF NOT EXISTS kait_runs_unfinished ON kait_runs (run_id) WHERE status IN ('running', 'waiting');
 
 CREATE UNIQUE INDEX IF NOT EXISTS kait_approvals_by_reference ON kait_approvals (reference);
 
 CREATE INDEX IF NOT EXISTS kait_approvals_by_expiry ON kait_approvals (expires_at, run_id, approval_id);
 
-INSERT INTO kait_schema (name, version) VALUES ('execution', 6) ON CONFLICT (name) DO NOTHING;
+CREATE INDEX IF NOT EXISTS kait_steps_by_key ON kait_steps (idempotency_key) WHERE length(idempotency_key) <= 512;
+
+INSERT INTO kait_schema (name, version) VALUES ('execution_reads', 7) ON CONFLICT (name) DO NOTHING;
+
+INSERT INTO kait_schema (name, version) VALUES ('execution', 7) ON CONFLICT (name) DO NOTHING;
 ```
 
 ### Moving version 4 execution tables
@@ -1143,6 +1195,106 @@ INSERT INTO kait_run_record_heads (run_id, record_id, next_seq, coverage, sealed
 UPDATE kait_schema SET version = 6 WHERE name = 'execution' AND version = 5;
 ```
 
+### Moving version 6 execution tables
+
+Version 7 adds columns to four tables and two tables that belong to
+no run. `migrateSchema()` runs these statements in one transaction,
+after the ones above for older tables, and checks first that neither
+of the two tables exists. It runs the `UPDATE` of a step once for each
+step whose own payload names a tool, an idempotency key or an outcome,
+checks that every one of them got it, and moves the marker last; any
+failure rolls everything back.
+
+SQLite:
+
+```sql
+UPDATE kait_schema SET version = version WHERE name = 'execution';
+
+ALTER TABLE kait_runs ADD COLUMN stop_request TEXT;
+
+ALTER TABLE kait_runs ADD COLUMN stop_seen TEXT;
+
+ALTER TABLE kait_steps ADD COLUMN tool TEXT;
+
+ALTER TABLE kait_steps ADD COLUMN idempotency_key TEXT;
+
+ALTER TABLE kait_steps ADD COLUMN outcome TEXT;
+
+ALTER TABLE kait_steps ADD COLUMN output TEXT;
+
+ALTER TABLE kait_approvals ADD COLUMN note TEXT;
+
+ALTER TABLE kait_run_record_heads ADD COLUMN format INTEGER NOT NULL DEFAULT 1;
+
+ALTER TABLE kait_run_record_heads ADD COLUMN move_table INTEGER NOT NULL DEFAULT 1;
+
+CREATE TABLE kait_run_configs (
+    config_id TEXT NOT NULL PRIMARY KEY,
+    payload TEXT NOT NULL,
+    created_ms INTEGER NOT NULL
+);
+
+CREATE TABLE kait_limit_totals (
+    limit_key TEXT NOT NULL PRIMARY KEY,
+    used INTEGER NOT NULL,
+    held INTEGER NOT NULL,
+    CHECK (used >= 0 AND held >= 0)
+);
+
+UPDATE kait_steps SET tool = ?, idempotency_key = ?, outcome = ? WHERE run_id = ? AND step_id = ? AND step_version = ?;
+
+CREATE INDEX IF NOT EXISTS kait_steps_by_key ON kait_steps (idempotency_key) WHERE length(idempotency_key) <= 512;
+
+INSERT INTO kait_schema (name, version) VALUES ('execution_reads', 7) ON CONFLICT (name) DO UPDATE SET version = excluded.version;
+
+UPDATE kait_schema SET version = 7 WHERE name = 'execution' AND version = 6;
+```
+
+PostgreSQL:
+
+```sql
+LOCK TABLE kait_runs, kait_steps, kait_approvals, kait_schema, kait_run_record_heads IN ACCESS EXCLUSIVE MODE;
+
+ALTER TABLE kait_runs ADD COLUMN stop_request TEXT;
+
+ALTER TABLE kait_runs ADD COLUMN stop_seen TEXT;
+
+ALTER TABLE kait_steps ADD COLUMN tool TEXT;
+
+ALTER TABLE kait_steps ADD COLUMN idempotency_key TEXT;
+
+ALTER TABLE kait_steps ADD COLUMN outcome TEXT;
+
+ALTER TABLE kait_steps ADD COLUMN output TEXT;
+
+ALTER TABLE kait_approvals ADD COLUMN note TEXT;
+
+ALTER TABLE kait_run_record_heads ADD COLUMN format INTEGER NOT NULL DEFAULT 1;
+
+ALTER TABLE kait_run_record_heads ADD COLUMN move_table INTEGER NOT NULL DEFAULT 1;
+
+CREATE TABLE kait_run_configs (
+    config_id TEXT NOT NULL PRIMARY KEY,
+    payload TEXT NOT NULL,
+    created_ms BIGINT NOT NULL
+);
+
+CREATE TABLE kait_limit_totals (
+    limit_key TEXT NOT NULL PRIMARY KEY,
+    used BIGINT NOT NULL,
+    held BIGINT NOT NULL,
+    CHECK (used >= 0 AND held >= 0)
+);
+
+UPDATE kait_steps SET tool = ?, idempotency_key = ?, outcome = ? WHERE run_id = ? AND step_id = ? AND step_version = ?;
+
+CREATE INDEX IF NOT EXISTS kait_steps_by_key ON kait_steps (idempotency_key) WHERE length(idempotency_key) <= 512;
+
+INSERT INTO kait_schema (name, version) VALUES ('execution_reads', 7) ON CONFLICT (name) DO UPDATE SET version = excluded.version;
+
+UPDATE kait_schema SET version = 7 WHERE name = 'execution' AND version = 6;
+```
+
 ### Deleting finished runs
 
 `JdbcExecutionStore` keeps every run until you delete it. `deleteFinishedRuns`
@@ -1279,13 +1431,15 @@ Experimental. `JdbcExecutionStore` and `InMemoryExecutionStore`
 implement `RunRecords`: `runRecord(runId)` returns what happened to a
 run in one JSON object
 ([durable steps](durable-steps.md#what-happened-to-this-run)). In the
-JDBC store a record lives in three tables:
+JDBC store a record lives in three tables, and the configurations that
+runs worked under in a fourth:
 
 | Table | Holds |
 |---|---|
 | `<prefix>run_record_heads` | one row per run: `record_id`, a random id; `next_seq`, the sequence the next event gets; `coverage`, `fromCreation` or, for a run migrated from version 5, `legacyPrefixMissing`; `sealed`, 1 once the run finished |
 | `<prefix>run_record_events` | one row per event: `seq` from 0 with no gap, `event_id` (random, or the id `appendRunEvent` was given), `at_ms` on the store's time and `payload`, the event's kind and fields as JSON |
 | `<prefix>run_record_aliases` | the private map from a step's id and version, an approval's id, a tool call's operation id, which holds the run id, or a hash of a tool and its idempotency key to the alias an event shows (`o1`, `a1`, `k1`); `runRecord` never returns it |
+| `<prefix>run_configs` | one row per configuration, for all runs: `config_id`, the SHA-256 a `config.used` event shows, and `payload`, the manifest that [`runConfigurations`](durable-steps.md#which-configuration-a-run-worked-under) returns |
 
 A change the store makes, from `saveRun` to a lease taken or given up,
 writes its events in its own transaction: each event is one `INSERT`
@@ -1298,15 +1452,18 @@ get sequences one after the other even with equal times. An event the
 runtime records through `appendRunEvent` is a transaction of its own
 with the same writes, after the lease check every change of a leased
 run makes. The agent records each event of its own that way, so a
-plain read tool call adds six such transactions and a model call
-four, besides the saves of the run itself. `runRecord` reads the head
+plain read tool call adds six such transactions, a model call four,
+and each `start`, `resume` or run scope that does something one, which
+writes the row of its configuration when no run had it yet. The saves
+of the run itself come on top. `runRecord` reads the head
 and the events below its `next_seq` in one repeatable read on
 PostgreSQL, so a reader sees a committed prefix and never an event of
 a change still running.
 
 The rows stay as long as the run's rows do, and
 [`deleteFinishedRuns`](#deleting-finished-runs) deletes them with the
-run. A run created again under the id of a run deleted with SQL replaces
+run; only a configuration stays, as other runs may have it too. A run
+created again under the id of a run deleted with SQL replaces
 the old record. A record is full at 100,000 events: a change that would
 record one more is refused with `IllegalStateException`, except the end
 of work already started. A started step can still be completed, failed or
