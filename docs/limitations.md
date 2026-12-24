@@ -23,8 +23,9 @@ The limits that most often change a design; details are below.
 - Paused turns, their arguments and step results are stored as plain
   JSON; Kait encrypts none of it.
 - `RunRegistry` and `kaitRuns` know only the runs of their own process.
-- Kait has no embeddings and no vector store, and agents work together
-  only as child agents, one at a time.
+- Kait has no embeddings and no vector store. Agents work together
+  only as child agents: one at a time, or several through the
+  unpublished `readChildren`, which only reads.
 <!-- first-screen:end -->
 
 What Kait does not do in this release. Each item comes from a disabled
