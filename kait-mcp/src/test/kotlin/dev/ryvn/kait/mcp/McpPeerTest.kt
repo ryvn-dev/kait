@@ -679,4 +679,29 @@ class McpPeerTest {
         client.close()
         assertFailsWith<Exception> { mcpTools<Unit>(client) }
     }
+
+    @Test
+    fun `importing on a client without a transport says to connect it`() = runTest {
+        val peer = ScriptedPeer()
+        val client = connected(peer)
+        client.close()
+        val listed = peer.sent.size
+        val words = "KAIT-E104: MCP server's tools could not be listed: the MCP client is not connected. Call " +
+            "client.connect(transport) before mcpTools or pinnedMcpTools, and import again after a reconnect."
+        assertEquals(words, assertFailsWith<ToolException> { mcpTools<Unit>(client) }.message)
+        assertEquals(words, assertFailsWith<ToolException> { pinnedMcpTools<Unit>(client, pins = mapOf("search" to "x")) }.message)
+        assertEquals(listed, peer.sent.size)
+    }
+
+    @Test
+    fun `importing from a server that refuses the connection quotes the MCP error and says what to check`() = runTest {
+        val peer = ScriptedPeer()
+        val client = connected(peer)
+        peer.refusesConnection = true
+        val words = "KAIT-E104: MCP server's tools could not be listed: MCP error -32603: " +
+            "\"Error while sending message: Connection refused\". Check that the server is running and can be reached, " +
+            "then import again."
+        assertEquals(words, assertFailsWith<ToolException> { mcpTools<Unit>(client) }.message)
+        assertEquals(words, assertFailsWith<ToolException> { pinnedMcpTools<Unit>(client, pins = mapOf("search" to "x")) }.message)
+    }
 }
