@@ -4,6 +4,7 @@ package dev.ryvn.kait.core
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -200,6 +201,62 @@ class RunRecordFormat2Test {
         val spoken = buildJsonObject { putJsonArray("names") { add(JsonPrimitive("find the hotel for Ann")) } }.getValue("names")
         val message = assertFailsWith<KaitConfigurationException> { offered(spoken) }.message!!
         assertTrue("offered" in message && "Ann" !in message, message)
+    }
+
+    private val document = buildJsonObject { put("name", "desk"); put("schemaVersion", 2) }
+    private val configHash = canonicalArgumentsHash(document).removePrefix("sha256:")
+
+    private fun used(config: JsonElement = JsonPrimitive(configHash), document: JsonElement? = this.document, more: String? = null) =
+        runEventInput("run-1", UUID.randomUUID().toString(), buildJsonObject {
+            put("v", 1)
+            put("kind", "config.used")
+            putJsonObject("data") { put("config", config); more?.let { put(it, 1) } }
+            putJsonObject("refs") { document?.let { put("config", it) } }
+        })
+
+    @Test
+    fun `the configuration a start or resume uses is an event of format 2 only, with the hash of its document`() {
+        val event = event("config.used", "config" to configHash)
+        replay(record(listOf(created, event)))
+        assertTrue("event 1 is of kind config.used, which format 1 does not have" in refused(record(listOf(created, event), format = 1)))
+        for (wrong in listOf(configHash.uppercase(), "sha256:$configHash", configHash.drop(1), "desk", 7)) {
+            assertTrue("field config " in refused(record(listOf(created, event("config.used", "config" to wrong)))), "$wrong")
+        }
+        assertTrue("needs field config" in refused(record(listOf(created, event("config.used")))))
+        assertTrue("has no field version" in refused(record(listOf(created, event("config.used", "config" to configHash, "version" to 1)))))
+    }
+
+    @Test
+    fun `a configuration is taken with its document beside the event, which shows the hash only`() {
+        val input = used()
+        assertEquals(document, input.document)
+        assertEquals(emptyMap(), input.refs)
+        assertEquals(event("config.used", "config" to configHash), storedRunEvent(input, emptyMap()))
+    }
+
+    @Test
+    fun `a configuration is refused without its document, or with another one, and no other kind takes a document`() {
+        fun message(taking: () -> Any?): String = assertFailsWith<KaitConfigurationException> { taking() }.message!!
+        assertTrue("refs.config" in message { used(document = null) })
+        assertTrue("refs.config" in message { used(document = JsonPrimitive("desk")) })
+        val other = message { used(document = buildJsonObject { put("name", "secret desk") }) }
+        assertTrue("refs.config" in other && "secret" !in other, other)
+        assertTrue("has no field step" in message { used(more = "step") })
+        val asked = message {
+            runEventInput("run-1", UUID.randomUUID().toString(), buildJsonObject {
+                put("v", 1)
+                put("kind", "model.started")
+                putJsonObject("data") { put("call", call); put("step", 0) }
+                putJsonObject("refs") { put("config", document) }
+            })
+        }
+        assertTrue("refs names config" in asked, asked)
+    }
+
+    @Test
+    fun `a run that stopped right after it named its configuration is resumed`() {
+        val events = listOf(created, event("config.used", "config" to configHash))
+        assertEquals("resume", replay(record(events)).summary(RecordLiveness(false, false, false))["next"]!!.jsonPrimitive.content)
     }
 
     @Test

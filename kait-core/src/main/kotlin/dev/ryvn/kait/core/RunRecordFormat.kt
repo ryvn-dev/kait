@@ -10,6 +10,7 @@ import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -39,7 +40,7 @@ internal const val MAX_RUN_EVENTS: Long = 100_000L
 
 private enum class FieldType {
     Count, Positive, Flag, Uuid, OpAlias, ApprovalAlias, KeyAlias, Code, Status, Target, Source, State, Event, Outcome, ChildRun, Tool,
-    ChildStep, Tools, Reason, EndedBy, FinishedBy, RunState,
+    ChildStep, Tools, Reason, EndedBy, FinishedBy, RunState, Config,
 }
 
 /** Every field an event may carry, with what it holds, in the order a record shows them. */
@@ -55,6 +56,7 @@ private val fieldTypes: Map<String, FieldType> = linkedMapOf(
     "childRun" to FieldType.ChildRun,
     "tool" to FieldType.Tool,
     "childStep" to FieldType.ChildStep,
+    "config" to FieldType.Config,
     "version" to FieldType.Count,
     "epoch" to FieldType.Count,
     "step" to FieldType.Count,
@@ -97,14 +99,17 @@ private val aliasPrefixes: Map<String, String> = mapOf("op" to "o", "approval" t
 internal fun aliasSpace(field: String): String = if (field == "within") "op" else field
 
 /**
- * One kind of event: the fields it must and may carry, those it may carry [since2], format 2, and whether only the store
- * records it, with the change it describes.
+ * One kind of event: the fields it must and may carry, those it may carry [since2], format 2, whether only the store
+ * records it, with the change it describes, and whether it [names] a document that comes with it in `refs`. [since] is
+ * the first format that has the kind.
  */
 private class EventKind(
     val required: Set<String>,
     val optional: Set<String> = emptySet(),
     val since2: Set<String> = emptySet(),
     val byStore: Boolean = false,
+    val names: Boolean = false,
+    val since: Long = 1L,
 )
 
 private fun storeKind(vararg required: String, optional: Set<String> = emptySet(), since2: Set<String> = emptySet()) =
@@ -119,6 +124,7 @@ private val eventKinds: Map<String, EventKind> = mapOf(
     "run.returned" to EventKind(setOf("version")),
     "run.failed" to EventKind(setOf("version", "code")),
     "run.cancelled" to EventKind(setOf("version", "code")),
+    CONFIG_USED to EventKind(setOf("config"), names = true, since = 2L),
     "model.started" to EventKind(setOf("call", "step"), since2 = setOf("offered")),
     "model.completed" to EventKind(setOf("call", "step"), setOf("inputTokens", "outputTokens"), since2 = setOf("toolCalls")),
     "model.failed" to EventKind(setOf("call", "step", "code")),
@@ -147,6 +153,9 @@ private val eventKinds: Map<String, EventKind> = mapOf(
     "child.returned" to EventKind(setOf("op", "childRecordId")),
     "child.write" to EventKind(setOf("op", "childRecordId", "childRun", "tool", "childStep", "outcome")),
 )
+
+/** The kind that says which configuration a start or resume of the run uses, by the hash of the document the store keeps. */
+internal const val CONFIG_USED: String = "config.used"
 
 private fun moves(vararg moves: String): Set<Triple<String, String, String>> =
     moves.map { move -> move.split(' ').let { Triple(it[0], it[1], it[2]) } }.toSet()
@@ -212,6 +221,8 @@ private val digits = Regex("[0-9]{1,19}")
 
 private val childRunText = Regex("kait:child:v1:[0-9a-f]{64}")
 
+private val configText = Regex("[0-9a-f]{64}")
+
 private val toolNameText = Regex("[a-zA-Z0-9_-]{1,64}")
 
 private val childStepText = Regex("tool-call:[0-9]{1,10}:[0-9]{1,10}")
@@ -219,8 +230,11 @@ private val childStepText = Regex("tool-call:[0-9]{1,10}:[0-9]{1,10}")
 /** The private source key of durable step [step], which the store maps to the step's operation alias. */
 internal fun stepSource(step: StepKey): String = "step:" + step.id.replace("%", "%25").replace("@", "%40") + "@" + step.version
 
-/** An event to record: its [kind], its [fields] other than aliases, and the private source key of each alias field. */
-internal class RunEventInput(val kind: String, val fields: JsonObject, val refs: Map<String, String>)
+/**
+ * An event to record: its [kind], its [fields] other than aliases, the private source key of each alias field, and the
+ * [document] a `config.used` names by its hash, which the store keeps beside the record.
+ */
+internal class RunEventInput(val kind: String, val fields: JsonObject, val refs: Map<String, String>, val document: JsonObject? = null)
 
 /** The store's own event [kind] with [fields] (Long, Int, Boolean or String values; nulls left out) and alias [refs]. */
 internal fun storeFact(kind: String, vararg fields: Pair<String, Any?>, refs: Map<String, String> = emptyMap()): RunEventInput =
@@ -311,7 +325,7 @@ internal fun aliasFields(input: RunEventInput): Set<String> = input.refs.keys
 /**
  * Reads [event], given to appendRunEvent as [eventId], as `{"v":1,"kind":...,"data":{...},"refs":{...}}`: a kind the
  * runtime records, its fields in `data`, and for each alias field, such as `op`, the private source key in `refs`, which
- * the store maps to an alias. Anything else throws [KaitConfigurationException] KAIT-E228, which never repeats a value it refused.
+ * the store maps to an alias. A `config.used` has the document of its hash in `refs`, as `config`. Anything else throws [KaitConfigurationException] KAIT-E228, which never repeats a value it refused.
  */
 internal fun runEventInput(runId: String, eventId: String, event: JsonObject): RunEventInput {
     fun refuse(what: String): Nothing = throw recordRefused(runId, what)
@@ -323,16 +337,21 @@ internal fun runEventInput(runId: String, eventId: String, event: JsonObject): R
     if (kind.byStore) refuse("kind $kindName is recorded only by the store, with the change it describes")
     val data = event["data"] as? JsonObject ?: refuse("its data is not an object")
     val refsObject = event["refs"] as? JsonObject ?: refuse("its refs is not an object")
-    val refs = refsObject.mapValues { (key, value) ->
+    val document = if (kind.names) refsObject["config"] as? JsonObject else null
+    if (kind.names && document == null) refuse("refs.config is not the document its config is the hash of")
+    val refs = refsObject.filterKeys { !kind.names || it != "config" }.mapValues { (key, value) ->
         if (key !in aliasPrefixes) refuse("refs names $key, which is not an alias field")
         (value as? JsonPrimitive)?.takeIf { it.isString && it.content.isNotEmpty() && it.content.length <= 4096 }?.content
             ?: refuse("refs.$key is not a source key of 1 to 4096 characters")
     }
     data.keys.firstOrNull { it in aliasPrefixes }?.let { refuse("data holds alias field $it, which goes in refs") }
-    val input = RunEventInput(kindName, data, refs)
     checkFields(kindName, kind, data, refs.keys, RUN_RECORD_FORMAT, RUN_RECORD_TABLE)?.let { refuse(it) }
-    return input
+    if (document != null && configOf(document) != text(data["config"])) refuse("refs.config is not the document its config is the hash of")
+    return RunEventInput(kindName, data, refs, document)
 }
+
+/** The hash a `config.used` names [document] by: 64 hex digits, of its JSON with sorted keys and no whitespace. */
+internal fun configOf(document: JsonObject): String = canonicalArgumentsHash(document).removePrefix("sha256:")
 
 /** Why [fields] plus the alias fields [aliased] do not fit [kind] in a record of [format] and [table], or null when they do. */
 private fun checkFields(kindName: String, kind: EventKind, fields: JsonObject, aliased: Set<String>, format: Long, table: Long): String? {
@@ -383,6 +402,7 @@ private fun fits(type: FieldType, value: JsonElement): Boolean {
         FieldType.EndedBy -> word() in setOf("owner", "other")
         FieldType.FinishedBy -> word() in finishers
         FieldType.RunState -> word() in runStates
+        FieldType.Config -> word()?.let(configText::matches) == true
     }
 }
 
@@ -409,6 +429,7 @@ private fun describe(type: FieldType): String = when (type) {
     FieldType.EndedBy -> "owner or other"
     FieldType.FinishedBy -> "one of ${finishers.joinToString()}"
     FieldType.RunState -> "one of ${runStates.joinToString()}"
+    FieldType.Config -> "a SHA-256 of 64 lowercase hex digits"
 }
 
 /** The payload a store keeps for [input] once its alias fields are mapped to [aliases]: kind first, then fields in order. */
@@ -610,7 +631,7 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
         if ((event["atMs"] as? JsonPrimitive)?.takeIf { !it.isString && digits.matches(it.content) }?.longOrNull == null) bad("has no time")
         if (sealed) bad("follows run.finished")
         val kindName = text(event["kind"]) ?: bad("has no kind")
-        val kind = eventKinds[kindName] ?: bad("is of kind $kindName, which format $format does not have")
+        val kind = eventKinds[kindName]?.takeIf { it.since <= format } ?: bad("is of kind $kindName, which format $format does not have")
         val fields = JsonObject(event.filterKeys { it != "seq" && it != "atMs" && it != "kind" })
         val aliasValues = fields.filterKeys { it in aliasPrefixes }
         aliasValues.entries.firstOrNull { (key, value) -> !fits(fieldTypes.getValue(key), value) }?.let { bad("has a field ${it.key} that is not an alias") }
