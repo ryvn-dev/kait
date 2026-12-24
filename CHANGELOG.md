@@ -199,7 +199,11 @@ pre-release: the API may change in any 0.x version.
   compares `code`.
 - `MaxStepsExceededException.completedToolCalls` no longer names a read
   that a `wrapToolCall` middleware answered when the turn paused in that
-  step and was then resumed.
+  step and was then resumed. It still does for a turn that 0.2.0-alpha.2
+  paused.
+- The run record of a turn says so (`tool.substituted`) when a
+  `wrapToolCall` middleware answers a call to a child agent on a `resume`
+  without calling it. It showed the call as if the child had answered.
 - [docs/completed-tool-calls.md](docs/completed-tool-calls.md) says what
   `MaxStepsExceededException.completedToolCalls` names and what it does
   not: a failed call and a write with an unknown outcome are in it.

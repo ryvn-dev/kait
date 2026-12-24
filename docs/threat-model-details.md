@@ -254,13 +254,17 @@ grants nothing.
 
 ## Tests that are skipped
 
-Three tests in the tree are marked `@Ignore`, each with its reason:
+Five tests in the tree are marked `@Ignore`, each with its reason:
 
 - two in `ChatProviderShapeTest`: Mistral's finish reason
   `model_length` is read as `Unknown`, not `Length`, so calls of a reply
   cut off that way can run when their arguments parse;
 - one in `ChildRunCancellationTest`: runs owned by the runtime do not
-  exist yet, so there is no ownership rule to test.
+  exist yet, so there is no ownership rule to test;
+- one in `SettlementProductTest` and one in `PausedTurnReportsTest`, for
+  the same fault: a `resume` streams the end of a call to a child agent
+  a second time when the call threw and its turn was not finished
+  ([limitations](limitations.md)).
 
 Tests whose class name starts with `Postgres` run only when
 `KAIT_TEST_POSTGRES_URL` is set.

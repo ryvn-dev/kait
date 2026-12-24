@@ -30,7 +30,8 @@ exception has it.
 | Asked for in the last round, which the limit stopped before it ran | no |
 | Made in an earlier turn of the same conversation | no |
 
-A turn that paused and was resumed keeps its list, so the calls before the pause are named too.
+A turn that paused and was resumed keeps its list, so the calls before the pause are named too. One case is wrong: a read
+that a middleware answered in the step in which 0.2.0-alpha.2 paused the turn [is named](limitations.md).
 
 The count in the message of KAIT-E101 ("2 tool call(s) ran") is the size of this list.
 `CompletedToolCallsTest`, `TruncatedToolCallTest` and `SettlementProductTest` check these rules.

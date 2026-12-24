@@ -250,6 +250,20 @@ class RunToolCallsTest {
     }
 
     @Test
+    fun `a read a middleware answered before an earlier version paused is named as one that ran, and is not in the list`() = runBlocking {
+        val script = TurnScript(calls(porto, book("c3")), calls(search("c4")))
+        fun agent() = desk.agent(script.model(), store, use = listOf(answering)) { maxSteps = 2 }
+        val id = pausedOn(agent()).single()
+        asTheReleasedVersionStored()
+
+        val stopped = assertFailsWith<MaxStepsExceededException> { resume(agent(), yes(id)) }
+
+        assertEquals(listOf("search_hotels", "create_booking"), stopped.completedToolCalls)
+        assertEquals(listOf("create_booking"), stopped.toolCalls.map { it.toolName })
+        assertFalse(stopped.allToolCallsRecorded)
+    }
+
+    @Test
     fun `a turn an earlier version stored before its first call has all its calls recorded`() = runBlocking {
         val script = TurnScript(calls(book("c1")))
         fun agent() = desk.agent(script.model(), store)

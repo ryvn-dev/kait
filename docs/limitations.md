@@ -587,14 +587,16 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   model only. When the process stopped after the store took that end and
   before the stream and a listener were told, they never hear of it; the
   step and the run's record have it ([streamed events](events.md)).
-- When a call to a child agent ended with an exception and the process
-  stopped before the turn was finished, the next `resume` streams that
-  call's `ToolStarted` and `ToolFinished` again, with the recorded
-  outcome. A listener is not told of it again.
-- When a `resume` makes a call to a child agent again and a
-  `wrapToolCall` middleware answers it without calling the child, the
-  parent's run record shows the call as `Completed`, not as answered by
-  a middleware.
+- `MaxStepsExceededException.completedToolCalls` names a read that a
+  `wrapToolCall` middleware answered without calling it when
+  0.2.0-alpha.2 paused the turn for a person in that step and this
+  version resumed it: that version kept the read's result, not where it
+  came from (`RunToolCallsTest`).
+- When a call to a child agent ended with an exception and its turn was
+  not finished, because the process stopped or the store did not take
+  the save, the next `resume` streams that call's `ToolStarted` and
+  `ToolFinished` again, with the recorded outcome. A listener is not
+  told of it again.
 - An `InMemoryExecutionStore` that holds `maxRuns` runs (default 1000)
   evicts finished ones, also the run of a child agent whose answer the
   parent has not used yet. Such a parent cannot be resumed: every

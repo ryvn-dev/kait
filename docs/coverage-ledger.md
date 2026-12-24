@@ -724,6 +724,11 @@ becomes a fix; the test flips when the behaviour changes.
   is a cancellation right after a store write, or a store that fails.
 - Disabled acceptance tests: child runs with a chosen ownership, the only one left.
   See [Acceptance scenarios](acceptance-scenarios.md).
+- Disabled tests of a paused turn: a `resume` streams the end of a call to
+  a child agent again when the call threw and its turn was not finished
+  (one each in `SettlementProductTest` and `PausedTurnReportsTest`).
+- Disabled tests of a provider's finish reason: Mistral's `model_length`
+  is read as `Unknown`, not `Length` (two in `ChatProviderShapeTest`).
 - Repeated writes: the suite records that a write runs again under a
   transient retry policy (`UnknownWriteOutcomeTest`), on a second
   stream request (`RunObservationTest`), in two concurrent turns
