@@ -1,9 +1,11 @@
-// The MCP endpoint: two read-only tools over the loaded index, served by the SDK's streamable HTTP handler.
-// It keeps nothing between requests and writes nothing anywhere: no log line, no counter, no cache of a query.
+// The MCP server: two read-only tools over the loaded index. The streamable HTTP handler here and the stdio server in
+// cli.js are made from the same factory. It keeps nothing between requests and writes nothing anywhere: no log line,
+// no counter, no cache of a query.
 
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 
+import manifest from '../package.json' with { type: 'json' };
 import { loadIndex } from './index.js';
 
 export const SEARCH_TOOL = 'search_kait_docs';
@@ -31,14 +33,14 @@ function text(value) {
 }
 
 /**
- * The handler for the parsed index file. Loading the index is the only work done here, once, when the server
- * starts; a request builds a small server object and looks things up.
+ * A factory of server objects for the parsed index file. Loading the index is the only work done here, once, when the
+ * process starts; the factory builds a small server object, and a request looks things up.
  */
-export function createDocsHandler(indexData) {
+export function docsServerFactory(indexData) {
     const index = loadIndex(indexData);
 
-    return createMcpHandler(() => {
-        const server = new McpServer({ name: 'kait-docs', version: '0.0.0' });
+    return () => {
+        const server = new McpServer({ name: 'kait-docs', version: manifest.version });
 
         server.registerTool(
             SEARCH_TOOL,
@@ -78,7 +80,12 @@ export function createDocsHandler(indexData) {
         );
 
         return server;
-    });
+    };
+}
+
+/** The HTTP handler for the parsed index file: an object with `fetch`, which builds a server object for each request. */
+export function createDocsHandler(indexData) {
+    return createMcpHandler(docsServerFactory(indexData));
 }
 
 /**
