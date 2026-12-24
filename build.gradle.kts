@@ -489,6 +489,7 @@ tasks.register("preflight") {
     // Runs after the report tasks of the same invocation, so the PostgreSQL line below is the last thing it prints.
     mustRunAfter("scorecard", "reliabilityTable")
     val postgresResults = project(":kait-store-jdbc").layout.buildDirectory.dir("test-results/test")
+    val dockerResults = listOf(":kait-tools-code", ":examples:code-chart").map { project(it).layout.buildDirectory.dir("test-results/test") }
     doLast {
         val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
             setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
@@ -509,5 +510,19 @@ tasks.register("preflight") {
                 "so this preflight says nothing about the PostgreSQL store; requirePostgresSuite is required before a release (RELEASING.md step 7)."
         }
         logger.lifecycle(line)
+        val docker = dockerResults.flatMap { directory ->
+            directory.get().asFile.listFiles { file -> file.name.startsWith("TEST-") && "Docker" in file.name && file.name.endsWith(".xml") }
+                .orEmpty().map { factory.newDocumentBuilder().parse(it).documentElement }
+        }
+        val dockerTests = docker.sumOf { it.getAttribute("tests").toInt() }
+        val dockerSkipped = docker.sumOf { it.getAttribute("skipped").toInt() }
+        logger.lifecycle(
+            when {
+                dockerTests == 0 -> "Docker: no kait-tools-code Docker test results found."
+                dockerSkipped == 0 -> "Docker: 0 of $dockerTests kait-tools-code Docker tests skipped."
+                else -> "Docker: $dockerSkipped of $dockerTests kait-tools-code Docker tests SKIPPED (no Docker daemon that can start a " +
+                    "container), so this preflight says nothing about what a container does; kait-tools-code/docker-tests.sh runs them."
+            },
+        )
     }
 }
