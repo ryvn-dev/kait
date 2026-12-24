@@ -283,7 +283,7 @@ internal class TurnTools<C>(
         val stored = turn.durable.mutex.withLock { turn.durable.loadOrCreate() }
         for (index in unkept) {
             val call = calls[index]
-            stored.settledCall(CallPosition(step, index), call, toolsByName[call.name]?.writes ?: true)?.let(ends::settled)
+            stored.settledCall(CallPosition(step, index), call, pipeline.toolNamed(call.name)?.writes ?: true)?.let(ends::settled)
         }
     }
 

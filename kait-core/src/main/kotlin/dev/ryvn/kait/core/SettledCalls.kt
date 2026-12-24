@@ -190,6 +190,9 @@ internal class RunCalls {
     fun told(runId: String): List<RunToolCall> =
         (noted + settled).values.sortedWith(compareBy({ it.at.step }, { it.at.index })).let { told(runId, it, children.values) }
 
+    /** Whether the model was sent a cut output of one of the calls that ended. */
+    fun holdCut(): Boolean = settled.values.any { it.end?.full != null }
+
     /** Where the calls are that ended or handed their work over. */
     fun positions(): Set<CallPosition> = settled.keys + children.keys
 

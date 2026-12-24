@@ -60,7 +60,7 @@ internal class LoopAgent<C>(
     internal val declaredTools: Collection<Tool> get() = tools
 
     init {
-        requireCappedTools(middleware, toolsByName.keys)
+        requireCappedTools(middleware, toolsByName.keys, readsOn = spec.maxToolOutputChars != null)
     }
 
     private val toolPipeline = ToolPipeline(

@@ -55,7 +55,11 @@ internal class ToolPipeline<C>(
     private val onToolError: ((String, Throwable) -> Unit)? = spec.onToolError
     private val toolCallTimeout: Duration? = spec.toolCallTimeout
     private val toolGate = ToolGate(spec.restrictions, approvals)
-    private val outputLimit = ToolOutputLimit(spec.maxToolOutputChars, readable = false)
+
+    /** The tool by which the model reads on in a cut output; null without a limit, or where the agent has its own of that name. */
+    val readingTool: Tool? = spec.maxToolOutputChars?.takeIf { READ_TOOL_OUTPUT !in toolsByName }?.let(::toolOutputReader)
+    private val outputLimit = ToolOutputLimit(spec.maxToolOutputChars, readable = readingTool != null)
+    private val pages = ToolOutputLimit(limit = null, readable = false)
 
     /**
      * One call of [tool] past its first checks: what the gate and the approval runtime settle, read when its handler
@@ -130,15 +134,20 @@ internal class ToolPipeline<C>(
         if (hook != null) hook(tool, error) else if (!logged) logToolFailure(runId, tool, error)
     }
 
+    /** The tool the model calls by [name] in the agent's own loop: one of the agent's, or the [readingTool]. */
+    fun toolNamed(name: String): Tool? = toolsByName[name] ?: readingTool?.takeIf { it.name == name }
+
     suspend fun execute(input: ToolInvocation<C>): ToolResult {
         // What ran before this call may have blocked its thread through a cancellation without noticing it.
         currentCoroutineContext().ensureActive()
         val call = input.call
         val recorder = (currentCoroutineContext()[KaitRun] as? LoopRun)?.recorder
+        val offered = input.visible?.filter { toolNamed(it) != null }
         val known = toolsByName[call.name]
+            ?: readingTool?.takeIf { it.name == call.name && input.origin is ToolCallOrigin.Loop && offered?.contains(it.name) == true }
         if (call.argumentsError != null || known == null) {
             val message = if (call.argumentsError == null) {
-                unknownTool(call.name, input.visible?.filter { it in toolsByName })
+                unknownTool(call.name, offered)
             } else {
                 "Arguments for tool '${call.name}' were not valid JSON " +
                     "(${call.argumentsError}), so the tool was not executed. " +
@@ -578,7 +587,8 @@ internal class ToolPipeline<C>(
         val input = frame.input
         val at = input.position?.takeIf { input.origin is ToolCallOrigin.Loop && input.dispatch !is ToolDispatch.Child } ?: return end
         val answer = end.answer?.takeIf { frame.approved != null } ?: return end
-        return outputLimit.fit(answer, at).let { CallEnd(it.result, end.failure, end.refusal, end.waits, it.full) }
+        val limit = if (frame.tool === readingTool) pages else outputLimit
+        return limit.fit(answer, at).let { CallEnd(it.result, end.failure, end.refusal, end.waits, it.full) }
     }
 
     /**

@@ -90,7 +90,7 @@ class KeptReadTest {
         assertEquals(first, step.step)
         assertNull(step.intent)
         val end = step.result.jsonObject
-        assertEquals(listOf("v", "outcome", "text", "tool", "full"), end.keys.toList())
+        assertEquals(listOf("v", "outcome", "text", "tool", "next", "full"), end.keys.toList())
         assertEquals(sent(script.requests.last()).single(), end.getValue("text").jsonPrimitive.content)
         assertEquals("read_report", end.getValue("tool").jsonPrimitive.content)
         assertEquals(lines, store.stepOutput("r1", first))

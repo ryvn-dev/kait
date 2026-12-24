@@ -33,7 +33,7 @@ class KeptOutputCrashTest {
     /** The reads that ran though the run already held their end. */
     private val ranAgain = CopyOnWriteArrayList<String>()
 
-    /** Two reads and a write, all cut, then another cut read. */
+    /** Two reads and a write, all cut, then another cut read, then the second page of the first. */
     private fun CrashTest.Process.agent(model: ChatModel): SimpleAgent = createAgent {
         this.model = model
         executionStore = store
@@ -55,6 +55,7 @@ class KeptOutputCrashTest {
     private fun model() = FakeModel.byRound(
         FakeStep.toolCalls(list("a"), list("b"), FakeStep.toolCall("archive", """{"name":"x"}""")),
         FakeStep.toolCalls(list("c")),
+        FakeStep.toolCalls(FakeStep.toolCall("read_tool_output", """{"output":"tool-call:0:0","from":100}""")),
         FakeStep.reply("Archived."),
     )
 
@@ -97,6 +98,8 @@ class KeptOutputCrashTest {
                 val end = stored.steps.single { it.step == read.step }
                 assertTrue("\"length\":${lines.length + 3}" in end.toString(), "$end")
             }
+            val page = result.toolCalls.single { it.toolName == "read_tool_output" }.content!!
+            assertEquals("a: $lines".substring(100, 200), page.text.substringBefore("\n\n["))
             val sent = models.last().requests.lastOrNull()?.messages.orEmpty().filterIsInstance<Message.ToolOutput>().map { it.text }
             if (sent.isNotEmpty()) assertEquals(result.toolCalls.map { it.content?.text }, sent)
         }

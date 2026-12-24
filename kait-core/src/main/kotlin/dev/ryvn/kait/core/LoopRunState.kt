@@ -7,6 +7,7 @@ import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.TokenPricing
 import dev.ryvn.kait.Usage
 import java.util.concurrent.ConcurrentHashMap
@@ -50,6 +51,8 @@ internal class LoopRun(
     val countedRunId: String = runId,
     /** The names the manifest gives the limits of this run's middleware, by the counter each counts in. */
     val limitNames: Map<String, String> = emptyMap(),
+    /** Reads the whole text of the cut output that a step of this run keeps; null for a run whose store holds no steps of it. */
+    val keptOutput: (suspend (StepKey) -> String?)? = null,
 ) : KaitRun(runId) {
     /** How each of the model's calls ended, and the child runs they handed work to. */
     val calls: RunCalls = RunCalls()

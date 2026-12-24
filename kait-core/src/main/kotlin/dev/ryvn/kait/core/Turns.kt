@@ -768,11 +768,14 @@ internal fun countRecorded(run: LoopRun, middleware: List<AgentMiddleware<*>>, a
     }
 }
 
-/** Refuses a cap in [middleware] on a tool that is not one of [tools]: it would never count anything. */
-internal fun requireCappedTools(middleware: List<AgentMiddleware<*>>, tools: Set<String>) {
+/**
+ * Refuses a cap in [middleware] on a tool that is not one of [tools]: it would never count anything. An agent that
+ * [readsOn] in the outputs it cut has [READ_TOOL_OUTPUT] too.
+ */
+internal fun requireCappedTools(middleware: List<AgentMiddleware<*>>, tools: Set<String>, readsOn: Boolean) {
     for (limit in middleware.filterIsInstance<ToolCallLimitMiddleware<*>>()) {
         val tool = limit.tool ?: continue
-        if (tool !in tools) {
+        if (tool !in tools && !(readsOn && tool == READ_TOOL_OUTPUT)) {
             throw KaitConfigurationException(
                 "KAIT-E216",
                 "toolCallLimitMiddleware(\"$tool\", ${limit.maxToolCalls}) caps a tool this agent does not have, so it would never " +
