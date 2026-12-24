@@ -3,12 +3,16 @@
 This page goes from an empty directory to an answer, then to a first tool, a streamed answer, and a test that needs no
 key.
 
-These pages describe `0.2.0-alpha.2`, which is on Maven Central. The API may change before 1.0. The
-[changelog](../CHANGELOG.md) lists what to change when you upgrade.
+> **Note:** These pages describe `0.2.0-alpha.2`, which is on Maven Central. The API may change before 1.0. The
+> [changelog](../CHANGELOG.md) lists what to change when you upgrade.
 
 ## Your first agent
 
-You need JDK 17 or newer and Gradle. In an empty directory, create `src/main/kotlin/Main.kt`:
+You need JDK 17 or newer and Gradle. The first agent takes three steps.
+
+### 1. Write the program
+
+In an empty directory, create `src/main/kotlin/Main.kt`:
 
 <!-- snippet: examples/hello/src/main/kotlin/Main.kt -->
 ```kotlin
@@ -23,6 +27,8 @@ suspend fun main() {
     println(agent.invoke("Explain coroutines in one sentence.").text)
 }
 ```
+
+### 2. Write the build file
 
 This is the whole `build.gradle.kts`:
 
@@ -45,6 +51,8 @@ application { mainClass.set("MainKt") }
 
 `settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`. With Maven, also
 [declare `kotlin-stdlib`](compatibility.md#with-maven).
+
+### 3. Set the key and run it
 
 Set your OpenAI key and run it. In a directory without the Gradle wrapper, `gradle run` does the same:
 
@@ -135,8 +143,11 @@ agent.stream("Write a haiku about Kotlin.").collect { event ->
 
 ## Test it without an API key
 
-`kait-test` ships `FakeModel`, a model that answers from a script, so a test needs no key and no network. Add to
-`build.gradle.kts`:
+`kait-test` ships `FakeModel`, a model that answers from a script, so a test needs no key and no network.
+
+### 1. Add the test library
+
+Add to `build.gradle.kts`:
 
 <!-- illustrative: Gradle build file; the version is the release on Maven Central. -->
 ```kotlin
@@ -146,6 +157,8 @@ dependencies {
 }
 tasks.test { useJUnitPlatform() }
 ```
+
+### 2. Write the test and run it
 
 Then create `src/test/kotlin/FirstAgentTest.kt` and run it with `./gradlew test`. The test has its own `City`. In the
 same project as the program of [Give it a tool](#give-it-a-tool), leave that data class out:

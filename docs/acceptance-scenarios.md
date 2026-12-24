@@ -3,28 +3,102 @@
 These twelve scenarios are the target for Kait's runtime work. Each one has a test class, so a scenario counts as closed
 only when its test runs and passes.
 
-A test that describes behaviour Kait does not have yet is disabled with a one-sentence reason. If today's API can express
-it, the test asserts the intended behaviour and fails when enabled. If the API it needs does not exist yet, the test body
-lists the steps (Given, When, Then) and stops with an explicit failure where the missing call goes.
+## At a glance
+
+| # | Scenario | Test class | State today |
+|---|---|---|---|
+| [1](#scenario-1) | A strategy written as plain Kotlin that calls the model and tools directly stays under the run's budget, tool gate, deadline and trace. | `ManagedStrategyOperationsTest` (kait-core) | Passes with the experimental managed run scope. |
+| [2](#scenario-2) | Two frontends watching the same run never cause a second booking. | `RunObservationTest` (kait-ktor) | Passes with the experimental in-process `RunRegistry` and `kaitRuns` routes. |
+| [3](#scenario-3) | Cancelling a parent cancels a child run the caller owns; a child run the runtime owns follows its stated ownership policy. | `ChildRunCancellationTest` (kait-core) | Caller-owned child passes. |
+| 4 | A failing parallel read does not affect the other reads; a write cancelled by a failing sibling is not treated as rolled back. | `ParallelToolEffectsTest` (kait-core) | Passes: read isolation, serial writes by default, and a started write cancelled by a sibling failure is reported as unknown. |
+| [5](#scenario-5) | When the model invents a new request id while retrying the same booking, the retry carries the same idempotency key as the first booking. | `RetriedBookingIntentTest` (kait-core) | Passes |
+| [6](#scenario-6) | When an external write succeeds but its response times out, the outcome stays unknown and is not retried automatically without reconciliation. | `UnknownWriteOutcomeTest` (kait-core) | Half met. |
+| 7 | An MCP tool whose server marks it `readOnlyHint` still cannot run when application policy denies it. | `McpReadOnlyClaimTest` (kait-mcp) | Passes. |
+| [8](#scenario-8) | When two agents change the same conversation version, the conflict is reported and no run with side effects is repeated. | `ConversationVersionConflictTest` (kait-core), `CheckpointerContractTest` (kait-test) | Passes. |
+| [9](#scenario-9) | A durable run restarted while waiting for approval resumes from the same snapshot; an expired quote needs a new approval. | `PendingApprovalResumeTest` (kait-core) | Passes with the experimental `callAfterApproval` on a store-backed run scope. |
+| [10](#scenario-10) | When authority is revoked before a run resumes, new sensitive tool calls cannot use the old authority. | `RevokedAuthorityTest` (kait-core) | Passes |
+| [11](#scenario-11) | If the required history commit fails, the frontend is never told first that the run completed durably. | `CompletionAfterCommitTest` (kait-ktor) | Passes |
+| [12](#scenario-12) | A third-party strategy or MCP adapter uses only the public API: no friend module, no reflection, no core internals. | `ThirdPartyExtensionTest` (`preflight/consumer`) | Passes |
+
+## What a test shows
+
+A test that describes behaviour Kait does not have yet is disabled with a one-sentence reason. If today's API can
+express it, the test asserts the intended behaviour and fails when enabled. If the API it needs does not exist yet, the
+test body lists the steps (Given, When, Then) and stops with an explicit failure where the missing call goes.
 
 A test named `current behaviour - ...` records what happens today, so that the change shows up when the runtime work
 lands. `reliabilityTable` lists disabled tests under "Known gaps". Neither they nor the current-behaviour tests count
 toward a scenario.
 
-| # | Scenario | Test class | State today |
-|---|---|---|---|
-| 1 | A strategy written as plain Kotlin that calls the model and tools directly stays under the run's budget, tool gate, deadline and trace. | `ManagedStrategyOperationsTest` (kait-core) | Passes with the experimental managed run scope. A current-behaviour test shows that a direct unmanaged model call is not charged to `withBudget`. The scope runs the gate, the budget checks and every middleware hook: `beforeAgent` and `afterAgent` around the block, `beforeModel` and `afterModel` around each model port call. Its model port streams, and an `events` collector receives tool and token events. `RawPortStrategyConformanceTest` (kait-middleware) runs a draft, critique and revise strategy on the raw ports under a guardrail, a policy, a listener, budget, deadline, attempt cap and cancellation. A scope has no conversation history or checkpointer. |
-| 2 | Two frontends watching the same run never cause a second booking. | `RunObservationTest` (kait-ktor) | Passes with the experimental in-process `RunRegistry` and `kaitRuns` routes. Two SSE observers, one of which disconnects and resumes with `Last-Event-ID`, see the same events, and the model runs once per step and the booking once. Outside one registry, Kait does not stop a second booking. A current-behaviour test shows that a second request on the chat stream route runs the turn again and calls the tool a second time with the same idempotency key. The same holds across processes and restarts. Only a booking system that drops a repeated key books once. |
-| 3 | Cancelling a parent cancels a child run the caller owns; a child run the runtime owns follows its stated ownership policy. | `ChildRunCancellationTest` (kait-core) | Caller-owned child passes. The run of a `childAgent` belongs to its parent's turn: cancelling the turn stops both runs, and a resume goes on with both (`ChildAgentFailureTest`). The disabled test asks for a choice of ownership, such as a child that outlives its parent. That does not exist. |
-| 4 | A failing parallel read does not affect the other reads; a write cancelled by a failing sibling is not treated as rolled back. | `ParallelToolEffectsTest` (kait-core) | Passes: read isolation, serial writes by default, and a started write cancelled by a sibling failure is reported as unknown. |
-| 5 | When the model invents a new request id while retrying the same booking, the retry carries the same idempotency key as the first booking. | `RetriedBookingIntentTest` (kait-core) | Passes: the idempotency key comes from the caller's confirmed intent, so both calls carry it. Kait still calls the tool twice, and the test's booking system drops the repeat. |
-| 6 | When an external write succeeds but its response times out, the outcome stays unknown and is not retried automatically without reconciliation. | `UnknownWriteOutcomeTest` (kait-core) | Half met. The outcome is `Unknown`, and without a retry policy the write runs once. With `ToolRetryPolicy.Transient` it is sent again with the same key, up to `maxAttempts`, before any reconciliation: the test counts 3 landed writes and asserts that. |
-| 7 | An MCP tool whose server marks it `readOnlyHint` still cannot run when application policy denies it. | `McpReadOnlyClaimTest` (kait-mcp) | Passes. |
-| 8 | When two agents change the same conversation version, the conflict is reported and no run with side effects is repeated. | `ConversationVersionConflictTest` (kait-core), `CheckpointerContractTest` (kait-test) | Passes. The agent holds the loaded version and saves once against it, for the versioned store and the default in-memory checkpointer alike, even behind a wrapper that forwards `versioning`. The stale save fails with typed KAIT-E124 and neither run repeats. Both runs' tools already ran before the conflict. A checkpointer that declares `LastWriterWins` loses the earlier turn, as it says. |
-| 9 | A durable run restarted while waiting for approval resumes from the same snapshot; an expired quote needs a new approval. | `PendingApprovalResumeTest` (kait-core) | Passes with the experimental `callAfterApproval` on a store-backed run scope. A new agent resumes by run id without re-running completed steps, books once after approval, and an expired or changed quote asks for a new approval. `ApprovalCallTest` covers denial, crashes and racing resumers. `SqliteApprovalResumeTest` and `PostgresApprovalResumeTest` (kait-store-jdbc) resume from a separate data source and store in the same JVM. `TwoProcessTest` (kait-store-jdbc) restarts and races durable steps in real second JVMs. A plain tool call in a run scope is not recorded and runs again there. |
-| 10 | When authority is revoked before a run resumes, new sensitive tool calls cannot use the old authority. | `RevokedAuthorityTest` (kait-core) | Passes: the tool's allow check and the agent's restrictions run again with the resuming process's context before an approved call, so revoked authority blocks it. No token is stored in the run. |
-| 11 | If the required history commit fails, the frontend is never told first that the run completed durably. | `CompletionAfterCommitTest` (kait-ktor) | Passes: there is no `completed` event and no 200 response, and run-end hooks see `RunEnd.Failed`, because history is committed before they run. |
-| 12 | A third-party strategy or MCP adapter uses only the public API: no friend module, no reflection, no core internals. | `ThirdPartyExtensionTest` (`preflight/consumer`) | Passes: the experimental external-tool factory accepts an external JSON schema, and kait-mcp compiles against `kait-api` alone, without friend access to kait-core. |
+## The state of each scenario
+
+A scenario that needs no more than its row in the table is not repeated here.
+
+### Scenario 1
+
+A current-behaviour test shows that a direct unmanaged model call is not charged to `withBudget`. The scope runs the
+gate, the budget checks and every middleware hook: `beforeAgent` and `afterAgent` around the block, `beforeModel` and
+`afterModel` around each model port call. Its model port streams, and an `events` collector receives tool and token
+events. `RawPortStrategyConformanceTest` (kait-middleware) runs a draft, critique and revise strategy on the raw ports
+under a guardrail, a policy, a listener, budget, deadline, attempt cap and cancellation. A scope has no conversation
+history or checkpointer.
+
+### Scenario 2
+
+Two SSE observers, one of which disconnects and resumes with `Last-Event-ID`, see the same events, and the model runs
+once per step and the booking once. Outside one registry, Kait does not stop a second booking. A current-behaviour test
+shows that a second request on the chat stream route runs the turn again and calls the tool a second time with the same
+idempotency key. The same holds across processes and restarts. Only a booking system that drops a repeated key books
+once.
+
+### Scenario 3
+
+The run of a `childAgent` belongs to its parent's turn: cancelling the turn stops both runs, and a resume goes on with
+both (`ChildAgentFailureTest`). The disabled test asks for a choice of ownership, such as a child that outlives its
+parent. That does not exist.
+
+### Scenario 5
+
+Passes: the idempotency key comes from the caller's confirmed intent, so both calls carry it. Kait still calls the tool
+twice, and the test's booking system drops the repeat.
+
+### Scenario 6
+
+The outcome is `Unknown`, and without a retry policy the write runs once. With `ToolRetryPolicy.Transient` it is sent
+again with the same key, up to `maxAttempts`, before any reconciliation: the test counts 3 landed writes and asserts
+that.
+
+### Scenario 8
+
+The agent holds the loaded version and saves once against it, for the versioned store and the default in-memory
+checkpointer alike, even behind a wrapper that forwards `versioning`. The stale save fails with typed KAIT-E124 and
+neither run repeats. Both runs' tools already ran before the conflict. A checkpointer that declares `LastWriterWins`
+loses the earlier turn, as it says.
+
+### Scenario 9
+
+A new agent resumes by run id without re-running completed steps, books once after approval, and an expired or changed
+quote asks for a new approval. `ApprovalCallTest` covers denial, crashes and racing resumers. `SqliteApprovalResumeTest`
+and `PostgresApprovalResumeTest` (kait-store-jdbc) resume from a separate data source and store in the same JVM.
+`TwoProcessTest` (kait-store-jdbc) restarts and races durable steps in real second JVMs. A plain tool call in a run
+scope is not recorded and runs again there.
+
+### Scenario 10
+
+Passes: the tool's allow check and the agent's restrictions run again with the resuming process's context before an
+approved call, so revoked authority blocks it. No token is stored in the run.
+
+### Scenario 11
+
+Passes: there is no `completed` event and no 200 response, and run-end hooks see `RunEnd.Failed`, because history is
+committed before they run.
+
+### Scenario 12
+
+Passes: the experimental external-tool factory accepts an external JSON schema, and kait-mcp compiles against `kait-api`
+alone, without friend access to kait-core.
+
+## Run the tests
 
 To run the module tests, use `./gradlew test`. To run scenario 12 against the published artifacts, use
 `./gradlew preflight`.

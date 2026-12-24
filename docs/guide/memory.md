@@ -23,35 +23,54 @@ agent.invoke("My name is Ryvn.", conversationId = "user-42")
 val result = agent.invoke("What's my name?", conversationId = "user-42") // remembers
 ```
 
+> **Warning:** History kept in memory is lost when the process stops.
+
 `InMemoryCheckpointer` bounds memory in two ways:
 
 - `maxMessages` per conversation (default 100). Orphan tool results are trimmed.
 - `maxConversations` (default 1000), with least-recently-used eviction. A run whose conversation is evicted mid-run fails
   its save with KAIT-E124.
 
-History kept in memory is lost when the process stops. Stores that keep it in a database (SQLite, PostgreSQL) are
-experimental and described in [stores](../stores.md).
+> **Note:** Stores that keep it in a database (SQLite, PostgreSQL) are experimental and described in
+> [stores](../stores.md).
+
+## At a glance
+
+| To | Remember |
+|---|---|
+| [Keep a conversation](#conversation-memory) | Pass the same `conversationId` on each call, and give the agent a checkpointer. |
+| [Take several calls at once](#concurrent-calls-on-one-conversation) | One agent instance runs the calls of one conversation one after the other. |
+| [Run several agent instances](#two-agent-instances) | They race on the same history: route a conversation to one of them, or handle the conflict. |
+| [Pass who is calling](#typed-per-request-context) | Context is passed per call, and never stored in conversation history. |
+| [Take an id from the client](#an-id-from-the-client) | Namespace it under the authenticated user first. |
 
 ## Concurrent calls on one conversation
 
 Concurrent runs on the same `conversationId` are serialized per agent instance, so history stays coherent, including
 across a structured output repair attempt. Runs on different conversations proceed in parallel. Waiting for a busy
-conversation counts toward the invoke `timeout`. If saving history fails after a run completes, Kait throws
-`CheckpointException` with the finished answer attached as `exception.result` instead of silently losing it.
+conversation counts toward the invoke `timeout`.
+
+### When a save fails
+
+If saving history fails after a run completes, Kait throws `CheckpointException` with the finished answer attached as
+`exception.result` instead of silently losing it.
 
 A turn (`start`, `resume`) that stopped while it saved its history keeps its answer. When the checkpointer checks
 versions, `resume` saves it if the conversation has not moved, and saves nothing if the conversation already holds this
 turn. See [what is stored](../approval-in-the-loop.md#what-is-stored).
 
+### Two agent instances
+
 Two agent instances serving one conversation race on the same history. What happens to the stale save depends on the
 checkpointer's `versioning`:
 
-- With the experimental `CompareAndSet`, it fails with `ConversationVersionConflictException` (KAIT-E124) instead of
-  overwriting the other turn. The `InMemoryCheckpointer` the agents share in one process has it. So does the experimental
-  `ConversationStoreCheckpointer` over a store that spans your replicas. Both keep it behind a wrapper that forwards
-  `versioning`.
-- With `versioning = CheckpointVersioning.LastWriterWins`, the `save` is unchecked, so the last writer wins and the other
-  turn is lost silently.
+With the experimental `CompareAndSet`, it fails with `ConversationVersionConflictException` (KAIT-E124) instead of
+overwriting the other turn. The `InMemoryCheckpointer` the agents share in one process has it. So does the experimental
+`ConversationStoreCheckpointer` over a store that spans your replicas. Both keep it behind a wrapper that forwards
+`versioning`.
+
+> **Warning:** With `versioning = CheckpointVersioning.LastWriterWins`, the `save` is unchecked, so the last writer wins
+> and the other turn is lost silently.
 
 The losing turn is never re-run. Route a conversation to one agent instance, or handle the conflict and retry the turn
 yourself if that is safe for your tools.
@@ -93,8 +112,13 @@ val result = agent.invoke(message, RequestContext(userId, tenantId), conversatio
 Context is passed per call, reaches every tool and hook, and is never stored in agent state or conversation history.
 Without `createAgent<Ctx>`, everything works exactly as in the quickstart.
 
-The snippet passes a raw `sessionId` as the `conversationId`. In a real handler, first namespace that client-supplied id
-under the authenticated user, with a key no other user can produce, such as one that carries the user id and its length.
-The stored history is then keyed by principal plus session, and two users cannot join each other's history by sending
-the same id. The experimental `conversationIdFor(userId, sessionId)` from `kait-ktor` is one way: it namespaces the id as
-the built-in routes do.
+### An id from the client
+
+The snippet passes a raw `sessionId` as the `conversationId`.
+
+> **Warning:** In a real handler, first namespace that client-supplied id under the authenticated user, with a key no
+> other user can produce, such as one that carries the user id and its length. The stored history is then keyed by
+> principal plus session, and two users cannot join each other's history by sending the same id.
+
+The experimental `conversationIdFor(userId, sessionId)` from `kait-ktor` is one way: it namespaces the id as the
+built-in routes do.

@@ -23,6 +23,17 @@ cannot be used, Kait asks the model once more by default (see [How the reply is 
 
 Your build needs the Kotlin serialization plugin, `kotlin("plugin.serialization")`, as in the quickstart's build file.
 
+## At a glance
+
+| To | Remember |
+|---|---|
+| [Explain a field to the model](#say-what-a-field-means) | `@Description` is advice to the model, not a check. |
+| [Know how a reply is checked](#how-the-reply-is-checked) | JSON syntax, then the schema, then your own rules. A reply that fails gets one repair turn by default. |
+| [Pass a context](#with-a-context) | The context is the second argument and the conversation id the third. |
+| [Add a rule of your own](#your-own-rules) | The validator returns `null` to accept the reply, or a message for the repair turn. |
+| [Handle output that stays invalid](#when-the-output-stays-invalid) | When the repair turns run out, Kait throws `StructuredOutputException` (`KAIT-E105`). |
+| [Get the run's usage too](#the-usage-of-the-run) | Call `invokeStructured<T>(...)` instead. |
+
 ## Say what a field means
 
 The model sees each field's name and type. If those do not say enough, for example about the ends of a scale or when to
@@ -50,15 +61,6 @@ mode as well. It is advice to the model, not a check. For a rule that must hold,
 
 ## How the reply is checked
 
-Kait sends the JSON schema natively (`response_format` on Chat Completions, `text.format` on Responses) and also
-describes it in the prompt. If an endpoint rejects the native format with a 400, Kait retries once with the prompt schema
-only. That fallback is in `OpenAiChatModel.complete` only. A streamed call (`stream`) has none, so there the 400 is a
-`ProviderException` (`KAIT-E301`). To turn strict mode off for compatible endpoints, set
-`structuredOutputStrict = false` on `openAi(...)`.
-
-A root that is not an object (`List<Int>`, `String`, `Int`) fails with `KAIT-E207`. Wrap the value in a `@Serializable`
-data class.
-
 Validation has three layers: JSON syntax, the schema, and your own rules (the [validator](#your-own-rules)). If a reply
 fails any of them, Kait feeds the reason back to the model in a repair turn inside the same run. After
 `structuredRepairAttempts` repair turns (default 1), it throws `StructuredOutputException`. The repair turn names what
@@ -68,6 +70,19 @@ reply.
 A repair turn never re-executes tools, because it offers none. It shares the `timeout` of the `invoke` and the lock on
 the same `conversationId`. Kait strips the bad reply and the repair turn before it saves the history, so the checkpoint
 history holds one clean turn.
+
+### How the schema is sent
+
+Kait sends the JSON schema natively (`response_format` on Chat Completions, `text.format` on Responses) and also
+describes it in the prompt. If an endpoint rejects the native format with a 400, Kait retries once with the prompt
+schema only. That fallback is in `OpenAiChatModel.complete` only. A streamed call (`stream`) has none, so there the 400
+is a `ProviderException` (`KAIT-E301`). To turn strict mode off for compatible endpoints, set
+`structuredOutputStrict = false` on `openAi(...)`.
+
+A root that is not an object (`List<Int>`, `String`, `Int`) fails with `KAIT-E207`. Wrap the value in a `@Serializable`
+data class.
+
+### How the JSON object is found
 
 Kait finds the JSON object in a reply by these rules:
 
@@ -81,6 +96,8 @@ Kait finds the JSON object in a reply by these rules:
 - A brace group in trailing prose that is not itself a balanced, parseable JSON object, such as `{label, score}`, does
   not count as a second object.
 
+### A reply the provider cut
+
 If the provider truncates the reply (`finishReason = Length`), that also takes a repair turn. If the reply is still
 truncated when the repair turns run out, Kait throws `StructuredOutputException`. Kait never returns truncated JSON as a
 successful value. Raise the provider's maximum output tokens or shorten the prompt.
@@ -88,14 +105,10 @@ successful value. Raise the provider's maximum output tokens or shorten the prom
 If the provider's content filter cuts the reply (`finishReason = ContentFilter`), Kait does not ask again. The run stops
 with `ModelRefusalException` (KAIT-E117), as it does for a refusal, and no tool call of that reply runs.
 
-| Agent | Overloads |
-|---|---|
-| `createAgent { }` | `invoke<T>(message: String, conversationId: String? = null, validator: (T) -> String? = { null }): T` |
-| `createAgent<C> { }` | `invoke<T>(message: String, context: C, conversationId: String? = null, validator: (T) -> String? = { null }): T` |
+### With a context
 
-On `createAgent<C> { }`, the context is the second argument and the conversation id the third, as in plain `invoke`. A
-`String` context in the wrong place still compiles, so name the arguments when in doubt. In this call, `"acme"` is the
-context and `"chat-42"` the conversation id:
+On `createAgent<C> { }`, the context is the second argument and the conversation id the third, as in plain `invoke`. In
+this call, `"acme"` is the context and `"chat-42"` the conversation id:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/structured/ContextOrder.kt#context-order -->
 ```kotlin
@@ -105,10 +118,16 @@ val sentiment = agent.invoke<Sentiment>("Classify: 'Kotlin makes me happy'", "ac
 }
 ```
 
+> **Warning:** A `String` context in the wrong place still compiles, so name the arguments when in doubt.
+
+| Agent | Overloads |
+|---|---|
+| `createAgent { }` | `invoke<T>(message: String, conversationId: String? = null, validator: (T) -> String? = { null }): T` |
+| `createAgent<C> { }` | `invoke<T>(message: String, context: C, conversationId: String? = null, validator: (T) -> String? = { null }): T` |
+
 ## Your own rules
 
-The validator is a plain function, not a `suspend` one. Kait calls it on each decoded reply. Return `null` to accept the
-reply, or a message for the repair turn. A validator that throws counts as a schema failure.
+The validator is a plain function, not a `suspend` one. Kait calls it on each decoded reply.
 
 <!-- snippet: kait-test/src/test/kotlin/dev/ryvn/kait/test/ReadmeExamplesTest.kt#validator -->
 ```kotlin
@@ -124,6 +143,8 @@ val checked: Sentiment? = try {
 }
 ```
 
+Return `null` to accept the reply, or a message for the repair turn. A validator that throws counts as a schema failure.
+
 ## When the output stays invalid
 
 When the repair turns run out, Kait throws `StructuredOutputException` (`KAIT-E105`). There is one repair turn by default.
@@ -138,8 +159,12 @@ Set `structuredRepairAttempts` for more, or to 0 for none. The exception has the
 
 Other failures throw what plain `invoke` throws.
 
+### The usage of the run
+
 `invoke<T>` returns only `T`. If you need the run's usage, call `invokeStructured<T>(...)` with the same arguments. It
 returns a `StructuredResult` (`value`, `usage`, `runId`).
+
+### Over HTTP
 
 Over HTTP, the experimental `kaitStructuredOutput` route answers one value of the type the server registered; see
 [Ktor](ktor.md#one-typed-value). [`examples/structured-output`](../../examples/structured-output) is a complete app.

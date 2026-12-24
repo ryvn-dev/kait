@@ -22,14 +22,26 @@ agent.stream("Write a haiku about Kotlin.").collect { event ->
 }
 ```
 
-`else -> Unit` skips the events this collector does not print, such as `ToolFinished`.
+> **Warning:** Collecting a stream starts one run. Collect it once: a second collection runs the agent (and its tools)
+> again.
 
-Collecting a stream starts one run. Collect it once: a second collection runs the agent (and its tools) again. Tool events
-carry the provider call `id`, so that parallel calls of one tool can be paired.
+`else -> Unit` skips the events this collector does not print, such as `ToolFinished`. Tool events carry the provider
+call `id`, so that parallel calls of one tool can be paired.
 
 `AgentEvent.Completed` carries `text`, `usage` and `finishReason`, and nothing else from `AgentResult`
 ([what a call returns](../production.md#what-a-call-returns)). For the envelope every event carries (`runId`, `eventId`,
 `sequence`, `schemaVersion`), ordering and de-duplication, see [Streamed events](../events.md).
+
+## At a glance
+
+| To | Remember |
+|---|---|
+| [Print tokens and tool calls](#stream-tokens-and-tool-events) | Collect a stream once. |
+| [Handle a failure](#when-a-stream-fails) | The flow throws a typed `KaitException`. `Completed` is emitted only on success. |
+| [Know what is retried](#retries-of-a-stream) | A model call is never replayed after its first chunk has been emitted. |
+| [Cancel a stream](#cancellation) | Treat a write with a `ToolStarted` and no `ToolFinished` as `Unknown`. |
+| [Bound the time](#cleanup-and-deadlines) | The `timeout` of the invoke is the governing deadline. |
+| [Stream over HTTP](#over-http) | The Ktor routes send server-sent events. |
 
 ## When a stream fails
 
@@ -38,10 +50,15 @@ If the provider fails, the flow of `agent.stream(...)` throws a typed `KaitExcep
 terminal marker. `AgentEvent.Completed` is emitted only on success, and its `finishReason` may be `Length` for truncated
 output.
 
+### Retries of a stream
+
 Retries never replay a streaming model call after the first chunk has been emitted. Tokens already delivered cannot be
-retracted, so a mid-stream failure surfaces instead of duplicating text. With the experimental
-`streamOnlyAcceptedText = true`, no `Token` has been emitted while text is held for `afterModel`. A mid-stream failure can
-then still retry, and only the accepted text is sent.
+retracted, so a mid-stream failure surfaces instead of duplicating text.
+
+> **Note:** With the experimental `streamOnlyAcceptedText = true`, no `Token` has been emitted while text is held for
+> `afterModel`. A mid-stream failure can then still retry, and only the accepted text is sent.
+
+### Errors of your collector and of tools
 
 Exceptions thrown by your collector propagate as-is and are not retried. Tool errors are `ToolFinished` events with
 `isError = true`, not throws, unless `throwOnToolError` is set.
@@ -52,12 +69,22 @@ Cancelling the collecting coroutine (for example on client disconnect) cancels t
 stop. A handler stops at its next suspension point. One that blocks its thread runs on, and a request it already sent can
 still take effect.
 
-No event reaches the cancelled collector afterwards. The `ToolFinished` of a running tool call is not delivered, so treat
-a write with a `ToolStarted` and no `ToolFinished` as `Unknown`. A write tool's handler starts only after your collector
-took its `ToolStarted`, so a write you got no `ToolStarted` for never started ([Streamed events](../events.md)).
+### A write that was running
 
-`afterAgent` hooks still run to completion for cleanup, so keep them fast. The default provider HTTP client sets no engine
-request timeout, so the invoke `timeout` ([defaults](production.md#defaults)) is the governing deadline. An injected
-client's own timeouts are yours to configure.
+No event reaches the cancelled collector afterwards.
+
+> **Warning:** The `ToolFinished` of a running tool call is not delivered, so treat a write with a `ToolStarted` and no
+> `ToolFinished` as `Unknown`.
+
+A write tool's handler starts only after your collector took its `ToolStarted`, so a write you got no `ToolStarted` for
+never started ([Streamed events](../events.md)).
+
+### Cleanup and deadlines
+
+`afterAgent` hooks still run to completion for cleanup, so keep them fast. The default provider HTTP client sets no
+engine request timeout, so the invoke `timeout` ([defaults](production.md#defaults)) is the governing deadline. An
+injected client's own timeouts are yours to configure.
+
+## Over HTTP
 
 To stream over HTTP as server-sent events, see [Ktor](ktor.md).

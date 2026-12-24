@@ -4,12 +4,35 @@ Put tools into a library and other people add them to their agents with one line
 [`examples/tools-module-template`](../../examples/tools-module-template), two tools over a ticket system. Copy that
 directory, then replace the tickets with your service.
 
+## What your users write
+
+<!-- snippet: examples/tools-module-template/src/test/kotlin/com/example/tickets/TicketToolsTest.kt#agent -->
+```kotlin
+class Employee(val email: String)
+
+fun supportAgent(model: ChatModel, tickets: Tickets) = createAgent<Employee> {
+    this.model = model
+    tools { ticketTools(tickets) { employee -> employee.email } }
+}
+```
+
 The rules:
 
 1. **Depend on `kait-api` alone.** It has everything a tool needs. `kait-core` in your POM would choose the runtime for
    every user of your module.
 2. **Do not choose the context type.** Your users have their own. Take a function that reads what you need from it.
 3. **Say what the tools do in a `ToolContract`** (experimental), and test that it is true.
+
+## At a glance
+
+These are the parts of the module, in the order you write them:
+
+| Part | Remember |
+|---|---|
+| [The build file](#the-build-file) | `kait-api` is `api`, not `implementation`. |
+| [The tools](#the-tools) | One extension function on `ToolsBuilder<C>` registers them. |
+| [The contract](#the-contract) | Kait prints your guarantees and does not check them, so test each one. |
+| [Before you publish it](#before-you-publish-it) | Put your service's name into the names of your tools. |
 
 ## The build file
 
@@ -111,18 +134,6 @@ fun `the tools keep their contract`() {
 
 Kait prints your guarantees and does not check them. Give each one a test of its own, as the template does with a
 `FakeModel` that asks for another user's ticket.
-
-## What your users write
-
-<!-- snippet: examples/tools-module-template/src/test/kotlin/com/example/tickets/TicketToolsTest.kt#agent -->
-```kotlin
-class Employee(val email: String)
-
-fun supportAgent(model: ChatModel, tickets: Tickets) = createAgent<Employee> {
-    this.model = model
-    tools { ticketTools(tickets) { employee -> employee.email } }
-}
-```
 
 ## Before you publish it
 

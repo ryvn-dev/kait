@@ -74,6 +74,17 @@ Start OpenCode in that directory. `opencode mcp list` shows that the server is c
 Search the Kait docs, then write a tool that reads an order by its id.
 ```
 
+## At a glance
+
+| To | Remember |
+|---|---|
+| [Know what the server does](#what-it-is) | It has two tools, and both only read. |
+| [Write the file by hand](#configuration) | Each client has a file of its own. |
+| [Go without Node.js](#the-hosted-server) | The hosted server has the same two tools over HTTP. What your agent asks goes over the network. |
+| [Use a server of another project](#context7) | Context7 and GitMCP read the `main` branch, which can be ahead of your release. |
+| [Try a prompt](#example-prompts) | When the agent answers from memory, add "use the kait server". |
+| [Fix an error](#troubleshooting) | Each entry shows the message you see. |
+
 ## What it is
 
 The [Model Context Protocol](https://modelcontextprotocol.io) (MCP) is how a coding agent calls tools that are not built
@@ -92,8 +103,10 @@ into it. This server has two, and both only read:
 
 ## Configuration
 
-The command writes the files below. Everything else in a file stays as it is. A second run changes nothing. A file that
-is not valid JSON is refused and not changed.
+- The command writes the files below.
+- Everything else in a file stays as it is.
+- A second run changes nothing.
+- A file that is not valid JSON is refused and not changed.
 
 ### Claude Code: `.mcp.json`
 
