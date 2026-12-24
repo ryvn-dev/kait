@@ -296,7 +296,9 @@ public class AgentResult private constructor(
      * ([RunToolCall.childRunId]).
      *
      * It speaks of the calls the model made, not of a write inside a handler, a durable step or a run scope. A write
-     * completed when its handler returned: that is all it says for a run without an execution store.
+     * completed when its handler returned: that is all it says for a run without an execution store. An adapter that
+     * returns an error as text ends its write as completed too; the row `external-answers` of `notEstablished` in the
+     * agent's [manifest] says so.
      */
     @ExperimentalKaitApi
     public val allWritesCompleted: Boolean get() = allToolCallsRecorded && toolCalls.everyWriteCompleted()
