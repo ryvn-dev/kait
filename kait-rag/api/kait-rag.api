@@ -197,12 +197,12 @@ public final class dev/ryvn/kait/rag/SearchScope {
 }
 
 public final class dev/ryvn/kait/rag/SearchToolsKt {
-	public static final fun searchTools (Ldev/ryvn/kait/ToolsBuilder;Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/functions/Function1;)V
-	public static synthetic fun searchTools$default (Ldev/ryvn/kait/ToolsBuilder;Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
-	public static final fun searchToolsContract (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ToolContract;
-	public static synthetic fun searchToolsContract$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ToolContract;
-	public static final fun searchToolsPrompt (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-	public static synthetic fun searchToolsPrompt$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
+	public static final fun searchTools (Ldev/ryvn/kait/ToolsBuilder;Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILjava/util/Set;Lkotlin/jvm/functions/Function1;)V
+	public static synthetic fun searchTools$default (Ldev/ryvn/kait/ToolsBuilder;Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILjava/util/Set;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public static final fun searchToolsContract (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;)Ldev/ryvn/kait/ToolContract;
+	public static synthetic fun searchToolsContract$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;ILjava/lang/Object;)Ldev/ryvn/kait/ToolContract;
+	public static final fun searchToolsPrompt (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;)Ljava/lang/String;
+	public static synthetic fun searchToolsPrompt$default (Ldev/ryvn/kait/rag/PassageSearch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;ILjava/lang/Object;)Ljava/lang/String;
 }
 
 public final class dev/ryvn/kait/rag/Source {

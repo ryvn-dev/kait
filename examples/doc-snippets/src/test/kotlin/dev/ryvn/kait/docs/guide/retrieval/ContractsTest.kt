@@ -38,4 +38,13 @@ class ContractsTest {
     fun `an answer that cites a page no search returned is refused`() = runTest {
         assertContains(assertFailsWith<IllegalStateException> { answerCiting("page 7") }.message!!, "page 7")
     }
+
+    @Test
+    fun `an agent that was given one ability has its tool and not the others`() = runTest {
+        val model = FakeModel.ofSteps(FakeStep.reply("The rent is 900 euros."))
+
+        exactLookupAgent(model, index).invoke("What is the rent?", User("acme"))
+
+        assertEquals(listOf("search", "read_passage", "find_text"), model.requests.single().tools.map { it.name })
+    }
 }

@@ -895,6 +895,15 @@ coroutine or one started in it, and return the part with `ToolContent(text).with
 elsewhere, such as a thread pool of your own or a test that calls the handler's function directly, hands the bytes to
 the handler first; see [Files](guide/files.md).
 
+### KAIT-E280
+
+`searchTools`, `searchToolsPrompt` or `searchToolsContract` was given an ability in `abilities` that the index does not
+have, so no tool was registered (`KaitConfigurationException`, kait-rag, experimental).
+
+**What to do:** Pass a part of `search.abilities`, or leave `abilities` out for every tool the index has. The message
+names the ability and the index and lists what the index has
+([Give the model fewer tools](guide/retrieval.md#give-the-model-fewer-tools)).
+
 ## The model provider (KAIT-E3xx)
 
 ### KAIT-E301

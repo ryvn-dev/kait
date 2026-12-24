@@ -4,6 +4,7 @@ package dev.ryvn.kait.rag
 
 import dev.ryvn.kait.AgentResult
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.ToolsBuilder
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -279,6 +280,72 @@ class LookupToolsTest {
             assertContains(one.getValue("prompt"), "$name.")
         }
         assertEquals(none.keys + optional.keys, offered(*PassageAbility.entries.toTypedArray()).keys)
+    }
+
+    @Test
+    fun `the application chooses which tools of the index the model gets`() {
+        fun offered(search: PassageSearch, abilities: Set<PassageAbility>? = null): Map<String, String> {
+            val tools = ToolsBuilder<User>().apply {
+                if (abilities == null) {
+                    searchTools(search, "the user's contracts", scopeOf = scopeOfUser)
+                } else {
+                    searchTools(search, "the user's contracts", abilities = abilities, scopeOf = scopeOfUser)
+                }
+            }.build()
+            val prompt = if (abilities == null) searchToolsPrompt(search) else searchToolsPrompt(search, abilities = abilities)
+            return tools.associate { it.name to it.description } + ("prompt" to prompt)
+        }
+        val optional = mapOf(
+            "find_text" to PassageAbility.FindText,
+            "list_documents" to PassageAbility.ListDocuments,
+            "read_at" to PassageAbility.FetchAt,
+        )
+        val ranked = object : PassageSearch by index {
+            override val abilities = emptySet<PassageAbility>()
+        }
+
+        val all = offered(index)
+        assertEquals(setOf("search", "read_passage", "prompt") + optional.keys, all.keys)
+        assertEquals(all, offered(index, index.abilities))
+        val two = offered(index, emptySet())
+        assertEquals(offered(ranked), two, "an empty set gives what an index without abilities gives")
+        for ((name, ability) in optional) {
+            val one = offered(index, setOf(ability))
+            assertEquals(two.keys + name, one.keys)
+            assertContains(one.getValue("prompt"), "$name.")
+            for (other in optional.keys - name) assertTrue(one.values.none { other in it }, "$other is named and not there: $one")
+        }
+        val place = ToolsBuilder<User>()
+            .apply { searchTools(index, "the user's contracts", abilities = setOf(PassageAbility.FetchAt), scopeOf = scopeOfUser) }.build()
+        assertContains(searchToolsContract(index, abilities = setOf(PassageAbility.FetchAt)).card(place), "search, read_passage, read_at: read")
+    }
+
+    @Test
+    fun `an ability that the index does not have is refused when the tools are registered`() {
+        class ExactOnly : PassageSearch by index {
+            override val abilities = setOf(PassageAbility.FindText)
+        }
+        val search = ExactOnly()
+        val asked = setOf(PassageAbility.FindText, PassageAbility.FetchAt)
+
+        val refused = listOf(
+            assertFailsWith<KaitConfigurationException> {
+                ToolsBuilder<User>().apply { searchTools(search, "the user's contracts", abilities = asked, scopeOf = scopeOfUser) }
+            },
+            assertFailsWith<KaitConfigurationException> { searchToolsPrompt(search, abilities = asked) },
+            assertFailsWith<KaitConfigurationException> { searchToolsContract(search, abilities = asked) },
+        )
+
+        for (failure in refused) {
+            assertEquals("KAIT-E280", failure.code)
+            val message = failure.message.orEmpty()
+            assertContains(message, "PassageAbility.FetchAt, which ExactOnly does not have: its abilities are PassageAbility.FindText.")
+            assertContains(message, "Pass a part of search.abilities")
+        }
+        assertEquals(
+            listOf("search", "read_passage", "find_text"),
+            ToolsBuilder<User>().apply { searchTools(search, "the user's contracts", scopeOf = scopeOfUser) }.build().map { it.name },
+        )
     }
 
     @Test

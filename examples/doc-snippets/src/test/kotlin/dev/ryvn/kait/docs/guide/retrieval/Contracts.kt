@@ -10,6 +10,7 @@ import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.rag.Citation
 import dev.ryvn.kait.rag.DocumentPart
 import dev.ryvn.kait.rag.InMemoryDocumentIndex
+import dev.ryvn.kait.rag.PassageAbility
 import dev.ryvn.kait.rag.PassageSearch
 import dev.ryvn.kait.rag.SearchScope
 import dev.ryvn.kait.rag.citationsWithoutSource
@@ -50,5 +51,16 @@ suspend fun ask(agent: Agent<User>, history: Checkpointer, question: String, use
     val invented = citationsWithoutSource(answer.value.citations, sources)
     check(invented.isEmpty()) { "The answer cites passages that no tool returned: $invented" }
     return answer.value
+}
+// endregion
+
+// region fewer-tools
+fun exactLookupAgent(model: ChatModel, index: PassageSearch): Agent<User> = createAgent<User> {
+    val offered = setOf(PassageAbility.FindText)
+    this.model = model
+    systemPrompt = "Answer from the contracts only.\n" + searchToolsPrompt(index, abilities = offered)
+    tools {
+        searchTools(index, about = "the user's contracts", abilities = offered) { user -> SearchScope("tenant" to user.tenant) }
+    }
 }
 // endregion

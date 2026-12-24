@@ -111,7 +111,7 @@ suspend fun ask(agent: Agent<User>, history: Checkpointer, question: String, use
 `search` and `read_passage` are always there. The others are there when the index says that it can do it:
 `InMemoryDocumentIndex` has all three, a [LangChain4j store](#an-index-in-a-langchain4j-store) has `read_at`.
 `searchToolsPrompt(index)`, in the example above, tells the model which one to take. Give it the names you gave
-`searchTools`, if you changed them. To keep a tool from the model, wrap the index and return fewer `abilities`.
+`searchTools`, if you changed them. To keep a tool from the model, see [Give the model fewer tools](#give-the-model-fewer-tools).
 
 `find_text` takes its terms literally and ignores case. A term also matches inside a longer word and over a line break.
 
@@ -119,6 +119,31 @@ suspend fun ask(agent: Agent<User>, history: Checkpointer, question: String, use
   pages has to count the different locators, as the result tells it.
 - A phrase that runs over a page break is in no passage, so it is not found.
 - There is no search by regular expression over passage text, and no shell over the files.
+
+### Give the model fewer tools
+
+Every tool is described to the model in every request: its name, what it is for and its inputs. So each tool makes
+every request longer and is one more thing the model can pick wrongly. Of the three, `find_text` costs the most, with
+the longest description and three inputs; `list_documents` and `read_at` are shorter. Pass `abilities` to register only
+those your questions need:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/retrieval/Contracts.kt#fewer-tools -->
+```kotlin
+import dev.ryvn.kait.rag.PassageAbility
+
+fun exactLookupAgent(model: ChatModel, index: PassageSearch): Agent<User> = createAgent<User> {
+    val offered = setOf(PassageAbility.FindText)
+    this.model = model
+    systemPrompt = "Answer from the contracts only.\n" + searchToolsPrompt(index, abilities = offered)
+    tools {
+        searchTools(index, about = "the user's contracts", abilities = offered) { user -> SearchScope("tenant" to user.tenant) }
+    }
+}
+```
+
+- `emptySet()` gives `search` and `read_passage` alone.
+- Pass the same set to `searchToolsPrompt` and `searchToolsContract`, so that neither names a tool that is not there.
+- An ability that the index does not have is refused when the agent is built (KAIT-E280), not in the model's turn.
 
 ## What the model gets
 

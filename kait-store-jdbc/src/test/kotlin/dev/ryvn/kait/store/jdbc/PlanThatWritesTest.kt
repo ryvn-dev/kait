@@ -24,9 +24,13 @@ import org.junit.jupiter.api.Timeout
 import org.sqlite.SQLiteDataSource
 import java.io.File
 import java.nio.file.Files
+import java.sql.Connection
 import java.time.Clock
+import java.util.concurrent.ConcurrentLinkedDeque
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -124,8 +128,16 @@ class SqlitePlanThatWritesTest : PlanThatWritesTest() {
     private val directory: File = Files.createTempDirectory("kait-plan-that-writes").toFile()
     private var stores = 0
 
+    /**
+     * A file that SQLite does not wait for the disk to hold: a whole plan is some two hundred transactions, a round is
+     * about one plan, and nearly all of a round's time was that wait. The process of a round stops inside this JVM, so
+     * no round reads a file that a disk lost a part of; [TwoProcessTest] kills a JVM on a file opened the usual way.
+     */
     override suspend fun newStore(clock: Clock): ExecutionStore {
-        val source = SQLiteDataSource().apply { url = "jdbc:sqlite:${File(directory, "${++stores}.db").path}" }
+        val source = SQLiteDataSource().apply {
+            url = "jdbc:sqlite:${File(directory, "${++stores}.db").path}"
+            setSynchronous("OFF")
+        }
         return JdbcExecutionStore(source, JdbcDialect.Sqlite, "kait_", clock).also { it.createSchema() }
     }
 
@@ -137,17 +149,51 @@ class SqlitePlanThatWritesTest : PlanThatWritesTest() {
 
 class PostgresPlanThatWritesTest : PlanThatWritesTest() {
     private val prefixes = mutableListOf<String>()
+    private var connections: KeptConnections? = null
 
     override fun prepareStorage() = PostgresTestDatabase.assumeAvailable("the plan that writes on PostgreSQL")
 
+    /**
+     * Every round on tables of its own, all through the connections of one [KeptConnections]: the store takes a
+     * connection for each transaction, and opening one for each was more than half of a round's time.
+     */
     override suspend fun newStore(clock: Clock): ExecutionStore {
         val prefix = PostgresTestDatabase.uniqueName("kait_w") + "_"
         prefixes += prefix
-        return JdbcExecutionStore(PostgresTestDatabase.dataSource(), JdbcDialect.PostgreSql, prefix, clock).also { it.createSchema() }
+        val source = connections ?: KeptConnections(PostgresTestDatabase.dataSource()).also { connections = it }
+        return JdbcExecutionStore(source, JdbcDialect.PostgreSql, prefix, clock).also { it.createSchema() }
     }
 
     @AfterEach
-    fun dropTables() = prefixes.forEach { prefix ->
-        PostgresTestDatabase.dropTables(*Database.storeTables.map { prefix + it }.toTypedArray())
+    fun dropTables() {
+        connections?.close()
+        prefixes.forEach { prefix -> PostgresTestDatabase.dropTables(*Database.storeTables.map { prefix + it }.toTypedArray()) }
+    }
+}
+
+/**
+ * A data source that keeps the connections it is given back and hands them out again, as a pool does: one that comes
+ * back in a transaction is rolled back and set to commit by itself, one that is closed underneath is dropped.
+ */
+private class KeptConnections(private val source: DataSource) : DataSource by source, AutoCloseable {
+    private val idle = ConcurrentLinkedDeque<Connection>()
+
+    override fun getConnection(): Connection = Kept(idle.pollFirst() ?: source.connection)
+
+    override fun close() {
+        while (true) (idle.pollFirst() ?: return).close()
+    }
+
+    private inner class Kept(private val real: Connection) : Connection by real {
+        private val givenBack = AtomicBoolean()
+
+        override fun close() {
+            if (!givenBack.compareAndSet(false, true) || real.isClosed) return
+            if (!real.autoCommit) {
+                real.rollback()
+                real.autoCommit = true
+            }
+            idle.addFirst(real)
+        }
     }
 }

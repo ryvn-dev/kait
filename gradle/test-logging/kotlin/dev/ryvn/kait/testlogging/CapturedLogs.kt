@@ -14,7 +14,6 @@ import org.slf4j.spi.LoggingEventAware
 import org.slf4j.spi.MDCAdapter
 import org.slf4j.spi.SLF4JServiceProvider
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.CopyOnWriteArrayList
 
 /** One log line a library module wrote during a test. */
 class CapturedLog(
@@ -27,18 +26,23 @@ class CapturedLog(
     override fun toString(): String = "$level $logger $message $keyValues ${throwable?.let { it::class.simpleName }}"
 }
 
-/** Every line logged through SLF4J in this test JVM, in order; tests clear it before the code under test runs. */
+/**
+ * Every line logged through SLF4J in this test JVM, in order; tests clear it before the code under test runs.
+ *
+ * Adding a line costs the same however many there are: a JDBC driver traces every statement here, some hundred
+ * thousand lines in one test, and a list that copies itself for each made the tests slower the longer the JVM ran.
+ */
 object CapturedLogs {
-    private val lines = CopyOnWriteArrayList<CapturedLog>()
+    private val lines = ArrayList<CapturedLog>()
 
-    fun clear() = lines.clear()
+    fun clear() = synchronized(lines) { lines.clear() }
 
-    fun all(): List<CapturedLog> = lines.toList()
+    fun all(): List<CapturedLog> = synchronized(lines) { lines.toList() }
 
-    fun from(loggerPrefix: String): List<CapturedLog> = lines.filter { it.logger.startsWith(loggerPrefix) }
+    fun from(loggerPrefix: String): List<CapturedLog> = all().filter { it.logger.startsWith(loggerPrefix) }
 
     internal fun add(line: CapturedLog) {
-        lines += line
+        synchronized(lines) { lines += line }
     }
 }
 
