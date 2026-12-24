@@ -338,15 +338,20 @@ private fun <C> register(
 }
 
 /**
- * What the model reads of this result: its text blocks, or its structured content when they are blank, or [ifNone], and
- * then one line for each kind of block that is not text, in the order they came, so that a dropped block shows.
+ * What the model reads of this result: its text blocks, or its structured content when they are blank and no block was
+ * left out, or [ifNone], and then one line for each kind of block that is not text, in the order they came, so that a
+ * dropped block shows. Structured content never stands in beside a left-out block, which it may repeat, base64 and all:
+ * it is left out too, and a line says so.
  */
 private fun CallToolResult.modelText(ifNone: String = ""): String {
-    val text = content.filterIsInstance<TextContent>().joinToString("\n") { it.text }
-        .ifBlank { structuredContent?.toString().orEmpty() }
-        .ifBlank { ifNone }
     val dropped = content.filter { it !is TextContent }.map { "[${it.kind()} content not shown]" }.distinct()
-    return (listOf(text).filter { it.isNotEmpty() || dropped.isEmpty() } + dropped).joinToString("\n")
+    val written = content.filterIsInstance<TextContent>().joinToString("\n") { it.text }
+    val withheld = written.isBlank() && dropped.isNotEmpty() && structuredContent != null
+    val text = written
+        .ifBlank { if (dropped.isEmpty()) structuredContent?.toString().orEmpty() else "" }
+        .ifBlank { ifNone }
+    val notShown = if (withheld) dropped + "[structured content not shown]" else dropped
+    return (listOf(text).filter { it.isNotEmpty() || notShown.isEmpty() } + notShown).joinToString("\n")
 }
 
 private fun ContentBlock.kind(): String = when (this) {
