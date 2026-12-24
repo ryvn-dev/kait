@@ -761,7 +761,7 @@ internal class DecodedTurn(val checkpoint: TurnCheckpoint, val lineage: TurnLine
  */
 internal fun countRecorded(run: LoopRun, middleware: List<AgentMiddleware<*>>, at: TurnCheckpoint.Tools, stored: StoredRun) {
     val ran = at.calls.filterIndexed { index, _ ->
-        index !in at.results && stored.toolRecord(turnStep(at.progress.step, index))?.intent != null
+        index !in at.results && stored.toolRecord(turnStep(at.progress.step, index)).let { it?.intent != null || it?.isReadCall == true }
     }
     for (limit in middleware.filterIsInstance<ToolCallLimitMiddleware<*>>()) {
         run.counter(limit.counterName).addAndGet(ran.count { limit.counts(it.name) })

@@ -186,7 +186,7 @@ internal class TurnTools<C>(
                 when {
                     tool == null -> {
                         beforeCall()
-                        results[index] = runPlain(call, context, turn.durable.runId, step, index, visible, emit)
+                        results[index] = runPlain(turn.durable, call, context, step, index, visible, emit)
                     }
                     asksPerson(index) -> when (
                         val probed = approvalCall(turn, tool, call, context, visible, step, index, null, bindings[index], settling = true)
@@ -230,7 +230,7 @@ internal class TurnTools<C>(
             val runId = turn.durable.runId
             val tool = toolsByName[call.name]
             ordered += when {
-                runsPlain(call) -> runPlain(call, context, runId, step, index, visible, emit)
+                runsPlain(call) -> runPlain(turn.durable, call, context, step, index, visible, emit)
                 asksPerson(index) -> when (
                     val done = approvalCall(turn, tool!!, call, context, visible, step, index, emit, bindings[index], settling = false)
                 ) {
@@ -305,11 +305,14 @@ internal class TurnTools<C>(
         emit(AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError, result.outcome))
     }
 
-    /** Runs [call], number [index] of model step [step], in no step of its own; [edit] is the approval that changed it. */
+    /**
+     * Runs [call], number [index] of model step [step] of the turn [state] is of, without recording a start; [edit] is the
+     * approval that changed it. The end of a read is recorded in the call's step only where its message would lose some of it.
+     */
     private suspend fun runPlain(
+        state: DurableRunState,
         call: ToolCall,
         context: C,
-        runId: String,
         step: Int,
         index: Int,
         visible: Set<String>?,
@@ -317,7 +320,16 @@ internal class TurnTools<C>(
         edit: ApprovalRecord? = null,
     ): ToolResult = pipeline.execute(
         ToolInvocation.loop(
-            call, context, operationIdFor(runId, step, index), CallPosition(step, index), failures, visible, emit, edit = edit,
+            call, context, operationIdFor(state.runId, step, index), CallPosition(step, index), failures, visible, emit,
+            ToolDispatch.Direct { end ->
+                val payload = toolStepPayload(end, tool = call.name)
+                recordKnownEnd {
+                    state.mutex.withLock {
+                        state.recordRead(turnStep(step, index), payload, completed = end.result.outcome == ToolCallOutcome.Completed)
+                    }
+                }
+            },
+            edit,
         ),
     )
 
@@ -346,7 +358,7 @@ internal class TurnTools<C>(
         ungated.recorded(turn.durable, call, turnStep(step, index), settled)?.let { return it }
         // Refused by the tool's own check: the gate answers it, and no approval is asked for.
         val requested = bindingOf(runId, tool, call, context, step, index)
-            ?: return LoopApproval.Done(runPlain(call, context, runId, step, index, visible, emit))
+            ?: return LoopApproval.Done(runPlain(turn.durable, call, context, step, index, visible, emit))
         // An approver who changed the arguments approved that call instead: it runs, and is gated, with them.
         val edit = turn.durable.store.loadRun(runId)?.approvals
             ?.lastOrNull { it.binding.step == requested.step }
@@ -356,7 +368,7 @@ internal class TurnTools<C>(
             requested
         } else {
             bindingOf(runId, tool, runs, context, step, index)
-                ?: return LoopApproval.Done(runPlain(runs, context, runId, step, index, visible, emit, edit))
+                ?: return LoopApproval.Done(runPlain(turn.durable, runs, context, step, index, visible, emit, edit))
         }
         val calls = ApprovalCalls(declared.lease ?: approvalLease(runTimeout)) { gatedCall, gatedStep, beforeRun ->
             pipeline.execute(

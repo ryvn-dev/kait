@@ -23,7 +23,7 @@ internal enum class StepKind(val words: String) {
     /** `durableStep`, whose intent names the step and its `boundTo`. */
     Durable("a durable step"),
 
-    /** A write of a turn or a call after approval, whose intent names the tool. */
+    /** A write of a turn or a call after approval, whose intent names the tool, or a read of a turn, which has none. */
     Tool("a tool call"),
 }
 
@@ -43,6 +43,12 @@ internal fun kindOfIntent(intent: JsonElement): StepKind? {
  */
 internal val StepRecord.kind: StepKind?
     get() = intent?.let { return kindOfIntent(it) } ?: kindOfEnd(end as? JsonObject)
+
+/**
+ * Whether this is the step of a tool call that only read. It has no start, and it is kept where the call's message alone
+ * would lose some of what the tool returned.
+ */
+internal val StepRecord.isReadCall: Boolean get() = intent == null && isReadCallEnd(end)
 
 /** What this step ended with, its result or its error; null while it is started. */
 internal val StepRecord.end: JsonElement?
@@ -77,7 +83,7 @@ internal fun StoredRun.readRecord(step: StepKey): StepRecord? =
 /** The record of [step] for a reconciler, who ends durable steps and tool calls; KAIT-E133 when a read step wrote it. */
 internal fun StoredRun.reconcilableRecord(step: StepKey): StepRecord? = recordFor(step, StepKind.Durable, StepKind.Tool)
 
-/** The record of [step] when a tool call started it, else null: for a reader that has nothing to say of other records. */
+/** The record of [step] when it is of a tool call, else null: for a reader that has nothing to say of other records. */
 internal fun StoredRun.startedToolRecord(step: StepKey): StepRecord? = stepRecord(step)?.takeIf { it.kind == StepKind.Tool }
 
 /** Whether [step] has a record of any kind, so that no other work can start under it. */

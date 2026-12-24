@@ -89,6 +89,10 @@ internal class Settlement(
 ) {
     val text: String get() = content.text
 
+    /** Whether the handler returned or failed, and the call ended in that. */
+    val returned: Boolean
+        get() = failure == null && handler.answers && (outcome == ToolCallOutcome.Completed || outcome == ToolCallOutcome.Failed)
+
     /** Whether a middleware answered the call in place of its handler. */
     val answeredWithoutHandler: Boolean
         get() = failure == null && (handler == HandlerEnd.NotCalled || handler == HandlerEnd.StartMayStand)

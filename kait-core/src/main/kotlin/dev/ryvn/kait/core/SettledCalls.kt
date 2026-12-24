@@ -247,7 +247,8 @@ internal val StepRecord.toolOutcome: ToolCallOutcome?
 
 /**
  * How [call], the call at [at] to a tool that [writes] or not, ended as its step holds it; null while the step holds no
- * end. The step of a call that was refused has no intent, and so neither a key nor what the call was sent with.
+ * end. The step of a read, or of a call that was refused, has no intent, and so neither a key nor what the call was sent
+ * with.
  */
 internal fun StoredRun.settledCall(at: CallPosition, call: ToolCall, writes: Boolean): SettledCall? {
     val step = turnStep(at.step, at.index)
@@ -256,7 +257,7 @@ internal fun StoredRun.settledCall(at: CallPosition, call: ToolCall, writes: Boo
     val started = record.intent != null
     val handler = when {
         outcome == ToolCallOutcome.Completed -> HandlerEnd.Returned
-        !started -> HandlerEnd.NotCalled
+        !started && !record.isReadCall -> HandlerEnd.NotCalled
         outcome == ToolCallOutcome.Rejected -> HandlerEnd.Refused
         else -> HandlerEnd.FailedNothingDone
     }

@@ -31,7 +31,7 @@ import kotlinx.serialization.json.JsonObject
 public fun StoredRun.toolWrites(): List<RunToolCall> = steps.mapNotNull(::toolWrite)
 
 private fun StoredRun.toolWrite(record: StepRecord): RunToolCall? {
-    if (record.kind != StepKind.Tool) return null
+    if (record.kind != StepKind.Tool || record.isReadCall) return null
     val tool = record.intentText("tool")
         ?: (record.end as? JsonObject).textField("tool")
         ?: approvals.lastOrNull { it.binding.step == record.step }?.binding?.toolName

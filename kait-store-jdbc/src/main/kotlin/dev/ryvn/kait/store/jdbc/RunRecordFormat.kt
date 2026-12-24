@@ -256,7 +256,7 @@ internal fun storeFact(kind: String, vararg fields: Pair<String, Any?>, refs: Ma
     )
 
 /**
- * The event a store records for a change of step [step] to [kind] with [payload] at run [version]; a read step's end is no
+ * The event a store records for a change of step [step] to [kind] with [payload] at run [version]; the end of a read is no
  * write. A start names the call its intent is of. [ownerEnds] says of an end whether the lease that recorded the start
  * recorded it too, null when the store cannot tell.
  */
@@ -269,7 +269,7 @@ internal fun stepFact(
 ): RunEventInput = storeFact(
     kind,
     "version" to version,
-    "write" to (kind == "step.started" || !isReadStepEnd(payload)),
+    "write" to (kind == "step.started" || !(isReadStepEnd(payload) || isReadCallEnd(payload))),
     "call" to (payload as? JsonObject)?.get("call")?.let(::text)?.takeIf { kind == "step.started" && uuidText.matches(it) },
     "by" to ownerEnds?.let { if (it) "owner" else "other" },
     refs = mapOf("op" to stepSource(step)),
@@ -278,6 +278,11 @@ internal fun stepFact(
 /** Whether [payload] is the end of a `readStep`, which is marked as one, there being no intent to tell it by. */
 internal fun isReadStepEnd(payload: JsonElement?): Boolean =
     payload is JsonObject && payload["v"] == JsonPrimitive(1) && payload["kind"] == JsonPrimitive(READ_KIND)
+
+/** Whether [payload] is the end of a tool call that only read: it names its tool, as no start does, and it was not refused. */
+internal fun isReadCallEnd(payload: JsonElement?): Boolean =
+    payload is JsonObject && payload["v"] == JsonPrimitive(1) && text(payload["tool"]) != null && text(payload["text"]) != null &&
+        (payload["outcome"] == JsonPrimitive("completed") || payload["outcome"] == JsonPrimitive("failed"))
 
 /** The kind in the payload of a read step's end. */
 internal const val READ_KIND: String = "read"
