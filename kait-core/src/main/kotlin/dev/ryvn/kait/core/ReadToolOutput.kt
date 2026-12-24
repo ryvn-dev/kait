@@ -4,7 +4,9 @@ package dev.ryvn.kait.core
 
 import dev.ryvn.kait.Description
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitRun
+import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolContent
 import dev.ryvn.kait.ToolsBuilder
@@ -62,6 +64,18 @@ private suspend fun LoopRun.pageOf(output: String, from: Int, limit: Int): ToolC
         )
         else -> page
     }
+}
+
+/**
+ * The whole text of the cut output that [step] keeps, or null when there is none. A store that wraps another and does not
+ * forward the call, as one compiled against an earlier version cannot, costs the model this text and not the run.
+ */
+internal suspend fun DurableRunState.keptOutput(step: StepKey): String? = try {
+    store.stepOutput(runId, step)
+} catch (unread: KaitConfigurationException) {
+    if (unread.code != "KAIT-E251") throw unread
+    logOutputNotRead(runId, unread)
+    null
 }
 
 private val SettledCall.outputId: String get() = turnStepId(at.step, at.index)

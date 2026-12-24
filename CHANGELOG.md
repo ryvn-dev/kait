@@ -186,13 +186,14 @@ pre-release: the API may change in any 0.x version.
   `Admitted.executeForContent` and `ManagedTool.callForContent` return it
   where `execute` and `call` return the text.
 - `RunToolCall.fullLength` and `fullText` (experimental) say of an output
-  that was cut how long it was and what it was. In a turn the store keeps
-  up to 1,048,576 characters of it, and `ExecutionStore.stepOutput` reads
-  them. A read whose output was cut, or that returned artifacts, now
+  that was cut how long it was and what its first 1,048,576 characters
+  were. In a turn the store keeps that text, and
+  `ExecutionStore.stepOutput` reads it. A read whose output was cut, or that returned artifacts, now
   leaves a step in its run, so a `resume` does not call it again.
-  A store that wraps another has to forward `stepOutput`: without it, it
-  refuses with KAIT-E251, and the new test of `ExecutionStoreContract`
-  fails.
+  A store that wraps another has to forward `stepOutput`, and one written
+  as `ExecutionStore by inner` has to be compiled again. Until then it
+  refuses with KAIT-E251: after a `resume` the model reads that the rest
+  of a cut output is gone, Kait logs one WARN, and the turn goes on.
 - `Agent.failedRun` (protected, experimental, for runtimes) puts the calls
   of a run on the exception it fails with.
 

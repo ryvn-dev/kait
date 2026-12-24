@@ -127,6 +127,24 @@ class FaultyStoreTest {
     }
 
     @Test
+    fun `the whole text of a cut output is read through the wrapper`() = runTest {
+        val step = StepKey("search", 1)
+        val end = buildJsonObject {
+            put("v", 1)
+            put("outcome", "completed")
+            put("text", "all")
+            putJsonObject("full") {
+                put("length", 9)
+                put("sha256", "hash")
+                put("text", "all of it")
+            }
+        }
+        store.completeStep("r1", step, end, store.saveRun("r1", RunStatus.Running, JsonPrimitive("state"), RunSnapshot.NO_VERSION))
+
+        assertEquals("all of it", store.stepOutput("r1", step))
+    }
+
+    @Test
     fun `it has leases and records exactly when the wrapped store has them`() {
         val memory = InMemoryExecutionStore()
         val plain = FaultyStore(object : ExecutionStore by memory {})

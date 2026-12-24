@@ -6,6 +6,7 @@ import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.toolCallLimitMiddleware
 import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.testlogging.CapturedLogs
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -13,6 +14,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import org.slf4j.event.Level
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -145,6 +147,24 @@ class ReadToolOutputTest {
         assertEquals(listOf(StepKey("tool-call:0:0", 0)), asked.toList())
         assertEquals(listOf("tool-call:0:0", "tool-call:1:0"), store.loadRun("r1")!!.steps.map { it.step.id }, "a page got a step")
         assertEquals(ToolCallOutcome.Completed, done.toolCalls.last().outcome)
+    }
+
+    @Test
+    fun `a store that does not forward the kept output costs the page and not the turn`() = runBlocking {
+        val wrapper = object : ExecutionStore by store {
+            override suspend fun stepOutput(runId: String, step: StepKey): String? = super<ExecutionStore>.stepOutput(runId, step)
+        }
+        val script = TurnScript(calls(dump("c1")), calls(book("c2")), calls(readOn("c3", "tool-call:0:0", 500)))
+        val waiting = assertIs<Turn.AwaitingApproval>(agent(script.model(), wrapper).start("Dump", alice, "r1", owner = aliceOwner))
+        CapturedLogs.clear()
+
+        val done = agent(script.model(), wrapper)
+            .resume("r1", alice, aliceOwner, ApprovalDecision.approve(waiting.approvals.single().approvalId, by = "bob"))
+
+        assertIs<Turn.Completed>(done)
+        assertTrue(outputs(script.requests.last()).last().startsWith("No more of output 'tool-call:0:0' is kept"))
+        val warning = CapturedLogs.from("dev.ryvn.kait.core.ToolCalls").single { it.level == Level.WARN }
+        assertEquals("KAIT-E251", warning.keyValues["code"])
     }
 
     @Test

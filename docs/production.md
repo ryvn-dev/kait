@@ -478,6 +478,10 @@ Name the tools in `perTool` as they are registered. Middleware cannot see an age
 that matches no tool is not refused there. The first call of a tool without an entry logs one WARN naming the entries
 that match no tool offered to the model or called so far.
 
+An agent already sends its model at most `maxToolOutputChars` of one output, and lets it
+[read on](guide/tools.md#a-long-output). The middleware sets a smaller limit, for all tools or for one, and the model cannot
+read on in what it cut.
+
 The output limit trims the result the model sees after the tool returns, with a notice that asks for a narrower request.
 It does not bound what the tool fetches. `onOverflow = ToolOutputOverflow.ErrorResult` replaces oversized output with an
 error result. Error results are always truncated, in both modes, and the truncation notice itself can push the text past
@@ -690,6 +694,7 @@ The lines are:
 | WARN | `dev.ryvn.kait.core.RetryMiddleware` | A model call failed on every retry attempt |
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed on every attempt of its retry policy |
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed and the model reads an error result (it threw, timed out, was cancelled while its run was active, or a write's outcome is unknown), once per call, unless the line above was logged for it or the experimental `onToolError` hook is set; the cause is attached unless it is a `ToolException` |
+| WARN | `dev.ryvn.kait.core.ToolCalls` | The model asked to read on in a cut output, and the execution store does not read the outputs it keeps (KAIT-E251) |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The block of a durable step with a `retry` policy failed on every attempt, so the step stays started; the cause is attached |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The block of a read step with a `retry` policy failed on every attempt, so the step is recorded as failed; the cause is attached |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The store failed while a step's outcome or a run event was recorded, before each new try; the cause is attached |

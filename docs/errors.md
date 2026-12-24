@@ -709,7 +709,9 @@ An execution store that does not read the whole output of a cut tool result whic
 default `stepOutput`); nothing was returned (`KaitConfigurationException`, experimental).
 
 **What to do:** Forward `stepOutput` to the wrapped store, beside the other calls ([Wrapping a
-store](stores.md#wrapping-a-store)). A store that wraps with `ExecutionStore by inner` forwards it already.
+store](stores.md#wrapping-a-store)). A store that wraps with `ExecutionStore by inner` forwards it once it is compiled
+against this version. Until then a run goes on: after a `resume` the model reads that the rest of a cut output is gone,
+and Kait logs this code at WARN.
 
 ## The model provider (KAIT-E3xx)
 

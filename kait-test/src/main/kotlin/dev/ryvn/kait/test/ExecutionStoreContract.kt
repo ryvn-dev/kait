@@ -52,7 +52,8 @@ import java.util.Base64
  * `FakeModel` users get no JUnit. Override [openSameStorage] to return a store on a new connection or data source over the same storage, so
  * the concurrency and restart cases cross instances. Hooks run on the test thread; [disposeStore] runs after every
  * case, including failures, and a hook exception fails the case. A store that does not implement `listRuns` passes the case
- * about it when every such call throws KAIT-E245, as the default does.
+ * about it when every such call throws KAIT-E245, as the default does. One that wraps another store and does not forward
+ * `stepOutput` passes when reading a kept output throws KAIT-E251, as the default does.
  */
 @ExperimentalKaitApi
 public abstract class ExecutionStoreContract {
@@ -858,8 +859,13 @@ public abstract class ExecutionStoreContract {
         val failed = store.failStep(RUN, search, end("no $whole"), booked)
 
         val restarted = openSameStorage(clock)
-        assertEquals(whole, restarted.stepOutput(RUN, book))
-        assertEquals("no $whole", restarted.stepOutput(RUN, search))
+        val refuses = codeOf { restarted.stepOutput(RUN, book) } == "KAIT-E251"
+        if (refuses) {
+            assertEquals("KAIT-E251", codeOf { restarted.stepOutput(RUN, search) })
+        } else {
+            assertEquals(whole, restarted.stepOutput(RUN, book))
+            assertEquals("no $whole", restarted.stepOutput(RUN, search))
+        }
         val steps = restarted.loadRun(RUN)!!.steps.associateBy { it.step }
         assertEquals(JsonPrimitive(whole.take(100)), ((steps[book] as StepRecord.Completed).result as JsonObject)["text"])
         assertEquals(JsonPrimitive("no $whole".take(100)), ((steps[search] as StepRecord.Failed).error as JsonObject)["text"])
@@ -868,7 +874,7 @@ public abstract class ExecutionStoreContract {
         assertEquals(failed, restarted.failStep(RUN, search, end("no $whole"), booked))
         val other = conflictOf { restarted.completeStep(RUN, book, end(whole + "one more"), failed) }
         assertEquals(ExecutionConflictReason.StepCompleted, other.reason)
-        assertEquals(whole, restarted.stepOutput(RUN, book))
+        if (!refuses) assertEquals(whole, restarted.stepOutput(RUN, book))
     }
 
     @Test
@@ -886,12 +892,6 @@ public abstract class ExecutionStoreContract {
     @Test
     public fun `listing runs pages through all of them, finished ones too, and each filter narrows the list`(): Unit = runBlocking {
         fun ids(runs: List<RunSnapshot>): List<String> = runs.map { it.runId }
-        suspend fun codeOf(list: suspend () -> List<RunSnapshot>): String? = try {
-            list()
-            null
-        } catch (refused: KaitConfigurationException) {
-            refused.code
-        }
         // A store that cannot list its runs says so whatever it is asked: an empty list would read as "there is none".
         if (codeOf { store.listRuns(limit = 1) } == "KAIT-E245") {
             assertEquals("KAIT-E245", codeOf { store.listRuns(limit = 10, status = RunStatus.Finished) })
@@ -1080,6 +1080,14 @@ public abstract class ExecutionStoreContract {
         }
         assertConflictShape(failure)
         return failure
+    }
+
+    /** The code of the configuration error [call] refuses with; null when it returns. */
+    private suspend fun codeOf(call: suspend () -> Any?): String? = try {
+        call()
+        null
+    } catch (refused: KaitConfigurationException) {
+        refused.code
     }
 
     private suspend fun conflictOf(block: suspend () -> Unit): ExecutionConflictException {

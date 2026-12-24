@@ -167,7 +167,7 @@ internal class RunLoop<C>(
         val run = LoopRun(
             runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls,
             recorder = turn?.durable?.recorder, above = turn?.above, limitNames = limitNames,
-            keptOutput = turn?.durable?.let { durable -> { step -> durable.store.stepOutput(durable.runId, step) } },
+            keptOutput = turn?.durable?.let { durable -> durable::keptOutput },
         )
         val scoped: suspend () -> AgentResult = {
             try {
