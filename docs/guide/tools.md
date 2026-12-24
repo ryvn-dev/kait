@@ -679,7 +679,8 @@ an `idempotencyKey` function. It always wins over a received key.
 
 Clients see `readOnlyHint` true for a read tool and false for a write. An MCP server cannot wait for a person, so a tool
 declared with `requireApproval` is refused when the server is set up (KAIT-E135), and none of the block's tools is
-exported.
+exported. So is a tool with [a limit over every run](../production.md#a-limit-over-every-run) (KAIT-E248): a call that
+arrives here has no step to count it in.
 
 Transport setup, OAuth, and tenant scoping stay with your application and the SDK.
 

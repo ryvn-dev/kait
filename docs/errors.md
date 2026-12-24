@@ -769,8 +769,9 @@ it an agent keeps files in the file store of its execution store, which `InMemor
 ### KAIT-E248
 
 A tool with a limit over every run (`limitTotal`) reached by a call that has no step to count it in: `invoke` or `stream`
-(before any tool of the step runs), a run scope's tool port, `ManagedTool.call` or an unmanaged port; the tool did not run
-(`KaitConfigurationException`, experimental).
+(before any tool of the step runs), a run scope's tool port, `ManagedTool.call` or an unmanaged port; the tool did not
+run; or such a tool given to kait-mcp's `kaitTools`, which then exports no tool (`KaitConfigurationException`,
+experimental).
 
 **What to do:** Run the turn with `start` and continue it with `resume`. In a run scope, call the tool with
 `callAfterApproval`. See [a limit over every run](production.md#a-limit-over-every-run).
