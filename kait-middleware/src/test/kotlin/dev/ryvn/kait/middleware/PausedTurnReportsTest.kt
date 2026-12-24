@@ -18,6 +18,7 @@ import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.ToolsBuilder
 import dev.ryvn.kait.Turn
@@ -42,7 +43,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.IOException
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -178,8 +178,49 @@ class PausedTurnReportsTest {
         assertEquals(listOf("Completed without its handler"), ends)
     }
 
+    /** What a resume streams of a call to the write tool `book` whose end is in the run's record: [handler] ran before the turn's last save failed. */
+    private suspend fun plainCall(throwing: Boolean, handler: suspend () -> String): Triple<List<ToolCallOutcome?>, List<ToolCallOutcome?>, Int> {
+        var ran = 0
+        val agent = createAgent {
+            model = FakeModel { request ->
+                if (request.messages.any { it is Message.ToolOutput }) ModelResponse(Message.Assistant("done")) else calls(ToolCall("call-1", "book", room))
+            }
+            executionStore = store
+            throwOnToolError = throwing
+            tools {
+                writeTool<Room>("book", "Books a room.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { it, _ -> it.id }) { _, _, _ ->
+                    ran++
+                    handler()
+                }
+            }
+        }
+        suspend fun outcomes(turn: Flow<TurnEvent>): List<ToolCallOutcome?> {
+            val outcomes = mutableListOf<ToolCallOutcome?>()
+            try {
+                turn.collect { item -> ((item as? TurnEvent.Progress)?.event as? AgentEvent.ToolFinished)?.let { outcomes += it.outcome } }
+            } catch (_: Exception) {
+            }
+            return outcomes
+        }
+        var ended = false
+        store.saveRun = { _, status, save -> if (ran > 0 && (status == RunStatus.Finished || !throwing)) throw IOException("reset").also { ended = true } else save() }
+        val first = outcomes(agent.streamTurn("go", "r1", owner = owner))
+        assertEquals(true, ended)
+        store.saveRun = { _, _, save -> save() }
+        return Triple(first, outcomes(agent.streamResume("r1", owner)), ran)
+    }
+
     @Test
-    @Ignore("A resume streams a call to a child agent again that threw, when the turn it ended was not finished.")
+    fun `a call to a plain tool whose end is recorded is streamed once, also when the turn's last save failed and it was resumed`() = runTest {
+        assertEquals(Triple(listOf(ToolCallOutcome.Completed), emptyList(), 1), plainCall(throwing = false) { "booked" })
+    }
+
+    @Test
+    fun `a call to a plain tool that threw is streamed once, also when the turn's last save failed and it was resumed`() = runTest {
+        assertEquals(Triple(listOf(ToolCallOutcome.Failed), emptyList(), 1), plainCall(throwing = true) { throw ToolException("book", "sold out") })
+    }
+
+    @Test
     fun `a refused call to a child agent is streamed once, also when the turn's last save failed and it was resumed`() = runTest {
         var around: suspend (ToolCallRequest, suspend () -> ToolResult) -> ToolResult = { _, handler -> handler() }
         val agent = delegating { request, handler -> around(request, handler) }

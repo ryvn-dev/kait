@@ -7,7 +7,6 @@ import dev.ryvn.kait.ApprovalBinding
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
-import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.Message
@@ -202,7 +201,7 @@ internal class ChildCalls<C>(
             turn.durable.recorder?.endOf(link.ids)?.let { ended ->
                 val kept = delegatedCall(call, at, parentId, ended, handlerEnded(ended), AnsweredBy.Handler)
                 run.calls.settled(kept)
-                val result = resultOfEnded(turn, step, call, link, stopped, ended, tally, emit, checkpoint)
+                val result = resultOfEnded(turn, step, call, link, stopped, ended, tally, checkpoint)
                 run.calls.settled(kept.withEnd(ToolEnd(result)))
                 return listOf(result)
             }
@@ -342,8 +341,8 @@ internal class ChildCalls<C>(
 
     /**
      * The result of [call], which the record of [turn] says ended with [ended] though the turn holds no result of it: the
-     * call threw, and the turn stopped before it was finished. Nothing is asked or run again. [child] is the finished run
-     * of [link], null when there is none.
+     * call threw, and the turn stopped before it was finished. Nothing is asked or run again, and a stream is not told of
+     * the call again, as of a tool whose result is recorded. [child] is the finished run of [link], null when there is none.
      */
     private suspend fun resultOfEnded(
         turn: TurnSession,
@@ -353,22 +352,14 @@ internal class ChildCalls<C>(
         child: StoredRun?,
         ended: ToolCallOutcome,
         tally: ChildTally,
-        emit: (suspend (AgentEvent) -> Unit)?,
         checkpoint: (Map<Int, ToolResult>, Map<Int, ApprovalBinding>) -> TurnCheckpoint.Tools,
     ): ToolResult {
         val receipt = child?.let { receiptIn(link, it) } ?: ChildReceipt(completed = false, "", null, ChildCharge.NONE)
         tally.count(receipt.charge)
-        emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
-        val result = try {
-            resultOf(turn.durable.runId, step, call, receipt, ended)
-        } catch (e: KaitException) {
-            emit?.let { pipeline.sendFinished(it, AgentEvent.ToolFinished(call.id, call.name, "Error: ${e.message}", isError = true, outcome = ended), e) }
-            throw e
-        }
+        val result = resultOf(turn.durable.runId, step, call, receipt, ended)
         val answered = checkpoint(mapOf(0 to result), emptyMap()).withLink(link.withCharged(tally.charged))
         turn.save(answered, RunStatus.Running)
         turn.delegated = answered
-        emit?.invoke(AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError, result.outcome))
         return result
     }
 
