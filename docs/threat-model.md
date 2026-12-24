@@ -141,8 +141,9 @@ Kait does not stop these today. [Limitations](limitations.md) describes each one
 ## Known bugs
 
 Behaviour you might not expect, each pinned by a test whose name starts
-with `current behaviour`. A build check compares this list with the
-tests, so one cannot be added or fixed without this page.
+with `current behaviour`. `./gradlew checkThreatModel` fails when such a
+test is missing from this list, or when the list names a test that does
+not exist.
 
 - `ApprovalAndBudgetContractTest.kt`:
   `current behaviour - number spelling changes the canonical hash`.
@@ -185,9 +186,9 @@ tests, so one cannot be added or fixed without this page.
 
 ## How it has been tested
 
-- Each guarantee names its test classes, and `./gradlew checkGuarantees` fails when one of them did not run or skipped a
-  test. The PostgreSQL classes are the exception. They run only when `KAIT_TEST_POSTGRES_URL` is set, and the check then
-  counts the others.
+- Each guarantee names its test classes, and `./gradlew checkGuarantees` fails when one of them did not run, failed or
+  skipped a test. The PostgreSQL classes are the exception. They run only when `KAIT_TEST_POSTGRES_URL` is set, and
+  without it the check lets them skip, as long as another class of the same guarantee ran.
 - One store contract runs against the in-memory, SQLite and PostgreSQL
   stores.
 - Races and crashes run between two real processes. One is killed at each cut of a durable step, and another resumes the

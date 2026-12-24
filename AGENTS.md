@@ -26,7 +26,8 @@ levels over one capability set (ready-to-use, composable recipes,
 Kotlin primitives); feature maturity is labelled stable or
 experimental (`@ExperimentalKaitApi`); recipes and labs are roadmap. Shipped discovery: README examples, this file, llms.txt,
 llms-full.txt, experimental manifest. Roadmap only: strategies
-beyond the built-in loop, recipe registry, coding-agent skills,
+beyond the built-in loop and the experimental, unpublished
+`readChildren` of `kait-strategies`, recipe registry, coding-agent skills,
 capability manifest of absent features, labs — do not generate
 code using them. Write tools with required allow checks, standardized KAIT-E*
 error codes, and the versioned agent manifest exist.
@@ -216,6 +217,9 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   their first 1536 bytes, checked by `./gradlew checkFirstScreen`.
   Shorten the block to add a rule; state none more strongly than the
   page does below it.
+- A test marked `@Ignore` needs its entry under "Disabled tests" in
+  docs/coverage-ledger.md: its file, its name and what is missing.
+  Remove the entry with the annotation (`./gradlew checkDisabledTests`).
 - Error messages must name the fix (what is wrong, what to pass
   instead), so a developer or coding agent can self-correct.
   Every KaitException carries a stable code (E1xx runtime, E2xx
@@ -337,5 +341,5 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   client has no request timeout, only a 10 s connect limit and a
   10 min limit on a silent connection, so the invoke timeout
   governs. Override in the builder only with a reason.
-- Honest limits to tell users: alpha API (0.2.0-alpha.2 on Maven Central), no RAG beyond the experimental `kait-rag` (no embeddings, no vector store), no multi-agent beyond the experimental `childAgent`, no
+- Honest limits to tell users: alpha API (0.2.0-alpha.2 on Maven Central), no RAG beyond the experimental `kait-rag` (no embeddings, no vector store), no multi-agent beyond the experimental `childAgent` and the experimental, unpublished `readChildren` of `kait-strategies`, whose branches only read, no
   human-in-the-loop pause and resume in `invoke`/`stream` (asking a person inside `allow` is bounded by the run timeout; the experimental `start`/`resume` pause a turn for a write tool declared with `requireApproval`, and a store-backed run scope can wait with the experimental `callAfterApproval`), and the experimental `kaitStructuredOutput` route does not stream or pause.

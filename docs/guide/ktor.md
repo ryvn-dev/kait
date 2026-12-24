@@ -150,9 +150,9 @@ sent, can still take effect.
 
 ## Conversation ids are not identity
 
-The thread that history is stored under is derived from the authenticated principal, never from the request body. The
-client's `conversationId` only selects a conversation within that principal. When `principalId` comes from your
-authentication, two users who send the same `conversationId` therefore get isolated histories, and guessing another
+The conversation id that history is stored under is derived from the authenticated principal, never from the request
+body. The client's `conversationId` only selects a conversation within that principal. When `principalId` comes from
+your authentication, two users who send the same `conversationId` therefore get isolated histories, and guessing another
 user's `conversationId` reveals nothing. Kait authenticates nobody: whoever can set the principal reads that principal's
 history.
 

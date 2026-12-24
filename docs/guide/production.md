@@ -6,7 +6,7 @@ which controls to add. The rules of each limit and control are in
 
 ## Defaults
 
-These production-safe defaults are on, and you can override each one in one line in the builder:
+These defaults are on, and you can override each one in one line in the builder:
 
 | Setting | Default | Override |
 |---|---|---|

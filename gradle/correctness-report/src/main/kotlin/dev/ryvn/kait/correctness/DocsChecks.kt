@@ -21,6 +21,7 @@ fun main(args: Array<String>) {
         "update-architecture" -> updateArchitecture(root, graph())
         "overclaims" -> checkOverclaims(root)
         "first-screen" -> checkFirstScreen(root)
+        "disabled-tests" -> checkDisabledTests(root)
         else -> throw IllegalArgumentException("unknown docs check '${args[0]}'")
     }
     if (outcome.problems.isEmpty()) {
@@ -74,8 +75,11 @@ internal fun anchorOf(heading: String): String =
 private val generatedDirectories = setOf("build", ".gradle", ".git", ".kotlin", "node_modules")
 
 /** Every Kotlin file under [root], build output excluded, in path order. */
-internal fun kotlinFiles(root: File): List<File> =
+internal fun kotlinFiles(root: File): List<File> = sourceFiles(root, "kt")
+
+/** Every file under [root] with one of [extensions], build output excluded, in path order. */
+internal fun sourceFiles(root: File, vararg extensions: String): List<File> =
     root.walkTopDown().onEnter { it.name !in generatedDirectories }
-        .filter { it.isFile && it.extension == "kt" }
+        .filter { it.isFile && it.extension in extensions }
         .sortedBy { it.invariantSeparatorsPath }
         .toList()

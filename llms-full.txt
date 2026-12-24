@@ -286,7 +286,7 @@ Where the most used names are imported from. Experimental names need `@file:OptI
 - Dynamic system prompt: `systemPrompt { context, state -> }` adds a
   per-request system message after the static `systemPrompt`; it is
   never saved to history, and a blank result adds nothing.
-- Defaults are production-shaped and overridable in one line:
+- Defaults, each overridable in one line:
   bounded steps, 120 s whole-run timeout, 3 retries on
   408/409/429/5xx/network with jittered backoff, parallel tool calls
   with order preserved. See Time limits and retries below.
@@ -321,14 +321,15 @@ compile with explicitApi(); everything else is the stable surface. Roadmap propo
 middleware roles (Observer/Transformer/Interceptor) and kait
 doctor; Q2 feature system and four-state persistence; Q3 Nursery
 coroutine-native interaction; Q4 AX Bench; recipes. Also roadmap:
-ready-made strategies beyond the built-in loop, recipe registry,
+ready-made strategies beyond the built-in loop and `readChildren`
+(experimental, unpublished `kait-strategies`), recipe registry,
 task-oriented coding-agent skills, capability manifest of absent
 features, labs research implementations. Do not generate code
-using doctor, Nursery, recipes, strategy, skill, or middleware-role
+using doctor, Nursery, recipes, other strategy, skill, or middleware-role
 APIs; they do not exist yet. Positioning: a pragmatic,
 verification-native agent runtime for Kotlin. Product metric: Time to First Correct
-Agent — a hypothesis being measured (booking-agent AX benchmark,
-five cumulative stages, competitors with full official tooling),
+Agent — a hypothesis, not measured yet (the booking-agent AX benchmark,
+five cumulative stages, is planned and not in this repository),
 not a comparative claim. The three philosophies stand — Calm
 Technology, Agent Experience, thinking-order writing; speed of
 thought and TTFC express and measure them, not replace them.
@@ -788,7 +789,7 @@ another shape is skipped; a JSON object after the decoded one is a
 Parse failure (several JSON objects), never a guess. A failed reply gets a correction turn
 inside the same run (structuredRepairAttempts, default 1) that
 offers no tools, so tools never run again; it shares the invoke
-timeout and same-thread lock, and the failed reply and correction
+timeout and the lock of the conversation, and the failed reply and correction
 are stripped from saved history. Truncated output
 (finishReason=Length) also takes a correction turn.
 
@@ -1072,7 +1073,7 @@ InMemoryCheckpointer trims to maxMessages (default 100) and never
 starts history with an orphaned tool result. Message/ToolCall are
 @Serializable for persistent implementations. Concurrent runs on
 the same conversationId are serialized per agent instance (waiting
-counts toward the invoke timeout); different threads run in
+counts toward the invoke timeout); different conversations run in
 parallel. Memory is history-only: the interface is
 load(conversationId), save(conversationId, messages) and versioning.
 versioning has no default: CheckpointVersioning.CompareAndSet(store)
@@ -1128,7 +1129,7 @@ tool_timeout 504, tool_error / checkpoint_failed /
 configuration_error / kait_error / internal_error 500. Provider
 internals are not leaked to clients.
 
-Identity rule: the history thread is derived from the authenticated
+Identity rule: the conversation id of the history is derived from the authenticated
 principal via the principalId resolver (return null when
 unauthenticated -> 401). The client-supplied conversationId only
 selects a conversation within that principal's namespace; two

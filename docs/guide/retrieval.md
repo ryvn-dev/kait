@@ -14,12 +14,20 @@ The rules:
    with `citationsWithoutSource`: nothing does it for you. It does not check that a passage supports the sentence.
 4. A document can hold instructions for the model. The tools mark passages as quoted text, which does not stop a model
    from following them. Give [write tools](tools.md) their own `allow` check.
-5. You bring the text and the index. Kait reads no PDF and has no embeddings and no vector store.
-   `InMemoryDocumentIndex` matches words, for tests and small data. For more, implement `PassageSearch`.
+5. You bring the text and the index. Kait has no embeddings and no vector store. `InMemoryDocumentIndex` matches words,
+   for tests and small data. For more, implement `PassageSearch`.
+
+Two modules read files. Both are experimental and not published, so you can use them only from this repository:
+
+- [`kait-rag-pdf`](../../kait-rag-pdf/README.md) reads the text of a PDF page by page, for an index of `kait-rag`. It
+  has no text recognition: it reports pages without text, such as scans, and refuses a file that has text on no page.
+- [`kait-tools-sheets`](../../kait-tools-sheets/README.md) gives the model tools over a workbook (`.xlsx`, `.xlsm`) or
+  CSV file. It needs no index.
 
 ## Chat with a PDF
 
-Extract the text page by page with a library of your choice, index it with a locator for each page, and add the tools:
+Extract the text page by page with a library of your choice or, in this repository, with `readPdf` of `kait-rag-pdf`.
+Index it with a locator for each page, and add the tools:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/retrieval/Contracts.kt#agent -->
 ```kotlin

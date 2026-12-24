@@ -194,7 +194,7 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   terminal marker; `Completed` means success and may carry
   `finishReason = Length`. Retries never replay a stream after its
   first chunk. Malformed or blank tool arguments never execute the
-  tool; the model gets error feedback. Same-thread runs are
+  tool; the model gets error feedback. Runs on one conversation are
   serialized per agent instance, including structured repair
   (in-loop, tools never re-execute, repair turns stripped from
   saved history). Cleanup hooks bounded by cleanupTimeout (default
@@ -348,7 +348,7 @@ Where the most used names are imported from. Experimental names need `@file:OptI
 - Dynamic system prompt: `systemPrompt { context, state -> }` adds a
   per-request system message after the static `systemPrompt`; it is
   never saved to history, and a blank result adds nothing.
-- Defaults are production-shaped and overridable in one line:
+- Defaults, each overridable in one line:
   bounded steps, 120 s whole-run timeout (`KaitTimeoutException`;
   covers lock wait, model calls, retries, tools, repair), 3 retries,
   parallel tool calls with order preserved. The default provider
@@ -389,7 +389,7 @@ call.principal<UserIdPrincipal>()?.name } }` plus
 `POST /chat/stream` (SSE
 events token/tool_started/tool_finished/completed, `: heartbeat`
 comments every 15 s, terminal `error` event with
-`{"error":{"type","message","retryable","code"}}`). History thread is
+`{"error":{"type","message","retryable","code"}}`). The history's conversation id is
 namespaced under the principal; the client conversationId never acts
 as identity. That isolates users only when principalId comes from your
 authentication: Kait authenticates nobody. Missing principal
@@ -407,7 +407,7 @@ one typed value (docs/guide/ktor.md). Own routes namespace the client's conversa
 the authenticated principal (null/blank -> stateless) and can reuse the
 built-in behaviour with experimental helpers:
 `conversationIdFor(principalId, conversationId)` (principal-namespaced
-thread id; null/blank -> null, a stateless turn), `writeAgentSse(flow,
+conversation id; null/blank -> null, a stateless turn), `writeAgentSse(flow,
 heartbeatInterval = 15.seconds, exposeToolPayloads = false) { chunk ->
 }` (same SSE events, heartbeats and terminal `error` event) and
 `kaitHttpError(error)` (status + `KaitErrorResponse`, unknown -> 500;
@@ -468,13 +468,14 @@ standardized KAIT-E* error codes, versioned agent manifest
 middleware roles (Observer/Transformer/Interceptor) and kait
 doctor; Q2 feature system and four-state persistence; Q3 Nursery
 coroutine-native interaction; Q4 AX Bench; recipes. Also roadmap:
-ready-made strategies beyond the built-in loop, recipe registry,
+ready-made strategies beyond the built-in loop and `readChildren`
+(experimental, unpublished `kait-strategies`), recipe registry,
 task-oriented coding-agent skills, capability manifest of absent
 features, labs research implementations. Do not generate code
-using doctor, Nursery, recipes, strategy, skill, or middleware-role
+using doctor, Nursery, recipes, other strategy, skill, or middleware-role
 APIs; they do not exist yet. Product metric: Time to First Correct
-Agent — a hypothesis being measured (booking-agent AX benchmark,
-five cumulative stages, competitors with full official tooling),
+Agent — a hypothesis, not measured yet (the booking-agent AX benchmark,
+five cumulative stages, is planned and not in this repository),
 not a comparative claim. The three philosophies stand — Calm
 Technology, Agent Experience, thinking-order writing; speed of
 thought and TTFC express and measure them, not replace them.

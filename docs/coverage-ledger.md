@@ -1,9 +1,10 @@
 # Coverage ledger
 
 This page lists what the test suite checks, section by section, and what it does not. Counts are `@Test` annotations in
-the tree. A disabled (`@Ignore`) or assumption-skipped test counts in its section and is called out under
-[Known gaps](#known-gaps). Update this page in the same commit that adds or removes a test file, so that the ledger never
-claims coverage the tree does not have.
+the tree. A disabled (`@Ignore`) or assumption-skipped test counts in its section. Every disabled one is named under
+[Disabled tests](#disabled-tests), and those that depend on where they run in the
+[threat model details](threat-model-details.md#tests-that-are-skipped). Update this page in the same commit that adds or
+removes a test file, so that the ledger never claims coverage the tree does not have.
 
 ## Sections
 
@@ -16,7 +17,7 @@ claims coverage the tree does not have.
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 231 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 230 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 216 |
-| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 82 |
+| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 85 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 170 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 172 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
@@ -31,8 +32,8 @@ Sections B, C and D share `kait-core/src/test` (1581 tests) and are split by fil
 
 Two contracts run in both `kait-core` and `kait-store-jdbc`: the run lease contract, `gradle/run-leases-contract` (16
 tests), and the run record contract, `gradle/run-records-contract` (43 tests: 12 on the store and 31 on the agent's own
-events). The correctness report tool, `gradle/correctness-report`, has 42 tests of its own, 12 of them on the
-documentation checks and 12 on the API text. The whole tree outside `proofs/` holds 3388 `@Test` annotations.
+events). The correctness report tool, `gradle/correctness-report`, has 44 tests of its own, 14 of them on the
+documentation checks and 12 on the API text. The whole tree outside `proofs/` holds 3393 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
@@ -604,5 +605,31 @@ maintainer decision before it becomes a fix, and the test flips when the behavio
   many were skipped and that `requirePostgresSuite` is required before a release. The Central upload runs them first
   (`requirePostgresSuite`, step 7) and stops when any was skipped.
 - Without that variable, the PostgreSQL test of `examples/approval-ktor-postgres` is excluded by its build, not skipped,
-  and `PostgresStructuredOutputRaceTest` in `kait-ktor` is assumption-skipped. `requirePostgresSuite` reads neither: only
-  `kait-store-jdbc`'s PostgreSQL suite gates a release.
+  and `PostgresStructuredOutputRaceTest` in `kait-ktor` and `PostgresReadChildrenTest` in `kait-strategies` are
+  assumption-skipped. `requirePostgresSuite` reads none of the three: only `kait-store-jdbc`'s PostgreSQL suite gates a
+  release.
+
+### Disabled tests
+
+Every test marked `@Ignore`, and what is missing for it to pass. `./gradlew checkDisabledTests`, part of `preflight`,
+fails when this list and the annotations in the tree differ.
+
+- `ChildRunCancellationTest.kt`:
+  `a managed-owned child run follows its declared ownership policy when the parent is cancelled`.
+  Runs owned by the runtime do not exist yet, so there is no ownership rule to test.
+- `HandWrittenPlanTest.kt`:
+  `a plan of two steps with an approval between its entries makes each write once`.
+  A run scope has no step that holds a turn yet.
+- `McpPeerTest.kt`:
+  `tools are imported from a server that lists them only when the request has params`.
+  The first `tools/list` of an import has no params, and the MCP SDK's client fails on the empty result such a server
+  sends.
+- `SettlementProductTest.kt`:
+  `a read a middleware answered is not named among the calls that ran after its turn paused`.
+  A paused turn keeps the result of a read, and not that a middleware answered it.
+- `SettlementProductTest.kt`:
+  `the run's record says that a middleware answered a call whose child waited for a person`.
+  The run record has no move from a call that reached its handler to one that a middleware answered.
+- `SettlementProductTest.kt`:
+  `a call to a child agent that threw is told once although its turn could not be finished`.
+  A resume streams a call to a child agent again that threw, when the turn it ended was not finished.

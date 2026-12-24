@@ -219,8 +219,13 @@ registerDocsCheck(
     "first-screen",
     "Checks that the pages FirstScreen.kt lists, docs/guarantees.md and llms.txt first, state their rules in a marked block within their first 1536 bytes.",
 )
+registerDocsCheck(
+    "checkDisabledTests",
+    "disabled-tests",
+    "Checks that docs/coverage-ledger.md lists every test marked @Ignore, by its file and name, and no other.",
+)
 
-val staticDocsChecks = listOf("checkThreatModel", "checkArchitecture", "checkOverclaims", "checkFirstScreen")
+val staticDocsChecks = listOf("checkThreatModel", "checkArchitecture", "checkOverclaims", "checkFirstScreen", "checkDisabledTests")
 project(":correctness-report").tasks.matching { it.name == "check" }.configureEach {
     dependsOn(staticDocsChecks.map { ":$it" })
 }
