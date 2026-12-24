@@ -80,6 +80,21 @@ class JdbcStoreFormatAndSchemaTest {
     }
 
     @Test
+    fun `parts of a tool result are stored in format 2, which a version without them refuses`() {
+        val part = UnknownContentPart("file", buildJsonObject { put("id", "0f") })
+        val withParts = listOf<Message>(Message.User("u"), Message.ToolOutput("c1", "ok", toolName = "chart").withParts(listOf(part)))
+        val stored = encodePayload(withParts)
+
+        assertEquals(
+            """{"format":2,"messages":[{"type":"user","text":"u","parts":[]},{"type":"tool_result","toolCallId":"c1","text":"ok",""" +
+                """"isError":false,"toolName":"chart","parts":[{"type":"file","payload":{"id":"0f"}}]}]}""",
+            stored,
+        )
+        assertEquals(withParts, decodePayload("c1", stored))
+        assertEquals("1", Json.parseToJsonElement(encodePayload(withParts.take(1))).jsonObject.getValue("format").toString())
+    }
+
+    @Test
     fun `payload of an unknown format is refused rather than misread`() = runTest {
         val store = JdbcConversationStore(dataSource, JdbcDialect.Sqlite)
         store.createSchema()
@@ -89,14 +104,14 @@ class JdbcStoreFormatAndSchemaTest {
             ).use { statement ->
                 statement.setString(1, "future")
                 statement.setLong(2, 1)
-                statement.setString(3, """{"format":2,"messages":[]}""")
+                statement.setString(3, """{"format":3,"messages":[]}""")
                 statement.executeUpdate()
             }
         }
 
         val failure = assertFailsWith<KaitConfigurationException> { store.load("future") }
 
-        assertTrue(failure.message!!.contains("payload format 2"), failure.message)
+        assertTrue(failure.message!!.contains("payload format 3"), failure.message)
     }
 
     @Test

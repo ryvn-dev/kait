@@ -26,6 +26,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -39,6 +40,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.security.MessageDigest
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -50,7 +52,8 @@ import java.util.Base64
  * `FakeModel` users get no JUnit. Override [openSameStorage] to return a store on a new connection or data source over the same storage, so
  * the concurrency and restart cases cross instances. Hooks run on the test thread; [disposeStore] runs after every
  * case, including failures, and a hook exception fails the case. A store that does not implement `listRuns` passes the case
- * about it when every such call throws KAIT-E245, as the default does.
+ * about it when every such call throws KAIT-E245, as the default does. One that wraps another store and does not forward
+ * `stepOutput` passes when reading a kept output throws KAIT-E251, as the default does.
  */
 @ExperimentalKaitApi
 public abstract class ExecutionStoreContract {
@@ -839,14 +842,56 @@ public abstract class ExecutionStoreContract {
     }
 
     @Test
+    public fun `the whole text a tool returned is read by its step, and the same end recorded again changes nothing`(): Unit = runBlocking {
+        val whole = "a line of the timetable\n".repeat(5_000)
+        fun end(text: String) = buildJsonObject {
+            put("v", 1)
+            put("outcome", "completed")
+            put("text", text.take(100))
+            putJsonObject("full") {
+                put("length", text.length)
+                put("sha256", MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) })
+                put("text", text)
+            }
+        }
+        val started = store.startStep(RUN, book, intent, newRun())
+        val booked = store.completeStep(RUN, book, end(whole), started)
+        val failed = store.failStep(RUN, search, end("no $whole"), booked)
+
+        val restarted = openSameStorage(clock)
+        val refuses = codeOf { restarted.stepOutput(RUN, book) } == "KAIT-E251"
+        if (refuses) {
+            assertEquals("KAIT-E251", codeOf { restarted.stepOutput(RUN, search) })
+        } else {
+            assertEquals(whole, restarted.stepOutput(RUN, book))
+            assertEquals("no $whole", restarted.stepOutput(RUN, search))
+        }
+        val steps = restarted.loadRun(RUN)!!.steps.associateBy { it.step }
+        assertEquals(JsonPrimitive(whole.take(100)), ((steps[book] as StepRecord.Completed).result as JsonObject)["text"])
+        assertEquals(JsonPrimitive("no $whole".take(100)), ((steps[search] as StepRecord.Failed).error as JsonObject)["text"])
+
+        assertEquals(booked, restarted.completeStep(RUN, book, end(whole), started))
+        assertEquals(failed, restarted.failStep(RUN, search, end("no $whole"), booked))
+        val other = conflictOf { restarted.completeStep(RUN, book, end(whole + "one more"), failed) }
+        assertEquals(ExecutionConflictReason.StepCompleted, other.reason)
+        if (!refuses) assertEquals(whole, restarted.stepOutput(RUN, book))
+    }
+
+    @Test
+    public fun `a step without a whole text, an unknown step and an unknown run have none to read`(): Unit = runBlocking {
+        val started = store.startStep(RUN, book, intent, newRun())
+        assertNull(store.stepOutput(RUN, book))
+        store.completeStep(RUN, book, result, started)
+
+        assertNull(store.stepOutput(RUN, book))
+        assertNull(store.stepOutput(RUN, StepKey("never", 1)))
+        assertNull(store.stepOutput(RUN, StepKey(book.id, book.version + 1)))
+        assertNull(store.stepOutput("never-saved", book))
+    }
+
+    @Test
     public fun `listing runs pages through all of them, finished ones too, and each filter narrows the list`(): Unit = runBlocking {
         fun ids(runs: List<RunSnapshot>): List<String> = runs.map { it.runId }
-        suspend fun codeOf(list: suspend () -> List<RunSnapshot>): String? = try {
-            list()
-            null
-        } catch (refused: KaitConfigurationException) {
-            refused.code
-        }
         // A store that cannot list its runs says so whatever it is asked: an empty list would read as "there is none".
         if (codeOf { store.listRuns(limit = 1) } == "KAIT-E245") {
             assertEquals("KAIT-E245", codeOf { store.listRuns(limit = 10, status = RunStatus.Finished) })
@@ -1035,6 +1080,14 @@ public abstract class ExecutionStoreContract {
         }
         assertConflictShape(failure)
         return failure
+    }
+
+    /** The code of the configuration error [call] refuses with; null when it returns. */
+    private suspend fun codeOf(call: suspend () -> Any?): String? = try {
+        call()
+        null
+    } catch (refused: KaitConfigurationException) {
+        refused.code
     }
 
     private suspend fun conflictOf(block: suspend () -> Unit): ExecutionConflictException {

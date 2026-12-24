@@ -118,6 +118,51 @@ data class SearchFlights(
 The text becomes the property's `description` in the tool's JSON schema, in nested classes too. It is advice to the
 model, not a check. Validate the value in the tool, or in `allow` for a write.
 
+## Return more than text
+
+The text a tool returns goes to the model. To give your own code something beside it, or to return one page of a longer
+list, return a `ToolContent` (experimental):
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ReturnedSources.kt#tool-content+note-tool+returned-sources -->
+```kotlin
+@Serializable
+data class NoteSearch(val words: String, val skip: Int = 0)
+
+@Serializable
+data class NoteSource(val title: String, val page: Int)
+
+tools {
+    readTool<NoteSearch, ToolContent>("search_notes", "Search the notes") { search ->
+        val found = notes.search(search.words, search.skip)
+        val content = ToolContent(found.text).withArtifact("sources", found.sources)
+        if (found.hasMore) content.withNext("search_notes", search.copy(skip = search.skip + 20)) else content
+    }
+}
+
+val sources = result.toolCalls.flatMap { it.content?.artifact<List<NoteSource>>("sources").orEmpty() }
+```
+
+| Part of a `ToolContent` | Who gets it |
+|---|---|
+| `text` | the model |
+| `next` | the model, as one sentence after the text that names the call to make |
+| `artifacts` | your code only, in `result.toolCalls`; the model never sees them |
+| `parts` | the message to the model, as content parts; the `openAi(...)` provider sends the text only |
+
+## A long output
+
+An agent sends its model at most 20,000 characters of one tool's output. The number is not measured. Of a longer output
+the model gets the head and a sentence that says how long it was and how to read on: with `read_tool_output`, a read tool
+the agent offers from then on. It reads the outputs of the same run and no others. `wrapToolCall` middleware sees the
+output uncut, and your code gets it in `RunToolCall.fullText`. Of an output of more than 1,048,576 characters, only the
+first 1,048,576 are kept.
+
+In a [turn with an execution store](../approval-in-the-loop.md), the store keeps that text and the artifacts with the
+run, in clear text, until the run is deleted. A `resume` reads them back and does not call the tool again. After it,
+`fullText` is null for a call that ran before: `store.stepOutput(call.runId, call.step)` reads the text.
+
+Set `maxToolOutputChars` (experimental) to what your model's context leaves for one output, or to `null` for no limit.
+
 ## When a tool fails
 
 By default, the model receives a tool's error and the request does not fail. To fail the request instead, set

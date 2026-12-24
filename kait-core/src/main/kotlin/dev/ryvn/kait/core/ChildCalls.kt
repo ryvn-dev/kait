@@ -192,8 +192,11 @@ internal class ChildCalls<C>(
         // only once no child is open, so an open one spares reading the record.
         if (link != null && (stopped == null || stopped.run.status == RunStatus.Finished)) {
             turn.durable.recorder?.endOf(link.ids)?.let { ended ->
-                run.calls.settled(delegatedCall(call, at, parentId, ended, handlerEnded(ended), AnsweredBy.Handler))
-                return listOf(resultOfEnded(turn, step, call, link, stopped, ended, tally, emit, checkpoint))
+                val kept = delegatedCall(call, at, parentId, ended, handlerEnded(ended), AnsweredBy.Handler)
+                run.calls.settled(kept)
+                val result = resultOfEnded(turn, step, call, link, stopped, ended, tally, emit, checkpoint)
+                run.calls.settled(kept.withEnd(ToolEnd(result)))
+                return listOf(result)
             }
         }
         fun unfinished(writes: List<ChildWrite>): String =
@@ -218,6 +221,7 @@ internal class ChildCalls<C>(
             }
             val to = linked.withCharged(tally.charged).withReturned()
             val kept = delegatedCall(call, at, parentId, settled.outcome, settled.handler, AnsweredBy.Handler)
+                .withEnd(ToolEnd(settled.result(call.id)).takeIf { failure == null })
             run.calls.settled(kept)
             if (failure == null) save(settled.result(call.id), to)
             return recorded(settled) {
@@ -234,13 +238,13 @@ internal class ChildCalls<C>(
             if (failure != null && (isFatal(failure) || keepsTurn(failure))) return null
             // Every middleware is told of a call that writes, as each one to a child agent does.
             val answered = if (failure == null && Reader.Listener in settled.hears) AnsweredBy.Middleware else AnsweredBy.Nobody
-            fun kept(outcome: ToolCallOutcome) =
-                delegatedCall(call, at, parentId, outcome, HandlerEnd.StillRunning, answered).also(run.calls::settled)
+            fun kept(outcome: ToolCallOutcome, end: ToolEnd? = null) =
+                delegatedCall(call, at, parentId, outcome, HandlerEnd.StillRunning, answered).withEnd(end).also(run.calls::settled)
             try {
                 val wrote = writesBelow(turn, step, before)
                 if (failure == null) {
                     val told = if (wrote.isEmpty()) settled else settled.unknown("${settled.text} ${unfinished(wrote)}")
-                    val kept = kept(told.outcome)
+                    val kept = kept(told.outcome, ToolEnd(told.result(call.id)))
                     save(told.result(call.id), before)
                     return recorded(told) {
                         recordEnd(turn, step, before, told.outcome, kept)

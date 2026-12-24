@@ -61,6 +61,17 @@ public class AgentBuilder<C> internal constructor() {
     public var maxParallelTools: Int = 8
 
     /**
+     * Experimental: the most characters of one tool's output this agent sends its model; default 20,000, null for no limit.
+     * Of a longer output the model gets the head, and a sentence that says how long it was and how to read on: with the
+     * read tool `read_tool_output`, which the agent offers from then on and which reads the outputs of its own run only. An
+     * agent with a tool of that name keeps its own and offers none. Your code gets the first 1,048,576 characters, in
+     * [RunToolCall.fullText], and middleware around the tool sees it uncut. Characters are UTF-16 units, not tokens, and
+     * the default is not measured: set it to what your model's context leaves for one output.
+     */
+    @ExperimentalKaitApi
+    public var maxToolOutputChars: Int? = 20_000
+
+    /**
      * Bound on one whole run; default 120 seconds, null disables it. [Agent.start] and each [Agent.resume] of a turn have
      * it anew. It counts the wait for a busy conversation, every model call, retry, tool and structured repair, and on
      * expiry throws [KaitTimeoutException] (KAIT-E103). It cancels a tool that is running but cannot undo it: a write cut
@@ -201,6 +212,11 @@ public class AgentBuilder<C> internal constructor() {
         val model = model ?: invalidSetting("createAgent requires a model: set model = ... in the builder.")
         if (maxSteps <= 0) invalidSetting("maxSteps must be positive, but was $maxSteps.")
         if (maxParallelTools <= 0) invalidSetting("maxParallelTools must be positive, but was $maxParallelTools.")
+        maxToolOutputChars?.let { limit ->
+            if (limit !in 1..MAX_KEPT_OUTPUT_CHARS) {
+                invalidSetting("maxToolOutputChars must be from 1 to $MAX_KEPT_OUTPUT_CHARS, or null for no limit, but was $limit.")
+            }
+        }
         if (structuredRepairAttempts < 0) {
             invalidSetting("structuredRepairAttempts must not be negative, but was $structuredRepairAttempts.")
         }
@@ -242,6 +258,7 @@ public class AgentBuilder<C> internal constructor() {
             checkpointer = checkpointer,
             maxSteps = maxSteps,
             maxParallelTools = maxParallelTools,
+            maxToolOutputChars = maxToolOutputChars,
             timeout = timeout,
             modelCallTimeout = modelCallTimeout,
             toolCallTimeout = toolCallTimeout,
@@ -268,6 +285,9 @@ public class AgentBuilder<C> internal constructor() {
         throw KaitConfigurationException("KAIT-E216", "Agent builder setting rejected: $problem The agent was not built.")
 }
 
+/** The most characters of one tool's output that are kept, the bound that the arguments of a tool call have. */
+private const val MAX_KEPT_OUTPUT_CHARS = 1_048_576
+
 /** Experimental: everything a runtime needs to build an agent, as collected by [AgentBuilder]. */
 @ExperimentalKaitApi
 public class AgentSpec<C> internal constructor(
@@ -289,6 +309,9 @@ public class AgentSpec<C> internal constructor(
     public val maxSteps: Int,
     /** Maximum tool calls executed concurrently. */
     public val maxParallelTools: Int,
+    /** Experimental: the most characters of one tool's output the model is sent, or null; see [AgentBuilder.maxToolOutputChars]. */
+    @ExperimentalKaitApi
+    public val maxToolOutputChars: Int?,
     /** Whole-run timeout, or null. */
     public val timeout: Duration?,
     /** Per-provider-attempt timeout, or null. */
@@ -346,6 +369,7 @@ public class AgentSpec<C> internal constructor(
         retries = maxRetries,
         modelCallTimeout = modelCallTimeout,
         toolCallTimeout = toolCallTimeout,
+        maxToolOutputChars = maxToolOutputChars,
     )
 }
 

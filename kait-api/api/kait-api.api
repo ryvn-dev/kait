@@ -36,6 +36,7 @@ public final class dev/ryvn/kait/AgentBuilder {
 	public final fun getMaxReasks ()I
 	public final fun getMaxRetries ()I
 	public final fun getMaxSteps ()I
+	public final fun getMaxToolOutputChars ()Ljava/lang/Integer;
 	public final fun getModel ()Ldev/ryvn/kait/ChatModel;
 	public final fun getModelCallTimeout-FghU774 ()Lkotlin/time/Duration;
 	public final fun getOnToolError ()Lkotlin/jvm/functions/Function2;
@@ -58,6 +59,7 @@ public final class dev/ryvn/kait/AgentBuilder {
 	public final fun setMaxReasks (I)V
 	public final fun setMaxRetries (I)V
 	public final fun setMaxSteps (I)V
+	public final fun setMaxToolOutputChars (Ljava/lang/Integer;)V
 	public final fun setModel (Ldev/ryvn/kait/ChatModel;)V
 	public final fun setModelCallTimeout-BwNAW2A (Lkotlin/time/Duration;)V
 	public final fun setOnToolError (Lkotlin/jvm/functions/Function2;)V
@@ -289,6 +291,7 @@ public final class dev/ryvn/kait/AgentSpec {
 	public final fun getMaxReasks ()I
 	public final fun getMaxRetries ()I
 	public final fun getMaxSteps ()I
+	public final fun getMaxToolOutputChars ()Ljava/lang/Integer;
 	public final fun getMiddleware ()Ljava/util/List;
 	public final fun getModel ()Ldev/ryvn/kait/ChatModel;
 	public final fun getModelCallTimeout-FghU774 ()Lkotlin/time/Duration;
@@ -626,6 +629,7 @@ public abstract interface class dev/ryvn/kait/ExecutionStore {
 	public abstract fun requestApproval (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun saveRun (Ljava/lang/String;Ldev/ryvn/kait/RunStatus;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun startStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun stepOutput (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/ExecutionStore$DefaultImpls {
@@ -638,6 +642,7 @@ public final class dev/ryvn/kait/ExecutionStore$DefaultImpls {
 	public static synthetic fun listResumableRuns$default (Ldev/ryvn/kait/ExecutionStore;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun listRuns (Ldev/ryvn/kait/ExecutionStore;ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun listRuns$default (Ldev/ryvn/kait/ExecutionStore;ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun stepOutput (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/ExecutionStoreKt {
@@ -753,6 +758,7 @@ public final class dev/ryvn/kait/LimitExceededException : dev/ryvn/kait/KaitExce
 
 public final class dev/ryvn/kait/ManagedTool {
 	public final fun call (Lkotlinx/serialization/json/JsonObject;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun callForContent (Lkotlinx/serialization/json/JsonObject;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getDescription ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getParallel ()Z
@@ -836,6 +842,7 @@ public final class dev/ryvn/kait/Message$ToolOutput : dev/ryvn/kait/Message {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getParts ()Ljava/util/List;
 	public final fun getText ()Ljava/lang/String;
 	public final fun getToolCallId ()Ljava/lang/String;
 	public final fun getToolName ()Ljava/lang/String;
@@ -843,6 +850,7 @@ public final class dev/ryvn/kait/Message$ToolOutput : dev/ryvn/kait/Message {
 	public final fun isError ()Z
 	public fun toString ()Ljava/lang/String;
 	public final fun withIsError (Z)Ldev/ryvn/kait/Message$ToolOutput;
+	public final fun withParts (Ljava/util/List;)Ldev/ryvn/kait/Message$ToolOutput;
 	public final fun withText (Ljava/lang/String;)Ldev/ryvn/kait/Message$ToolOutput;
 	public final fun withToolCallId (Ljava/lang/String;)Ldev/ryvn/kait/Message$ToolOutput;
 	public final fun withToolName (Ljava/lang/String;)Ldev/ryvn/kait/Message$ToolOutput;
@@ -996,6 +1004,17 @@ public abstract interface class dev/ryvn/kait/ModelTurn {
 	public abstract fun reask (Ljava/lang/String;)Ljava/lang/Void;
 }
 
+public final class dev/ryvn/kait/NextToolCall {
+	public fun <init> (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getToolName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withArguments (Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/NextToolCall;
+	public final fun withToolName (Ljava/lang/String;)Ldev/ryvn/kait/NextToolCall;
+}
+
 public final class dev/ryvn/kait/PendingApproval {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApprovalId ()Ljava/lang/String;
@@ -1131,6 +1150,7 @@ public final class dev/ryvn/kait/RunLeases$DefaultImpls {
 	public static fun decideApproval (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun listApprovals (Ldev/ryvn/kait/RunLeases;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun listRuns (Ldev/ryvn/kait/RunLeases;ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun stepOutput (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/RunOutcome : java/lang/Enum {
@@ -1163,6 +1183,7 @@ public final class dev/ryvn/kait/RunRecords$DefaultImpls {
 	public static fun listApprovals (Ldev/ryvn/kait/RunRecords;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun listRuns (Ldev/ryvn/kait/RunRecords;ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun runConfigurations (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun stepOutput (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/RunRegistry {
@@ -1218,6 +1239,9 @@ public final class dev/ryvn/kait/RunToolCall {
 	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/String;ZLdev/ryvn/kait/ToolCallOutcome;Z)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getChildRunId ()Ljava/lang/String;
+	public final fun getContent ()Ldev/ryvn/kait/ToolContent;
+	public final fun getFullLength ()Ljava/lang/Integer;
+	public final fun getFullText ()Ljava/lang/String;
 	public final fun getHandlerCalled ()Z
 	public final fun getIdempotencyKey ()Ljava/lang/String;
 	public final fun getOutcome ()Ldev/ryvn/kait/ToolCallOutcome;
@@ -1229,6 +1253,9 @@ public final class dev/ryvn/kait/RunToolCall {
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 	public final fun withChildRunId (Ljava/lang/String;)Ldev/ryvn/kait/RunToolCall;
+	public final fun withContent (Ldev/ryvn/kait/ToolContent;)Ldev/ryvn/kait/RunToolCall;
+	public final fun withFullLength (Ljava/lang/Integer;)Ldev/ryvn/kait/RunToolCall;
+	public final fun withFullText (Ljava/lang/String;)Ldev/ryvn/kait/RunToolCall;
 	public final fun withHandlerCalled (Z)Ldev/ryvn/kait/RunToolCall;
 	public final fun withIdempotencyKey (Ljava/lang/String;)Ldev/ryvn/kait/RunToolCall;
 	public final fun withOutcome (Ldev/ryvn/kait/ToolCallOutcome;)Ldev/ryvn/kait/RunToolCall;
@@ -1447,6 +1474,7 @@ public abstract interface class dev/ryvn/kait/ToolAdmission {
 
 public final class dev/ryvn/kait/ToolAdmission$Admitted : dev/ryvn/kait/ToolAdmission {
 	public final fun execute (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun executeForContent (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
 	public final fun getDeclaredIdempotencyKey ()Ljava/lang/String;
 }
@@ -1474,6 +1502,17 @@ public final class dev/ryvn/kait/ToolApproval {
 	public final fun withEditable (Z)Ldev/ryvn/kait/ToolApproval;
 	public final fun withExpiresIn-LRDsOJo (J)Ldev/ryvn/kait/ToolApproval;
 	public final fun withLease-BwNAW2A (Lkotlin/time/Duration;)Ldev/ryvn/kait/ToolApproval;
+}
+
+public final class dev/ryvn/kait/ToolArtifact {
+	public fun <init> (Ljava/lang/String;Lkotlinx/serialization/json/JsonElement;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getValue ()Lkotlinx/serialization/json/JsonElement;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withName (Ljava/lang/String;)Ldev/ryvn/kait/ToolArtifact;
+	public final fun withValue (Lkotlinx/serialization/json/JsonElement;)Ldev/ryvn/kait/ToolArtifact;
 }
 
 public final class dev/ryvn/kait/ToolCall {
@@ -1541,6 +1580,27 @@ public final class dev/ryvn/kait/ToolCallRequest {
 	public final fun withTool (Ldev/ryvn/kait/Tool;)Ldev/ryvn/kait/ToolCallRequest;
 }
 
+public final class dev/ryvn/kait/ToolContent {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArtifacts ()Ljava/util/List;
+	public final fun getNext ()Ldev/ryvn/kait/NextToolCall;
+	public final fun getParts ()Ljava/util/List;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withArtifacts (Ljava/util/List;)Ldev/ryvn/kait/ToolContent;
+	public final fun withNext (Ldev/ryvn/kait/NextToolCall;)Ldev/ryvn/kait/ToolContent;
+	public final fun withParts (Ljava/util/List;)Ldev/ryvn/kait/ToolContent;
+	public final fun withText (Ljava/lang/String;)Ldev/ryvn/kait/ToolContent;
+}
+
+public final class dev/ryvn/kait/ToolContentKt {
+	public static final fun decodeContentValue (Lkotlinx/serialization/KSerializer;Lkotlinx/serialization/json/JsonElement;)Ljava/lang/Object;
+	public static final fun encodeContentValue (Lkotlinx/serialization/KSerializer;Ljava/lang/Object;)Lkotlinx/serialization/json/JsonElement;
+	public static final fun encodeNextInput (Lkotlinx/serialization/KSerializer;Ljava/lang/String;Ljava/lang/Object;)Lkotlinx/serialization/json/JsonObject;
+}
+
 public final class dev/ryvn/kait/ToolContract {
 	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -1606,12 +1666,14 @@ public final class dev/ryvn/kait/ToolResult {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContent ()Ldev/ryvn/kait/ToolContent;
 	public final fun getOutcome ()Ldev/ryvn/kait/ToolCallOutcome;
 	public final fun getText ()Ljava/lang/String;
 	public final fun getToolCallId ()Ljava/lang/String;
 	public fun hashCode ()I
 	public final fun isError ()Z
 	public fun toString ()Ljava/lang/String;
+	public final fun withContent (Ldev/ryvn/kait/ToolContent;)Ldev/ryvn/kait/ToolResult;
 	public final fun withIsError (Z)Ldev/ryvn/kait/ToolResult;
 	public final fun withOutcome (Ldev/ryvn/kait/ToolCallOutcome;)Ldev/ryvn/kait/ToolResult;
 	public final fun withText (Ljava/lang/String;)Ldev/ryvn/kait/ToolResult;
@@ -1680,6 +1742,8 @@ public final class dev/ryvn/kait/ToolsBuilder {
 	public final fun registerApprovalRepeatWriteTool-7-Fau3A (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/WriteRepeat;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/time/Duration;Lkotlin/jvm/functions/Function4;)V
 	public final fun registerApprovalWriteTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V
 	public final fun registerApprovalWriteTool-7-Fau3A (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/time/Duration;Lkotlin/jvm/functions/Function4;)V
+	public final fun registerContentReadTool-7Yrd8eY (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function3;)V
+	public final fun registerContentWriteTool-7-Fau3A (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/time/Duration;Lkotlin/jvm/functions/Function4;)V
 	public final fun registerReadTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function3;)V
 	public final fun registerReadTool-7Yrd8eY (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function3;)V
 	public final fun registerRepeatWriteTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/WriteRepeat;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V
@@ -1698,6 +1762,7 @@ public final class dev/ryvn/kait/ToolsBuilder {
 
 public final class dev/ryvn/kait/ToolsKt {
 	public static final fun encodeToolOutput (Lkotlinx/serialization/KSerializer;Ljava/lang/Object;)Ljava/lang/String;
+	public static final fun toolContentOf (Lkotlinx/serialization/KSerializer;Ljava/lang/Object;)Ldev/ryvn/kait/ToolContent;
 }
 
 public abstract class dev/ryvn/kait/Turn : dev/ryvn/kait/TurnEvent {

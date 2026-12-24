@@ -35,7 +35,9 @@ class StoredToolWritesTest {
     private suspend fun pausedOn(agent: Agent<Customer>): List<String> =
         assertIs<Turn.AwaitingApproval>(start(agent)).approvals.map { it.approvalId }
 
-    private suspend fun writes(runId: String = "r1"): List<RunToolCall> = store.loadRun(runId)!!.toolWrites()
+    /** The writes the store lists, without what each returned, which `ToolContentRunTest` checks. */
+    private suspend fun writes(runId: String = "r1"): List<RunToolCall> =
+        store.loadRun(runId)!!.toolWrites().map { it.withContent(null) }
 
     private fun write(at: String, key: String?, outcome: ToolCallOutcome = ToolCallOutcome.Completed, called: Boolean = true, tool: String = "add_note") =
         RunToolCall("r1", StepKey("tool-call:$at", 0), tool, writes = true, outcome, called).withIdempotencyKey(key)

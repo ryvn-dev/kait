@@ -73,6 +73,7 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun a started step's start time is the store clock's instant at the start, or is not recorded ()V
 	public final fun a step can be completed or failed without a recorded start ()V
 	public final fun a step whose outcome is unknown is never started again, not even at the current version with the same intent ()V
+	public final fun a step without a whole text, an unknown step and an unknown run have none to read ()V
 	public final fun a step's result comes back with every number spelled as written ()V
 	public final fun a store reopened over the same storage resumes a run whose third step has an unknown outcome ()V
 	public final fun an approval id already used in the run conflicts ()V
@@ -115,6 +116,7 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun stale run version conflicts and leaves the run unchanged ()V
 	public final fun steps load in the order their state was recorded ()V
 	public final fun the store's time is its clock's instant on every instance over the storage ()V
+	public final fun the whole text a tool returned is read by its step, and the same end recorded again changes nothing ()V
 	public final fun tool call arguments in a run's state and in a step's intent come back with every number spelled as written ()V
 }
 
@@ -230,6 +232,7 @@ public abstract class dev/ryvn/kait/test/FaultyStore : dev/ryvn/kait/ExecutionSt
 	public final fun restart (Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun saveRun (Ljava/lang/String;Ldev/ryvn/kait/RunStatus;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun startStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun stepOutput (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun stopAfter (Ldev/ryvn/kait/test/StorePoint;I)V
 	public static synthetic fun stopAfter$default (Ldev/ryvn/kait/test/FaultyStore;Ldev/ryvn/kait/test/StorePoint;IILjava/lang/Object;)V
 	public final fun stopAt (Ldev/ryvn/kait/test/StorePoint;I)V

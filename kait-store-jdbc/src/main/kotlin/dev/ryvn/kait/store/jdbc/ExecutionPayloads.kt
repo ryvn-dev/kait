@@ -143,15 +143,17 @@ private fun envelope(fields: JsonObjectBuilder.() -> Unit): String = buildJsonOb
  * the field, format or column that is wrong, and never the text of the payload.
  */
 internal class StoredRow(private val table: String, private val what: String) {
-    /** The payload object of a row written in [format]; [KaitConfigurationException] KAIT-E217 for anything else. */
-    fun open(payload: String, format: Int): JsonObject {
+    /** The payload object of a row written in one of [formats]; [KaitConfigurationException] KAIT-E217 for anything else. */
+    fun open(payload: String, vararg formats: Int): JsonObject {
         val root = try {
             Json.parseToJsonElement(payload) as? JsonObject
         } catch (malformed: SerializationException) {
             null
         } ?: unreadable("has a payload of ${payload.length} characters that is not a JSON object")
         val recorded = (root["format"] as? JsonPrimitive)?.intOrNull
-        if (recorded != format) unreadable("has payload format $recorded, and this kait-store-jdbc reads only format $format")
+        if (recorded == null || recorded !in formats) {
+            unreadable("has payload format $recorded, and this kait-store-jdbc reads only format ${formats.joinToString(" and ")}")
+        }
         return root
     }
 

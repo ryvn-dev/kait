@@ -6,6 +6,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolCallRequest
+import dev.ryvn.kait.ToolContent
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolRetryPolicy
@@ -63,7 +64,7 @@ internal suspend fun executeWithRetry(
     trace: ToolTrace? = null,
     limit: Duration? = null,
     settled: () -> Boolean = { false },
-): String {
+): ToolContent {
     val policy = (request.tool.retry as? ToolRetryPolicy.Transient)
         ?.takeIf { !request.tool.writes || request.declaredIdempotencyKey != null }
     val attempts = ToolAttempts(policy?.maxAttempts ?: 1)
@@ -89,10 +90,10 @@ internal suspend fun executeWithRetry(
             throw ending(e)
         }
         if (settled()) throw unknownWrite(request, watch, earlier.lastOrNull())
-        val returned: String? = try {
+        val returned: ToolContent? = try {
             val running = current
             withinAttemptLimit(limit, request.name) {
-                val handler: suspend () -> String = { running.execute(request.idempotencyKey) }
+                val handler: suspend () -> ToolContent = { running.executeForContent(request.idempotencyKey) }
                 if (watch == null) handler() else watch.watching(handler)
             }
         } catch (e: Throwable) {
@@ -174,13 +175,13 @@ internal class ToolAttemptClock(val source: TimeSource) : AbstractCoroutineConte
  * run timeout, the caller's own cancellation or a lost lease, is never turned into the timeout, and neither is a
  * timeout the handler ran into itself; it takes nothing from what the attempt returned within the limit.
  */
-internal suspend fun withinAttemptLimit(limit: Duration?, toolName: String, attempt: suspend () -> String): String {
+internal suspend fun <T : Any> withinAttemptLimit(limit: Duration?, toolName: String, attempt: suspend () -> T): T {
     if (limit == null) return attempt()
     val caller = currentCoroutineContext()
     val started = (caller[ToolAttemptClock]?.source ?: TimeSource.Monotonic).markNow()
     val cut = AtomicBoolean(false)
     fun over(): Boolean = cut.get() || started.elapsedNow() >= limit
-    var result: String? = null
+    var result: T? = null
     val returned = try {
         withTimeoutOrNull(limit) {
             try {
@@ -239,12 +240,12 @@ private fun timedOutWrite(request: ToolCallRequest, timeout: ToolTimeoutExceptio
  * so whatever a handler still running then returns or throws, a handler that swallowed its cancellation or blocked
  * without suspending included, the call's outcome is unknown. Without a lease it runs unbounded.
  */
-internal suspend fun withinLease(lease: LeaseDeadline?, request: ToolCallRequest, handler: suspend () -> String): String {
+internal suspend fun <T : Any> withinLease(lease: LeaseDeadline?, request: ToolCallRequest, handler: suspend () -> T): T {
     if (lease == null) return handler()
     val caller = currentCoroutineContext()
     val cut = AtomicBoolean(false)
     fun ended(): Boolean = cut.get() || lease.ends.hasPassedNow()
-    var result: String? = null
+    var result: T? = null
     val returned = try {
         withTimeoutOrNull(lease.left) {
             try {

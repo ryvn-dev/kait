@@ -35,7 +35,8 @@ import java.time.Instant
  *   outside the run and never hold its version. Rejected: a decision that bumps the run version, which would fail the
  *   run's own next write for no reason.
  * - Payloads are JSON the store gives back as it took it. Kait's stores also read what the runtime wrote in one, such as
- *   an intent's tool and idempotency key, to find a step by it; a payload without that is stored all the same. A store
+ *   an intent's tool and idempotency key, to find a step by it; a payload without that is stored all the same. The one
+ *   thing they do not give back in place is the whole text of a cut tool output, which [stepOutput] reads. A store
  *   persists payloads in its own versioned envelope and refuses a format it cannot read; no public Kait class is
  *   serialized, so changing one never changes stored data. Version your own payloads inside them.
  * - A finished run is never changed again, its approvals included.
@@ -122,6 +123,32 @@ public interface ExecutionStore {
      * the work again.
      */
     public suspend fun failStep(runId: String, step: StepKey, error: JsonElement, expectedVersion: Long): Long
+
+    /**
+     * Experimental: the whole text the tool call of [step] returned, when the model was sent only a part of it (the
+     * `maxToolOutputChars` of the agent) and the run has a store; null for a step that keeps no such text and for one this
+     * store does not have. The runtime keeps the first 1,048,576 characters.
+     *
+     * The default reads it where the runtime wrote it, in the field `full` of the step's end. The in-memory and JDBC stores
+     * keep it apart, so that [loadRun] does not bring it. A store that wraps such a store without delegating to it must
+     * forward this function: the default then throws KaitConfigurationException KAIT-E251.
+     */
+    @ExperimentalKaitApi
+    public suspend fun stepOutput(runId: String, step: StepKey): String? {
+        val end = when (val record = loadRun(runId)?.stepRecord(step)) {
+            null, is StepRecord.Started -> return null
+            is StepRecord.Completed -> record.result
+            is StepRecord.Failed -> record.error
+        }
+        if (end !is JsonObject || end["v"] != JsonPrimitive(1)) return null
+        val full = end["full"] as? JsonObject ?: return null
+        val text = full["text"] ?: throw KaitConfigurationException(
+            "KAIT-E251",
+            "Step '${step.id}' version ${step.version} of run '$runId' has a whole tool output that this execution " +
+                "store does not read, so nothing was returned. Forward stepOutput to the store it wraps.",
+        )
+        return (text as? JsonPrimitive)?.takeIf { it.isString }?.content
+    }
 
     /**
      * Records a pending approval [approvalId] on run [runId] for [binding] that expires at [expiresAt] and returns the

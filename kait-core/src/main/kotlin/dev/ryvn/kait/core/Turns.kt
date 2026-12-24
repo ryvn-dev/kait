@@ -90,7 +90,7 @@ internal sealed interface TurnCheckpoint {
             AgentResult(text, progress.messages, TokenTotals(progress.inputTokens, progress.outputTokens).usage, finishReason)
                 .withRunId(runId)
                 .withProviderAttempts(progress.providerAttempts)
-                .withToolCalls(told(runId, progress.settled, progress.children))
+                .withToolCalls(told(runId, progress.settledWithEnds(stored = null), progress.children))
                 .withAllToolCallsRecorded(progress.settledFrom == 0)
     }
 
@@ -193,6 +193,7 @@ internal sealed interface TurnCheckpoint {
                                         put("text", result.text)
                                         put("isError", result.isError)
                                         put("outcome", result.outcome.name)
+                                        putPartsAndNext(result.content)
                                     },
                                 )
                             }
@@ -336,7 +337,8 @@ internal sealed interface TurnCheckpoint {
                         results = fields.getValue("results").jsonObject.entries.associate { (key, value) ->
                             val result = value.jsonObject
                             val outcome = ToolCallOutcome.valueOf(result.getValue("outcome").jsonPrimitive.content)
-                            index(key) to ToolResult("", result.getValue("text").jsonPrimitive.content, result.getValue("isError").jsonPrimitive.boolean)
+                            index(key) to ToolResult("", "", result.getValue("isError").jsonPrimitive.boolean)
+                                .withContent(contentIn(result, result.getValue("text").jsonPrimitive.content))
                                 .withOutcome(outcome)
                         },
                         declarations = declarations,
@@ -759,18 +761,21 @@ internal class DecodedTurn(val checkpoint: TurnCheckpoint, val lineage: TurnLine
  */
 internal fun countRecorded(run: LoopRun, middleware: List<AgentMiddleware<*>>, at: TurnCheckpoint.Tools, stored: StoredRun) {
     val ran = at.calls.filterIndexed { index, _ ->
-        index !in at.results && stored.toolRecord(turnStep(at.progress.step, index))?.intent != null
+        index !in at.results && stored.toolRecord(turnStep(at.progress.step, index)).let { it?.intent != null || it?.isReadCall == true }
     }
     for (limit in middleware.filterIsInstance<ToolCallLimitMiddleware<*>>()) {
         run.counter(limit.counterName).addAndGet(ran.count { limit.counts(it.name) })
     }
 }
 
-/** Refuses a cap in [middleware] on a tool that is not one of [tools]: it would never count anything. */
-internal fun requireCappedTools(middleware: List<AgentMiddleware<*>>, tools: Set<String>) {
+/**
+ * Refuses a cap in [middleware] on a tool that is not one of [tools]: it would never count anything. An agent that
+ * [readsOn] in the outputs it cut has [READ_TOOL_OUTPUT] too.
+ */
+internal fun requireCappedTools(middleware: List<AgentMiddleware<*>>, tools: Set<String>, readsOn: Boolean) {
     for (limit in middleware.filterIsInstance<ToolCallLimitMiddleware<*>>()) {
         val tool = limit.tool ?: continue
-        if (tool !in tools) {
+        if (tool !in tools && !(readsOn && tool == READ_TOOL_OUTPUT)) {
             throw KaitConfigurationException(
                 "KAIT-E216",
                 "toolCallLimitMiddleware(\"$tool\", ${limit.maxToolCalls}) caps a tool this agent does not have, so it would never " +

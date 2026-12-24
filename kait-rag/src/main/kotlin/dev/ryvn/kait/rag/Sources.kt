@@ -115,8 +115,9 @@ private fun decode(output: Message.ToolOutput): PassagesResult = try {
 } catch (e: SerializationException) {
     throw IllegalStateException(
         "The result of tool '${output.toolName}' was cut after the search returned it (${output.text.length} characters " +
-            "are left), so its sources cannot be read. Give the tool a limit above the maxChars of searchTools, for " +
-            "example toolOutputLimitMiddleware(perTool = mapOf(\"${output.toolName}\" to 10_000)).",
+            "are left), so its sources cannot be read. Give the tool a limit above the maxChars of searchTools: set " +
+            "maxToolOutputChars of the agent above it, and a toolOutputLimitMiddleware for example with " +
+            "perTool = mapOf(\"${output.toolName}\" to 10_000).",
         e,
     )
 }

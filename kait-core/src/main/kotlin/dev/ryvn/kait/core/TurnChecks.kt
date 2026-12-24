@@ -104,8 +104,8 @@ internal fun TurnCheckpoint.withRecordedEnds(stored: StoredRun): TurnCheckpoint 
 private fun SettledCall.withRecordedEnd(stored: StoredRun): SettledCall {
     if (!writes || outcome != ToolCallOutcome.Unknown) return this
     return when (val record = stored.toolRecord(turnStep(at.step, at.index))) {
-        is StepRecord.Completed -> endedAs(ToolCallOutcome.Completed)
-        is StepRecord.Failed -> endedAs(recordedResult(callId, record.error, completed = false).outcome)
+        is StepRecord.Completed -> endedAs(ToolCallOutcome.Completed, record.toolEnd(callId))
+        is StepRecord.Failed -> record.toolEnd(callId).let { endedAs(it?.result?.outcome ?: ToolCallOutcome.Failed, it) }
         is StepRecord.Started, null -> this
     }
 }
@@ -147,7 +147,7 @@ private fun Message.ToolOutput.withRecordedEnd(stored: StoredRun, step: Int, cal
         failed != null -> recordedResult(toolCallId, failed.error, completed = false)
         else -> return this
     }
-    return withText(end.text).withIsError(end.isError)
+    return withText(end.text).withParts(end.content.parts).withIsError(end.isError)
 }
 
 /** How every message about a write of unknown outcome names its key. */

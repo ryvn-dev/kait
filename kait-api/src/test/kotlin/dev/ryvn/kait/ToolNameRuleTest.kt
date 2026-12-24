@@ -20,7 +20,7 @@ class ToolNameRuleTest {
         "readTool" to { readTool<NameInput>(name, "Read") { "read" } },
         "writeTool" to { writeTool<NameInput>(name, "Write", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, _ -> "written" } },
         "externalTool" to { externalTool(name, "External", schema, writes = false) { _, _, _ -> "external" } },
-        "add" to { add(Tool(name, "Built", schema) { _, _, _ -> "built" }) },
+        "add" to { add(Tool(name, "Built", schema) { _, _, _ -> ToolContent("built") }) },
     )
 
     private fun assertRejected(name: String) {

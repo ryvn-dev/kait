@@ -209,6 +209,10 @@ subclassing `Agent`); `maxReasks`, `streamOnlyAcceptedText`, `clock`,
 `ChatModel.modelName`, `Tool.origin`, `Tool.withOrigin`, `RunRecords.runConfigurations`),
 `invokeStructuredOutput`, `stream(..., runId)`, and `runScope`;
 `Description` and `Tool.timeout`; `AgentMiddleware.runsAfterAgent`;
+what a tool returns beside its text (`ToolContent`, `ToolArtifact`,
+`NextToolCall`, `ToolResult.content`, `Message.ToolOutput.parts`,
+`Admitted.executeForContent`, `ManagedTool.callForContent`,
+`ExecutionStore.stepOutput`) and `maxToolOutputChars`;
 what a run says of its tool calls (`RunToolCall`, `toolCalls`,
 `allToolCallsRecorded`, `allWritesCompleted`, `StoredRun.toolWrites`);
 `StructuredOutput`, `StructuredCheck`, `RunBudget`, and `FailureRules`; content parts
@@ -268,6 +272,15 @@ version stopped. This version stores a turn in format 6, which
   and `earlier`) counts what 0.2.0-alpha.2 wrote in the turn before this
   version went on with it. In a turn that 0.2.0-alpha.2 runs, its own
   agent's rule sees one call at a time.
+- **What a tool returned beside its text** (`ToolContent`) is kept in the
+  call's step, next to the text. 0.2.0-alpha.2 reads the text of such a
+  step and nothing else of it. An output this version cut is that text:
+  the head and the sentence after it.
+- **A conversation with parts in a tool's output** (`withParts`) is
+  stored by `JdbcConversationStore` in payload format 2, which
+  0.2.0-alpha.2 refuses with KAIT-E217 before it asks the model. A
+  conversation without such parts stays in format 1, artifacts and cut
+  outputs included.
 - **A read step** (`readStep`) in the run of a turn 0.2.0-alpha.2 paused:
   0.2.0-alpha.2 finishes the turn and leaves the step's record as it is. A
   `durableStep` under the id and version of the read step is refused

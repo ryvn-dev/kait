@@ -16,4 +16,6 @@ class InMemoryStepColumnsTest : StepColumnsContract() {
 
     override fun stepColumns(runId: String): Map<String, List<String?>> =
         store.stepColumns(runId).entries.associate { (step, kept) -> step.id to listOf(kept.tool, kept.idempotencyKey, kept.outcome) }
+
+    override fun stepOutputs(runId: String): Map<String, String?> = store.stepOutputs(runId).entries.associate { (step, output) -> step.id to output }
 }

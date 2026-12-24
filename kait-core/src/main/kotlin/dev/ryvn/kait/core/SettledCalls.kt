@@ -4,11 +4,13 @@ package dev.ryvn.kait.core
 
 import dev.ryvn.kait.ApprovalState
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Message
 import dev.ryvn.kait.RunToolCall
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.ToolResult
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -28,7 +30,8 @@ internal val HandlerEnd.answers: Boolean
 /**
  * How the call [callId] of [tool] at [at] ended, as its turn keeps it from then on. [key] and [arguments] are those a write
  * was sent with, an approver's changes included; its arguments are kept only when its handler was called, or may have been.
- * [kept] says that the call's step holds more of its result than the text, as a later version may write it.
+ * [kept] says that the call's step holds more of its result than the text. [end] is what the call returned, which only
+ * this process has: null when that is not known here.
  */
 internal class SettledCall(
     val at: CallPosition,
@@ -42,6 +45,7 @@ internal class SettledCall(
     val key: String? = null,
     val arguments: JsonObject? = null,
     val kept: Boolean = false,
+    val end: ToolEnd? = null,
 ) {
     /** Whether the call is one the turn completed: it was not refused, and no middleware answered it before its handler. */
     val ran: Boolean
@@ -52,10 +56,15 @@ internal class SettledCall(
         runId, turnStep(at.step, at.index), tool, writes, outcome,
         handlerCalled = handler != HandlerEnd.NotCalled && handler != HandlerEnd.StartMayStand,
     ).withToolCallId(callId).withIdempotencyKey(key).withChildRunId(childRunId)
+        .withContent(end?.result?.content).withFullLength(end?.full?.length).withFullText(end?.full?.text)
 
-    /** This call, a write whose outcome was unknown, once its step says that it ended with [outcome]. */
-    fun endedAs(outcome: ToolCallOutcome): SettledCall =
-        SettledCall(at, callId, tool, writes, outcome, handler, StoredEnd.Stored, answered, key, arguments, kept)
+    /** This call, a write whose outcome was unknown, once its step says that it ended with [outcome] and returned [end]. */
+    fun endedAs(outcome: ToolCallOutcome, end: ToolEnd?): SettledCall =
+        SettledCall(at, callId, tool, writes, outcome, handler, StoredEnd.Stored, answered, key, arguments, end?.holdsMore == true, end)
+
+    /** This call with what it returned. */
+    fun withEnd(end: ToolEnd?): SettledCall =
+        SettledCall(at, callId, tool, writes, outcome, handler, stored, answered, key, arguments, kept, end)
 
     fun encode(): JsonObject = buildJsonObject {
         put("step", at.step)
@@ -181,6 +190,9 @@ internal class RunCalls {
     fun told(runId: String): List<RunToolCall> =
         (noted + settled).values.sortedWith(compareBy({ it.at.step }, { it.at.index })).let { told(runId, it, children.values) }
 
+    /** Whether the model was sent a cut output of one of the calls that ended. */
+    fun holdCut(): Boolean = settled.values.any { it.end?.full != null }
+
     /** Where the calls are that ended or handed their work over. */
     fun positions(): Set<CallPosition> = settled.keys + children.keys
 
@@ -238,7 +250,8 @@ internal val StepRecord.toolOutcome: ToolCallOutcome?
 
 /**
  * How [call], the call at [at] to a tool that [writes] or not, ended as its step holds it; null while the step holds no
- * end. The step of a call that was refused has no intent, and so neither a key nor what the call was sent with.
+ * end. The step of a read, or of a call that was refused, has no intent, and so neither a key nor what the call was sent
+ * with.
  */
 internal fun StoredRun.settledCall(at: CallPosition, call: ToolCall, writes: Boolean): SettledCall? {
     val step = turnStep(at.step, at.index)
@@ -247,7 +260,7 @@ internal fun StoredRun.settledCall(at: CallPosition, call: ToolCall, writes: Boo
     val started = record.intent != null
     val handler = when {
         outcome == ToolCallOutcome.Completed -> HandlerEnd.Returned
-        !started -> HandlerEnd.NotCalled
+        !started && !record.isReadCall -> HandlerEnd.NotCalled
         outcome == ToolCallOutcome.Rejected -> HandlerEnd.Refused
         else -> HandlerEnd.FailedNothingDone
     }
@@ -257,5 +270,27 @@ internal fun StoredRun.settledCall(at: CallPosition, call: ToolCall, writes: Boo
         if (handler == HandlerEnd.NotCalled) AnsweredBy.Nobody else AnsweredBy.Handler,
         key = record.intentText("idempotencyKey").takeIf { writes },
         arguments = sent.takeIf { writes && started },
+        kept = record.toolEnd(call.id)?.holdsMore == true,
+        end = record.toolEnd(call.id),
     )
+}
+
+/**
+ * The calls this turn kept, each with what it returned as far as that is still there: from its step in [stored] for a call
+ * whose step holds more than the text, from [results] for a call of the step the turn stopped in, else from the message
+ * that has the call's id, when that is one message and one call.
+ */
+internal fun TurnProgress.settledWithEnds(stored: StoredRun?, results: Map<Int, ToolResult> = emptyMap()): List<SettledCall> {
+    val outputs = messages.filterIsInstance<Message.ToolOutput>().groupBy { it.toolCallId }
+    val calls = settled.groupingBy { it.callId }.eachCount()
+    fun told(call: SettledCall): ToolEnd? = outputs[call.callId]?.singleOrNull()?.takeIf { calls[call.callId] == 1 }?.let { output ->
+        ToolEnd(ToolResult(call.callId, output.text, output.isError).run { withContent(content.withParts(output.parts)) }.withOutcome(call.outcome))
+    }
+    return settled.map { call ->
+        val end = call.end
+            ?: stored?.takeIf { call.kept }?.toolRecord(turnStep(call.at.step, call.at.index))?.toolEnd(call.callId)
+            ?: results[call.at.index]?.takeIf { call.at.step == step }?.let { ToolEnd(it.withToolCallId(call.callId)) }
+            ?: told(call)
+        call.withEnd(end)
+    }
 }

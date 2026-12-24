@@ -8,6 +8,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
@@ -24,6 +25,7 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -46,6 +48,9 @@ abstract class StepColumnsContract {
 
     /** The tool, the idempotency key and the outcome kept for each step of [runId], by step id. */
     protected abstract fun stepColumns(runId: String): Map<String, List<String?>>
+
+    /** The whole texts kept apart from the payloads of the steps of [runId], by step id; null for a step without one. */
+    protected abstract fun stepOutputs(runId: String): Map<String, String?>
 
     protected open fun disposeColumns() {}
 
@@ -134,6 +139,28 @@ abstract class StepColumnsContract {
     }
 
     @Test
+    fun `the whole text of a call's end is kept apart, and loading the run does not bring it`() = runBlocking {
+        val store = columnStore()
+        val whole = "timetable ".repeat(4_000)
+        val full = buildJsonObject { put("length", whole.length); put("sha256", "hash"); put("text", whole) }
+        var v = store.saveRun("cut", RunStatus.Running, JsonPrimitive("state"), RunSnapshot.NO_VERSION)
+        v = store.completeStep("cut", StepKey("read", 1), end("completed", full), v)
+        v = store.failStep("cut", StepKey("full", 1), end("failed", full), v)
+        v = store.completeStep("cut", StepKey("own", 1), buildJsonObject { put("full", full) }, v)
+        v = store.completeStep("cut", StepKey("short", 1), end("completed", buildJsonObject { put("length", 3); put("sha256", "hash") }), v)
+        store.completeStep("cut", StepKey("zero", 1), end("completed", JsonObject(full + ("text" to JsonPrimitive("a\u0000b")))), v)
+
+        assertEquals(mapOf("read" to whole, "full" to whole, "own" to null, "short" to null, "zero" to null), stepOutputs("cut"))
+        val loaded = store.loadRun("cut")!!.steps.associate { it.step.id to if (it is StepRecord.Completed) it.result else (it as StepRecord.Failed).error }
+        val moved = JsonObject(full - "text")
+        assertEquals(end("completed", moved), loaded["read"])
+        assertEquals(end("failed", moved), loaded["full"])
+        assertEquals(buildJsonObject { put("full", full) }, loaded["own"], "a payload the runtime did not write stays as it is")
+        assertEquals("a\u0000b", store.stepOutput("cut", StepKey("zero", 1)), "a text no column holds stays in the payload and is read from it")
+        assertEquals(listOf(whole, null, null), listOf("read", "own", "short").map { store.stepOutput("cut", StepKey(it, 1)) })
+    }
+
+    @Test
     fun `an approval whose write starts keeps the write's tool and key, not the approval's`() = runBlocking {
         val store = columnStore()
         val step = StepKey("book", 1)
@@ -190,6 +217,9 @@ abstract class StepColumnsContract {
         }
         assertEquals(emptyList<RunSnapshot>(), store.listRuns(limit = 10, idempotencyKey = longKey + "x"))
     }
+
+    private fun end(outcome: String, full: JsonObject) =
+        buildJsonObject { put("v", 1); put("outcome", outcome); put("text", "time"); put("full", full) }
 
     private fun intent(tool: String, key: String) = buildJsonObject { put("v", 1); put("tool", tool); put("idempotencyKey", key) }
 

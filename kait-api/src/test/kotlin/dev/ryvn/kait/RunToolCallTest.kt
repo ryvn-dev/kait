@@ -37,6 +37,9 @@ class RunToolCallTest {
                 "toolCallId" to base.withToolCallId(null),
                 "idempotencyKey" to base.withIdempotencyKey("pay:2"),
                 "childRunId" to base.withChildRunId(null),
+                "content" to base.withContent(ToolContent("paid")),
+                "fullLength" to base.withFullLength(30_000),
+                "fullText" to base.withFullText("paid in full"),
             ),
         )
     }

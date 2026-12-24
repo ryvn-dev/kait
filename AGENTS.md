@@ -153,7 +153,8 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   `requireApproval`/`ToolApproval`/`childAgent`/`Agent.start`/`resume`/`streamTurn`/
   `streamResume`/`Turn`/`TurnEvent`/`TurnOwner`/`PendingApproval`/
   `ApprovalDecision.approve`/`ApprovalDecision.reject`/
-  `externalTool`/`addAll`/`ToolContract`), `Description`, `Tool.timeout`, `AgentMiddleware.runsAfterAgent`, the conversation/execution stores and
+  `externalTool`/`addAll`/`ToolContract`), `Description`, `Tool.timeout`, `ToolContent`/`ToolArtifact`/`NextToolCall`,
+  `maxToolOutputChars`, `AgentMiddleware.runsAfterAgent`, the conversation/execution stores and
   their types and implementations, the run registry, the Ktor helpers
   (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`/`kaitRuns`/
   `runIdFor`/`kaitTurns`/`turnOwnerFor`/`turnRunIdFor`/`tenantOf`), the MCP adapter,
@@ -278,7 +279,8 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   `inputGuardrailMiddleware` /
   `outputGuardrailMiddleware` (under `stream()` the output check
   fires after tokens were delivered), `toolTimeoutMiddleware`,
-  `toolOutputLimitMiddleware` (both act at the tool boundary),
+  `toolOutputLimitMiddleware` (both act at the tool boundary; an agent
+  cuts at `maxToolOutputChars`, 20,000 by default, without it),
   `listenerMiddleware(AgentListener)` (observes only), and
   `summarizationMiddleware(model, triggerTokens)` (explicit model;
   no second compaction in a run while still over the trigger; its

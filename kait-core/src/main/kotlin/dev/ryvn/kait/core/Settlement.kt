@@ -9,6 +9,7 @@ import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.ToolContent
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.UnknownToolOutcomeException
@@ -82,29 +83,35 @@ internal class Settlement(
     val stored: StoredEnd,
     val outcome: ToolCallOutcome,
     val isError: Boolean,
-    val text: String,
+    val content: ToolContent,
     val failure: Throwable?,
     val hears: Set<Reader>,
 ) {
+    val text: String get() = content.text
+
+    /** Whether the handler returned or failed, and the call ended in that. */
+    val returned: Boolean
+        get() = failure == null && handler.answers && (outcome == ToolCallOutcome.Completed || outcome == ToolCallOutcome.Failed)
+
     /** Whether a middleware answered the call in place of its handler. */
     val answeredWithoutHandler: Boolean
         get() = failure == null && (handler == HandlerEnd.NotCalled || handler == HandlerEnd.StartMayStand)
 
     /** What the model reads of the call, whose id is [callId]. */
-    fun result(callId: String): ToolResult = ToolResult(callId, text, isError).withOutcome(outcome)
+    fun result(callId: String): ToolResult = ToolResult(callId, "", isError).withContent(content).withOutcome(outcome)
 
     /** What the stream sends of [call]. */
     fun event(call: ToolCall): AgentEvent.ToolFinished = AgentEvent.ToolFinished(call.id, call.name, text, isError, outcome)
 
     /** This settlement of a call that did not reach its handler, but whose task was begun before and has no known outcome, with [text]. */
     fun unknown(text: String): Settlement =
-        Settlement(operationId, handler, stored, ToolCallOutcome.Unknown, isError = true, text, failure, hears)
+        Settlement(operationId, handler, stored, ToolCallOutcome.Unknown, isError = true, content.withText(text), failure, hears)
 
     /** This settlement of a call whose run then stops with [later], because a copy of it could not be stored: the outcome stands. */
     fun failed(later: Throwable): Settlement = if (failure != null) {
         this
     } else {
-        Settlement(operationId, handler, stored, outcome, isError = true, errorText(later), later, hears - Reader.Model)
+        Settlement(operationId, handler, stored, outcome, isError = true, ToolContent(errorText(later)), later, hears - Reader.Model)
     }
 }
 
@@ -129,10 +136,10 @@ internal fun settle(facts: CallFacts, stored: StoredEnd): Settlement {
         stored = stored,
         outcome = outcome,
         isError = failure != null || if (ownsFlag) outcome != ToolCallOutcome.Completed else answer?.isError == true,
-        text = when {
-            failure == null -> answer?.text.orEmpty()
-            facts.expired -> approvalExpiredText((failure as? ExecutionConflictException)?.approvalId)
-            else -> errorText(failure)
+        content = when {
+            failure == null -> answer?.content ?: ToolContent("")
+            facts.expired -> ToolContent(approvalExpiredText((failure as? ExecutionConflictException)?.approvalId))
+            else -> ToolContent(errorText(failure))
         },
         failure = failure,
         hears = buildSet {

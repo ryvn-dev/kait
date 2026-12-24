@@ -29,6 +29,7 @@ internal fun agentManifest(
     retries: Int = 3,
     modelCallTimeout: Duration? = null,
     toolCallTimeout: Duration? = null,
+    maxToolOutputChars: Int? = null,
 ): JsonObject = buildJsonObject {
     put("schemaVersion", 2)
     put("kind", "kait.agent-manifest")
@@ -94,6 +95,7 @@ internal fun agentManifest(
         put("retries", retries)
         put("modelCallTimeoutSeconds", seconds(modelCallTimeout))
         put("toolCallTimeoutSeconds", seconds(toolCallTimeout))
+        put("maxToolOutputChars", maxToolOutputChars)
         // Each limit that is set, with what it counts over: a call, a reply, an invocation (one invoke, start or resume) or a turn.
         putJsonArray("declared") {
             fun limit(name: String, scope: String, max: JsonPrimitive) {
@@ -116,6 +118,7 @@ internal fun agentManifest(
             limit("retries", "call", JsonPrimitive(retries))
             limit("modelCallTimeoutSeconds", "call", seconds(modelCallTimeout))
             limit("toolCallTimeoutSeconds", "call", seconds(toolCallTimeout))
+            limit("maxToolOutputChars", "call", JsonPrimitive(maxToolOutputChars))
         }
     }
 }

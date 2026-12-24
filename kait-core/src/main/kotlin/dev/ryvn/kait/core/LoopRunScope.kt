@@ -694,7 +694,7 @@ internal class DurableRunState(
         version = recordOutcome(runId, step, "failed") { store.failStep(runId, step, error, version) }
     }
 
-    /** Records the end [payload] of read step [step], by [recordReadEnd]; the caller holds [mutex]. */
+    /** Records the end [payload] of [step], a read, which has no start, by [recordReadEnd]; the caller holds [mutex]. */
     suspend fun recordRead(step: StepKey, payload: JsonElement, completed: Boolean) {
         version = recordReadEnd(runId, step) {
             if (completed) store.completeStep(runId, step, payload, version) else store.failStep(runId, step, payload, version)

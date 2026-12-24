@@ -175,11 +175,39 @@ pre-release: the API may change in any 0.x version.
   `ExecutionStoreContract` has a test for it, which such a store passes. A
   write of 0.2.0-alpha.2 is found by its key once `migrateSchema()` has
   filled the columns of its step.
+- A tool can return more than text (experimental): a `ToolContent` with
+  the `text` and `parts` for the model, `artifacts` for your code only,
+  and `next`, the call that reads on, which the model gets as one
+  sentence. `readTool<In, ToolContent>` and `writeTool<In, ToolContent>`
+  take it from a handler, and `ToolResult.withContent` from a middleware.
+  `RunToolCall.content` gives your code what each tool returned, so the
+  sources a run's tools found are one line
+  ([docs/guide/tools.md](docs/guide/tools.md#return-more-than-text)).
+  `Admitted.executeForContent` and `ManagedTool.callForContent` return it
+  where `execute` and `call` return the text.
+- `RunToolCall.fullLength` and `fullText` (experimental) say of an output
+  that was cut how long it was and what its first 1,048,576 characters
+  were. In a turn the store keeps that text, and
+  `ExecutionStore.stepOutput` reads it. A read whose output was cut, or that returned artifacts, now
+  leaves a step in its run, so a `resume` does not call it again.
+  A store that wraps another has to forward `stepOutput`, and one written
+  as `ExecutionStore by inner` has to be compiled again. Until then it
+  refuses with KAIT-E251: after a `resume` the model reads that the rest
+  of a cut output is gone, Kait logs one WARN, and the turn goes on.
 - `Agent.failedRun` (protected, experimental, for runtimes) puts the calls
   of a run on the exception it fails with.
 
 ### Changed
 
+- An agent sends its model at most 20,000 characters of one tool's
+  output, where it sent all of it. The model gets the head of a longer
+  one and a sentence that says how long it was and how to read on: with
+  `read_tool_output`, a read tool the agent offers once it cut an output.
+  Such a call counts toward `maxSteps` and tool call limits like any
+  other. The number is not measured. Set `maxToolOutputChars`
+  (experimental) to another one, or to `null` to send everything as
+  before. With `toolOutputLimitMiddleware` too, the smaller limit applies
+  ([docs/guide/tools.md](docs/guide/tools.md#a-long-output)).
 - `kait-mcp`, which stays unpublished, is built on the MCP Kotlin SDK
   0.17.0 (was 0.16.0). Its own functions keep their signatures. The SDK
   changed its result types, so an application built against 0.16.0 has

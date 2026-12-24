@@ -67,6 +67,9 @@ class RunToolCallsTest {
     private suspend fun answered(vararg replies: ModelResponse, use: List<AgentMiddleware<Customer>> = listOf(answering)): AgentResult =
         desk.agent(TurnScript(*replies).model(), null, booking = BookingTool.Plain, use = use).invoke("Go", alice)
 
+    /** What each call was, without what it returned, which `ToolContentRunTest` checks. */
+    private val List<RunToolCall>.facts: List<RunToolCall> get() = map { it.withContent(null) }
+
     private fun read(run: String, at: String, id: String?, outcome: ToolCallOutcome = ToolCallOutcome.Completed, called: Boolean = true, tool: String = "search_hotels") =
         RunToolCall(run, StepKey("tool-call:$at", 0), tool, writes = false, outcome, called).withToolCallId(id)
 
@@ -89,7 +92,7 @@ class RunToolCallsTest {
                 write(run, "0:4", "c5", null, ToolCallOutcome.Rejected, called = false, tool = "create_booking"),
                 write(run, "1:0", "c1", "note:alice:cached", called = false),
             ),
-            result.toolCalls,
+            result.toolCalls.facts,
         )
         assertTrue(result.allToolCallsRecorded)
     }
@@ -145,7 +148,7 @@ class RunToolCallsTest {
                 write("r1", "0:2", "c3", "book:alice:hotel-1:200", tool = "create_booking"),
                 write("r1", "1:0", "c4", "note:alice:one"),
             ),
-            done.toolCalls,
+            done.toolCalls.facts,
         )
         assertTrue(done.allToolCallsRecorded)
         assertTrue(done.allWritesCompleted)
@@ -164,7 +167,7 @@ class RunToolCallsTest {
                 write("r1", "0:0", "c1", "book:alice:hotel-1:200", tool = "create_booking"),
                 write("r1", "0:1", "c2", null, ToolCallOutcome.Rejected, called = false, tool = "create_booking"),
             ),
-            done.toolCalls,
+            done.toolCalls.facts,
         )
         assertFalse(done.allWritesCompleted)
     }
@@ -178,7 +181,7 @@ class RunToolCallsTest {
 
         val done = assertIs<Turn.Completed>(resume(desk.agent(script.model(), store))).result
 
-        assertEquals(listOf(write("r1", "0:0", "c1", "note:alice:one")), done.toolCalls)
+        assertEquals(listOf(write("r1", "0:0", "c1", "note:alice:one")), done.toolCalls.facts)
         assertTrue(done.allWritesCompleted)
     }
 
@@ -219,7 +222,7 @@ class RunToolCallsTest {
                 write("r1", "1:1", "c3", "book:alice:hotel-1:200", tool = "create_booking"),
                 write("r1", "2:0", "c4", "note:alice:two"),
             ),
-            done.toolCalls,
+            done.toolCalls.facts,
         )
     }
 
@@ -244,7 +247,7 @@ class RunToolCallsTest {
         down = false
         val done = assertIs<Turn.Completed>(resume(agent())).result
 
-        assertEquals(listOf(write("r1", "1:0", "c2", "note:alice:two")), done.toolCalls)
+        assertEquals(listOf(write("r1", "1:0", "c2", "note:alice:two")), done.toolCalls.facts)
         assertFalse(done.allToolCallsRecorded)
         assertFalse(done.allWritesCompleted)
     }
@@ -282,7 +285,7 @@ class RunToolCallsTest {
         val asks = arrayOf(calls(note("c1", "one"), porto), calls(note("c3", "two")), calls(search("c4")))
         val two = write("", "1:0", "c3", "note:alice:two")
         suspend fun <E : KaitException> made(expected: List<RunToolCall>, failure: E) {
-            assertEquals(expected, failure.toolCalls.map { it.withRunId("") })
+            assertEquals(expected, failure.toolCalls.facts.map { it.withRunId("") })
             assertTrue(failure.allToolCallsRecorded)
             assertEquals(1, failure.toolCalls.map { it.runId }.toSet().size)
         }
@@ -328,7 +331,7 @@ class RunToolCallsTest {
                 write("r1", "0:0", "c1", "note:alice:one"),
                 write("r1", "0:1", "c2", null, ToolCallOutcome.Rejected, called = false, tool = "create_booking"),
             ),
-            failed.toolCalls.take(2),
+            failed.toolCalls.take(2).facts,
         )
         assertEquals(1, desk.ops.count { it == "note one" })
         assertTrue(failed.allToolCallsRecorded)
@@ -350,7 +353,7 @@ class RunToolCallsTest {
                 write("r1", "0:1", "c2", null, ToolCallOutcome.Rejected, called = false, tool = "create_booking"),
                 write("r1", "0:2", "c3", "note:alice:three", ToolCallOutcome.Unknown),
             ),
-            failed.toolCalls,
+            failed.toolCalls.facts,
         )
         assertTrue(failed.allToolCallsRecorded)
     }
@@ -415,7 +418,7 @@ class RunToolCallsTest {
 
         val stopped = assertFailsWith<LimitExceededException> { start(agent) }
 
-        assertEquals(write("r1", "0:0", "c1", "note:alice:one"), stopped.toolCalls.first())
+        assertEquals(write("r1", "0:0", "c1", "note:alice:one"), stopped.toolCalls.facts.first())
         assertTrue(stopped.allToolCallsRecorded)
     }
 }

@@ -32,7 +32,8 @@ internal class EarlierCalls(
      */
     fun before(index: Int): List<JsonObject>? {
         val tool = at.calls[index].name
-        val ran = stored.steps.filter { it !is StepRecord.Failed && (it.step.modelStep() ?: at.progress.step) < at.progress.step }
+        val ran = stored.steps
+            .filter { it !is StepRecord.Failed && !it.isReadCall && (it.step.modelStep() ?: at.progress.step) < at.progress.step }
             .sortedWith(compareBy({ it.step.modelStep() }, { it.step.id.substringAfterLast(':').toIntOrNull() }))
         val counted = ArrayList<JsonObject>()
         for (record in ran) {

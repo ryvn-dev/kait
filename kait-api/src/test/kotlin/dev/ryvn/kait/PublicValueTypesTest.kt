@@ -137,7 +137,7 @@ class PublicValueTypesTest {
             same = ToolResult("call_1", "ok", isError = false),
             variants = mapOf(
                 "toolCallId" to base.withToolCallId("call_2"),
-                "text" to base.withText("other"),
+                "content" to base.withText("other"),
                 "isError" to base.withIsError(true).withOutcome(ToolCallOutcome.Completed),
                 "outcome" to base.withOutcome(ToolCallOutcome.Unknown),
             ),
@@ -236,6 +236,7 @@ class PublicValueTypesTest {
                 "text" to output.withText("other"),
                 "isError" to output.withIsError(true),
                 "toolName" to output.withToolName(null),
+                "parts" to output.withParts(listOf(TextContentPart("more"))),
             ),
         )
     }
@@ -414,7 +415,7 @@ class PublicValueTypesTest {
 
     @Test
     fun `ToolCallRequest keeps value semantics and each with function changes one field`() {
-        val tool = Tool("lookup", "Lookup", schema, execute = { _, _, _ -> "ok" })
+        val tool = Tool("lookup", "Lookup", schema, execute = { _, _, _ -> ToolContent("ok") })
         val base = ToolCallRequest(call, tool).withRunId("run-1").withDeclaredIdempotencyKey("k").withOperationId("run-1:0:0")
         assertValueContract(
             base,
@@ -424,7 +425,7 @@ class PublicValueTypesTest {
                 .withOperationId("run-1:0:0"),
             variants = mapOf(
                 "call" to base.withCall(ToolCall("call_2", "lookup", JsonObject(emptyMap()))),
-                "tool" to base.withTool(Tool("lookup", "Lookup", schema, execute = { _, _, _ -> "ok" })),
+                "tool" to base.withTool(Tool("lookup", "Lookup", schema, execute = { _, _, _ -> ToolContent("ok") })),
                 "runId" to base.withRunId("run-2"),
                 "declaredIdempotencyKey" to base.withDeclaredIdempotencyKey(null),
                 "operationId" to base.withOperationId("run-1:0:1"),

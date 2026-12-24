@@ -153,6 +153,15 @@ internal fun logUncountedCall(runId: String, tool: String) {
         .log("The turn's earlier calls of a tool could not be counted; the call needs a person")
 }
 
+/** The model asked to read on in an output whose rest the run's store does not hand over: the model reads that it is not there. */
+internal fun logOutputNotRead(runId: String, error: KaitException) {
+    toolLog.atWarn()
+        .addKeyValue("runId", runId)
+        .addKeyValue("code", error.code)
+        .setCause(error)
+        .log("The execution store does not read the outputs it keeps; the model reads that the rest is gone")
+}
+
 /**
  * The default report of a tool call whose failure the model reads: one WARN line. A [ToolException] is written for the
  * model and may name the arguments, so only its code is logged; any other failure is attached as the cause.

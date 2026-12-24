@@ -374,11 +374,12 @@ public class JdbcExecutionStore(
         "SELECT step_id, step_version, state, run_version, payload, updated_at, start_epoch FROM $steps " +
             "WHERE run_id = ? AND step_id = ? AND step_version = ?"
     private val insertStepSql =
-        "INSERT INTO $steps (run_id, step_id, step_version, state, run_version, payload, tool, idempotency_key, outcome, updated_at, start_epoch) " +
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        "INSERT INTO $steps (run_id, step_id, step_version, state, run_version, payload, tool, idempotency_key, outcome, output, updated_at, start_epoch) " +
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
     private val updateStepSql =
-        "UPDATE $steps SET state = ?, run_version = ?, payload = ?, tool = ?, idempotency_key = ?, outcome = ?, updated_at = CURRENT_TIMESTAMP " +
+        "UPDATE $steps SET state = ?, run_version = ?, payload = ?, tool = ?, idempotency_key = ?, outcome = ?, output = ?, updated_at = CURRENT_TIMESTAMP " +
             "WHERE run_id = ? AND step_id = ? AND step_version = ?"
+    private val selectOutputSql = "SELECT output FROM $steps WHERE run_id = ? AND step_id = ? AND step_version = ?"
     private val selectApprovalsSql =
         "SELECT approval_id, state, payload, decided_by, decided_at, edited_arguments FROM $approvals WHERE run_id = ? " +
             "ORDER BY run_version, approval_id"
@@ -774,13 +775,20 @@ public class JdbcExecutionStore(
     }
 
     override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
-        changeStep(runId, step, StepChange.Start, intent, expectedVersion)
+        changeStep(runId, step, StepChange.Start, KeptEnd(intent, null), expectedVersion)
 
     override suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long =
-        changeStep(runId, step, StepChange.Complete, result, expectedVersion)
+        changeStep(runId, step, StepChange.Complete, keptEnd(result), expectedVersion)
 
     override suspend fun failStep(runId: String, step: StepKey, error: JsonElement, expectedVersion: Long): Long =
-        changeStep(runId, step, StepChange.Fail, error, expectedVersion)
+        changeStep(runId, step, StepChange.Fail, keptEnd(error), expectedVersion)
+
+    override suspend fun stepOutput(runId: String, step: StepKey): String? = withContext(dispatcher) {
+        transactions.run(consistentRead = true, failed = readFailed(runId)) { connection ->
+            connection.query(selectOutputSql, runId, step.id, step.version) { it.getString(1) }.singleOrNull()
+                ?: connection.query(selectStepSql, runId, step.id, step.version) { stepOf(runId, it) }.singleOrNull()?.let(::textInEnd)
+        }
+    }
 
     override suspend fun requestApproval(
         runId: String,
@@ -1049,10 +1057,11 @@ public class JdbcExecutionStore(
         runId: String,
         step: StepKey,
         change: StepChange,
-        payload: JsonElement,
+        end: KeptEnd,
         expectedVersion: Long,
     ): Long {
         requireRecordedVersion(expectedVersion)
+        val payload = end.payload
         val next = expectedVersion + 1
         val lease = leaseOf(this, runId)
         val failed = if (change == StepChange.Start) {
@@ -1098,12 +1107,12 @@ public class JdbcExecutionStore(
                     val startEpoch: Any = if (row != null && row.leased) checkNotNull(lease).grant.epoch else NullInteger
                     connection.update(
                         insertStepSql, runId, step.id, step.version, stepStateColumn(record), next, stored, kept.tool,
-                        kept.idempotencyKey, kept.outcome, timestampParameter(timeOn(connection)), startEpoch,
+                        kept.idempotencyKey, kept.outcome, end.output, timestampParameter(timeOn(connection)), startEpoch,
                     )
                 } else {
                     connection.update(
-                        updateStepSql, stepStateColumn(record), next, stored, kept.tool, kept.idempotencyKey, kept.outcome, runId, step.id,
-                        step.version,
+                        updateStepSql, stepStateColumn(record), next, stored, kept.tool, kept.idempotencyKey, kept.outcome, end.output, runId,
+                        step.id, step.version,
                     )
                 }
                 val kind = when (change) {

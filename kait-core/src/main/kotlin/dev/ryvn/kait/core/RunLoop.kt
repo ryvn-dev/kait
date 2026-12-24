@@ -80,6 +80,10 @@ internal class RunLoop<C>(
     private val threadLocks = ThreadLocks()
     private val limitNames = limitNamesByCounter(middleware)
 
+    /** The agent's tools, and once one of the run's [calls] had its output cut, the tool that reads on in it. */
+    private fun offered(calls: RunCalls): List<ToolSpec> =
+        if (calls.holdCut()) toolSpecs + listOfNotNull(toolPipeline.readingTool?.spec) else toolSpecs
+
     suspend fun <T> invokeStructuredOutput(
         message: String,
         context: C,
@@ -163,6 +167,7 @@ internal class RunLoop<C>(
         val run = LoopRun(
             runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls,
             recorder = turn?.durable?.recorder, above = turn?.above, limitNames = limitNames,
+            keptOutput = turn?.durable?.let { durable -> durable::keptOutput },
         )
         val scoped: suspend () -> AgentResult = {
             try {
@@ -318,7 +323,7 @@ internal class RunLoop<C>(
                         text = toolResult.text,
                         isError = toolResult.isError,
                         toolName = call.name,
-                    ),
+                    ).withParts(toolResult.content.parts),
                 )
             }
         }
@@ -344,7 +349,10 @@ internal class RunLoop<C>(
                 messages.restore(progress.messages, progress.messageIds, progress.discarded)
                 step = progress.step
                 reasksUsed = progress.reasksUsed
-                progress.settled.forEach(ends::settled)
+                // A call whose step holds more than its message is told as its step has it.
+                val steps = session?.durable?.takeIf { progress.settled.any { it.kept } }
+                    ?.let { durable -> durable.mutex.withLock { durable.loadOrCreate() } }
+                progress.settledWithEnds(steps, resumed?.results.orEmpty()).forEach(ends::settled)
                 progress.children.forEach(ends::handedOver)
                 keptToolCalls += progress.keptToolCalls
                 completedToolCalls += keptToolCalls
@@ -375,9 +383,9 @@ internal class RunLoop<C>(
             if (resumed != null) {
                 val stored = session!!.durable.let { durable -> durable.mutex.withLock { durable.loadOrCreate() } }
                 loopRun?.let { countRecorded(it, middleware, resumed, stored) }
-                resumed.standing(stored) { toolsByName[it.name]?.writes ?: true }.forEach(ends::noted)
+                resumed.standing(stored) { toolPipeline.toolNamed(it.name)?.writes ?: true }.forEach(ends::noted)
                 ends.allKnown = settledFrom == 0
-                val visible = resumed.visibleTools?.let { toolsByName.keys intersect it }
+                val visible = resumed.visibleTools?.let { (toolsByName.keys + listOfNotNull(toolPipeline.readingTool?.name)) intersect it }
                 val toolResults = turnTools.execute(
                     session, resumed.calls, context, emit, visible, step, resumed.results, resumed.bindings, resumed.link,
                     resumed.unasked,
@@ -420,7 +428,7 @@ internal class RunLoop<C>(
                     model = model,
                     messages = prefix + messages,
                 )
-                    .withTools(if (inRepair) emptyList() else toolSpecs)
+                    .withTools(if (inRepair) emptyList() else offered(ends))
                     .withStep(step)
                     .withTemperature(temperature)
                     .withResponseSchema(structured?.schema, structured?.schemaName)
@@ -754,7 +762,9 @@ internal class RunLoop<C>(
                     }
                 },
                 ends.children().takeIf { settledFrom == 0 },
-            ) { stored -> reply?.let { open -> open.notStarted(stored, ends.positions()) { toolsByName[open.calls[it].name]?.writes } }.orEmpty() }
+            ) { stored ->
+                reply?.let { open -> open.notStarted(stored, ends.positions()) { toolPipeline.toolNamed(open.calls[it].name)?.writes } }.orEmpty()
+            }
             try {
                 // Once the outcome is decided, a cancellation no longer keeps the turn from ending.
                 if (inTime) despiteCancellation(cleanupTimeout) { finish() } else finish()

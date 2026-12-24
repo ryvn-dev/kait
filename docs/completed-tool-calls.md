@@ -105,6 +105,7 @@ gone. A key of more than 512 characters is found by reading every step of the JD
 ## Where the rest is
 
 - Arguments and what the model read for each call: `exception.messages`, in its `Assistant` and `ToolOutput` messages.
+- What a tool returned for your code: [`RunToolCall.content`](guide/tools.md#return-more-than-text).
 - The outcome of each call: `ToolFinished.outcome` on a [stream](guide/streaming.md), or an `AgentListener`
   ([production](production.md)).
 - What a turn of `start` did, with its writes and what to do next:

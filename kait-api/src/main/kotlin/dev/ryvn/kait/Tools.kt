@@ -15,6 +15,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonUnquotedLiteral
 import kotlinx.serialization.serializer
 import java.time.Instant
+import kotlin.reflect.typeOf
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
@@ -73,15 +74,19 @@ public sealed interface ToolRetryPolicy {
 }
 
 /**
- * What a tool call returned, as `wrapToolCall` middleware sees and may rewrite it: text, error flag, and terminal
- * [outcome]. The agent stores it in history as a [Message.ToolOutput], which keeps the text and error flag but not the
- * outcome. Changed copies come from the `with` functions.
+ * What a tool call returned, as `wrapToolCall` middleware sees and may rewrite it: content, error flag, and terminal
+ * [outcome]. The agent stores it in history as a [Message.ToolOutput], which keeps the text, the parts and the error flag
+ * but not the outcome. Changed copies come from the `with` functions.
  */
 public class ToolResult private constructor(
     /** Id of the tool call this result answers. */
     public val toolCallId: String,
-    /** Result text the model reads, or the error feedback when [isError]. */
-    public val text: String,
+    /**
+     * Experimental: all the tool returned: the [text], the parts beside it, the artifacts only the application reads and
+     * where the rest is. For a handler that returns a string it holds the text alone.
+     */
+    @ExperimentalKaitApi
+    public val content: ToolContent,
     /** True when this result or event represents a failure. */
     public val isError: Boolean,
     /** Terminal outcome: `Failed` when [isError], else `Completed`, unless [withOutcome] set another. */
@@ -89,36 +94,43 @@ public class ToolResult private constructor(
 ) {
     /** Result whose [outcome] is `Failed` when [isError], else `Completed`; set another with [withOutcome]. */
     public constructor(toolCallId: String, text: String, isError: Boolean = false) : this(
-        toolCallId, text, isError, derivedOutcome(isError),
+        toolCallId, ToolContent(text), isError, derivedOutcome(isError),
     )
 
-    /** Returns a copy answering [toolCallId]. */
-    public fun withToolCallId(toolCallId: String): ToolResult = ToolResult(toolCallId, text, isError, outcome)
+    /** Result text the model reads, or the error feedback when [isError]. */
+    public val text: String get() = content.text
 
-    /** Returns a copy with [text] replaced. */
-    public fun withText(text: String): ToolResult = ToolResult(toolCallId, text, isError, outcome)
+    /** Returns a copy answering [toolCallId]. */
+    public fun withToolCallId(toolCallId: String): ToolResult = ToolResult(toolCallId, content, isError, outcome)
+
+    /** Returns a copy with [text] replaced and the rest of the content kept. */
+    public fun withText(text: String): ToolResult = ToolResult(toolCallId, content.withText(text), isError, outcome)
+
+    /** Experimental: returns a copy with [content], and so the [text], replaced. */
+    @ExperimentalKaitApi
+    public fun withContent(content: ToolContent): ToolResult = ToolResult(toolCallId, content, isError, outcome)
 
     /**
      * Returns a copy with [isError] replaced. An [outcome] derived from the old [isError] (`Completed` or `Failed`)
      * is derived again from the new one; any other outcome, such as `Unknown` or `Rejected`, is kept.
      */
     public fun withIsError(isError: Boolean): ToolResult =
-        ToolResult(toolCallId, text, isError, if (outcome == derivedOutcome(this.isError)) derivedOutcome(isError) else outcome)
+        ToolResult(toolCallId, content, isError, if (outcome == derivedOutcome(this.isError)) derivedOutcome(isError) else outcome)
 
     /** Returns a copy with [outcome] replaced. */
-    public fun withOutcome(outcome: ToolCallOutcome): ToolResult = ToolResult(toolCallId, text, isError, outcome)
+    public fun withOutcome(outcome: ToolCallOutcome): ToolResult = ToolResult(toolCallId, content, isError, outcome)
 
     override fun equals(other: Any?): Boolean =
         other is ToolResult &&
             toolCallId == other.toolCallId &&
-            text == other.text &&
+            content == other.content &&
             isError == other.isError &&
             outcome == other.outcome
 
-    override fun hashCode(): Int = listOf(toolCallId, text, isError, outcome).hashCode()
+    override fun hashCode(): Int = listOf(toolCallId, content, isError, outcome).hashCode()
 
     override fun toString(): String =
-        "ToolResult(toolCallId=$toolCallId, text=$text, isError=$isError, outcome=$outcome)"
+        "ToolResult(toolCallId=$toolCallId, content=$content, isError=$isError, outcome=$outcome)"
 }
 
 internal fun derivedOutcome(isError: Boolean): ToolCallOutcome =
@@ -178,7 +190,7 @@ public class Tool internal constructor(
     private val declaredApproval: Any? = null,
     internal val decodes: ((JsonObject) -> Unit)? = null,
     private val declaredOrigin: Any? = null,
-    internal val execute: suspend (JsonObject, Any?, String) -> String,
+    internal val execute: suspend (JsonObject, Any?, String) -> ToolContent,
 ) {
     /** Model-facing spec derived from name, description, and parameters. */
     public val spec: ToolSpec = ToolSpec(name, description, parameters)
@@ -384,7 +396,7 @@ public sealed interface ToolAdmission {
         /** Idempotency key derived by the tool's key function, or null under [WriteRepeat.NewWrite] or a read with none. */
         public val declaredIdempotencyKey: String?,
         private val tool: Tool,
-        private val run: suspend (String) -> String,
+        private val run: suspend (String) -> ToolContent,
     ) : ToolAdmission {
         private val used = java.util.concurrent.atomic.AtomicBoolean(false)
 
@@ -393,9 +405,13 @@ public sealed interface ToolAdmission {
          * and does not run it, so authority admitted once cannot run again after it was revoked. To retry, call
          * [Tool.admit] again, which runs the allow check again, and execute the new admission with the same key; the
          * agent runtime also runs its tool restrictions again before each retry. In the block of a
-         * [KaitRunScope.readStep] a write admitted outside it throws KAIT-E146 and stays unused.
+         * [KaitRunScope.readStep] a write admitted outside it throws KAIT-E146 and stays unused. It returns the text of
+         * what the handler returned; [executeForContent] returns all of it.
          */
-        public suspend fun execute(idempotencyKey: String): String {
+        public suspend fun execute(idempotencyKey: String): String = executeForContent(idempotencyKey).text
+
+        /** [execute], returning all the handler returned: its text, parts, artifacts and next call. The two share one use. */
+        public suspend fun executeForContent(idempotencyKey: String): ToolContent {
             require(idempotencyKey.isNotBlank()) {
                 "ToolAdmission.Admitted.execute needs a non-blank idempotency key; pass " +
                     "declaredIdempotencyKey when present, otherwise a stable id for this call."
@@ -512,15 +528,19 @@ public class ManagedTool<C> internal constructor(
      * Runs the gate, then the handler once. The handler gets the key the tool's key function derived; a write
      * declared with [WriteRepeat.NewWrite] gets `external:<name>:<random UUID>`, new on every call, because an
      * external call has no run, step or index to derive an operation id from. Two calls never share that key, so
-     * a caller's retry is a second write: give a write that may be retried a key function.
+     * a caller's retry is a second write: give a write that may be retried a key function. It returns the text of what
+     * the handler returned; [callForContent] returns all of it.
      */
-    public suspend fun call(arguments: JsonObject, context: C): String =
+    public suspend fun call(arguments: JsonObject, context: C): String = callForContent(arguments, context).text
+
+    /** [call], returning all the handler returned: its text, parts, artifacts and next call. */
+    public suspend fun callForContent(arguments: JsonObject, context: C): ToolContent =
         when (val admission = tool.admit(arguments, context)) {
             is ToolAdmission.Denied -> throw admission.error
             is ToolAdmission.NeedsApproval -> throw approvalNeeded(tool.name, "a ManagedTool call")
             is ToolAdmission.Admitted -> {
                 currentCoroutineContext().ensureActive()
-                admission.execute(
+                admission.executeForContent(
                     admission.declaredIdempotencyKey ?: "external:${tool.name}:${java.util.UUID.randomUUID()}",
                 )
             }
@@ -694,8 +714,9 @@ public class ToolsBuilder<C> public constructor() {
 
     /**
      * Experimental: [readTool] whose handler returns a value Kait encodes for the model: a `String` is sent as it is,
-     * any other [Output] as its JSON, so [Output] must be `@Serializable`. Name both types, `readTool<In, Out>(...)`;
-     * with only the input named the handler returns `String`.
+     * a [ToolContent] gives the model its text and parts and the application its artifacts, and any other [Output] is
+     * sent as its JSON, so it must be `@Serializable`. Name both types, `readTool<In, Out>(...)`; with only the input
+     * named the handler returns `String`.
      */
     @ExperimentalKaitApi
     @JvmName("readToolValue")
@@ -708,9 +729,9 @@ public class ToolsBuilder<C> public constructor() {
         timeout: Duration? = null,
         noinline handler: suspend (Input, C) -> Output,
     ) {
-        val output = serializer<Output>()
-        registerReadTool(name, description, serializer<Input>(), allow, retry, timeout) { input, context ->
-            encodeToolOutput(output, handler(input, context))
+        val output = toolOutputSerializer<Output>()
+        registerContentReadTool(name, description, serializer<Input>(), allow, retry, timeout) { input, context ->
+            toolContentOf(output, handler(input, context))
         }
     }
 
@@ -723,9 +744,9 @@ public class ToolsBuilder<C> public constructor() {
         description: String,
         noinline handler: suspend (Input) -> Output,
     ) {
-        val output = serializer<Output>()
-        registerReadTool(name, description, serializer<Input>(), null, ToolRetryPolicy.Never, null) { input, _ ->
-            encodeToolOutput(output, handler(input))
+        val output = toolOutputSerializer<Output>()
+        registerContentReadTool(name, description, serializer<Input>(), null, ToolRetryPolicy.Never, null) { input, _ ->
+            toolContentOf(output, handler(input))
         }
     }
 
@@ -743,9 +764,9 @@ public class ToolsBuilder<C> public constructor() {
         timeout: Duration? = null,
         noinline handler: suspend (Input) -> Output,
     ) {
-        val output = serializer<Output>()
-        registerReadTool(name, description, serializer<Input>(), null, retry, timeout) { input, _ ->
-            encodeToolOutput(output, handler(input))
+        val output = toolOutputSerializer<Output>()
+        registerContentReadTool(name, description, serializer<Input>(), null, retry, timeout) { input, _ ->
+            toolContentOf(output, handler(input))
         }
     }
 
@@ -880,6 +901,52 @@ public class ToolsBuilder<C> public constructor() {
         registerApprovalRepeatWriteTool(
             name, description, serializer<Input>(), allow, repeat, approval, retry, parallel, timeout, handler,
         )
+    }
+
+    /**
+     * Experimental: [writeTool] whose handler returns a value: a `String` or a [ToolContent] as it is, any other [Output]
+     * as its JSON, so it must be `@Serializable`. Name both types, `writeTool<In, Out>(...)`. [approval] is that of the
+     * [writeTool] that takes one, and null asks no one.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    @ExperimentalKaitApi
+    @JvmName("writeToolValue")
+    public inline fun <reified Input, reified Output> writeTool(
+        name: String,
+        description: String,
+        noinline allow: suspend (Input, C) -> ToolDecision,
+        noinline idempotencyKey: (Input, C) -> String,
+        approval: ToolApproval<Input, C>? = null,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
+        timeout: Duration? = null,
+        noinline handler: suspend (Input, C, String) -> Output,
+    ) {
+        val output = toolOutputSerializer<Output>()
+        registerContentWriteTool(
+            name, description, serializer<Input>(), allow, idempotencyKey, approval, retry, parallel, timeout,
+        ) { input, context, key -> toolContentOf(output, handler(input, context, key)) }
+    }
+
+    /** Experimental: the [writeTool] above for a write that takes [repeat] in place of an idempotency key function. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @ExperimentalKaitApi
+    @JvmName("writeToolValue")
+    public inline fun <reified Input, reified Output> writeTool(
+        name: String,
+        description: String,
+        noinline allow: suspend (Input, C) -> ToolDecision,
+        @Suppress("UNUSED_PARAMETER") repeat: WriteRepeat,
+        approval: ToolApproval<Input, C>? = null,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
+        timeout: Duration? = null,
+        noinline handler: suspend (Input, C, String) -> Output,
+    ) {
+        val output = toolOutputSerializer<Output>()
+        registerContentWriteTool(
+            name, description, serializer<Input>(), allow, null, approval, retry, parallel, timeout,
+        ) { input, context, key -> toolContentOf(output, handler(input, context, key)) }
     }
 
     /**
@@ -1024,6 +1091,21 @@ public class ToolsBuilder<C> public constructor() {
         retry: ToolRetryPolicy,
         timeout: Duration?,
         handler: suspend (Input, C) -> String,
+    ) {
+        registerContentReadTool(name, description, serializer, allow, retry, timeout) { input, context -> ToolContent(handler(input, context)) }
+    }
+
+    /** Not for direct use: the value-returning inline [readTool] overloads call it, so it stays in the binary interface. */
+    @PublishedApi
+    @ExperimentalKaitApi
+    internal fun <Input> registerContentReadTool(
+        name: String,
+        description: String,
+        serializer: KSerializer<Input>,
+        allow: (suspend (Input, C) -> ToolDecision)?,
+        retry: ToolRetryPolicy,
+        timeout: Duration?,
+        handler: suspend (Input, C) -> ToolContent,
     ) {
         checkToolName(name)
         requireUniqueName(name)
@@ -1199,6 +1281,26 @@ public class ToolsBuilder<C> public constructor() {
         parallel: Boolean,
         timeout: Duration?,
         handler: suspend (Input, C, String) -> String,
+    ) {
+        registerContentWriteTool(name, description, serializer, allow, idempotencyKey, approval, retry, parallel, timeout) { input, context, key ->
+            ToolContent(handler(input, context, key))
+        }
+    }
+
+    /** Not for direct use: the value-returning inline [writeTool] overloads call it, so it stays in the binary interface. */
+    @PublishedApi
+    @ExperimentalKaitApi
+    internal fun <Input> registerContentWriteTool(
+        name: String,
+        description: String,
+        serializer: KSerializer<Input>,
+        allow: suspend (Input, C) -> ToolDecision,
+        idempotencyKey: ((Input, C) -> String)?,
+        approval: ToolApproval<Input, C>?,
+        retry: ToolRetryPolicy,
+        parallel: Boolean,
+        timeout: Duration?,
+        handler: suspend (Input, C, String) -> ToolContent,
     ) {
         checkToolName(name)
         requireUniqueName(name)
@@ -1426,7 +1528,7 @@ public class ToolsBuilder<C> public constructor() {
                 declaredOrigin = ToolOrigin.External,
             ) { arguments, context, key ->
                 @Suppress("UNCHECKED_CAST")
-                handler(arguments, context as C, key)
+                ToolContent(handler(arguments, context as C, key))
             },
         )
     }
@@ -1512,7 +1614,21 @@ internal val toolJson: Json = Json {
     isLenient = true
 }
 
-/** Not for direct use: the value-returning [ToolsBuilder.readTool] overloads call it, so it stays in the binary interface. */
+/**
+ * Not for direct use: the value-returning [ToolsBuilder] overloads call it, so it stays in the binary interface. The
+ * serializer of an [Output], or null for a [ToolContent], which is not encoded.
+ */
+@PublishedApi
+internal inline fun <reified Output> toolOutputSerializer(): KSerializer<Output>? =
+    if (typeOf<Output>().classifier == ToolContent::class) null else serializer<Output>()
+
+/** Not for direct use: the value-returning [ToolsBuilder] overloads call it, so it stays in the binary interface. */
+@PublishedApi
+@ExperimentalKaitApi
+internal fun <Output> toolContentOf(serializer: KSerializer<Output>?, value: Output): ToolContent =
+    if (serializer == null) value as ToolContent else ToolContent(encodeToolOutput(serializer, value))
+
+/** Not for direct use: code compiled before a tool could return a [ToolContent] calls it, so it stays in the binary interface. */
 @PublishedApi
 internal fun <Output> encodeToolOutput(serializer: KSerializer<Output>, value: Output): String =
     when (value) {
@@ -1524,7 +1640,7 @@ internal fun <Output> encodeToolOutput(serializer: KSerializer<Output>, value: O
 
 /** [element] with each number as it was written, 19.90 as 19.90, where the encoder writes the number it reads as. */
 @OptIn(ExperimentalSerializationApi::class)
-private fun numbersAsWritten(element: JsonElement): JsonElement = when (element) {
+internal fun numbersAsWritten(element: JsonElement): JsonElement = when (element) {
     is JsonObject -> JsonObject(element.mapValues { numbersAsWritten(it.value) })
     is JsonArray -> JsonArray(element.map(::numbersAsWritten))
     is JsonPrimitive -> if (!element.isString && jsonNumber.matches(element.content)) JsonUnquotedLiteral(element.content) else element
