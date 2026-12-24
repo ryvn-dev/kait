@@ -1,47 +1,7 @@
 # Code tools
 
-`kait-tools-code` (experimental) gives the model one tool,
-`run_python`: it runs a Python program the model wrote in a new Docker
-container and returns what the program printed and the files it wrote.
-
-- **The container has no network and no path of your machine.** The
-  program sees copies of the files your application hands in, and
-  nothing else of yours.
-- **Every program has limits**: 30 seconds, 512 MB of memory, 1
-  processor, 64 processes and 64 MB of files. The application sets them;
-  the model cannot.
-- **It refuses rather than runs with less.** Kait asks the Docker daemon
-  for these conditions at start and compares each container with what it
-  asked for before starting it.
-- **A failed program is an error result that says why**, so the model
-  can correct it.
-- **A container is not a virtual machine.** Read
-  [what it isolates and what it does not](#what-it-isolates-and-what-it-does-not)
-  before you hand in data that matters.
-
-State of the evidence: the tests that start containers ran last with
-`kait-tools-code/docker-tests.sh` on commit 973a4c5f, on Linux (WSL2
-kernel 6.18) with Docker Engine 29.1.3, the systemd cgroup driver, cgroup
-v2 and Docker's built-in seccomp profile, not rootless. Of 24 tests, 22
-passed and none failed. Two did not run, because that daemon had neither:
-the one for the `runsc` runtime, and the one for a rootless or
-user-namespace daemon.
-
-Not run at all: a rootless daemon, user namespaces, `runsc`, Docker
-Desktop on macOS and Windows, cgroup v1 and other container engines.
-Changed after that run, and not run on a daemon since:
-`programThatWritesIntoTheWrappersStreamMeetsTheSameBound`, which now
-first reports the processes above the program and passes only when the
-program was stopped.
-
-It is not published: use it from this repository with
-`implementation(project(":kait-tools-code"))`. It needs the `docker`
-command and a Linux Docker daemon that is running, and the image has to
-be there already:
-
-```bash
-docker pull python:3.13-slim
-```
+`kait-tools-code` (experimental) gives the model one tool, `run_python`: it runs a Python program the model wrote in a
+new Docker container and returns what the program printed and the files it wrote.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/code/CodeGuide.kt#calculator -->
 ```kotlin
@@ -58,31 +18,55 @@ fun calculator(model: ChatModel): SimpleAgent {
 }
 ```
 
-`CodeSandbox.docker()` checks the daemon and the image and starts one
-container, so it blocks for some seconds. Build one sandbox when the
-application starts, share it between agents, and `close()` it at the end.
+> **Warning:** A container is not a virtual machine. Read
+> [what it isolates and what it does not](#what-it-isolates-and-what-it-does-not) before you hand in data that matters.
+
+`CodeSandbox.docker()` checks the daemon and the image and starts one container, so it blocks for some seconds. Build
+one sandbox when the application starts, share it between agents, and `close()` it at the end.
+
+> **Note:** It is not published: use it from this repository with `implementation(project(":kait-tools-code"))`.
+
+It needs the `docker` command and a Linux Docker daemon that is running, and the image has to be there already:
+
+```bash
+docker pull python:3.13-slim
+```
+
+These rules hold for every program:
+
+- **The container has no network and no path of your machine.** The
+  program sees copies of the files your application hands in, and
+  nothing else of yours.
+- **Every program has limits**: 30 seconds, 512 MB of memory, 1
+  processor, 64 processes and 64 MB of files. The application sets them;
+  the model cannot.
+- **It refuses rather than runs with less.** Kait asks the Docker daemon
+  for these conditions at start and compares each container with what it
+  asked for before starting it.
+- **A failed program is an error result that says why**, so the model
+  can correct it.
+
+## At a glance
+
+| To | Remember |
+|---|---|
+| [Hand files in and take files out](#files-in-and-out) | `files` hands in copies. Without `onFile`, each file of a program that succeeded is kept for the run. |
+| [Add a library, such as one for charts](#the-image) | Build your own image: the default has only the standard library, and the module never pulls one. |
+| [Know what the model reads](#what-the-model-gets) | A failed program is an error result that says why. |
+| [Change a limit](#settings) | The application sets the limits; the model cannot. |
+| [See where a program can write](#where-a-program-can-write) | `/work` and `/tmp` are held in memory. The image is read-only. |
+| [Understand a refusal](#what-is-refused) | Nothing is run with a weaker setting than was asked for. |
+| [Resume after a restart](#what-is-stored-and-what-a-restart-does) | A finished run is stored, and the resumed turn gets the stored result. |
+| [Stop a program](#stop-and-time-limit) | One call can take twice the `timeout`, and up to a minute more. |
+| [Clean up after a killed process](#leftovers) | A later start or run removes the container that stayed behind. |
+| [Test your agent](#testing) | A test needs a Docker daemon too: `CodeSandbox` has no stand-in. |
+| [Judge the isolation](#what-it-isolates-and-what-it-does-not) | A container is a weaker boundary than a virtual machine. |
+| [See what was tested](#state-of-the-evidence) | The tests that start containers ran last on Linux (WSL2). The section names what was not run. |
 
 ## Files in and out
 
-The last block gets the run's context and returns the files for this
-call. The program finds copies of them in `/work/in`. What it writes to
-`/work/out` comes back in one of two ways.
-
-Without `onFile` you set nothing: each file of a program that succeeded
-is kept for the run with `toolFile`, as [Files](files.md) describes. The
-result lists them in `result.files`, `agent.openFile(runId, id)` returns
-the bytes, and the model reads one line for each beside the names the
-tool prints. The part's `id` is the file's `sha256`, and its name and
-media type are those of the `CodeFile`. The agent's `maxFileBytes`,
-`maxFilesPerRun` and `maxFileBytesPerRun` hold beside the sandbox's 32
-files and `workSpace`, the smaller of each pair: a file over one of them
-makes the call an error result that names the setting. The files of a
-program that failed are not kept for the run, since an error result
-names no file; `sandbox.file(id)` still has them while the result is
-kept. A tool called outside an agent's run keeps none.
-
-With `onFile` the files are yours, one call for each file, also when the
-program failed, and Kait keeps none for the run:
+With `onFile` the files are yours, one call for each file, also when the program failed, and Kait keeps none for the
+run:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/code/CodeGuide.kt#chart-agent -->
 ```kotlin
@@ -104,9 +88,31 @@ fun chartAgent(model: ChatModel, sandbox: CodeSandbox): Agent<Caller> = createAg
 }
 ```
 
-Pick the files from what your application knows, never from the user's
-message. Two files with one name, a directory, a file name over 97 bytes,
-or more bytes than `workSpace` is an error result, and no program runs.
+> **Warning:** `onFile` can be called again for the same `id`, with the same bytes: when a turn resumes, or when the
+> model sends the same program on the same files again. Make a repeat harmless, as the copy above does by naming its
+> target after the content. What `onFile` throws goes to your application, and the result stays stored.
+
+The last block gets the run's context and returns the files for this call. The program finds copies of them in
+`/work/in`. What it writes to `/work/out` comes back in one of two ways.
+
+Pick the files from what your application knows, never from the user's message. Two files with one name, a directory, a
+file name over 97 bytes, or more bytes than `workSpace` is an error result, and no program runs.
+
+### Without `onFile`
+
+Without `onFile` you set nothing: each file of a program that succeeded is kept for the run with `toolFile`, as
+[Files](files.md) describes.
+
+- The result lists them in `result.files`, `agent.openFile(runId, id)` returns the bytes, and the model reads one line
+  for each beside the names the tool prints.
+- The part's `id` is the file's `sha256`, and its name and media type are those of the `CodeFile`.
+- The agent's `maxFileBytes`, `maxFilesPerRun` and `maxFileBytesPerRun` hold beside the sandbox's 32 files and
+  `workSpace`, the smaller of each pair: a file over one of them makes the call an error result that names the setting.
+- The files of a program that failed are not kept for the run, since an error result names no file; `sandbox.file(id)`
+  still has them while the result is kept.
+- A tool called outside an agent's run keeps none.
+
+### What comes back
 
 | `CodeFile` | Meaning |
 |---|---|
@@ -116,11 +122,6 @@ or more bytes than `workSpace` is an error result, and no program runs.
 | `id` | the handle for `sandbox.file(id)` |
 | `path` | where the bytes are while the result is kept |
 
-- **`onFile` can be called again for the same `id`, with the same
-  bytes**: when a turn resumes, or when the model sends the same program
-  on the same files again. Make a repeat harmless, as the copy above does
-  by naming its target after the content. What `onFile` throws goes to
-  your application, and the result stays stored.
 - **`sandbox.file(id)` returns the path**, or null when the result is no
   longer kept. An id is a name, not a permission: check who asks before
   you send the file.
@@ -132,8 +133,10 @@ or more bytes than `workSpace` is an error result, and no program runs.
 
 ## The image
 
-The default image, `python:3.13-slim`, has only Python's standard
-library. A chart needs an image with a plotting library:
+### 1. Write a Dockerfile
+
+The default image, `python:3.13-slim`, has only Python's standard library. A chart needs an image with a plotting
+library:
 
 ```dockerfile
 FROM python:3.13-slim
@@ -141,9 +144,15 @@ RUN pip install --no-cache-dir \
     matplotlib==3.10.7
 ```
 
+### 2. Build the image
+
+Run this where the Docker daemon is:
+
 ```bash
 docker build -t kait-code-chart:1 .
 ```
+
+### 3. Name the image in the sandbox
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/code/CodeGuide.kt#chart-sandbox -->
 ```kotlin
@@ -151,10 +160,10 @@ docker build -t kait-code-chart:1 .
 fun chartSandbox(): CodeSandbox = CodeSandbox.docker(image = "kait-code-chart:1")
 ```
 
-Kait ships no image. The image must be on the daemon's machine and have
-`sh`, `tar`, `timeout` and `python3`; the module never pulls one. It
-looks the image up once, at start, and runs exactly that one until the
-sandbox is closed, so a rebuilt image needs a new sandbox.
+- Kait ships no image.
+- The image must be on the daemon's machine and have `sh`, `tar`, `timeout` and `python3`; the module never pulls one.
+- It looks the image up once, at start, and runs exactly that one until the sandbox is closed, so a rebuilt image needs
+  a new sandbox.
 
 ## What the model gets
 
@@ -171,19 +180,25 @@ Runs one Python 3 program in a new, empty sandbox and returns its exit code, wha
 | ends with another exit code | an error result: `The program failed with exit code 1.`, and what it printed, the traceback included |
 | runs past `timeout` | an error result: `The program was stopped after 30 s, its time limit.`, with what it had printed if that still came back |
 | needs more than `memory` | an error result: `The program was stopped: over 512 MB of memory.`, and that files and printed output in the work directory count as memory too |
-| leaves its work directory full | first, that it filled the directory, how large that is, how many bytes its output and its files take, and what to do; then the line for its exit code. What no longer fitted is missing |
-| sends back more than `workSpace`, an eighth of it and 1 MB | an error result: `The program was stopped: it sent back more than the 64 MB of files a run may have.`, and what to do. Printed output and ordinary files fill the work directory first; this bound is for what takes more room on the way back than there: a file with holes, many thousands of empty files or of small ones with long names, or a program that writes into the stream itself |
+| leaves its work directory full | first, that it filled the directory, and what to do; then the line for its exit code |
+| sends back more than `workSpace`, an eighth of it and 1 MB | an error result: `The program was stopped: it sent back more than the 64 MB of files a run may have.`, and what to do. |
 | prints more than `maxCharacters` | the start and the end, and between them how many characters were left out |
 | finds no free place, or Docker fails | an error result: the sandbox is busy, or is not available; your log has the cause |
 
-It is a read because a run changes nothing outside: a call may run again,
-needs no approval and is not a stored step
-([tools](tools.md)). `codeToolsContract()` prints what the module
-guarantees and what it does not.
+Two of these need more words:
+
+- **A full work directory.** The model reads first, that it filled the directory, how large that is, how many bytes its
+  output and its files take, and what to do; then the line for its exit code. What no longer fitted is missing.
+- **Too much sent back.** Printed output and ordinary files fill the work directory first; this bound is for what takes
+  more room on the way back than there: a file with holes, many thousands of empty files or of small ones with long
+  names, or a program that writes into the stream itself.
+
+It is a read because a run changes nothing outside: a call may run again, needs no approval and is not a stored step
+([tools](tools.md)). `codeToolsContract()` prints what the module guarantees and what it does not.
 
 ## Settings
 
-`CodeSandbox.docker(...)`:
+### `CodeSandbox.docker(...)`
 
 | Parameter | Default | Meaning |
 |---|---|---|
@@ -192,14 +207,17 @@ guarantees and what it does not.
 | `memory` | 512 MB | bytes for one container, with no swap on top, 32 MB to 64 GB |
 | `cpus` | 1.0 | processors one container may use, 0.1 to 64 |
 | `processes` | 64 | processes and threads in one container, 8 to 4,096 |
-| `workSpace` | 64 MB | bytes for the input, the output and the program's files together, 1 MB to 4 GB. They are held in memory and count against `memory`, so a `workSpace` larger than `memory` cannot be filled: the program is stopped for its memory first. Kait does not refuse such a pair |
+| `workSpace` | 64 MB | bytes for the input, the output and the program's files together, 1 MB to 4 GB. |
 | `maxConcurrent` | 2 | containers of this sandbox at once, 1 to 64 |
 | `results` | `kait-code` in the temporary directory | where finished results are kept |
 | `keepResults` | 1 h | how long, 1 minute to 30 days |
 | `runtime` | the daemon's own | another container runtime the daemon has, such as `runsc` |
 | `requireUserNamespace` | `false` | `true` refuses a daemon that reports neither rootless mode nor user namespaces |
 
-`codeTools(sandbox, ...)`:
+**The bytes of `workSpace`.** They are held in memory and count against `memory`, so a `workSpace` larger than `memory`
+cannot be filled: the program is stopped for its memory first. Kait does not refuse such a pair.
+
+### `codeTools(sandbox, ...)`
 
 | Parameter | Default | Meaning |
 |---|---|---|
@@ -208,32 +226,37 @@ guarantees and what it does not.
 | `onFile` | none: each file is kept for the run with `toolFile` | gets each file the program returned, in place of that |
 | `files` | none | the files for this call |
 
-A value out of range throws KAIT-E216, and a tool name no provider takes
-KAIT-E213. `keepResults` is one hour because a kept result has one job:
-to be there when a stopped turn resumes. Raise it if your turns wait
-longer; a longer time also repeats old answers for longer.
+### Values that are refused, and `keepResults`
 
-There is no setting for a network, a mount, an environment variable or a
-Docker flag of your own. Each could undo what this page says. Every
-container gets Docker's built-in seccomp profile, whatever profile the
-daemon uses by default, and the proxy settings your Docker client would
-add to a container, which can hold a password, are blanked.
+A value out of range throws KAIT-E216, and a tool name no provider takes KAIT-E213. `keepResults` is one hour because a
+kept result has one job: to be there when a stopped turn resumes. Raise it if your turns wait longer; a longer time also
+repeats old answers for longer.
+
+### What has no setting
+
+There is no setting for a network, a mount, an environment variable or a Docker flag of your own. Each could undo what
+this page says. Every container gets Docker's built-in seccomp profile, whatever profile the daemon uses by default, and
+the proxy settings your Docker client would add to a container, which can hold a password, are blanked.
 
 ## Where a program can write
 
 | Place | What bounds it | Flag of `docker create` |
 |---|---|---|
-| `/work` | held in memory, `workSpace` bytes. What is written there counts against `memory`: 100 MB into it under a 64 MB limit was killed | `--tmpfs /work:…size=<workSpace>,noexec,nosuid,nodev` |
-| `/tmp` | held in memory, 16 MB. Observed: writing stopped at 16,777,216 bytes with errno 28, and the memory charged to the container rose from 6,266,880 to 23,240,704 bytes | `--tmpfs /tmp:…size=16m,noexec,nosuid,nodev` |
+| `/work` | held in memory, `workSpace` bytes. | `--tmpfs /work:…size=<workSpace>,noexec,nosuid,nodev` |
+| `/tmp` | held in memory, 16 MB. | `--tmpfs /tmp:…size=16m,noexec,nosuid,nodev` |
 | `/dev/mqueue` | no bytes for message queues: creating one was refused with errno 24 | `--ulimit msgqueue=0:0` |
 | device nodes: `/dev/null`, `zero`, `full`, `random`, `urandom`, `tty`, `ptmx`, `pts/ptmx` | a write to them is kept nowhere, and `/dev` itself was not writable for the program's user | none |
-| `/dev/stdin`, `stdout`, `stderr`, `core` | links. The first three point at the program's own streams; `docker inspect` lists the target of `core`, `/proc/kcore`, among the masked paths; reading it was not tried | none |
+| `/dev/stdin`, `stdout`, `stderr`, `core` | links. | none |
 
-Everything else is the image, which is read-only (`--read-only`). `/proc`
-and `/sys` were not searched. Six of their files were tried, and opening
-each for writing was refused with errno 13: the host name, the `sysrq`
-trigger, and `memory.max`, `pids.max`, `cpu.max` and `cgroup.procs` of the
-container's own control group.
+- **`/work`.** What is written there counts against `memory`: 100 MB into it under a 64 MB limit was killed.
+- **`/tmp`.** Observed: writing stopped at 16,777,216 bytes with errno 28, and the memory charged to the container rose
+  from 6,266,880 to 23,240,704 bytes.
+- **`/dev/stdin`, `stdout`, `stderr` and `core`.** The first three point at the program's own streams; `docker inspect`
+  lists the target of `core`, `/proc/kcore`, among the masked paths; reading it was not tried.
+
+Everything else is the image, which is read-only (`--read-only`). `/proc` and `/sys` were not searched. Six of their
+files were tried, and opening each for writing was refused with errno 13: the host name, the `sysrq` trigger, and
+`memory.max`, `pids.max`, `cpu.max` and `cgroup.procs` of the container's own control group.
 
 ## What is refused
 
@@ -243,22 +266,26 @@ program runs, when:
 | Code | What is wrong |
 |---|---|
 | KAIT-E240 | there is no `docker` command, or the daemon does not answer or answers something Kait cannot read |
-| KAIT-E241 | the daemon lacks a condition, which the message names: it is not Linux, has no seccomp, cannot limit memory, swap, processes or processor time, has no control groups, does not have the `runtime` you named, or has no user namespace where you require one |
+| KAIT-E241 | the daemon lacks a condition, which the message names |
 | KAIT-E242 | the image is not there, or lacks `sh`, `tar`, `timeout` or `python3` |
 | KAIT-E243 | the container it starts as a check is not what was asked for |
 | KAIT-E244 | the `results` directory cannot be created or written, belongs to another user, or can be written by other users |
 
-A single run is refused with KAIT-E243 when `docker create` prints a
-warning, or when Docker describes the created container with another
-network, mount, user, capability, security option, image, runtime, proxy
-setting or limit on memory, swap, processes, processor time or space than
-was asked for. The container is removed without being started, and the
-agent's run fails; nothing is run with a weaker setting. [Errors](../errors.md) says what to do for
-each code.
+For KAIT-E241, the daemon lacks a condition, which the message names: it is not Linux, has no seccomp, cannot limit
+memory, swap, processes or processor time, has no control groups, does not have the `runtime` you named, or has no user
+namespace where you require one.
 
-A Docker daemon that runs as root without user namespaces is accepted,
-because that is what a usual Linux installation is. What that means is
-said [below](#what-it-isolates-and-what-it-does-not).
+### A single run
+
+A single run is refused with KAIT-E243 when `docker create` prints a warning, or when Docker describes the created
+container with another network, mount, user, capability, security option, image, runtime, proxy setting or limit on
+memory, swap, processes, processor time or space than was asked for. The container is removed without being started, and
+the agent's run fails; nothing is run with a weaker setting. [Errors](../errors.md) says what to do for each code.
+
+### A daemon that runs as root
+
+A Docker daemon that runs as root without user namespaces is accepted, because that is what a usual Linux installation
+is. What that means is said [below](#what-it-isolates-and-what-it-does-not).
 
 ## What is stored, and what a restart does
 
@@ -279,24 +306,23 @@ Kait writes it in full before it puts it in place.
 - **A run that failed because of Docker is not stored.** A program that
   failed, ran out of time or out of memory is stored like any other.
 
-The directory holds what programs printed and wrote, in plain files. Kait
-creates it for its owner only; in one that exists already, other users
-may be able to read, which Kait does not refuse. Give two applications
-two directories. Its total size has no limit of its own:
-each result is at most about `workSpace`, and old ones go after
-`keepResults`.
+### The `results` directory
+
+- The directory holds what programs printed and wrote, in plain files.
+- Kait creates it for its owner only; in one that exists already, other users may be able to read, which Kait does not
+  refuse.
+- Give two applications two directories.
+- Its total size has no limit of its own: each result is at most about `workSpace`, and old ones go after `keepResults`.
 
 ## Stop and time limit
 
-A program past its `timeout` is stopped inside the container; if the
-container has not ended 5 seconds later, Kait kills it from outside, and
-what the program printed is lost. A cancelled run kills and removes the
-container and stores nothing. When
-`maxConcurrent` programs are running, a further call waits for a place, at
-most as long as `timeout`; then it is an error result that says the
-sandbox is busy. So one call can take twice the `timeout`, and up to a
-minute more to create and remove the container. `close()` kills and removes the containers this sandbox
-still runs.
+- A program past its `timeout` is stopped inside the container; if the container has not ended 5 seconds later, Kait
+  kills it from outside, and what the program printed is lost.
+- A cancelled run kills and removes the container and stores nothing.
+- When `maxConcurrent` programs are running, a further call waits for a place, at most as long as `timeout`; then it is
+  an error result that says the sandbox is busy.
+- So one call can take twice the `timeout`, and up to a minute more to create and remove the container.
+- `close()` kills and removes the containers this sandbox still runs.
 
 ## Leftovers
 
@@ -311,9 +337,10 @@ label are never touched, and applications can share a daemon.
 
 ## Testing
 
-A test of your agent needs a Docker daemon too: `CodeSandbox` has no
-stand-in. Use `runBlocking`, not `runTest`, because programs run in real
-time. `FakeModel` can send the program, so no model is needed.
+A test of your agent needs a Docker daemon too: `CodeSandbox` has no stand-in. Use `runBlocking`, not `runTest`, because
+programs run in real time. `FakeModel` can send the program, so no model is needed.
+
+### The module's own tests
 
 The module's own tests are of two kinds. Most use a fake `docker` command
 that records its arguments; they run everywhere and say nothing about a
@@ -329,17 +356,16 @@ kait-tools-code/docker-tests.sh
 
 ## What it isolates and what it does not
 
-**What `run_python` isolates.** A program the model wrote runs in a new
-Linux container that has no network, no file of your machine but copies
-of the ones you hand in, none of your process's environment variables, no
-proxy setting of your Docker client, an image it cannot change, and fixed limits on memory, processes, CPU, time
-and space. It is removed after each call, or by a later start if your
-process was killed during one, and nothing a program leaves in it carries
-over to the next. These conditions hold when the module started: it asks
-the Docker daemon before the first run and checks every container before
-starting it, and it refuses to run rather than run with less.
+### What `run_python` isolates
 
-**What it does not isolate.**
+A program the model wrote runs in a new Linux container that has no network, no file of your machine but copies of the
+ones you hand in, none of your process's environment variables, no proxy setting of your Docker client, an image it
+cannot change, and fixed limits on memory, processes, CPU, time and space. It is removed after each call, or by a later
+start if your process was killed during one, and nothing a program leaves in it carries over to the next. These
+conditions hold when the module started: it asks the Docker daemon before the first run and checks every container
+before starting it, and it refuses to run rather than run with less.
+
+### What it does not isolate
 
 - **The kernel is shared.** A fault in the Linux kernel, in the container
   runtime or in the daemon can let a program out; with a daemon that runs
@@ -371,7 +397,21 @@ starting it, and it refuses to run rather than run with less.
   is killed, a program that stopped the script around it can run past its
   time limit until a later start or run removes the container.
 
-**What you must still do.** Give `files` only what this caller may see.
-Build the image yourself and keep secrets out of it. Keep the Docker
-daemon patched and out of reach of anything untrusted. Decide who may see
-returned files before `onFile` hands them on.
+### What you must still do
+
+- Give `files` only what this caller may see.
+- Build the image yourself and keep secrets out of it.
+- Keep the Docker daemon patched and out of reach of anything untrusted.
+- Decide who may see returned files before `onFile` hands them on.
+
+## State of the evidence
+
+The tests that start containers ran last with `kait-tools-code/docker-tests.sh` on commit 973a4c5f, on Linux (WSL2
+kernel 6.18) with Docker Engine 29.1.3, the systemd cgroup driver, cgroup v2 and Docker's built-in seccomp profile, not
+rootless. Of 24 tests, 22 passed and none failed. Two did not run, because that daemon had neither: the one for the
+`runsc` runtime, and the one for a rootless or user-namespace daemon.
+
+Not run at all: a rootless daemon, user namespaces, `runsc`, Docker Desktop on macOS and Windows, cgroup v1 and other
+container engines. Changed after that run, and not run on a daemon since:
+`programThatWritesIntoTheWrappersStreamMeetsTheSameBound`, which now first reports the processes above the program and
+passes only when the program was stopped.
