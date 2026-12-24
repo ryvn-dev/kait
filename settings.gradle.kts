@@ -39,6 +39,7 @@ include(":examples:durable-approval")
 include(":examples:child-agent")
 include(":examples:ktor-two-tenant")
 include(":examples:approval-ktor-postgres")
+include(":examples:code-chart")
 
 include(":proofs:koog-bridge")
 include(":proofs:koog-host")
