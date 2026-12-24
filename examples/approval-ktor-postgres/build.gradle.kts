@@ -38,6 +38,10 @@ val postgresEnabled = providers.environmentVariable("KAIT_TEST_POSTGRES_URL").ma
 
 tasks.test {
     useJUnitPlatform()
+    testLogging {
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = true
+    }
     inputs.property("postgresEnabled", postgresEnabled)
     if (!postgresEnabled.get()) {
         filter { excludeTestsMatching("dev.ryvn.kait.examples.approvalktor.PostgresApprovalServiceTest") }
