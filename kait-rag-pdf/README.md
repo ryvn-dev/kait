@@ -113,8 +113,10 @@ This is the code of [`examples/pdf-chat`](../examples/pdf-chat), whose tests run
 - After `timeout` the call returns. The parser normally stops with it. If it is stuck where it does not look at the
   clock, its daemon thread goes on until it is done and keeps the file open. Nothing limits how many such threads there
   are: each hostile file can leave one.
-- The limits do not bound memory. Parsed data can take fifty times its size, and a font in a file of one kilobyte can
-  state a table that fills any heap: then `readPdf` throws an `OutOfMemoryError`, and other work in the same process can
+- A font with a table for more than 65,536 characters, the most a font can have, is over a limit too. No parameter
+  raises that one.
+- The limits do not bound memory. Parsed data can take fifty times its size, so a small file whose page unpacks to 60 MB
+  of empty values can fill the heap: then `readPdf` throws an `OutOfMemoryError`, and other work in the same process can
   fail too. Limit how many files you read at once, and read files of people you do not trust in a process of its own.
 - In one run on a development machine, a file of 400 pages and 1.5 million characters took 0.6 seconds, with about
   180 MB more heap in use at the peak, garbage included.

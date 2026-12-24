@@ -37,7 +37,7 @@ internal class Limits(
 )
 
 /** The import went over a limit. Not an [IOException], which the parser would log and pass over in places. */
-internal class ImportStopped(message: String) : RuntimeException(message)
+internal class ImportStopped(message: String, val remedy: String = RAISE_LIMIT) : RuntimeException(message)
 
 /** Holds the limits that apply all through one import. Everything but [abandon] is called by the importing thread. */
 internal class Guard(private val limits: Limits) {
@@ -65,6 +65,10 @@ internal class Guard(private val limits: Limits) {
 
     fun stop(problem: String): Nothing = throw stopped ?: ImportStopped(problem).also { stopped = it }
 
+    /** Stops at a limit that is no parameter of [readPdf]. */
+    fun stopForGood(problem: String): Nothing =
+        throw stopped ?: ImportStopped(problem, "Open it in a viewer and print it to a new PDF.").also { stopped = it }
+
     fun unpacked(bytes: Long) {
         decoded += bytes
     }
@@ -77,11 +81,10 @@ internal class Guard(private val limits: Limits) {
     }
 }
 
-internal fun overLimit(documentId: String, problem: String) = KaitConfigurationException(
-    "KAIT-E237",
-    "The PDF '$documentId' $problem, so nothing of it was returned. Ask for a smaller file or a part of it, or raise " +
-        "that limit of readPdf if you trust the file.",
-)
+private const val RAISE_LIMIT = "Ask for a smaller file or a part of it, or raise that limit of readPdf if you trust the file."
+
+internal fun overLimit(documentId: String, problem: String, remedy: String = RAISE_LIMIT) =
+    KaitConfigurationException("KAIT-E237", "The PDF '$documentId' $problem, so nothing of it was returned. $remedy")
 
 private fun damaged(documentId: String, cause: Throwable) = KaitConfigurationException(
     "KAIT-E236",
@@ -148,7 +151,7 @@ private fun requireUnchanged(file: Path, opened: BasicFileAttributes) {
 private fun failure(documentId: String, e: Throwable, parser: BoundedParser, guard: Guard): KaitConfigurationException {
     val limit = guard.stopped
     return when {
-        limit != null -> overLimit(documentId, limit.message.orEmpty())
+        limit != null -> overLimit(documentId, limit.message.orEmpty(), limit.remedy)
         parser.locked -> locked(documentId, e)
         else -> damaged(documentId, e)
     }
@@ -208,6 +211,7 @@ private fun requirePage(node: COSDictionary) {
 private class PageTextStripper(private val limits: Limits, private val guard: Guard) : PDFTextStripper() {
     val pages = HashMap<Int, String>()
     private val text = StringBuilder()
+    private val fonts = FontTables(guard)
     private var charsBefore = 0
     private var glyphChars = 0
 
@@ -241,7 +245,19 @@ private class PageTextStripper(private val limits: Limits, private val guard: Gu
     // Some operators call another one with null operands.
     override fun processOperator(operator: Operator, operands: List<COSBase>?) {
         guard.checkTime()
+        fontOf(operator, operands?.firstOrNull() as? COSName)?.let(fonts::requireWithinLimit)
         super.processOperator(operator, operands)
+    }
+
+    /** The font that [operator] is about to load by the [name] of a font or of a graphics state. */
+    private fun fontOf(operator: Operator, name: COSName?): COSDictionary? {
+        val named = resources?.cosObject
+        return when (operator.name) {
+            OperatorName.SET_FONT_AND_SIZE -> named?.getCOSDictionary(COSName.FONT)?.getDictionaryObject(name)
+            OperatorName.SET_GRAPHICS_STATE_PARAMS ->
+                named?.getCOSDictionary(COSName.EXT_G_STATE)?.getCOSDictionary(name)?.getCOSArray(COSName.FONT)?.takeIf { it.size() > 0 }?.getObject(0)
+            else -> null
+        } as? COSDictionary
     }
 
     // The parser logs a form that fails and goes on without its text.

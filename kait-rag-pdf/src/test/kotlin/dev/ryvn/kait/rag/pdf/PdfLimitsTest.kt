@@ -89,6 +89,42 @@ class PdfLimitsTest {
         overLimit("maxDecodedBytes") { readPdf("a", rows("8", "/DP [<< /Predictor 12 /Columns 200000000 >>]")) }
     }
 
+    /** A page that shows the code 0041 in a font of its own, set by its name or by a graphics state. */
+    private fun withFont(widths: String = "", ranges: String = "", set: String = "/F2 12 Tf"): Path = file.rawPdf(
+        obj("<< /Type /Catalog /Pages 2 0 R >>"),
+        obj("<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 612 792] >>"),
+        obj("<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F2 5 0 R >> /ExtGState << /G1 << /Font [5 0 R 12] >> >> >> >>"),
+        stream("", obj("BT $set 50 700 Td <0041> Tj ET")),
+        obj("<< /Type /Font /Subtype /Type0 /BaseFont /X /Encoding /Identity-H /DescendantFonts [6 0 R] /ToUnicode 7 0 R >>"),
+        obj("<< /Type /Font /Subtype /CIDFontType2 /BaseFont /X /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> $widths >>"),
+        stream("", obj("begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0041> <0041> endbfchar $ranges endcmap")),
+    )
+
+    @Test
+    fun `a font whose tables name more characters than a font can have gets no memory for them`() {
+        fun refused(widths: String = "", ranges: String = "", set: String = "/F2 12 Tf") =
+            overLimit("a font with a table of more than 65536 characters") { readPdf("a", withFont(widths, ranges, set)) }
+        fun ranges(text: String) = refused(ranges = "$text endbfrange")
+
+        refused("/W [0 2000000000 500]")
+        refused("/W [2147483647 2147483647 500]")
+        refused("/W [5 [500] /None 0 2000000000 500]", set = "/G1 gs")
+        refused("/W2 [0 2000000000 -1000 500 880]")
+        ranges("1 beginbfrange <00000000> <007FFFFF> <00000041>")
+        ranges("1 beginbfrange <E0000000> <1FFFFFFF> <0041>")
+        ranges("/None beginbfrange 1.0 beginbfrange <00000000> <007FFFFF> <0041>")
+        ranges("0 beginbfrange <00> <00> 1 beginbfrange <00000000> <007FFFFF> <0041>")
+        ranges("3 beginbfrange <00> <00> endbfrange <00> <00> << /A <00> <00> <00000000> <007FFFFF> <0041>")
+        ranges((0..99).joinToString(" ", "100 beginbfrange ") { "<%04X0000> <%04XFFFF> <0041>".format(it, it) })
+    }
+
+    @Test
+    fun `a font that names every character it can have is read`() {
+        val whole = withFont("/W [0 65535 500 32 126 600] /W2 [0 65535 -1000 500 880]", "2 beginbfrange <0000> <FFFF> <0000> <0020> <007E> <0020> endbfrange")
+
+        assertEquals("A", runBlocking { readPdf("a", whole) }.parts.single().text)
+    }
+
     @Test
     fun `an object stream that unpacks too far is stopped while the file is opened`() {
         val packed = deflated { out ->
