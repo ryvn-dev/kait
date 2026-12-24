@@ -225,6 +225,13 @@ pre-release: the API may change in any 0.x version.
   unknown outcome (KAIT-E123), and so does one the SDK itself refuses
   after Kait looked. Before, the MCP SDK's `IllegalStateException` came
   through as it was, and the model read only that the tool failed.
+- `mcpTools` and `pinnedMcpTools` that cannot list the server's tools
+  throw a `ToolException` (KAIT-E104) that says so: on a client that is
+  not connected it says to connect it, without asking the server, and
+  when a `tools/list` request ends with an MCP error it quotes the
+  error and says to check the server. Before, the MCP SDK's
+  `IllegalStateException` or `McpException` came through as it was;
+  the `McpException` is now the cause.
 - `mcpTools` and `pinnedMcpTools` ask for the first page of a server's
   tools with empty `params`, where they sent none. A server on MCP
   Kotlin SDK 0.2.0 or 0.3.0 answers a `tools/list` without `params` with

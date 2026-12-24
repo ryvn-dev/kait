@@ -689,7 +689,7 @@ class McpPeerTest {
         val words = "KAIT-E104: MCP server's tools could not be listed: the MCP client is not connected. Call " +
             "client.connect(transport) before mcpTools or pinnedMcpTools, and import again after a reconnect."
         assertEquals(words, assertFailsWith<ToolException> { mcpTools<Unit>(client) }.message)
-        assertEquals(words, assertFailsWith<ToolException> { pinnedMcpTools<Unit>(client, pins = mapOf("search" to "x")) }.message)
+        assertEquals(words, assertFailsWith<ToolException> { pinnedMcpTools<Unit>(client, pins = mapOf("search" to "sha256:" + "a".repeat(64))) }.message)
         assertEquals(listed, peer.sent.size)
     }
 
@@ -702,6 +702,6 @@ class McpPeerTest {
             "\"Error while sending message: Connection refused\". Check that the server is running and can be reached, " +
             "then import again."
         assertEquals(words, assertFailsWith<ToolException> { mcpTools<Unit>(client) }.message)
-        assertEquals(words, assertFailsWith<ToolException> { pinnedMcpTools<Unit>(client, pins = mapOf("search" to "x")) }.message)
+        assertEquals(words, assertFailsWith<ToolException> { pinnedMcpTools<Unit>(client, pins = mapOf("search" to "sha256:" + "a".repeat(64))) }.message)
     }
 }

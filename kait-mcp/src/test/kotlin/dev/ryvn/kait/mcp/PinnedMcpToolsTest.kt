@@ -5,6 +5,7 @@ import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -33,6 +34,7 @@ import java.security.MessageDigest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
@@ -233,7 +235,8 @@ class PinnedMcpToolsTest {
             mapOf(null to ListToolsResult(tools = listOf(remote("search", "abc")), nextCursor = "2"), "2" to null),
         )
 
-        assertFailsWith<McpException> { pinnedMcpTools<Unit>(connected(server), mapOf("search" to ABC_PIN)) }
+        val failure = assertFailsWith<ToolException> { pinnedMcpTools<Unit>(connected(server), mapOf("search" to ABC_PIN)) }
+        assertIs<McpException>(failure.cause)
 
         assertEquals(listOf(null, "2"), server.cursors)
     }

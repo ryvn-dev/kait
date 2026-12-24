@@ -615,6 +615,12 @@ was sent under the first one, so there is nothing to reconcile. A read in that s
 stays unknown, also one the transport refused: over streamable HTTP the client keeps its transport after the server is
 gone, so a write that meets `-32603` with "Connection refused" ends as an unknown outcome (KAIT-E123).
 
+`mcpTools` and `pinnedMcpTools` list the server's tools when you call them. If the client has no transport then, or a
+`tools/list` request ends with an MCP error (a server that is gone, over HTTP), the import throws a `ToolException`
+(KAIT-E104) that says the tools could not be listed and why, with the MCP error quoted and the SDK's exception as its
+cause, and nothing is imported. Connect the client first, and import again after a reconnect: tools imported before
+keep the client they were given.
+
 To export tools, call `server.kaitTools(context) { readTool(...); writeTool(...) }`. It registers the same gated tools on
 an MCP `Server`, and a denied write returns an MCP error result without executing. What the client reads when a tool
 fails depends on the failure:

@@ -82,7 +82,23 @@ private class ClientToolCaller(private val client: Client, callTimeout: Duration
             // The first page is asked for with empty params, not without: a server on MCP Kotlin SDK 0.2.0 or 0.3.0
             // answers a tools/list that has no params with an empty result.
             val request = ListToolsRequest(PaginatedRequestParams(cursor = cursor))
-            val page = client.listTools(request)
+            if (client.transport == null) {
+                throw ToolException(
+                    "tools/list",
+                    "MCP server's tools could not be listed: the MCP client is not connected. Call " +
+                        "client.connect(transport) before mcpTools or pinnedMcpTools, and import again after a reconnect.",
+                )
+            }
+            val page = try {
+                client.listTools(request)
+            } catch (e: McpException) {
+                throw ToolException(
+                    "tools/list",
+                    "MCP server's tools could not be listed: MCP error ${e.code}: ${quoted(e.message.orEmpty())}. Check " +
+                        "that the server is running and can be reached, then import again.",
+                    e,
+                )
+            }
             tools += page.tools
             val next = page.nextCursor ?: return tools
             if (!seenCursors.add(next)) {
