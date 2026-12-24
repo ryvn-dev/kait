@@ -51,7 +51,7 @@ async function init(name) {
             console.log(changed ? `Added the kait server to ${file}\n` : `The kait server is already in ${file}\n`);
         } catch (error) {
             if (!(error instanceof Refusal)) throw error;
-            console.error(`${error.message} Nothing was changed.\n\nTo add the server by hand, add this to the file:\n\n${snippet(client)}`);
+            console.error(`${error.message} Nothing was changed.\n\nThe entry to put there by hand:\n\n${snippet(client)}`);
             process.exitCode = 1;
             return;
         }

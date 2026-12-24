@@ -1,5 +1,6 @@
 // The clients that `kait mcp init` knows, and how the entry for this server gets into the file of each.
 
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -188,16 +189,9 @@ export function snippet({ key, entry }) {
 
 /** Writes the entry into the client's file under `directory`. Returns the file and whether it was changed. */
 export async function configure(client, directory) {
-    let file = join(directory, client.files[0]);
+    const file = join(directory, client.files.find(name => existsSync(join(directory, name))) ?? client.files[0]);
     try {
-        let text = null;
-        for (const name of client.files) {
-            text = await readText(join(directory, name));
-            if (text !== null) {
-                file = join(directory, name);
-                break;
-            }
-        }
+        const text = await readText(file);
         const after = withEntry(text ?? '', client);
         if (after === text) return { file, changed: false };
         await mkdir(dirname(file), { recursive: true });

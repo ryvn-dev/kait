@@ -194,6 +194,13 @@ test('opencode: a project that has only opencode.jsonc keeps that one file', asy
     assert.ok(after.startsWith('{\n  // mine\n  "model": "a/b",\n  "mcp": {\n    "kait": {\n'), after);
 });
 
+test('opencode: a refusal names the file that was read', async () => {
+    await write('opencode.jsonc', Buffer.from('\uFEFF{}', 'utf16le'));
+    const { status, stderr } = init('opencode');
+    assert.equal(status, 1);
+    assert.ok(stderr.startsWith(`${join(project, 'opencode.jsonc')} is not UTF-8 text.`), stderr);
+});
+
 test('a place that cannot be written is reported by name', async () => {
     await write('.cursor', 'a file');
     const { status, stderr } = init('cursor');
