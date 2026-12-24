@@ -762,6 +762,16 @@ it an agent keeps files in the file store of its execution store, which `InMemor
 `override val fileStore: FileStore get() = inner.fileStore`; see
 [which file store an agent uses](stores.md#which-file-store-an-agent-uses).
 
+### KAIT-E248
+
+`toolFile` was called outside a tool handler of an agent's run, so there is no run to keep the file under; nothing was
+kept (`KaitConfigurationException`, experimental).
+
+**What to do:** Call `toolFile` in the handler of a `readTool` or `writeTool` that the agent runs, on the handler's own
+coroutine or one started in it, and return the part in `ToolContent(text, parts = ...)`. Code that runs elsewhere, such
+as a thread pool of your own or a test that calls the handler's function directly, hands the bytes to the handler
+first; see [Files](guide/files.md).
+
 ### KAIT-E251
 
 An execution store that does not read the whole output of a cut tool result which the store it wraps keeps apart (the

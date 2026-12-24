@@ -398,6 +398,7 @@ every other artifact has its own subpackage
   | KAIT-E245 | An execution store that does not list its runs by status or idempotency key (the default `listRuns`); no run was looked for (`KaitConfigurationException`, experimental) |
   | KAIT-E246 | An execution store that does not keep the configurations its runs used (the default `RunRecords.runConfigurations`); nothing was read (`KaitConfigurationException`, experimental) |
   | KAIT-E247 | An agent was to keep a file, its builder sets no `fileStore`, and its execution store is not a `FileStoreProvider`; the file was not kept (`KaitConfigurationException`, experimental) |
+  | KAIT-E248 | `toolFile` was called outside a tool handler of an agent's run, so there is no run to keep the file under; nothing was kept (`KaitConfigurationException`, experimental) |
   | KAIT-E251 | An execution store that does not read the whole output of a cut tool result which the store it wraps keeps apart (the default `stepOutput`); nothing was returned (`KaitConfigurationException`, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
