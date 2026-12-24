@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.io.TempDir
+import java.io.ByteArrayOutputStream
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeBytes
@@ -53,9 +54,9 @@ class CodeToolsTest {
             - Run record: that a read was called and how it ended. Never the tool's name, arguments or result.
 
             Guaranteed by the module (its own word, not checked by Kait):
-            - A program runs in a new Linux container with no network, no file of this machine but copies of the ones the application hands in, no variable of this process's environment, and an image it cannot change.
-            - Memory, processes, processor time, running time and space are limited for every program. The limits are the application's; the model cannot change one.
-            - Every container is checked before it starts. One that is not what was asked is removed, and the run fails.
+            - Every program gets a new Linux container, asked for with no network, no directory of this machine, no variable of this process's environment, a read-only image, and limits on memory, processes, processor time and space.
+            - Before a container starts, what Docker says of it is compared with what was asked. One that differs is removed, no program runs in it, and the run fails.
+            - The application sets every limit, the image and the files handed in. The model can change none of them.
             - The same program on the same files returns the stored result of its first run while that is kept, and does not run again.
             - A program that fails or is stopped is an error, never an empty result. Output that was cut says so.
 
@@ -164,6 +165,18 @@ class CodeToolsTest {
             assertFalse(directory.toString() in refusal.message.orEmpty(), refusal.message)
         }
         assertEquals(emptyList(), fixture.docker.calls("create"))
+    }
+
+    @Test
+    fun fileThatChangedAfterItWasHashedIsNotSentAsTheOldOne() {
+        val sheet = directory.resolve("sales.csv").apply { writeText("first") }
+        listOf("other", "longer than before", "x").forEach { changed ->
+            sheet.writeText("first")
+            val input = ProgramInput.of("print(1)", listOf(sheet), MB)
+            sheet.writeText(changed)
+
+            assertContains(assertFailsWith<RunFailure>(changed) { input.writeTo(ByteArrayOutputStream()) }.message.orEmpty(), "changed")
+        }
     }
 
     @Test
