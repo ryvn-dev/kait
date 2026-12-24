@@ -200,6 +200,45 @@ class CodeToolsTest {
     }
 
     @Test
+    fun outputThatFilledTheWorkDirectorySaysSoAndWhatToDo() = runBlocking {
+        val sandbox = fixture.started(settings(fixture.results, workSpace = 8 * MB))
+        fixture.docker.answer("start", output("x".repeat(3_000_000), "y".repeat(5_000), exit = 120, files = mapOf("a.txt" to ByteArray(70)), full = true))
+
+        val text = assertFailsWith<ToolException> { sandbox.kit().run("flood()") }.message.orEmpty()
+
+        assertContains(text, "filled its work directory")
+        listOf("8 MB", "What it printed takes 3,005,000 bytes", "files in /work/out take 70 bytes", "exit code 120").forEach { assertContains(text, it) }
+        assertTrue(text.indexOf("Print less") in 0 until text.indexOf("write smaller or fewer files"), text)
+        assertTrue(text.indexOf("filled its work directory") < text.indexOf("exit code 120"), text)
+        assertEquals(text, assertFailsWith<ToolException> { sandbox.kit().run("flood()") }.message, "The stored result reads otherwise.")
+    }
+
+    @Test
+    fun filesThatFilledTheWorkDirectorySaySoAndWhatToDo() = runBlocking {
+        val sandbox = fixture.started(settings(fixture.results, workSpace = 8 * MB))
+        val files = mapOf("fill" to ByteArray(2_000_000), "below/more" to ByteArray(1_000_000))
+        fixture.docker.answer("start", output(exit = 120, files = files, full = true))
+
+        val text = assertFailsWith<ToolException> { sandbox.kit().run("fill()") }.message.orEmpty()
+
+        listOf("filled its work directory", "What it printed takes 0 bytes", "files in /work/out take 3,000,000 bytes", "exit code 120").forEach { assertContains(text, it) }
+        assertTrue(text.indexOf("Write smaller or fewer files") in 0 until text.indexOf("print less"), text)
+        assertFalse("printed nothing" in text, text)
+    }
+
+    @Test
+    fun fullWorkDirectoryWithExitCodeZeroIsAResultWithTheSameNote() = runBlocking {
+        val sandbox = fixture.started()
+        fixture.docker.answer("start", output("done\n", files = mapOf("fill" to ByteArray(100)), full = true))
+
+        val text = sandbox.kit().run("fill()")
+
+        listOf("filled its work directory", "64 MB", "exit code 0", "done").forEach { assertContains(text, it) }
+        fixture.docker.answer("start", output("done\n"))
+        assertFalse("filled" in sandbox.kit().run("other()"))
+    }
+
+    @Test
     fun programPastItsTimeLimitIsKilledByName() = runBlocking {
         val settings = settings(fixture.results, timeout = 1.seconds)
         val sandbox = fixture.started(settings, cli = fixture.cli(grace = 200.milliseconds))

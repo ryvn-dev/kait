@@ -58,7 +58,7 @@ class FakeDockerTest {
     @Test
     fun theTarOfTheTestsReadsBack() {
         assertEquals(
-            listOf(".kait/exit" to "007", ".kait/stdout" to "a", ".kait/stderr" to "", "out/x.txt" to "file"),
+            listOf(".kait/exit" to "007", ".kait/full" to "0", ".kait/stdout" to "a", ".kait/stderr" to "", "out/x.txt" to "file"),
             untar(output(stdout = "a", exit = 7, files = mapOf("x.txt" to "file".toByteArray()))),
         )
     }

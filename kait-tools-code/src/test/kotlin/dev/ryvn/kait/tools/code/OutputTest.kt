@@ -53,6 +53,21 @@ class OutputTest {
     }
 
     @Test
+    fun tarReaderReportsAFullWorkDirectoryAndWhatTookTheSpace() {
+        assertFalse(read(emptyList()).full, "An answer without the flag says nothing of a full directory.")
+        assertFalse(read(listOf(TarEntry(".kait/full", "0"))).full)
+
+        val returned = read(listOf(TarEntry(".kait/full", "1"), TarEntry("out/kept", "12345"), TarEntry("out/below/file", "123")))
+
+        assertTrue(returned.full)
+        assertEquals("printed".length + "warned".length.toLong(), returned.printedBytes)
+        assertEquals(3, returned.leftOutBytes)
+        val long = "x".repeat(MAX_PRINTED_BYTES + 10)
+        val cut = readOutputTar(ByteArrayInputStream(output(long)), directory.resolve("long").createDirectories(), 10_000_000)
+        assertEquals(long.length.toLong(), cut.printedBytes)
+    }
+
+    @Test
     fun tarReaderRefusesLinksDevicesAndPaths() {
         val refused = listOf(
             TarEntry("out/link", type = '2', link = "/etc/passwd"),

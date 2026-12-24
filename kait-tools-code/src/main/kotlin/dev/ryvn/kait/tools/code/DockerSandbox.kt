@@ -294,6 +294,7 @@ internal class DockerSandbox(
         return StoredRun(
             returned.exitCode, timedOut, outOfMemory, returned.stdout, returned.stderr, returned.leftOut,
             returned.files.map { StoredFile(it.name, it.path.fileName.toString(), mediaType(it.path), it.size, it.sha256) },
+            returned.full, returned.printedBytes, returned.leftOutBytes,
         )
     }
 

@@ -29,6 +29,10 @@ internal class StoredRun(
     val stderr: String,
     val leftOut: Int,
     val files: List<StoredFile>,
+    /** Whether the program left no space in its work directory; what it printed and the files left out held these bytes. */
+    val full: Boolean = false,
+    val printedBytes: Long = 0,
+    val leftOutBytes: Long = 0,
 )
 
 /** One file of a [StoredRun]; [stored] is its name below `files/`. */

@@ -57,11 +57,18 @@ internal fun untar(bytes: ByteArray): List<Pair<String, String>> {
     return files
 }
 
-/** What the wrapper sends back for a program that ended with [exit]. */
-internal fun output(stdout: String = "", stderr: String = "", exit: Int = 0, files: Map<String, ByteArray> = emptyMap()): ByteArray =
+/** What the wrapper sends back for a program that ended with [exit] and left its work directory [full] or not. */
+internal fun output(
+    stdout: String = "",
+    stderr: String = "",
+    exit: Int = 0,
+    files: Map<String, ByteArray> = emptyMap(),
+    full: Boolean = false,
+): ByteArray =
     tar(
         listOf(
             TarEntry(".kait/exit", exit.toString().padStart(3, '0')),
+            TarEntry(".kait/full", if (full) "1" else "0"),
             TarEntry(".kait/stdout", stdout),
             TarEntry(".kait/stderr", stderr),
             TarEntry("out/", type = '5'),

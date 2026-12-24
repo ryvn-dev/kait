@@ -33,6 +33,7 @@ internal object Texts {
     fun outputTooLarge(limit: Long) = "The program was stopped: it sent back more than the ${size(limit)} of files a run may have. Write less."
 
     fun result(run: StoredRun, settings: DockerSettings, maxCharacters: Int): String = buildString {
+        if (run.full) append(full(run, settings.workSpace)).append('\n')
         append(
             when {
                 run.timedOut -> "The program was stopped after ${time(settings.timeout)}, its time limit. Make it do less."
@@ -44,7 +45,8 @@ internal object Texts {
         )
         val errors = minOf(run.stderr.length, maxOf(maxCharacters / 2, maxCharacters - run.stdout.length))
         val printed = minOf(run.stdout.length, maxCharacters - errors)
-        if (run.stdout.isEmpty() && run.stderr.isEmpty()) append(" It printed nothing.")
+        // What it printed may have found no space, so a full directory leaves open whether it printed.
+        if (run.stdout.isEmpty() && run.stderr.isEmpty() && !run.full) append(" It printed nothing.")
         if (run.stdout.isNotEmpty()) append("\nPrinted:\n").append(cutMiddle(run.stdout, printed).trimEnd('\n'))
         if (run.stderr.isNotEmpty()) append("\nPrinted to stderr:\n").append(cutMiddle(run.stderr, errors).trimEnd('\n'))
         if (run.files.isNotEmpty()) {
@@ -54,6 +56,14 @@ internal object Texts {
             append("\nLeft out of /work/out: ${number(run.leftOut.toLong())}. Only plain files directly in it are kept, at most ")
             append("$MAX_FILES, each with a name of its own that does not start with a dot.")
         }
+    }
+
+    private fun full(run: StoredRun, workSpace: Long): String {
+        val files = run.files.sumOf { it.size } + run.leftOutBytes
+        val advice = if (run.printedBytes >= files) "Print less, or write smaller or fewer files" else "Write smaller or fewer files, or print less"
+        return "The program filled its work directory: ${size(workSpace)}, shared by what it prints and every file in /work. " +
+            "What it printed takes ${number(run.printedBytes)} bytes, and its files in /work/out take ${number(files)} bytes. " +
+            "What no longer fitted is missing. $advice."
     }
 
     fun leftOut(count: Long, what: String): String = "\n[... ${number(count)} $what left out ...]\n"

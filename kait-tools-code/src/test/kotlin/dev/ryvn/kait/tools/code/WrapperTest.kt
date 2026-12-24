@@ -11,6 +11,7 @@ import kotlin.io.path.readText
 import kotlin.io.path.writeText
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
@@ -57,6 +58,20 @@ class WrapperTest {
         assertEquals("warned\n", returned.stderr)
         assertEquals(listOf("chart.txt" to "x".repeat(1000)), returned.files.map { it.name to it.path.readText() })
         assertEquals(2, returned.leftOut)
+        assertFalse(returned.full)
+    }
+
+    /** /dev/full stands for a full file system: every write to it fails with ENOSPC. What a full tmpfs does is a D test's. */
+    @Test
+    fun writeThatFindsNoSpaceAfterTheProgramIsReportedAsFull() {
+        assumeTrue(Files.exists(Path.of("/dev/full")), "This machine has no /dev/full, so the wrapper's probe was not run.")
+
+        val returned = run("import os; os.symlink('/dev/full', '.kait/probe'); print('done')")
+
+        assertTrue(returned.full)
+        assertEquals(0, returned.exitCode)
+        assertEquals("done\n", returned.stdout)
+        assertTrue(returned.complete)
     }
 
     @Test

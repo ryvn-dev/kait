@@ -25,6 +25,12 @@ internal class ReturnedOutput(
     val leftOut: Int,
     /** False when the stream ended early or was cut at the byte limit. */
     val complete: Boolean,
+    /** Whether the wrapper found no space left in the work directory after the program; false when it did not say. */
+    val full: Boolean,
+    /** The bytes of stdout and stderr together, those that were cut out of the middle included. */
+    val printedBytes: Long,
+    /** The bytes of the regular files among [leftOut]. */
+    val leftOutBytes: Long,
 )
 
 /**
@@ -46,6 +52,8 @@ private class OutputTar(private val input: CappedInput, private val into: Path, 
     private val printed = mutableMapOf<String, String>()
     private val files = mutableListOf<ReturnedFile>()
     private var leftOut = 0
+    private var printedBytes = 0L
+    private var leftOutBytes = 0L
 
     fun read(): ReturnedOutput {
         val complete = try {
@@ -55,7 +63,10 @@ private class OutputTar(private val input: CappedInput, private val into: Path, 
             false
         }
         val exitCode = printed[EXIT]?.trim()?.toIntOrNull()?.takeIf { it in 0..255 }
-        return ReturnedOutput(exitCode, printed[STDOUT].orEmpty(), printed[STDERR].orEmpty(), files, leftOut, complete)
+        return ReturnedOutput(
+            exitCode, printed[STDOUT].orEmpty(), printed[STDERR].orEmpty(), files, leftOut, complete,
+            full = printed[FULL]?.trim() == "1", printedBytes, leftOutBytes,
+        )
     }
 
     private fun entries() {
@@ -85,13 +96,15 @@ private class OutputTar(private val input: CappedInput, private val into: Path, 
 
     private fun entry(header: Header, renamed: Boolean) {
         val regular = header.type == '0' && !renamed
-        if (regular && header.name in setOf(EXIT, STDOUT, STDERR) && header.name !in printed) {
+        if (regular && header.name in setOf(EXIT, FULL, STDOUT, STDERR) && header.name !in printed) {
             printed[header.name] = printed(header.size)
+            if (header.name == STDOUT || header.name == STDERR) printedBytes += header.size
             return
         }
         val name = if (regular) plainName(header.name) else null
         if (name == null || files.size >= maxFiles || files.any { it.name == name }) {
             leftOut++
+            if (header.type == '0') leftOutBytes += header.size
             return
         }
         val path = into.resolve("file-${files.size}")
@@ -127,6 +140,7 @@ private class OutputTar(private val input: CappedInput, private val into: Path, 
 
     private companion object {
         const val EXIT = ".kait/exit"
+        const val FULL = ".kait/full"
         const val STDOUT = ".kait/stdout"
         const val STDERR = ".kait/stderr"
     }

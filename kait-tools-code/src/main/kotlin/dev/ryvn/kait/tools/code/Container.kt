@@ -16,12 +16,18 @@ private val ULIMITS = mapOf("nofile" to 256L, "core" to 0L, "msgqueue" to 0L)
 
 private const val TMP_OPTIONS = "rw,noexec,nosuid,nodev,size=16m"
 
-/** Unpacks the program, runs it for at most `$1` seconds, and sends back its exit code, its output and `/work/out`. */
+/**
+ * Unpacks the program, runs it for at most `$1` seconds, and sends back its exit code, its output and `/work/out`.
+ * `.kait/full` becomes 1 when four kilobytes no longer fit after the program. Both flags are written before it and changed
+ * in place, which needs no space.
+ */
 internal val WRAPPER = """
-    cd /work && mkdir in out .kait && printf 000 >.kait/exit && tar -xf - || exit 1
+    cd /work && mkdir in out .kait && printf 000 >.kait/exit && printf 0 >.kait/full && tar -xf - || exit 1
     timeout -s KILL "${'$'}1" python3 main.py >.kait/stdout 2>.kait/stderr </dev/null
     printf %03d "${'$'}?" 1<>.kait/exit
-    tar -cf - .kait/exit .kait/stdout .kait/stderr out
+    printf %04096d 0 2>/dev/null >.kait/probe; [ -s .kait/probe ] || printf 1 1<>.kait/full
+    rm -f .kait/probe
+    tar -cf - .kait/exit .kait/full .kait/stdout .kait/stderr out
 """.trimIndent()
 
 /** What a container needs besides `sh`; the probe prints each one the image lacks, or [READY]. */
