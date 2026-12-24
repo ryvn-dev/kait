@@ -642,12 +642,13 @@ before a model or tool is asked: with reason `StepRunning` while the
 lease of the write's start is live, and `StepOutcomeUnknown` after it
 (`ResumeOverOpenStepTest`).
 Tools are not kept with the request: they are the resuming agent's own.
-State in format 2, 3 or 4, which earlier builds wrote, is still read;
+State in the formats 2 to 5, which earlier builds wrote, is still read;
 in format 2 and 3 every call of a tool with an approval needs a person.
-Its next save is in format 5, and a build that knows only an earlier
-format refuses format 5 with KAIT-E138, so finish the turns that are
-open, or move every process that resumes them, before you go back to an
-older build.
+Its next save is in format 6, and a build that knows only an earlier
+format refuses that with KAIT-E138 and changes nothing: go on with the
+turn in a process of this version. The order of an upgrade, and what
+going back takes:
+[Upgrading JDBC tables](compatibility.md#upgrading-jdbc-tables).
 
 A turn with a conversation that stopped while it saved it does not ask
 the model again. If the conversation is still at the version the turn

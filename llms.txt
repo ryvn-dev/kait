@@ -534,7 +534,7 @@ roadmap.
 - docs/architecture.md — module graph from the build, and the path of one approved write
 - CHANGELOG.md — what each release adds and changes, with upgrade notes and known limitations
 - DESIGN.md — positioning, principles, milestones, the KAIT-E error table
-- docs/compatibility.md — tested JDK and Kotlin versions, stable and experimental API
+- docs/compatibility.md — tested JDK and Kotlin versions, stable and experimental API, the order of an upgrade with JDBC tables
 - docs/limitations.md — what Kait does not do in this release
 - examples/live-test — real-endpoint smoke test
 - examples/hello — the README's first program, one file

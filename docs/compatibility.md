@@ -266,10 +266,71 @@ removing the annotation in a release note, never silently.
 The API reference (`./gradlew apiDocs`, written to `build/api-docs`)
 shows `@ExperimentalKaitApi` on each experimental declaration.
 
+## Upgrading JDBC tables
+
+The order of an upgrade for an application that keeps runs or conversations in `kait-store-jdbc`. Every other page links
+here. An application that keeps no JDBC tables has nothing to move.
+
+Which version made the tables decides whether its processes may go on:
+
+| Tables made by | What `migrateSchema()` moves | Processes of that version |
+|---|---|---|
+| 0.2.0-alpha.2 | execution tables from version 6 to 7; conversation tables stay at version 2 | the ones already running may go on beside this version, before and after the move; one that starts after the move is refused with KAIT-E217 |
+| any earlier build | execution tables of version 3, 4 or 5 to version 7, conversation tables of version 1 to version 2 | stop every one before step 3 |
+
+1. **Look at the open turns.** The [query below](#open-turns-by-format) counts them by format. Finish what you can. A turn
+   that stays open goes on after the upgrade.
+2. **Back up all tables of the stores, taken together.**
+3. **Stop every process of a version earlier than 0.2.0-alpha.2.** Before you move conversation tables of version 1, also
+   [drain the versions callers hold](stores.md#moving-version-1-tables).
+4. **From one process of this version, call `migrateSchema()` on each store**, before `createSchema()`. This is the point
+   of no return. Each store moves in one transaction: until it commits, or when it fails or its process is killed, the
+   tables are the old ones and the old version starts on them as before. After it, the old version no longer starts on
+   them, and going back needs the backup.
+5. **Start the processes of this version**, one at a time if you like. Each calls `createSchema()` when it starts. Do not
+   let a process of 0.2.0-alpha.2 restart from here on. What the two versions make of each other's turns is in
+   [Two versions on one store](#two-versions-on-one-store).
+6. **When the last process of 0.2.0-alpha.2 has ended, call `migrateSchema()` again.** It fills the new columns of the
+   steps they stored. Until then `listRuns(idempotencyKey = ...)` does not find those writes.
+
+**Going back.** Before step 4 there is nothing to undo. After it, stop every process and restore the backup. The backup
+does not know what ran since: a turn that was open in it and went on afterwards asks and writes again when it is resumed.
+So first compare the outside system with the turns that were open.
+
+Tested on SQLite and PostgreSQL, from 0.2.0-alpha.2: its running processes go on beside this version after the move, one
+that starts then is refused, and a second move fills what they left empty (`TwoVersionTest`). This version goes on with
+the runs 0.2.0-alpha.2 stored (`ReleasedRunsTest`). A move killed at its statements leaves the old tables or the new ones,
+from version 3, 4, 5 and 6 (`KilledMigrationTest`). Not tested: a process of 0.2.0-alpha.2 that writes at the moment the
+tables move, which is what the move's lock is for, and processes of any earlier version beside this one.
+
+### Open turns by format
+
+For the default prefix; put your own in place of `kait_`. A child agent's turn is a row of its own. The row without a
+format counts the runs that hold no turn, such as a run scope.
+
+SQLite (its JSON functions are built in from 3.38):
+
+```sql
+SELECT json_extract(payload, '$.state.kaitTurn') AS turn_format, count(*) AS open_turns
+FROM kait_runs WHERE status <> 'finished' GROUP BY 1 ORDER BY 1;
+```
+
+PostgreSQL:
+
+```sql
+SELECT substring(payload from '"kaitTurn":([0-9]+)') AS turn_format, count(*) AS open_turns
+FROM kait_runs WHERE status <> 'finished' GROUP BY 1 ORDER BY 1;
+```
+
+This version stores turn format 6 and reads the formats 2 to 5 of earlier builds. 0.2.0-alpha.2 stores format 5, and
+cannot go on with a turn in format 6.
+
 ## Two versions on one store
 
-Processes of 0.2.0-alpha.2 and of this version work on one store while an
-application is upgraded one process at a time (`TwoVersionTest`). No
+Processes of 0.2.0-alpha.2 that already run and processes of this version
+work on one store while an application is upgraded one process at a time
+(`TwoVersionTest`); the order of the steps is in
+[Upgrading JDBC tables](#upgrading-jdbc-tables). No
 write is sent twice, and a call limit goes on counting where the other
 version stopped. This version stores a turn in format 6, which
 0.2.0-alpha.2 does not read:
@@ -277,8 +338,8 @@ version stopped. This version stores a turn in format 6, which
 - **A turn this version started or went on with is closed to
   0.2.0-alpha.2.** Listing its approvals, answering them and resuming it
   there fail with KAIT-E138 and change nothing; do it in a process of this
-  version. Before you go back to 0.2.0-alpha.2, finish these turns on
-  this version.
+  version. Before you stop the processes of this version and leave the
+  work to those of 0.2.0-alpha.2, finish these turns.
 - **A turn 0.2.0-alpha.2 stopped or paused** goes on with either version.
   This version stores it in format 6 before it runs a tool or asks the
   model for it. A resume that finds the turn waiting for the same

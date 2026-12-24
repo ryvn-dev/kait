@@ -328,13 +328,15 @@ and have callers load again.
 - Migrations. Kait gives you the DDL, not a migration framework.
   `createSchema()` refuses tables of another shape instead of changing
   them; `migrateSchema()` moves conversation tables of version 1 and
-  execution tables of version 3, 4 or 5 ([Schema checks](#schema-checks)).
-- Rolling upgrades across a schema change. Only `createSchema()` and
+  execution tables of version 3 to 6 ([Schema checks](#schema-checks)).
+- Rolling upgrades across every schema change. Only `createSchema()` and
   `migrateSchema()` read the schema version, not each read or write, so
-  a process of the earlier version that still runs after the move would
-  go on writing rows of the earlier shape. When a release changes the
-  schema version, stop every process that uses the tables, call
-  `migrateSchema()` once, then start only the new version.
+  a process of an earlier version that still runs after the move goes on
+  writing rows of the earlier shape. This version reads such rows of
+  0.2.0-alpha.2, so its running processes may go on; stop those of any
+  earlier version before the move. The order of the steps, and the one
+  after which going back needs the backup:
+  [Upgrading JDBC tables](compatibility.md#upgrading-jdbc-tables).
 - Pools and retention. Bring your own `DataSource`, and delete finished
   runs from a job of your own
   ([Deleting finished runs](#deleting-finished-runs)); delete or
@@ -1939,11 +1941,15 @@ fun `an upload the storage fails half way leaves no file`(): Unit = runBlocking 
 ## Schema checks
 
 Both stores write their marker row, `('conversation', 2)` or
-`('execution', 6)`, once. Within the same transaction `createSchema()`
-checks three things:
+`('execution', 7)`, once. The execution store writes a second one,
+`('execution_reads', 7)`: the oldest version whose code may use the
+tables. Within the same transaction `createSchema()` checks three
+things:
 
 - The marker row says this release's schema version: 2 for the
-  conversation tables, 6 for the execution tables. Conversation
+  conversation tables, 7 for the execution tables. Execution tables of a
+  later version are used as they are when their `execution_reads` row
+  says that this version may. Conversation
   version 2 adds the high-water table. Execution version 2
   is the first whose durable step intents carry a `boundTo` hash
   ([Binding a step to its input](durable-steps.md#binding-a-step-to-its-input));
@@ -1954,9 +1960,13 @@ checks three things:
   `expires_at`, with an index on the reference and one on the expiry;
   version 5 adds the `<prefix>run_leases` table and the steps column
   `start_epoch` ([Run leases](#run-leases)); version 6 adds the three
-  run record tables ([Run records](#run-records)).
-  Conversation tables that say 1 and execution tables that say 1, 2,
-  3, 4 or 5 are refused. With an execution marker row, `createSchema()`
+  run record tables ([Run records](#run-records)); version 7 adds the
+  steps columns `tool`, `idempotency_key`, `outcome` and `output`, the
+  stop request of a run, the note of an approval, the format of a run
+  record, and the tables of run configurations and of
+  [totals of limits](#totals-of-limits).
+  Conversation tables that say 1 and execution tables that say 1 to 6
+  are refused. With an execution marker row, `createSchema()`
   checks the marker and the tables before it creates anything. The conversation store creates its tables only
   when there is no marker row, and then refuses a conversation table
   that is already there: the versions of conversations deleted from
@@ -1984,22 +1994,24 @@ changed (`SqliteLockContentionTest`).
 Conversation tables of version 1 have a migration,
 `JdbcConversationStore.migrateSchema()`; see
 [Moving version 1 tables](#moving-version-1-tables). Execution tables
-of version 3, 4 or 5, written before this change, have one too:
+of version 3 to 6 have one too:
 `JdbcExecutionStore.migrateSchema()`, which the KAIT-E217 for them
-names. Call it once, from one process, with every writer stopped,
-before `createSchema()`, and start no process of the earlier version
-again afterwards. In one transaction, under an exclusive lock,
+names. Which processes to stop before it and when to call it:
+[Upgrading JDBC tables](compatibility.md#upgrading-jdbc-tables).
+In one transaction, under an exclusive lock,
 it moves version 3 tables to version 4: it adds the five approval
 columns, fills them for the approvals already stored (tenant,
 principal and expiry from the stored approval, and a new reference
 for each), creates the two indexes and moves the marker to 4. It then
 moves version 4 tables to version 5 with the statements in
 [Moving version 4 execution tables](#moving-version-4-execution-tables),
-and version 5 tables to version 6 with those in
-[Moving version 5 execution tables](#moving-version-5-execution-tables).
-Every run, step and approval stays as it was. Tables already at
-version 6 are checked and left alone, so calling it again does
-nothing. It runs Kotlin, not only SQL, because each
+version 5 tables to version 6 with those in
+[Moving version 5 execution tables](#moving-version-5-execution-tables)
+and version 6 tables to version 7 with those in
+[Moving version 6 execution tables](#moving-version-6-execution-tables).
+Every run, step and approval stays as it was. On tables already at
+version 7 it fills the columns that a process of 0.2.0-alpha.2 left
+empty and changes nothing else. It runs Kotlin, not only SQL, because each
 reference comes from a secure random source: a migration tool that
 manages your other tables cannot run it from `store.schema`. Execution
 tables of version 1 or 2 have no migration: change them yourself, or

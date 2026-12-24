@@ -497,10 +497,12 @@ pre-release: the API may change in any 0.x version.
   tables of 0.2.0-alpha.2 until then. The migration adds columns and two
   tables and removes nothing. It holds a lock while it reads every step:
   about 2 seconds for 100,000 steps on a laptop. Processes of
-  0.2.0-alpha.2 that are already running may go on meanwhile; one that
-  starts after it is refused (KAIT-E217). Call `migrateSchema()` again
-  when the last of them has ended: it fills the new columns of the steps
-  they stored. Going back to 0.2.0-alpha.2 needs the backup you took.
+  0.2.0-alpha.2 that are already running may go on beside this version;
+  one that starts after the move is refused (KAIT-E217). Stop those of an
+  earlier version before it. Going back after it needs a backup.
+  [Upgrading JDBC tables](docs/compatibility.md#upgrading-jdbc-tables) has the
+  steps in their order, with a query that counts the open turns by
+  format.
 - A turn (`start` and `resume`, experimental) is stored in format 6. It
   also holds how each call that ended is known to have ended, which calls
   of the reply write, which child runs it started and, once it finished,
@@ -508,8 +510,8 @@ pre-release: the API may change in any 0.x version.
   that includes the arguments and the idempotency key of each write, in
   clear text. A turn that 0.2.0-alpha.2 paused goes on, and is stored in
   format 6 before a tool runs or the model is asked for it. From then on
-  0.2.0-alpha.2 refuses it with KAIT-E138 and changes nothing, so finish
-  such turns before you go back
+  0.2.0-alpha.2 refuses it with KAIT-E138 and changes nothing: go on with
+  it in a process of this version
   ([compatibility](docs/compatibility.md#two-versions-on-one-store)).
 - A run's record (`runRecord`, experimental) is written in format 2 with
   transition table 2. Everything format 1 says is said the same way, a
