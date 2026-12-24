@@ -24,6 +24,7 @@ import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCNotification
 import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCRequest
 import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCResponse
 import io.modelcontextprotocol.kotlin.sdk.types.ListToolsResult
+import io.modelcontextprotocol.kotlin.sdk.types.McpException
 import io.modelcontextprotocol.kotlin.sdk.types.McpJson
 import io.modelcontextprotocol.kotlin.sdk.types.RPCError
 import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
@@ -46,6 +47,7 @@ import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -60,6 +62,7 @@ private class ScriptedPeer : Transport {
     var protocolVersion: String? = null
     var closeOnInitialize: Boolean = false
     var listsOnlyWithParams: Boolean = false
+    var refusesConnection: Boolean = false
     var callHandler: suspend (name: String, arguments: JsonObject) -> CallToolResult =
         { name, _ -> CallToolResult(content = listOf(TextContent("result of $name")), isError = false) }
     val sent = mutableListOf<JSONRPCMessage>()
@@ -79,6 +82,7 @@ private class ScriptedPeer : Transport {
     suspend fun dropConnection() = close()
 
     override suspend fun send(message: JSONRPCMessage, options: TransportSendOptions?) {
+        if (refusesConnection) throw McpException(-32603, "Error while sending message: Connection refused")
         sent += message
         when (message) {
             is JSONRPCNotification -> notifications += message.method
@@ -516,31 +520,119 @@ class McpPeerTest {
         assertTrue(text.contains("done"), text)
     }
 
+    private fun ScriptedPeer.calls(): List<JSONRPCRequest> = sent.filterIsInstance<JSONRPCRequest>().filter { it.method == "tools/call" }
+
+    /** One call of [toolName] through an agent: how it ended and what the model read of it. */
+    private suspend fun finished(imported: List<Tool>, toolName: String): Pair<ToolCallOutcome, String> {
+        val model = FakeModel.ofSteps(
+            FakeStep.toolCall(toolName, buildJsonObject { put("city", "Taipei") }),
+            FakeStep.reply("done"),
+        )
+        val agent = createAgent {
+            this.model = model
+            tools { addAll(imported) }
+        }
+        val outcome = agent.stream("go").toList().filterIsInstance<AgentEvent.ToolFinished>().single().outcome
+        return outcome to model.requests.last().messages.filterIsInstance<Message.ToolOutput>().joinToString("\n") { it.text }
+    }
+
     @Test
-    fun `a call after the connection is gone fails a read and leaves a write unknown, with the same words as any lost call`() = runTest {
+    fun `a write on a client without a transport is not sent and ends failed`() = runTest {
         val peer = ScriptedPeer()
         val imported = mcpTools<Unit>(connected(peer), readOnly = setOf("search")) { _, _, _ -> ToolDecision.Allow }
         peer.dropConnection()
-        suspend fun finished(toolName: String): Pair<ToolCallOutcome, String> {
-            val model = FakeModel.ofSteps(
-                FakeStep.toolCall(toolName, buildJsonObject { put("city", "Taipei") }),
-                FakeStep.reply("done"),
-            )
-            val agent = createAgent {
-                this.model = model
-                tools { addAll(imported) }
-            }
-            val outcome = agent.stream("go").toList().filterIsInstance<AgentEvent.ToolFinished>().single().outcome
-            return outcome to model.requests.last().messages.filterIsInstance<Message.ToolOutput>().joinToString("\n") { it.text }
+        assertEquals(ToolCallOutcome.Failed, finished(imported, "book").first)
+        assertEquals(0, peer.calls().size)
+    }
+
+    @Test
+    fun `a write that was not sent tells the model that nothing reached the server`() = runTest {
+        val peer = ScriptedPeer()
+        val imported = mcpTools<Unit>(connected(peer), readOnly = setOf("search")) { _, _, _ -> ToolDecision.Allow }
+        peer.dropConnection()
+        val text = finished(imported, "book").second
+        assertTrue(
+            "KAIT-E104: MCP tool 'book' was not called: the MCP client is not connected, so nothing was sent to the server." in text,
+            text,
+        )
+        assertFalse("KAIT-E123" in text, text)
+    }
+
+    @Test
+    fun `a write that was not sent and is called again carries a new key and reaches the server once`() = runTest {
+        val first = ScriptedPeer()
+        val second = ScriptedPeer()
+        val client = connected(first)
+        var asked = 0
+        val imported = mcpTools<Unit>(client, readOnly = setOf("search")) { _, _, _ ->
+            asked++
+            if (asked == 2) first.dropConnection()
+            if (asked == 3) client.connect(second)
+            ToolDecision.Allow
         }
-        val (readOutcome, readText) = finished("search")
-        assertEquals(ToolCallOutcome.Failed, readOutcome)
-        assertTrue("""KAIT-E104: MCP tool 'search' failed with MCP error -32000: "Not connected".""" in readText, readText)
-        val (writeOutcome, writeText) = finished("book")
-        assertEquals(ToolCallOutcome.Unknown, writeOutcome)
-        assertTrue("KAIT-E123" in writeText, writeText)
-        assertTrue("""The request ended with MCP error -32000: "Not connected".""" in writeText, writeText)
-        assertEquals(0, peer.sent.filterIsInstance<JSONRPCRequest>().count { it.method == "tools/call" })
+        val book = FakeStep.toolCall("book", buildJsonObject { put("city", "Taipei") })
+        val agent = createAgent {
+            model = FakeModel.ofSteps(book, book, book, FakeStep.reply("done"))
+            tools { addAll(imported) }
+        }
+        val outcomes = agent.stream("go").toList().filterIsInstance<AgentEvent.ToolFinished>().map { it.outcome }
+        assertEquals(listOf(ToolCallOutcome.Completed, ToolCallOutcome.Failed, ToolCallOutcome.Completed), outcomes)
+        val keys = (first.calls() + second.calls()).map { (it.params as JsonObject).getValue("_meta").jsonObject.getValue(IDEMPOTENCY_KEY_META) }
+        assertEquals(1, first.calls().size)
+        assertEquals(1, second.calls().size)
+        assertEquals(2, keys.toSet().size, "$keys")
+    }
+
+    @Test
+    fun `a write whose connection closes after the call was handed to the SDK stays unknown`() = runTest {
+        lateinit var peer: ScriptedPeer
+        peer = ScriptedPeer().apply {
+            callHandler = { _, _ ->
+                peer.dropConnection()
+                CompletableDeferred<CallToolResult>().await()
+            }
+        }
+        val imported = mcpTools<Unit>(connected(peer), readOnly = setOf("search")) { _, _, _ -> ToolDecision.Allow }
+        val (outcome, text) = finished(imported, "book")
+        assertEquals(ToolCallOutcome.Unknown, outcome)
+        assertTrue("KAIT-E123" in text && "The request ended with MCP error" in text, text)
+        assertEquals(1, peer.calls().size)
+    }
+
+    @Test
+    fun `a write the SDK refuses after Kait's own check stays unknown`() = runTest {
+        // What the SDK throws when the connection closes between Kait's look at the transport and its own.
+        val caller = object : McpToolCaller {
+            override suspend fun listTools(): List<McpTool> = listOf(ScriptedPeer.tool("book"))
+
+            override suspend fun callTool(name: String, arguments: JsonObject, idempotencyKey: String?): CallToolResult =
+                throw IllegalStateException("Not connected")
+        }
+        val imported = mcpTools<Unit>(caller, expose = null, readOnly = emptySet()) { _, _, _ -> ToolDecision.Allow }
+        val (outcome, text) = finished(imported, "book")
+        assertEquals(ToolCallOutcome.Unknown, outcome)
+        assertTrue("KAIT-E123" in text, text)
+    }
+
+    @Test
+    fun `a write over HTTP whose server refuses the connection stays unknown`() = runTest {
+        val peer = ScriptedPeer()
+        val imported = mcpTools<Unit>(connected(peer), readOnly = setOf("search")) { _, _, _ -> ToolDecision.Allow }
+        peer.refusesConnection = true
+        val (outcome, text) = finished(imported, "book")
+        assertEquals(ToolCallOutcome.Unknown, outcome)
+        assertTrue("""The request ended with MCP error -32603: "Error while sending message: Connection refused".""" in text, text)
+    }
+
+    @Test
+    fun `a read on a client without a transport fails as before`() = runTest {
+        val peer = ScriptedPeer()
+        val imported = mcpTools<Unit>(connected(peer), readOnly = setOf("search")) { _, _, _ -> ToolDecision.Allow }
+        peer.dropConnection()
+        val (outcome, text) = finished(imported, "search")
+        assertEquals(ToolCallOutcome.Failed, outcome)
+        assertTrue("""KAIT-E104: MCP tool 'search' failed with MCP error -32000: "Not connected".""" in text, text)
+        assertEquals(0, peer.calls().size)
     }
 
     @Test
@@ -586,5 +678,30 @@ class McpPeerTest {
         val client = connected(peer)
         client.close()
         assertFailsWith<Exception> { mcpTools<Unit>(client) }
+    }
+
+    @Test
+    fun `importing on a client without a transport says to connect it`() = runTest {
+        val peer = ScriptedPeer()
+        val client = connected(peer)
+        client.close()
+        val listed = peer.sent.size
+        val words = "KAIT-E104: MCP server's tools could not be listed: the MCP client is not connected. Call " +
+            "client.connect(transport) before mcpTools or pinnedMcpTools, and import again after a reconnect."
+        assertEquals(words, assertFailsWith<ToolException> { mcpTools<Unit>(client) }.message)
+        assertEquals(words, assertFailsWith<ToolException> { pinnedMcpTools<Unit>(client, pins = mapOf("search" to "sha256:" + "a".repeat(64))) }.message)
+        assertEquals(listed, peer.sent.size)
+    }
+
+    @Test
+    fun `importing from a server that refuses the connection quotes the MCP error and says what to check`() = runTest {
+        val peer = ScriptedPeer()
+        val client = connected(peer)
+        peer.refusesConnection = true
+        val words = "KAIT-E104: MCP server's tools could not be listed: MCP error -32603: " +
+            "\"Error while sending message: Connection refused\". Check that the server is running and can be reached, " +
+            "then import again."
+        assertEquals(words, assertFailsWith<ToolException> { mcpTools<Unit>(client) }.message)
+        assertEquals(words, assertFailsWith<ToolException> { pinnedMcpTools<Unit>(client, pins = mapOf("search" to "sha256:" + "a".repeat(64))) }.message)
     }
 }

@@ -82,7 +82,23 @@ private class ClientToolCaller(private val client: Client, callTimeout: Duration
             // The first page is asked for with empty params, not without: a server on MCP Kotlin SDK 0.2.0 or 0.3.0
             // answers a tools/list that has no params with an empty result.
             val request = ListToolsRequest(PaginatedRequestParams(cursor = cursor))
-            val page = client.listTools(request)
+            if (client.transport == null) {
+                throw ToolException(
+                    "tools/list",
+                    "MCP server's tools could not be listed: the MCP client is not connected. Call " +
+                        "client.connect(transport) before mcpTools or pinnedMcpTools, and import again after a reconnect.",
+                )
+            }
+            val page = try {
+                client.listTools(request)
+            } catch (e: McpException) {
+                throw ToolException(
+                    "tools/list",
+                    "MCP server's tools could not be listed: MCP error ${e.code}: ${quoted(e.message.orEmpty())}. Check " +
+                        "that the server is running and can be reached, then import again.",
+                    e,
+                )
+            }
             tools += page.tools
             val next = page.nextCursor ?: return tools
             if (!seenCursors.add(next)) {
@@ -103,26 +119,25 @@ private class ClientToolCaller(private val client: Client, callTimeout: Duration
         )
     }
 
-    override suspend fun callTool(name: String, arguments: JsonObject, idempotencyKey: String?): CallToolResult =
-        try {
-            client.callTool(
-                CallToolRequest(
-                    CallToolRequestParams(
-                        name = name,
-                        arguments = JsonObject(arguments.mapValues { numbersAsWritten(it.value) }),
-                        meta = idempotencyKey?.let { key -> RequestMeta(buildJsonObject { put(IDEMPOTENCY_KEY_META, key) }) },
-                    ),
+    override suspend fun callTool(name: String, arguments: JsonObject, idempotencyKey: String?): CallToolResult {
+        // Looked at before the SDK is called, and never read from what the SDK throws afterwards: only so is it a fact
+        // Kait holds itself that this request was not sent.
+        if (client.transport == null) throw NotConnected()
+        return client.callTool(
+            CallToolRequest(
+                CallToolRequestParams(
+                    name = name,
+                    arguments = JsonObject(arguments.mapValues { numbersAsWritten(it.value) }),
+                    meta = idempotencyKey?.let { key -> RequestMeta(buildJsonObject { put(IDEMPOTENCY_KEY_META, key) }) },
                 ),
-                callOptions,
-            )
-        } catch (e: IllegalStateException) {
-            // A client whose transport has closed refuses a request with a bare IllegalStateException, where a
-            // transport that is still open reports a lost server as an MCP error. One form for both, in the
-            // SDK's own code for a closed connection; any other IllegalStateException is not ours to rename.
-            if (client.transport != null) throw e
-            throw McpException(RPCError.ErrorCode.CONNECTION_CLOSED, e.message ?: "Not connected", cause = e)
-        }
+            ),
+            callOptions,
+        )
+    }
 }
+
+/** The client had no transport when a call was about to be made, so Kait did not make it and nothing was sent. */
+private class NotConnected : Exception("Not connected")
 
 /** [element] with each number as it was written, so the server gets the 19.90 a person approved and not 19.9. */
 @OptIn(ExperimentalSerializationApi::class)
@@ -306,6 +321,18 @@ private fun <C> register(
             val sent = if (writes) sentKey(key) else null
             val result = try {
                 caller.callTool(remote.name, arguments, idempotencyKey = sent)
+            } catch (e: NotConnected) {
+                // The one case where a write is known to have had no effect: Kait itself did not call the server.
+                if (sent != null) {
+                    throw ToolException(
+                        remote.name,
+                        "MCP tool '${remote.name}' was not called: the MCP client is not connected, so nothing was sent " +
+                            "to the server. Calling the tool again is a new call.",
+                        e,
+                    )
+                }
+                val said = "MCP error ${RPCError.ErrorCode.CONNECTION_CLOSED}: ${quoted(e.message.orEmpty())}"
+                throw ToolException(remote.name, "MCP tool '${remote.name}' failed with $said.", e)
             } catch (e: McpException) {
                 // The peer's words are told, and decide nothing: a write stays unknown whatever they say.
                 val said = "MCP error ${e.code}: ${quoted(e.message.orEmpty())}"

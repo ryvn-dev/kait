@@ -2,8 +2,9 @@
 
 This page lists what the test suite checks, section by section, and what it does not. Counts are `@Test` annotations in
 the tree. A disabled (`@Ignore`) or assumption-skipped test counts in its section. Every disabled one is named under
-[Disabled tests](#disabled-tests), and those that depend on where they run in the
-[threat model details](threat-model-details.md#tests-that-are-skipped). Update this page in the same commit that adds or
+[Disabled tests](#disabled-tests), those that depend on where they run in the
+[threat model details](threat-model-details.md#tests-that-are-skipped), and those skipped everywhere under
+[Skipped on every machine](#skipped-on-every-machine). Update this page in the same commit that adds or
 removes a test file, so that the ledger never claims coverage the tree does not have.
 
 ## Sections
@@ -17,7 +18,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 236 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 231 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 216 |
-| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 91 |
+| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 99 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 173 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 177 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
@@ -517,6 +518,10 @@ scenario closure.
       and structured content beside such a block and no text is left out and named too (`McpDroppedContentTest`).
     - A call ends at `callTimeout`, or at the SDK's minute without one, and a write that runs over ends Unknown
       (`McpPeerTest`).
+    - A write on a client that has no transport is not sent and ends Failed, and a repeat is a new call with a new key;
+      a write the transport or the SDK refuses, or whose connection closes after the call, stays Unknown (`McpPeerTest`).
+    - An import that cannot list the server's tools, on a client without a transport or when a `tools/list` request ends
+      with an MCP error, fails with KAIT-E104 and says what to do (`McpPeerTest`, `PinnedMcpToolsTest`).
     - An exported tool carries `readOnlyHint`, and one that needs a person's approval is refused at setup with nothing
       exported (`McpImportExportEdgeTest`).
 - I:
@@ -638,3 +643,15 @@ fails when this list and the annotations in the tree differ.
 - `SettlementProductTest.kt`:
   `a call to a child agent that threw is told once although its turn could not be finished`.
   A resume streams a call to a child agent again that threw, when the turn it ended was not finished.
+
+### Skipped on every machine
+
+Tests that an assumption skips wherever they run. They are not disabled and do not depend on the machine, so neither the
+list above nor the [threat model details](threat-model-details.md#tests-that-are-skipped) names them.
+
+- `ServiceIndexTest.kt` (`examples/doc-snippets`), three cases it takes from `PassageSearchContract`:
+  `a read by locator keeps to the documents it names and to the scope`,
+  `a read by locator returns what the scope has at that place` and
+  `the limit of a read by locator counts matches only`.
+  The contract skips its cases of a read by locator for an index that has no `fetchAt`, and the guide's example index
+  has none. They run for `InMemoryDocumentIndex` (`InMemoryDocumentIndexContractTest`).
