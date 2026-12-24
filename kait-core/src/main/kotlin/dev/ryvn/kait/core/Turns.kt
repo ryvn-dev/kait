@@ -808,7 +808,7 @@ internal fun requireCappedTools(middleware: List<AgentMiddleware<*>>, tools: Set
 /** True for the middleware Kait adds or provides whose hooks have no effect outside the run, unlike an application's. */
 internal fun AgentMiddleware<*>.isBuiltIn(): Boolean =
     this is RetryMiddleware<*> || this is ModelCallLimitMiddleware<*> || this is ToolCallLimitMiddleware<*> ||
-        this is BudgetMiddleware<*> || this is ChildRegistration<*>
+        this is BudgetMiddleware<*> || this is StoredBudgetMiddleware<*> || this is ChildRegistration<*>
 
 /** The step id of tool call [index] of model step [step] of a turn: where its approval and its write are recorded. */
 internal fun turnStepId(step: Int, index: Int): String = "tool-call:$step:$index"

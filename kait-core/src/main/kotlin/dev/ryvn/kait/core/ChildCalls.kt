@@ -67,6 +67,9 @@ internal class ChildTally(
     private val budgets: List<BudgetMiddleware<*>>,
     charged: ChildCharge,
 ) {
+    /** The token limits over every run that the parent and the runs above it count toward. */
+    val storedBudgets: List<StoredBudget> get() = parent.storedBudgets
+
     /** What of the child the parent counted so far; the parent saves it with its own counts. */
     @Volatile
     var charged: ChildCharge = charged

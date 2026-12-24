@@ -3,6 +3,7 @@ package dev.ryvn.kait.core
 import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.AgentState
 import dev.ryvn.kait.BudgetExceededException
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelRequest
@@ -21,8 +22,8 @@ import kotlinx.coroutines.currentCoroutineContext
  * without usage is estimated with [estimator], and so is the output of one reporting 0 output tokens for a reply with
  * text or tool calls. In the built-in runtime the run's tokens are counted in Long and its cost in Double, so the
  * limits hold past [Int.MAX_VALUE] tokens; the exception's usage saturates there. For a
- * ceiling shared by several runs, use [dev.ryvn.kait.withBudget]. The returned middleware's class is internal, so these parameters are
- * the only way to configure it.
+ * ceiling shared by several runs, use [dev.ryvn.kait.withBudget], or the overload with a key for runs in any process.
+ * The returned middleware's class is internal, so these parameters are the only way to configure it.
  */
 public fun <C> budgetMiddleware(
     maxTokens: Int? = null,
@@ -30,6 +31,38 @@ public fun <C> budgetMiddleware(
     pricing: TokenPricing? = null,
     estimator: TokenEstimator = TokenEstimator.Approximate,
 ): AgentMiddleware<C> = BudgetMiddleware(maxTokens, maxCost, pricing, estimator)
+
+/**
+ * Experimental: middleware enforcing a soft token ceiling over every run that [key] gives the same text, in every process on one
+ * execution store. Put the period in the key, and the total starts again with the next one:
+ *
+ * ```kotlin
+ * middleware { use(budgetMiddleware(maxTokens = 2_000_000, key = { user -> "tokens/${user.customerId}/${LocalDate.now()}" })) }
+ * ```
+ *
+ * The total, input and output tokens together, is in the store the run is kept in, or the agent's `executionStore` for a run that
+ * is not stored. It is read before each attempt of a model call and what the attempt used is added after it, an attempt that
+ * failed included when it is known to have used something, and counted as `budgetMiddleware(maxTokens)` counts it. A child
+ * agent's calls count toward the totals of the agents above it too, once when the key is the same.
+ *
+ * Guaranteed: a total that reached [maxTokens] stops the next model call of every run with that key, before the provider is asked,
+ * with [dev.ryvn.kait.LimitExceededException] (KAIT-E102). A store that does not count fails the first call with KAIT-E249, and one
+ * that did not take what an attempt used fails the call.
+ *
+ * Not guaranteed: no tokens are reserved, so calls in flight at the same time can each pass and take the total over [maxTokens]
+ * by what they use, and a process that stops between an attempt and its count leaves that attempt out. For money or anything a
+ * tool does, use `limitTotal`, which holds an amount before the call runs.
+ *
+ * A [maxTokens] that is not from 1 to 2^53, or an agent without an `executionStore`, fails with KAIT-E216 when the agent is built;
+ * a key that is blank, longer than 512 characters or has a NUL character fails the call with KAIT-E250. [estimator] counts
+ * what the provider did not report.
+ */
+@ExperimentalKaitApi
+public fun <C> budgetMiddleware(
+    maxTokens: Long,
+    key: (C) -> String,
+    estimator: TokenEstimator = TokenEstimator.Approximate,
+): AgentMiddleware<C> = StoredBudgetMiddleware(maxTokens, key, estimator)
 
 internal class BudgetMiddleware<C>(
     internal val maxTokens: Int?,

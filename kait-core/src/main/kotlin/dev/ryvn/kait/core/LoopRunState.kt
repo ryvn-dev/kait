@@ -53,6 +53,8 @@ internal class LoopRun(
     val limitNames: Map<String, String> = emptyMap(),
     /** Reads the whole text of the cut output that a step of this run keeps; null for a run whose store holds no steps of it. */
     val keptOutput: (suspend (StepKey) -> String?)? = null,
+    /** The token limits over every run that this run's model calls count toward, those of the runs above it first. */
+    val storedBudgets: List<StoredBudget> = emptyList(),
 ) : KaitRun(runId) {
     /** How each of the model's calls ended, and the child runs they handed work to. */
     val calls: RunCalls = RunCalls()

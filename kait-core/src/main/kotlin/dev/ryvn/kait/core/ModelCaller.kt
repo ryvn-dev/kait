@@ -44,6 +44,7 @@ internal class ModelCaller<C>(
     private val streamOnlyAcceptedText: Boolean = spec.streamOnlyAcceptedText
     private val maxProviderAttempts: Int = spec.maxProviderAttempts
     private val modelCallTimeout: Duration? = spec.modelCallTimeout
+    private val cleanupTimeout: Duration? = spec.cleanupTimeout
     private val retryMiddleware: List<AgentMiddleware<C>> = middleware.filter { it is RetryMiddleware<*> }
 
     /** [messages] as a request carries them: the [systemMessages] before them. */
@@ -108,6 +109,7 @@ internal class ModelCaller<C>(
             val run = currentCoroutineContext()[KaitRun] as? LoopRun
             // The budgets were checked before the call; a failed attempt of it may have used up what was left.
             if (charged.get() && run != null) for (budget in budgets) budget.check(run.tokens.get() + (providerUsage.get() ?: Usage()))
+            val totals = StoredCharges(run?.storedBudgets.orEmpty(), cleanupTimeout).also { it.check() }
             if (run != null && run.providerAttempts.incrementAndGet() > maxProviderAttempts) {
                 throw LimitExceededException(
                     "Run '${run.countedRunId}' reached its limit of $maxProviderAttempts provider attempts " +
@@ -139,7 +141,10 @@ internal class ModelCaller<C>(
                 // An answer that came after the cancellation is never used, so what it used is charged as a failed attempt's.
                 whileRunning(MODEL_CALL_RUNNING) { trace?.attempt(send) ?: send() }.also { currentCoroutineContext().ensureActive() }
             } catch (e: Throwable) {
-                if (chargeFailed(run, budgets, received, e, req.messages)) charged.set(true)
+                if (chargeFailed(run, budgets, received, e, req.messages)) {
+                    charged.set(true)
+                    received.response().let { totals.chargeFailed(e, it.usage, req.messages, it.message) }
+                }
                 throw e
             }
             val response = run?.above?.estimated(answered, req.messages) ?: answered
@@ -148,6 +153,7 @@ internal class ModelCaller<C>(
                 providerUsage.updateAndGet { current -> (current ?: Usage()) + reported }
             }
             RunBudget.charge(budgetedUsage(answered.usage, req.messages, answered.message, TokenEstimator.Approximate))
+            totals.charge(answered.usage, req.messages, answered.message)
             lastProvider.set(response)
             response
         }

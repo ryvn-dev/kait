@@ -16,6 +16,7 @@ import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.ConversationStore
 import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitConfigurationException
@@ -70,6 +71,7 @@ internal class RunLoop<C>(
 ) {
     private val model: ChatModel = spec.model
     private val checkpointer: Checkpointer? = spec.checkpointer
+    private val executionStore: ExecutionStore? = spec.executionStore
     private val maxSteps: Int = spec.maxSteps
     private val timeout: Duration? = spec.timeout
     private val temperature: Double? = spec.temperature
@@ -168,6 +170,8 @@ internal class RunLoop<C>(
             runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls,
             recorder = turn?.durable?.recorder, above = turn?.above, limitNames = limitNames,
             keptOutput = turn?.durable?.let { durable -> durable::keptOutput },
+            storedBudgets = turn?.above?.storedBudgets.orEmpty() +
+                storedBudgets(middleware, context, turn?.durable?.store ?: executionStore),
         )
         val scoped: suspend () -> AgentResult = {
             try {

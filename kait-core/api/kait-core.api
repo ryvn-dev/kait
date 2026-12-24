@@ -1,5 +1,7 @@
 public final class dev/ryvn/kait/core/BudgetMiddlewareKt {
+	public static final fun budgetMiddleware (JLkotlin/jvm/functions/Function1;Ldev/ryvn/kait/TokenEstimator;)Ldev/ryvn/kait/AgentMiddleware;
 	public static final fun budgetMiddleware (Ljava/lang/Integer;Ljava/lang/Double;Ldev/ryvn/kait/TokenPricing;Ldev/ryvn/kait/TokenEstimator;)Ldev/ryvn/kait/AgentMiddleware;
+	public static synthetic fun budgetMiddleware$default (JLkotlin/jvm/functions/Function1;Ldev/ryvn/kait/TokenEstimator;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
 	public static synthetic fun budgetMiddleware$default (Ljava/lang/Integer;Ljava/lang/Double;Ldev/ryvn/kait/TokenPricing;Ldev/ryvn/kait/TokenEstimator;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
 }
 
