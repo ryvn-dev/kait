@@ -114,6 +114,7 @@ The experimental turn routes (`kaitTurns`) map a failure as the JSON and SSE rou
 | `ApprovalDecided` | 409 | approval_decided | false |
 | `StepRunning` | 409 | step_running | true |
 | `StepOutcomeUnknown` | 409 | unknown_outcome | false |
+| `StopRequested` | 409 | stop_requested | false |
 
 `RunNotFound` is both a turn that does not exist and another principal's turn. The body is the same, so a caller cannot
 learn that a run id is in use. This row and the `RunFinished` row are for a conflict about the turn's own run. One about
@@ -128,7 +129,8 @@ never runs that write again. It answers with the write's result once recorded, o
 After a write ran in the same request, it is not retryable either, like every other row.
 
 The turn routes answer 401 `unauthorized` without a principal, even when `allowAnonymous` is set, or, with the plugin's
-`tenantOf`, without a tenant. They answer 400 `bad_request` for an invalid run id, chat request or decision body. The
+`tenantOf`, without a tenant. They answer 400 `bad_request` for an invalid run id, chat request, decision body or
+stop body, which may hold `resumable` and `reason` only. The
 code is `KAIT-E142` for decision `arguments` over 1048576 characters or nesting objects and arrays deeper than 64 levels.
 
 On the approver routes (`/approvals/{approvalRef}`), `ApproverRefused` answers as `RunNotFound` does, 404 `not_found`
@@ -152,8 +154,8 @@ The run routes also answer 404 `not_found` for a run the principal cannot see an
 or event cursor.
 
 Every other KAIT code (KAIT-E107, KAIT-E118 to KAIT-E120, KAIT-E122, KAIT-E125, KAIT-E127, KAIT-E132 to KAIT-E135,
-KAIT-E137, KAIT-E138, KAIT-E143, KAIT-E146 to KAIT-E148, KAIT-E207, KAIT-E209 to KAIT-E223, and KAIT-E248 to
-KAIT-E250) falls back by outcome.
+KAIT-E137, KAIT-E138, KAIT-E143, KAIT-E146 to KAIT-E148, KAIT-E207, KAIT-E209 to KAIT-E223, KAIT-E248 to
+KAIT-E250, KAIT-E252 and KAIT-E253) falls back by outcome.
 Configuration errors return HTTP 500 with error type `configuration_error`, and other failures return HTTP 500 with error
 type `kait_error`. Both are not retryable and keep their KAIT code in the body. A failure that is not a Kait exception
 returns HTTP 500, error type `internal_error`, no code, and no internal detail.
