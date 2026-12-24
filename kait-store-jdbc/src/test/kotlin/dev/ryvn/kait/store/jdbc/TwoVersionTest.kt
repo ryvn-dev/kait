@@ -193,6 +193,31 @@ abstract class TwoVersionTest {
         }
     }
 
+    @TestFactory
+    fun aRunWithReadChildrenRowsIsToTheReleasedVersionARunWithReadSteps() = Build.entries.map { goesOn ->
+        DynamicTest.dynamicTest("$goesOn goes on") {
+            val turn = Turn(Errand.Payment)
+            val asked = turn.pausedBy(Current)
+            val kept = newest.must("readChildren", turn.run)
+            assertEquals("x: 3 of a at x, y: 1 of a at y", kept.text("kept"))
+            assertEquals(2, kept.getValue("asked").jsonPrimitive.int)
+            val rows = listOf("reserve/x@1", "reserve/y@1", "reserve@1")
+            val before = turn.view(Current)
+            assertEquals(turn.view(Released).getValue("run"), before.getValue("run"), "the released version reads the rows this build stored")
+            assertEquals("KAIT-E133", worker(goesOn).ask("scope", turn.run).text("refused"), "a durable step under the id of the kept keys")
+            assertEquals(before.getValue("run"), turn.view(Current).getValue("run"), "a refused step changes only the run's record")
+
+            val finished = worker(goesOn).must("resume", turn.run, "errand" to turn.errand, "approve" to asked)
+
+            assertEquals("completed", finished.text("turn"), "as docs/compatibility.md says of a read step")
+            turn.assertFinished("done: paid a", "pay:${turn.run}:a")
+            for (row in rows) assertEquals(before.step(row), turn.view(Current).step(row), "the record of $row")
+            val again = newest.must("readChildren", turn.run)
+            assertEquals(kept.text("kept"), again.text("kept"), "a later entry of this build returns what was kept")
+            assertEquals(0, again.getValue("asked").jsonPrimitive.int, "and asks no branch")
+        }
+    }
+
     @Test
     fun theReleasedVersionFinishesATurnPausedByARuleOverTheTurnsTotalWithoutThatRule() {
         val turn = Turn(Errand.Installments)

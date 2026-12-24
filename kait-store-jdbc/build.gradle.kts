@@ -26,6 +26,7 @@ dependencies {
     testImplementation(project(":kait-core"))
     testImplementation(project(":kait-middleware"))
     testImplementation(project(":kait-test"))
+    testImplementation(project(":kait-strategies"))
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.sqlite.jdbc)
