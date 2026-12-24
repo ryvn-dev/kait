@@ -768,9 +768,9 @@ it an agent keeps files in the file store of its execution store, which `InMemor
 kept (`KaitConfigurationException`, experimental).
 
 **What to do:** Call `toolFile` in the handler of a `readTool` or `writeTool` that the agent runs, on the handler's own
-coroutine or one started in it, and return the part in `ToolContent(text, parts = ...)`. Code that runs elsewhere, such
-as a thread pool of your own or a test that calls the handler's function directly, hands the bytes to the handler
-first; see [Files](guide/files.md).
+coroutine or one started in it, and return the part with `ToolContent(text).withParts(listOf(part))`. Code that runs
+elsewhere, such as a thread pool of your own or a test that calls the handler's function directly, hands the bytes to
+the handler first; see [Files](guide/files.md).
 
 ### KAIT-E251
 

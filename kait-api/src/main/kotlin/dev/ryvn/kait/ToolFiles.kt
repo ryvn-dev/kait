@@ -52,5 +52,5 @@ private suspend fun toolFiles(): ToolFiles = currentCoroutineContext()[ToolFiles
     "KAIT-E248",
     "toolFile was called outside a tool handler of an agent's run, so there is no run to keep the file under and nothing " +
         "was kept. Call it in the handler of a readTool or writeTool that the agent runs, on the handler's own coroutine " +
-        "or one started in it, and return the part in ToolContent(text, parts = ...).",
+        "or one started in it, and return the part with ToolContent(text).withParts(listOf(part)).",
 )
