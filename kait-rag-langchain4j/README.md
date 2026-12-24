@@ -78,13 +78,13 @@ Run the contract on yours, as in [Your own index](../docs/guide/retrieval.md#you
 
 ### PostgreSQL with pgvector
 
-`PgVectorEmbeddingStore` of `langchain4j-pgvector` 1.25.0-beta35 filters after the vector index has ranked. On
-pgvector 1.0.0 and PostgreSQL 17, beside a tenant of 5,000 passages:
+`PgVectorEmbeddingStore` of `langchain4j-pgvector` 1.25.0-beta35 filters after the vector index has ranked. What the
+contract showed on pgvector 1.0.0 and PostgreSQL 17, with a small scope beside a much larger one:
 
 - **A table without a vector index holds the contract**, in each of the store's metadata forms (`COMBINED_JSON`,
   `COMBINED_JSONB`, `COLUMN_PER_KEY`). The search is exact. Keep `useIndex(false)`, the store's default, and create no
   vector index yourself.
-- **With an HNSW index that PostgreSQL uses**, `fetch` returned null for 5 of 200 passages that exist. With
+- **With an HNSW index that PostgreSQL uses**, `fetch` returned null for some passages that exist. With
   `hnsw.iterative_scan = off`, or with a tenant larger than `hnsw.max_scan_tuples`, a scope with few passages gets an
   empty page from a search, null from `fetch` and nothing from `fetchAt`.
 - **With an IVFFlat index** (`useIndex(true)`), the same happens whenever PostgreSQL uses the index, and a table that
