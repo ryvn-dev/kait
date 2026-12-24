@@ -530,4 +530,38 @@ abstract class ReadChildrenCases {
         val later = scope(openStore()) { readChildren<String>("ask", 1, "the rates", child("a", never), child("b", never), child("c", never), keep = Keep.first(2)) }
         assertEquals(returned.first(), later)
         assertNotNull(row(openStore(), "ask"))
-    }}
+    }
+
+    @Test
+    fun `a worker that finds the run moved on by another does not wait for a branch that never answers`() = runTest {
+        val clock = ownClock()
+        val letB = CompletableDeferred<Unit>()
+        val letC = CompletableDeferred<Unit>()
+        val second = async {
+            runCatching {
+                scope(openStore(clock)) { readChildren<String>("ask", 1, "the rates", child("a", never), child("b", letB), child("c", letC), keep = Keep.first(2)) }
+            }
+        }
+        testScheduler.runCurrent()
+        assertEquals(mapOf("a" to 1, "b" to 1, "c" to 1), askedTimes(), "the second worker is in its three branches")
+
+        val first = runCatching {
+            scope(openStore(clock)) { readChildren<String>("ask", 1, "the rates", "a" to { "answer of a" }, "b" to { "answer of b" }, child("c", never), keep = Keep.first(2)) }
+        }
+        letC.complete(Unit)
+        testScheduler.runCurrent()
+        letB.complete(Unit)
+        val results = listOf(first, second.await())
+
+        val returned = results.mapNotNull { it.getOrNull() }
+        assertTrue(returned.isNotEmpty(), "one worker returns: $results")
+        assertEquals(1, returned.map { it.keys }.toSet().size, "the workers that return agree: $results")
+        for (failure in results.mapNotNull { it.exceptionOrNull() }) {
+            val reported = failure is ReadStepNotStoredException ||
+                (failure as? ExecutionConflictException)?.reason in setOf(ExecutionConflictReason.StaleVersion, ExecutionConflictReason.StepRunning)
+            assertTrue(reported, "the other worker reports that it stored nothing: $failure")
+        }
+        val later = scope(openStore(clock)) { readChildren<String>("ask", 1, "the rates", child("a", never), child("b", never), child("c", never), keep = Keep.first(2)) }
+        assertEquals(returned.first(), later)
+    }
+}
