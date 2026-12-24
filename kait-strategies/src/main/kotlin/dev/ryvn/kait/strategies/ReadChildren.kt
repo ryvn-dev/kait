@@ -230,7 +230,7 @@ private class Join<T>(
                 )
             }
         }
-        return when (val end = verdict) {
+        return when (val end = checkNotNull(verdict)) {
             is Verdict.Kept -> end.keys
             is Verdict.Failed -> throw end.failure
         }
