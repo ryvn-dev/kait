@@ -123,15 +123,24 @@ public class Passage private constructor(
 
 /**
  * Experimental: one page of search results, best match first. No passages means the search finished and found
- * nothing; it never stands for a failure. A page without passages has no [nextCursor].
+ * nothing, unless [mayBeIncomplete] is true; it never stands for a failure. A page without passages has no [nextCursor].
  */
 @ExperimentalKaitApi
-public class PassagePage(
+public class PassagePage private constructor(
     /** The passages found, best match first. */
     public val passages: List<Passage>,
     /** Cursor for the next page of the same query in the same scope, or null when this is the last. */
-    public val nextCursor: String? = null,
+    public val nextCursor: String?,
+    /**
+     * True when the index may not have looked at every passage of the scope, as one that ranks approximately: a match can
+     * be missing from this page. With no passage on it, [searchTools] then tells the model so, not that nothing matched.
+     */
+    public val mayBeIncomplete: Boolean,
 ) {
+    /** A page of a search that looked at every passage of the scope; [withMayBeIncomplete] marks one that may not have. */
+    public constructor(passages: List<Passage>, nextCursor: String? = null) :
+        this(passages, nextCursor, mayBeIncomplete = false)
+
     init {
         require(passages.isNotEmpty() || nextCursor == null) {
             "A page without passages has a next cursor. An empty page means nothing was found: return it without a cursor."
@@ -139,17 +148,24 @@ public class PassagePage(
     }
 
     /** Returns a copy with [passages] replaced. */
-    public fun withPassages(passages: List<Passage>): PassagePage = PassagePage(passages, nextCursor)
+    public fun withPassages(passages: List<Passage>): PassagePage = PassagePage(passages, nextCursor, mayBeIncomplete)
 
     /** Returns a copy with [nextCursor] replaced. */
-    public fun withNextCursor(nextCursor: String?): PassagePage = PassagePage(passages, nextCursor)
+    public fun withNextCursor(nextCursor: String?): PassagePage = PassagePage(passages, nextCursor, mayBeIncomplete)
+
+    /** Returns a copy with [mayBeIncomplete] replaced. */
+    public fun withMayBeIncomplete(mayBeIncomplete: Boolean): PassagePage = PassagePage(passages, nextCursor, mayBeIncomplete)
 
     override fun equals(other: Any?): Boolean =
-        other is PassagePage && passages == other.passages && nextCursor == other.nextCursor
+        other is PassagePage &&
+            passages == other.passages &&
+            nextCursor == other.nextCursor &&
+            mayBeIncomplete == other.mayBeIncomplete
 
-    override fun hashCode(): Int = listOf(passages, nextCursor).hashCode()
+    override fun hashCode(): Int = listOf(passages, nextCursor, mayBeIncomplete).hashCode()
 
-    override fun toString(): String = "PassagePage(passages=$passages, nextCursor=$nextCursor)"
+    override fun toString(): String =
+        "PassagePage(passages=$passages, nextCursor=$nextCursor, mayBeIncomplete=$mayBeIncomplete)"
 }
 
 /**
@@ -320,7 +336,9 @@ public enum class PassageAbility {
  * - The scope is joined with AND to every other condition, inside the index: filtering the best hits afterwards loses
  *   passages. It applies to each call again, [fetch], [fetchAt] and later pages included; a cache has the scope in its
  *   key.
- * - An empty page means nothing was found. Any failure throws, a partial one too; it is never an empty page.
+ * - An empty page means nothing was found. Any failure throws, a partial one too; it is never an empty page. An index
+ *   that may pass over passages without an error, such as an approximate one, marks its pages with
+ *   [PassagePage.withMayBeIncomplete].
  * - Calls run concurrently, for different callers.
  */
 @ExperimentalKaitApi
@@ -336,7 +354,8 @@ public interface PassageSearch {
      * Returns at most [limit] (1 or more) passages in [scope] that match [query], best first. [cursor] is null for
      * the first page, then [PassagePage.nextCursor] of the page before, with the same [query] and [scope]: a cursor
      * of another query or scope, or one this index did not make, throws [CursorRefusedException] ([PassageCursor]
-     * does that check).
+     * does that check). A page that may lack a match because the index did not look at every passage of [scope] says so
+     * with [PassagePage.mayBeIncomplete].
      */
     public suspend fun search(query: String, scope: SearchScope, limit: Int, cursor: String? = null): PassagePage
 

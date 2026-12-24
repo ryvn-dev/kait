@@ -152,10 +152,12 @@ public final class dev/ryvn/kait/rag/PassagePage {
 	public fun <init> (Ljava/util/List;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMayBeIncomplete ()Z
 	public final fun getNextCursor ()Ljava/lang/String;
 	public final fun getPassages ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+	public final fun withMayBeIncomplete (Z)Ldev/ryvn/kait/rag/PassagePage;
 	public final fun withNextCursor (Ljava/lang/String;)Ldev/ryvn/kait/rag/PassagePage;
 	public final fun withPassages (Ljava/util/List;)Ldev/ryvn/kait/rag/PassagePage;
 }

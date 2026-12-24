@@ -82,6 +82,9 @@ internal object PgVectorDatabase {
         else -> error("$INDEX_VARIABLE is '$named'; use none, hnsw or ivfflat.")
     }
 
+    /** True when a search of this run compares the query with every passage. */
+    val exact: Boolean = index == VectorIndex.None
+
     private val settings: List<String> = System.getenv(SETTINGS_VARIABLE).orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
     private val bulkTables = ConcurrentHashMap<MetadataStorageMode, String>()

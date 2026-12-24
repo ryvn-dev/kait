@@ -10,7 +10,7 @@ The rules:
 1. Every search has a scope. You build a `SearchScope` from the run context, never from model output or a request body. A
    passage is found only if it was stored with every pair of the scope. There is no scope for "everything".
 2. Empty is not failed. No passages means that nothing matched. A search that fails throws, and the model reads an error
-   that says so.
+   that says so. An index that may not have looked at every passage marks its page, and the model reads that instead.
 3. Sources are not citations. Sources are what the tools returned. Citations are what the answer claims. Compare them
    with `citationsWithoutSource`: nothing does it for you. It does not check that a passage supports the sentence.
 4. A document can hold instructions for the model. The tools mark passages as quoted text, which does not stop a model
@@ -169,6 +169,10 @@ Give the index to `searchTools` like any other. `put` splits and embeds the docu
   your model.
 - The pages of one query together have at most `maxMatches` passages (50). For a page after them the model reads an error
   that says more may match.
+- A store with an approximate vector index can miss passages of a small scope without an error. Kait cannot see which kind
+  of store it has, so a search that finds nothing tells the model that a passage may have been missed. Set
+  `searchesEveryPassage = true` when the store has no vector index: then it says that nothing matched. `read_passage` and
+  `read_at` have no such mark, and can call a place empty that is not.
 
 [Its README](../../kait-rag-langchain4j/README.md) says what the store has to do and what the index cannot see.
 
@@ -207,11 +211,12 @@ class ServiceIndex(private val client: SearchClient) : PassageSearch {
 ```
 
 `SearchClient` and `StoredRecord` stand for your service's client. Let its exceptions through: an empty page in a
-`catch` tells the model that the documents hold nothing.
+`catch` tells the model that the documents hold nothing. When your service ranks approximately, or answers before every
+part of it has, return the page with `withMayBeIncomplete(true)`.
 
 `PassageSearchContract` is a JUnit 5 test class that checks these rules on any index. Its cases are two tenants with the
-same text, a forged id, a cursor of another scope and a cache that forgets the scope, and more for the optional functions
-your index has. Add `testImplementation(testFixtures("io.github.ryvn-dev:kait-rag:$kaitVersion"))` and JUnit Jupiter, and
+same text, a forged id, a cursor of another scope, a cache that forgets the scope, and a small tenant beside one of 200
+passages, which must be found whole or on a marked page. There are more for the optional functions your index has. Add `testImplementation(testFixtures("io.github.ryvn-dev:kait-rag:$kaitVersion"))` and JUnit Jupiter, and
 run it against a real instance of your service:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/retrieval/ServiceIndexTest.kt#contract -->

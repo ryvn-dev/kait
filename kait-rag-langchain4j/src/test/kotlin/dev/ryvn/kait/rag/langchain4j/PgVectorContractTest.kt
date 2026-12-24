@@ -17,7 +17,7 @@ abstract class PgVectorContract(private val mode: MetadataStorageMode) : Passage
     override suspend fun searchOver(documents: List<StoredDocument>): PassageSearch {
         PgVectorDatabase.assumeAvailable()
         val table = PgVectorDatabase.tableWithBulk(mode)
-        val index = LangChain4jDocumentIndex(PgVectorDatabase.store(table, mode), SpreadModel())
+        val index = LangChain4jDocumentIndex(PgVectorDatabase.store(table, mode), SpreadModel(), searchesEveryPassage = PgVectorDatabase.exact)
         documents.forEach { index.put(it.documentId, listOf(DocumentPart(it.text, it.locator)), it.scope) }
         return index
     }

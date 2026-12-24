@@ -304,6 +304,13 @@ pre-release: the API may change in any 0.x version.
   it out, so an answer that cites it shows in
   `citationsWithoutSource`. `kait-rag-pdf` uses both for its report of
   pages without text.
+- `kait-rag` (experimental): `PassagePage.mayBeIncomplete`, set with
+  `withMayBeIncomplete(true)`, says that an index may not have looked at
+  every passage. When such a search finds nothing, the model reads that a
+  passage may have been missed, not that nothing matched.
+  `PassageSearchContract` has a case for it. `LangChain4jDocumentIndex`
+  marks every page unless you set `searchesEveryPassage = true`, which is
+  right for a store without an approximate vector index.
 - `kait-rag` (experimental): three more read tools from `searchTools`,
   each offered only over an index that can do it. `find_text` gives every
   passage with a word or phrase as written, and first how many there are;

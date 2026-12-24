@@ -174,6 +174,43 @@ class SearchToolsTest {
     }
 
     @Test
+    fun `an index that may have missed a passage is not reported as finished`() = runTest {
+        val scope = SearchScope("tenant" to "acme")
+        val rent = Passage("lease#0", "lease", "page 1", "The rent is 900.", scope)
+        val scan = Passage("note", "note", "about the documents", "Page 2 could not be read.", scope).withCitable(false)
+        val pages = ArrayDeque(listOf(emptyList(), listOf(scan), listOf(rent)).map { PassagePage(it).withMayBeIncomplete(true) })
+        val model = FakeModel.ofSteps(
+            FakeStep.toolCall("search", """{"query":"rent"}"""),
+            FakeStep.toolCall("search", """{"query":"rent"}"""),
+            FakeStep.toolCall("search", """{"query":"rent"}"""),
+            FakeStep.reply("done"),
+        )
+
+        val outputs = agentOver(ScriptedSearch { pages.removeFirst() }, model).invoke("rent?", User("acme")).outputs()
+
+        assertTrue(outputs.none { it.isError })
+        for (nothing in outputs.take(2)) {
+            assertEquals(
+                "No passage was found, but the index may not have looked at every passage: the documents can hold one that " +
+                    "matches. Do not answer that they do not. Try other words.",
+                nothing.json().string("note"),
+            )
+        }
+        assertNull(outputs.last().json().string("note"))
+    }
+
+    @Test
+    fun `a changed copy of a page keeps its mark`() {
+        val page = PassagePage(emptyList()).withMayBeIncomplete(true)
+
+        assertFalse(PassagePage(emptyList()).mayBeIncomplete)
+        assertNotEquals(PassagePage(emptyList()), page)
+        assertTrue(page.withPassages(emptyList()).mayBeIncomplete)
+        assertTrue(page.withNextCursor(null).mayBeIncomplete)
+        assertEquals(PassagePage(emptyList()), page.withMayBeIncomplete(false))
+    }
+
+    @Test
     fun `the model pages with the cursor and a cursor of another query is refused with the way on`() = runTest {
         repeat(3) { index.put("note-$it", "The rent is $it.", SearchScope("tenant" to "acme")) }
         val cursors = mutableListOf<String?>()

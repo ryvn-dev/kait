@@ -38,7 +38,12 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
 - Retrieval is the experimental `kait-rag`: read tools
   with a scope for each caller, over an index of your own or a small
   in-memory one that matches words ([guide](guide/retrieval.md)). The
-  exact search takes literal text, not regular expressions. Kait
+  exact search takes literal text, not regular expressions. An index
+  that ranks approximately can miss a passage without an error: a
+  ranked search over a page marked `mayBeIncomplete` then says so when it
+  finds nothing, but a read by id or by place has no such mark and says
+  that nothing is there, and Kait cannot tell when an index of your own
+  should have set it. Kait
   has no embeddings and no vector store of its own, and the tokens of an
   embedding model your index calls are not counted in usage or
   `withBudget`. The modules around it are experimental:

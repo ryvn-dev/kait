@@ -41,6 +41,8 @@ private suspend fun LangChain4jDocumentIndex.texts(query: String, scope: SearchS
  * and a store something else filled, in a table that also holds a large tenant whose passages rank above the others.
  */
 abstract class PgVectorScope(private val mode: MetadataStorageMode) {
+    private val nothing = PassagePage(emptyList()).withMayBeIncomplete(!PgVectorDatabase.exact)
+
     @BeforeTest
     fun database() {
         PgVectorDatabase.assumeAvailable()
@@ -48,7 +50,13 @@ abstract class PgVectorScope(private val mode: MetadataStorageMode) {
 
     /** A new index object over the table with the large tenant, as a process that just started has. */
     private fun index(table: String = PgVectorDatabase.tableWithBulk(mode), minScore: Double = 0.0, maxMatches: Int = 50) =
-        LangChain4jDocumentIndex(PgVectorDatabase.store(table, mode), SpreadModel(), minScore = minScore, maxMatches = maxMatches)
+        LangChain4jDocumentIndex(
+            PgVectorDatabase.store(table, mode),
+            SpreadModel(),
+            minScore = minScore,
+            maxMatches = maxMatches,
+            searchesEveryPassage = PgVectorDatabase.exact,
+        )
 
     @Test
     fun `a small tenant's passage is found by search, fetch and fetchAt although a large tenant's passages rank above it`(): Unit = runBlocking {
@@ -160,14 +168,14 @@ abstract class PgVectorScope(private val mode: MetadataStorageMode) {
     fun `nothing stored yet and nothing in the scope are empty pages`(): Unit = runBlocking {
         val table = PgVectorDatabase.emptyTable(mode)
 
-        assertEquals(PassagePage(emptyList()), index(table).search("rent", acme, limit = 5))
+        assertEquals(nothing, index(table).search("rent", acme, limit = 5))
         index(table).put("lease.pdf", pages("The rent is 1500 euros."), globex)
         val restarted = index(table)
-        assertEquals(PassagePage(emptyList()), restarted.search("rent", acme, limit = 5))
+        assertEquals(nothing, restarted.search("rent", acme, limit = 5))
         assertEquals(emptyList<Passage>(), restarted.fetchAt("page 1", acme, limit = 5))
         assertEquals(emptyList<Passage>(), restarted.fetchAt("page 1", globex, limit = 5, documentIds = emptySet()))
         assertNull(restarted.fetch("lease.pdf#0-000000000000", acme))
-        assertEquals(PassagePage(emptyList()), index().search("rent", acme, limit = 5), "beside a large tenant")
+        assertEquals(nothing, index().search("rent", acme, limit = 5), "beside a large tenant")
     }
 
     @Test
@@ -229,7 +237,7 @@ abstract class PgVectorScope(private val mode: MetadataStorageMode) {
 
         index.remove("lease.pdf", acme)
 
-        assertEquals(PassagePage(emptyList()), index.search("the rent", acme, limit = 1, cursor))
+        assertEquals(nothing, index.search("the rent", acme, limit = 1, cursor))
     }
 
     @Test

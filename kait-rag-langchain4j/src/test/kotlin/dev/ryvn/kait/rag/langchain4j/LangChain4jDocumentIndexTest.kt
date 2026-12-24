@@ -57,7 +57,7 @@ private val globex = SearchScope("tenant" to "globex")
 private val acmeNorth = SearchScope("tenant" to "acme", "project" to "north")
 
 private fun indexOver(store: EmbeddingStore<TextSegment>, minScore: Double = 0.0, maxMatches: Int = 50) =
-    LangChain4jDocumentIndex(store, WordModel(), minScore = minScore, maxMatches = maxMatches)
+    LangChain4jDocumentIndex(store, WordModel(), minScore = minScore, maxMatches = maxMatches, searchesEveryPassage = true)
 
 private fun pages(vararg texts: String) = texts.mapIndexed { i, text -> DocumentPart(text, "page ${i + 1}") }
 
@@ -295,6 +295,24 @@ class LangChain4jDocumentIndexTest {
         assertEquals(emptyList<Passage>(), restarted.fetchAt("page 1", acme, limit = 5))
         assertEquals(emptyList<Passage>(), restarted.fetchAt("page 1", globex, limit = 5, documentIds = emptySet()))
         assertNull(restarted.fetch("lease.pdf#0-000000000000", acme))
+    }
+
+    @Test
+    fun `a store that is not declared to search every passage has its pages marked and the model reads it`(): Unit = runBlocking {
+        val index = LangChain4jDocumentIndex(InMemoryEmbeddingStore(), WordModel())
+        index.put("lease.pdf", pages("The rent one.", "The rent two."), acme)
+        val model = FakeModel.ofSteps(FakeStep.toolCall("search", """{"query":"rent"}"""), FakeStep.reply("done"))
+
+        val first = index.search("the rent", acme, limit = 1)
+        val nothing = index.search("the rent", globex, limit = 1)
+        val output = agentOver(index, model).invoke("rent?", User("globex")).messages.filterIsInstance<Message.ToolOutput>().single()
+
+        assertTrue(first.mayBeIncomplete)
+        assertTrue(index.search("the rent", acme, limit = 1, first.nextCursor).mayBeIncomplete)
+        assertEquals(PassagePage(emptyList()).withMayBeIncomplete(true), nothing)
+        assertFalse(output.isError)
+        assertContains(output.text, "the index may not have looked at every passage")
+        assertFalse("search finished" in output.text, output.text)
     }
 
     @Test
