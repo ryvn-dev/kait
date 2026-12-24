@@ -51,3 +51,16 @@ public final class dev/ryvn/kait/store/jdbc/JdbcExecutionStore : dev/ryvn/kait/R
 	public fun withRunLease (Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class dev/ryvn/kait/store/jdbc/JdbcFileStore : dev/ryvn/kait/FileStore {
+	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;)V
+	public synthetic fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun createSchema (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun delete (Ljava/lang/String;Ljava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getDialect ()Ldev/ryvn/kait/store/jdbc/JdbcDialect;
+	public final fun getSchema ()Ljava/util/List;
+	public final fun getTablePrefix ()Ljava/lang/String;
+	public fun open (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun save (Ljava/lang/String;Ldev/ryvn/kait/FileContentPart;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun saved (Ljava/time/Instant;Ldev/ryvn/kait/SavedFile;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+

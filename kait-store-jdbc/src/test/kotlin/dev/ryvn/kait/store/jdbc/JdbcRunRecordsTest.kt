@@ -90,7 +90,7 @@ abstract class JdbcRunRecordsContract : RunRecordsContract() {
         store().migrateSchema()
         store().migrateSchema()
         val migrated = store().also { it.createSchema() }
-        assertEquals(listOf("6"), query("SELECT version FROM ${tablePrefix}schema"))
+        assertEquals(listOf("6", "1"), query("SELECT version FROM ${tablePrefix}schema ORDER BY name"))
         assertEquals(listOf("0"), query("SELECT count(*) FROM ${tablePrefix}run_record_events"))
         val done = migrated.runRecord("done")
         assertEquals(JsonPrimitive("legacyPrefixMissing"), done["coverage"])
@@ -228,7 +228,7 @@ class PostgresRunRecordsTest : JdbcRunRecordsContract() {
     override fun dispose() {
         PostgresTestDatabase.dropTables(
             *listOf(
-                "runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases",
+                "runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases", "files", "file_chunks",
             ).map { tablePrefix + it }.toTypedArray(),
         )
     }

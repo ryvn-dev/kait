@@ -171,7 +171,7 @@ abstract class JdbcRunLeasesContract : RunLeasesContract() {
         store().migrateSchema()
         store().migrateSchema()
         val migrated = store().also { it.createSchema() }
-        assertEquals(listOf("6"), query("SELECT version FROM ${tablePrefix}schema"))
+        assertEquals(listOf("6", "1"), query("SELECT version FROM ${tablePrefix}schema ORDER BY name"))
         val after = migrated.loadRun("old")!!
         assertEquals(before.run.version, after.run.version)
         assertEquals(before.steps.map { it::class to it.runVersion }, after.steps.map { it::class to it.runVersion })
@@ -243,6 +243,6 @@ class PostgresRunLeasesTest : JdbcRunLeasesContract() {
     override fun newDataSource(): DataSource = PostgresTestDatabase.dataSource()
 
     override fun dispose() {
-        PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases").map { tablePrefix + it }.toTypedArray())
+        PostgresTestDatabase.dropTables(*listOf("runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases", "files", "file_chunks").map { tablePrefix + it }.toTypedArray())
     }
 }
