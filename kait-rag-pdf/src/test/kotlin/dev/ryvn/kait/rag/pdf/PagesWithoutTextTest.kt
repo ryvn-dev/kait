@@ -232,6 +232,9 @@ class PagesWithoutTextTest {
         val report = page.passages.last().text.lines()
         assertContains(report[1], Regex("^lease-99: .*Pages: 2\\."), "first, where a long report is not cut")
         assertEquals(50, report.drop(1).dropLast(1).map { it.substringBefore(':') }.distinct().size)
+        val inTheFirstFifty = search.search("0", acme, 5).passages.last().text.lines()
+        assertContains(inTheFirstFifty[1], Regex("^lease-0: "))
+        assertEquals(1, inTheFirstFifty.count { it.startsWith("lease-0: ") })
         assertEquals("Documents may have such pages that are not named here.", report.last())
         assertEquals(listOf("fetchAt all", "search", "fetchAt [lease-99]"), index.calls)
     }
@@ -308,6 +311,8 @@ class PagesWithoutTextTest {
         assertEquals(listOf(passages[0].id), result.sources().map { it.passageId })
         val notes = listOf(Citation(REPORT, part.locator), Citation(part.id, part.locator))
         assertEquals(notes, citationsWithoutSource(notes + Citation(passages[0].id, "page 1"), result.sources()))
+        assertEquals(listOf(part.withCitable(false)), search.fetchAt(part.locator, acme, 5))
+        assertEquals(listOf(passages[0]), search.fetchAt("page 1", acme, 5, setOf("lease")))
     }
 
     @Test
