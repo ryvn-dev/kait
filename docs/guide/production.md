@@ -41,7 +41,7 @@ These production-safe defaults are on, and you can override each one in one line
 - `toolCallTimeout` (experimental) is how long a tool may take. Set it for the same reason. A write that runs over may
   have taken effect, so Kait does not retry it unless its tool has a retry policy, and the model reads that the outcome
   is unknown ([what a tool's limit does](../production.md#time-limits-and-retries)).
-- `maxRetries` is how often Kait retries a request to the model that failed for a passing reason. If you have a retry
+- `maxRetries` caps how often Kait retries a request to the model that failed for a passing reason. If you have a retry
   loop of your own around the call, set `maxRetries = 0`.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/timelimits/TimeLimits.kt#time-limits -->
