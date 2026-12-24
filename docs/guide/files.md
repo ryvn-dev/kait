@@ -215,6 +215,14 @@ nothing while the run is not finished, since a call may be about to
 name one. It needs no stop of the agents. A stop between the two loops
 leaves files of runs that are gone, which the next call removes.
 
+One case can cost a file that a result names. A run is deleted, a new
+run starts under the same run id while `deleteUnnamedFiles` is between
+its last look at the run and its delete, and a tool of the new run
+hands over the very bytes of an old file of the deleted run. The new
+run then names a file that is gone, once, and `openFile` returns null
+for it. Do not use a run id again, or choose `savedBefore` further back
+than a run id may be used again, and it cannot happen.
+
 A run of `invoke` or `stream` on an agent with a file store of your own
 and no execution store is in no execution store, so its files are those
 of a run that is gone: choose `savedBefore` further back than you serve
