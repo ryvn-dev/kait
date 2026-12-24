@@ -123,7 +123,11 @@ class SilentConnectionTimeoutTest {
         }
     }
 
-    /** Reads what the client sends until the connection ends, then says how it ended; [arrived] completes with the first byte. */
+    /**
+     * Reads what the client sends until the connection ends, then says how it ended; [arrived] completes with the
+     * first byte. A read that fails is an end as well, a reset among others: the text keeps the exception's class and
+     * message, and no test here tells one end from another.
+     */
     private fun Socket.awaitEnd(arrived: CompletableDeferred<Unit>, ended: CompletableDeferred<String>) {
         val input = getInputStream()
         try {
@@ -135,7 +139,7 @@ class SilentConnectionTimeoutTest {
                 ended.complete("end of stream")
             }
         } catch (failure: IOException) {
-            ended.complete("reset: ${failure.message}")
+            ended.complete("failed read: ${failure::class.simpleName}: ${failure.message}")
         }
     }
 
@@ -150,7 +154,7 @@ class SilentConnectionTimeoutTest {
 
                 call.cancelAndJoin()
 
-                // The server sees the connection end, by an orderly close or a reset, long before the socket limit.
+                // The server sees the connection end, by an end of stream or a failed read, long before the socket limit.
                 withTimeout(10.seconds) { ended.await() }
                 assertEquals(1, provider.connections.get())
             }
