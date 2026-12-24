@@ -15,6 +15,7 @@ poi = "6.0.1"
 postgresql = "42.7.15"
 pdfbox = "3.0.8"
 langchain4j = "1.25.0"
+langchain4j-pgvector = "1.25.0-beta35"
 maven-publish = "0.37.0"
 dokka = "2.3.1"
 mermaid = "12.3.0"
@@ -47,6 +48,7 @@ opentelemetry-sdk-testing = { module = "io.opentelemetry:opentelemetry-sdk-testi
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqlite-jdbc" }
 langchain4j = { module = "dev.langchain4j:langchain4j", version.ref = "langchain4j" }
 langchain4j-core = { module = "dev.langchain4j:langchain4j-core", version.ref = "langchain4j" }
+langchain4j-pgvector = { module = "dev.langchain4j:langchain4j-pgvector", version.ref = "langchain4j-pgvector" }
 pdfbox = { module = "org.apache.pdfbox:pdfbox", version.ref = "pdfbox" }
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
 poi-ooxml = { module = "org.apache.poi:poi-ooxml", version.ref = "poi" }
