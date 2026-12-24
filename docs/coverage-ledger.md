@@ -133,7 +133,7 @@ scenario closure.
       cancelled caller, a lease ending at the same instant and a handler's own timeout all keep their own outcome. A
       write that returned as its caller left is completed within the bound and unknown past it (`ToolCallTimeoutTest`;
       on SQLite and PostgreSQL `JdbcToolCallTimeoutTest`).
-    - A tool's own `timeout` replaces it for that tool, longer or shorter, with the same outcomes
+    - A tool's own `timeout` replaces `toolCallTimeout` for that tool, longer or shorter, with the same outcomes
       (`ToolOwnTimeoutTest`).
     - A tool's `Transient` policy does not retry a protocol, certificate or interrupted-I/O failure (`RetryVetoTest`).
     - A tool admission runs its handler once, and a second execute fails with KAIT-E134. A retry is admitted again and
@@ -216,11 +216,11 @@ scenario closure.
     - An unknown write outcome thrown in a step leaves it started. So does a write through the scope's tool port that
       returns `Unknown` when the block then returns: KAIT-E123 with the write's key, never Completed
       (`DurableStepUnknownWriteTest`).
-    - So does one in a nested `invoke`, `stream`, structured call, run scope or durable step or a child coroutine of the
-      block, even when the block catches the nested run's KAIT-E123. A write in a coroutine that does not inherit the
-      block's context is not seen (`DurableStepNestedWriteTest`).
-    - This includes a retried write whose last attempt threw `ToolException` after one that may have landed, which ends
-      Unknown, never Failed (`UnknownWriteOutcomeTest`).
+    - An unknown write in a nested `invoke`, `stream`, structured call, run scope or durable step or a child coroutine
+      of the block leaves the step started too, even when the block catches the nested run's KAIT-E123. A write in a
+      coroutine that does not inherit the block's context is not seen (`DurableStepNestedWriteTest`).
+    - A retried write whose last attempt threw `ToolException` after one that may have landed is an unknown write too:
+      it ends Unknown, never Failed (`UnknownWriteOutcomeTest`).
     - A nested `ToolException` write lets the step complete. A nested `WriteRepeat.NewWrite` write is keyed by the
       nested run's id, which the step record does not keep. A Completed or Failed step makes no nested model call on
       resume (`DurableStepNestedWriteTest`).
@@ -280,8 +280,8 @@ scenario closure.
       asks a fresh approval for changed arguments under the same call id. It lets one of two resumers start the write
       and gives the other `StepRunning`. After a process stopped with the write's start recorded, it answers
       `StepRunning` while the lease is live and `StepOutcomeUnknown` after it, never running the write again.
-    - A fresh agent instance resumes it over the same in-memory store (`TurnApprovalTest`) and over a fresh JDBC store
-      on the same database (`SqliteTurnResumeTest`, `PostgresTurnResumeTest`).
+    - A fresh agent instance resumes the turn over the same in-memory store (`TurnApprovalTest`) and over a fresh JDBC
+      store on the same database (`SqliteTurnResumeTest`, `PostgresTurnResumeTest`).
     - `pendingApprovals` lists a paused turn's undecided, unexpired approvals with their arguments and writes nothing.
       `decide` records an approval without running anything, records a rejection's denial with its message so a fresh
       agent instance's `resume` gives it to the model, and refuses a decider the rule refuses with nothing recorded.
@@ -316,8 +316,9 @@ scenario closure.
       after which resume, decide and decisions get `RunFinished`. It leaves a turn inside the grace, a running turn,
       one with a started call and a run that is not a turn. It also leaves a turn with a live approval, which is then
       decided and used once, and a turn a resume moved after the sweep read it (`ExpiredTurnSweepTest`).
-    - It finishes a turn that waits for a child agent's approval with the runs below it (`ChildAgentApprovalTest`), and
-      two processes sweeping at once finish each turn once (`SqliteTurnResumeTest`, `PostgresTurnResumeTest`).
+    - `finishExpiredTurns` finishes a turn that waits for a child agent's approval with the runs below it
+      (`ChildAgentApprovalTest`), and two processes sweeping at once finish each turn once (`SqliteTurnResumeTest`,
+      `PostgresTurnResumeTest`).
     - The interface's default `listApprovals` lists what the in-memory store lists (`DefaultApprovalListingTest`). Every
       store lists them by expiry, paged and filtered, an expired one read as expired. Every store that issues references
       gives each approval its own, revealing nothing and resolved on every instance (`ExecutionStoreContract`).
