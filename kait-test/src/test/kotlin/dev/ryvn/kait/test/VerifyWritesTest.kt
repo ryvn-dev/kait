@@ -103,7 +103,7 @@ class VerifyWritesTest {
         assertContains(
             report.text,
             "replay it with budget = 0: again-later@request#1, approval-over@approve#1, approval-over@ApprovalDecision#1, " +
-                "approval-over@StepStart#1, stop-after@StepStart#1, stop-before@RunSave#6, stop-after@RunSave#6, store-down@RunSave#6, ...",
+                "approval-over@StepStart#1, stop-after@StepStart#1, unsent@act#1.",
         )
         assertContains(report.text, "Not searched:")
         assertNoClaim(report.text)
@@ -368,10 +368,10 @@ class VerifyWritesTest {
     @Test
     fun `a stop between the stored start and the handler leaves a payment that was never sent`() = runTest {
         // The application sees StepRunning until the lease is over, then StepOutcomeUnknown, asks, and records "not paid".
-        val steps = replayed("stop-before@RunSave#6")
+        val steps = replayed("stop-after@StepStart#1")
 
         val start = steps.indexOf("The start of step \"tool-call:0:0\" of run \"p1\" is stored.")
-        assertEquals("The process stops just before the state of run \"p1\" is stored [stop-before@RunSave#6].", steps[start + 1])
+        assertEquals("The process stops right after the start of step \"tool-call:0:0\" of run \"p1\" is stored [stop-after@StepStart#1].", steps[start + 1])
         assertTrue(steps.any { it.startsWith("The caller calls \"approve\" again, which throws ExecutionConflictException (StepRunning): ") }, "$steps")
         assertContains(steps, "The application asks the outside system about key \"pay-p1\": not found.")
         assertContains(steps, "The end of step \"tool-call:0:0\" of run \"p1\", failed, is stored.")

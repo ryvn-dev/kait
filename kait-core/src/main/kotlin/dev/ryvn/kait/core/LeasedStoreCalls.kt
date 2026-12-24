@@ -103,6 +103,15 @@ internal open class StoreCalls(private val store: ExecutionStore, private val fa
     override suspend fun approveWithArguments(runId: String, approvalId: String, arguments: JsonObject, decidedBy: String): ApprovalRecord? =
         made { store.approveWithArguments(runId, approvalId, arguments, decidedBy) }
 
+    override suspend fun decideApproval(
+        runId: String,
+        approvalId: String,
+        approved: Boolean,
+        decidedBy: String,
+        note: String,
+        arguments: JsonObject?,
+    ): ApprovalRecord? = made { store.decideApproval(runId, approvalId, approved, decidedBy, note, arguments) }
+
     override suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord? = made { store.loadApproval(runId, approvalId) }
 
     override suspend fun approvalReference(runId: String, approvalId: String): String? = made { store.approvalReference(runId, approvalId) }

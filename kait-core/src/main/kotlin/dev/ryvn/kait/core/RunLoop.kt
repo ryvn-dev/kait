@@ -16,6 +16,7 @@ import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.ConversationStore
 import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
@@ -28,6 +29,7 @@ import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.RunToolCall
+import dev.ryvn.kait.StopRequest
 import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.StructuredCheck
@@ -55,7 +57,8 @@ import kotlin.time.Duration
 /**
  * The agent loop over one conversation: [run] bounds, locks and scopes a run, and its loop asks the model, runs the
  * tool calls the model asks for (through [toolBatch], or [turnTools] in a turn that can pause), repairs structured
- * output, and ends with the afterAgent hooks of [middleware].
+ * output, and ends with the afterAgent hooks of [middleware]. A turn that was asked to stop ends before its next model
+ * attempt or call instead.
  */
 internal class RunLoop<C>(
     spec: AgentSpec<C>,
@@ -322,6 +325,61 @@ internal class RunLoop<C>(
             }
         }
 
+        /** Finishes [turn], which ended with [ended], or with the answer [text] when that is null; with [stop], for that request. */
+        suspend fun finishTurn(turn: TurnSession, ended: Throwable?, text: String, stop: StopSeen? = null) = turn.finish(
+            turn.lineage.child?.let {
+                val totals = tokens.get()
+                val charge = ChildCharge(loopRun?.providerAttemptCount() ?: 0, totals.input, totals.output)
+                val writes = turn.writes(if (childNames.isEmpty()) -1 else step)
+                if (ended == null) {
+                    ChildReceipt(completed = true, text, null, charge, writes)
+                } else {
+                    ChildReceipt(completed = false, "", recordCode(ended), charge, writes)
+                }
+            },
+            ends.children().takeIf { settledFrom == 0 },
+            stop,
+        ) { stored ->
+            reply?.let { open -> open.notStarted(stored, ends.positions()) { toolPipeline.toolNamed(open.calls[it].name)?.writes } }.orEmpty()
+        }
+
+        fun stopped(turn: TurnSession, request: StopRequest): AgentResult {
+            turn.stopped = request.withSeen(true)
+            return AgentResult(text = "", messages = messages.toList(), usage = usage(), finishReason = FinishReason.ToolCalls).ofRun()
+        }
+
+        /**
+         * Ends [turn] where it is, for the [request] to stop it came to: at rest, so that a resume goes on from there, or
+         * finished without an answer, its open child run first. No history is saved and no afterAgent runs. Over a write
+         * whose outcome is not known, which [interrupted] tells of when a child run made it, a turn is not finished: it stays
+         * open, its state says that it came to the request, and a resume finishes it once the write is reconciled.
+         */
+        suspend fun stopTurn(turn: TurnSession, request: StopRequest, interrupted: Throwable?): AgentResult {
+            val at = turn.stopsAt?.invoke() ?: throw IllegalStateException("A turn looks for a request to stop only where it can stop.")
+            val seen = turn.stopSeen(step)
+            if (request.resumable) {
+                turn.save(at, RunStatus.Waiting, seen)
+                turn.durable.recorder?.exit(turn.durable.version, null)
+            } else {
+                try {
+                    turnTools.closeChild(turn, at)
+                    turn.settledEnd(null)?.let { throw it }
+                } catch (e: ExecutionConflictException) {
+                    val open = interrupted?.takeIf { it.isConflict(ExecutionConflictReason.StepOutcomeUnknown) } ?: e
+                    if (open.isConflict(ExecutionConflictReason.StepOutcomeUnknown)) turn.save(at, RunStatus.Running, seen)
+                    throw open
+                }
+                despiteCancellation(cleanupTimeout) { finishTurn(turn, turn.durable.stopRefusal(), "", seen) }
+                outcome.decide(inTime = true)
+            }
+            return stopped(turn, request)
+        }
+
+
+        /** Whether a request to stop decides how a turn that failed with [error] ends: not over a cancellation or a failed store. */
+        fun stopsOver(error: Throwable): Boolean = generateSequence(error) { it.cause }.take(CAUSES).any { it.isStopRefusal } ||
+            !(error is CancellationException || error is CutOffException || isFatal(error) || storeFailures.caused(error))
+
         try {
             // A turn stopped among its calls is saved once they were read back, before one of them runs.
             session?.restored?.takeIf { it !is TurnCheckpoint.Tools }?.let { stopped -> session.touch { stopped } }
@@ -441,8 +499,12 @@ internal class RunLoop<C>(
                         savedTokens = tokens.get().total
                     }
                 }
+                session?.stopsAt = { modelCheckpoint(limits, prefix) }
+                val beforeAttempt: (suspend () -> Unit)? = session?.let { kept -> { kept.durable.requireNoStop() } }
                 val (response, providerUsage) = try {
-                    modelCaller.callModel(request, context, emit, beforeSend = beforeSend, reading = reading) { sent ->
+                    modelCaller.callModel(
+                        request, context, emit, beforeAttempt = beforeAttempt, beforeSend = beforeSend, reading = reading,
+                    ) { sent ->
                         val shown = sent.tools.map { it.name }.toSet()
                         visibleTools.updateAndGet { current -> if (current == null) shown else shown intersect current }
                     }
@@ -459,6 +521,8 @@ internal class RunLoop<C>(
                     }
                     throw e
                 }
+                // A middleware that answers a refused attempt itself does not take the turn past the request to stop.
+                session?.stopping?.let { throw session.durable.stopRefusal() }
                 reply = OpenReply(step, response.message.toolCalls)
                 response.refusal?.takeIf { it.isNotBlank() }?.let {
                     throw ModelRefusalException(it)
@@ -664,6 +728,27 @@ internal class RunLoop<C>(
 
         countModelCalls()
         val run = currentCoroutineContext()[KaitRun]
+        val interrupted = failure
+        if (session != null && (paused || interrupted != null && stopsOver(interrupted))) {
+            try {
+                // One that asked while the turn was saved as waiting saw it at work, and a child run stops on its own.
+                if (interrupted == null || session.childOpen) session.durable.stopAsked()
+                session.stopping?.let { return outcome.keep(stopTurn(session, it, interrupted)) }
+            } catch (e: Throwable) {
+                failure = ownFailure(e, "A store call").also { if (interrupted != null && it !== interrupted) it.addSuppressed(interrupted) }
+            }
+        }
+        if (session != null) {
+            try {
+                // Whoever asked finishes a run they find waiting, also one that is only being saved as waiting here.
+                failure?.takeIf { it.isConflict(ExecutionConflictReason.RunFinished) }?.let { session.durable.finishedByStop() }?.let {
+                    outcome.decide(inTime = true)
+                    return outcome.keep(stopped(session, it))
+                }
+            } catch (e: Throwable) {
+                failure = ownFailure(e, "A store call")
+            }
+        }
         // A paused turn has not ended: no history is saved and no afterAgent runs until it completes or fails.
         if (paused && failure == null) {
             session?.durable?.let { it.recorder?.exit(it.version, null) }
@@ -754,23 +839,9 @@ internal class RunLoop<C>(
         val open = session != null &&
             (session.unsettled || ended != null && (keepsTurn(ended) || storeFailures.caused(ended) || session.childOpen))
         if (session != null && !open) {
-            suspend fun finish() = session.finish(
-                session.lineage.child?.let {
-                    val charge = ChildCharge(run?.providerAttemptCount() ?: 0, tokens.get().input, tokens.get().output)
-                    val writes = session.writes(if (childNames.isEmpty()) -1 else step)
-                    if (ended == null) {
-                        ChildReceipt(completed = true, finalText, null, charge, writes)
-                    } else {
-                        ChildReceipt(completed = false, "", recordCode(ended), charge, writes)
-                    }
-                },
-                ends.children().takeIf { settledFrom == 0 },
-            ) { stored ->
-                reply?.let { open -> open.notStarted(stored, ends.positions()) { toolPipeline.toolNamed(open.calls[it].name)?.writes } }.orEmpty()
-            }
             try {
                 // Once the outcome is decided, a cancellation no longer keeps the turn from ending.
-                if (inTime) despiteCancellation(cleanupTimeout) { finish() } else finish()
+                if (inTime) despiteCancellation(cleanupTimeout) { finishTurn(session, ended, finalText) } else finishTurn(session, ended, finalText)
             } catch (e: Throwable) {
                 if (isFatal(e)) throw e
                 if (ended != null) {
@@ -810,6 +881,11 @@ private fun TurnCheckpoint.Tools.writeCallsIn(stored: StoredRun, toolsByName: Ma
     writeCalls ?: calls.indices.filterTo(mutableSetOf()) { index ->
         toolsByName[calls[index].name]?.writes == true || stored.toolRecord(turnStep(progress.step, index))?.intent != null
     }
+
+/** How many causes of a failure are looked through for a refusal to go on in a run that was asked to stop. */
+private const val CAUSES = 16
+
+private fun Throwable.isConflict(reason: ExecutionConflictReason): Boolean = this is ExecutionConflictException && this.reason == reason
 
 /** The code a run calls outside its model calls and tool calls, which name themselves when they are cut off. */
 private const val RUN_CODE: String =

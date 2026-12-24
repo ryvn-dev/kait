@@ -361,9 +361,24 @@ class ApprovalCallTest {
     }
 
     @Test
+    fun `a run whose approval is still pending rests again after a scope that made a new step in it`() = runTest {
+        val pending = waitingApproval()
+
+        val still = desk.agent(FakeModel.ofSteps(), clock).runScope(store, RUN, alice) {
+            durableStep<BookingRequest>("weather", 1, boundTo = "weather") { BookingRequest("sunny", 1) }
+            bookHotel(alice, quote)
+        }
+
+        assertEquals(pending.approvalId, assertIs<ApprovalCall.Waiting>(still).approval.approvalId)
+        assertEquals(RunStatus.Waiting, store.loadRun(RUN)!!.run.status)
+    }
+
+    @Test
     fun `two resumers that both found the approval valid are separated by the versioned step start`() = runBlocking {
         val pending = waitingApproval()
         store.decideApproval(RUN, pending.approvalId, approved = true, decidedBy = "manager-bob")
+        // An earlier resumer stopped once the run was at work again, so both go straight to the start.
+        store.loadRun(RUN)!!.run.let { store.saveRun(RUN, RunStatus.Running, it.state, it.version) }
         val arrived = AtomicInteger()
         val bothArrived = CompletableDeferred<Unit>()
         val startedFrom = CopyOnWriteArrayList<Long>()

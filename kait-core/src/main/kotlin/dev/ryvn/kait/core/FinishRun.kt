@@ -47,7 +47,11 @@ public suspend fun ExecutionStore.finishRun(runId: String, evenWithStartedSteps:
             )
         }
         val state = stored.run.state
-        val last = if (state is JsonObject && TurnCheckpoint.isTurn(state)) TurnCheckpoint.abandoned(stored, by = "finishRun") else state
+        val last = if (state is JsonObject && TurnCheckpoint.isTurn(state)) {
+            TurnCheckpoint.abandoned(stored, by = "finishRun", stop = stopSeen(runId, state))
+        } else {
+            state
+        }
         try {
             saveRun(runId, RunStatus.Finished, last, stored.run.version)
             return

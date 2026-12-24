@@ -493,7 +493,6 @@ internal class ApprovalCalls(
         tool: String,
         intent: JsonObject,
         asked: StepStart,
-        stored: StoredRun? = null,
         notice: String = "",
     ): Boolean {
         asked.claims.firstOrNull()?.let { state.requireTotals(it.key) }
@@ -507,7 +506,6 @@ internal class ApprovalCalls(
             val enforced = asked.claims.filter { it.name !in overLimit }.ifEmpty { throw e }
             val limit = enforced.firstOrNull { goesOver(it, state.store.limitTotal(it.key)) } ?: enforced.first()
             val text = notice + limitReachedText(limit)
-            stored?.let { withStatus(state, it, RunStatus.Running) }
             state.failStep(step, refusedStepPayload(tool, text))
             asked.refused(limit, text)
             return false
@@ -532,7 +530,7 @@ internal class ApprovalCalls(
         lease: Duration,
         asked: StepStart,
     ): LeaseDeadline? {
-        val stored = state.loadOrCreate()
+        state.loadOrCreate()
         state.recorder?.useConfiguration()
         val now = state.store.now()
         if (!approval.permits(binding, now)) {
@@ -558,8 +556,9 @@ internal class ApprovalCalls(
             put("leaseUntil", leaseUntil.toString())
         }
         val notice = if (approval.editedArguments != null) editRefusedNotice(approval) else ""
-        if (!startCounted(state, step, binding.toolName, intent, asked, stored, notice)) return null
-        withStatus(state, stored, RunStatus.Running)
+        val started = startCounted(state, step, binding.toolName, intent, asked, notice)
+        state.woken = false
+        if (!started) return null
         return leaseFrom(state, step, leaseUntil)
     }
 
@@ -645,6 +644,7 @@ internal class ApprovalCalls(
         if (stored.run.status != status) {
             state.version = state.store.saveRun(state.runId, status, stored.run.state, state.version)
         }
+        state.woken = false
     }
 
     /**

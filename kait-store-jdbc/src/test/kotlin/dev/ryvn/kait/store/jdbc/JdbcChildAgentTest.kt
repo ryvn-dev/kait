@@ -464,7 +464,7 @@ abstract class JdbcChildAgentTest {
                 assertFailsWith<IllegalStateException> { parent(failing, approval = true).resume(runId, "alice", owner, approve) }
                 onChildModel = {}
                 assertEquals(
-                    listOf(RunStatus.Waiting, RunStatus.Finished), listOf(runId, childId(runId)).map { process().loadRun(it)!!.run.status },
+                    listOf(RunStatus.Running, RunStatus.Finished), listOf(runId, childId(runId)).map { process().loadRun(it)!!.run.status },
                 )
                 val turn = assertIs<Turn.Completed>(parent(process(), approval = true).resume(runId, "alice", owner, approve))
                 assertEquals("parent got: reserved the lamp", turn.result.text)

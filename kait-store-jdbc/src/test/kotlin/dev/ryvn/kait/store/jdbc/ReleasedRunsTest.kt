@@ -91,7 +91,8 @@ abstract class ReleasedRunsTest {
     /**
      * [story] without the save that upgraded its turn to this version's format, the one thing more CHANGELOG.md says this
      * version stores of a turn it goes on with. It is the first save, and comes before a model is asked or a step started. A
-     * turn whose one call only has to be read back from its step is upgraded by the save of its next model request.
+     * turn whose one call only has to be read back from its step is upgraded by the save of its next model request, and one
+     * that waited by the save that says it goes on, which is no save more.
      */
     private fun withoutUpgrade(expected: JsonObject, story: JsonObject): JsonObject {
         val view = expected.getValue("view").jsonObject
@@ -101,17 +102,20 @@ abstract class ReleasedRunsTest {
         val events = story.getValue("events").jsonArray.toMutableList()
         val stored = view.getValue("record").jsonObject.getValue("events").jsonArray.size
         val added = events.drop(stored)
+        val first = added.takeWhile { it !in GOES_ON }
+        if (RESUMED in first && SAVED !in first) return story
         assertEquals(emptyList(), added.takeWhile { it != SAVED }.filter { it in GOES_ON }, "a turn is upgraded before it goes on: $added")
         events.removeAt(stored + added.indexOf(SAVED))
         return JsonObject(story + ("events" to JsonArray(events)))
     }
 
     /**
-     * [story] without the two things CHANGELOG.md says changed after 0.2.0-alpha.2: a write's step ends before the run's
-     * record is told of its call, and a listener no longer hears of a child agent's call that a resume can still end.
+     * [story] without the three things CHANGELOG.md says changed after 0.2.0-alpha.2: a write's step ends before the run's
+     * record is told of its call, a turn that waited is saved as running before its first step starts and not after it, and
+     * a listener no longer hears of a child agent's call that a resume can still end.
      */
     private fun sinceChanged(run: String, story: JsonObject): JsonObject {
-        val events = story.getValue("events").jsonArray.toMutableList()
+        val events = story.getValue("events").jsonArray.partition { it != RESUMED }.let { (others, resumed) -> others + resumed }.toMutableList()
         for (at in 1 until events.size) {
             if (events[at - 1] == CALL_MOVED && events[at] == STEP_ENDED) {
                 events[at - 1] = STEP_ENDED
@@ -128,6 +132,7 @@ abstract class ReleasedRunsTest {
         val READS_BACK = setOf("tools-write-in-flight", "resumed-write-in-flight")
         val NAMED = JsonPrimitive("config.used")
         val SAVED = JsonPrimitive("run.checkpoint")
+        val RESUMED = JsonPrimitive("run.resumed")
         val GOES_ON = setOf("model.started", "attempt.started", "step.started", "child.linked").map(::JsonPrimitive)
         val WORKED = setOf("model.started", "tool.proposed", "approval.requested", "step.started").map(::JsonPrimitive)
         val CALL_MOVED = JsonPrimitive("tool.moved")

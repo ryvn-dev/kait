@@ -23,8 +23,10 @@ import dev.ryvn.kait.RunOutcome
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.RunStops
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.StopRequest
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDeniedException
@@ -624,6 +626,21 @@ internal class DurableRunState(
     @Volatile
     var version: Long = RunSnapshot.NO_VERSION
 
+    private val stops: RunStops? = store as? RunStops
+
+    /** The run this child run works for, until [stopAsked] read what that one was asked; null for any other run. */
+    @Volatile
+    var stopsWith: String? = null
+
+    /** The request to stop that this run came to, by [stopAsked] or a refused start: from then on nothing starts here. */
+    @Volatile
+    var stopping: StopRequest? = null
+        private set
+
+    /** The run as it was last loaded, when it was at rest then: a request to stop is taken for seen until it is saved Running. */
+    @Volatile
+    private var resting: RunSnapshot? = null
+
     /**
      * The run's record, when its store keeps records: events are recorded once the run exists, under the lease the
      * scope was opened under, like the store calls.
@@ -676,8 +693,76 @@ internal class DurableRunState(
      */
     suspend fun startStep(step: StepKey, intent: JsonElement) {
         if (inFlight(step)) throw stepConflict(runId, ExecutionConflictReason.StepRunning, step, startedHere = false, leaseUntil = null)
-        version = store.startStep(runId, step, intent, version)
+        if (stopping != null) throw stopRefusal(step)
+        working(resting?.takeIf { it.version == version })
+        version = try {
+            store.startStep(runId, step, intent, version)
+        } catch (e: ExecutionConflictException) {
+            if (e.reason == ExecutionConflictReason.StopRequested) stopAsked()
+            throw e
+        }
         startedSteps += step
+    }
+
+    /**
+     * The request to stop that this run has to come to, null while there is none: one query, and none any more once it
+     * found one. A child run asks first what the run it works for was asked, and stores that request for itself: it may have
+     * been created after whoever asked looked for it.
+     */
+    suspend fun stopAsked(): StopRequest? {
+        stopping?.let { return it }
+        val stops = stops ?: return null
+        val above = stopsWith.also { stopsWith = null }
+        val asked = storeFailures.noting {
+            stops.stopRequest(runId)?.takeIf { it.open } ?: above?.let { stops.stopRequest(it) }?.takeIf { it.open }
+                ?.let { stops.requestStop(runId, it.by, it.reason, it.resumable) }
+        }
+        return asked?.also { stopping = it }
+    }
+
+    /** The request that finished this run where it waited; null when none did. */
+    suspend fun finishedByStop(): StopRequest? =
+        stops?.let { stops -> storeFailures.noting { stops.stopRequest(runId) } }?.takeIf { it.seen && !it.resumable }
+
+    /** What a start, a read or a model call that would begin is refused with once the run was asked to stop. */
+    fun stopRefusal(step: StepKey? = null): ExecutionConflictException =
+        ExecutionConflictException(runId, ExecutionConflictReason.StopRequested, step = step)
+
+    /** Throws [stopRefusal] when the run was asked to stop ([stopAsked]): what comes next has no start that the store refuses. */
+    suspend fun requireNoStop(step: StepKey? = null) {
+        if (stopAsked() != null) throw stopRefusal(step)
+    }
+
+    /** True when a step or read of a scope found the run at rest and saved it Running, and no approval moved it since. */
+    @Volatile
+    var woken: Boolean = false
+
+    /**
+     * Saves [run], when it was at rest, as Running before it goes on, its state as it was: a request to stop stored from
+     * then on finds it at work. The caller holds [mutex].
+     */
+    suspend fun working(run: RunSnapshot?) {
+        if (run?.status != RunStatus.Waiting) return
+        version = store.saveRun(runId, RunStatus.Running, run.state, version)
+        woken = true
+    }
+
+    /**
+     * Brings the run to rest at the end of a scope, its state as it is: when it came to a request to stop from which it can
+     * go on, and when the scope found it at rest and only made steps in it.
+     */
+    suspend fun restAfterScope() {
+        val asked = stopping?.resumable == true
+        if (!asked && !woken) return
+        try {
+            mutex.withLock {
+                val stored = loadOrCreate().run
+                if (stored.status == RunStatus.Running) version = store.saveRun(runId, RunStatus.Waiting, stored.state, version)
+            }
+        } catch (e: Exception) {
+            // What the block returned stands: a run left Running is continued as one at rest is.
+            if (asked || e is CancellationException) throw e
+        }
     }
 
     /**
@@ -782,6 +867,7 @@ internal class DurableRunState(
             return StoredRun(RunSnapshot(runId, RunStatus.Running, state, version), emptyList(), emptyList())
         }
         if (version == RunSnapshot.NO_VERSION) version = stored.run.version
+        resting = stored.run.takeIf { it.status == RunStatus.Waiting }
         return stored
     }
 }

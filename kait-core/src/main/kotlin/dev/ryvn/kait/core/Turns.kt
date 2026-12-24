@@ -16,6 +16,7 @@ import dev.ryvn.kait.Message
 import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StopRequest
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolCall
@@ -154,13 +155,23 @@ internal sealed interface TurnCheckpoint {
         private val configName = Regex("[0-9a-f]{64}")
         private val toolCallList = ListSerializer(ToolCall.serializer())
 
-        /** The state of a turn at [checkpoint] that runs under the configuration [config], the hash of its agent's manifest. */
-        fun encode(checkpoint: TurnCheckpoint, owner: TurnOwner?, config: String, lineage: TurnLineage = TurnLineage.PLAIN): JsonObject = buildJsonObject {
+        /**
+         * The state of a turn at [checkpoint] that runs under the configuration [config], the hash of its agent's manifest;
+         * with [stop], the request it stopped there for.
+         */
+        fun encode(
+            checkpoint: TurnCheckpoint,
+            owner: TurnOwner?,
+            config: String,
+            lineage: TurnLineage = TurnLineage.PLAIN,
+            stop: StopSeen? = null,
+        ): JsonObject = buildJsonObject {
             putFormat()
             put("config", config)
             put("owner", encodeOwner(owner))
             put("leased", lineage.leased)
             put("child", lineage.child?.let(::encodeChild) ?: JsonNull)
+            stop?.let { put("stop", it.encode()) }
             when (checkpoint) {
                 is Started -> {
                     put("phase", "started")
@@ -275,16 +286,13 @@ internal sealed interface TurnCheckpoint {
             }
         }
 
-        /**
-         * Throws unless this version knows all that [fields], of a format that says so, requires of its reader. A turn asked
-         * to stop is one no version writes yet, and one this version would run on.
-         */
+        /** Throws unless this version knows all that [fields], of a format that says so, requires of its reader. */
         private fun requireKnown(fields: JsonObject) {
             val required = fields.getValue("requires").jsonArray.map { value ->
                 value.jsonPrimitive.also { require(it.isString) { "requires is not a list of names" } }.content
             }
             require(required.isEmpty()) { "it requires ${required.joinToString { "'$it'" }}, which this version does not know" }
-            require(fields["stop"].let { it == null || it is JsonNull }) { "it holds a stop, which this version does not know" }
+            fields["stop"]?.takeUnless { it is JsonNull }?.let { StopSeen.decode(it.jsonObject) }
         }
 
         /**
@@ -403,7 +411,8 @@ internal sealed interface TurnCheckpoint {
         /**
          * The run's state once its turn ended under the configuration [config]: no history, calls or arguments, only who
          * owned it, the calls of its last reply it had [notStarted], and the runs it handed work to ([children]; null when it
-         * does not know all of them). A child run keeps its link and the [receipt] its parent reads.
+         * does not know all of them). A child run keeps its link and the [receipt] its parent reads. [stop] is the request that
+         * ended it before it had an answer.
          */
         fun finished(
             owner: TurnOwner?,
@@ -412,11 +421,13 @@ internal sealed interface TurnCheckpoint {
             receipt: ChildReceipt? = null,
             notStarted: List<NotStartedCall> = emptyList(),
             children: List<ChildCall>? = null,
+            stop: StopSeen? = null,
         ): JsonObject = buildJsonObject {
             putFormat()
             put("config", config)
             put("owner", encodeOwner(owner))
             put("phase", "finished")
+            stop?.let { put("stop", it.encode()) }
             putCalls(notStarted, children)
             val child = lineage.child
             if (child != null) {
@@ -428,15 +439,16 @@ internal sealed interface TurnCheckpoint {
         /**
          * The state of run [stored] once its turn was given up [by] `finishRun` or `expiry`, null for a child run whose call
          * went on without it: what [finished] keeps, as far as the state it stopped in says it, and for a child run where it
-         * sat, with the [receipt] a run above that goes on still reads.
+         * sat, with the [receipt] a run above that goes on still reads. [stop] is the request it was given up for.
          */
-        fun abandoned(stored: StoredRun, by: String?, receipt: ChildReceipt? = null): JsonObject = buildJsonObject {
+        fun abandoned(stored: StoredRun, by: String?, receipt: ChildReceipt? = null, stop: StopSeen? = null): JsonObject = buildJsonObject {
             val state = stored.run.state
             putFormat()
             ((state as? JsonObject)?.get("config") as? JsonPrimitive)?.takeIf { it.isString }?.let { put("config", it) }
             put("owner", encodeOwner(ownerOf(state)))
             put("phase", "abandoned")
             by?.let { put("by", it) }
+            stop?.let { put("stop", it.encode()) }
             val stopped = try {
                 decode(stored.run.runId, state)
             } catch (unreadable: KaitConfigurationException) {
@@ -448,6 +460,33 @@ internal sealed interface TurnCheckpoint {
                 receipt?.let { put("receipt", encodeReceipt(it)) }
             }
         }
+
+        /**
+         * The calls that the turn [stored] holds had not started and the runs it handed work to: as its finished state lists
+         * them, or as the checkpoint of an open one says. Nothing of a run that is no turn's or cannot be read, and no runs where
+         * the state does not know them.
+         */
+        fun leftIn(stored: StoredRun): Pair<List<NotStartedCall>, List<String>> {
+            val state = stored.run.state as? JsonObject
+            if (state == null || !isTurn(state)) return emptyList<NotStartedCall>() to emptyList()
+            return try {
+                if (stored.run.status == RunStatus.Finished) {
+                    state["notStarted"]?.jsonArray.orEmpty().map { NotStartedCall.decode(it.jsonObject) } to
+                        state["children"]?.jsonArray.orEmpty().map { ChildCall.decode(it.jsonObject).runId }
+                } else {
+                    val open = decode(stored.run.runId, state) as? Progressed
+                    val children = open?.progress?.children.orEmpty().map { it.runId } + listOfNotNull((open as? Tools)?.link?.childId)
+                    (open as? Tools)?.notStarted(stored).orEmpty() to children.distinct()
+                }
+            } catch (unreadable: RuntimeException) {
+                emptyList<NotStartedCall>() to emptyList()
+            }
+        }
+
+        /** The model step the run whose state is [state] came to request [id] at; null when the state does not name it. */
+        fun stopStepIn(state: JsonElement, id: String): Int? =
+            ((state as? JsonObject)?.get("stop") as? JsonObject)?.takeIf { stopIdIn(state) == id }
+                ?.let { (it["step"] as? JsonPrimitive)?.takeUnless { step -> step.isString }?.intOrNull }
 
         private fun JsonObjectBuilder.putCalls(notStarted: List<NotStartedCall>, children: List<ChildCall>?) {
             children?.let { runs -> put("children", buildJsonArray { runs.forEach { add(it.encode()) } }) }
@@ -662,6 +701,29 @@ internal class TurnSession(
     /** The status a resumed turn was stored with, and the format its state was in. */
     class StoredAs(val status: RunStatus, val format: Int)
 
+    init {
+        durable.stopsWith = lineage.child?.parentId
+    }
+
+    /** The checkpoint this turn stops at when it is asked to stop where it is now; null before anything of it can start. */
+    @Volatile
+    var stopsAt: (suspend () -> TurnCheckpoint)? = null
+
+    /** The request that a child run of this turn stopped for and can go on from, while this turn itself may have none. */
+    @Volatile
+    var stoppedBelow: StopRequest? = null
+
+    /** The request this turn came to and has to stop for; null while nobody asked. */
+    val stopping: StopRequest? get() = durable.stopping ?: stoppedBelow
+
+    /** The request this turn stopped for, once that is saved. */
+    @Volatile
+    var stopped: StopRequest? = null
+
+    /** True while a resumed turn is still stored as it rested: until its first save. */
+    @Volatile
+    private var resting: Boolean = restoredAs?.status == RunStatus.Waiting
+
     /** True while the turn's stored state is of an earlier format: until this version saves it for the first time. */
     @Volatile
     var outdated: Boolean = restoredAs != null && restoredAs.format < TurnCheckpoint.FORMAT
@@ -697,17 +759,18 @@ internal class TurnSession(
      * Saves [checkpoint] as the run's state with [status], at the version this call holds; in a child run, only while
      * every run above it is still held. The state names this call's configuration, so the run's record names it too.
      */
-    suspend fun save(checkpoint: TurnCheckpoint, status: RunStatus) = save(status) { checkpoint }
+    suspend fun save(checkpoint: TurnCheckpoint, status: RunStatus, stop: StopSeen? = null) = save(status, stop) { checkpoint }
 
     /** [save] with the checkpoint [checkpoint] builds as it is saved, so of two saves the later never holds lower counts. */
-    suspend fun save(status: RunStatus, checkpoint: () -> TurnCheckpoint) {
+    suspend fun save(status: RunStatus, stop: StopSeen? = null, checkpoint: () -> TurnCheckpoint) {
         currentCoroutineContext()[ChildAncestry]?.check()
         durable.mutex.withLock {
             durable.loadOrCreate()
             durable.version = durable.store.saveRun(
-                durable.runId, status, TurnCheckpoint.encode(checkpoint(), owner, config, lineage), durable.version,
+                durable.runId, status, TurnCheckpoint.encode(checkpoint(), owner, config, lineage, stop), durable.version,
             )
             outdated = false
+            resting = false
         }
         durable.recorder?.useConfiguration()
     }
@@ -722,14 +785,20 @@ internal class TurnSession(
             stored.results.keys == paused.results.keys && stored.bindings == paused.bindings && stored.unasked == paused.unasked
     }
 
+    /** Whether [touch] still saves: the turn is stored in an earlier format, or as at rest. */
+    val untouched: Boolean get() = outdated || resting
+
     /**
-     * Saves a turn of an earlier format as [checkpoint] in this version's format, with the status it had, once: before
-     * a resume that goes on asks the model, calls a handler or touches a child run. From then on an earlier version refuses
-     * the turn, so it never runs on without what this one keeps in it.
+     * Saves a resumed turn as [checkpoint] in this version's format and as Running, once: before it asks the model, calls a
+     * handler or touches a child run. From then on an earlier version refuses the turn, so it never runs on without what this
+     * one keeps in it, and a request to stop it finds it at work, not at rest.
      */
     suspend fun touch(checkpoint: () -> TurnCheckpoint) {
-        if (outdated) save(restoredAs?.status ?: RunStatus.Running, checkpoint)
+        if (untouched) save(RunStatus.Running, checkpoint = checkpoint)
     }
+
+    /** What the turn's state says of the request it came to, read at the store's time; null when only a run below it has one. */
+    suspend fun stopSeen(step: Int): StopSeen? = durable.stopping?.let { StopSeen(it.id, it.ending, step, durable.store.now().toEpochMilli()) }
 
     /**
      * What this turn ends with where it would end with [failure], or with its answer when that is null. A turn with a
@@ -769,16 +838,21 @@ internal class TurnSession(
     /**
      * Marks the run finished: its answer was returned and its history saved; it cannot be resumed again. It keeps what
      * [notStarted] says of the run and the [children] it handed work to, and a child run the [receipt] its parent reads,
-     * written in the same save.
+     * written in the same save; with [stop], the request that ended it without an answer.
      */
-    suspend fun finish(receipt: ChildReceipt?, children: List<ChildCall>?, notStarted: (StoredRun) -> List<NotStartedCall>) {
+    suspend fun finish(
+        receipt: ChildReceipt?,
+        children: List<ChildCall>?,
+        stop: StopSeen? = null,
+        notStarted: (StoredRun) -> List<NotStartedCall>,
+    ) {
         currentCoroutineContext()[ChildAncestry]?.check()
         durable.recorder?.useConfigurationToFinish()
         durable.mutex.withLock {
             val stored = durable.loadOrCreate()
             durable.version = durable.store.saveRun(
                 durable.runId, RunStatus.Finished,
-                TurnCheckpoint.finished(owner, config, lineage, receipt, notStarted(stored), children), durable.version,
+                TurnCheckpoint.finished(owner, config, lineage, receipt, notStarted(stored), children, stop), durable.version,
             )
             durable.recorder?.finished = true
         }

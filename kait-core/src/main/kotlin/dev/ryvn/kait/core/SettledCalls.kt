@@ -129,6 +129,11 @@ internal class NotStartedCall(val at: CallPosition, val tool: String, val writes
         put("tool", tool)
         writes?.let { put("writes", it) }
     }
+
+    companion object {
+        fun decode(fields: JsonObject): NotStartedCall =
+            NotStartedCall(positionIn(fields), textIn(fields, "tool"), fields["writes"]?.let { flagIn(fields, "writes") })
+    }
 }
 
 /**

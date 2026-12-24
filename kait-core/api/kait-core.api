@@ -59,7 +59,7 @@ public final class dev/ryvn/kait/core/InMemoryConversationStore : dev/ryvn/kait/
 	public fun save (Ljava/lang/String;Ljava/util/List;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
-public final class dev/ryvn/kait/core/InMemoryExecutionStore : dev/ryvn/kait/FileStoreProvider, dev/ryvn/kait/RunLeases, dev/ryvn/kait/RunRecords {
+public final class dev/ryvn/kait/core/InMemoryExecutionStore : dev/ryvn/kait/FileStoreProvider, dev/ryvn/kait/RunLeases, dev/ryvn/kait/RunRecords, dev/ryvn/kait/RunStops {
 	public fun <init> ()V
 	public fun <init> (IIILjava/time/Clock;)V
 	public synthetic fun <init> (IIILjava/time/Clock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -70,6 +70,7 @@ public final class dev/ryvn/kait/core/InMemoryExecutionStore : dev/ryvn/kait/Fil
 	public fun approveWithArguments (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun checkRunLease (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun completeStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun failStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -85,11 +86,13 @@ public final class dev/ryvn/kait/core/InMemoryExecutionStore : dev/ryvn/kait/Fil
 	public fun loadRun (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun now (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun requestApproval (Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun requestStop (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun runConfigurations (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun runRecord (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun saveRun (Ljava/lang/String;Ldev/ryvn/kait/RunStatus;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun startStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun stepOutput (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun stopRequest (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun withRunLease (Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -157,6 +160,22 @@ public final class dev/ryvn/kait/core/RetryMiddleware : dev/ryvn/kait/AgentMiddl
 	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/core/RunStop {
+	public final fun getCompletedWrites ()Ljava/util/List;
+	public final fun getNotStarted ()Ljava/util/List;
+	public final fun getRequest ()Ldev/ryvn/kait/StopRequest;
+	public final fun getSeenAtStep ()Ljava/lang/Integer;
+	public final fun getStopped ()Z
+	public final fun getUnknownWrites ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/core/StopRunKt {
+	public static final fun runStop (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun stopRun (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun stopRun$default (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/core/StoredToolWritesKt {

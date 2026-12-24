@@ -81,6 +81,7 @@ internal class ModelCaller<C>(
     /**
      * Sends [request] through [chain] and returns the response with the usage of every attempt that gave one; what a
      * failed attempt used is charged to the run when it fails. [onSent] gets the request each layer passes on;
+     * [beforeAttempt] runs before anything of an attempt is counted or recorded, and what it throws keeps it from being made;
      * [beforeSend] runs once an attempt was counted and within every limit, before the provider is asked, and what it
      * throws keeps the attempt from being sent.
      */
@@ -89,6 +90,7 @@ internal class ModelCaller<C>(
         context: C,
         emit: (suspend (AgentEvent) -> Unit)?,
         chain: List<AgentMiddleware<C>> = middleware,
+        beforeAttempt: (suspend () -> Unit)? = null,
         beforeSend: (suspend () -> Unit)? = null,
         reading: ToolSpec? = null,
         onSent: (ModelRequest) -> Unit = {},
@@ -104,6 +106,7 @@ internal class ModelCaller<C>(
         val provider: suspend (ModelRequest) -> ModelResponse = { passed ->
             val req = passed.keeping(reading)
             currentCoroutineContext().ensureActive()
+            beforeAttempt?.invoke()
             onSent(req)
             trace?.started(req)
             RunBudget.check()
@@ -180,7 +183,8 @@ internal class ModelCaller<C>(
         val returned = try {
             if (callContext == EmptyCoroutineContext) ask() else withContext(callContext) { ask() }
         } catch (e: Throwable) {
-            trace?.failed(e)
+            // A call that was refused before its first attempt never began.
+            if (!e.isStopRefusal || trace?.begun == true) trace?.failed(e)
             throw ownFailure(e, "A model call, in its ChatModel or a wrapModelCall middleware,")
         }
         val response = keepProviderSignals(returned, lastProvider.get())

@@ -145,7 +145,8 @@ internal class TurnTools<C>(
      * an approved write runs under its approval, a rejected or expired one gets its result, one whose binding changed
      * since, as after an earlier write of the step, is refused, and every other write runs recorded, so a resumed turn
      * reads its result back. A step that calls a child agent goes to [ChildCalls], with the [link] the turn saved
-     * for that call before it stopped.
+     * for that call before it stopped. In a turn that was asked to stop, no call starts any more: that throws
+     * [DurableRunState.stopRefusal], and [TurnSession.stopsAt] says where the step stands.
      */
     suspend fun execute(
         turn: TurnSession,
@@ -171,7 +172,15 @@ internal class TurnTools<C>(
         val bindings = settled.toMutableMap()
         val unannounced = mutableSetOf<Int>()
         var unasked = kept
-        if ((turn.restored as? TurnCheckpoint.Tools)?.progress?.step == step) {
+        turn.stopsAt = {
+            // A write whose outcome is not known is read again from its step, which a person reconciles.
+            val known = results.filterValues { it.outcome != ToolCallOutcome.Unknown }
+            keepRecordedEnds(turn, calls, step, known.keys)
+            checkpoint(known, bindings).withUnasked(unasked)
+        }
+        val resumedStep = (turn.restored as? TurnCheckpoint.Tools)?.progress?.step == step
+        if (resumedStep) {
+            turn.durable.requireNoStop()
             for ((index, call) in calls.withIndex()) {
                 if (index in results) continue
                 val recorded = ungated.recorded(turn.durable, call, turnStep(step, index), settled[index]) ?: continue
@@ -179,11 +188,22 @@ internal class TurnTools<C>(
             }
             unasked = stillUnasked(turn, checkpoint(results, bindings), context)
         }
-        // A turn of an earlier format is saved as it stands before the first call that runs.
+        // A turn of an earlier format, or at rest, is saved as it stands before the first call that runs.
         suspend fun beforeCall() {
-            if (!turn.outdated) return
+            if (!turn.untouched) return
             keepRecordedEnds(turn, calls, step, results.keys)
             turn.touch { checkpoint(results, bindings).withUnasked(unasked) }
+        }
+        // A read has no start the store could refuse, so a request to stop is looked for before each one.
+        suspend fun plain(index: Int): ToolResult {
+            beforeCall()
+            turn.durable.requireNoStop()
+            return runPlain(turn.durable, calls[index], context, step, index, visible, emit)
+        }
+        // A middleware that answers a refused start itself does not take the turn past the request to stop.
+        fun ended(index: Int, result: ToolResult) {
+            results[index] = result
+            if (turn.durable.stopping != null) throw turn.durable.stopRefusal()
         }
         fun runsPlain(call: ToolCall): Boolean {
             val tool = toolsByName[call.name]
@@ -192,15 +212,13 @@ internal class TurnTools<C>(
         fun asksPerson(index: Int): Boolean =
             index !in unasked && !runsPlain(calls[index]) && toolsByName[calls[index].name]?.approval != null
         if (calls.indices.any(::asksPerson)) {
+            if (!resumedStep) turn.durable.requireNoStop()
             val pending = sortedMapOf<Int, PendingApproval>()
             for ((index, call) in calls.withIndex()) {
                 if (index in results) continue
                 val tool = toolsByName[call.name]?.takeUnless { runsPlain(call) }
                 when {
-                    tool == null -> {
-                        beforeCall()
-                        results[index] = runPlain(turn.durable, call, context, step, index, visible, emit)
-                    }
+                    tool == null -> ended(index, plain(index))
                     asksPerson(index) -> when (
                         val probed = approvalCall(
                             turn, tool, call, context, visible, step, index, null, bindings[index], settling = true, overLimit[index],
@@ -244,8 +262,8 @@ internal class TurnTools<C>(
             beforeCall()
             val runId = turn.durable.runId
             val tool = toolsByName[call.name]
-            ordered += when {
-                runsPlain(call) -> runPlain(turn.durable, call, context, step, index, visible, emit)
+            val result = when {
+                runsPlain(call) -> plain(index)
                 asksPerson(index) -> when (
                     val done = approvalCall(
                         turn, tool!!, call, context, visible, step, index, emit, bindings[index], settling = false, overLimit[index],
@@ -269,9 +287,16 @@ internal class TurnTools<C>(
                     recorded.withToolCallId(call.id)
                 }
             }
+            ended(index, result)
+            ordered += result
         }
         keepRecordedEnds(turn, calls, step, calls.indices)
         return ordered
+    }
+
+    /** Finishes the child run that [turn], which was asked to stop at [at], left open there, when there is one. */
+    suspend fun closeChild(turn: TurnSession, at: TurnCheckpoint) {
+        (at as? TurnCheckpoint.Tools)?.link?.let { childCalls?.giveUp(turn, it, recordCode(turn.durable.stopRefusal())) }
     }
 
     /**

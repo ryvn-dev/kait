@@ -204,6 +204,8 @@ abstract class JdbcApprovalResumeTest {
         val waiting = run(process(), FakeModel.ofSteps(planHotel))
         assertIs<ApprovalCall.Waiting>(waiting)
         process().decideApproval(RUN, waiting.approval.approvalId, approved = true, decidedBy = "manager-bob")
+        // An earlier process stopped once the run was at work again, so both go straight to the start.
+        process().loadRun(RUN)!!.run.let { process().saveRun(RUN, RunStatus.Running, it.state, it.version) }
         val arrived = AtomicInteger()
         val bothArrived = CompletableDeferred<Unit>()
         val startedFrom = CopyOnWriteArrayList<Long>()

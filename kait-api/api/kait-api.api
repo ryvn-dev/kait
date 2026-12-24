@@ -14,6 +14,7 @@ public abstract class dev/ryvn/kait/Agent {
 	protected final fun limitClaims (Ldev/ryvn/kait/ToolAdmission;)Ljava/util/List;
 	protected final fun needsPerson (Ldev/ryvn/kait/ToolAdmission$NeedsApproval;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected final fun pendingApproval (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;)Ldev/ryvn/kait/PendingApproval;
+	protected final fun stoppedTurn (Ljava/lang/String;Ldev/ryvn/kait/StopRequest;)Ldev/ryvn/kait/Turn$Stopped;
 	public abstract fun stream (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 	public static synthetic fun stream$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	protected final fun turnProgress (Ldev/ryvn/kait/AgentEvent;)Ldev/ryvn/kait/TurnEvent$Progress;
@@ -86,6 +87,7 @@ public abstract interface class dev/ryvn/kait/AgentCalls {
 	public abstract fun manifest ()Lkotlinx/serialization/json/JsonObject;
 	public fun pendingApprovals (Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun pendingApprovalsFor (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun requestStop (Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Ljava/lang/String;Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun resume (Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun runScope (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun runScope (Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -102,6 +104,7 @@ public final class dev/ryvn/kait/AgentCalls$DefaultImpls {
 	public static fun decideAsApprover (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun pendingApprovals (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun pendingApprovalsFor (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun requestStop (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Ljava/lang/String;Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun resume (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun start (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun stream (Ldev/ryvn/kait/AgentCalls;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
@@ -329,6 +332,8 @@ public final class dev/ryvn/kait/AgentState {
 }
 
 public final class dev/ryvn/kait/AgentTurnsKt {
+	public static final fun requestStop (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Ljava/lang/String;Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun requestStop$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Ljava/lang/String;Ljava/lang/String;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun resume (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun resume (Ldev/ryvn/kait/SimpleAgent;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun start (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -394,17 +399,23 @@ public final class dev/ryvn/kait/ApprovalDecision {
 	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
 	public final fun getDecidedBy ()Ljava/lang/String;
 	public final fun getMessage ()Ljava/lang/String;
+	public final fun getNote ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/ryvn/kait/ApprovalDecision$Companion {
 	public final fun approve (Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ApprovalDecision;
+	public final fun approve (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ApprovalDecision;
 	public final fun approve (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/ApprovalDecision;
+	public final fun approve (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;)Ldev/ryvn/kait/ApprovalDecision;
 	public final fun reject (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ApprovalDecision;
+	public final fun reject (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/ApprovalDecision;
 }
 
 public final class dev/ryvn/kait/ApprovalRecord {
+	public static final field Companion Ldev/ryvn/kait/ApprovalRecord$Companion;
+	public static final field MAX_NOTE_LENGTH I
 	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;Ldev/ryvn/kait/ApprovalState;Ljava/lang/String;Ljava/time/Instant;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApprovalId ()Ljava/lang/String;
@@ -414,6 +425,7 @@ public final class dev/ryvn/kait/ApprovalRecord {
 	public final fun getDecidedBy ()Ljava/lang/String;
 	public final fun getEditedArguments ()Lkotlinx/serialization/json/JsonObject;
 	public final fun getExpiresAt ()Ljava/time/Instant;
+	public final fun getNote ()Ljava/lang/String;
 	public final fun getState ()Ldev/ryvn/kait/ApprovalState;
 	public fun hashCode ()I
 	public final fun permits (Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;)Z
@@ -424,7 +436,11 @@ public final class dev/ryvn/kait/ApprovalRecord {
 	public final fun withDecidedBy (Ljava/lang/String;)Ldev/ryvn/kait/ApprovalRecord;
 	public final fun withEditedArguments (Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/ApprovalRecord;
 	public final fun withExpiresAt (Ljava/time/Instant;)Ldev/ryvn/kait/ApprovalRecord;
+	public final fun withNote (Ljava/lang/String;)Ldev/ryvn/kait/ApprovalRecord;
 	public final fun withState (Ldev/ryvn/kait/ApprovalState;)Ldev/ryvn/kait/ApprovalRecord;
+}
+
+public final class dev/ryvn/kait/ApprovalRecord$Companion {
 }
 
 public final class dev/ryvn/kait/ApprovalState : java/lang/Enum {
@@ -590,6 +606,7 @@ public final class dev/ryvn/kait/ExecutionConflictReason : java/lang/Enum {
 	public static final field StepFailed Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field StepOutcomeUnknown Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field StepRunning Ldev/ryvn/kait/ExecutionConflictReason;
+	public static final field StopRequested Ldev/ryvn/kait/ExecutionConflictReason;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ExecutionConflictReason;
 	public static fun values ()[Ldev/ryvn/kait/ExecutionConflictReason;
@@ -620,8 +637,10 @@ public abstract interface class dev/ryvn/kait/ExecutionStore {
 	public fun approvalReference (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approveWithArguments (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun completeStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun decideApproval$default (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun failStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun limitTotal (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun listApprovals (ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -644,7 +663,9 @@ public final class dev/ryvn/kait/ExecutionStore$DefaultImpls {
 	public static fun approvalByReference (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approvalReference (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approveWithArguments (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun decideApproval (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun decideApproval (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun decideApproval$default (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun limitTotal (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun listApprovals (Ldev/ryvn/kait/ExecutionStore;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun listApprovals$default (Ldev/ryvn/kait/ExecutionStore;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -1219,6 +1240,7 @@ public final class dev/ryvn/kait/RunLeases$DefaultImpls {
 	public static fun approvalByReference (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approvalReference (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approveWithArguments (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun decideApproval (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun decideApproval (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun limitTotal (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun listApprovals (Ldev/ryvn/kait/RunLeases;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1253,6 +1275,7 @@ public final class dev/ryvn/kait/RunRecords$DefaultImpls {
 	public static fun approvalByReference (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approvalReference (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approveWithArguments (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun decideApproval (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun decideApproval (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun limitTotal (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun listApprovals (Ldev/ryvn/kait/RunRecords;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1308,6 +1331,26 @@ public final class dev/ryvn/kait/RunStatus : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/RunStatus;
 	public static fun values ()[Ldev/ryvn/kait/RunStatus;
+}
+
+public abstract interface class dev/ryvn/kait/RunStops : dev/ryvn/kait/ExecutionStore {
+	public abstract fun requestStop (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun requestStop$default (Ldev/ryvn/kait/RunStops;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun stopRequest (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/RunStops$DefaultImpls {
+	public static fun addToLimitTotal (Ldev/ryvn/kait/RunStops;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun approvalByReference (Ldev/ryvn/kait/RunStops;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun approvalReference (Ldev/ryvn/kait/RunStops;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun approveWithArguments (Ldev/ryvn/kait/RunStops;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun decideApproval (Ldev/ryvn/kait/RunStops;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun decideApproval (Ldev/ryvn/kait/RunStops;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun limitTotal (Ldev/ryvn/kait/RunStops;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun listApprovals (Ldev/ryvn/kait/RunStops;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun listRuns (Ldev/ryvn/kait/RunStops;ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun requestStop$default (Ldev/ryvn/kait/RunStops;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun stepOutput (Ldev/ryvn/kait/RunStops;Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/RunToolCall {
@@ -1427,6 +1470,30 @@ public final class dev/ryvn/kait/StepRecord$Started : dev/ryvn/kait/StepRecord {
 	public final fun withRunVersion (J)Ldev/ryvn/kait/StepRecord$Started;
 	public final fun withStartedAt (Ljava/time/Instant;)Ldev/ryvn/kait/StepRecord$Started;
 	public final fun withStep (Ldev/ryvn/kait/StepKey;)Ldev/ryvn/kait/StepRecord$Started;
+}
+
+public final class dev/ryvn/kait/StopRequest {
+	public static final field Companion Ldev/ryvn/kait/StopRequest$Companion;
+	public static final field MAX_REASON_LENGTH I
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/time/Instant;Z)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBy ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getRequestedAt ()Ljava/time/Instant;
+	public final fun getResumable ()Z
+	public final fun getSeen ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withBy (Ljava/lang/String;)Ldev/ryvn/kait/StopRequest;
+	public final fun withId (Ljava/lang/String;)Ldev/ryvn/kait/StopRequest;
+	public final fun withReason (Ljava/lang/String;)Ldev/ryvn/kait/StopRequest;
+	public final fun withRequestedAt (Ljava/time/Instant;)Ldev/ryvn/kait/StopRequest;
+	public final fun withResumable (Z)Ldev/ryvn/kait/StopRequest;
+	public final fun withSeen (Z)Ldev/ryvn/kait/StopRequest;
+}
+
+public final class dev/ryvn/kait/StopRequest$Companion {
 }
 
 public final class dev/ryvn/kait/StoreConnectionException : dev/ryvn/kait/KaitException {
@@ -1882,6 +1949,16 @@ public final class dev/ryvn/kait/Turn$Completed : dev/ryvn/kait/Turn {
 	public fun getRunId ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/Turn$Stopped : dev/ryvn/kait/Turn {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRequest ()Ldev/ryvn/kait/StopRequest;
+	public fun getRunId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withRequest (Ldev/ryvn/kait/StopRequest;)Ldev/ryvn/kait/Turn$Stopped;
+	public final fun withRunId (Ljava/lang/String;)Ldev/ryvn/kait/Turn$Stopped;
 }
 
 public abstract interface class dev/ryvn/kait/TurnEvent {

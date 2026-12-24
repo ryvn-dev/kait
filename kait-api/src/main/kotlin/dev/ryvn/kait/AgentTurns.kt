@@ -16,7 +16,8 @@ import kotlinx.coroutines.flow.Flow
  * A turn never completes over a write whose outcome is unknown: it throws ExecutionConflictException with reason
  * `StepOutcomeUnknown` naming the step, and the model's answer after that write is neither returned nor saved. It
  * throws at once, while the other system may still be working on the call, so a first "not found" there is not yet an
- * answer. Reconcile the step, then [resume]. A runtime that does not run turns throws KAIT-E219.
+ * answer. Reconcile the step, then [resume]. A turn whose run was asked to stop, by [requestStop] or `stopRun`, starts
+ * nothing more and returns [Turn.Stopped]. A runtime that does not run turns throws KAIT-E219.
  */
 @ExperimentalKaitApi
 public suspend fun <C> Agent<C>.start(
@@ -37,7 +38,7 @@ public suspend fun <C> Agent<C>.start(
  * step is still pending, nothing runs and the turn is [Turn.AwaitingApproval] again. Otherwise the step's writes run
  * in call order, after its reads: each approved one starts once (its attempts follow the tool's retry policy), a
  * rejected one returns its rejection message to the model, an expired one its expiry, and the turn goes on as
- * [start] does. A write whose start was recorded but not its end is never run
+ * [start] does, [Turn.Stopped] included. A write whose start was recorded but not its end is never run
  * again: while its owner's lease is live the call throws ExecutionConflictException with reason `StepRunning`,
  * after it `StepOutcomeUnknown`, also when the model has answered since. Over a write this call made itself it throws
  * `StepOutcomeUnknown` at once, as [start] does. `RunRecords.runRecord` says what happened to
@@ -78,6 +79,24 @@ public fun <C> Agent<C>.streamResume(
     owner: TurnOwner?,
     vararg decisions: ApprovalDecision,
 ): Flow<TurnEvent> = experimentalCalls.streamResume(runId, context, owner, *decisions)
+
+/**
+ * Experimental: asks the turn [runId] of [owner] to stop, as `ExecutionStore.stopRun` of kait-core does for a caller who holds
+ * the store, with the same owner check as [resume]; it may run in this process or another one. It returns the request in force:
+ * [StopRequest.seen] says whether the turn came to it already, as one that waited does. Without [resumable] the turn is finished
+ * where it stops; with it, [resume] goes on from there. [by] is who asks and [reason] why, both kept with the request alone.
+ * A run the store does not have, or one started for another owner, throws ExecutionConflictException with reason `RunNotFound`,
+ * the same for both, and a finished one that was never asked to stop `RunFinished`. A runtime that does not run turns throws
+ * KAIT-E219, and a store that takes no requests KAIT-E252.
+ */
+@ExperimentalKaitApi
+public suspend fun Agent<*>.requestStop(
+    runId: String,
+    owner: TurnOwner?,
+    by: String,
+    reason: String? = null,
+    resumable: Boolean = false,
+): StopRequest = experimentalCalls.requestStop(runId, owner, by, reason, resumable)
 
 /** Experimental: runs one turn that can pause for a person; see the `Agent.start` with a context. */
 @ExperimentalKaitApi

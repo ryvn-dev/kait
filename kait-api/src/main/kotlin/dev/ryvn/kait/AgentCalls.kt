@@ -109,6 +109,10 @@ public interface AgentCalls<C> {
     public suspend fun decide(runId: String, owner: TurnOwner?, vararg decisions: ApprovalDecision): List<PendingApproval> =
         throw turnsNotSupported("decide")
 
+    /** Answers the extension `Agent.requestStop`; the default throws KAIT-E219. */
+    public suspend fun requestStop(runId: String, owner: TurnOwner?, by: String, reason: String?, resumable: Boolean): StopRequest =
+        throw turnsNotSupported("requestStop")
+
     /** Answers the extension `Agent.pendingApprovalsFor`; the default throws KAIT-E219. */
     public suspend fun pendingApprovalsFor(runId: String, approvalId: String, approver: String): List<PendingApproval> =
         throw turnsNotSupported("pendingApprovalsFor")

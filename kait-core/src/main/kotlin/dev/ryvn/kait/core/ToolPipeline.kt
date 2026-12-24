@@ -615,9 +615,11 @@ internal class ToolPipeline<C>(
 
     /**
      * Keeps for the turn how a call of the model's reply ended. One the approval runtime answered from the call's step or
-     * from what its approver said is not kept here: its step says how it ended.
+     * from what its approver said is not kept here: its step says how it ended. Nor is one that did not start because the
+     * run was asked to stop: a resume makes it again.
      */
     private suspend fun keepEnd(frame: CallFrame<C>, end: CallEnd, settled: Settlement) {
+        if (settled.failure.isStopRefusal && settled.handler == HandlerEnd.NotCalled) return
         val input = frame.input
         val at = input.position?.takeIf { input.origin is ToolCallOrigin.Loop } ?: return
         val sent = frame.approved?.request
@@ -784,6 +786,7 @@ internal class ToolPipeline<C>(
             }
         }
         if (failure is LimitExceededException) frame.trace?.refusal = "limit"
+        if (failure.isStopRefusal) frame.trace?.refusal = "stop"
         if (!operation.state.terminal) {
             try {
                 operation.on(thrownEvent(operation.state, failure, settled.outcome))

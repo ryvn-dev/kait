@@ -133,7 +133,15 @@ internal class RunScopes<C>(
                     coroutines.open(coroutineContext.job)
                     val returned = try {
                         outcome.keep(hooks.run { scope.block().also { outcome.decide(currentCoroutineContext().isActive) } })
+                            .also { durable?.restAfterScope() }
                     } catch (e: Throwable) {
+                        if (durable != null && e !is CancellationException && !isFatal(e)) {
+                            try {
+                                durable.restAfterScope()
+                            } catch (unsaved: Exception) {
+                                if (unsaved !== e) e.addSuppressed(unsaved)
+                            }
+                        }
                         durable?.let { it.recorder?.exit(it.version, e) }
                         throw e
                     }

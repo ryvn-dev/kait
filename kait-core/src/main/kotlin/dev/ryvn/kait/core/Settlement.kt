@@ -4,6 +4,7 @@ package dev.ryvn.kait.core
 
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.LimitExceededException
@@ -173,8 +174,12 @@ private fun refusalOutcome(failure: Throwable?): ToolCallOutcome = when (failure
     is CancellationException -> ToolCallOutcome.Cancelled
     is UnknownToolOutcomeException -> ToolCallOutcome.Unknown
     is ToolDeniedException, is LimitExceededException -> ToolCallOutcome.Rejected
-    else -> ToolCallOutcome.Failed
+    else -> if (failure.isStopRefusal) ToolCallOutcome.Rejected else ToolCallOutcome.Failed
 }
+
+/** Whether this is the refusal of a start in a run that was asked to stop: nothing ran, and the call is still to be made. */
+internal val Throwable?.isStopRefusal: Boolean
+    get() = this is ExecutionConflictException && reason == ExecutionConflictReason.StopRequested
 
 /** Whether [failure] is a cancellation of the run that no time limit made. */
 private fun plainCancellation(failure: Throwable?): Boolean =
