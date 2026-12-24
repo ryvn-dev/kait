@@ -13,6 +13,8 @@ val chart = result.files.single() // 2: what the run made
 agent.openFile(result.runId, chart.id)?.use { it.copyTo(response) } // 3: the bytes, or null
 ```
 
+These rules hold for every file:
+
 - **You decide nothing to begin with.** An agent without an execution
   store keeps files in memory; an agent with a `JdbcExecutionStore`
   keeps them in that database. Object storage is one line,
@@ -22,6 +24,17 @@ agent.openFile(result.runId, chart.id)?.use { it.copyTo(response) } // 3: the by
   text, never the content.
 - **A file lives as long as its run.** `openFile` returns null for a
   file that is no longer kept, and for one that is another owner's.
+
+## At a glance
+
+| To | Remember |
+|---|---|
+| [Make a file in a tool](#handing-a-file-over) | `toolFile` keeps the bytes and returns the part that the handler returns in its `ToolContent`. |
+| [Know what the model reads](#what-the-model-reads) | One line: the name, the type and the length, never the bytes. |
+| [Read a file](#reading-a-file) | With `invoke` and `stream`, the run id is the only guard. |
+| [Bound what tools keep](#limits) | A file over a limit is not kept: the tool call fails, and the run goes on. |
+| [Decide how long files stay](#how-long-a-file-is-kept) | A file is kept at least as long as its run is in the execution store. |
+| [See what is tested](#what-is-tested) | `ToolFileTest`, `FileLifeTest` and `TwoVersionTest` hold the cases. |
 
 ## Handing a file over
 
@@ -54,6 +67,8 @@ give the same part whichever you pass:
 | a stream | copies it to a temporary file while it hashes, stops one byte past `maxFileBytes`, saves, and deletes the temporary file; it does not close your stream |
 | a path | hashes the file where it is and again while the store reads it; a file that changed in between is refused and nothing is kept |
 
+### What the part holds
+
 The part has the file's `id` (the SHA-256 of its bytes in lower-case
 hex), its length in `bytes`, a `mediaType`, a `name` and the `run` that
 owns it.
@@ -69,14 +84,15 @@ owns it.
   attachment (`Content-Disposition: attachment`) with
   `X-Content-Type-Options: nosniff`.
 
-A save is not a write of the run. It may happen twice, after a retry of
-the handler or a resume: the same bytes are the same file, so nothing
-changes. A handler that kept a file and then failed leaves a file no
-result names; [the clean-up](#how-long-a-file-is-kept) removes it.
-`toolFile` outside a tool handler has no run to keep the file under and
-is refused with [KAIT-E265](../errors.md#kait-e265). A part returned
-without `toolFile`, built by hand, names a file nobody kept: `openFile`
-returns null for it.
+### When a handler runs twice, or fails
+
+- A save is not a write of the run. It may happen twice, after a retry of the handler or a resume: the same bytes are
+  the same file, so nothing changes.
+- A handler that kept a file and then failed leaves a file no result names; [the clean-up](#how-long-a-file-is-kept)
+  removes it.
+- `toolFile` outside a tool handler has no run to keep the file under and is refused with
+  [KAIT-E265](../errors.md#kait-e265).
+- A part returned without `toolFile`, built by hand, names a file nobody kept: `openFile` returns null for it.
 
 ## What the model reads
 
@@ -94,13 +110,13 @@ later turn of the conversation sends the same line whether the file is
 still kept or not. This release sends no file to a model as an image or
 a document.
 
-A file is not text, so the limit on a tool's output does not cut it.
-When a tool returns a long text and a file, the text is cut at
-[`maxToolOutputChars`](../production.md#tool-timeouts-output-limits-and-write-checks)
-as any other, the file's line follows the part of the text the model is
-shown, and the part stays whole in the result. Write what the model
-needs to know about the file into the text; a tool that returns a file's
-content as text gets no help from Kait and meets the text limit.
+### A long text with a file
+
+A file is not text, so the limit on a tool's output does not cut it. When a tool returns a long text and a file, the
+text is cut at [`maxToolOutputChars`](../production.md#tool-timeouts-output-limits-and-write-checks) as any other, the
+file's line follows the part of the text the model is shown, and the part stays whole in the result. Write what the
+model needs to know about the file into the text; a tool that returns a file's content as text gets no help from Kait
+and meets the text limit.
 
 ## Reading a file
 
@@ -108,9 +124,10 @@ content as text gets no help from Kait and meets the text limit.
 the order the tools returned them, each file once. `openFile` returns a
 stream of one of them; close it.
 
-With `invoke` and `stream` a run has no stored owner, so the run id is
-the only guard: check your own caller before you open a file for a run
-id that came from a request.
+> **Warning:** With `invoke` and `stream` a run has no stored owner, so the run id is the only guard: check your own
+> caller before you open a file for a run id that came from a request.
+
+### A turn with an owner
 
 A turn started with an owner is read with that owner, as `resume` is:
 
@@ -141,15 +158,17 @@ suspend fun chartFor(agent: SimpleAgent, owner: TurnOwner, runId: String, respon
 | no owner, on a run that was started with one | refused with [KAIT-E222](../errors.md#kait-e222) |
 | the file store fails | the store's exception, never null |
 
-The agent above sets no file store. Its files are in the database of
-its execution store, in tables `createSchema()` made; see
-[which file store an agent uses](../stores.md#which-file-store-an-agent-uses)
-for the other cases and for object storage.
+### Where the files are
 
-A file that a child agent's tool kept belongs to the child's run and is
-kept in the parent's file store when the child sets none. The parent's
-result lists it, with the child's run id in `run`, and the caller opens
-it through the run it started: `openFile(parentRunId, id, owner)`.
+The agent above sets no file store. Its files are in the database of its execution store, in tables `createSchema()`
+made; see [which file store an agent uses](../stores.md#which-file-store-an-agent-uses) for the other cases and for
+object storage.
+
+### A file of a child agent
+
+A file that a child agent's tool kept belongs to the child's run and is kept in the parent's file store when the child
+sets none. The parent's result lists it, with the child's run id in `run`, and the caller opens it through the run it
+started: `openFile(parentRunId, id, owner)`.
 
 ## Limits
 
@@ -172,9 +191,10 @@ fileMediaTypes = setOf("image/png", "application/pdf")
 | `maxFileBytesPerRun` | 64 MiB | the bytes of all files of one run |
 | `fileMediaTypes` | any | a set here refuses every other type |
 
-The three numbers are chosen, not measured as a need. The two limits of
-a run are counted in the process that runs it: a turn that is resumed
-in another process, or after a restart, counts from zero again there.
+The three numbers are chosen, not measured as a need.
+
+> **Warning:** The two limits of a run are counted in the process that runs it: a turn that is resumed in another
+> process, or after a restart, counts from zero again there.
 
 ## How long a file is kept
 
@@ -186,6 +206,8 @@ and Kait deletes a file a result names only after its run is gone.
 | In memory, an agent without an execution store | the files of finished runs go first when the store is over its size (256 MiB by default); all go with the process |
 | In the database of a `JdbcExecutionStore` | `deleteFinishedRuns` deletes the files of each run it deletes, in the same transaction |
 | In another file store | `deleteUnnamedFiles`, after `deleteFinishedRuns` |
+
+### Clean up on a schedule
 
 `deleteUnnamedFiles` also removes what no result names: the file of a
 call that failed after the save, of a process that stopped before the
@@ -203,32 +225,26 @@ do {
 } while (files == 500)
 ```
 
-For each run that has files saved before the instant, it deletes every
-file when the run is gone from the execution store, the files no stored
-step and no state of the run names when the run is finished, and
-nothing while the run is not finished, since a call may be about to
-name one. It needs no stop of the agents. A stop between the two loops
-leaves files of runs that are gone, which the next call removes.
+> **Warning:** A run of `invoke` or `stream` on an agent with a file store of your own and no execution store is in no
+> execution store, so its files are those of a run that is gone: choose `savedBefore` further back than you serve such
+> files.
 
-A run of `invoke` or `stream` on an agent with a file store of your own
-and no execution store is in no execution store, so its files are those
-of a run that is gone: choose `savedBefore` further back than you serve
-such files.
+For each run that has files saved before the instant, it deletes every file when the run is gone from the execution
+store, the files no stored step and no state of the run names when the run is finished, and nothing while the run is not
+finished, since a call may be about to name one. It needs no stop of the agents. A stop between the two loops leaves
+files of runs that are gone, which the next call removes.
 
-A product that offers files for a month keeps its runs for a month, or
-copies the files out. See
-[production](../production.md#files-a-tool-keeps) for the list of what
-is kept where.
+### Offer files for longer
+
+A product that offers files for a month keeps its runs for a month, or copies the files out. See
+[production](../production.md#files-a-tool-keeps) for the list of what is kept where.
 
 ## What is tested
 
-`ToolFileTest` and `FileLifeTest` in kait-core hold the cases of this
-page: the three forms of `toolFile`, each limit, a path that changes
-while it is saved, a long text with a file, a later turn after the file
-was deleted, the owner rule of `openFile`, a process that stops at
-every point at which a turn with files is stored, and the clean-up
-beside running turns. `TwoVersionTest` in kait-store-jdbc runs turns
-with a file beside the released 0.2.0-alpha.2 on one database: a
-conversation whose tool output has a file part is closed to that version
-(KAIT-E217, and nothing changes), and it reads a stored step whose end
-names a file as it reads any step with parts.
+- `ToolFileTest` and `FileLifeTest` in kait-core hold the cases of this page: the three forms of `toolFile`, each limit,
+  a path that changes while it is saved, a long text with a file, a later turn after the file was deleted, the owner
+  rule of `openFile`, a process that stops at every point at which a turn with files is stored, and the clean-up beside
+  running turns.
+- `TwoVersionTest` in kait-store-jdbc runs turns with a file beside the released 0.2.0-alpha.2 on one database: a
+  conversation whose tool output has a file part is closed to that version (KAIT-E217, and nothing changes), and it
+  reads a stored step whose end names a file as it reads any step with parts.
