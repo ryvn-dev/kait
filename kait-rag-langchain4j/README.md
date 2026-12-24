@@ -1,0 +1,75 @@
+# kait-rag-langchain4j
+
+Experimental and unpublished. An index for [`kait-rag`](../docs/guide/retrieval.md) whose passages are in a LangChain4j
+`EmbeddingStore`, found by meaning instead of by words. You bring the store and the embedding model. Use it from this
+repository with `implementation(project(":kait-rag-langchain4j"))`; it brings `kait-rag` and `langchain4j-core` with it,
+and no store or model provider.
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/retrieval/VectorIndex.kt#vector-index -->
+```kotlin
+import dev.langchain4j.data.segment.TextSegment
+import dev.langchain4j.model.embedding.EmbeddingModel
+import dev.langchain4j.store.embedding.EmbeddingStore
+import dev.ryvn.kait.rag.DocumentPart
+import dev.ryvn.kait.rag.SearchScope
+import dev.ryvn.kait.rag.langchain4j.LangChain4jDocumentIndex
+
+fun contractIndex(store: EmbeddingStore<TextSegment>, embeddingModel: EmbeddingModel) =
+    LangChain4jDocumentIndex(store, embeddingModel)
+
+suspend fun indexPages(index: LangChain4jDocumentIndex, tenant: String, contractId: String, pages: List<String>) {
+    index.put(
+        documentId = contractId,
+        parts = pages.mapIndexed { i, text -> DocumentPart(text, locator = "page ${i + 1}") },
+        scope = SearchScope("tenant" to tenant),
+    )
+}
+```
+
+Pass the index to `searchTools` as you would the in-memory one ([Chat with a PDF](../docs/guide/retrieval.md#chat-with-a-pdf)).
+
+## What it does with the scope
+
+- `put` stores each pair of the scope as metadata of every passage. You never write the metadata keys yourself. A scope
+  key has letters, digits and underscores only: other characters are refused, because not every store can filter by them.
+- Every search, later page, `fetch` and `fetchAt` sends the pairs to the store as one filter, joined with AND. Each hit
+  is tested against the same filter again.
+- A store that refuses the filter, or returns a segment outside it, fails the call with
+  [KAIT-E260](../docs/errors.md#kait-e260). Kait does not filter the hits itself and go on: the store has already cut
+  the list, so passages of the caller would be missing without a word.
+- A store that something else filled fails with [KAIT-E261](../docs/errors.md#kait-e261) instead of "nothing found".
+- Both are a `KaitConfigurationException`, which ends the run: your code gets it, and the model reads no result.
+
+## Settings
+
+| Parameter | Default | What it does |
+|---|---|---|
+| `minScore` | `0.0` | Leaves matches below this score out of a search, 0 to 1. With 0, a search always finds something in a scope that holds anything. The right value depends on the model: measure it on your documents |
+| `maxMatches` | `50` | How many matches all pages of one query have together. For a page after them the model reads an error that says more may match |
+| `chunkChars`, `overlapChars` | `1000`, `150` | How `put` splits a document, as in `chunkPassages` |
+
+## What your store has to do
+
+- **Filter by metadata while it searches.** An approximate index that takes its nearest candidates first and filters them
+  afterwards can miss passages of a small scope, and `fetch` can miss an id that exists. Kait cannot see that. Use an
+  exact search, or an index that filters first.
+- **Remove by a metadata filter, and add under given ids.** `put` replaces a document that way. A store that cannot is
+  refused with KAIT-E260 before anything changes.
+- **Compare values whole and case-sensitively.** Another comparison shows as a hit outside the filter: KAIT-E260.
+
+The tests run `PassageSearchContract` on LangChain4j's in-memory store. No other store has been tested. Run the contract
+on yours, as in [Your own index](../docs/guide/retrieval.md#your-own-index).
+
+## Limits
+
+- `put` is not one step. The old passages stay until the new ones are embedded, then they are removed and the new ones
+  added. A search in between can miss the document. When the store fails there, call `put` again. Do not put one document
+  from two places at once.
+- A store that shows writes with a delay shows `put` and `remove` with that delay.
+- Passages of one embedding model cannot be searched with another. After a change of the model, put every document again,
+  into a new collection or table.
+- Queries are embedded with `embed(text)` and passages with `embedAll(segments)`, without an input type. For a model that
+  needs a different one for each, set them in an `EmbeddingModel` of your own that calls it.
+- The tokens of the embedding model are not in the run's usage and do not count toward `withBudget`.
+- Cancelling a search interrupts the thread in the store or the model and waits for it. A client that ignores interrupts
+  runs to its end first.

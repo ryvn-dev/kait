@@ -173,6 +173,16 @@ pre-release: the API may change in any 0.x version.
 - `AgentMiddleware.runsAfterAgent` (experimental), `true` by default.
   Override it with `false` in a middleware class without an `afterAgent`
   hook, so that a turn whose finish was not stored can be resumed.
+- `kait-rag-langchain4j`, a new optional, unpublished module
+  (experimental): `LangChain4jDocumentIndex(store, embeddingModel)` is
+  an index for `searchTools` in a LangChain4j embedding store. `put`
+  splits, embeds and stores a document with its scope as metadata, and
+  `remove` deletes it. Every read sends the scope to the store as a
+  filter and tests each hit again: a store that refuses the filter or
+  drops it ends the run (KAIT-E260), and so does one that something else
+  filled (KAIT-E261). The pages of a query end at `maxMatches`, and the
+  model reads an error for a page after them, not that there is no more.
+  See [its README](kait-rag-langchain4j/README.md).
 - `kait-rag-pdf`, a new optional, unpublished module (experimental):
   `readPdf` reads the text of an uploaded, untrusted PDF by page for
   `kait-rag`, so that every source names its page. Bytes, pages,

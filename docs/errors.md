@@ -804,6 +804,27 @@ store](stores.md#wrapping-a-store)). A store that wraps with `ExecutionStore by 
 against this version. Until then a run goes on: after a `resume` the model reads that the rest of a cut output is gone,
 and Kait logs this code at WARN.
 
+### KAIT-E260
+
+The embedding store given to `LangChain4jDocumentIndex` refused a metadata filter or returned a segment outside it, so
+no passage was returned; or it cannot remove by such a filter or add under given ids, and the write stopped
+(`KaitConfigurationException`, kait-rag-langchain4j, experimental).
+
+**What to do:** Use a store, or a configuration of it, that filters by metadata while it searches and compares values
+whole and case-sensitively. The message names the store, and the cause has the store's own refusal. After a failed
+`put`, call it again with a store that can do both ([what the store has to
+do](../kait-rag-langchain4j/README.md#what-your-store-has-to-do)).
+
+### KAIT-E261
+
+The embedding store given to `LangChain4jDocumentIndex` holds segments that its `put` did not store, and either none of
+its own or one among the hits whose metadata is missing or of another type; no passage was returned
+(`KaitConfigurationException`, kait-rag-langchain4j, experimental).
+
+**What to do:** Store the documents with `put`, which writes the metadata a search by scope needs. For a store that
+something else fills, implement `PassageSearch` yourself ([your own index](guide/retrieval.md#your-own-index)). Let
+nothing else write metadata that starts with `kait_`.
+
 ## The model provider (KAIT-E3xx)
 
 ### KAIT-E301

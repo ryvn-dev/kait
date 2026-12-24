@@ -15,6 +15,7 @@ kait-test        published    stable
 kait-mcp         published    experimental
 kait-otel        published    experimental
 kait-rag         published    experimental
+kait-rag-langchain4j unpublished  experimental
 kait-rag-pdf     unpublished  experimental
 kait-store-jdbc  published    experimental
 kait-strategies  unpublished  experimental
