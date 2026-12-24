@@ -17,9 +17,10 @@ pre-release: the API may change in any 0.x version.
   lists files by age. `InMemoryFileStore` in `kait-core` and
   `JdbcFileStore` in `kait-store-jdbc` (SQLite and PostgreSQL, rows of
   1 MiB) implement it, and `FileStoreContract` in `kait-test` checks a
-  store of your own. `JdbcExecutionStore.migrateSchema()` makes the two
-  file tables, and `deleteFinishedRuns` deletes the files of the runs it
-  deletes in the same transaction. No tool can hand a file over yet and
+  store of your own. `createSchema()` and `migrateSchema()` of
+  `JdbcExecutionStore` make the two file tables, and
+  `deleteFinishedRuns` deletes the files of the runs it deletes in the
+  same transaction. No tool can hand a file over yet and
   an agent takes no file store. [File store](docs/stores.md#file-store)
   has the rules and an example over object storage.
 - The documentation can be read by a coding agent over MCP: the npm

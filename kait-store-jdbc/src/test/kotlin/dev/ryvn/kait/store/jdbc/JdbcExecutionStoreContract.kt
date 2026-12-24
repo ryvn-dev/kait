@@ -235,7 +235,7 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
         JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
         JdbcExecutionStore(newDataSource(), dialect, tablePrefix).createSchema()
 
-        assertEquals(listOf("execution" to "7", "execution_reads" to "7"), rows("SELECT name, version FROM ${tablePrefix}schema ORDER BY name"))
+        assertEquals(listOf("execution" to "7", "execution_reads" to "7", "files" to "1"), rows("SELECT name, version FROM ${tablePrefix}schema ORDER BY name"))
     }
 
     @Test

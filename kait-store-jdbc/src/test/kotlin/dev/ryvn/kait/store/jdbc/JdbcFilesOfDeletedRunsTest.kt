@@ -124,6 +124,9 @@ abstract class JdbcFilesOfDeletedRunsTest {
     @Test
     fun `deleteFinishedRuns without file tables in its database deletes runs as before`() = runBlocking<Unit> {
         val execution = executions().also { it.createSchema() }
+        newDataSource().connection.use { connection ->
+            connection.createStatement().use { statement -> listOf("file_chunks", "files").forEach { statement.execute("DROP TABLE $tablePrefix$it") } }
+        }
         finishedRun(execution, "old-1")
 
         assertEquals(1, execution.deleteFinishedRuns(Instant.now().plusSeconds(3600), limit = 10))

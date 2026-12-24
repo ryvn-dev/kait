@@ -484,8 +484,8 @@ kait-store-jdbc, experimental).
 format it could not read, never the stored text. Execution store tables of version 3, 4 or 5 move to this version with
 `JdbcExecutionStore.migrateSchema()`, and conversation tables of version 1 with
 `JdbcConversationStore.migrateSchema()`, each called once before `createSchema()`; see [stores](stores.md). The tables
-of a `JdbcFileStore` are made by `JdbcExecutionStore.migrateSchema()`, or by `JdbcFileStore.createSchema()` for a file
-store of its own. Otherwise point the store at a database this version created.
+of a `JdbcFileStore` are made by `createSchema()` and `migrateSchema()` of `JdbcExecutionStore`, or by
+`JdbcFileStore.createSchema()` for a file store of its own. Otherwise point the store at a database this version created.
 
 ### KAIT-E218
 

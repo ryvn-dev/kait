@@ -168,8 +168,39 @@ abstract class JdbcFileStoreTest {
     }
 
     @Test
-    fun `without its tables every call is refused with KAIT-E217 and the line that makes them`() = runBlocking<Unit> {
+    fun `createSchema of the execution store on a new database makes the file tables, and a file is kept at once`() = runBlocking<Unit> {
         executions().createSchema()
+
+        val part = files().put("run-1", bytesOf(3, 2 * mebibyte + 1))
+
+        assertContentEquals(bytesOf(3, 2 * mebibyte + 1), files().read("run-1", part.id))
+        assertEquals(1, count("SELECT version FROM ${tablePrefix}schema WHERE name = 'files'"))
+        executions().createSchema()
+        files().createSchema()
+        assertContentEquals(bytesOf(3, 2 * mebibyte + 1), files().read("run-1", part.id), "after a second createSchema of each store")
+    }
+
+    @Test
+    fun `beside tables a later version made neither createSchema nor migrateSchema makes the file tables`() = runBlocking<Unit> {
+        executions().createSchema()
+        newDataSource().connection.use { connection ->
+            connection.createStatement().use { statement ->
+                statement.execute("DROP TABLE ${tablePrefix}file_chunks")
+                statement.execute("DROP TABLE ${tablePrefix}files")
+                statement.execute("DELETE FROM ${tablePrefix}schema WHERE name = 'files'")
+                statement.execute("UPDATE ${tablePrefix}schema SET version = 9 WHERE name = 'execution'")
+            }
+        }
+
+        executions().createSchema()
+        executions().migrateSchema()
+
+        assertTrue(!exists("files") && !exists("file_chunks"), "the file tables of a later version are that version's to make")
+        assertEquals(0, count("SELECT COUNT(*) FROM ${tablePrefix}schema WHERE name = 'files'"))
+    }
+
+    @Test
+    fun `without its tables every call is refused with KAIT-E217 and the line that makes them`() = runBlocking<Unit> {
         val store = files()
         val bytes = bytesOf(4, 10)
         val calls = listOf<suspend () -> Any?>(
@@ -182,9 +213,10 @@ abstract class JdbcFileStoreTest {
         for (call in calls) {
             val refused = assertFailsWith<KaitConfigurationException> { call() }
             assertEquals("KAIT-E217", refused.code)
-            assertTrue("migrateSchema()" in refused.message.orEmpty() && "${tablePrefix}files" in refused.message.orEmpty(), refused.message)
+            val message = refused.message.orEmpty()
+            assertTrue("createSchema()" in message && "migrateSchema()" in message && "${tablePrefix}files" in message, message)
         }
-        assertTrue(!exists("files") && !exists("file_chunks"), "createSchema of the execution store leaves the file tables to migrateSchema")
+        assertTrue(!exists("files") && !exists("file_chunks"), "a refused call makes no table")
     }
 
     @Test

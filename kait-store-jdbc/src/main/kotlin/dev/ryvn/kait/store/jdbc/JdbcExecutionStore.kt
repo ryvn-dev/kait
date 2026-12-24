@@ -448,7 +448,8 @@ public class JdbcExecutionStore(
      * columns this version writes, or a schema marker with an earlier version, throws [KaitConfigurationException]
      * KAIT-E217 and nothing is created. Tables a later version made are used as they are when their marker says that
      * this version may, in its row `execution_reads`, and refused the same way otherwise. Other failures throw the
-     * driver's [SQLException].
+     * driver's [SQLException]. In the same transaction it makes the two tables of a [JdbcFileStore] under this prefix
+     * when they are missing, unless a later version made the tables; their statements are `JdbcFileStore.schema`.
      */
     public suspend fun createSchema() {
         withContext(dispatcher) {
@@ -464,6 +465,7 @@ public class JdbcExecutionStore(
                 transactions.checkTables(connection, columns)
                 connection.createStatement().use { statement -> afterTables.forEach { statement.execute(it) } }
                 usableVersion(connection)
+                fileTables.create(connection)
             }
         }
     }

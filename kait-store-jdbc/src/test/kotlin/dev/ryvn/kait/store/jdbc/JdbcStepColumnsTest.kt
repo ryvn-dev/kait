@@ -104,7 +104,7 @@ abstract class JdbcStepColumnsTest : StepColumnsContract() {
             val refused = assertFailsWith<KaitConfigurationException> { store().migrateSchema() }
             assertEquals("KAIT-E217", refused.code)
             assertContains(refused.message!!, "$tablePrefix$table already exists")
-            assertEquals(listOf(listOf("execution", "6")), markers())
+            assertEquals(listOf(listOf("execution", "6"), listOf("files", "1")), markers())
             execute("DROP TABLE $tablePrefix$table")
         }
 
@@ -121,7 +121,7 @@ abstract class JdbcStepColumnsTest : StepColumnsContract() {
         store().createSchema()
         store().migrateSchema()
         storedSteps(store(), 2)
-        assertEquals(listOf(listOf("execution", "9"), listOf("execution_reads", "7")), markers())
+        assertEquals(listOf(listOf("execution", "9"), listOf("execution_reads", "7"), listOf("files", "1")), markers())
 
         execute("UPDATE ${tablePrefix}schema SET version = 8 WHERE name = 'execution_reads'")
         for (call in listOf<suspend () -> Unit>({ store().createSchema() }, { store().migrateSchema() })) {
@@ -135,7 +135,7 @@ abstract class JdbcStepColumnsTest : StepColumnsContract() {
         assertEquals("KAIT-E217", assertFailsWith<KaitConfigurationException> { store().createSchema() }.code)
         execute("UPDATE ${tablePrefix}schema SET version = 7 WHERE name = 'execution'")
         assertEquals("KAIT-E217", assertFailsWith<KaitConfigurationException> { store().createSchema() }.code)
-        assertEquals(listOf(listOf("execution", "7")), markers())
+        assertEquals(listOf(listOf("execution", "7"), listOf("files", "1")), markers())
     }
 
     @Test

@@ -25,8 +25,8 @@ import javax.sql.DataSource
  * Experimental: a [FileStore] in two tables over plain JDBC, `<prefix>files` with one row for each file and
  * `<prefix>file_chunks` with its bytes in rows of 1 MiB, so no file is ever in memory whole. A save is one transaction:
  * the file is there with its last row or not at all. With the prefix of a [JdbcExecutionStore] on the same database
- * the tables are made by that store's `migrateSchema()`, and its `deleteFinishedRuns` deletes the files of the runs it
- * deletes; on its own, call [createSchema] at start-up. [open] reads each row of bytes on a connection of its own, so
+ * the tables are made by that store's `createSchema()` and `migrateSchema()`, and its `deleteFinishedRuns` deletes the
+ * files of the runs it deletes; on its own, call [createSchema] at start-up. [open] reads each row of bytes on a connection of its own, so
  * a slow reader holds none; give it a pooled data source. `savedAt` is [clock]'s time on the host that saved.
  */
 @ExperimentalKaitApi
@@ -200,7 +200,8 @@ public class JdbcFileStore(
         throw KaitConfigurationException(
             "KAIT-E217",
             "The file store found no tables $files and ${chunks}, so nothing was stored or read. With a JdbcExecutionStore on this " +
-                "database and prefix, call its migrateSchema() once; for a file store of its own, call JdbcFileStore.createSchema() at start-up.",
+                "database and prefix, call its createSchema() at start-up, which makes them, or its migrateSchema() once for tables an " +
+                "earlier version made; for a file store of its own, call JdbcFileStore.createSchema() at start-up.",
             failure,
         )
     }

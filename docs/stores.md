@@ -1550,12 +1550,16 @@ downloads of a 1 GiB file also ran in a 64 MiB heap and ran out of
 memory in a 32 MiB heap. No larger file and no other number of
 downloads was tried.
 
-`JdbcExecutionStore.migrateSchema()` makes the two tables with the
+`createSchema()` of `JdbcExecutionStore` makes the two tables with the
 execution tables, under the same prefix, and adds the marker row
-`('files', 1)`. A `JdbcFileStore` without an execution store has its own
-`createSchema()`. A store whose tables are missing throws KAIT-E217 on
-first use, and the message names both calls. `createSchema()` of the
-execution store does not make them.
+`('files', 1)`; so does `migrateSchema()` for tables an earlier version
+made. A user of the JDBC execution store has nothing more to call.
+Neither makes them beside execution tables a later version made. Their
+statements are not in the execution store's `schema` but in
+`JdbcFileStore.schema`: give both lists to a migration tool. A
+`JdbcFileStore` without an execution store has its own `createSchema()`.
+A store whose tables are missing throws KAIT-E217 on first use, and the
+message names the three calls.
 
 SQLite:
 
