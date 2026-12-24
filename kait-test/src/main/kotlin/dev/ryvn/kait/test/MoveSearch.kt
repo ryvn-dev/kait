@@ -181,6 +181,7 @@ internal class MoveSearch<A>(
     private val seed: Long,
     private val replay: List<String> = emptyList(),
     private val keyLifetime: Duration? = null,
+    private val mayDoNothing: Boolean = false,
 ) {
     private val values = MoveValues(plan.seeds, valuesPerTool)
     private val tools = LinkedHashMap<String, ToolSpec>()
@@ -285,6 +286,9 @@ internal class MoveSearch<A>(
             armed?.let { drop(it.id) }
         }
 
+        /** How many moves did something: a reply the model made, a decision that was taken, time that passed, a stop that was asked. */
+        var acted = 0
+
         private fun drop(move: String) {
             dropped = true
             if (stopped == null) stopped = move
@@ -305,12 +309,12 @@ internal class MoveSearch<A>(
                     val block = plan.approve
                     val no = plan.reject
                     answered(attempt { if (event == MoveEvent.Approve) block!!(process, theApp()) else no!!(process, theApp(), "Not this one.") })
-                    if (decided() == before) drop(event.id)
+                    if (decided() == before) drop(event.id) else acted++
                 }
                 MoveEvent.Restart -> build()
                 MoveEvent.NewRequest -> request++
-                MoveEvent.Stop -> stop()
-                MoveEvent.TimePasses -> passTime()
+                MoveEvent.Stop -> stop().also { if (!dropped) acted++ }
+                MoveEvent.TimePasses -> passTime().also { if (!dropped) acted++ }
             }
         }
 
@@ -416,6 +420,7 @@ internal class MoveSearch<A>(
                         queue.removeFirst()
                         begin(move.toString().replaceFirstChar { it.uppercase() })
                         made += move.calls
+                        acted++
                         val calls = move.calls.map { call -> ToolCall("call-${++ids}", call.tool, call.arguments).also { stepOfCall[it.id] = steps.lastIndex } }
                         return ModelResponse(Message.Assistant("", calls), null, FinishReason.ToolCalls)
                     }
@@ -578,7 +583,7 @@ internal class MoveSearch<A>(
     private class Level(val length: Int, var played: Int = 0, var all: Int = 0)
 
     /** A replayed sequence that broke no rule: its [text], what happened, and the first move that could not happen, if one. */
-    private class Kept(val text: String, val steps: List<String>, val stoppedAt: String?)
+    private class Kept(val text: String, val steps: List<String>, val stoppedAt: String?, val nothing: Boolean = false)
 
     /** Why a replayed sequence cannot be played against the application of today. */
     private class Misfit(val why: String) : Exception(why)
@@ -601,7 +606,17 @@ internal class MoveSearch<A>(
                 if (failed != null) {
                     found += FoundPath(failed.says, sequence.map { it.toString() }, sequence.sumOf { it.cost }, stepsOf(one, outcome), text)
                 } else {
-                    kept += Kept(text, stepsOf(one, outcome), one.stopped)
+                    if (one.acted == 0 && !mayDoNothing) {
+                        return MoveReport(
+                            "searchMoves: the replayed sequence \"$text\" checked nothing: none of its moves could happen. Its move " +
+                                "${one.stopped ?: sequence.first().compact()} was the first that the application did not let happen, and no call of the " +
+                                "model, no decision and no passing of time came after it. A replay in which nothing happens passes for no reason. If " +
+                                "the application is meant to let none of these moves happen, pass mayDoNothing = true; else see why request { } no " +
+                                "longer reaches the model.\n" + stepsOf(one, outcome).joinToString("\n"),
+                            emptyList(), found.size + kept.size + 1, alphabet.moves.size, failed = true,
+                        )
+                    }
+                    kept += Kept(text, stepsOf(one, outcome), one.stopped, nothing = one.acted == 0)
                 }
             } catch (misfit: Misfit) {
                 return MoveReport(
@@ -613,6 +628,9 @@ internal class MoveSearch<A>(
         }
         val text = buildString {
             val rows = notEstablishedLines(configurations, unread, keyLifetime)
+            for (one in kept.filter { it.nothing }) {
+                appendLine("searchMoves: nothing happened in the replayed sequence \"${one.text}\": none of its moves could happen, so no rule had anything to look at. The test allows that (mayDoNothing = true).")
+            }
             if (found.isEmpty()) rows.forEach { appendLine(it) }
             appendFound(found)
             if (found.isNotEmpty()) rows.forEach { appendLine(it) }
@@ -676,6 +694,7 @@ internal class MoveSearch<A>(
         var threw = 0
         var lost = 0
         var held = 0
+        var wrote = 0
         search@ for (length in 1..depth) {
             val level = Level(length).also { levels += it }
             val next = mutableListOf<List<Move>>()
@@ -704,6 +723,7 @@ internal class MoveSearch<A>(
                         if (one.dropped || one.lost) continue
                         val outcome = one.outcome()
                         held = maxOf(held, outcome.held.size)
+                        wrote = maxOf(wrote, outcome.writes.size)
                         val failed = rules.firstOrNull { !it.holds(outcome) }
                         if (failed == null) {
                             next += sequence
@@ -721,7 +741,9 @@ internal class MoveSearch<A>(
             alive += next
             if (played >= budget) break
         }
-        return MoveReport(report(alphabet, found, levels, played, dropped, threw, lost, held), found, played, alphabet.moves.size, failed = found.isNotEmpty())
+        // A rule reads what the outside system holds and the writes the store has; with neither in any sequence it read nothing.
+        val nothing = found.isEmpty() && held == 0 && wrote == 0
+        return MoveReport(report(alphabet, found, levels, played, dropped, threw, lost, held, nothing), found, played, alphabet.moves.size, failed = found.isNotEmpty() || nothing && !mayDoNothing)
     }
 
     private fun stepsOf(played: Played, outcome: MoveOutcome<A>): List<String> = buildList {
@@ -737,11 +759,24 @@ internal class MoveSearch<A>(
         }
     }
 
-    private fun report(alphabet: Alphabet, found: List<FoundPath>, levels: List<Level>, played: Int, dropped: Int, threw: Int, lost: Int, held: Int): String = buildString {
+    private fun report(alphabet: Alphabet, found: List<FoundPath>, levels: List<Level>, played: Int, dropped: Int, threw: Int, lost: Int, held: Int, nothing: Boolean): String = buildString {
         val rows = notEstablishedLines(configurations, unread, keyLifetime)
         val ended = found.size >= paths
-        if (found.isEmpty()) {
-            rows.forEach { appendLine(it) }
+        if (nothing) {
+            val what = "in none of the ${count(played, "sequence")} it played did a write take effect in the outside system, and none left a write of a tool in the store"
+            if (mayDoNothing) {
+                appendLine("searchMoves: nothing happened: $what, so no rule had anything to look at. The test allows that (mayDoNothing = true).")
+            } else {
+                appendLine(
+                    "searchMoves checked nothing: $what, so no rule had anything to look at. A search in which nothing happens passes for no " +
+                        "reason. Let the write tools call system.act(key) with the key the handler got, give `store` to the agents as their " +
+                        "executionStore, and add approve { } when every write waits for a person. If the application is meant to let nothing " +
+                        "happen, pass mayDoNothing = true. What was tried:",
+                )
+            }
+        }
+        if (found.isEmpty()) rows.forEach { appendLine(it) }
+        if (found.isEmpty() && !nothing) {
             appendLine(
                 "searchMoves: no sequence found that breaks a rule, in ${count(played, "sequence")} of up to ${levels.last().length} " +
                     "${if (levels.last().length == 1) "move" else "moves"}. That is no evidence about a longer sequence, another value or a move that was not tried.",
@@ -774,7 +809,7 @@ internal class MoveSearch<A>(
                 (if (threw > 0) "; in $threw the application threw" else "") +
                 (if (lost > 0) "; $lost were stopped because the model was asked more than $MAX_MODEL_CALLS times" else "") + ".",
         )
-        if (held == 0 && found.isEmpty()) appendLine("No sequence made an effect in the outside system: let the write tools call system.act(key), or nothing was tried.")
+        if (held == 0 && found.isEmpty() && !nothing) appendLine("No sequence made an effect in the outside system: the store has writes of a tool, and none took effect. Let the write tools call system.act(key).")
         if (notRead.isNotEmpty()) {
             appendLine("Stored steps no rule saw:")
             notRead.take(MAX_NOT_READ).forEach { appendLine("  - $it") }

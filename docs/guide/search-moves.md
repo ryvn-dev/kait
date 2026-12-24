@@ -247,7 +247,14 @@ The report of a search says how often the clock went past each bound, and which 
 
 ## When nothing is found
 
-The report is printed, and the test passes. It begins with what the configuration leaves open, and goes on:
+The report is printed, and the test passes. It begins with what the configuration leaves open, and goes on as below.
+
+A search that did nothing is not one that found nothing. When no sequence left a write in the outside system or a
+write of a tool in the store, no rule had anything to look at, and the test fails: `searchMoves checked nothing: ...`.
+The usual causes are write tools that do not call `system.act(key)`, agents on another store, and writes that all wait
+for a person in a scenario without `approve { }`. A replayed sequence of which no move could happen fails in the same
+way. For an application that is meant to let nothing happen, pass `mayDoNothing = true`: the test passes, and the
+report begins with `searchMoves: nothing happened`.
 
 ```text
 searchMoves: no sequence found that breaks a rule, in 1532 sequences of up to 4 moves. That is no evidence about a

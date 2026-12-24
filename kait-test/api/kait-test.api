@@ -343,8 +343,8 @@ public final class dev/ryvn/kait/test/ProcessStopped : java/lang/VirtualMachineE
 }
 
 public final class dev/ryvn/kait/test/SearchMovesKt {
-	public static final fun searchMoves-M8JNa8w (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Ljava/util/Map;IIIIIJLjava/util/List;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun searchMoves-M8JNa8w$default (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Ljava/util/Map;IIIIIJLjava/util/List;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun searchMoves-UWfkZ6o (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Ljava/util/Map;IIIIIJLjava/util/List;Lkotlin/time/Duration;ZLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun searchMoves-UWfkZ6o$default (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Ljava/util/Map;IIIIIJLjava/util/List;Lkotlin/time/Duration;ZLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/test/StorePoint : java/lang/Enum {
