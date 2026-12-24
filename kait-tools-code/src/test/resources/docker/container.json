@@ -1,0 +1,28 @@
+{
+  "Id": "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b",
+  "Image": "sha256:4f1c0c6b1d2e3a4958677685940312233445566778899aabbccddeeff0011223",
+  "State": {"Status": "created", "Running": false, "OOMKilled": false, "ExitCode": 0},
+  "HostConfig": {
+    "Binds": null,
+    "LogConfig": {"Type": "none", "Config": {}},
+    "NetworkMode": "none",
+    "CapAdd": null,
+    "CapDrop": ["ALL"],
+    "IpcMode": "none",
+    "Privileged": false,
+    "ReadonlyRootfs": true,
+    "SecurityOpt": ["no-new-privileges", "seccomp=builtin"],
+    "Tmpfs": {
+      "/tmp": "rw,noexec,nosuid,nodev,size=16m",
+      "/work": "rw,noexec,nosuid,nodev,size=67108864,uid=65534,gid=65534,mode=0700"
+    },
+    "Runtime": "runc",
+    "Memory": 536870912,
+    "MemorySwap": 536870912,
+    "NanoCpus": 1000000000,
+    "PidsLimit": 64,
+    "Init": true
+  },
+  "Mounts": [],
+  "Config": {"User": "65534:65534", "Env": ["HOME=/work", "PATH=/usr/local/bin:/usr/bin:/bin"], "WorkingDir": "/work"}
+}

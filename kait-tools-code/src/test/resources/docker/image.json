@@ -1,0 +1,7 @@
+{
+  "Id": "sha256:4f1c0c6b1d2e3a4958677685940312233445566778899aabbccddeeff0011223",
+  "RepoTags": ["python:3.13-slim"],
+  "Os": "linux",
+  "Architecture": "amd64",
+  "Config": {"Env": ["PATH=/usr/local/bin:/usr/bin:/bin"], "Cmd": ["python3"], "WorkingDir": "/"}
+}
