@@ -51,13 +51,16 @@ internal class WorkerDatabase(
         }
     }
 
+    /** This build's store over this database, for a test that works on it in its own process. */
+    fun store(): JdbcExecutionStore = JdbcExecutionStore(database.dataSource(), database.dialect, database.prefix)
+
     /**
      * Reads back the record of every run in this database and throws where one does not replay (KAIT-E228), as
      * `RunRecordsReplayExtension` does for the runs a test records in its own process. A record in format 1 must say the same
      * when it is read as format 2, as it is once this version adds an event to it.
      */
     fun replayEveryRecord() = runBlocking {
-        val store = JdbcExecutionStore(database.dataSource(), database.dialect, database.prefix)
+        val store = store()
         val runs = database.rows("SELECT run_id FROM ${database.prefix}runs").map { it.single()!! }
         check(runs.isNotEmpty()) { "This database holds no run." }
         for (run in runs) {

@@ -52,11 +52,14 @@ class RunRecordDocTest {
         }
         charging.cancelAndJoin()
 
+        // The record's id is random, and the configuration holds the version of Kait: the page shows one of each.
         val recordId = store.runRecord("order-7")["recordId"]!!.jsonPrimitive.content
+        val config = Regex("\"config\":\"([0-9a-f]{64})\"")
         val shown = Regex("```text\n(\\{\"summary\".*?)\n```", RegexOption.DOT_MATCHES_ALL).find(doc)?.groupValues?.get(1)
             ?: error("docs/durable-steps.md shows no printed record")
         val documentedId = Regex("\"recordId\":\"([0-9a-f-]{36})\"").find(shown)!!.groupValues[1]
-        assertEquals(shown, printed.toString(Charsets.UTF_8).trimEnd().replace(recordId, documentedId))
+        val actual = printed.toString(Charsets.UTF_8).trimEnd().replace(recordId, documentedId).replace(config, config.find(shown)!!.value)
+        assertEquals(shown, actual)
         assertTrue(doc.contains("println(store.runRecord(\"order-7\"))"))
     }
 

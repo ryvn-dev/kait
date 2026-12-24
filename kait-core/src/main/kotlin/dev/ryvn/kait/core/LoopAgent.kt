@@ -24,7 +24,6 @@ import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.ToolSpec
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
-import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
@@ -80,17 +79,23 @@ internal class LoopAgent<C>(
         ::approvalReason, childCalls,
     )
     private val modelCaller = ModelCaller(spec, middleware)
-    private val runScopes = RunScopes(spec, middleware, toolSpecs, toolsByName, toolPipeline, modelCaller)
+    private val runScopes = RunScopes(spec, middleware, toolSpecs, toolsByName, toolPipeline, modelCaller, ::configurationIn)
     private val loop = RunLoop(spec, middleware, toolSpecs, toolsByName, toolPipeline, toolBatch, turnTools, modelCaller, children.keys)
     private val runStreams = RunStreams(loop, toolsByName)
     private val turnApprovals: TurnApprovals =
         TurnApprovals(executionStore, toolsByName, ::inputError, ::pendingApproval, ::approvalReason) { name -> children[name]?.turnApprovals }
-    private val config: String by lazy { canonicalArgumentsHash(manifest()).removePrefix("sha256:") }
-    private val turnCalls = TurnCalls(executionStore, checkpointer, toolsByName, turnApprovals, children) { config }
+    private val configuration: AgentConfiguration by lazy { AgentConfiguration(manifest()) }
+    private val turnCalls = TurnCalls(executionStore, checkpointer, toolsByName, turnApprovals, children) { configuration }
 
     @ExperimentalKaitApi
-    override fun manifest(): JsonObject =
-        configurationOf(withMiddlewareLimits(spec.manifest(middleware), middleware), middleware, executionStore, checkpointer)
+    override fun manifest(): JsonObject = manifestIn(executionStore)
+
+    /** The manifest of work of this agent that is kept in [store]: a run scope may be given another store than the agent's. */
+    private fun manifestIn(store: ExecutionStore?): JsonObject =
+        configurationOf(withMiddlewareLimits(spec.manifest(middleware), middleware), middleware, store, checkpointer)
+
+    private fun configurationIn(store: ExecutionStore): AgentConfiguration =
+        if (store === executionStore) configuration else AgentConfiguration(manifestIn(store))
 
     override suspend fun invoke(
         message: String,

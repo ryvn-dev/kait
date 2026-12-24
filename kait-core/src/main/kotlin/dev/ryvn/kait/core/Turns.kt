@@ -658,7 +658,7 @@ internal class TurnSession(
 
     /**
      * Saves [checkpoint] as the run's state with [status], at the version this call holds; in a child run, only while
-     * every run above it is still held.
+     * every run above it is still held. The state names this call's configuration, so the run's record names it too.
      */
     suspend fun save(checkpoint: TurnCheckpoint, status: RunStatus) = save(status) { checkpoint }
 
@@ -672,6 +672,7 @@ internal class TurnSession(
             )
             outdated = false
         }
+        durable.recorder?.useConfiguration()
     }
 
     /**
@@ -735,6 +736,7 @@ internal class TurnSession(
      */
     suspend fun finish(receipt: ChildReceipt?, children: List<ChildCall>?, notStarted: (StoredRun) -> List<NotStartedCall>) {
         currentCoroutineContext()[ChildAncestry]?.check()
+        durable.recorder?.useConfigurationToFinish()
         durable.mutex.withLock {
             val stored = durable.loadOrCreate()
             durable.version = durable.store.saveRun(

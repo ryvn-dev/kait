@@ -9,6 +9,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.MiddlewareBuilder
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunRecords
+import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -17,6 +18,11 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+
+/** What a run's agent is set up as: [document], the agent's manifest, under the [hash] of its content that names it. */
+internal class AgentConfiguration(val document: JsonObject) {
+    val hash: String = canonicalArgumentsHash(document).removePrefix("sha256:")
+}
 
 /**
  * The manifest [declared] by an agent's spec with what only the runtime knows added: which tool hands work to which child

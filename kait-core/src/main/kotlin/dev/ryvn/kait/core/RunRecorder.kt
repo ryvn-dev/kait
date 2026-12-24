@@ -54,12 +54,14 @@ internal fun recordCode(error: Throwable): String = when (error) {
  * so an event carries the run lease the scope holds. An event on the way to a model or a tool handler is recorded
  * before that happens, and a failure to record it, which [storeFailures] notes, stops that step; an event of a failure
  * is recorded with [appendQuietly], which never takes the failure's place and gives up after a bound under cancellation.
+ * The [configuration] the work is done under is named before the first event of it; null when there is none to name.
  */
 internal class RunRecorder(
     private val records: RunRecords,
     val runId: String,
     leaseContext: CoroutineContext,
     private val storeFailures: StoreFailures,
+    private val configuration: (() -> AgentConfiguration)? = null,
     private val created: () -> Boolean,
 ) {
     private val leaseContext: CoroutineContext = leaseContext.minusKey(Job).minusKey(ContinuationInterceptor)
@@ -71,8 +73,40 @@ internal class RunRecorder(
     /** Whether an event is recorded now: the run exists and is not finished. */
     val enabled: Boolean get() = !finished && created()
 
+    /** Held while the configuration is named, so that no event of the work gets into the record before it. */
+    private val naming = Mutex()
+
+    /** The one id the configuration of this start, resume or scope is recorded under, so that naming it again adds nothing. */
+    private val configurationId = UUID.randomUUID().toString()
+
+    @Volatile
+    private var named = configuration == null
+
     init {
         opened?.invoke(records, runId)
+    }
+
+    /**
+     * Records once which configuration this start, resume or scope works under, with its document, also when it is the one
+     * the run had before. A failure to record it stops what would come next, as it does for every event.
+     */
+    suspend fun useConfiguration() {
+        if (named || !enabled) return
+        naming.withLock {
+            if (named) return
+            val used = configuration!!()
+            send(CONFIG_USED, configurationId, JsonObject(mapOf("config" to JsonPrimitive(used.hash))), mapOf("config" to used.document))
+            named = true
+        }
+    }
+
+    /** [useConfiguration] for a run that only has to finish: a record that is full takes the end of the run and goes without it. */
+    suspend fun useConfigurationToFinish() {
+        try {
+            useConfiguration()
+        } catch (e: IllegalStateException) {
+            if (!refusedAsFull(e)) throw e
+        }
     }
 
     /**
@@ -88,6 +122,7 @@ internal class RunRecorder(
         refs: Map<String, String> = emptyMap(),
     ) {
         if (!enabled) return
+        if (kind !in workless) useConfiguration()
         val data = LinkedHashMap<String, JsonElement>()
         fields.forEach { (key, value) ->
             when (value) {
@@ -98,13 +133,12 @@ internal class RunRecorder(
                 else -> throw IllegalArgumentException("A run event field holds a number, a flag or text, not ${value::class}.")
             }
         }
+        send(kind, eventId, JsonObject(data), (refs + listOfNotNull(op?.let { "op" to it })).mapValues { JsonPrimitive(it.value) })
+    }
+
+    private suspend fun send(kind: String, eventId: String, data: JsonObject, refs: Map<String, JsonElement>) {
         val event = JsonObject(
-            mapOf(
-                "v" to JsonPrimitive(1),
-                "kind" to JsonPrimitive(kind),
-                "data" to JsonObject(data),
-                "refs" to JsonObject((refs + listOfNotNull(op?.let { "op" to it })).mapValues { JsonPrimitive(it.value) }),
-            ),
+            mapOf("v" to JsonPrimitive(1), "kind" to JsonPrimitive(kind), "data" to data, "refs" to JsonObject(refs)),
         )
         try {
             storeFailures.noting {
@@ -197,6 +231,12 @@ internal class RunRecorder(
     }
 
     companion object {
+        /**
+         * The events that name no configuration, because nothing was done under it: a stored result read back, and how a
+         * call ended. So a turn that an earlier version paused, and that waits still, stays readable to that version.
+         */
+        private val workless = setOf("tool.replayed", "run.returned", "run.failed", "run.cancelled", "error.raised")
+
         /** Test seam: told of each recorder opened, so that the tests read back every record the runtime writes. */
         @JvmField
         @Volatile

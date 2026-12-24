@@ -74,6 +74,7 @@ internal class ReadStepCall<T>(
             }
             requireOpen(stored)
             if (state.inFlight(key)) throw stepConflict(state.runId, ExecutionConflictReason.StepRunning, key, startedHere = false, null)
+            state.recorder?.useConfiguration()
             state.enter(key)
         }
         try {
