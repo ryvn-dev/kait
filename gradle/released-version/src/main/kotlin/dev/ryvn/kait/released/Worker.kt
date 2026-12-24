@@ -125,6 +125,8 @@ class Worker(
             put("turn", "waiting")
             put("pending", pending(turn.approvals))
         }
+        // An ending the released version does not have, such as a stop, named without its type.
+        else -> buildJsonObject { put("turn", turn::class.simpleName) }
     }
 
     private fun pending(approvals: List<PendingApproval>): JsonArray = JsonArray(

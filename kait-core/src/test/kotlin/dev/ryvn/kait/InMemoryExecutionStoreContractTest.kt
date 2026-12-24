@@ -11,6 +11,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 
 class InMemoryExecutionStoreContractTest : ExecutionStoreContract() {
     override fun createStore(clock: Clock): ExecutionStore = InMemoryExecutionStore(clock = clock)
@@ -20,6 +21,11 @@ class InMemoryExecutionStoreContractTest : ExecutionStoreContract() {
         val memory = store as InMemoryExecutionStore
         repeat(memory.maxRuns) { memory.saveRun("filler-$it", RunStatus.Finished, JsonPrimitive("filler"), RunSnapshot.NO_VERSION) }
         true
+    }
+
+    @Test
+    fun `the store takes requests to stop a run`() {
+        assertIs<RunStops>(InMemoryExecutionStore())
     }
 
     @Test

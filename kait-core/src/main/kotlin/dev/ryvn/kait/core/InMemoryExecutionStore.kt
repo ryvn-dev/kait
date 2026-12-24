@@ -14,8 +14,10 @@ import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.RunStops
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.StopRequest
 import dev.ryvn.kait.StoredRun
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -41,6 +43,8 @@ import java.util.UUID
  * 100,000 events a record is full: a change that would record one more is refused with [IllegalStateException], except
  * the end of a started step and the finish, and a lease is taken or given up without its event.
  *
+ * It takes requests to stop a run ([RunStops]) and keeps each with its run, until the run is evicted.
+ *
  * It counts toward the limits of tools ([limitTotal]) for as long as the store lives: a total stays when the runs that
  * counted toward it are evicted, one small entry for each key, and what an evicted run's step without an end held stays
  * in it as used.
@@ -55,7 +59,7 @@ public class InMemoryExecutionStore(
     public val maxApprovalsPerRun: Int = 100,
     /** Clock that approval expiry, decision times and [StepRecord.Started.startedAt] are read from; default the system UTC clock. Private, unlike the bounds: it is a test seam, not configuration to read back. */
     private val clock: Clock = Clock.systemUTC(),
-) : RunLeases, RunRecords, FileStoreProvider {
+) : RunLeases, RunRecords, RunStops, FileStoreProvider {
     private var files: InMemoryFileStore = InMemoryFileStore(clock = clock)
 
     /** For tests: the store with the file store [files], which may have a smaller limit. */
@@ -74,6 +78,7 @@ public class InMemoryExecutionStore(
         var decidedBy: String? = null,
         var decidedAt: Instant? = null,
         var editedArguments: JsonObject? = null,
+        var note: String? = null,
     ) {
         val reference: String = newReference()
     }
@@ -89,6 +94,8 @@ public class InMemoryExecutionStore(
         val startEpochs = HashMap<StepKey, Long>()
 
         val record = MemoryRunRecord()
+
+        var stop: StopRequest? = null
     }
 
     /** The lease row of a leased run, or of an id reserved for one; a run without a row was created outside any lease. */
@@ -186,6 +193,7 @@ public class InMemoryExecutionStore(
             val previous = run.snapshot.status
             val next = ++lastVersion
             run.snapshot = RunSnapshot(runId, status, state, next)
+            run.stop?.let { stop -> if (!stop.seen && stop.seenBy(status, state)) run.stop = stop.withSeen(true) }
             val open = if (status == RunStatus.Finished) run.steps.values.count { it is StepRecord.Started }.toLong() else null
             run.record.add(saveFact(previous, status, next, state = state, openSteps = open), clock.millis())
             if (status == RunStatus.Finished) files.runFinished(runId)
@@ -270,16 +278,36 @@ public class InMemoryExecutionStore(
     }
 
     override suspend fun decideApproval(runId: String, approvalId: String, approved: Boolean, decidedBy: String): ApprovalRecord? =
-        decide(runId, approvalId, approved, decidedBy, null)
+        decide(runId, approvalId, approved, decidedBy, null, null)
+
+    override suspend fun decideApproval(
+        runId: String,
+        approvalId: String,
+        approved: Boolean,
+        decidedBy: String,
+        note: String,
+        arguments: JsonObject?,
+    ): ApprovalRecord? {
+        requireNote(note)
+        require(approved || arguments == null) { "Only an approval takes changed arguments; decide without them." }
+        return decide(runId, approvalId, approved, decidedBy, arguments, note)
+    }
 
     override suspend fun approveWithArguments(
         runId: String,
         approvalId: String,
         arguments: JsonObject,
         decidedBy: String,
-    ): ApprovalRecord? = decide(runId, approvalId, approved = true, decidedBy, arguments)
+    ): ApprovalRecord? = decide(runId, approvalId, approved = true, decidedBy, arguments, null)
 
-    private fun decide(runId: String, approvalId: String, approved: Boolean, decidedBy: String, edited: JsonObject?): ApprovalRecord? {
+    private fun decide(
+        runId: String,
+        approvalId: String,
+        approved: Boolean,
+        decidedBy: String,
+        edited: JsonObject?,
+        note: String?,
+    ): ApprovalRecord? {
         require(decidedBy.isNotBlank()) { "decidedBy must name who decided, such as the approver's principal id." }
         synchronized(runs) {
             val run = runs[runId] ?: return null
@@ -303,11 +331,32 @@ public class InMemoryExecutionStore(
             approval.decidedBy = decidedBy
             approval.decidedAt = now
             approval.editedArguments = edited
+            approval.note = note
             val kind = if (approved) "approval.approved" else "approval.denied"
             run.record.add(approvalFact(kind, approval.binding.step, approvalId, run.snapshot.version), now.toEpochMilli())
             return approval.toRecord(now)
         }
     }
+
+    override suspend fun requestStop(runId: String, by: String, reason: String?, resumable: Boolean): StopRequest {
+        val asked = StopRequest(UUID.randomUUID().toString(), by, reason, resumable, Instant.ofEpochMilli(clock.millis()), seen = false)
+        synchronized(runs) {
+            val run = runs[runId] ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
+            val current = run.stop
+            val status = run.snapshot.status
+            if (current != null && (status == RunStatus.Finished || !current.givesWayTo(resumable))) return current
+            if (status == RunStatus.Finished) {
+                throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished, actualVersion = run.snapshot.version)
+            }
+            val stored = asked.withSeen(resumable && status == RunStatus.Waiting)
+            run.stop = stored
+            // A full record must not keep a run from being stopped.
+            if (run.record.hasRoom()) run.record.add(stored.fact(), stored.requestedAt.toEpochMilli())
+            return stored
+        }
+    }
+
+    override suspend fun stopRequest(runId: String): StopRequest? = synchronized(runs) { runs[runId]?.stop }
 
     override suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord? = synchronized(runs) {
         runs[runId]?.approvals?.get(approvalId)?.toRecord(clock.instant())
@@ -373,6 +422,9 @@ public class InMemoryExecutionStore(
                 }
                 is StepRecord.Completed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepCompleted, step = step)
                 is StepRecord.Failed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepFailed, step = step)
+            }
+            if (change == StepChange.Start && run.stop?.open == true) {
+                throw ExecutionConflictException(runId, ExecutionConflictReason.StopRequested, step = step)
             }
             val used = if (change == StepChange.Start) usedApproval(run, payload) else null
             val unused = if (change == StepChange.Fail && existing == null) expiredUnused(run, step) else null
@@ -628,5 +680,5 @@ public class InMemoryExecutionStore(
         if (state == ApprovalState.Pending && !now.isBefore(expiresAt)) ApprovalState.Expired else state,
         decidedBy,
         decidedAt,
-    ).withEditedArguments(editedArguments)
+    ).withEditedArguments(editedArguments).withNote(note)
 }

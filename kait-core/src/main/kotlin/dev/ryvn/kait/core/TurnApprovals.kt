@@ -303,6 +303,7 @@ internal class TurnApprovals(
                 // A decision starts no step and requests no approval.
                 ExecutionConflictReason.StepOutcomeUnknown, ExecutionConflictReason.ApprovalExists,
                 ExecutionConflictReason.ApprovalBindingMismatch, ExecutionConflictReason.LimitReached,
+                ExecutionConflictReason.StopRequested,
                 -> throw e
             }
             throw ExecutionConflictException(runId, reason, approvalId = alias).also { it.addSuppressed(e) }

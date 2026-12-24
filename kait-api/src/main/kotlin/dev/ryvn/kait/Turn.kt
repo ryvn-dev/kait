@@ -29,8 +29,8 @@ public sealed interface TurnEvent {
 
 /**
  * Experimental: how a call of [Agent.start] or [Agent.resume] ended: the turn [Completed] with the result `invoke` would
- * return, or it is [AwaitingApproval] of a person, with nothing written by the paused step yet. Only an agent runtime
- * creates them.
+ * return, it is [AwaitingApproval] of a person, with nothing written by the paused step yet, or it [Stopped] because someone
+ * asked it to. Only an agent runtime creates them.
  */
 @ExperimentalKaitApi
 public sealed class Turn : TurnEvent {
@@ -73,6 +73,32 @@ public sealed class Turn : TurnEvent {
         override fun hashCode(): Int = listOf(runId, approvals).hashCode()
 
         override fun toString(): String = "Turn.AwaitingApproval(runId=$runId, approvals=$approvals)"
+    }
+
+    /**
+     * The turn came to [request], which someone stored while it ran (`stopRun` of kait-core), and stopped there: a handler
+     * that had started was left to end and its end is stored, and nothing started after it. There is no answer. The store's
+     * `runStop` says what the run did and which calls never started.
+     *
+     * With [StopRequest.resumable], [Agent.resume] goes on from the same place. Otherwise the run is finished: no history was
+     * saved and no afterAgent hook ran.
+     */
+    public class Stopped internal constructor(
+        override val runId: String,
+        /** The request the turn stopped for: who asked, why, and whether the turn can go on. */
+        public val request: StopRequest,
+    ) : Turn() {
+        /** Returns a copy with [runId] replaced. */
+        public fun withRunId(runId: String): Stopped = Stopped(runId, request)
+
+        /** Returns a copy with [request] replaced. */
+        public fun withRequest(request: StopRequest): Stopped = Stopped(runId, request)
+
+        override fun equals(other: Any?): Boolean = other is Stopped && runId == other.runId && request == other.request
+
+        override fun hashCode(): Int = listOf(runId, request).hashCode()
+
+        override fun toString(): String = "Turn.Stopped(runId=$runId, request=$request)"
     }
 }
 
@@ -178,16 +204,18 @@ public class ApprovalDecision internal constructor(
     public val message: String?,
     /** For an approval with changed arguments, the arguments the call runs with instead of the model's; null otherwise. */
     public val arguments: JsonObject? = null,
+    /** Experimental: what the store keeps with the decision for later readers ([ApprovalRecord.note]); null for none. */
+    public val note: String? = null,
 ) {
     override fun equals(other: Any?): Boolean =
         other is ApprovalDecision && approvalId == other.approvalId && approved == other.approved &&
-            decidedBy == other.decidedBy && message == other.message && arguments == other.arguments
+            decidedBy == other.decidedBy && message == other.message && arguments == other.arguments && note == other.note
 
-    override fun hashCode(): Int = listOf(approvalId, approved, decidedBy, message, arguments).hashCode()
+    override fun hashCode(): Int = listOf(approvalId, approved, decidedBy, message, arguments, note).hashCode()
 
     override fun toString(): String =
         "ApprovalDecision(approvalId=$approvalId, approved=$approved, decidedBy=$decidedBy, message=$message, " +
-            "arguments=$arguments)"
+            "arguments=$arguments, note=$note)"
 
     /** Experimental: makes the decisions [Agent.resume] records. */
     public companion object {
@@ -204,6 +232,18 @@ public class ApprovalDecision internal constructor(
         public fun approve(approvalId: String, by: String): ApprovalDecision {
             requireDecider(approvalId, by)
             return ApprovalDecision(approvalId, approved = true, decidedBy = by, message = null)
+        }
+
+        /**
+         * Experimental: approves [approvalId] as [by] and keeps [note] with the decision, such as a ticket number or why it
+         * is right: [ApprovalRecord.note]. People read it there; the model never does, and no event holds it. A blank id or
+         * principal, and a note that is blank, longer than [ApprovalRecord.MAX_NOTE_LENGTH] characters or holds a control
+         * character, a line break included, throw IllegalArgumentException.
+         */
+        @ExperimentalKaitApi
+        public fun approve(approvalId: String, by: String, note: String): ApprovalDecision {
+            requireDecider(approvalId, by)
+            return ApprovalDecision(approvalId, approved = true, decidedBy = by, message = null, note = requireNote(note))
         }
 
         /**
@@ -224,6 +264,13 @@ public class ApprovalDecision internal constructor(
             return ApprovalDecision(approvalId, approved = true, decidedBy = by, message = null, arguments = arguments)
         }
 
+        /** Experimental: approves with changed [arguments] and keeps [note] with the decision, as the two functions above say. */
+        @ExperimentalKaitApi
+        public fun approve(approvalId: String, by: String, arguments: JsonObject, note: String): ApprovalDecision {
+            val changed = approve(approvalId, by, arguments)
+            return ApprovalDecision(approvalId, approved = true, by, message = null, changed.arguments, requireNote(note))
+        }
+
         /**
          * Experimental: rejects [approvalId] as [by], for [Agent.resume]. The call never runs; the model reads, as the
          * call's result, that the approval was denied, followed by [message], never [by], and the turn goes on. A blank
@@ -242,6 +289,23 @@ public class ApprovalDecision internal constructor(
             }
             return ApprovalDecision(approvalId, approved = false, decidedBy = by, message = message)
         }
+
+        /**
+         * Experimental: rejects [approvalId] with [message], which the model reads, and keeps [note] with the decision, which
+         * it does not read, as [approve] with a note does.
+         */
+        @ExperimentalKaitApi
+        public fun reject(approvalId: String, by: String, message: String, note: String): ApprovalDecision {
+            val rejected = reject(approvalId, by, message)
+            return ApprovalDecision(approvalId, approved = false, by, rejected.message, note = requireNote(note))
+        }
+    }
+}
+
+private fun requireNote(note: String): String = note.also {
+    require(note.isNotBlank() && note.length <= ApprovalRecord.MAX_NOTE_LENGTH && note.none { it.isISOControl() }) {
+        "The note of a decision is text of 1 to ${ApprovalRecord.MAX_NOTE_LENGTH} characters on one line, with no control " +
+            "characters; got ${note.length} characters. Leave it out, or shorten it and keep the rest in your own records."
     }
 }
 

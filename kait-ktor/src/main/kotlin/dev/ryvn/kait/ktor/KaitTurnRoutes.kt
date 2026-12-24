@@ -430,6 +430,11 @@ private fun turnJson(clientRunId: String, turn: Turn, arguments: Boolean): JsonO
         put("status", "awaiting_approval")
         put("approvals", approvalsJson(turn.approvals, arguments))
     }
+    is Turn.Stopped -> buildJsonObject {
+        put("runId", clientRunId)
+        put("status", "stopped")
+        put("resumable", turn.request.resumable)
+    }
 }
 
 /**
