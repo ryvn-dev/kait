@@ -418,7 +418,8 @@ group_a() {
 # image of examples/code-chart; whatever is there already is not fetched again. The programs under test have no network.
 # Two tests wait for a deadline of about a minute each. Two others need a daemon with the runsc runtime or with a user
 # namespace, and are skipped on any other.
-# Exit 0: every test passed. Exit 1: a test failed, or the build did. Exit 3: nothing failed, but a test was skipped.
+# Exit 0: nothing failed, and nothing but those two was skipped. Exit 1: a test failed, or the build did. Exit 3: nothing
+# failed, but another test was skipped.
 
 pull_if_absent() {
     docker image inspect "$1" >/dev/null 2>&1 || docker pull "$1" || stop "'docker pull $1' failed, so no test was run."
@@ -432,9 +433,21 @@ count_results() {
         END { printf "%d %d %d\n", tests - failed - skipped, failed, skipped }'
 }
 
+# Prints "name: reason" for each skipped test in the JUnit XML files named.
+list_skipped() {
+    cat "$@" /dev/null | awk '
+        /<testcase / { name = $0; sub(/^.*<testcase name="/, "", name); sub(/[("].*$/, "", name) }
+        /<skipped/ {
+            reason = $0
+            if (!sub(/^.*<skipped message="/, "", reason)) reason = "no reason given"
+            sub(/".*$/, "", reason); sub(/^.*Assumption failed: /, "", reason)
+            print name ": " reason
+        }' | sed 's/&#10;/ /g; s/&apos;/'"'"'/g; s/&quot;/"/g; s/&gt;/>/g; s/&lt;/</g; s/&amp;/\&/g'
+}
+
 group_d() {
     require_jdk
-    local root log status passed failed skipped other_passed other_failed other_skipped file module chart
+    local root log status passed failed skipped other_passed other_failed other_skipped file module chart reasons unexpected
     root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P) || stop "the repository root was not found; no test was run."
     [ -f "$root/gradlew" ] || stop "$root holds no gradlew, so this is not a checkout; no test was run."
     module="$root/kait-tools-code/build/test-results/test"
@@ -480,18 +493,17 @@ GRADLE
     echo "What the tests saw:"
     cat ${d_files[@]+"${d_files[@]}"} /dev/null | sed -n 's/^.*\(D [A-Za-z]*: OBSERVED .*\)$/\1/p' | sort -u
     echo
-    echo "Skipped:"
-    cat ${d_files[@]+"${d_files[@]}"} /dev/null | sed -n 's/^.*<skipped message="\([^"]*\)".*$/\1/p' |
-        sed 's/^.*Assumption failed: //; s/&apos;/'"'"'/g; s/&quot;/"/g; s/&gt;/>/g; s/&lt;/</g; s/&amp;/\&/g'
-    echo
     echo "Log: $log"
     echo "Tests of the module that need no daemon: $other_passed passed, $other_failed failed, $other_skipped skipped"
     echo "GROUP D: $passed passed, $failed failed, $skipped skipped"
+    reasons=$(list_skipped ${d_files[@]+"${d_files[@]}"})
+    [ -z "$reasons" ] || printf '%s\n' "$reasons" | sed 's/^/skipped: /'
     if [ "$status" -ne 0 ] || [ "$failed" -ne 0 ] || [ "$passed" -eq 0 ]; then
         [ "$failed" -ne 0 ] || echo "The build ended with exit code $status; see the log."
         exit 1
     fi
-    [ "$skipped" -eq 0 ] || exit 3
+    unexpected=$(printf '%s\n' "$reasons" | grep -cvE '^$|^(runsUnderRunscWhenRegistered|rootlessDaemonPassesTheStartCheck): ')
+    [ "$unexpected" -eq 0 ] && [ "$other_skipped" -eq 0 ] || exit 3
 }
 
 [ "$#" -le 1 ] || usage
