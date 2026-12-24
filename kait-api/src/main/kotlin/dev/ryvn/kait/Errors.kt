@@ -409,6 +409,7 @@ public class AnswerRejectedException(
  * - Stored data: E217 (tables or rows a JDBC store cannot read), E227 (conversation versions it cannot trust), E228 (a
  *   run record it cannot write or read), E246 (a store that keeps no configurations of its runs),
  *   E251 (a store that does not read the whole tool output its wrapped store keeps).
+ * - Files: E247 (a file to keep, no `fileStore` set and an execution store that offers none).
  */
 public class KaitConfigurationException(
     override val code: String,

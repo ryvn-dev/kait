@@ -1380,9 +1380,9 @@ keep the lease in their intent.
 
 ### Wrapping a store
 
-`RunLeases` and `RunRecords` are optional: the runtime looks at the
-store object it was given and uses each one only if that object
-implements it. A class written as `ExecutionStore by inner` implements
+`RunLeases`, `RunRecords` and `FileStoreProvider` are optional: the
+runtime looks at the store object it was given and uses each one only if
+that object implements it. A class written as `ExecutionStore by inner` implements
 `ExecutionStore` and nothing else, whatever `inner` can do, and nothing
 fails when you pass it. It loses, silently:
 
@@ -1397,6 +1397,11 @@ fails when you pass it. It loses, silently:
   its record holds what happens from then on, and leaves out a
   delegation that began before.
 
+Without `FileStoreProvider` it loses the file store of the store it
+wraps, and that is not silent: an agent with no `fileStore` of its own
+refuses its first file with KAIT-E247
+([Which file store an agent uses](#which-file-store-an-agent-uses)).
+
 Only an agent with [child agents](guide/delegation.md) needs leases to
 be built at all, so it alone is refused, with KAIT-E216. So a wrapper
 implements every optional interface of the store it wraps and forwards
@@ -1404,11 +1409,11 @@ it:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/wrapper/NotifyingStore.kt#wrapped-store -->
 ```kotlin
-/** Tells [onFinished] of each run saved as finished and forwards every call, leases and run records included. */
+/** Tells [onFinished] of each run saved as finished and forwards every call: leases, run records and the file store included. */
 class NotifyingStore(
     private val inner: JdbcExecutionStore,
     private val onFinished: (runId: String) -> Unit,
-) : RunRecords by inner, RunLeases {
+) : RunRecords by inner, RunLeases, FileStoreProvider {
     override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long =
         inner.saveRun(runId, status, state, expectedVersion)
             .also { if (status == RunStatus.Finished) onFinished(runId) }
@@ -1416,12 +1421,15 @@ class NotifyingStore(
     override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = inner.withRunLease(runId, block)
 
     override suspend fun checkRunLease(runId: String) = inner.checkRunLease(runId)
+
+    override val fileStore: FileStore get() = inner.fileStore
 }
 ```
 
 Kotlin cannot delegate both interfaces with `by`, because they share
 the members of `ExecutionStore`, so the two functions of `RunLeases`
-are written out. A store you write yourself is the same: implement the
+are written out. The file store is one line:
+`override val fileStore: FileStore get() = inner.fileStore`. A store you write yourself is the same: implement the
 optional interfaces it can keep, and say in its documentation which it
 does not.
 
@@ -1480,6 +1488,323 @@ keeps a record with its run, under the same lock, and drops it when it
 evicts the run. Tested in `RunRecordsContract`
 (`gradle/run-records-contract`) on both stores, and in
 `JdbcRunRecordsContract` on SQLite and PostgreSQL.
+
+## File store
+
+Experimental, and half built: this release has the storage and the
+agent's choice of a store. No tool can hand a file over yet; that comes
+with tool content.
+
+A file store keeps the bytes of files a run produced, outside the
+messages and the step records. A file is named by a `FileContentPart`:
+its `id` (the SHA-256 of its bytes in lower-case hex), its length in
+`bytes`, a `mediaType`, an optional `name`, and the `run` that owns it.
+The part is small and is what gets stored and sent; the bytes are in the
+file store under the pair (run id, id).
+
+| Deployment | Store |
+|---|---|
+| Tests, examples, one process that may lose files on restart | `InMemoryFileStore(maxBytes)` in kait-core: 256 MiB by default (a number chosen, not measured). Over it, the files of finished runs go, the longest finished first; with only unfinished runs the save is refused and nothing is forgotten |
+| One machine, or several instances on one database | `JdbcFileStore(dataSource, dialect, tablePrefix)` in kait-store-jdbc |
+| Object storage | a `FileStore` of your own; see [Writing a file store](#writing-a-file-store) |
+
+### Which file store an agent uses
+
+The builder's `fileStore` says where an agent keeps its files. Without
+it the agent follows its execution store, so an application that has
+one decides nothing:
+
+| The builder has | Files are kept in |
+|---|---|
+| `fileStore = ...` | that store, whatever the execution store |
+| no `executionStore` | an `InMemoryFileStore` of the agent's own |
+| an `executionStore` that is a `FileStoreProvider` | that store's `fileStore`: for `JdbcExecutionStore` a `JdbcFileStore` over the same data source, dialect and prefix, whose tables `createSchema()` made; for `InMemoryExecutionStore` an `InMemoryFileStore` of its own |
+| any other `executionStore` | nowhere: the first file is refused with KAIT-E247, which names the line to add |
+
+The store is chosen at the first file, not when the agent is built, so
+building an agent opens no connection. `InMemoryExecutionStore` tells
+its file store when a run is finished, so that run's files are the
+first to go when room is needed, and deletes a run's files when it
+evicts the run. An execution store compiled against 0.2.0-alpha.2 is
+"any other": it loads and runs turns as before, and needs `fileStore`
+set beside it (`CompiledConsumerTest`). A store that wraps another
+forwards the file store with one line, see
+[Wrapping a store](#wrapping-a-store). Tested in `AgentFileStoreTest`.
+
+### The nine rules
+
+`FileStore` has four functions, `save`, `open`, `delete` and `saved`.
+Every store keeps these rules, and `FileStoreContract` in kait-test
+checks them:
+
+1. A save is whole or absent. No reader gets the first half of a file,
+   also when the save is cancelled or the storage fails half way.
+2. Saving a file the run already has changes nothing and is no error.
+   The first save wins, and the content is not read again.
+3. The content is a function, because a store may read it more than
+   once. The bytes must be exactly as long as the part says and have
+   its SHA-256; anything else is an `IllegalArgumentException` and
+   nothing is stored.
+4. The key is the run and the id. The same bytes under two runs are two
+   files, and deleting one leaves the other.
+5. `open` of a file that is not kept returns null. A failure of the
+   storage is an exception, never null.
+6. `open` returns the bytes that were saved, and two readers at once
+   each get all of them.
+7. `delete` can be repeated and returns how many files there were.
+   After it `open` returns null, and the same file can be saved again.
+8. `saved` lists every file saved before an instant once, oldest first,
+   over pages of any size, also while other files come and go.
+9. Run ids and file ids are data. A store never builds a path, a key or
+   a statement from their text.
+
+### Files in JDBC
+
+`JdbcFileStore` keeps a file as one row in `<prefix>files` and its bytes
+in `<prefix>file_chunks`, in rows of 1 MiB, so that neither a save nor a
+read holds a file in memory whole. A save is one transaction. `open`
+reads each row of bytes on a connection of its own, so a slow reader
+holds no connection; give the store a pooled data source. A file that
+is deleted while it is read ends that read with an `IOException`.
+
+A save holds its transaction while it reads the content. SQLite has one
+writer, so there every other write to the database file waits for a
+save, the execution store's writes included: hand `save` content that is
+already local, such as a file on disk. On PostgreSQL other saves go on
+meanwhile (`SqliteFileStoreTest`, `PostgresFileStoreTest`).
+
+Measured once, on one machine, with the unpooled data sources of the
+tests: a JVM with a 256 MiB heap served eight downloads of one file at
+once, each of them whole, for every size tried, 64 MiB to 16 GiB, on
+SQLite and on PostgreSQL. The size of the file did not decide it: eight
+downloads of a 1 GiB file also ran in a 64 MiB heap and ran out of
+memory in a 32 MiB heap. No larger file and no other number of
+downloads was tried.
+
+`createSchema()` of `JdbcExecutionStore` makes the two tables with the
+execution tables, under the same prefix, and adds the marker row
+`('files', 1)`; so does `migrateSchema()` for tables an earlier version
+made. A user of the JDBC execution store has nothing more to call.
+Neither makes them beside execution tables a later version made. Their
+statements are not in the execution store's `schema` but in
+`JdbcFileStore.schema`: give both lists to a migration tool. A
+`JdbcFileStore` without an execution store has its own `createSchema()`.
+A store whose tables are missing throws KAIT-E217 on first use, and the
+message names the three calls.
+
+SQLite:
+
+```sql
+CREATE TABLE IF NOT EXISTS kait_schema (
+    name TEXT NOT NULL PRIMARY KEY,
+    version INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS kait_files (
+    run_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    saved_ms INTEGER NOT NULL,
+    PRIMARY KEY (run_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS kait_file_chunks (
+    run_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    bytes BLOB NOT NULL,
+    PRIMARY KEY (run_id, id, at)
+);
+
+CREATE INDEX IF NOT EXISTS kait_files_by_saved ON kait_files (saved_ms, run_id, id);
+
+INSERT INTO kait_schema (name, version) VALUES ('files', 1) ON CONFLICT (name) DO NOTHING;
+```
+
+PostgreSQL:
+
+```sql
+CREATE TABLE IF NOT EXISTS kait_schema (
+    name TEXT NOT NULL PRIMARY KEY,
+    version INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS kait_files (
+    run_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    bytes BIGINT NOT NULL,
+    saved_ms BIGINT NOT NULL,
+    PRIMARY KEY (run_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS kait_file_chunks (
+    run_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    bytes BYTEA NOT NULL,
+    PRIMARY KEY (run_id, id, at)
+);
+
+CREATE INDEX IF NOT EXISTS kait_files_by_saved ON kait_files (saved_ms, run_id, id);
+
+INSERT INTO kait_schema (name, version) VALUES ('files', 1) ON CONFLICT (name) DO NOTHING;
+```
+
+A file lives as long as its run.
+[`deleteFinishedRuns`](#deleting-finished-runs) deletes the files of
+each run it deletes, in the same transaction, when the file tables are
+in its database under its prefix; a stop between the two leaves both.
+Files in another store stay, and so do the files of a run that the
+released 0.2.0-alpha.2 deletes: that version does not know the tables.
+A process of it that is running resumes the runs of such a database and
+finishes them as before (`TwoVersionTest`). For those, list with `saved` and remove with
+`delete`.
+
+Tested on SQLite and PostgreSQL in `SqliteFileStoreContractTest`,
+`PostgresFileStoreContractTest`, `SqliteFileStoreTest`,
+`PostgresFileStoreTest` (a connection lost before each statement of a
+save and at its commit), `SqliteFilesOfDeletedRunsTest` and
+`PostgresFilesOfDeletedRunsTest`.
+
+### Writing a file store
+
+Object storage fits the rules when one upload is one object that is
+visible only once it is complete. The example is written against a
+small interface that stands for your client:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/files/ObjectFileStore.kt#bucket -->
+```kotlin
+/** What the store below needs from an object storage client; yours has these under other names. */
+interface Bucket {
+    /** Uploads one object, visible only once the whole upload ended; false, and nothing changed, when the key is taken. */
+    fun putIfAbsent(key: String, content: InputStream, runId: String, savedAt: Instant): Boolean
+
+    fun exists(key: String): Boolean
+
+    fun get(key: String): InputStream?
+
+    fun delete(key: String): Boolean
+
+    fun list(prefix: String): List<StoredObject>
+}
+
+class StoredObject(val key: String, val runId: String, val savedAt: Instant)
+```
+
+The store checks first whether the file is there (rule 2), hashes the
+bytes on their way up and fails the upload at its last byte when they
+are not the bytes the part names or the save was cancelled (rules 1 and
+3), and never puts the text of a run id into a key (rule 9):
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/files/ObjectFileStore.kt#object-file-store -->
+```kotlin
+class ObjectFileStore(private val bucket: Bucket, private val clock: Clock = Clock.systemUTC()) : FileStore {
+
+    override suspend fun save(runId: String, file: FileContentPart, content: () -> InputStream): Unit = withContext(Dispatchers.IO) {
+        val job = coroutineContext.job
+        if (bucket.exists(key(runId, file.id))) return@withContext
+        content().use { bytes ->
+            bucket.putIfAbsent(key(runId, file.id), Checked(bytes, file, job), runId, clock.instant())
+        }
+    }
+
+    override suspend fun open(runId: String, id: String): InputStream? = withContext(Dispatchers.IO) {
+        if (isId(id)) bucket.get(key(runId, id)) else null
+    }
+
+    override suspend fun delete(runId: String, ids: Set<String>?): Int = withContext(Dispatchers.IO) {
+        val keys = ids?.filter(::isId)?.map { key(runId, it) } ?: bucket.list(prefix(runId)).map { it.key }
+        keys.count { bucket.delete(it) }
+    }
+
+    override suspend fun saved(before: Instant, after: SavedFile?, limit: Int): List<SavedFile> = withContext(Dispatchers.IO) {
+        val order = compareBy<SavedFile>({ it.savedAt }, { it.runId }, { it.id })
+        bucket.list("")
+            .map { SavedFile(it.runId, it.key.substringAfter('/'), it.savedAt) }
+            .filter { it.savedAt < before && (after == null || order.compare(it, after) > 0) }
+            .sortedWith(order)
+            .take(limit)
+    }
+
+    // The run id is hashed: its text never becomes part of a key.
+    private fun prefix(runId: String): String = hex(MessageDigest.getInstance("SHA-256").digest(runId.toByteArray())) + "/"
+
+    private fun key(runId: String, id: String): String = prefix(runId) + id
+
+    private fun isId(id: String): Boolean = id.length == 64 && id.all { it in '0'..'9' || it in 'a'..'f' }
+}
+
+/** Fails the upload at its last byte when the bytes are not the ones the part names, or the save was cancelled. */
+private class Checked(private val bytes: InputStream, private val file: FileContentPart, private val job: Job) : InputStream() {
+    private val digest = MessageDigest.getInstance("SHA-256")
+    private var count = 0L
+
+    override fun read(): Int {
+        val one = ByteArray(1)
+        return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 0xff
+    }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+        val read = bytes.read(buffer, offset, length)
+        if (read > 0) {
+            digest.update(buffer, offset, read)
+            count += read
+            require(count <= file.bytes) { "The content of file ${file.id} is longer than its ${file.bytes} bytes. Pass the bytes the part was made from." }
+        }
+        if (read < 0) {
+            require(count == file.bytes && hex(digest.digest()) == file.id) {
+                "The content of file ${file.id} is not the ${file.bytes} bytes with that SHA-256. Pass the bytes the part was made from."
+            }
+            if (!job.isActive) throw CancellationException("The save was cancelled.")
+        }
+        return read
+    }
+}
+
+private fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
+```
+
+`saved` here reads the whole listing for each page. That is enough for
+a sweep that runs once a day over thousands of files; with more, keep
+an index of (time, run, id) beside the objects.
+
+Run the contract against it. `createStore` must return a store over
+new, empty storage each time:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/files/ObjectFileStoreTest.kt#contract-test -->
+```kotlin
+class ObjectFileStoreContractTest : FileStoreContract() {
+    private lateinit var bucket: Bucket
+
+    override fun createStore(clock: Clock): FileStore {
+        bucket = MemoryBucket()
+        return ObjectFileStore(bucket, clock)
+    }
+
+    override fun openSameStorage(clock: Clock): FileStore = ObjectFileStore(bucket, clock)
+}
+```
+
+The contract cannot make your storage fail, so add one test of your
+own that an upload the storage fails half way leaves no file:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/files/ObjectFileStoreTest.kt#own-test -->
+```kotlin
+@Test
+fun `an upload the storage fails half way leaves no file`(): Unit = runBlocking {
+    val bucket = MemoryBucket()
+    val bytes = ByteArray(100_000) { it.toByte() }
+    val id = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    val file = FileContentPart(id, bytes.size.toLong(), "application/octet-stream")
+
+    bucket.failAfterBytes = 50_000
+    assertThrows(IOException::class.java) {
+        runBlocking { ObjectFileStore(bucket).save("run-1", file) { ByteArrayInputStream(bytes) } }
+    }
+
+    assertNull(ObjectFileStore(bucket).open("run-1", id))
+}
+```
 
 ## Schema checks
 

@@ -20,6 +20,7 @@ import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
@@ -230,6 +231,34 @@ abstract class TwoVersionTest {
         val again = newest.must("readChildren", turn.run)
         assertEquals(kept.text("kept"), again.text("kept"), "a later entry of this build returns what was kept")
         assertEquals(0, again.getValue("asked").jsonPrimitive.int, "and asks no branch")
+    }
+
+    /**
+     * The file tables and a run's files are nothing the released version knows: a process of it reads a run that has a
+     * file, goes on with a turn it paused and finishes it as without them. Its own deleteFinishedRuns deletes the run and
+     * leaves the file's rows.
+     */
+    @TestFactory
+    fun theReleasedVersionDoesNotNoticeTheFileTablesOrARunsFiles() = Build.entries.map { goesOn ->
+        DynamicTest.dynamicTest("$goesOn goes on") {
+            val turn = Turn(Errand.Payment)
+            val asked = turn.pausedBy(goesOn)
+            assertEquals(true, newest.must("saveFile", turn.run).getValue("kept").jsonPrimitive.boolean)
+            val before = turn.view(Current)
+            assertEquals(before.getValue("run"), turn.view(Released).getValue("run"), "both builds read the same run")
+
+            worker(goesOn).must("resume", turn.run, "errand" to turn.errand, "approve" to asked)
+
+            turn.assertFinished("done: paid a", "pay:${turn.run}:a")
+            assertEquals(true, newest.must("readFile", turn.run).getValue("kept").jsonPrimitive.boolean, "the file of the finished run")
+            val stays = Turn(Errand.Payment)
+            val askedOfIt = stays.pausedBy(goesOn)
+            val deleted = worker(goesOn).must("deleteFinished").getValue("deleted").jsonPrimitive.int
+            assertTrue(deleted >= 1, "the finished turn is old enough for the worker's deleteFinished")
+            assertEquals(goesOn == Released, newest.must("readFile", turn.run).getValue("kept").jsonPrimitive.boolean, "only this build deletes the files with the run")
+            stays.does(goesOn, "resume", "approve" to askedOfIt)
+            stays.assertFinished("done: paid a", "pay:${stays.run}:a")
+        }
     }
 
     @Test

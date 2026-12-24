@@ -41,9 +41,9 @@ class JdbcExecutionStoreSchemaTest {
         assertEquals(null, plain.loadRun("r1"))
         assertEquals(
             listOf(
-                "durable_approvals", "durable_limit_totals", "durable_run_configs", "durable_run_leases", "durable_run_record_aliases", "durable_run_record_events",
+                "durable_approvals", "durable_file_chunks", "durable_files", "durable_limit_totals", "durable_run_configs", "durable_run_leases", "durable_run_record_aliases", "durable_run_record_events",
                 "durable_run_record_heads", "durable_runs", "durable_schema", "durable_steps",
-                "kait_approvals", "kait_limit_totals", "kait_run_configs", "kait_run_leases", "kait_run_record_aliases", "kait_run_record_events",
+                "kait_approvals", "kait_file_chunks", "kait_files", "kait_limit_totals", "kait_run_configs", "kait_run_leases", "kait_run_record_aliases", "kait_run_record_events",
                 "kait_run_record_heads", "kait_runs", "kait_schema", "kait_steps",
             ),
             tables(),

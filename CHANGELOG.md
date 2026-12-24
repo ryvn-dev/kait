@@ -8,6 +8,25 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- File stores (experimental), the storage half of files by reference.
+  `FileContentPart` in `kait-api` names a file by the SHA-256 of its
+  bytes, its length, media type, optional name and the run that owns it.
+  `FileStore` keeps the bytes under the run and that id: `save` is whole
+  or absent and refuses bytes the part does not name, `open` returns null
+  for a file that is not kept, `delete` can be repeated, and `saved`
+  lists files by age. `InMemoryFileStore` in `kait-core` and
+  `JdbcFileStore` in `kait-store-jdbc` (SQLite and PostgreSQL, rows of
+  1 MiB) implement it, and `FileStoreContract` in `kait-test` checks a
+  store of your own. `createSchema()` and `migrateSchema()` of
+  `JdbcExecutionStore` make the two file tables, and
+  `deleteFinishedRuns` deletes the files of the runs it deletes in the
+  same transaction. The builder's `fileStore` says where an agent keeps
+  files; without it the agent follows its execution store, which offers
+  its file store as a `FileStoreProvider` (the in-memory and the JDBC
+  store do), and keeps them in memory when it has none. With another
+  execution store the first file is refused with KAIT-E247. No tool can
+  hand a file over yet. [File store](docs/stores.md#file-store) has the
+  rules and an example over object storage.
 - The documentation can be read by a coding agent over MCP: the npm
   package `@ryvn-dev/kait` runs a server on your machine
   (`npx @ryvn-dev/kait@latest mcp`) with the pages of its release and
@@ -398,6 +417,14 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
+- Two run scopes of one process that began the same `readStep` at the
+  same moment could both run its block, where the second is to be told
+  that the step is running (KAIT-E126, `StepRunning`). A scope's first
+  step names the scope's configuration in the run record, and that write
+  came between the check and the mark. With `readChildren` two such
+  workers could each hold a branch the other needed, so that neither
+  returned before the run's timeout. The step is now marked as running
+  before anything is written.
 - An agent of `createAgent { }` (the form without a typed context) was
   never freed when its model, a tool or its store referred back to the
   object that owned it, so an application that builds such an agent for

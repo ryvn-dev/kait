@@ -3,6 +3,7 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ConversationStore
+import dev.ryvn.kait.FileContentPart
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.ToolApproval
@@ -11,6 +12,7 @@ import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolsBuilder
 import dev.ryvn.kait.UnknownContentPart
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.released.Database
 import dev.ryvn.kait.released.Desk
 import dev.ryvn.kait.released.Entry
 import dev.ryvn.kait.released.Outside
@@ -23,11 +25,18 @@ import dev.ryvn.kait.test.FakeModel
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.ByteArrayInputStream
+import java.security.MessageDigest
 
 /** A [Worker] process of this build whose application already uses what the released version does not have. */
 internal object NewestWorker {
+    lateinit var database: Database
+
     @JvmStatic
-    fun main(args: Array<String>) = Worker.serve(args, desk = ::NewestDesk)
+    fun main(args: Array<String>) {
+        database = Database(JdbcDialect.valueOf(args[0]), System.getenv(Worker.URL_VARIABLE), args[1])
+        Worker.serve(args, desk = ::NewestDesk)
+    }
 }
 
 /**
@@ -64,11 +73,22 @@ private class NewestDesk(store: RunLeases, conversations: ConversationStore, out
     /** A read step under the id, the version and the input of the durable step that [Worker] takes in a "scope". */
     override suspend fun does(what: String, runId: String): JsonObject {
         if (what == "readChildren") return readChildren(runId)
+        if (what == "saveFile" || what == "readFile") return file(what, runId)
         if (what != "readStep") return super.does(what, runId)
         val read = createAgent { model = FakeModel(emptyList()) }.runScope(store, runId) {
             readStep<String>("reserve", 1, boundTo = "a") { "3 of a left" }
         }
         return buildJsonObject { put("read", read) }
+    }
+
+    /** Saves a file of three chunk rows under the run, or reads it back; "kept" is whether its bytes are the ones saved. */
+    private suspend fun file(what: String, runId: String): JsonObject {
+        val bytes = ByteArray(2 * 1024 * 1024 + 9) { (it * 7).toByte() }
+        val id = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        val files = NewestWorker.database.let { JdbcFileStore(it.dataSource(), it.dialect, it.prefix) }
+        if (what == "saveFile") files.save(runId, FileContentPart(id, bytes.size.toLong(), "application/octet-stream", run = runId)) { ByteArrayInputStream(bytes) }
+        val read = files.open(runId, id)?.use { it.readBytes() }
+        return buildJsonObject { put("kept", read?.contentEquals(bytes) ?: false) }
     }
 
     companion object {

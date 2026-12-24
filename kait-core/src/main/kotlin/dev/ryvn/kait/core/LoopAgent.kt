@@ -48,6 +48,9 @@ internal class LoopAgent<C>(
 
     /** The store this agent keeps its turns in; a child agent shares its parent's. */
     internal val executionStore: ExecutionStore? = spec.executionStore
+
+    /** Where this agent keeps the bytes of files. */
+    internal val files: AgentFiles = AgentFiles(spec.fileStore, executionStore)
     private val children: Map<String, LoopAgent<C>> = childAgentsOf(middleware, toolsByName, executionStore)
 
     /** How many child agents deep this agent's delegations go: 0 for an agent without child agents. */

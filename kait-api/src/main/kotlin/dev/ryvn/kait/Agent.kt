@@ -168,6 +168,14 @@ public class AgentBuilder<C> internal constructor() {
     @ExperimentalKaitApi
     public var executionStore: ExecutionStore? = null
 
+    /**
+     * Experimental: where the agent keeps the bytes of files; null by default, and then it follows [executionStore]:
+     * that store's own file store when it is a [FileStoreProvider], as the in-memory and the JDBC store are, and memory
+     * when there is no execution store. With any other execution store the first file is refused with KAIT-E247.
+     */
+    @ExperimentalKaitApi
+    public var fileStore: FileStore? = null
+
     /** Experimental and no longer read: approval expiry is checked at the execution store's time, [ExecutionStore.now]. */
     @ExperimentalKaitApi
     @Deprecated("Not read: approval expiry is checked at the execution store's time. Give the store the clock instead.")
@@ -274,6 +282,7 @@ public class AgentBuilder<C> internal constructor() {
             cleanupTimeout = cleanupTimeout,
             clock = @Suppress("DEPRECATION") clock,
             executionStore = executionStore,
+            fileStore = fileStore,
         )
     }
 
@@ -347,6 +356,9 @@ public class AgentSpec<C> internal constructor(
     /** Experimental: where turns that pause for a person are kept, or null. */
     @ExperimentalKaitApi
     public val executionStore: ExecutionStore?,
+    /** Experimental: where the bytes of files are kept, or null to follow [executionStore]. */
+    @ExperimentalKaitApi
+    public val fileStore: FileStore?,
 ) {
     /**
      * Experimental: versioned manifest; pass the [middleware] the runtime actually runs. It says what this spec declares.

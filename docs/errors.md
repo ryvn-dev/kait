@@ -476,14 +476,16 @@ parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationExcep
 (or, for the conversation tables, without `conversation_id` as its key), a schema marker with another version, a run
 lease table already there before the move to version 5 or a run record table before the move to version 6, a run lease
 row it cannot read, a conversation table without a marker, or a PostgreSQL conversation table name whose last part is
-over 56 characters; or a store read a stored row whose payload format, fields or state it does not know; nothing
-created or changed (`KaitConfigurationException`, kait-store-jdbc, experimental).
+over 56 characters; or a `JdbcFileStore` was used before its two tables were made; or a store read a stored row whose
+payload format, fields or state it does not know; nothing created or changed (`KaitConfigurationException`,
+kait-store-jdbc, experimental).
 
 **What to do:** The message names the table and the columns or version it expected, or the row's id and the field or
 format it could not read, never the stored text. Execution store tables of version 3, 4 or 5 move to this version with
 `JdbcExecutionStore.migrateSchema()`, and conversation tables of version 1 with
-`JdbcConversationStore.migrateSchema()`, each called once before `createSchema()`; see [stores](stores.md). Otherwise
-point the store at a database this version created.
+`JdbcConversationStore.migrateSchema()`, each called once before `createSchema()`; see [stores](stores.md). The tables
+of a `JdbcFileStore` are made by `createSchema()` and `migrateSchema()` of `JdbcExecutionStore`, or by
+`JdbcFileStore.createSchema()` for a file store of its own. Otherwise point the store at a database this version created.
 
 ### KAIT-E218
 
@@ -748,6 +750,17 @@ nothing was read (`KaitConfigurationException`, experimental).
 **What to do:** Use `InMemoryExecutionStore` or `JdbcExecutionStore`. For your own store, keep the document that
 `appendRunEvent` gets in `refs.config` with the event, and return the documents in the order the run used them; a store
 that wraps another forwards the call.
+
+### KAIT-E247
+
+An agent was to keep a file, its builder sets no `fileStore`, and its execution store is not a `FileStoreProvider`; the
+file was not kept (`KaitConfigurationException`, experimental).
+
+**What to do:** Add `fileStore = ...` to the agent's builder: a `JdbcFileStore`, or a `FileStore` of your own. Without
+it an agent keeps files in the file store of its execution store, which `InMemoryExecutionStore` and
+`JdbcExecutionStore` have. A store that wraps one of them forwards it with
+`override val fileStore: FileStore get() = inner.fileStore`; see
+[which file store an agent uses](stores.md#which-file-store-an-agent-uses).
 
 ### KAIT-E251
 

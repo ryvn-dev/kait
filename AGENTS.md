@@ -107,8 +107,8 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
 - `kait-rag-pdf`: experimental `readPdf` for `kait-rag`: an untrusted
   PDF by page, on Apache PDFBox (`checkRagPdfBudget`). Experimental and
   unpublished for the alpha, not in the default artifact.
-- `kait-store-jdbc`: experimental JDBC conversation and execution
-  stores, SQLite/PostgreSQL, published with the other modules from
+- `kait-store-jdbc`: experimental JDBC conversation, execution and
+  file stores, SQLite/PostgreSQL, published with the other modules from
   0.2.0-alpha.2, not in the default artifact. JDBC drivers stay the
   application's dependency, never transitive.
 - `kait-strategies`: experimental strategies that keep their position
@@ -165,7 +165,10 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   their types and implementations, the run registry, the Ktor helpers
   (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`/`kaitRuns`/
   `runIdFor`/`kaitTurns`/`turnOwnerFor`/`turnRunIdFor`/`tenantOf`), the MCP adapter,
-  `openTelemetryListener`, the SQL tools, and `readChildren`/`Keep`. Do not add new public API without explicit visibility and return types.
+  `openTelemetryListener`, the SQL tools, `readChildren`/`Keep`, and the file
+  stores (`FileContentPart`/`FileStore`/`SavedFile`/`InMemoryFileStore`/
+  `JdbcFileStore`/`FileStoreContract`/`FileStoreProvider`/the builder's
+  `fileStore`). Do not add new public API without explicit visibility and return types.
 - A public type that may gain fields is a plain class, not a data
   class: value `equals`, `hashCode` and `toString`, a constructor with
   only the base fields, a `withX(...)` for each of its properties
