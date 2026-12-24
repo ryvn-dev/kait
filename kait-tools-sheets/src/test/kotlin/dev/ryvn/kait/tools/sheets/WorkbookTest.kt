@@ -6,6 +6,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import org.apache.poi.ss.usermodel.CellType
 import org.apache.poi.ss.usermodel.DateUtil
+import org.apache.poi.ss.util.CellRangeAddress
 import org.apache.poi.xssf.usermodel.XSSFWorkbook
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -95,6 +96,15 @@ class WorkbookTest {
             ),
             row,
         )
+    }
+
+    @Test
+    fun `merged cells have their value in the first one`() {
+        val file = directory.workbook {
+            sheet("S", listOf("region", "amount"), listOf("North", 1), listOf(null, 2)).addMergedRegion(CellRangeAddress(1, 2, 0, 0))
+        }
+
+        assertEquals(listOf(listOf("Text:region", "Text:amount"), listOf("Text:North", "Integer:1"), listOf(null, "Integer:2")), cells(file))
     }
 
     @Test

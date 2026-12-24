@@ -28,6 +28,9 @@ suspend fun answerAboutUpload(model: ChatModel, upload: Path, database: Path, qu
 ```
 
 Add the driver yourself, `org.xerial:sqlite-jdbc`; only the import needs it.
+Keep the upload where it is as long as `sheetTools` are used: every call
+reads it again, and without it the run ends with KAIT-E231. The SQL tools
+need only the database.
 The code above is compiled and run by `ReadmeTest`.
 [`examples/sheet-chat`](../examples/sheet-chat) keeps an upload for each user.
 
@@ -106,8 +109,16 @@ A column's type comes from all of its rows:
 
 ## How a file is read
 
-- **The first row with a value is the header.** A title above the table is
-  taken for one; remove it first. Rows without any value are skipped.
+- **The first row with a value is the header.** Rows without any value are
+  skipped. A title above the table is taken for the header, and the real
+  header for the first row of values. You see it by the columns without a
+  header: `no header` in the notes of `sheet_describe`, an empty first
+  text in `SheetImport.renamed`. Ask for the file without the title, or
+  take the title rows out before you open it.
+- **Merged cells** have one value, in the first cell of the range. The
+  others are empty, so a region merged over three rows is there in the
+  first of them only, and a sum by region misses the other two. Ask for
+  the file with the cells unmerged and filled.
 - **A formula gives the value the file stores.** Nothing is calculated. A
   program that writes formulas without values leaves them out, and
   `sheet_describe` counts them.
