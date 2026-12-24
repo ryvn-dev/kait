@@ -2,6 +2,15 @@
 
 This page shows which modules there are, which depends on which, and the path one approved write takes through them.
 
+## At a glance
+
+| Part | What it shows |
+|---|---|
+| [Modules](#modules) | Which module depends on which |
+| [What each module is for](#what-each-module-is-for) | One sentence for each module |
+| [One approved write](#one-approved-write) | The path of a write that waits for a person |
+| [The functions behind each step](#the-functions-behind-each-step) | Function and file for each step |
+
 ## Modules
 
 An arrow means "its main code depends on". The graph is written from the build by `./gradlew updateArchitecture`. When
@@ -45,6 +54,8 @@ flowchart TD
     kait_tools_sql --> kait_api
 ```
 <!-- module-graph:end -->
+
+### What each module is for
 
 - `kait-api` holds the contracts: agents, tools, messages, events,
   stores, errors. A library that offers tools needs only this one.
@@ -101,6 +112,8 @@ sequenceDiagram
     end
     R-->>M: the tool result
 ```
+
+### The functions behind each step
 
 | Step | Function | File |
 |---|---|---|
