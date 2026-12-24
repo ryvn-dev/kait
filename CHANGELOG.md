@@ -8,6 +8,24 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- Stopping a run (experimental). `store.stopRun(runId, by, reason)` asks
+  a stored run to stop, from any process, and says which writes
+  completed, which may have landed and which calls never ran. Once the
+  request is stored no step of the run starts; a handler that has started
+  is left to end. The run is then finished, or with `resumable = true` it
+  rests and `resume` goes on from the same place. `start` and `resume`
+  return `Turn.Stopped`, a new case of `Turn`: a `when` over a turn
+  without an `else` needs a branch for it. `store.runStop(runId)` reads
+  the answer again, the runs of child agents get the request too, and the
+  Ktor routes have `POST {path}/{runId}/stop`. A store that takes no
+  requests is refused with KAIT-E252. A worker of 0.2 does not look for a
+  request, so stop the runs it works on once this version runs them.
+  [Stopping a run](docs/durable-steps.md#stopping-a-run) has the rules.
+- An approver can leave a note with a decision (experimental):
+  `ApprovalDecision.approve(id, by, note = "ticket 4711")`, and `"note"`
+  in the body of the Ktor decision routes. It is kept as
+  `ApprovalRecord.note` and is in no event and no model request. A store
+  that keeps no note is refused with KAIT-E253.
 - Limits over every run (experimental). `writeTool(..., limits =
   listOf(limitTotal(max, key, amount)))` keeps a total in the execution
   store under a key you give, such as a customer and a date, for every
@@ -242,6 +260,12 @@ pre-release: the API may change in any 0.x version.
 
 ### Changed
 
+- A stored run at rest is saved as `Running` when a resumed turn or a
+  run scope starts work in it, and as `Waiting` again when a scope that
+  made only steps returns. Before, an approved write was started first
+  and the run saved after it, and a scope's steps left the run
+  `Waiting`. A process that stops in the middle now leaves the run
+  `Running`; a resume treats both alike.
 - An agent sends its model at most 80,000 characters of one tool's
   output, where it sent all of it. The model gets the head of a longer
   one and a sentence that says how long it was and how to read on: with

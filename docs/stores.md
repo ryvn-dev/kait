@@ -526,6 +526,9 @@ throws `IllegalArgumentException`.
 - Before running the tool, check `record.permits(binding, now)`. It
   is true only for an approved, unexpired approval whose binding
   equals the call about to run.
+- An overload takes a `note` of at most 1000 characters, kept as
+  `ApprovalRecord.note`
+  ([a note with a decision](approval-in-the-loop.md#a-note-with-a-decision)).
 - `loadRun` lists a run's approvals in the order they were requested,
   and no `saveRun` changes them (`ExecutionStoreContract`).
 
@@ -611,16 +614,16 @@ returned and not recorded. Then, by the step's approval:
 - Approved and `permits` this call at the store's time
   (`ExecutionStore.now()`): the call goes through the `wrapToolCall`
   middleware, and where the tool's handler is called the approval is
-  checked again and the step is started from the run version the
-  scope loaded, in one compare-and-set write that records the approval
-  id, so of two processes only one starts it. The tool runs once with
+  checked again and the step is started from the run version the scope
+  loaded, in one compare-and-set write that records the approval id, so
+  of two processes only one starts it. A run saved as `Waiting` is saved
+  as `Running` first, from that same version. The tool runs once with
   the idempotency key `<runId>:<id>@<version>` unless it declares its
   own, and the result is recorded. A middleware that answers without
-  calling the handler, or throws before it, starts no step: its
-  answer is returned and not recorded, and the approval stays usable.
-  The start also records this process as the step's owner and a
-  lease end, `leaseUntil`, in the intent; see "The approval lease"
-  below.
+  calling the handler, or throws before it, starts no step: its answer
+  is returned and not recorded, and the approval stays usable. The start
+  also records this process as the step's owner and a lease end,
+  `leaseUntil`, in the intent; see "The approval lease" below.
 
 Who may decide is the application's rule, a function of the pending
 approval and the decider's principal. Pass it to
@@ -1413,7 +1416,7 @@ keep the lease in their intent.
 
 ### Wrapping a store
 
-`RunLeases`, `RunRecords` and `FileStoreProvider` are optional: the
+`RunLeases`, `RunRecords`, `RunStops` and `FileStoreProvider` are optional: the
 runtime looks at the store object it was given and uses each one only if
 that object implements it. A class written as `ExecutionStore by inner` implements
 `ExecutionStore` and nothing else, whatever `inner` can do, and nothing
@@ -1430,6 +1433,12 @@ fails when you pass it. It loses, silently:
   its record holds what happens from then on, and leaves out a
   delegation that began before.
 
+Without `RunStops` it takes no request to stop a run: `stopRun` fails
+with KAIT-E252. A request another process stored is still kept by the
+wrapped store, which refuses the run's next step; its agent, which
+cannot read the request, then fails with KAIT-E126 `StopRequested` and
+the run stays open.
+
 Without `FileStoreProvider` it loses the file store of the store it
 wraps, and that is not silent: an agent with no `fileStore` of its own
 refuses its first file with KAIT-E247
@@ -1442,11 +1451,11 @@ it:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/wrapper/NotifyingStore.kt#wrapped-store -->
 ```kotlin
-/** Tells [onFinished] of each run saved as finished and forwards every call: leases, run records and the file store included. */
+/** Tells [onFinished] of each run saved as finished and forwards every call: leases, run records, stop requests and the file store included. */
 class NotifyingStore(
     private val inner: JdbcExecutionStore,
     private val onFinished: (runId: String) -> Unit,
-) : RunRecords by inner, RunLeases, FileStoreProvider {
+) : RunRecords by inner, RunLeases, RunStops, FileStoreProvider {
     override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long =
         inner.saveRun(runId, status, state, expectedVersion)
             .also { if (status == RunStatus.Finished) onFinished(runId) }
@@ -1455,16 +1464,42 @@ class NotifyingStore(
 
     override suspend fun checkRunLease(runId: String) = inner.checkRunLease(runId)
 
+    override suspend fun requestStop(runId: String, by: String, reason: String?, resumable: Boolean) =
+        inner.requestStop(runId, by, reason, resumable)
+
+    override suspend fun stopRequest(runId: String) = inner.stopRequest(runId)
+
     override val fileStore: FileStore get() = inner.fileStore
 }
 ```
 
-Kotlin cannot delegate both interfaces with `by`, because they share
-the members of `ExecutionStore`, so the two functions of `RunLeases`
-are written out. The file store is one line:
-`override val fileStore: FileStore get() = inner.fileStore`. A store you write yourself is the same: implement the
-optional interfaces it can keep, and say in its documentation which it
-does not.
+Kotlin can delegate one of these interfaces with `by`, because they
+share the members of `ExecutionStore`, so the two functions of
+`RunLeases` and the two of `RunStops` are written out. The file store is
+one line: `override val fileStore: FileStore get() = inner.fileStore`. A
+store you write yourself is the same: implement the optional interfaces
+it can keep, and say in its documentation which it does not.
+
+### Stop requests
+
+Experimental. `JdbcExecutionStore` and `InMemoryExecutionStore`
+implement `RunStops`: `requestStop` stores a request to stop a run and
+`stopRequest` reads it, also once the run is finished. Use
+[`stopRun`](durable-steps.md#stopping-a-run), which reaches child
+agents' runs too. The request is a column of the run's row
+(`stop_request`, and `stop_seen` once the run stopped for it), written
+without a run lease and without moving the run's version. A store of
+your own implements it when it does this; `ExecutionStoreContract` has
+the cases and runs them on a store that is a `RunStops`:
+
+- The first request stays, except that one that finishes the run
+  replaces a resumable one, and any request replaces a resumable one
+  the run has seen.
+- `startStep` refuses with `StopRequested`, in its own transaction,
+  while the run has a request that finishes it or one it has not seen.
+- `saveRun` marks the request seen, in the same change, when the state
+  has its id at `stop.id`, or when a resumable request meets the status
+  `Waiting`. A resumable request on a waiting run is seen at once.
 
 ### Run records
 

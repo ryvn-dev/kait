@@ -9,7 +9,9 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.RunStops
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.stopRun
 import dev.ryvn.kait.start
 import dev.ryvn.kait.store.jdbc.JdbcDialect
 import dev.ryvn.kait.store.jdbc.JdbcExecutionStore
@@ -70,7 +72,15 @@ class NotifyingStoreTest {
     }
 
     @Test
-    fun `a wrapper that delegates ExecutionStore alone loses both, as the page says`() = runBlocking {
+    fun `the page's wrapper takes a request to stop a run`() = runBlocking {
+        val store = NotifyingStore(sqliteStore()) {}
+        store.saveRun("r1", RunStatus.Running, buildJsonObject { }, 0)
+
+        assertEquals("ada", store.stopRun("r1", by = "ada").request.by)
+    }
+
+    @Test
+    fun `a wrapper that delegates ExecutionStore alone loses all three, as the page says`() = runBlocking {
         val inner = sqliteStore()
         val plain = delegateTo(inner)
 
@@ -78,6 +88,7 @@ class NotifyingStoreTest {
 
         assertFalse(plain is RunLeases)
         assertFalse(plain is RunRecords)
+        assertFalse(plain is RunStops)
         assertEquals(setOf("run.created", "run.checkpoint", "run.finished"), inner.kinds("r1"))
     }
 

@@ -121,6 +121,7 @@ class dev.ryvn.kait.StoredBudgetTest = approval/guardrail/budget
 class dev.ryvn.kait.StoredLimitTest = approval/guardrail/budget
 class dev.ryvn.kait.store.jdbc.SqliteStoredLimitTest = approval/guardrail/budget
 class dev.ryvn.kait.store.jdbc.PostgresStoredLimitTest = approval/guardrail/budget
+class dev.ryvn.kait.ApprovalNoteTest = approval/guardrail/budget
 class dev.ryvn.kait.CumulativeApprovalTest = approval/guardrail/budget
 class dev.ryvn.kait.EarlierVersionTurnTest = matched only
 class dev.ryvn.kait.test.CumulativeLimitCrashTest = approval/guardrail/budget

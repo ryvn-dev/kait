@@ -288,6 +288,8 @@ the execution store's `decideApproval`, then continues the turn:
   `ApprovalDecision.reject(approvalId, by, message)` rejects, and the
   model reads, as that call's result, that the approval was denied,
   followed by `message`, and never who denied it.
+- Either takes a `note` for the people who read the approval later:
+  [a note with a decision](#a-note-with-a-decision).
 - `agent.streamResume(runId, context, owner, decisions)` is the streaming
   form: it records the decisions when collected, then sends the
   resumed run's events as `TurnEvent.Progress` and ends with the
@@ -328,6 +330,22 @@ the execution store's `decideApproval`, then continues the turn:
 `resume` with no decision continues a turn whose approvals were decided
 directly with `ExecutionStore.decideApproval`, or one whose process
 stopped. A run that finished fails with `RunFinished`.
+
+### A note with a decision
+
+An approver can leave a note, such as a ticket number. It is kept with
+the approval, in the same change that records the decision:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/DecisionNote.kt#decision-note -->
+```kotlin
+agent.decide(runId, owner, ApprovalDecision.approve(approvalId, by = "manager-ann", note = "ticket 4711"))
+println(store.loadApproval(runId, approvalId)?.note)
+```
+
+A note is 1 to 1000 characters on one line. No event and no model gets
+it; to tell the model why a call was rejected, use `message`. A store
+that keeps no note refuses the decision with KAIT-E253 and records
+nothing. Tested in `ApprovalNoteTest`.
 
 ### Approving with changed arguments
 
@@ -503,16 +521,18 @@ The experimental `kaitTurns(agent, context = { call -> ... }, path =
 | `POST /turns/{runId}` | any principal; it becomes the owner | `start` with a chat body `{"message", "conversationId"?}`; answers the turn as JSON |
 | `POST /turns/{runId}/stream` | as above | `streamTurn`; the run's SSE events, then one `turn` event |
 | `GET /turns/{runId}/approvals` | the owner | `pendingApprovals`: the approvals still waiting, with arguments when `exposeToolPayloads` is set |
-| `POST /turns/{runId}/decisions` | the owner, if the approver rule accepts them | `decide` with `{"approvalId", "decision": "approve"}` or `{"approvalId", "decision": "reject", "message"}`; runs nothing |
+| `POST /turns/{runId}/decisions` | the owner, if the approver rule accepts them | `decide` with `{"approvalId", "decision": "approve"}` or `{"approvalId", "decision": "reject", "message"}`, either with a `"note"`; runs nothing |
 | `POST /turns/{runId}/resume` | the owner | `resume`; answers the turn as JSON |
 | `POST /turns/{runId}/resume/stream` | the owner | `streamResume`; SSE as above |
+| `POST /turns/{runId}/stop` | the owner | [asks the turn to stop](durable-steps.md#stopping-a-run) with `{}`, or `{"resumable": true}` and `{"reason"}`; answers `{"runId", "status", "resumable"}`, where `status` is `stop_requested` or `stopped` |
 | `GET /approvals/{approvalRef}` | any principal of the turn's tenant the approver rule accepts | `pendingApprovalsFor`: the waiting approvals the rule accepts that principal for, with arguments |
 | `POST /approvals/{approvalRef}/decisions` | as above | `decideAsApprover`, same body as the owner's, for the approval the reference names only (400 for another); runs nothing |
 
 A turn answers `{"runId", "status": "awaiting_approval", "approvals":
 [{"approvalId", "toolCallId", "toolName", "arguments", "because",
 "expiresAt", "approvalRef"}]}` or `{"runId", "status": "completed",
-"text", "finishReason", "usage"}`. `because` is the reason the tool's
+"text", "finishReason", "usage"}`, and one that was asked to stop `{"runId",
+"status": "stopped", "resumable"}`. `because` is the reason the tool's
 rule gives, null for a tool without one. On the owner's routes
 `arguments` and `because` are null
 unless the plugin's `exposeToolPayloads` is set, as for tool payloads
@@ -536,7 +556,9 @@ included, as `runIdFor(principal, runId, tenant)` and
 `conversationIdFor(principal, conversationId, tenant)` do; the agent
 checks the owner again, so another principal's turn or conversation,
 or the same principal id's in another tenant, answers 404 `not_found`
-with the same body as a turn that does not exist.
+with the same body as a turn that does not exist. A stop is asked by the
+principal too; its `reason` and a decision's `note` are kept in the store
+and answered by no route.
 
 The person who decides need not be the owner. Each pending approval
 carries an `approvalRef`, the reference the execution store issued for
@@ -702,7 +724,8 @@ execution store. Between model requests, and after a failure that keeps
 the turn, the state holds the messages of the last request in the same
 way. The step records hold each write's result text, or
 its failure or denial text, which carries the rejection's message; the approval records hold each binding, with the
-arguments as a hash, and who decided. Kait encrypts none of it.
+arguments as a hash, who decided and their note. A request to stop the
+run is kept beside it with who asked and why. Kait encrypts none of it.
 
 When the turn completes or fails for good, its run is marked
 `Finished` and its state is replaced by `kaitTurn`, `phase` and the
