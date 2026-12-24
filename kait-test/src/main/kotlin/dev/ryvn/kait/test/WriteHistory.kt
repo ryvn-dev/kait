@@ -6,6 +6,8 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
@@ -16,10 +18,12 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
+import java.nio.file.Path
 import java.time.Clock
 import java.time.Instant
 import kotlin.time.Duration
@@ -39,6 +43,7 @@ internal class WritePlan<A>(
     val recover: Call<A>?,
     val invariants: List<Invariant<A>>,
     val repeatable: Set<String> = emptySet(),
+    val baseline: Path? = null,
 ) {
     class Call<A>(val name: String, val block: suspend CrashTest.Process.(A) -> Any?)
 
@@ -156,7 +161,40 @@ internal class WriteHistory<A>(
             faults, steps, broken, misuse, events, candidates, fired, system.effects, effectsOutsideWrites,
             writes.map { it.step.id }.toSet(), answers, runs.values.map { it.place }.toSet(), asked,
             made.groupingBy { it.from.call }.eachCount(),
+            configurations = if (clean == null) readConfigurations() else null,
         )
+    }
+
+    /**
+     * The configuration documents the runs of this history recorded, each once, the first run's first. The agent was given
+     * a store that wraps [storage], so where a document names that wrapper it gets the name of the store it wraps.
+     */
+    private suspend fun readConfigurations(): Configurations {
+        val records = storage as? RunRecords
+            ?: return Configurations(null, "The store ${nameOf(storage)} keeps no run records (RunRecords), so no run recorded its configuration.")
+        val documents = mutableListOf<JsonObject>()
+        for (run in runs.keys) {
+            try {
+                records.runConfigurations(run).filterNotNull().forEach { if (it !in documents) documents += it }
+            } catch (unread: KaitException) {
+                return Configurations(null, "The configuration of run \"$run\" could not be read: ${unread.message}")
+            }
+        }
+        if (documents.isEmpty()) return Configurations(null, "No run of the scenario recorded a configuration.")
+        return Configurations(documents.map { renamed(it, nameOf(store), nameOf(storage)) }.distinct(), null)
+    }
+
+    private fun nameOf(part: Any): String = part::class.simpleName ?: "custom"
+
+    private fun renamed(element: JsonObject, from: String, to: String): JsonObject {
+        fun fix(value: JsonElement): JsonElement = when (value) {
+            is JsonObject -> JsonObject(value.mapValues { fix(it.value) })
+            is JsonArray -> JsonArray(value.map { fix(it) })
+            is JsonPrimitive -> if (value.isString && value.content == from) JsonPrimitive(to) else value
+        }
+        val stores = (element["stores"] as? JsonObject)?.let { fix(it) }
+        val rows = (element["notEstablished"] as? JsonArray)?.let { fix(it) }
+        return JsonObject(element + listOfNotNull(stores?.let { "stores" to it }, rows?.let { "notEstablished" to it }))
     }
 
     private suspend fun checkStorage() {
@@ -342,7 +380,7 @@ internal class WriteHistory<A>(
         if (outcome != null) return outcome
         if (hanging) {
             breaks(
-                "Every call ends",
+                WriteRules.EVERY_CALL_ENDS,
                 "\"$callName\" was still waiting after $limit",
                 "The outside system did not answer and the application waits for it without a limit. Put a timeout around the outside call.",
             )
@@ -511,7 +549,7 @@ internal class WriteHistory<A>(
         if (end == "failed" && write.effects > 0) failedButHappened(write)
         if (end == "completed" && write.keys.isNotEmpty() && write.keys.none { it in system.effects } && pending.none { it.key in write.keys }) {
             breaks(
-                "A write stored as completed took effect",
+                WriteRules.COMPLETED_TOOK_EFFECT,
                 "$write is stored as completed, and the outside system made no effect for ${quoted(write.keys)}",
                 "Store a write as completed only on the outside system's own answer: the one act(key) returned, or what find(key) says now.",
                 rank = 1,
@@ -626,7 +664,7 @@ internal class WriteHistory<A>(
         made += Made(key, system.calls.size, steps.size, from)
         if (times > 1) {
             breaks(
-                "One idempotency key takes effect once",
+                WriteRules.KEY_ONCE,
                 "key \"$key\" took effect $times times" + if (write == null) "" else ", at last by $write",
                 (if (key in askedTooEarly) TOO_EARLY else "The write was sent again although its first call may have gone through. Before a second " +
                     "attempt ask the outside system about the key, once the lease of the first is over.") +
@@ -640,7 +678,7 @@ internal class WriteHistory<A>(
     }
 
     private fun failedButHappened(write: Write) = breaks(
-        "A write stored as failed took no effect",
+        WriteRules.FAILED_TOOK_NO_EFFECT,
         "$write is stored as failed, and ${quoted(write.keys)} took effect",
         if (write.keys.any { it in askedTooEarly }) {
             TOO_EARLY
@@ -673,7 +711,7 @@ internal class WriteHistory<A>(
         val open = left.firstOrNull { usual != null && usual.said == said && saysDone(usual, it) }
         if (open != null) {
             breaks(
-                "A call is answered as done only when the end of its write is stored",
+                WriteRules.DONE_ONLY_WHEN_STORED,
                 "\"${call.name}\" returned ${said.take(120)}, as it does without a fault, while $open has no stored end",
                 "The caller cannot tell this answer from a success. Let the exception of the turn pass, or return another value for a write " +
                     "whose outcome is unknown.",
@@ -683,7 +721,7 @@ internal class WriteHistory<A>(
             val run = storage.loadRun(value.runId)?.run
             if (run != null && run.status != RunStatus.Finished) {
                 breaks(
-                    "A turn is returned as completed only when its run is stored as finished",
+                    WriteRules.COMPLETED_ONLY_WHEN_FINISHED,
                     "\"${call.name}\" returned Turn.Completed and run \"${value.runId}\" is stored as ${run.status}",
                     "This looks like a fault of the store or of Kait, not of the application.",
                 )
@@ -698,7 +736,7 @@ internal class WriteHistory<A>(
             val write = writes.lastOrNull { it.runId == run && it.step.id == step }
             val stopped = write?.leftBy.orEmpty().startsWith("The process stopped")
             breaks(
-                "A started write ends as completed or failed, or is reported as unknown",
+                WriteRules.STARTED_WRITE_ENDS,
                 "${(write?.leftBy ?: "The start of step \"$step\" was stored and no end").trimEnd('.')}. It left run \"$run\" stored as " +
                     "${storage.loadRun(run)?.run?.status}, with step \"$step\" still started. ${recoverDid(write)}. At the end nothing told " +
                     "a caller that this write is open${write?.let { ": ${lastAnswer(it.call)}" }.orEmpty()}",
@@ -757,7 +795,7 @@ internal class WriteHistory<A>(
             val other = same ?: again ?: continue
             val name = second.from.write?.work?.name
             breaks(
-                "The same business write is not made under two keys",
+                WriteRules.NOT_UNDER_TWO_KEYS,
                 (if (same != null) "\"$name\" took effect twice with the same arguments" else "call \"${second.from.call}\" was made again after its writes had taken effect, and wrote again") +
                     ", under the keys ${quoted(listOf(other.key, second.key))}. ${system.effects.size} effects in all, ${clean.effects.size} without a fault",
                 "Make the key from the business id, such as the order or invoice, and not from the run, the attempt or a random value: then a " +

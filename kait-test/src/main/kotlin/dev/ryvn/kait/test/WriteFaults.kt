@@ -1,5 +1,7 @@
 package dev.ryvn.kait.test
 
+import kotlinx.serialization.json.JsonObject
+
 /** What [verifyWrites] lets go wrong; [id] is its name in a history, [says] its line in the report. */
 internal enum class FaultKind(val id: String, val says: String) {
     StopBefore("stop-before", "the process stops just before a change is stored"),
@@ -47,6 +49,9 @@ internal class Candidate(val fault: PlannedFault, val position: Int, val sameAsB
  */
 internal class Broken(val rule: String, val found: String, val advice: String, val after: Int, val rank: Int)
 
+/** The configuration documents of a history's runs, or [unread], the reason there are none. */
+internal class Configurations(val documents: List<JsonObject>?, val unread: String?)
+
 /** One history as it went. */
 internal class HistoryResult(
     val faults: List<PlannedFault>,
@@ -75,6 +80,8 @@ internal class HistoryResult(
     val asked: Set<Pair<RunPlace, String>>,
     /** How many effects came of what each call started. */
     val effectsOfCall: Map<String, Int>,
+    /** What the runs of the history recorded as their configuration; only the history without a fault reads it. */
+    val configurations: Configurations? = null,
 ) {
     /** [paused] when a run that the call worked on waited for a person. */
     class Answer(val said: String, val writesEnded: Boolean, val paused: Boolean)

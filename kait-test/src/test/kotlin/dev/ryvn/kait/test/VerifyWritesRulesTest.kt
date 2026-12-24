@@ -38,7 +38,7 @@ class VerifyWritesRulesTest {
     ): String = WriteSearch(WriteScenario<A>().apply(scenario).plan(createStore, app, null), listOf(history), budget = 0, seed = 0).run().text
 
     private fun assertPasses(report: String) =
-        assertTrue(report.startsWith("verifyWrites: no counterexample in the 1 replayed history."), report)
+        assertContains(report, "\nverifyWrites: no counterexample in the 1 replayed history.")
 
     private fun assertPassesWith(report: String, vararg effects: String) {
         assertPasses(report)
@@ -216,7 +216,7 @@ class VerifyWritesRulesTest {
                 .plan({ clock -> InMemoryExecutionStore(clock = clock) }, { Desk(store, system, paid = 40) }, null),
             emptyList(), budget = 1000, seed = 0,
         ).run().text
-        assertTrue(report.startsWith("verifyWrites: no counterexample found in "), report)
+        assertContains(report, "\nverifyWrites: no counterexample found in ")
         assertContains(report, Regex("In [0-9]+ of them more writes took effect than without a fault"))
         assertContains(report, "To read one, replay it with budget = 0: late@act#1.")
     }
