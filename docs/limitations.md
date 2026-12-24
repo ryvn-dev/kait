@@ -15,7 +15,7 @@ The limits that most often change a design; details are below.
   and the model may be billed each time. Kait refuses write tools in it,
   but does not see an effect of your own code.
 - Only `limitTotal` and `budgetMiddleware` with a `key` count over
-  several turns, a customer or a day; the second can be exceeded.
+  several turns or a day; the second can be exceeded.
 - Kait runs no background job: expired and abandoned turns stay in the
   store at least until you call `finishExpiredTurns`.
 - A turn started without an owner can be resumed by anyone who can

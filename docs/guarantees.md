@@ -29,8 +29,7 @@ Kait does not:
 - record the writes of `invoke` and `stream`, or the start of a
   `readStep`: its block may run again, so write tools are refused there
   (KAIT-E146).
-- count over several turns, a customer or a day, except in a limit you
-  declare with a `key`.
+- count over several turns or a day, except in a limit with a `key`.
 - authenticate anyone, or stop what a tool started elsewhere.
 <!-- first-screen:end -->
 

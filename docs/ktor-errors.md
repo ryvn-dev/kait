@@ -152,7 +152,8 @@ The run routes also answer 404 `not_found` for a run the principal cannot see an
 or event cursor.
 
 Every other KAIT code (KAIT-E107, KAIT-E118 to KAIT-E120, KAIT-E122, KAIT-E125, KAIT-E127, KAIT-E132 to KAIT-E135,
-KAIT-E137, KAIT-E138, KAIT-E143, KAIT-E146 to KAIT-E148, KAIT-E207, and KAIT-E209 to KAIT-E223) falls back by outcome.
+KAIT-E137, KAIT-E138, KAIT-E143, KAIT-E146 to KAIT-E148, KAIT-E207, KAIT-E209 to KAIT-E223, and KAIT-E248 to
+KAIT-E250) falls back by outcome.
 Configuration errors return HTTP 500 with error type `configuration_error`, and other failures return HTTP 500 with error
 type `kait_error`. Both are not retryable and keep their KAIT code in the body. A failure that is not a Kait exception
 returns HTTP 500, error type `internal_error`, no code, and no internal detail.

@@ -273,8 +273,9 @@ fun refundAgent(model: ChatModel, store: ExecutionStore, bank: Bank) = createAge
 ```
 
 `key` names the total: what is counted, for whom, and in which period. Another date is another key, so nothing has to be
-set back at midnight. `amount` is what the call counts, a whole number in the unit of `max`. Kait keeps the totals in the
-execution store, so they hold for every run and every process on it, over pauses and restarts.
+set back at midnight. `amount` is what the call counts, a whole number in the unit of `max`; a call with a negative one
+does not run. Kait keeps the totals in the execution store, so they hold for every run and every process on it, over
+pauses and restarts.
 
 | The call | Its amount |
 |---|---|
