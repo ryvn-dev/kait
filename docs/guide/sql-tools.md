@@ -3,26 +3,20 @@
 `kait-tools-sql` (experimental) lets the model read a SQLite database
 through three tools: list the tables, describe one, run a SELECT.
 
-- **It cannot write.** The connection is opened read-only and Kait tries
-  a write on it before every use. The text of a query is never searched
-  for forbidden words.
-- **Your application picks the database** from the run's context, on
-  every call. The model cannot name one.
-- **The model can read every row of that database.** Which rows a user
-  may see is your rule: give each tenant a file of its own.
-- **Every call has limits**: 100 rows, 20,000 characters, 10 seconds. The
-  answer says when more rows follow and how to ask for them.
-- **A failed query is an error result that says why**, never an empty
-  one. An empty result says `0 rows`.
-- **Rows are data, but the model reads them as text.** A cell somebody
-  else wrote can hold instructions, so check the writes of such an agent.
-  The tools tell the model not to follow them, and limit how many rows and
-  characters it gets; they do not and cannot clean what a row says
-  ([threat model](../threat-model.md#scope)).
+- It cannot write. The connection is opened read-only, and Kait tries a write on it before every use. The text of a
+  query is never searched for forbidden words.
+- Your application picks the database from the run's context, on every call. The model cannot name one.
+- The model can read every row of that database. Which rows a user may see is your rule: give each tenant a file of its
+  own.
+- Every call has limits: 100 rows, 20,000 characters, 10 seconds. The answer says when more rows follow and how to ask
+  for them.
+- A failed query is an error result that says why, never an empty one. An empty result says `0 rows`.
+- Rows are data, but the model reads them as text. A cell somebody else wrote can hold instructions, so check the writes
+  of such an agent. The tools tell the model not to follow them, and limit how many rows and characters it gets. They do
+  not and cannot clean what a row says ([threat model](../threat-model.md#scope)).
 
-It is not published: use it from this repository with
-`implementation(project(":kait-tools-sql"))`, and add the driver you run,
-`org.xerial:sqlite-jdbc`.
+It is not published: use it from this repository with `implementation(project(":kait-tools-sql"))`, and add the driver
+you run, `org.xerial:sqlite-jdbc`.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/sql/SqlGuideTest.kt#sales-agent -->
 ```kotlin
@@ -41,9 +35,8 @@ fun salesAgent(model: ChatModel, file: Path): SimpleAgent {
 
 ## A database for each tenant
 
-The block gets the run's context and returns the database for it. To tell
-the model why there is none, throw a `ToolException`: its text is the
-tool's error result.
+The block gets the run's context and returns the database for it. When there is none, throw a `ToolException` to tell
+the model why: its text is the tool's error result.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/sql/SqlGuideTest.kt#workbook-agent -->
 ```kotlin
@@ -83,9 +76,8 @@ Columns: ["region","total"]
 ["North",15.5]
 ```
 
-The first line always says what the answer holds. The next page runs the
-query again and skips the rows already read, so a query without `ORDER
-BY`, or rows written in between, can move a page.
+The first line always says what the answer holds. The next page runs the query again and skips the rows already read.
+So a query without `ORDER BY`, or rows written in between, can move a page.
 
 ## Settings
 
@@ -97,26 +89,22 @@ BY`, or rows written in between, can move a page.
 | `sampleRows` | 3 | rows shown by `sql_describe_table`, 0 to 100 |
 | `namePrefix` | `sql_` | start of the three tool names; register the kit twice with two prefixes for two databases |
 
-A value out of range throws KAIT-E216 when the agent is built. A row that
-is too long for a whole answer comes with its long values cut, each marked
-`[cut, 50000 characters]`; the model can read one in parts with
-`substr()`.
+A value out of range throws KAIT-E216 when the agent is built. A row that is too long for a whole answer comes with its
+long values cut, each marked `[cut, 50000 characters]`. The model can read one in parts with `substr()`.
 
 ## What is refused
 
 | The model sends | What happens |
 |---|---|
-| `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ATTACH`, `VACUUM INTO`, `PRAGMA` | an error result, and nothing changes on disk |
-| two statements in one text | an error result; neither runs |
-| `WHERE "regoin" = 'North'` | `no such column: regoin`. SQLite itself reads an unknown name in double quotes as a text, and the query would match nothing |
-| a parameter such as `?` or `:name` | an error result; SQLite would compare with NULL and match nothing |
-| a `pragma_` table | an error result, because one of them shows the path of the file |
+| `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ATTACH`, `VACUUM INTO`, `PRAGMA` | An error result, and nothing changes on disk. |
+| two statements in one text | An error result. Neither runs. |
+| `WHERE "regoin" = 'North'` | `no such column: regoin`. SQLite itself reads an unknown name in double quotes as a text, and the query would match nothing. |
+| a parameter such as `?` or `:name` | An error result. SQLite would compare with NULL and match nothing. |
+| a `pragma_` table | An error result, because one of them shows the path of the file. |
 
-`ReadOnlyDatabase.sqlite(file)` throws KAIT-E230 when it cannot open the
-file read-only: no driver, no such file, not a SQLite database, or a
-connection that still accepts a write. It is a mistake in the
-application, so inside the block it ends the run. No message or tool
-result holds the path; the cause in your log can.
+`ReadOnlyDatabase.sqlite(file)` throws KAIT-E230 when it cannot open the file read-only: no driver, no such file, not a
+SQLite database, or a connection that still accepts a write. This is a mistake in the application, so inside the block
+it ends the run. No message or tool result holds the path. The cause in your log can.
 
 ## Testing
 
