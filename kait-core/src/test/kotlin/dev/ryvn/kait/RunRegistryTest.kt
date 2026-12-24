@@ -433,6 +433,28 @@ class RunRegistryTest {
     }
 
     @Test
+    fun `cancelling a run twice is the same as cancelling it once`() = runTest {
+        val runs = RunRegistry(bookingAgent(bookingModel(), CompletableDeferred()), backgroundScope)
+        runs.start("Book hotel-1.", intent, "intent-1")
+        val watcher = async { runs.observe("intent-1")!!.observed() }
+        toolEntered.await()
+        runCurrent()
+
+        assertTrue(runs.cancel("intent-1"))
+        assertTrue(runs.cancel("intent-1"), "the run had not ended yet, so the second cancel is accepted like the first")
+        runCurrent()
+
+        val early = watcher.await()
+        val late = runs.observe("intent-1")!!.observed()
+        assertIs<RunCancelledException>(early.failure)
+        assertIs<RunCancelledException>(late.failure)
+        assertEquals(early.events.map { it::class.simpleName }, late.events.map { it::class.simpleName })
+        assertTrue(early.events.none { it is AgentEvent.Completed })
+        assertFalse(runs.cancel("intent-1"))
+        assertEquals(1, executions.get())
+    }
+
+    @Test
     fun `a finished run is forgotten after its retention and its id then starts a new run`() = runTest {
         val model = bookingModel()
         val runs = RunRegistry(bookingAgent(model), backgroundScope, retention = 1.minutes)

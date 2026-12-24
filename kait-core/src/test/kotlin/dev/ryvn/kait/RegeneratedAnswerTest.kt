@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runTest
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlinx.serialization.json.buildJsonObject
 
 class RegeneratedAnswerTest {
 
@@ -89,5 +90,34 @@ class RegeneratedAnswerTest {
             "better answer",
             events.filterIsInstance<AgentEvent.Token>().joinToString("") { it.text },
         )
+    }
+
+    @Test
+    fun `a later model call that is retried does not run the finished write again`() = runTest {
+        val writes = AtomicInteger(0)
+        val calls = AtomicInteger(0)
+        val agent = createAgent {
+            model = FakeModel { _ ->
+                when (calls.incrementAndGet()) {
+                    1 -> ModelResponse(Message.Assistant("", listOf(ToolCall("c1", "send", buildJsonObject { }))), finishReason = FinishReason.ToolCalls)
+                    2 -> throw ProviderException(503, "busy")
+                    else -> ModelResponse(Message.Assistant("sent once"))
+                }
+            }
+            maxRetries = 1
+            tools {
+                writeTool<PingInput>("send", "Send", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { _, _, _ ->
+                    writes.incrementAndGet()
+                    "sent"
+                }
+            }
+        }
+
+        val result = agent.invoke("go")
+
+        assertEquals("sent once", result.text)
+        assertEquals(1, writes.get())
+        assertEquals(3, calls.get())
+        assertEquals(3, result.providerAttempts)
     }
 }

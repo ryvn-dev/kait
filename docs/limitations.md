@@ -146,6 +146,10 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   `model.stream` calls only: `model.complete` sends no tokens, there
   is no terminal event, and nested runs, `callAfterApproval` and
   `KaitRun.callModel` send nothing to it.
+- A run only goes forward. No call takes a run back to an earlier
+  step, branches it there or runs it again from there. To try again
+  from an earlier point, start a new run, on a copy of the
+  conversation's messages under a new conversation id.
 
 ### Unknown outcomes and owners
 
@@ -707,6 +711,9 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   the tool and the model is told; a missing or unrecognised finish
   reason is `Unknown`; the message `role` is not checked; only the
   first Chat Completions choice is read.
+- Kait does not continue a conversation that the provider keeps. Every
+  request carries the whole history, a Responses request is sent with
+  `store = false`, and no id of an earlier response is sent.
 
 ## Storage
 
