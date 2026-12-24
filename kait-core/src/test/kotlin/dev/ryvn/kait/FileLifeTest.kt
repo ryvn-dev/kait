@@ -339,7 +339,7 @@ class FileLifeTest {
     }
 
     @Test
-    fun `tool file - a worker that lost its lease finishes its save - unnamed, removed after the run finished`() = runBlocking {
+    fun `tool file - a step end the store refuses as stale after the save - the file is unnamed, removed after the run finished`() = runBlocking {
         val made = AtomicInteger()
         val faulty = FaultyStore(store).apply { refuse(StorePoint.StepEnd) }
 
@@ -357,7 +357,7 @@ class FileLifeTest {
     }
 
     @Test
-    fun `tool file - two calls of a reply save the same bytes at once - one file, named once in the result`() = runBlocking {
+    fun `tool file - three calls of one reply save the same bytes at once - one file, named once in the result`() = runBlocking {
         val made = AtomicInteger()
         val done = assertIs<Turn.Completed>(
             worker(store, files, made, listOf(sheet("c1", "may"), sheet("c2", "may"), sheet("c3", "may"))).start("Sheets", alice, "r1", owner = aliceOwner),
