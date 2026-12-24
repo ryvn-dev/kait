@@ -113,3 +113,27 @@ class RefundDeskByCall(model: ChatModel, private val store: ExecutionStore, priv
         return if (turn is Turn.AwaitingApproval) "This waits for ann." else "Done."
     }
 }
+
+/** A desk without a limit whose key is made of the order and the amount, so the payment provider drops a repeated refund. */
+class RefundDeskByKey(model: ChatModel, private val store: ExecutionStore, private val payments: Payments) {
+    private val owner = TurnOwner(principal = "desk", tenant = "shop")
+
+    private val agent = createAgent {
+        this.model = model
+        executionStore = store
+        tools {
+            writeTool<Refund>(
+                "refund",
+                "Pays money back on an order",
+                allow = { refund, _ -> if (refund.amount > 0) ToolDecision.Allow else ToolDecision.Deny("Name an amount above 0.") },
+                idempotencyKey = { refund, _ -> "refund-${refund.order}-${refund.amount}" },
+            ) { refund, _, key -> payments.payBack(key, refund.order, refund.amount) }
+        }
+    }
+
+    suspend fun ask(requestId: String, text: String): String {
+        if (store.loadRun(requestId) != null) return "This request is closed."
+        agent.start(text, runId = requestId, owner = owner)
+        return "Done."
+    }
+}
