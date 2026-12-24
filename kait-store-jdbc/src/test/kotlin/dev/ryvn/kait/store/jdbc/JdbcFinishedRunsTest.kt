@@ -5,6 +5,7 @@ package dev.ryvn.kait.store.jdbc
 import dev.ryvn.kait.ApprovalBinding
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.LimitTotal
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
@@ -25,7 +26,11 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -180,6 +185,62 @@ abstract class JdbcFinishedRunsTest {
         assertEquals(1, store.deleteFinishedRuns(march.plusSeconds(1), 10))
 
         assertNull(store.loadRun("given-up"))
+    }
+
+    /** The intent of a call of `refund` that counts [amount] toward each of [keys]. */
+    private fun counting(amount: Int, vararg keys: String): JsonObject = buildJsonObject {
+        put("v", 1)
+        put("tool", "refund")
+        putJsonArray("limits") {
+            keys.forEachIndexed { index, key ->
+                addJsonObject {
+                    put("name", "total:refund#${index + 1}")
+                    put("key", key)
+                    put("amount", amount)
+                    put("max", 1_000)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `what a step left started held of a limit is used once its run is deleted, and not when the deletion fails`(): Unit = runBlocking {
+        val store = store()
+        for ((runId, keys) in mapOf("first" to arrayOf("b", "a"), "second" to arrayOf("a", "c"))) {
+            val created = store.saveRun(runId, RunStatus.Running, empty, RunSnapshot.NO_VERSION)
+            val refunded = store.completeStep(runId, book, empty, store.startStep(runId, book, counting(5, *keys), created))
+            store.startStep(runId, StepKey("lost", 1), counting(60, *keys), refunded)
+            store.finishRun(runId, evenWithStartedSteps = true)
+            changedAt(runId, march)
+        }
+        val held = mapOf("a" to LimitTotal(10, 120), "b" to LimitTotal(5, 60), "c" to LimitTotal(5, 60))
+        suspend fun totals() = held.keys.associateWith { store.limitTotal(it) }
+        assertEquals(held, totals())
+        val watched = WatchedDataSource(newDataSource())
+        watched.before = { _, sql ->
+            if (sql.startsWith("UPDATE ${tablePrefix}limit_totals") && watched.executed.any { it == sql }) throw SQLException("the disk is full", "53100")
+        }
+
+        assertFailsWith<SQLException> { store(watched.dataSource).deleteFinishedRuns(march.plusSeconds(1), 10) }
+        assertEquals(held, totals())
+
+        assertEquals(2, store.deleteFinishedRuns(march.plusSeconds(1), 10))
+        assertEquals(mapOf("a" to LimitTotal(130, 0), "b" to LimitTotal(65, 0), "c" to LimitTotal(65, 0)), totals())
+    }
+
+    @Test
+    fun `a total the application deleted counts what a step that held some of it did, and nothing for one that failed`(): Unit = runBlocking {
+        val store = store()
+        val created = store.saveRun("over", RunStatus.Running, empty, RunSnapshot.NO_VERSION)
+        val first = store.startStep("over", book, counting(60, "a"), created)
+        val both = store.startStep("over", StepKey("lost", 1), counting(30, "b"), first)
+        newDataSource().connection.use { connection -> connection.createStatement().use { it.executeUpdate("DELETE FROM ${tablePrefix}limit_totals") } }
+
+        val completed = store.completeStep("over", book, empty, both)
+        store.failStep("over", StepKey("lost", 1), empty, completed)
+
+        assertEquals(LimitTotal(60, 0), store.limitTotal("a"))
+        assertEquals(LimitTotal(0, 0), store.limitTotal("b"))
     }
 
     @Test

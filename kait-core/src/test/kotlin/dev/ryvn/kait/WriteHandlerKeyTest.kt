@@ -22,7 +22,7 @@ class WriteHandlerKeyTest {
         // The Duration parameter mangles the compiled name to writeTool-<hash>; the $default bridges are left out.
         val compiledName = Regex("""writeTool(-[\w-]+)?""")
         val handlers = ToolsBuilder::class.java.declaredMethods.filter { compiledName.matches(it.name) }.map { it.parameterTypes.last() }
-        assertEquals(4, handlers.size, "the writeTool overloads compiled into ToolsBuilder")
+        assertEquals(6, handlers.size, "the writeTool overloads compiled into ToolsBuilder")
         assertEquals(
             listOf(Function4::class.java),
             handlers.distinct(),

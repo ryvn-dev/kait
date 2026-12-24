@@ -254,6 +254,36 @@ class ReadToolOutputTest {
         assertEquals(smiles, together(read.drop(1)))
     }
 
+    /** Sends the model only the tools that [kept] accepts for the request. */
+    private fun narrowing(kept: (ModelRequest, ToolSpec) -> Boolean): AgentBuilder<Customer>.() -> Unit = {
+        middleware { wrapModelCall { request, send -> send(request.withTools(request.tools.filter { kept(request, it) })) } }
+    }
+
+    @Test
+    fun `a middleware that narrows the tools by name leaves the tool that a cut output names`() = runBlocking {
+        val byName = narrowing { _, tool -> tool.name == "dump" }
+        val result = agent(following(calls(dump("c1"))), settings = byName).invoke("Dump", alice)
+
+        assertEquals(lines, together(outputs(requests.last())))
+        assertEquals(listOf("dump"), requests.first().tools.map { it.name })
+        assertTrue(requests.drop(1).all { request -> request.tools.map { it.name } == listOf("dump", "read_tool_output") })
+        assertTrue(result.toolCalls.all { it.outcome == ToolCallOutcome.Completed })
+
+        requests.clear()
+        assertIs<Turn.Completed>(agent(following(calls(dump("c1"))), store, byName).start("Dump", alice, "r1", owner = aliceOwner))
+        assertEquals(lines, together(outputs(requests.last())))
+    }
+
+    @Test
+    fun `a middleware that takes every tool away takes the reading tool too`() = runBlocking {
+        val script = TurnScript(calls(dump("c1")), calls(readOn("c2", "tool-call:0:0", 500)))
+        val answerNow = narrowing { request, _ -> request.messages.none { it is Message.ToolOutput } }
+        val result = agent(script.model(), settings = answerNow).invoke("Dump", alice)
+
+        assertTrue(script.requests.size == 3 && script.requests.drop(1).all { it.tools.isEmpty() })
+        assertEquals(ToolCallOutcome.Rejected, result.toolCalls.last().outcome)
+    }
+
     @Test
     fun `restrictions and call limits hold for the reading tool like for any other`() = runBlocking {
         val denied = TurnScript(calls(dump("c1")), calls(readOn("c2", "tool-call:0:0", 500)))

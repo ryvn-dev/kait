@@ -11,6 +11,7 @@ import dev.ryvn.kait.core.toolCallLimitMiddleware
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -233,6 +234,28 @@ class ChildAgentLimitsTest {
         val turn = root().resume("r1", alice, aliceOwner, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob"))
 
         assertIs<Turn.Completed>(turn)
+        assertEquals(listOf("lamp"), shop.reserved)
+    }
+
+    @Test
+    fun `a paused delegation holds its place in the tool call limit, and one that format 5 counted as used counts once`() = runBlocking {
+        val parent = {
+            shop.parent(store, shop.child(store, approval = true), model = twice()) { middleware { use(toolCallLimitMiddleware(1)) } }
+        }
+        val paused = assertIs<Turn.AwaitingApproval>(parent().start("Reserve", alice, "r1", owner = aliceOwner))
+        val stored = store.loadRun("r1")!!.run
+        val held = buildJsonObject { put("used", 0); put("held", buildJsonObject { put("0:0", 1) }) }
+        assertEquals(buildJsonObject { put("toolCalls#1", held) }, stored.state.jsonObject["limits"])
+        val counts = buildJsonObject { put("toolCalls@0", 1) }
+        store.withRunLease("r1") {
+            store.saveRun("r1", stored.status, asFormatFive(stored.state.jsonObject, "limitCounts" to counts), stored.version)
+        }
+
+        // The first delegation has its place, so its child ends; the second one has none.
+        assertFailsWith<LimitExceededException> {
+            parent().resume("r1", alice, aliceOwner, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob"))
+        }
+
         assertEquals(listOf("lamp"), shop.reserved)
     }
 

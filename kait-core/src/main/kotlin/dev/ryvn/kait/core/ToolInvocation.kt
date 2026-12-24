@@ -46,13 +46,13 @@ internal sealed interface ToolDispatch {
     class Approval(val beforeRun: suspend (ToolCallRequest) -> ApprovalStep) : ToolDispatch
 
     /**
-     * As a turn's recorded write, whose start [onHandler] records under a lease when the handler is entered, and whose
-     * end [onEnd] records when the handler completed, or said nothing took effect. With [unasked], the turn keeps that
+     * As a turn's recorded write, whose start [onHandler] records under a lease when the handler is entered, null when a
+     * limit refused it, and whose end [onEnd] records when the handler completed, or said nothing took effect. With [unasked], the turn keeps that
      * its tool's `onlyWhen` needed no person for the call, so it runs without an approval.
      */
     class Recorded(
         val unasked: Boolean,
-        val onHandler: suspend (ToolCallRequest, StepStart) -> LeaseDeadline,
+        val onHandler: suspend (ToolCallRequest, StepStart) -> LeaseDeadline?,
         val onEnd: suspend (ToolEnd) -> Unit,
     ) : ToolDispatch
 
@@ -105,7 +105,7 @@ internal class ToolInvocation<C> private constructor(
 
     val beforeRun: (suspend (ToolCallRequest) -> ApprovalStep)? get() = (dispatch as? ToolDispatch.Approval)?.beforeRun
 
-    val onHandler: (suspend (ToolCallRequest, StepStart) -> LeaseDeadline)? get() = (dispatch as? ToolDispatch.Recorded)?.onHandler
+    val onHandler: (suspend (ToolCallRequest, StepStart) -> LeaseDeadline?)? get() = (dispatch as? ToolDispatch.Recorded)?.onHandler
 
     val onEnd: (suspend (ToolEnd) -> Unit)? get() = (dispatch as? ToolDispatch.Recorded)?.onEnd
 

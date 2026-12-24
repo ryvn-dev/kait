@@ -436,7 +436,9 @@ private inline fun importing(name: String, register: () -> Unit) {
  * Cancellation propagates, and invalid tool registration throws at setup.
  * Each tool's `readOnlyHint` is true for a read tool and false for a write.
  * A tool declared with `requireApproval` cannot wait for a person here, so it
- * throws [KaitConfigurationException] (KAIT-E135) and no tool is exported.
+ * throws [KaitConfigurationException] (KAIT-E135) and no tool is exported. So
+ * does one with a limit over every run (`limitTotal`, KAIT-E248): a call here
+ * has no step to count it in.
  */
 @ExperimentalKaitApi
 public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
@@ -444,6 +446,7 @@ public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
     builder.block()
     val tools = builder.build()
     tools.firstOrNull { it.approval != null }?.let { throw approvalNotExported(it.name) }
+    tools.firstOrNull { it.limits.isNotEmpty() }?.let { throw limitNotExported(it.name) }
     for (tool in tools) {
         addTool(
             io.modelcontextprotocol.kotlin.sdk.types.Tool(
@@ -509,6 +512,13 @@ private fun approvalNotExported(toolName: String) = KaitConfigurationException(
         "pause a call for one, so kaitTools exported no tool. Leave it out of kaitTools and run it in an " +
         "agent's turn (agent.start and agent.resume), or export it without requireApproval and let its allow " +
         "check decide.",
+)
+
+private fun limitNotExported(toolName: String) = KaitConfigurationException(
+    "KAIT-E248",
+    "Tool '$toolName' has a limit over every run (declared with limitTotal), and a call to an MCP server has no step to " +
+        "count it in, so kaitTools exported no tool. Leave it out of kaitTools and run it in an agent's turn " +
+        "(agent.start and agent.resume), or export it without limits and keep the total in the system it writes to.",
 )
 
 private fun ToolSchema.toJsonSchema(): JsonObject = buildJsonObject {

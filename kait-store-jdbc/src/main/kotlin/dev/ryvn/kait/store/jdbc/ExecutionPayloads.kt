@@ -57,6 +57,13 @@ internal fun decodeStepRecord(
     }
 }
 
+/** The intent in the [payload] of a started step; null for one that cannot be read, which its run is deleted with all the same. */
+internal fun startedIntent(payload: String): JsonElement? = try {
+    (Json.parseToJsonElement(payload) as? JsonObject)?.get("intent")
+} catch (_: SerializationException) {
+    null
+}
+
 internal fun stepStateColumn(record: StepRecord): String = when (record) {
     is StepRecord.Started -> STEP_STARTED
     is StepRecord.Completed -> STEP_COMPLETED

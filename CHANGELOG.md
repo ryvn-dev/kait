@@ -8,6 +8,20 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- Limits over every run (experimental). `writeTool(..., limits =
+  listOf(limitTotal(max, key, amount)))` keeps a total in the execution
+  store under a key you give, such as a customer and a date, for every
+  run and every process on that store. A call holds its amount when its
+  step starts, uses it when it completes, gives it back when it fails and
+  keeps it held while its outcome is not known. A call over the limit
+  does not run and the model reads why; with an approval on the tool it
+  waits for a person instead. `budgetMiddleware(maxTokens, key)` counts
+  tokens the same way, without a hold. `store.limitTotal(key)` reads a
+  total, and the manifest lists both with the scope `storedKey`. A path
+  without a step is refused with KAIT-E248, a store that does not count
+  with KAIT-E249, and a key that cannot be stored with KAIT-E250.
+  [A limit over every run](docs/production.md#a-limit-over-every-run) has
+  an example and the rules.
 - File stores (experimental), the storage half of files by reference.
   `FileContentPart` in `kait-api` names a file by the SHA-256 of its
   bytes, its length, media type, optional name and the run that owns it.
@@ -231,7 +245,8 @@ pre-release: the API may change in any 0.x version.
 - An agent sends its model at most 80,000 characters of one tool's
   output, where it sent all of it. The model gets the head of a longer
   one and a sentence that says how long it was and how to read on: with
-  `read_tool_output`, a read tool the agent offers once it cut an output.
+  `read_tool_output`, a read tool the agent offers once it cut an output,
+  also when a middleware narrows the tools of a request to some names.
   Such a call counts toward `maxSteps` and tool call limits like any
   other. The number is not measured. Set `maxToolOutputChars`
   (experimental) to another one, or to `null` to send everything as

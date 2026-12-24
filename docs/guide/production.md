@@ -107,6 +107,9 @@ None of these is on unless you add it.
 - To cap what a run may cost, add `budgetMiddleware`, or put `withBudget { }` around several runs. It is a soft ceiling:
   a call that has started is paid for ([recipe](../recipes/cap-the-cost-of-a-run.md),
   [rules](../production.md#cost-and-content-guardrails)).
+- To cap what one customer or one day may use over every run, give `budgetMiddleware` a `key` for tokens, and a write
+  tool a `limitTotal` for amounts such as money (experimental,
+  [a limit over every run](../production.md#a-limit-over-every-run)).
 - To end a loop sooner than `maxSteps`, add `modelCallLimitMiddleware(maxModelCalls)` and
   `toolCallLimitMiddleware(maxToolCalls)`, or `toolCallLimitMiddleware(tool, maxToolCalls)` (experimental) for one tool
   ([what each limit counts over](../production.md#what-each-limit-counts-over)).

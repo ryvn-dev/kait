@@ -410,6 +410,8 @@ public class AnswerRejectedException(
  *   run record it cannot write or read), E246 (a store that keeps no configurations of its runs),
  *   E251 (a store that does not read the whole tool output its wrapped store keeps).
  * - Files: E247 (a file to keep, no `fileStore` set and an execution store that offers none).
+ * - Limits over every run: E248 (a tool with one reached by a call that has no step), E249 (a store that does not count),
+ *   E250 (a key that cannot name a total).
  */
 public class KaitConfigurationException(
     override val code: String,

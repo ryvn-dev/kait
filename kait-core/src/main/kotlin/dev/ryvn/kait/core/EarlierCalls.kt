@@ -74,10 +74,19 @@ internal class EarlierCalls(
 
 /**
  * What the person who decides call [index] of the step [at] is at reads as its reason: what the `because` of its [tool]
- * says of it after the turn's [earlier] calls, or null when the tool declares none. When the earlier calls are not known,
- * or the function throws or answers blank, a sentence that says so, never silence.
+ * says of it after the turn's [earlier] calls, and that it goes over a limit of the tool; null when neither says anything.
+ * When the earlier calls are not known, or the function throws or answers blank, a sentence that says so, never silence.
  */
 internal fun approvalReason(
+    runId: String,
+    tool: Tool?,
+    at: TurnCheckpoint.Tools,
+    index: Int,
+    earlier: List<JsonObject>?,
+    reasonOf: (Tool) -> ((JsonObject, List<JsonObject>) -> String)?,
+): String? = listOfNotNull(ruleReason(runId, tool, at, index, earlier, reasonOf), at.overLimit[index]?.reason).takeIf { it.isNotEmpty() }?.joinToString(" ")
+
+private fun ruleReason(
     runId: String,
     tool: Tool?,
     at: TurnCheckpoint.Tools,

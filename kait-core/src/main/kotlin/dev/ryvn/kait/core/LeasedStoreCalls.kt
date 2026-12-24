@@ -7,6 +7,7 @@ import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.LimitTotal
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
@@ -75,6 +76,10 @@ internal open class StoreCalls(private val store: ExecutionStore, private val fa
         made { store.failStep(runId, step, error, expectedVersion) }
 
     override suspend fun stepOutput(runId: String, step: StepKey): String? = made { store.stepOutput(runId, step) }
+
+    override suspend fun limitTotal(key: String): LimitTotal = made { store.limitTotal(key) }
+
+    override suspend fun addToLimitTotal(key: String, amount: Long): LimitTotal = made { store.addToLimitTotal(key, amount) }
 
     override suspend fun requestApproval(
         runId: String,

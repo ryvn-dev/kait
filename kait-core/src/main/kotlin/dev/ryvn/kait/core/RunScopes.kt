@@ -53,6 +53,7 @@ internal class RunScopes<C>(
     private val configurationIn: (ExecutionStore) -> AgentConfiguration,
 ) {
     private val model: ChatModel = spec.model
+    private val agentStore: ExecutionStore? = spec.executionStore
     private val timeout: Duration? = spec.timeout
     private val temperature: Double? = spec.temperature
     private val maxReasks: Int = spec.maxReasks
@@ -124,7 +125,10 @@ internal class RunScopes<C>(
         val outcome = RunOutcome<T>()
         val body: suspend () -> T = {
             try {
-                val run = LoopRun(id, modelCalls, tokens = tokens, recorder = durable?.recorder, limitNames = limitNames)
+                val run = LoopRun(
+                    id, modelCalls, tokens = tokens, recorder = durable?.recorder, limitNames = limitNames,
+                    storedBudgets = storedBudgets(middleware, context, durable?.store ?: agentStore),
+                )
                 withContext(run + (durable?.leaseCheck() ?: EmptyCoroutineContext)) {
                     coroutines.open(coroutineContext.job)
                     val returned = try {

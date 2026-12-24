@@ -38,7 +38,8 @@ Limit exceeded (`LimitExceededException`).
 included), or a `modelCallLimitMiddleware` or `toolCallLimitMiddleware` you added, which the message names as
 `limits.declared` of `agent.manifest()` does (`toolCalls:search#1`). Find out first what used the calls: retries of a
 failing provider, a tool that keeps answering with an error, a call repeated after a good result, or child agents.
-Raise the limit only when the task needs more calls.
+Raise the limit only when the task needs more calls. `budgetTotalTokens#1` is a `budgetMiddleware(maxTokens, key)`: every
+run with the same key used the tokens together, so start the work again in the next period of the key.
 
 ### KAIT-E103
 
@@ -201,7 +202,8 @@ record of it any more (`RunFinished` with the step), an approval expired before 
 application's approver rule refused a decider (the approval stays pending), a recorded approval step was asked for
 under another binding (no result returned), an approval step is still leased to another process (`StepRunning`),
 another worker holds a live run lease (`StepRunning` without a step), a leased run was changed from outside a live
-lease of it (`StaleVersion` without an expected version), or `resume` named a run the store does not have or one
+lease of it (`StaleVersion` without an expected version), a step's start would take a total over its limit
+(`LimitReached`), or `resume` named a run the store does not have or one
 started for another owner (`RunNotFound`, the same for both); nothing written, reload the run before deciding again; a
 durable step's owner gets it when a reconciler recorded the step first, though the owner's effect happened
 (`ExecutionConflictException`).
@@ -219,7 +221,8 @@ your own records. When a call's binding is not the approved one (`ApprovalBindin
 suppressed exception names what differs: for the principal or the tenant, resume with the context of the user who
 started the turn, not of the approver; for the domain version, start a new turn on current data; for a
 `callAfterApproval`, pass the values the approval was requested with. An expired approval needs a new request: the
-model may call the tool again. For `RunNotFound`, check the run id and the owner. For a run lease, try again once the
+model may call the tool again. For `RunNotFound`, check the run id and the owner. In a turn, `LimitReached` never
+reaches you: the model reads that the call was refused. For a run lease, try again once the
 other worker's lease ended (at most 30 seconds after it stops renewing), or continue the run in a new `withRunLease`;
 see [durable steps](durable-steps.md#run-leases). See [approval in the loop](approval-in-the-loop.md).
 
@@ -462,7 +465,8 @@ A run scope's operation id reused for a different tool or different arguments; t
 ### KAIT-E216
 
 Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two
-tools with one name (at registration or build), a tool declared with `requireApproval` and no `executionStore`, a
+tools with one name (at registration or build), a tool declared with `requireApproval` or `limitTotal`, or a
+`budgetMiddleware` with a `key`, and no `executionStore`, the maximum of such a limit out of range, a
 `toolCallLimitMiddleware` for a tool the agent does not have, a `requireApproval` `expiresIn` or `lease` that is not
 positive and finite, a kait-mcp `callTimeout`, a `sqlTools`, `sheetTools`, `SheetFile` or `readPdf` limit or a
 `codeTools` or `CodeSandbox.docker` setting out of range, or a `childAgent` whose store has no run leases or is not its
@@ -761,6 +765,34 @@ it an agent keeps files in the file store of its execution store, which `InMemor
 `JdbcExecutionStore` have. A store that wraps one of them forwards it with
 `override val fileStore: FileStore get() = inner.fileStore`; see
 [which file store an agent uses](stores.md#which-file-store-an-agent-uses).
+
+### KAIT-E248
+
+A tool with a limit over every run (`limitTotal`) reached by a call that has no step to count it in: `invoke` or `stream`
+(before any tool of the step runs), a run scope's tool port, `ManagedTool.call` or an unmanaged port; the tool did not
+run; or such a tool given to kait-mcp's `kaitTools`, which then exports no tool (`KaitConfigurationException`,
+experimental).
+
+**What to do:** Run the turn with `start` and continue it with `resume`. In a run scope, call the tool with
+`callAfterApproval`. See [a limit over every run](production.md#a-limit-over-every-run).
+
+### KAIT-E249
+
+An execution store that does not count toward a limit over every run (the default `limitTotal` and `addToLimitTotal`);
+nothing was counted, and the tool did not run or the model was not asked (`KaitConfigurationException`, experimental).
+
+**What to do:** Use `InMemoryExecutionStore` or `JdbcExecutionStore`. A store that wraps one of them forwards both
+functions; one written as `ExecutionStore by inner` forwards them once it is compiled against this version. A store of
+your own holds the amounts as [Totals of limits](stores.md#totals-of-limits) says; `ExecutionStoreContract` checks it.
+
+### KAIT-E250
+
+The `key` of a limit over every run returned a blank text, one over 512 characters or one with a NUL character, or two
+limits of one tool returned the same key for a call; the tool did not run or the model was not asked
+(`KaitConfigurationException`, experimental).
+
+**What to do:** Return a text that names the total alone: what is counted, for whom and in which period, such as
+`refund-cents/customer-7/2026-12-24`. Look for a context without the customer's id.
 
 ### KAIT-E251
 

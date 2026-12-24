@@ -11,6 +11,7 @@ public abstract class dev/ryvn/kait/Agent {
 	public abstract fun invoke (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun invoke$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun invokeStructuredValue (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	protected final fun limitClaims (Ldev/ryvn/kait/ToolAdmission;)Ljava/util/List;
 	protected final fun needsPerson (Ldev/ryvn/kait/ToolAdmission$NeedsApproval;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	protected final fun pendingApproval (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ldev/ryvn/kait/ApprovalBinding;Ljava/time/Instant;)Ldev/ryvn/kait/PendingApproval;
 	public abstract fun stream (Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
@@ -581,6 +582,7 @@ public final class dev/ryvn/kait/ExecutionConflictReason : java/lang/Enum {
 	public static final field ApprovalExists Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field ApprovalExpired Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field ApproverRefused Ldev/ryvn/kait/ExecutionConflictReason;
+	public static final field LimitReached Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field RunFinished Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field RunNotFound Ldev/ryvn/kait/ExecutionConflictReason;
 	public static final field StaleVersion Ldev/ryvn/kait/ExecutionConflictReason;
@@ -613,6 +615,7 @@ public final class dev/ryvn/kait/ExecutionGuarantees$Companion {
 }
 
 public abstract interface class dev/ryvn/kait/ExecutionStore {
+	public fun addToLimitTotal (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approvalByReference (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approvalReference (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approveWithArguments (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -620,6 +623,7 @@ public abstract interface class dev/ryvn/kait/ExecutionStore {
 	public abstract fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun failStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun limitTotal (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun listApprovals (ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun listApprovals$default (Ldev/ryvn/kait/ExecutionStore;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun listResumableRuns (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -636,10 +640,12 @@ public abstract interface class dev/ryvn/kait/ExecutionStore {
 }
 
 public final class dev/ryvn/kait/ExecutionStore$DefaultImpls {
+	public static fun addToLimitTotal (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approvalByReference (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approvalReference (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approveWithArguments (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun decideApproval (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun limitTotal (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun listApprovals (Ldev/ryvn/kait/ExecutionStore;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun listApprovals$default (Ldev/ryvn/kait/ExecutionStore;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun listResumableRuns$default (Ldev/ryvn/kait/ExecutionStore;ILjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -799,8 +805,26 @@ public final class dev/ryvn/kait/KaitTimeoutException : dev/ryvn/kait/KaitExcept
 	public final fun withStillRunning (Ljava/lang/String;)Ldev/ryvn/kait/KaitTimeoutException;
 }
 
+public final class dev/ryvn/kait/LimitClaim {
+	public final fun getAmount ()J
+	public final fun getBecause ()Ljava/lang/String;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getMax ()J
+	public final fun getName ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/ryvn/kait/LimitExceededException : dev/ryvn/kait/KaitException {
 	public fun <init> (Ljava/lang/String;)V
+}
+
+public final class dev/ryvn/kait/LimitTotal {
+	public fun <init> (JJ)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHeld ()J
+	public final fun getUsed ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/ryvn/kait/ManagedTool {
@@ -1191,10 +1215,12 @@ public abstract interface class dev/ryvn/kait/RunLeases : dev/ryvn/kait/Executio
 }
 
 public final class dev/ryvn/kait/RunLeases$DefaultImpls {
+	public static fun addToLimitTotal (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approvalByReference (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approvalReference (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approveWithArguments (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun decideApproval (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun limitTotal (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun listApprovals (Ldev/ryvn/kait/RunLeases;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun listRuns (Ldev/ryvn/kait/RunLeases;ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun stepOutput (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1223,10 +1249,12 @@ public abstract interface class dev/ryvn/kait/RunRecords : dev/ryvn/kait/Executi
 }
 
 public final class dev/ryvn/kait/RunRecords$DefaultImpls {
+	public static fun addToLimitTotal (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approvalByReference (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approvalReference (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approveWithArguments (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun decideApproval (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun limitTotal (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun listApprovals (Ldev/ryvn/kait/RunRecords;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun listRuns (Ldev/ryvn/kait/RunRecords;ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun runConfigurations (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1518,6 +1546,7 @@ public final class dev/ryvn/kait/Tool {
 	public final fun admit (Lkotlinx/serialization/json/JsonObject;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getApproval ()Ldev/ryvn/kait/ToolApproval;
 	public final fun getDescription ()Ljava/lang/String;
+	public final fun getLimits ()Ljava/util/List;
 	public final fun getName ()Ljava/lang/String;
 	public final fun getOrigin ()Ldev/ryvn/kait/ToolOrigin;
 	public final fun getParallel ()Z
@@ -1702,6 +1731,12 @@ public final class dev/ryvn/kait/ToolException : dev/ryvn/kait/KaitException {
 	public final fun getToolName ()Ljava/lang/String;
 }
 
+public final class dev/ryvn/kait/ToolLimit {
+	public final fun getBecause ()Ljava/lang/String;
+	public final fun getMax ()J
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/ryvn/kait/ToolOrigin : java/lang/Enum {
 	public static final field External Ldev/ryvn/kait/ToolOrigin;
 	public static final field Kait Ldev/ryvn/kait/ToolOrigin;
@@ -1796,6 +1831,8 @@ public final class dev/ryvn/kait/ToolsBuilder {
 	public static synthetic fun externalTool$default (Ldev/ryvn/kait/ToolsBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/WriteRepeat;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;ILjava/lang/Object;)V
 	public static synthetic fun externalTool$default (Ldev/ryvn/kait/ToolsBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;ILjava/lang/Object;)V
 	public static synthetic fun externalTool$default (Ldev/ryvn/kait/ToolsBuilder;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;ILjava/lang/Object;)V
+	public final fun limitTotal (JLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Ljava/lang/String;)Ldev/ryvn/kait/ToolLimit;
+	public static synthetic fun limitTotal$default (Ldev/ryvn/kait/ToolsBuilder;JLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ToolLimit;
 	public final fun readTool (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
 	public final fun readTool-5_5nbZA (Ljava/lang/String;Ljava/lang/String;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;)V
 	public final fun registerApprovalRepeatWriteTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/WriteRepeat;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V
@@ -1803,7 +1840,7 @@ public final class dev/ryvn/kait/ToolsBuilder {
 	public final fun registerApprovalWriteTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V
 	public final fun registerApprovalWriteTool-7-Fau3A (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/time/Duration;Lkotlin/jvm/functions/Function4;)V
 	public final fun registerContentReadTool-7Yrd8eY (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function3;)V
-	public final fun registerContentWriteTool-7-Fau3A (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/time/Duration;Lkotlin/jvm/functions/Function4;)V
+	public final fun registerContentWriteTool-mLxPkkc (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;Ldev/ryvn/kait/ToolApproval;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/time/Duration;Ljava/util/List;Lkotlin/jvm/functions/Function4;)V
 	public final fun registerReadTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function3;)V
 	public final fun registerReadTool-7Yrd8eY (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function3;)V
 	public final fun registerRepeatWriteTool (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function3;Ldev/ryvn/kait/WriteRepeat;Ldev/ryvn/kait/ToolRetryPolicy;ZLkotlin/jvm/functions/Function4;)V

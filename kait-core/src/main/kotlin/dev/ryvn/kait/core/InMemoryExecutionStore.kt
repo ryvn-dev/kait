@@ -9,6 +9,7 @@ import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FileStore
 import dev.ryvn.kait.FileStoreProvider
+import dev.ryvn.kait.LimitTotal
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunSnapshot
@@ -39,6 +40,10 @@ import java.util.UUID
  * It keeps each run's record ([RunRecords]) with the run, under the same lock, and drops it when the run is evicted. At
  * 100,000 events a record is full: a change that would record one more is refused with [IllegalStateException], except
  * the end of a started step and the finish, and a lease is taken or given up without its event.
+ *
+ * It counts toward the limits of tools ([limitTotal]) for as long as the store lives: a total stays when the runs that
+ * counted toward it are evicted, one small entry for each key, and what an evicted run's step without an end held stays
+ * in it as used.
  */
 @ExperimentalKaitApi
 public class InMemoryExecutionStore(
@@ -107,6 +112,9 @@ public class InMemoryExecutionStore(
 
     /** Lease rows by run id, kept after their run is evicted; guarded by [runs]. */
     private val leases = HashMap<String, LeaseRow>()
+
+    /** The stored totals that the calls of tools with a limit count toward, by key; guarded by [runs]. */
+    private val totals = HashMap<String, LimitTotal>()
 
     internal var leaseTiming: LeaseTiming = LeaseTiming()
 
@@ -197,6 +205,32 @@ public class InMemoryExecutionStore(
     override suspend fun stepOutput(runId: String, step: StepKey): String? = synchronized(runs) {
         val run = runs[runId] ?: return null
         run.outputs[step] ?: run.steps[step]?.let(::textInEnd)
+    }
+
+    override suspend fun limitTotal(key: String): LimitTotal = synchronized(runs) { totalOf(key) }
+
+    override suspend fun addToLimitTotal(key: String, amount: Long): LimitTotal {
+        requireCountable(key, amount)
+        return synchronized(runs) {
+            val total = totalOf(key)
+            if (amount == 0L) total else LimitTotal(minOf(total.used + amount, LARGEST_TOTAL), total.held).also { totals[key] = it }
+        }
+    }
+
+    private fun totalOf(key: String): LimitTotal = totals[key] ?: LimitTotal(0, 0)
+
+    /** Checks that every one of [holds] fits, and holds nothing. */
+    private fun requireRoom(runId: String, step: StepKey, holds: List<LimitHold>) {
+        val full = holds.any { hold -> totalOf(hold.key).let { it.used + it.held + hold.amount > (hold.max ?: LARGEST_TOTAL) } }
+        if (full) throw ExecutionConflictException(runId, ExecutionConflictReason.LimitReached, step = step)
+    }
+
+    /** Moves what the started step of [intent] holds to used, or drops it when the call took no effect. */
+    private fun settle(intent: JsonElement?, used: Boolean) {
+        for (hold in heldBy(intent)) {
+            val total = totalOf(hold.key)
+            totals[hold.key] = LimitTotal(if (used) total.used + hold.amount else total.used, maxOf(total.held - hold.amount, 0))
+        }
     }
 
     override suspend fun requestApproval(
@@ -321,6 +355,7 @@ public class InMemoryExecutionStore(
     private suspend fun changeStep(runId: String, step: StepKey, change: StepChange, kept: KeptEnd, expectedVersion: Long): Long {
         requireRecordedVersion(expectedVersion)
         val payload = kept.payload
+        val holds = if (change == StepChange.Start) limitHolds(payload) else emptyList()
         val lease = leaseOf(this, runId)
         synchronized(runs) {
             val row = guard(runId, lease)
@@ -343,6 +378,9 @@ public class InMemoryExecutionStore(
             val unused = if (change == StepChange.Fail && existing == null) expiredUnused(run, step) else null
             // A step on record is a started one here, so this change ends it.
             if (existing == null && !run.record.hasRoom(1 + listOfNotNull(used, unused).size)) throw recordFull(runId)
+            requireRoom(runId, step, holds)
+            holds.forEach { hold -> totals[hold.key] = totalOf(hold.key).let { LimitTotal(it.used, it.held + hold.amount) } }
+            if (existing != null) settle(existing.intent, used = change == StepChange.Complete)
             val ownerEnds = run.startEpochs[step]?.takeIf { row != null && existing != null }?.let { it == checkNotNull(lease).grant.epoch }
             val next = ++lastVersion
             run.steps.remove(step)
@@ -559,6 +597,8 @@ public class InMemoryExecutionStore(
             "InMemoryExecutionStore holds maxRuns ($maxRuns) unfinished runs and never drops one. Finish runs or raise maxRuns."
         }
         runs.remove(finished.key)
+        // Whether such a call ran is not known, so it counts.
+        finished.value.steps.values.forEach { if (it is StepRecord.Started) settle(it.intent, used = true) }
         finished.value.approvals.values.forEach { references.remove(it.reference) }
         files.forgetRun(finished.key)
     }

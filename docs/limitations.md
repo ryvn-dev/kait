@@ -14,8 +14,8 @@ The limits that most often change a design; details are below.
 - A `readStep` runs again after every crash before its end is stored,
   and the model may be billed each time. Kait refuses write tools in it,
   but does not see an effect of your own code.
-- No limit counts over several turns, one customer or one day. An
-  approval rule with `because` counts one tool in one turn.
+- Only `limitTotal` and `budgetMiddleware` with a `key` count over
+  several turns or a day; the second can be exceeded.
 - Kait runs no background job: expired and abandoned turns stay in the
   store at least until you call `finishExpiredTurns`.
 - A turn started without an owner can be resumed by anyone who can
@@ -308,9 +308,9 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
 - A rule that counts the turn's earlier calls
   (`requireApproval(..., because, onlyWhen)`, experimental) sees one tool
   in one turn: not another tool, a child agent's run, another turn of the
-  conversation or a turn that runs at the same time. No limit of Kait
-  counts over several turns, one customer or one day; keep such a total
-  in your own database. An approval already given for a later call stays
+  conversation or a turn that runs at the same time. For a total over
+  those, declare
+  [a limit over every run](production.md#a-limit-over-every-run). An approval already given for a later call stays
   valid when an approver raises an earlier amount, so its approver may
   have read a smaller total (`CumulativeApprovalTest`).
 - When a turn stops after the model answered and before that answer is
@@ -322,6 +322,18 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   an estimate for an attempt that had begun to answer or was cut off. A provider that
   bills an attempt it answered with an error is not counted
   (`FailedAttemptBudgetTest`).
+- A limit over every run (`limitTotal`, experimental) counts what the
+  tool's outcome says. A write its handler reported as failed gives its
+  amount back, though it may have taken effect; one that returned an
+  error as text is used. A call whose step was ended, or whose run was
+  deleted, by a process of 0.2.0-alpha.2 stays held until you
+  [correct the total](stores.md#totals-of-limits). In
+  `InMemoryExecutionStore` the totals live as long as the store
+  (`StoredLimitTest`, `TwoVersionTest`).
+- A token limit over every run (`budgetMiddleware(maxTokens, key)`,
+  experimental) holds nothing: requests at the same time can pass
+  together, and the tokens of a request during which the process stopped
+  are missing from the total (`StoredBudgetTest`).
 - A turn that a budget or a limit stops (KAIT-E111, KAIT-E101,
   KAIT-E102) has failed for good: its run is finished, and a `resume`
   with a larger limit gets KAIT-E126 `RunFinished`. It stays open only

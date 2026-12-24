@@ -199,12 +199,13 @@ A reusable middleware may meet these lower-level types:
 
 ### What each limit counts over
 
-Every limit counts over one of four scopes:
+Every limit counts over one of five scopes:
 
 - A `call` is one model or tool call.
 - A `reply` is the tool calls of one model reply.
 - An `invocation` is one `invoke`, `stream`, `start` or `resume`. A resume starts it again.
 - A `turn` runs from `start` to its end, over every pause and restart. For `invoke` and `stream` it is the invocation.
+- A `storedKey` is every run, in every process on one execution store, for which your function returns the same key.
 
 `agent.manifest()` (experimental) lists the limits that are set in `limits.declared`, each with its `scope` and `max`. In
 `tools[].approval` it says for each tool whether a person is needed and whether the rule counts over the `call` or the
@@ -229,14 +230,76 @@ Every limit counts over one of four scopes:
 | `toolCallLimitMiddleware(tool, maxToolCalls)` | `turn` | `toolCalls:<tool>#n` |
 | `budgetMiddleware(maxTokens)`, child agents included | `turn` | `budgetTokens#n` |
 | `budgetMiddleware(maxCost)`, child agents included | `turn` | `budgetCost#n` |
+| `budgetMiddleware(maxTokens, key)`, child agents included | `storedKey` | `budgetTotalTokens#n` |
+| `limitTotal(max, key, amount)`, one tool's calls | `storedKey` | `total:<tool>#n` |
 | `requireApproval(onlyWhen)` | `call` | under the tool |
 | `requireApproval(because, onlyWhen)`, one tool's calls | `turn` | under the tool |
 | `ToolRetryPolicy.Transient(maxAttempts)` and a tool's own `timeout` | `call` | under the tool |
 | `toolTimeoutMiddleware`, `toolOutputLimitMiddleware` | `call` | the middleware's name only |
 | `withBudget { }` | the block, in one process | no |
 
-No limit counts over several turns, one customer or one day. Keep such a total in your own database, and check it in
-`allow`, in `onlyWhen` or in the tool.
+Only the two with `storedKey` count over several turns, for one customer or one day:
+[a limit over every run](#a-limit-over-every-run).
+
+### A limit over every run
+
+"At most 100.00 refunded per customer and day" and "at most 2 million tokens per customer and day" (experimental):
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/limits/DailyLimits.kt#daily-limits -->
+```kotlin
+@OptIn(ExperimentalKaitApi::class)
+fun refundAgent(model: ChatModel, store: ExecutionStore, bank: Bank) = createAgent<User>(model) {
+    fun today() = LocalDate.now(ZoneOffset.UTC)
+    executionStore = store
+    tools {
+        writeTool<Refund>(
+            "refund", "Refunds an order.",
+            allow = { _, _ -> ToolDecision.Allow },
+            idempotencyKey = { refund, _ -> refund.id },
+            limits = listOf(
+                limitTotal(
+                    max = 100_00,
+                    key = { _, user -> "refund-cents/${user.customerId}/${today()}" },
+                    amount = { refund, _ -> refund.cents },
+                    because = "This customer had 100.00 back today. Offer a voucher.",
+                ),
+            ),
+        ) { refund, _, key -> bank.refund(refund.id, refund.cents, key) }
+    }
+    middleware {
+        use(budgetMiddleware(maxTokens = 2_000_000, key = { user -> "tokens/${user.customerId}/${today()}" }))
+    }
+}
+```
+
+`key` names the total: what is counted, for whom, and in which period. Another date is another key, so nothing has to be
+set back at midnight. `amount` is what the call counts, a whole number in the unit of `max`; a call with a negative one
+does not run. Kait keeps the totals in the execution store, so they hold for every run and every process on it, over
+pauses and restarts.
+
+| The call | Its amount |
+|---|---|
+| starts | is held, in the change that records the start. A call that would take what is used and held over `max` does not run |
+| completed | is used |
+| failed, or was refused | is given back |
+| has no known outcome | stays held until you [reconcile the call](durable-steps.md#reconciling-a-started-step) |
+
+- A call over the limit does not end the turn. The model reads `because`, or a sentence with the amount and the maximum,
+  and goes on.
+- When the tool has a `requireApproval`, a call over the limit waits for a person, also where `onlyWhen` is false. The
+  approver reads that it goes over in `PendingApproval.because`. An approved call counts, so later calls are refused or
+  wait too.
+- Tools whose `key` returns the same text share one total.
+- A handler that returns a text such as "Error: ..." completed, so its amount is used. Throw `ToolException` when nothing
+  took effect.
+- Only a call with a step can be counted. `invoke`, `stream` and a run scope's `tools` port refuse a turn or a call that
+  uses such a tool with [KAIT-E248](errors.md#kait-e248); use `start`, or `callAfterApproval` in a run scope.
+- Tokens are not held. The total is read before each request to the model, and what the request used is added after it, a
+  failed one included as far as it is known. So requests that run at the same time can take the total over `maxTokens` by
+  what they use, and a process that stops in a request leaves that one out. A total that is used up ends the run with
+  [KAIT-E102](errors.md#kait-e102).
+- `store.limitTotal(key)` returns what is `used` and `held`, for a page of your own. Old totals stay in the store until you
+  delete them: [Totals of limits](stores.md#totals-of-limits).
 
 Built-in middleware ships as factory functions:
 

@@ -124,6 +124,7 @@ class ManifestTest {
             use(toolCallLimitMiddleware("search_hotels", 3))
             use(budgetMiddleware(maxTokens = 5_000, maxCost = 0.5, pricing = TokenPricing(1.0, 2.0)))
             use(toolCallLimitMiddleware(20))
+            use(budgetMiddleware(maxTokens = 7_000, key = { customer -> customer.principal }))
         }
         tools {
             readTool<HotelSearch>("search_hotels", "Find hotels") { _ -> "none" }
@@ -132,6 +133,12 @@ class ManifestTest {
                 allow = { _, _ -> ToolDecision.Allow },
                 idempotencyKey = { request, _ -> request.hotel },
                 approval = approval,
+            ) { _, _, _ -> "booked" }
+            writeTool<BookingRequest>(
+                "capped", "Book a hotel",
+                allow = { _, _ -> ToolDecision.Allow },
+                idempotencyKey = { request, _ -> request.hotel },
+                limits = listOf(limitTotal(100, key = { _, customer -> customer.principal }, amount = { request, _ -> request.price.toLong() }, "Too much.")),
             ) { _, _, _ -> "booked" }
             booking("always", requireApproval({ _, c -> c.principal }, { _, _ -> "acme" }, { _, _ -> "v1" }, { _, _ -> true }, 30.minutes))
             booking(
@@ -162,6 +169,7 @@ class ManifestTest {
         assertEquals(
             mapOf(
                 "search_hotels" to null,
+                "capped" to null,
                 "always" to mapOf("conditional" to "false", "counts" to "call", "editable" to "false", "approverRule" to "true"),
                 "each" to mapOf("conditional" to "true", "counts" to "call", "editable" to "true", "approverRule" to "true"),
                 "total" to mapOf("conditional" to "true", "counts" to "turn", "editable" to "false", "approverRule" to "true"),
@@ -180,8 +188,18 @@ class ManifestTest {
                 Triple("budgetTokens#1", "turn", "5000"),
                 Triple("budgetCost#1", "turn", "0.5"),
                 Triple("toolCalls#2", "turn", "20"),
+                Triple("budgetTotalTokens#1", "storedKey", "7000"),
             ),
-            declared(limited(InMemoryExecutionStore())).takeLast(6),
+            declared(limited(InMemoryExecutionStore())).takeLast(7),
+        )
+    }
+
+    @Test
+    fun `a limit over every run is declared with its tool, its maximum and its text`() {
+        val limits = limited(InMemoryExecutionStore()).manifest().getValue("limits").jsonObject.getValue("declared").jsonArray
+        assertEquals(
+            Json.parseToJsonElement("""{"name": "total:capped#1", "scope": "storedKey", "max": 100, "because": "Too much."}"""),
+            limits.single { it.jsonObject["name"]?.jsonPrimitive?.content == "total:capped#1" },
         )
     }
 
@@ -194,7 +212,7 @@ class ManifestTest {
         assertEquals(
             table,
             declared(limited(InMemoryExecutionStore()))
-                .associate { (name, scope) -> name.replace(":search_hotels", ":<tool>").replace(Regex("#[0-9]+$"), "#n") to scope },
+                .associate { (name, scope) -> name.replace(Regex(":(search_hotels|capped)"), ":<tool>").replace(Regex("#[0-9]+$"), "#n") to scope },
         )
     }
 

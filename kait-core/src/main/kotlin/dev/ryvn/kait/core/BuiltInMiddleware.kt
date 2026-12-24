@@ -227,7 +227,10 @@ public class ToolCallLimitMiddleware<C> internal constructor(
     ): ToolResult {
         if (!counts(request.call.name)) return handler(request)
         val counter = runCounter(counterName, "toolCallLimitMiddleware")
-        val counted = (currentCoroutineContext()[KaitRun] as? LoopRun)?.alreadyCounted?.remove(counterName to request.operationId) == true
+        val run = currentCoroutineContext()[KaitRun] as? LoopRun
+        val passed = counterName to request.operationId
+        val counted = run?.alreadyCounted?.remove(passed) == true
+        if (!counted) run?.passes?.merge(passed, 1, Int::plus)
         if ((if (counted) counter.get() else counter.incrementAndGet()) > maxToolCalls) {
             val place = limitPlace(counterName, "toolCallLimitMiddleware")
             throw LimitExceededException(

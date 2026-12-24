@@ -226,6 +226,10 @@ and event envelopes (`ContentPart.toJson`, `contentPartFromJson`,
 `withDeadline`, `ApprovalCall`, `DurableStepFailedException`,
 `ReadStepNotStoredException`, `ReadStepFailedException`, `ReadStepFailure`);
 the limit on one tool (`toolCallLimitMiddleware(tool, maxToolCalls)`);
+the limits over every run (`limitTotal`, `ToolLimit`, `LimitClaim`,
+`LimitTotal`, `Tool.limits`, the `writeTool` overloads with `limits`,
+`Agent.limitClaims`, `budgetMiddleware(maxTokens, key)`,
+`ExecutionStore.limitTotal` and `ExecutionStore.addToLimitTotal`);
 approval in the agent loop (`requireApproval`, `ToolApproval`,
 `Tool.approval`, `executionStore`, `start`, `resume`, `streamTurn`,
 `streamResume`, `decide`, `pendingApprovals`, `pendingApprovalsFor`,
@@ -291,6 +295,12 @@ version stopped. This version stores a turn in format 6, which
   with KAIT-E133 and its block does not run, as in this version.
   The rows of `readChildren` (kait-strategies) are read steps, one for
   each branch and one for the kept keys, and the same holds for them.
+- **A limit over every run** (`limitTotal`): an agent of 0.2.0-alpha.2
+  has none, so the calls of a turn it runs are not counted. When it
+  records the end of a step this version started, or deletes such a run,
+  the call's amount stays held: later calls are refused too early, never
+  let through too late. [Correct the
+  total](stores.md#totals-of-limits) with SQL.
 - **The file tables and a run's files** ([File store](stores.md#file-store)):
   0.2.0-alpha.2 does not read them. A process of it that is running
   views, resumes and finishes a run that has files as one that has

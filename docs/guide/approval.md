@@ -116,8 +116,8 @@ resume. `onlyWhen` and `because` are optional: without them every call of the to
 - `approvers` says who may decide, and `expiresIn` for how long.
 - `because` and the arguments are text from the model: escape control characters and markup before you show them.
 - The idempotency key names every field that makes a request a different one, here the order and the amount.
-- Only this tool in this turn counts. A limit per customer or per day needs a total in your own database, noted before
-  each write is sent: a total read from the other system misses a write that is still in flight.
+- Only this tool in this turn counts. For a limit per customer or per day, add `limits = listOf(limitTotal(...))` to the
+  tool: [a limit over every run](../production.md#a-limit-over-every-run). A call over it waits for a manager too.
 
 [A limit over the turn](../approval-in-the-loop.md#a-limit-over-the-turn) has the rules of the count, such as what an
 earlier call that failed does to it.

@@ -133,6 +133,30 @@ class ToolContractTest {
         Json.parseToJsonElement("""{"tools":[$tools],"limits":{$limits}}""").jsonObject
 
     @Test
+    fun `the card of a write with a limit over every run says what is counted and which calls do not run`() {
+        fun section(approval: Boolean): String = contract(writes = listOf("pay")).card(
+            tools {
+                writeTool<Order>(
+                    "pay", "Pay an order", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { order, _ -> order.id },
+                    approval = if (approval) approval(onlyWhen = { _, _ -> false }) else null,
+                    limits = listOf(limitTotal(10_000, key = { _, _ -> "today" }, amount = { _, _ -> 1 }), limitTotal(90_000, key = { _, _ -> "month" }, amount = { _, _ -> 1 })),
+                ) { _, _, _ -> "paid" }
+            },
+        ).split("\n\n")[1]
+        val counted = "- Limit over every run: at most 10000 (total:pay#1), at most 90000 (total:pay#2), each for one key. A call holds its " +
+            "amount when it starts, uses it when it completes and gives it back when it fails; with an unknown outcome it keeps it " +
+            "until the call is reconciled. "
+
+        val alone = section(approval = false)
+        assertContains(alone, counted + "A call that would go over does not run, and the model reads why.\n")
+        assertContains(alone, "its end after. invoke, stream and a run scope's tools port refuse the call.\n")
+        assertContains(
+            section(approval = true),
+            counted + "A call that would go over waits for a person, who reads that in PendingApproval.because.\n",
+        )
+    }
+
+    @Test
     fun `a card given the agent's manifest names each limit that counts the tool's calls`() {
         val contract = contract(reads = listOf("find"), writes = listOf("cancel"))
         val registered = tools { find(); cancel() }

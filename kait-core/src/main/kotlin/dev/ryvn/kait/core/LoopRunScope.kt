@@ -100,6 +100,7 @@ internal class LoopRunScope<C>(
                 child.runId, modelCalls, parent?.providerAttempts ?: AtomicInteger(0),
                 parent?.tokens ?: AtomicReference(TokenTotals()), parent?.recorder, parent?.above,
                 parent?.countedRunId ?: child.runId, parent?.limitNames.orEmpty(),
+                storedBudgets = parent?.storedBudgets.orEmpty(),
             ),
         ) { hooks.run { child.block() } }
     }
@@ -678,6 +679,19 @@ internal class DurableRunState(
         version = store.startStep(runId, step, intent, version)
         startedSteps += step
     }
+
+    /**
+     * Throws KAIT-E249, before anything that counts toward [total] is started, for a store that keeps no totals: it would
+     * take the start and hold nothing. The store is asked once.
+     */
+    suspend fun requireTotals(total: String) {
+        if (keepsTotals) return
+        store.limitTotal(total)
+        keepsTotals = true
+    }
+
+    @Volatile
+    private var keepsTotals = false
 
     /** Whether this scope started [step] itself, so its call may still be in flight. */
     fun startedHere(step: StepKey): Boolean = step in startedSteps

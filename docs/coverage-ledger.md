@@ -397,6 +397,11 @@ scenario closure.
     - Turns written by 0.2.0-alpha.2 resume under it (`EarlierVersionTurnTest`).
     - Each limit goes on over a pause and a crash (`LimitScopesTest`), and a failed model attempt is charged with what
       it is known to have used (`FailedAttemptBudgetTest`).
+    - A limit over every run counts calls of one reply, of several turns and of two stores that start together, keeps the
+      amount of an unknown outcome, and settles it when the call is reconciled (`StoredLimitTest`,
+      `SqliteStoredLimitTest`, `PostgresStoredLimitTest`). A crash at any write of the step never leaves the total below
+      what ran. A token limit over every run is checked before each attempt and charged after it (`StoredBudgetTest`).
+    - The tool that reads on in a cut output stays when a middleware narrows the tools by name (`ReadToolOutputTest`).
 - E:
     - A `perTool` timeout for a name that is no tool logs one WARN naming it, and names that are all tools log nothing
       (`ToolTimeoutMiddlewareNamesTest`).

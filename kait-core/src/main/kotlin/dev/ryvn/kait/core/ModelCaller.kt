@@ -18,6 +18,7 @@ import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.RunBudget
 import dev.ryvn.kait.TokenEstimator
 import dev.ryvn.kait.ToolCall
+import dev.ryvn.kait.ToolSpec
 import dev.ryvn.kait.Usage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -44,6 +45,7 @@ internal class ModelCaller<C>(
     private val streamOnlyAcceptedText: Boolean = spec.streamOnlyAcceptedText
     private val maxProviderAttempts: Int = spec.maxProviderAttempts
     private val modelCallTimeout: Duration? = spec.modelCallTimeout
+    private val cleanupTimeout: Duration? = spec.cleanupTimeout
     private val retryMiddleware: List<AgentMiddleware<C>> = middleware.filter { it is RetryMiddleware<*> }
 
     /** [messages] as a request carries them: the [systemMessages] before them. */
@@ -88,6 +90,7 @@ internal class ModelCaller<C>(
         emit: (suspend (AgentEvent) -> Unit)?,
         chain: List<AgentMiddleware<C>> = middleware,
         beforeSend: (suspend () -> Unit)? = null,
+        reading: ToolSpec? = null,
         onSent: (ModelRequest) -> Unit = {},
     ): Pair<ModelResponse, Usage?> {
         val providerUsage = java.util.concurrent.atomic.AtomicReference<Usage?>(null)
@@ -98,7 +101,8 @@ internal class ModelCaller<C>(
         // The call's events in its run's record, when the run keeps one; its start, with the tools the request has after
         // every middleware, is recorded before the provider is asked.
         val trace = (currentCoroutineContext()[KaitRun] as? LoopRun)?.recorder?.let { ModelTrace(it, request) }
-        val provider: suspend (ModelRequest) -> ModelResponse = { req ->
+        val provider: suspend (ModelRequest) -> ModelResponse = { passed ->
+            val req = passed.keeping(reading)
             currentCoroutineContext().ensureActive()
             onSent(req)
             trace?.started(req)
@@ -108,6 +112,7 @@ internal class ModelCaller<C>(
             val run = currentCoroutineContext()[KaitRun] as? LoopRun
             // The budgets were checked before the call; a failed attempt of it may have used up what was left.
             if (charged.get() && run != null) for (budget in budgets) budget.check(run.tokens.get() + (providerUsage.get() ?: Usage()))
+            val totals = StoredCharges(run?.storedBudgets.orEmpty(), cleanupTimeout).also { it.check() }
             if (run != null && run.providerAttempts.incrementAndGet() > maxProviderAttempts) {
                 throw LimitExceededException(
                     "Run '${run.countedRunId}' reached its limit of $maxProviderAttempts provider attempts " +
@@ -139,7 +144,10 @@ internal class ModelCaller<C>(
                 // An answer that came after the cancellation is never used, so what it used is charged as a failed attempt's.
                 whileRunning(MODEL_CALL_RUNNING) { trace?.attempt(send) ?: send() }.also { currentCoroutineContext().ensureActive() }
             } catch (e: Throwable) {
-                if (chargeFailed(run, budgets, received, e, req.messages)) charged.set(true)
+                if (chargeFailed(run, budgets, received, e, req.messages)) {
+                    charged.set(true)
+                    received.response().let { totals.chargeFailed(e, it.usage, req.messages, it.message) }
+                }
                 throw e
             }
             val response = run?.above?.estimated(answered, req.messages) ?: answered
@@ -148,6 +156,7 @@ internal class ModelCaller<C>(
                 providerUsage.updateAndGet { current -> (current ?: Usage()) + reported }
             }
             RunBudget.charge(budgetedUsage(answered.usage, req.messages, answered.message, TokenEstimator.Approximate))
+            totals.charge(answered.usage, req.messages, answered.message)
             lastProvider.set(response)
             response
         }
@@ -157,7 +166,7 @@ internal class ModelCaller<C>(
             for (mw in chain.asReversed()) {
                 val next = handler
                 handler = { req ->
-                    onSent(req)
+                    onSent(req.keeping(reading))
                     trace?.passedOn = req
                     mw.wrapModelCall(req, context) { inner -> entered.run { next(inner) } }
                 }
@@ -312,3 +321,10 @@ private fun withinArgumentLimits(answer: ModelResponse): ModelResponse {
     // Compared by identity: equality would walk the arguments the limit is there for.
     return if (calls.indices.all { calls[it] === held[it] }) answer else answer.withMessage(answer.message.withToolCalls(held))
 }
+
+/**
+ * This request with the tool [reading], which a middleware that picks tools by name left out: a cut output in it tells the
+ * model to call that tool. A request without any tool stays without: a middleware that takes them all away wants an answer.
+ */
+private fun ModelRequest.keeping(reading: ToolSpec?): ModelRequest =
+    if (reading == null || tools.isEmpty() || tools.any { it.name == reading.name }) this else withTools(tools + reading)

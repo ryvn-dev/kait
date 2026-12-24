@@ -54,6 +54,26 @@ class StoresDocExampleTest {
     }
 
     @Test
+    fun `the stores doc's statements for totals of limits run, and leave a total that still holds something`() = runBlocking {
+        fun documented(start: String): String =
+            Regex("`(\\Q$start\\E[^`]*)`").findAll(doc).single().groupValues[1].replace("\n", " ")
+        val dataSource = SQLiteDataSource().apply { url = "jdbc:sqlite:${File(directory, "kait.db").path}" }
+        val store = JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)
+        store.createSchema()
+        fun run(sql: String) = dataSource.connection.use { connection -> connection.createStatement().use { it.executeUpdate(sql) } }
+        val old = "refund-cents/customer-7/2026-11-30"
+        val open = "refund-cents/customer-8/2026-11-30"
+        val today = "refund-cents/customer-7/2026-12-24"
+        for (key in listOf(old, open, today)) store.addToLimitTotal(key, 5)
+        run("UPDATE kait_limit_totals SET held = 60 WHERE limit_key IN ('$open', '$today')")
+
+        assertEquals(1, run(documented("DELETE FROM kait_limit_totals")))
+        assertEquals(listOf(0L to 0L, 5L to 60L, 5L to 60L), listOf(old, open, today).map { store.limitTotal(it) }.map { it.used to it.held })
+        assertEquals(1, run(documented("UPDATE kait_limit_totals")))
+        assertEquals(6000L to 0L, store.limitTotal(today).let { it.used to it.held })
+    }
+
+    @Test
     fun `stores doc shows the exact schema and the migrations of both dialects`() {
         val dataSource = SQLiteDataSource()
         val documented = Regex("```sql\n(.*?)\n```", RegexOption.DOT_MATCHES_ALL).findAll(doc).map { it.groupValues[1] }.toList()

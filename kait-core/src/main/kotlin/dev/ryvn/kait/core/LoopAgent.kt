@@ -64,17 +64,19 @@ internal class LoopAgent<C>(
 
     init {
         requireCappedTools(middleware, toolsByName.keys, readsOn = spec.maxToolOutputChars != null)
+        requireStoreForBudgets(middleware, executionStore)
     }
 
     private val toolPipeline = ToolPipeline(
-        spec, middleware, ApprovalAdmission({ admission, approval, now -> admitApproved(admission, approval, now) }, ::admitUnasked),
+        spec, middleware,
+        ApprovalAdmission({ admission, approval, now -> admitApproved(admission, approval, now) }, ::admitUnasked, ::limitClaims),
     )
     private val toolBatch = ToolBatch(toolPipeline, toolsByName, maxParallelTools, toolFailures)
     private val childCalls: ChildCalls<C>? =
         (executionStore as? RunLeases)?.takeIf { children.isNotEmpty() }?.let { store ->
             ChildCalls(
                 children, store, toolPipeline, toolFailures, spec.maxProviderAttempts,
-                middleware.filterIsInstance<BudgetMiddleware<*>>(), middleware.filterIsInstance<ToolCallLimitMiddleware<*>>(),
+                middleware.filterIsInstance<BudgetMiddleware<*>>(),
             )
         }
     private val turnTools = TurnTools(

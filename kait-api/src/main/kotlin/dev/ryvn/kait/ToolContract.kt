@@ -21,7 +21,8 @@ import kotlinx.serialization.json.JsonPrimitive
  * The module states three things: the name of every tool it registers, under [reads] or [writes]; what it guarantees;
  * and what a reader might expect of it and does not get. Everything else on the card follows from the registered
  * [Tool]s, so it is not stated here: whether a call is a stored step, what a resume and a read step do with it, what the
- * run record shows, and for a write its approval, whether a rule decides on it, idempotency key and retries.
+ * run record shows, and for a write its approval, whether a rule decides on it, its limits over every run, idempotency key
+ * and retries.
  *
  * [guarantees] and [notGuaranteed] are the module's word. Kait prints them and checks neither them nor that a tool
  * registered as a read changes nothing.
@@ -141,9 +142,10 @@ private fun behaviour(tool: Tool, limits: String?, changes: String?): List<Strin
         approval?.let(::rule),
         changes,
         limits,
+        storedLimits(tool),
         "Stored step: yes in a turn (start, resume, streamTurn) and with callAfterApproval, its start before the handler " +
             "runs and its end after. " +
-            if (approval == null) {
+            if (approval == null && tool.limits.isEmpty()) {
                 "No with invoke, stream or a run scope's tools port."
             } else {
                 "invoke, stream and a run scope's tools port refuse the call."
@@ -174,6 +176,20 @@ private fun rule(approval: ToolApproval<*, *>): String? = when {
     else ->
         "Approval: in a turn, a rule decides which calls need a person, from each call alone. A call it throws for " +
             "needs one too. The approver gets no reason: PendingApproval.because is null."
+}
+
+/** What the calls of [tool] count over every run and what becomes of one that would go over; null without such a limit. */
+@OptIn(ExperimentalKaitApi::class)
+private fun storedLimits(tool: Tool): String? {
+    if (tool.limits.isEmpty()) return null
+    val each = tool.limits.withIndex().joinToString { (index, limit) -> "at most ${limit.max} (${limitName(tool.name, index)})" }
+    return "Limit over every run: $each, each for one key. A call holds its amount when it starts, uses it when it completes and " +
+        "gives it back when it fails; with an unknown outcome it keeps it until the call is reconciled. A call that would go over " +
+        if (tool.approval == null) {
+            "does not run, and the model reads why."
+        } else {
+            "waits for a person, who reads that in PendingApproval.because."
+        }
 }
 
 /** What a resume does with the calls [approval] is for; nothing to say without one. */

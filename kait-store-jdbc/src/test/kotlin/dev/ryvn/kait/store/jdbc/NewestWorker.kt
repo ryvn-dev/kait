@@ -40,11 +40,22 @@ internal object NewestWorker {
 }
 
 /**
- * A [Desk] that asks about a payment once all of the turn's payments come to more than [Desk.SMALL], can take a read step,
- * and whose notes answer with more than a model is sent. That on "b" answers with a part and artifacts too.
+ * A [Desk] that asks about a payment once all of the turn's payments come to more than [Desk.SMALL], counts them toward a
+ * limit no turn comes to, can take a read step, and whose notes answer with more than a model is sent. That on "b" answers
+ * with a part and artifacts too.
  */
 private class NewestDesk(store: RunLeases, conversations: ConversationStore, outside: Outside, worker: String, stops: Stops) :
     Desk(store, conversations, outside, worker, stops) {
+
+    override fun ToolsBuilder<String>.payTool() {
+        writeTool<Price>(
+            "pay", "Pay for an item",
+            allow = { _, _ -> ToolDecision.Allow },
+            idempotencyKey = { price, _ -> "pay:${price.run}:${price.item}" },
+            approval = approvalOfPayments(),
+            limits = listOf(limitTotal(max = 10_000, key = { price, _ -> "paid/${price.run}" }, amount = { price, _ -> price.amount.toLong() })),
+        ) { price, _, key -> write("paid", price.run, price.item, key) }
+    }
 
     override fun ToolsBuilder<String>.approvalOfPayments(): ToolApproval<Price, String> = requireApproval(
         principal = { _, principal -> principal },

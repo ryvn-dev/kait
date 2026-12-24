@@ -96,7 +96,8 @@ internal fun agentManifest(
         put("modelCallTimeoutSeconds", seconds(modelCallTimeout))
         put("toolCallTimeoutSeconds", seconds(toolCallTimeout))
         put("maxToolOutputChars", maxToolOutputChars)
-        // Each limit that is set, with what it counts over: a call, a reply, an invocation (one invoke, start or resume) or a turn.
+        // Each limit that is set, with what it counts over: a call, a reply, an invocation (one invoke, start or resume), a turn
+        // or, for storedKey, every run that counts toward one key of the execution store.
         putJsonArray("declared") {
             fun limit(name: String, scope: String, max: JsonPrimitive) {
                 if (max == JsonNull) return
@@ -119,6 +120,18 @@ internal fun agentManifest(
             limit("modelCallTimeoutSeconds", "call", seconds(modelCallTimeout))
             limit("toolCallTimeoutSeconds", "call", seconds(toolCallTimeout))
             limit("maxToolOutputChars", "call", JsonPrimitive(maxToolOutputChars))
+            for (tool in tools) {
+                tool.limits.forEachIndexed { index, declared ->
+                    add(
+                        buildJsonObject {
+                            put("name", limitName(tool.name, index))
+                            put("scope", "storedKey")
+                            put("max", declared.max)
+                            declared.because?.let { put("because", it) }
+                        },
+                    )
+                }
+            }
         }
     }
 }

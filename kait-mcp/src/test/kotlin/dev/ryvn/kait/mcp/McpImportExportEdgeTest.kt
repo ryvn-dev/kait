@@ -179,6 +179,26 @@ class McpImportExportEdgeTest {
     }
 
     @Test
+    fun `exporting a tool with a limit over every run fails at setup and exports nothing`() {
+        val server = server()
+        val error = assertFailsWith<KaitConfigurationException> {
+            server.kaitTools(Unit) {
+                readTool<EchoInput>("echo", "Echo") { input -> input.text }
+                writeTool<EchoInput>(
+                    "refund",
+                    "Refund",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    repeat = WriteRepeat.NewWrite,
+                    limits = listOf(limitTotal(max = 100, key = { _, _ -> "refunds/2026-12-24" }, amount = { _, _ -> 1 })),
+                ) { _, _, _ -> "refunded" }
+            }
+        }
+        assertEquals("KAIT-E248", error.code)
+        assertTrue("'refund'" in error.message!!, error.message)
+        assertEquals(emptySet(), server.tools.keys)
+    }
+
+    @Test
     fun `exported handler failure returns a fixed MCP error result without the exception message`() = runTest {
         val server = server()
         server.kaitTools(Unit) {

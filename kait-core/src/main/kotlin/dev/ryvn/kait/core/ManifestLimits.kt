@@ -10,15 +10,17 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 
 /**
- * A limit that one of Kait's own middleware sets on a turn. Its [name] is its kind and its number among the limits of that
- * kind, from 1 in the order they were added: `modelCalls#1`, `toolCalls:<tool>#2`. The manifest lists it by that name,
- * and a turn keeps its count under it.
+ * A limit that one of Kait's own middleware sets on a turn, or on every run that shares a stored total. Its [name] is its
+ * kind and its number among the limits of that kind, from 1 in the order they were added: `modelCalls#1`,
+ * `toolCalls:<tool>#2`. The manifest lists it by that name, and a turn keeps its count under it.
  */
 internal class MiddlewareLimit(
     val name: String,
     val max: Number,
     /** The run's counter for it; null for a budget, which adds up the usage instead. */
     val counter: String?,
+    /** What it counts over: a whole turn, or every run with one key. */
+    val scope: String = "turn",
 )
 
 /** The limits that Kait's own [middleware] set, in order. */
@@ -32,6 +34,8 @@ internal fun middlewareLimits(middleware: List<AgentMiddleware<*>>): List<Middle
             is ToolCallLimitMiddleware<*> ->
                 listOf(limit(mw.tool?.let { "toolCalls:$it" } ?: "toolCalls", mw.maxToolCalls, mw.counterName))
             is BudgetMiddleware<*> -> listOfNotNull(mw.maxTokens?.let { limit("budgetTokens", it) }, mw.maxCost?.let { limit("budgetCost", it) })
+            is StoredBudgetMiddleware<*> ->
+                listOf(MiddlewareLimit("$STORED_TOKENS#${seen.merge(STORED_TOKENS, 1, Int::plus)}", mw.maxTokens, counter = null, scope = "storedKey"))
             else -> emptyList()
         }
     }
@@ -42,8 +46,8 @@ internal fun limitNamesByCounter(middleware: List<AgentMiddleware<*>>): Map<Stri
     middlewareLimits(middleware).mapNotNull { limit -> limit.counter?.let { it to limit.name } }.toMap()
 
 /**
- * What a turn counted for one limit: [used], and what each of its calls, named `<step>:<index>`, holds of the limit until
- * its end is known. This version holds nothing itself and keeps what it reads.
+ * What a turn counted for one limit: [used], and what each of its calls, named `<step>:<index>`, holds of the limit from the
+ * save that entered the step until the save that knows its end.
  */
 internal class LimitCount(val used: Long, val held: Map<String, Long> = emptyMap()) {
     fun encode(): JsonObject = buildJsonObject {
@@ -53,17 +57,24 @@ internal class LimitCount(val used: Long, val held: Map<String, Long> = emptyMap
 
     companion object {
         /** The largest count, which every JSON reader holds exactly. */
-        private const val MAX_COUNT = 1L shl 53
+        const val MAX_COUNT: Long = 1L shl 53
 
         private val callName = Regex("[0-9]+:[0-9]+")
 
         fun decode(fields: JsonObject): LimitCount {
             val holds = fields.getValue("held").jsonObject
             return LimitCount(amountIn(fields, "used"), holds.mapValues { (call, _) ->
-                require(callName.matches(call)) { "a limit holds something for '$call', which is no call" }
+                require(callName.matches(call) && call.split(':').all { it.toIntOrNull() != null }) {
+                    "a limit holds something for '$call', which is no call"
+                }
                 amountIn(holds, call)
             })
         }
+
+        fun nameOf(at: CallPosition): String = "${at.step}:${at.index}"
+
+        fun positionOf(call: String): CallPosition =
+            CallPosition(call.substringBefore(':').toInt(), call.substringAfter(':').toInt())
 
         private fun amountIn(fields: JsonObject, key: String): Long =
             countLongIn(fields, key).also { require(it <= MAX_COUNT) { "the limit count $key is over 2^53" } }
@@ -81,12 +92,12 @@ internal fun limitCountsByName(stored: Map<String, Int>): Map<String, Int> =
             .mapIndexed { index, count -> "$kind#${index + 1}" to count.value }
     }.toMap()
 
-/** [manifest] with the limits of Kait's own [middleware] added to those it declares. Each counts over a whole turn. */
+/** [manifest] with the limits of Kait's own [middleware] added to those it declares, each with what it counts over. */
 internal fun withMiddlewareLimits(manifest: JsonObject, middleware: List<AgentMiddleware<*>>): JsonObject {
     val added = middlewareLimits(middleware).map { limit ->
         buildJsonObject {
             put("name", limit.name)
-            put("scope", "turn")
+            put("scope", limit.scope)
             put("max", limit.max)
         }
     }

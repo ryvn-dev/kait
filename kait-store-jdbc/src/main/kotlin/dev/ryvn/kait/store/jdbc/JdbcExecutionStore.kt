@@ -9,6 +9,7 @@ import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FileStore
 import dev.ryvn.kait.FileStoreProvider
+import dev.ryvn.kait.LimitTotal
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunRecords
@@ -78,7 +79,13 @@ import javax.sql.DataSource
  * A step's row keeps the tool, the idempotency key and the outcome of its call in columns beside its payload, filled in
  * the same statement from the `tool`, `idempotencyKey` and `outcome` the payload has; a key is stored as it is.
  *
- * Nothing is deleted by itself: call [deleteFinishedRuns] from a job of your own to remove old finished runs.
+ * What the calls of tools with a limit count ([limitTotal]) is one row for each key in `<prefix>limit_totals`: a step's start
+ * holds it with `UPDATE ... WHERE used + held + amount <= max` in its own transaction, and the step's end moves or drops it
+ * in the same way. A change locks these rows after the run, step and approval rows and before the head of the run
+ * record, several of them in the order of their keys.
+ *
+ * Nothing is deleted by itself: call [deleteFinishedRuns] from a job of your own to remove old finished runs. It leaves
+ * the totals; delete the rows of periods that are over yourself.
  */
 @ExperimentalKaitApi
 public class JdbcExecutionStore(
@@ -386,6 +393,12 @@ public class JdbcExecutionStore(
         "UPDATE $steps SET state = ?, run_version = ?, payload = ?, tool = ?, idempotency_key = ?, outcome = ?, output = ?, updated_at = CURRENT_TIMESTAMP " +
             "WHERE run_id = ? AND step_id = ? AND step_version = ?"
     private val selectOutputSql = "SELECT output FROM $steps WHERE run_id = ? AND step_id = ? AND step_version = ?"
+    private val selectTotalSql = "SELECT used, held FROM $totals WHERE limit_key = ?"
+    private val insertTotalSql = "INSERT INTO $totals (limit_key, used, held) VALUES (?, 0, 0) ON CONFLICT (limit_key) DO NOTHING"
+    private val holdTotalSql = "UPDATE $totals SET held = held + ? WHERE limit_key = ? AND used + held + ? <= ?"
+    private val settleTotalSql = "UPDATE $totals SET used = used + ?, held = CASE WHEN held >= ? THEN held - ? ELSE 0 END WHERE limit_key = ?"
+    private val addTotalSql = "UPDATE $totals SET used = CASE WHEN used > ? THEN $LARGEST_TOTAL ELSE used + ? END WHERE limit_key = ?"
+    private val selectStartedPayloadsSql = "SELECT payload FROM $steps WHERE run_id = ? AND state = '$STEP_STARTED'"
     private val selectApprovalsSql =
         "SELECT approval_id, state, payload, decided_by, decided_at, edited_arguments FROM $approvals WHERE run_id = ? " +
             "ORDER BY run_version, approval_id"
@@ -801,6 +814,43 @@ public class JdbcExecutionStore(
         }
     }
 
+    override suspend fun limitTotal(key: String): LimitTotal = withContext(dispatcher) {
+        transactions.run(consistentRead = true) { connection -> total(connection, key) }
+    }
+
+    override suspend fun addToLimitTotal(key: String, amount: Long): LimitTotal {
+        requireCountable(key, amount)
+        if (amount == 0L) return limitTotal(key)
+        return withContext(dispatcher) {
+            transactions.run { connection ->
+                connection.update(insertTotalSql, key)
+                connection.update(addTotalSql, LARGEST_TOTAL - amount, amount, key)
+                total(connection, key)
+            }
+        }
+    }
+
+    private fun total(connection: Connection, key: String): LimitTotal =
+        connection.query(selectTotalSql, key) { LimitTotal(used = it.getLong(1), held = it.getLong(2)) }.singleOrNull() ?: LimitTotal(0, 0)
+
+    /** Holds each of [holds] while its total stays within its limit; throws, so that the transaction rolls back, when one does not. */
+    private fun hold(connection: Connection, runId: String, step: StepKey, holds: List<LimitHold>) {
+        for (hold in holds) {
+            connection.update(insertTotalSql, hold.key)
+            if (connection.update(holdTotalSql, hold.amount, hold.key, hold.amount, hold.max ?: LARGEST_TOTAL) != 1) {
+                throw ExecutionConflictException(runId, ExecutionConflictReason.LimitReached, step = step)
+            }
+        }
+    }
+
+    /** Ends each of [holds], moved to used or dropped; a total the application deleted meanwhile is made again for what was used. */
+    private fun settle(connection: Connection, holds: List<LimitHold>, used: Boolean) {
+        for (hold in holds) {
+            if (used) connection.update(insertTotalSql, hold.key)
+            connection.update(settleTotalSql, if (used) hold.amount else 0L, hold.amount, hold.amount, hold.key)
+        }
+    }
+
     override suspend fun requestApproval(
         runId: String,
         approvalId: String,
@@ -983,6 +1033,9 @@ public class JdbcExecutionStore(
      * runs stay for now: one whose run lease is still held, and the run of a child agent while the run above it is not
      * finished, because that run still reads its answer.
      *
+     * What such a step held of a tool's limit ([limitTotal]) goes to `used` with it, since the call may have run, and every
+     * total stays.
+     *
      * Deleting removes what keeps work from running twice: a deleted run id is a new run to the next `start` or
      * `runScope`, numbered from version 1 again. Choose [before] further back than the last retry or resume of a run
      * can come. A database failure throws the driver's [SQLException], and then nothing was deleted. The files a
@@ -1003,23 +1056,31 @@ public class JdbcExecutionStore(
     /** Deletes up to [limit] finished runs changed before [cutoff], reading on past the ones that have to stay. */
     private fun deleteOldest(connection: Connection, cutoff: Any, limit: Int, withFiles: Boolean): Int {
         var deleted = 0
+        val open = mutableListOf<LimitHold>()
         var page = connection.query(finishedFirstSql, cutoff, limit, read = ::finishedOf)
         while (true) {
             for (run in page) {
-                if (deleted < limit && deleteFinished(connection, run, cutoff, withFiles)) deleted++
+                if (deleted < limit && deleteFinished(connection, run, cutoff, withFiles, open)) deleted++
             }
-            if (deleted == limit || page.size < limit) return deleted
+            if (deleted == limit || page.size < limit) break
             val last = page.last()
             page = connection.query(finishedAfterSql, cutoff, last.changedAt, last.runId, limit, read = ::finishedOf)
         }
+        // After every run, in the order of the keys, so that a start that holds several totals never waits for one of these in turn.
+        settle(connection, open.sortedBy { it.key }, used = true)
+        return deleted
     }
 
-    /** Deletes every row of [run], locked in the order a change locks them; false when the run has to stay. */
-    private fun deleteFinished(connection: Connection, run: FinishedRow, cutoff: Any, withFiles: Boolean): Boolean {
+    /**
+     * Deletes every row of [run], locked in the order a change locks them, and adds what its steps without an end hold to
+     * [open]; false when the run has to stay.
+     */
+    private fun deleteFinished(connection: Connection, run: FinishedRow, cutoff: Any, withFiles: Boolean, open: MutableList<LimitHold>): Boolean {
         val lease = readLease(connection, run.runId)
         if (lease?.nonce != null && maxOf(lease.lastMs, leaseTime(connection)) < lease.untilMs) return false
         if (awaitedByParent(connection, run)) return false
         if (connection.update(deleteFinishedSql, run.runId, cutoff) != 1) return false
+        connection.query(selectStartedPayloadsSql, run.runId) { it.getString(1) }.forEach { open += heldBy(startedIntent(it)) }
         connection.update(deleteStepsSql, run.runId)
         connection.update(deleteApprovalsSql, run.runId)
         records.drop(connection, run.runId)
@@ -1075,6 +1136,7 @@ public class JdbcExecutionStore(
     ): Long {
         requireRecordedVersion(expectedVersion)
         val payload = end.payload
+        val holds = if (change == StepChange.Start) limitHolds(payload) else emptyList()
         val next = expectedVersion + 1
         val lease = leaseOf(this, runId)
         val failed = if (change == StepChange.Start) {
@@ -1141,7 +1203,9 @@ public class JdbcExecutionStore(
                     used?.let { approvalFact("approval.used", step, it, next) },
                     unused?.let { approvalFact("approval.expired", step, it, next) },
                 )
+                hold(connection, runId, step, holds)
                 // A step on record is a started one here, so this change ends it.
+                if (existing != null) settle(connection, heldBy(existing.intent), used = change == StepChange.Complete)
                 records.record(connection, runId, facts, eventTime(connection), if (existing == null) WhenFull.Refuse else WhenFull.Record)
                 recheck(connection, runId, row)
                 next

@@ -56,6 +56,7 @@ public final class dev/ryvn/kait/test/CrashTest$Process {
 
 public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public fun <init> ()V
+	public final fun a call a person let go over its limit is held, and later calls without a person are refused ()V
 	public final fun a completed step cannot be started or failed ()V
 	public final fun a completion with a different result conflicts and keeps the first result ()V
 	public final fun a confirmed failure is final and repeating the identical failure is idempotent ()V
@@ -63,16 +64,21 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun a decider the approver rule refuses leaves the approval pending ()V
 	public final fun a finished run is never changed again ()V
 	public final fun a lease in a started step's intent reads back on another instance and is timed by the store's time ()V
+	public final fun a list of limits that cannot be counted is refused before anything changes ()V
 	public final fun a new run is created at no version and round-trips its status and state ()V
 	public final fun a new step version is a separate step ()V
 	public final fun a reference names its approval on every instance and after a decision, and an unknown one names none ()V
 	public final fun a requested approval is pending, keeps its binding and moves the run version ()V
 	public final fun a run created again after the store removed it never gets a version the removed run had ()V
+	public final fun a run removed with a step that has no end leaves what the step held as used ()V
 	public final fun a stale step write conflicts and records nothing ()V
+	public final fun a start that would take a total over its limit is refused, and neither recorded nor held ()V
+	public final fun a started step holds what its call counts, and its end moves that to used or drops it ()V
 	public final fun a started step keeps its intent and is reported as outcome unknown ()V
 	public final fun a started step's start time is the store clock's instant at the start, or is not recorded ()V
 	public final fun a step can be completed or failed without a recorded start ()V
 	public final fun a step whose outcome is unknown is never started again, not even at the current version with the same intent ()V
+	public final fun a step whose outcome is unknown keeps its hold until it is reconciled, which settles it once ()V
 	public final fun a step without a whole text, an unknown step and an unknown run have none to read ()V
 	public final fun a step's result comes back with every number spelled as written ()V
 	public final fun a store reopened over the same storage resumes a run whose third step has an unknown outcome ()V
@@ -93,6 +99,7 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun concurrent creators of one run from two store instances have exactly one winner ()V
 	public final fun concurrent identical completions from two store instances all return the version that recorded it ()V
 	public final fun concurrent run saves on one version from two store instances have exactly one winner ()V
+	public final fun concurrent starts of eight runs under one limit from two store instances never hold more than it ()V
 	public final fun concurrent starts of one step from two store instances record the intent exactly once ()V
 	public final fun concurrent writes of different steps at one version have exactly one winner ()V
 	protected abstract fun createStore (Ljava/time/Clock;)Ldev/ryvn/kait/ExecutionStore;
@@ -118,6 +125,8 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun the store's time is its clock's instant on every instance over the storage ()V
 	public final fun the whole text a tool returned is read by its step, and the same end recorded again changes nothing ()V
 	public final fun tool call arguments in a run's state and in a step's intent come back with every number spelled as written ()V
+	public final fun what eight writers add to one total from two store instances is all in it ()V
+	public final fun what was spent is added to a total beside what steps hold, and 0 only reads it ()V
 }
 
 public final class dev/ryvn/kait/test/FakeModel : dev/ryvn/kait/ChatModel {
@@ -203,6 +212,7 @@ public final class dev/ryvn/kait/test/FakeStep$ToolCallStep : dev/ryvn/kait/test
 }
 
 public abstract class dev/ryvn/kait/test/FaultyStore : dev/ryvn/kait/ExecutionStore {
+	public fun addToLimitTotal (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approvalByReference (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approvalReference (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approveWithArguments (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -217,6 +227,7 @@ public abstract class dev/ryvn/kait/test/FaultyStore : dev/ryvn/kait/ExecutionSt
 	public fun failStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getPoints ()Ljava/util/List;
 	public final fun getStopped ()Z
+	public fun limitTotal (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun listApprovals (ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun listResumableRuns (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun listRuns (ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

@@ -16,6 +16,7 @@ import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.ConversationStore
 import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitConfigurationException
@@ -70,6 +71,7 @@ internal class RunLoop<C>(
 ) {
     private val model: ChatModel = spec.model
     private val checkpointer: Checkpointer? = spec.checkpointer
+    private val executionStore: ExecutionStore? = spec.executionStore
     private val maxSteps: Int = spec.maxSteps
     private val timeout: Duration? = spec.timeout
     private val temperature: Double? = spec.temperature
@@ -80,9 +82,8 @@ internal class RunLoop<C>(
     private val threadLocks = ThreadLocks()
     private val limitNames = limitNamesByCounter(middleware)
 
-    /** The agent's tools, and once one of the run's [calls] had its output cut, the tool that reads on in it. */
-    private fun offered(calls: RunCalls): List<ToolSpec> =
-        if (calls.holdCut()) toolSpecs + listOfNotNull(toolPipeline.readingTool?.spec) else toolSpecs
+    /** The tool that reads on in a cut output, once one of the run's [calls] had its output cut. */
+    private fun reading(calls: RunCalls): ToolSpec? = toolPipeline.readingTool?.spec?.takeIf { calls.holdCut() }
 
     suspend fun <T> invokeStructuredOutput(
         message: String,
@@ -168,6 +169,8 @@ internal class RunLoop<C>(
             runIdOverride ?: java.util.UUID.randomUUID().toString(), modelCalls,
             recorder = turn?.durable?.recorder, above = turn?.above, limitNames = limitNames,
             keptOutput = turn?.durable?.let { durable -> durable::keptOutput },
+            storedBudgets = turn?.above?.storedBudgets.orEmpty() +
+                storedBudgets(middleware, context, turn?.durable?.store ?: executionStore),
         )
         val scoped: suspend () -> AgentResult = {
             try {
@@ -243,20 +246,10 @@ internal class RunLoop<C>(
         var reply = resumed?.let { OpenReply(it.progress.step, it.calls, it.results.keys) }
         val storeFailures = session?.durable?.storeFailures ?: StoreFailures()
 
-        // The limits that count over the turn, each with this run's counter for it.
-        val turnLimits = middlewareLimits(middleware).mapNotNull { limit -> limit.counter?.let { limit to it } }
-
-        // A count this agent has no limit for, and what calls hold of any, stay in the turn as they were read.
-        val restoredLimits = restored?.progress?.limits.orEmpty()
-
-        fun limitCounts(): Map<String, LimitCount> = restoredLimits + turnLimits.associate { (limit, counter) ->
-            val before = restoredLimits[limit.name]
-            val used = loopRun?.counter(counter)?.get()?.toLong() ?: 0
-            limit.name to LimitCount(maxOf(used, before?.used ?: 0), before?.held.orEmpty())
-        }
+        val turnLimits = TurnLimits(middleware, loopRun, restored?.progress?.limits.orEmpty(), ends)
 
         /** How far the turn came, for the checkpoint it saves next. */
-        fun progress(limits: Map<String, LimitCount> = limitCounts()): TurnProgress {
+        fun progress(limits: Map<String, LimitCount> = turnLimits.counts(step)): TurnProgress {
             countModelCalls()
             val totals = tokens.get()
             return TurnProgress(
@@ -285,10 +278,11 @@ internal class RunLoop<C>(
             results: Map<Int, ToolResult>,
             bindings: Map<Int, ApprovalBinding>,
             unasked: Set<Int>,
+            overLimit: Map<Int, OverLimit>,
             writeCalls: Set<Int> = calls.indices.filterTo(mutableSetOf()) { toolsByName[calls[it].name]?.writes == true },
         ): TurnCheckpoint.Tools = TurnCheckpoint.Tools(
-            progress(), calls, visible, results, calls.map { declarationOf(toolsByName[it.name]) }, bindings, unasked = unasked,
-            writeCalls = writeCalls,
+            progress(turnLimits.counts(step, calls, results.keys)), calls, visible, results, calls.map { declarationOf(toolsByName[it.name]) }, bindings, unasked = unasked,
+            writeCalls = writeCalls, overLimit = overLimit,
         )
 
         /**
@@ -361,7 +355,7 @@ internal class RunLoop<C>(
                 tokens.set(TokenTotals(progress.inputTokens, progress.outputTokens))
                 // Limits count the whole turn: the counts before it stopped go on, whichever process resumes it.
                 loopRun?.providerAttempts?.set(progress.providerAttempts)
-                for ((limit, counter) in turnLimits) loopRun?.counter(counter)?.set(countedBefore(restoredLimits[limit.name]))
+                turnLimits.restore()
                 // Those of the step it stopped in are known once that step is read.
                 if (resumed == null) ends.allKnown = settledFrom == 0
                 loadedVersion = progress.conversationVersion
@@ -382,16 +376,17 @@ internal class RunLoop<C>(
             if (restored is TurnCheckpoint.Committing) result = restored.result(loopRun?.runId ?: "")
             if (resumed != null) {
                 val stored = session!!.durable.let { durable -> durable.mutex.withLock { durable.loadOrCreate() } }
-                loopRun?.let { countRecorded(it, middleware, resumed, stored) }
+                turnLimits.countReached(resumed, stored)
                 resumed.standing(stored) { toolPipeline.toolNamed(it.name)?.writes ?: true }.forEach(ends::noted)
                 ends.allKnown = settledFrom == 0
                 val visible = resumed.visibleTools?.let { (toolsByName.keys + listOfNotNull(toolPipeline.readingTool?.name)) intersect it }
                 val toolResults = turnTools.execute(
                     session, resumed.calls, context, emit, visible, step, resumed.results, resumed.bindings, resumed.link,
-                    resumed.unasked,
+                    resumed.unasked, resumed.overLimit,
                 ) { results, bindings ->
                     toolsCheckpoint(
-                        resumed.calls, resumed.visibleTools, results, bindings, resumed.unasked, resumed.writeCallsIn(stored, toolsByName),
+                        resumed.calls, resumed.visibleTools, results, bindings, resumed.unasked, resumed.overLimit,
+                        resumed.writeCallsIn(stored, toolsByName),
                     )
                 }
                 if (toolResults == null) {
@@ -424,11 +419,12 @@ internal class RunLoop<C>(
                 }
 
                 val prefix = again?.prefix ?: modelCaller.systemMessages(structured?.schema, context, snapshot())
+                val reading = if (inRepair) null else reading(ends)
                 val request = ModelRequest(
                     model = model,
                     messages = prefix + messages,
                 )
-                    .withTools(if (inRepair) emptyList() else offered(ends))
+                    .withTools(if (inRepair) emptyList() else toolSpecs + listOfNotNull(reading))
                     .withStep(step)
                     .withTemperature(temperature)
                     .withResponseSchema(structured?.schema, structured?.schemaName)
@@ -436,7 +432,7 @@ internal class RunLoop<C>(
                 val visibleTools = java.util.concurrent.atomic.AtomicReference<Set<String>?>(null)
                 // Each attempt is counted in the turn before it is sent, so an attempt whose answer never came is not lost.
                 // The limits count the model call once, however many resumes it takes, so the turn keeps them as they were.
-                val limits = limitCounts()
+                val limits = turnLimits.counts(step)
                 var savedTokens: Long? = null
                 val beforeSend: (suspend () -> Unit)? = session?.let { kept ->
                     {
@@ -446,7 +442,7 @@ internal class RunLoop<C>(
                     }
                 }
                 val (response, providerUsage) = try {
-                    modelCaller.callModel(request, context, emit, beforeSend = beforeSend) { sent ->
+                    modelCaller.callModel(request, context, emit, beforeSend = beforeSend, reading = reading) { sent ->
                         val shown = sent.tools.map { it.name }.toSet()
                         visibleTools.updateAndGet { current -> if (current == null) shown else shown intersect current }
                     }
@@ -625,17 +621,24 @@ internal class RunLoop<C>(
                     }
                 } else if (session != null) {
                     val visible = visibleTools.get()
-                    val asked = toolsCheckpoint(toolCalls, visible, emptyMap(), emptyMap(), unasked = emptySet())
-                    val unasked = turnTools.unasked(session, asked, context)
-                    val entered = asked.withUnasked(unasked)
+                    val asked = toolsCheckpoint(toolCalls, visible, emptyMap(), emptyMap(), unasked = emptySet(), overLimit = emptyMap())
+                    val room = LimitRoom(session.durable.store::limitTotal)
+                    val unasked = turnTools.unasked(session, asked, context, room)
+                    val entered = asked.withUnasked(unasked).withOverLimit(room.over)
                     session.save(entered, RunStatus.Running)
-                    turnTools.execute(session, toolCalls, context, emit, visible, step, emptyMap(), emptyMap(), null, unasked) { results, bindings ->
-                        toolsCheckpoint(toolCalls, visible, results, bindings, unasked)
+                    turnTools.execute(
+                        session, toolCalls, context, emit, visible, step, emptyMap(), emptyMap(), null, unasked, room.over,
+                    ) { results, bindings ->
+                        toolsCheckpoint(toolCalls, visible, results, bindings, unasked, room.over)
                     }.also { results -> unsettled = unsettledIn(entered, results) }
                 } else {
                     // Nothing of a step runs when one of its calls needs a person and this run cannot pause for one.
                     toolCalls.firstOrNull { toolsByName[it.name]?.approval != null }?.let {
                         throw approvalNeededError(it.name, "invoke and stream")
+                    }
+                    // Nor when one counts toward a limit over every run, which only a step can hold.
+                    toolCalls.firstOrNull { toolsByName[it.name]?.limits?.isNotEmpty() == true }?.let {
+                        throw limitNeedsStepError(it.name, "invoke and stream")
                     }
                     // Nor when one hands work to a child agent, whose run only a turn keeps.
                     toolCalls.firstOrNull { it.name in childNames }?.let { throw outsideTurn(it.name) }
@@ -798,9 +801,6 @@ internal class RunLoop<C>(
         return outcome.keep(committedResult!!.withText(finalText).ofRun())
     }
 }
-
-/** Where the counter of a limit goes on from in a resumed turn that [counted] so much: no higher than it can still count from. */
-private fun countedBefore(counted: LimitCount?): Int = (counted?.used ?: 0).coerceAtMost(Int.MAX_VALUE / 2L).toInt()
 
 /**
  * The calls of this resumed step to a tool that writes: those the turn kept, or for a turn of an earlier format those to a

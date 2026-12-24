@@ -1,5 +1,7 @@
 public final class dev/ryvn/kait/core/BudgetMiddlewareKt {
+	public static final fun budgetMiddleware (JLkotlin/jvm/functions/Function1;Ldev/ryvn/kait/TokenEstimator;)Ldev/ryvn/kait/AgentMiddleware;
 	public static final fun budgetMiddleware (Ljava/lang/Integer;Ljava/lang/Double;Ldev/ryvn/kait/TokenPricing;Ldev/ryvn/kait/TokenEstimator;)Ldev/ryvn/kait/AgentMiddleware;
+	public static synthetic fun budgetMiddleware$default (JLkotlin/jvm/functions/Function1;Ldev/ryvn/kait/TokenEstimator;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
 	public static synthetic fun budgetMiddleware$default (Ljava/lang/Integer;Ljava/lang/Double;Ldev/ryvn/kait/TokenPricing;Ldev/ryvn/kait/TokenEstimator;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
 }
 
@@ -61,6 +63,7 @@ public final class dev/ryvn/kait/core/InMemoryExecutionStore : dev/ryvn/kait/Fil
 	public fun <init> ()V
 	public fun <init> (IIILjava/time/Clock;)V
 	public synthetic fun <init> (IIILjava/time/Clock;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun addToLimitTotal (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun appendRunEvent (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approvalByReference (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approvalReference (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -74,6 +77,7 @@ public final class dev/ryvn/kait/core/InMemoryExecutionStore : dev/ryvn/kait/Fil
 	public final fun getMaxApprovalsPerRun ()I
 	public final fun getMaxRuns ()I
 	public final fun getMaxStepsPerRun ()I
+	public fun limitTotal (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun listApprovals (ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun listResumableRuns (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun listRuns (ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

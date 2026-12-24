@@ -53,11 +53,16 @@ internal class LoopRun(
     val limitNames: Map<String, String> = emptyMap(),
     /** Reads the whole text of the cut output that a step of this run keeps; null for a run whose store holds no steps of it. */
     val keptOutput: (suspend (StepKey) -> String?)? = null,
+    /** The token limits over every run that this run's model calls count toward, those of the runs above it first. */
+    val storedBudgets: List<StoredBudget> = emptyList(),
 ) : KaitRun(runId) {
     /** How each of the model's calls ended, and the child runs they handed work to. */
     val calls: RunCalls = RunCalls()
 
-    /** The calls, by operation id, that the counter of a tool call limit already held when the turn was resumed. */
+    /** How often each call, by operation id, was counted in the counter of a tool call limit. */
+    val passes: MutableMap<Pair<String, String>, Int> = ConcurrentHashMap()
+
+    /** The calls, by operation id, that a resumed turn counted before their middleware runs again. */
     val alreadyCounted: MutableSet<Pair<String, String>> = ConcurrentHashMap.newKeySet()
 
     /** What this run spent so far, its own child runs included. */
