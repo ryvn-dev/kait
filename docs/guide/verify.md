@@ -6,16 +6,16 @@ experimental. Every Kotlin snippet on this page compiles in the repository's bui
 
 Rules:
 
-1. Build **everything the application keeps in memory inside `app`**. It is called again after every stop.
-2. Give the agent the `store` of that block, and let its write tools call **`system.act(key)`** with the idempotency key
-   the handler got, in place of the real system. Settle an unknown write with `system.find(key)`.
+1. Build everything the application keeps in memory inside `app`. It is called again after every stop.
+2. Give the agent the `store` of that block, and let its write tools call `system.act(key)` with the idempotency key the
+   handler got, in place of the real system. Settle an unknown write with `system.find(key)`.
 3. Script the model with `FakeModel.byRound` or `FakeModel.byPrompt`. `FakeModel.ofSteps` begins again after a restart.
-4. Put **one request into each `call`**, with the same business id each time: a caller who got no answer asks again.
+4. Put one request into each `call`, with the same business id each time: a caller who got no answer asks again.
 5. A `call` that returns says "done" and one that throws says "not done, or not known". `recover` throws while a write is
    open whose outcome is unknown.
 6. Run it in `runTest`, where delays take no time. In `runBlocking` every retry really waits, so the search ends after 60
-   seconds with pairs left over; use it only for an application that needs real threads or a real database.
-7. A pass says that no counterexample was found in the histories it counts. Read the list "Not searched" below it.
+   seconds with pairs left over. Use `runBlocking` only for an application that needs real threads or a real database.
+7. A pass says that no counterexample was found in the histories it counts. Read the list "Not searched" in its report.
 
 ## The test
 
@@ -41,8 +41,8 @@ private fun bank(system: CountingSystem) = object : Bank {
 private fun payingModel() = FakeModel.byRound(FakeStep.toolCall("pay", """{"id":"p1"}"""), FakeStep.reply("Done."))
 ```
 
-That is all it needs: how to build the application on a store, what its callers do, and what it does when it comes up.
-It runs some 800 histories in a few seconds.
+The test says how to build the application on a store, what its callers do, and what it does when it comes up. It runs
+some 800 histories in a few seconds.
 
 ## A counterexample
 
@@ -86,7 +86,7 @@ tasks.test {
 ## Keep a found history as a test
 
 Leave the history in `replay` once the application is corrected. It runs first, and the search goes on after it. With
-`budget = 0` only the replayed histories run, and their steps are printed also when they pass:
+`budget = 0` only the replayed histories run, and their steps are printed even when they pass:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#replay -->
 ```kotlin
@@ -104,14 +104,14 @@ verifyWrites(
 
 A history names its faults by the event they come at: `late@act#1` is the first outside call, `stop-after@StepStart#2` the
 second start of a write, `again@approve#1` the first `approve`. It stays valid until the scenario no longer has that
-event; then the test fails and says so.
+event. Then the test fails and says so.
 
 ## A recovery that passes
 
 The hard part is the write whose outcome is unknown. The outside system may still be working on it, so its "not found" is
 no answer until the call can no longer land
-([durable steps](../durable-steps.md#when-the-other-system-has-no-record-of-it)). The exception carries the two facts to
-decide by:
+([durable steps](../durable-steps.md#when-the-other-system-has-no-record-of-it)). The exception carries the two facts you
+need to decide:
 
 - `startedHere` is true when this very `start` or `resume` sent the call. That one throws `StepOutcomeUnknown` at once.
 - `leaseUntil` is the last moment the call could be sent. A resume that finds the write already started throws
@@ -195,7 +195,7 @@ class Payouts(private val store: ExecutionStore, private val bank: Bank, chatMod
 The search needs three things handed in: the store, the outside system and the model. An application that builds them
 itself changes in these lines, and its production code passes what it built before.
 
-**The store.** Every agent of the application uses the one it is given:
+Every agent of the application uses the store it is given:
 
 ```diff
 -class Payouts(private val bank: Bank, chatModel: ChatModel) {
@@ -205,7 +205,7 @@ itself changes in these lines, and its production code passes what it built befo
          executionStore = store
 ```
 
-**The outside system.** Put the calls that write, and the question that settles a write, behind an interface; in the test
+Put the calls that write to the outside system, and the question that settles a write, behind an interface. In the test
 they are `system.act(key)` and `system.find(key)`. The key is the one the tool's handler gets:
 
 ```diff
@@ -224,7 +224,7 @@ they are `system.act(key)` and `system.find(key)`. The key is the one the tool's
 If the real system cannot be asked by key, nothing can settle an unknown payment by itself. Leave `find` out, keep the
 write open and let `recover` throw, so that a person looks.
 
-**The model.** Take a `ChatModel`, so that the test can pass a `FakeModel`:
+For the model, take a `ChatModel`, so that the test can pass a `FakeModel`:
 
 ```diff
 -        model = openAi("gpt-6-luna")
@@ -233,28 +233,28 @@ write open and let `recover` throw, so that a person looks.
 
 The search runs with these three. What it can find, and whether the application passes, also depends on these:
 
-- **The run id comes from the business id.** With a random one, a caller who asks again starts a second run:
+- The run id comes from the business id. With a random one, a caller who asks again starts a second run:
 
     ```diff
     -agent.start("Pay $id.", runId = UUID.randomUUID().toString(), owner = owner)
     +if (store.loadRun(id) == null) agent.start("Pay $id.", runId = id, owner = owner)
     ```
 
-- **Something resumes the runs a stopped process left.** Without a `recover`, a write that was started stays open, and
+- Something resumes the runs a stopped process left. Without a `recover`, a write that was started stays open, and
   the search reports it.
-- **Its own tables survive a stop.** Make them new in `createStore`, which runs once for each history, and hand them to
-  `app` through a variable of the test. A map made in `app` is lost at every stop.
-- **Its own clock is the store's.** Pass `clock` of the `app` block to code that reads the time, or leases and
-  expiries pass for Kait and not for the application.
-- **Call its service functions, not its routes.** A `call` is what one HTTP request does, without the server.
-- **Real threads or a real database need `runBlocking`** (rule 6). `JdbcExecutionStore` takes the clock too:
+- The application's own tables survive a stop. Make them new in `createStore`, which runs once for each history, and
+  hand them to `app` through a variable of the test. A map made in `app` is lost at every stop.
+- The application's own clock is the store's. Pass `clock` of the `app` block to code that reads the time, or leases
+  and expiries pass for Kait and not for the application.
+- Call the application's service functions, not its routes. A `call` is what one HTTP request does, without the server.
+- Real threads or a real database need `runBlocking` (rule 6). `JdbcExecutionStore` takes the clock too:
   `JdbcExecutionStore(source, JdbcDialect.Sqlite, clock = clock).also { it.createSchema() }`, over an empty database for
   each history. Without `clock` its leases and approvals never run out in the search.
 
 ## What it tries
 
-First the scenario without a fault, which must succeed. Then every history with one of these faults, then those with two,
-up to `budget` histories in all:
+The search first runs the scenario without a fault, which must succeed. Then it runs every history with one of these
+faults, then those with two, up to `budget` histories in all:
 
 | Fault | What happens |
 |---|---|
@@ -276,21 +276,24 @@ again.
 
 ## What it checks
 
-- One idempotency key takes effect once. Pass `keyLifetime = 24.hours` when the real system drops a repeated key for that
-  long; without it every repeated call counts.
-- The same business write is not made under two keys. A history with more effects than the one without a fault breaks this
-  when a tool or durable step takes effect again with the same arguments, where the history without a fault does not ask
-  for that write, or when a call that is made again after its writes took effect writes again in another run. Say
-  `repeatable("change_address")` in the scenario when a second such write changes nothing. Any other additional write is
-  counted in the report of a pass and breaks no rule: add an `invariant` for a limit over several writes.
+- One idempotency key takes effect once. If the real system drops a repeated key for a limited time, pass that time, such
+  as `keyLifetime = 24.hours`. Without it every repeated call counts.
+- The same business write is not made under two keys. When a second such write changes nothing, say
+  `repeatable("change_address")` in the scenario. A history with more effects than the one without a fault breaks this
+  rule in two cases:
+    - A tool or durable step takes effect again with the same arguments, where the history without a fault does not ask
+      for that write.
+    - A call that is made again after its writes took effect writes again in another run.
+- Any other additional write is counted in the report of a pass and breaks no rule. For a limit over several writes, add
+  an `invariant`.
 - A write stored as failed took no effect, and one stored as completed took effect.
 - A started write ends as completed or failed, or the last call or `recover` throws.
 - A call does not give the answer it gives when all is done while the end of its write is not stored. An answer given
   while a run waits for a person is not taken for "done", nor for one about a write of an earlier run that the call left
   alone. What such an answer says of the open write is for an `invariant` to check.
 - A call ends although the outside system never answers.
-- Your own rules: `invariant("at most one payout is made") { ... }`, checked at the end of every history. Put the
-  numbers into the check's message, `assertTrue(paid <= 100, "$paid was paid")`: the report prints it, with the write
+- Your own rules hold: `invariant("at most one payout is made") { ... }`, checked at the end of every history. Put the
+  numbers into the check's message, `assertTrue(paid <= 100, "$paid was paid")`. The report prints it, with the write
   that broke the rule. A limit that the application checks for each call needs such a rule, with a model scripted to
   split the amount.
 
@@ -300,14 +303,14 @@ wrong.
 
 ## What it cannot show
 
-- **More faults than two at once**, and pairs beyond the budget. The report counts what it left out.
-- **A real kill of the process.** The stopped code still unwinds here, so its `finally` blocks run. Keep one test that
-  kills a process.
-- **Two processes, or two calls, at the same time.** One call runs after the other.
-- **An outside call that takes effect after the lease of its write.** The search makes none, so it does not notice a
-  recovery that believes "not found" too soon after the lease. Yours has to add the time the outside system takes.
-- **Other systems.** Faults come at the store and at `system`. What else survives a stop, such as the application's own
-  database, is made in `createStore`, which is called once for each history, and never fails.
-- **The real outside system.** `system` does what this page says. Whether the real one looks up a key as `find` does is for
-  you to check.
-- **What a real model would ask for.** The scripted model asks for the same calls each time.
+- The search tries no more than two faults at once, and no pairs beyond the budget. The report counts what it left out.
+- It does not really kill the process. The stopped code still unwinds here, so its `finally` blocks run. Keep one test
+  that kills a process.
+- It does not run two processes, or two calls, at the same time. One call runs after the other.
+- It makes no outside call that takes effect after the lease of its write, so it does not notice a recovery that believes
+  "not found" too soon after the lease. Yours has to add the time the outside system takes.
+- It puts no faults into other systems. Faults come at the store and at `system`. What else survives a stop, such as the
+  application's own database, is made in `createStore`, which is called once for each history, and never fails.
+- It does not test the real outside system. `system` does what this page says. Whether the real one looks up a key as
+  `find` does is for you to check.
+- It does not show what a real model would ask for. The scripted model asks for the same calls each time.
