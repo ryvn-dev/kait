@@ -37,7 +37,6 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.time.Clock
@@ -50,7 +49,8 @@ import java.util.Base64
  * (API and engine) for your tests: kait-test is compiled against JUnit Jupiter API 5.10 but does not bring it, so
  * `FakeModel` users get no JUnit. Override [openSameStorage] to return a store on a new connection or data source over the same storage, so
  * the concurrency and restart cases cross instances. Hooks run on the test thread; [disposeStore] runs after every
- * case, including failures, and a hook exception fails the case.
+ * case, including failures, and a hook exception fails the case. A store that does not implement `listRuns` passes the case
+ * about it when every such call throws KAIT-E245, as the default does.
  */
 @ExperimentalKaitApi
 public abstract class ExecutionStoreContract {
@@ -841,11 +841,17 @@ public abstract class ExecutionStoreContract {
     @Test
     public fun `listing runs pages through all of them, finished ones too, and each filter narrows the list`(): Unit = runBlocking {
         fun ids(runs: List<RunSnapshot>): List<String> = runs.map { it.runId }
-        try {
-            store.listRuns(limit = 1)
+        suspend fun codeOf(list: suspend () -> List<RunSnapshot>): String? = try {
+            list()
+            null
         } catch (refused: KaitConfigurationException) {
-            assumeTrue(refused.code != "KAIT-E245", "This store does not implement listRuns.")
-            throw refused
+            refused.code
+        }
+        // A store that cannot list its runs says so whatever it is asked: an empty list would read as "there is none".
+        if (codeOf { store.listRuns(limit = 1) } == "KAIT-E245") {
+            assertEquals("KAIT-E245", codeOf { store.listRuns(limit = 10, status = RunStatus.Finished) })
+            assertEquals("KAIT-E245", codeOf { store.listRuns(limit = 10, idempotencyKey = "order-7") })
+            return@runBlocking
         }
         suspend fun paid(runId: String, status: RunStatus, vararg keys: String): Long {
             var version = store.saveRun(runId, RunStatus.Running, state(runId), RunSnapshot.NO_VERSION)

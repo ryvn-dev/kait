@@ -97,7 +97,7 @@ pre-release: the API may change in any 0.x version.
 - `ExecutionStore.listRuns` (experimental) lists runs, finished ones too,
   by status and by the idempotency key of a write. Your own store keeps
   compiling and refuses the call with KAIT-E245 until it implements it;
-  `ExecutionStoreContract` has a test for it and skips it until then. A
+  `ExecutionStoreContract` has a test for it, which such a store passes. A
   write of 0.2.0-alpha.2 is found by its key once `migrateSchema()` has
   filled the columns of its step.
 - `Agent.failedRun` (protected, experimental, for runtimes) puts the calls
