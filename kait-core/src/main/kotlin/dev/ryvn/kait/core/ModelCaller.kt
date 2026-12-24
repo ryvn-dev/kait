@@ -95,12 +95,13 @@ internal class ModelCaller<C>(
         val lastProvider = java.util.concurrent.atomic.AtomicReference<ModelResponse?>(null)
         val budgets = chain.filterIsInstance<BudgetMiddleware<*>>()
         val charged = java.util.concurrent.atomic.AtomicBoolean(false)
-        // The call's events in its run's record, when the run keeps one; recorded before the provider is asked.
-        val trace = (currentCoroutineContext()[KaitRun] as? LoopRun)?.recorder?.let { ModelTrace(it, request.step) }
-        trace?.started()
+        // The call's events in its run's record, when the run keeps one; its start, with the tools the request has after
+        // every middleware, is recorded before the provider is asked.
+        val trace = (currentCoroutineContext()[KaitRun] as? LoopRun)?.recorder?.let { ModelTrace(it, request) }
         val provider: suspend (ModelRequest) -> ModelResponse = { req ->
             currentCoroutineContext().ensureActive()
             onSent(req)
+            trace?.started(req)
             RunBudget.check()
             // A child run asks its model only while every run above it is still held by this worker.
             currentCoroutineContext()[ChildAncestry]?.check()
@@ -157,6 +158,7 @@ internal class ModelCaller<C>(
                 val next = handler
                 handler = { req ->
                     onSent(req)
+                    trace?.passedOn = req
                     mw.wrapModelCall(req, context) { inner -> entered.run { next(inner) } }
                 }
             }

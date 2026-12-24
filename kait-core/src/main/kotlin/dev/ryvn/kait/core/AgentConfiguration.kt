@@ -22,6 +22,9 @@ import kotlinx.serialization.json.put
 /** What a run's agent is set up as: [document], the agent's manifest, under the [hash] of its content that names it. */
 internal class AgentConfiguration(val document: JsonObject) {
     val hash: String = canonicalArgumentsHash(document).removePrefix("sha256:")
+
+    /** The names of the agent's tools, in the order a request offers them. */
+    val tools: List<String> = document.getValue("tools").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
 }
 
 /**
