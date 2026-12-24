@@ -413,9 +413,85 @@ group_a() {
 }
 
 ### GROUP D
+#
+# Needs the network for the Gradle wrapper, the dependencies of the build, two image pulls and one `pip install` in the
+# image of examples/code-chart; whatever is there already is not fetched again. The programs under test have no network.
+# Two tests wait for a deadline of about a minute each. Two others need a daemon with the runsc runtime or with a user
+# namespace, and are skipped on any other.
+# Exit 0: every test passed. Exit 1: a test failed, or the build did. Exit 3: nothing failed, but a test was skipped.
+
+pull_if_absent() {
+    docker image inspect "$1" >/dev/null 2>&1 || docker pull "$1" || stop "'docker pull $1' failed, so no test was run."
+}
+
+# Prints "passed failed skipped" for the JUnit XML files named, whose root element Gradle writes on one line.
+count_results() {
+    cat "$@" /dev/null | awk '
+        function number(key) { return match($0, " " key "=\"[0-9]+\"") ? substr($0, RSTART + length(key) + 3, RLENGTH - length(key) - 4) + 0 : 0 }
+        /^<testsuite / { tests += number("tests"); skipped += number("skipped"); failed += number("failures") + number("errors") }
+        END { printf "%d %d %d\n", tests - failed - skipped, failed, skipped }'
+}
 
 group_d() {
-    echo "GROUP D: not in this commit"
+    require_jdk
+    local root log status passed failed skipped other_passed other_failed other_skipped file module chart
+    root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P) || stop "the repository root was not found; no test was run."
+    [ -f "$root/gradlew" ] || stop "$root holds no gradlew, so this is not a checkout; no test was run."
+    module="$root/kait-tools-code/build/test-results/test"
+    chart="$root/examples/code-chart/build/test-results/test"
+
+    pull_if_absent python:3.13-alpine
+    pull_if_absent python:3.13-slim
+    docker build -t kait-code-chart:1 "$root/examples/code-chart" ||
+        stop "'docker build -t kait-code-chart:1 examples/code-chart' failed, so no test was run."
+
+    mkdir -p "$root/kait-tools-code/build" || stop "$root/kait-tools-code/build cannot be written; no test was run."
+    log="$root/kait-tools-code/build/docker-tests.log"
+    cat >"$WORK/logging.gradle" <<'GRADLE'
+allprojects {
+    tasks.withType(Test).configureEach {
+        testLogging {
+            events 'passed', 'failed', 'skipped'
+            exceptionFormat = 'full'
+            showStandardStreams = true
+        }
+    }
+}
+GRADLE
+    # Results of an earlier run must not be counted as this one's.
+    rm -f "$module"/TEST-*.xml "$chart"/TEST-*.xml
+    # --rerun: the daemon is no input Gradle knows of, so an earlier result would count as up to date.
+    (cd "$root" && KAIT_TEST_DOCKER=required ./gradlew --console=plain --continue --init-script "$WORK/logging.gradle" \
+        :kait-tools-code:test --rerun :examples:code-chart:test --rerun) 2>&1 | tee "$log"
+    status=${PIPESTATUS[0]}
+
+    local d_files=() other_files=()
+    for file in "$module"/TEST-*.xml "$chart"/TEST-*.xml; do
+        [ -f "$file" ] || continue
+        case ${file##*/} in
+            TEST-*.Docker*Test.xml) d_files+=("$file") ;;
+            *) other_files+=("$file") ;;
+        esac
+    done
+    read -r passed failed skipped < <(count_results ${d_files[@]+"${d_files[@]}"})
+    read -r other_passed other_failed other_skipped < <(count_results ${other_files[@]+"${other_files[@]}"})
+
+    echo
+    echo "What the tests saw:"
+    cat ${d_files[@]+"${d_files[@]}"} /dev/null | sed -n 's/^.*\(D [A-Za-z]*: OBSERVED .*\)$/\1/p' | sort -u
+    echo
+    echo "Skipped:"
+    cat ${d_files[@]+"${d_files[@]}"} /dev/null | sed -n 's/^.*<skipped message="\([^"]*\)".*$/\1/p' |
+        sed 's/^.*Assumption failed: //; s/&apos;/'"'"'/g; s/&quot;/"/g; s/&gt;/>/g; s/&lt;/</g; s/&amp;/\&/g'
+    echo
+    echo "Log: $log"
+    echo "Tests of the module that need no daemon: $other_passed passed, $other_failed failed, $other_skipped skipped"
+    echo "GROUP D: $passed passed, $failed failed, $skipped skipped"
+    if [ "$status" -ne 0 ] || [ "$failed" -ne 0 ] || [ "$passed" -eq 0 ]; then
+        [ "$failed" -ne 0 ] || echo "The build ended with exit code $status; see the log."
+        exit 1
+    fi
+    [ "$skipped" -eq 0 ] || exit 3
 }
 
 [ "$#" -le 1 ] || usage
