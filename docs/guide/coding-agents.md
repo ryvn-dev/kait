@@ -32,7 +32,7 @@ Ask your agent: "Use the kait server. What does KAIT-E133 mean, and what do I do
   Give your agent its address: "Read https://ryvn-dev.github.io/kait/llms.txt first and follow the links you need."
 - Every page is also plain Markdown: add `index.md` to its address, as in
   `https://ryvn-dev.github.io/kait/guide/tools/index.md`.
-- After 0.2.0-alpha.2 every jar holds its module's public API as text, so your agent can read the API of the version you
+- From 0.3.0-alpha.1 every jar holds its module's public API as text, so your agent can read the API of the version you
   use from the dependency itself: [where it is](../modules.md#modules).
 - On the site, the row above the title of a page copies its Markdown or opens a conversation about it.
 

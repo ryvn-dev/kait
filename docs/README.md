@@ -6,8 +6,8 @@ This index lists every page, by kind. If you are new here, start with the [quick
 
 ## Get started
 
-- [Quickstart](quickstart.md): from an empty directory to an answer, then a first tool, streaming, and a test without
-  a key
+- [Quickstart](quickstart.md): from an empty directory to an agent and its test without a key, then a real model, a first
+  tool and streaming
 - [Use Kait with a coding agent](guide/coding-agents.md): let your coding agent read this documentation, with a server or
   without one
 - [MCP server](mcp.md): one command that gives Claude Code, Cursor, VS Code, Codex or OpenCode a search of these pages

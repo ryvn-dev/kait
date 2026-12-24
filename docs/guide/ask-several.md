@@ -61,7 +61,7 @@ suspend fun reviewAndFile(
 ```
 
 Add `implementation("io.github.ryvn-dev:kait-strategies:$kaitVersion")`, at the version of your other Kait modules. It is
-on Maven Central after 0.2.0-alpha.2. The scope needs an execution store.
+on Maven Central from 0.3.0-alpha.1. The scope needs an execution store.
 
 - **A later entry returns what was kept.** Once the kept keys are stored, they and their answers are returned and
   nobody is asked. Before that, a reviewer whose answer is stored is not asked again and counts first; the others are

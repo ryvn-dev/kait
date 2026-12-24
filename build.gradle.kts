@@ -19,7 +19,7 @@ plugins {
 
 allprojects {
     group = "io.github.ryvn-dev"
-    version = "0.2.0-alpha.2"
+    version = "0.3.0-alpha.1"
 
     repositories {
         mavenCentral()

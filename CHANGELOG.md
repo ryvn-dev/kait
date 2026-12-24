@@ -4,7 +4,100 @@ All notable changes to Kait are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Kait is
 pre-release: the API may change in any 0.x version.
 
-## [Unreleased]
+## [0.3.0-alpha.1] - 2026-12-25
+
+Nine experimental modules and `kait-bom` are on Maven Central for the
+first time with this version. Over 0.2.0-alpha.2 it also adds turns as
+steps of a plan, stopping a run, limits over every run, files that a
+tool hands over, tool search, two searches in `kait-test` for the tests
+of an agent that writes, and a documentation server for coding agents.
+When you upgrade from 0.1.0-alpha.1, read the Upgrading part of
+0.2.0-alpha.1 below first.
+
+### Upgrading
+
+Code written against 0.2.0-alpha.2 needs the changes below. Recompile
+when you upgrade: binary compatibility between 0.x releases is not
+promised. The entries under Added, Changed and Fixed say more about
+each.
+
+#### Order of an upgrade with JDBC tables
+
+An application that keeps no runs or conversations in `kait-store-jdbc`
+can skip this part.
+[Upgrading JDBC tables](docs/compatibility.md#upgrading-jdbc-tables) has
+every step, with a query that counts the open turns by format.
+
+1. Back up all tables of the stores, taken together. Going back after
+   step 3 needs that backup.
+2. Stop every process of a version earlier than 0.2.0-alpha.2. Those of
+   0.2.0-alpha.2 that are already running may go on.
+3. From one process of this version, call `migrateSchema()` once on each
+   JDBC store, before `createSchema()`. Until then `createSchema()`
+   refuses the execution tables of 0.2.0-alpha.2 with KAIT-E217. After
+   it, a process of 0.2.0-alpha.2 that starts is refused with KAIT-E217.
+4. Go on with a turn that this version has worked on in a process of
+   this version. 0.2.0-alpha.2 refuses it with KAIT-E138 and changes
+   nothing. A worker of 0.2.0-alpha.2 does not look for a request of
+   `stopRun`, and it does not count a call for `limitTotal`.
+5. When the last process of 0.2.0-alpha.2 has ended, call
+   `migrateSchema()` again. Until then `listRuns(idempotencyKey = ...)`
+   does not find the writes those processes stored.
+
+What is stored, and in which format:
+
+| Stored | 0.2.0-alpha.2 | 0.3.0-alpha.1 | Moved by |
+|---|---|---|---|
+| Execution tables of `kait-store-jdbc` | version 6 | version 7 | `JdbcExecutionStore.migrateSchema()` |
+| Conversation tables of `kait-store-jdbc` | version 2 | version 2 | nothing to move |
+| Turns of `start` and `resume` | format 5 | format 6; formats 2 to 5 are read | the next step of the turn |
+| Run records | format 1 | format 2; format 1 is read | the first event this version adds |
+
+#### Calls to change
+
+- A `when` over a `Turn` without an `else` needs a branch for the new
+  case `Turn.Stopped` (experimental).
+- A `ChatModel` of your own that already has a `modelName` property must
+  mark it `override`, and needs the opt-in to `ExperimentalKaitApi` for
+  that.
+- Code that calls `requireApproval` with `onlyWhen` (experimental)
+  compiles as before, and has to be compiled again.
+- An `ExecutionStore` of your own (experimental) keeps compiling. It
+  refuses what it does not implement yet, each with its own code: runs
+  by status or key (KAIT-E245), the configurations of a run (KAIT-E246),
+  files without a `fileStore` (KAIT-E247), limits over every run
+  (KAIT-E249), the whole text of a cut output (KAIT-E251), a request to
+  stop (KAIT-E252) and a note on a decision (KAIT-E253). A store that
+  wraps another has to forward `stepOutput`, and one written as
+  `ExecutionStore by inner` has to be compiled again. Run
+  `ExecutionStoreContract` from `kait-test` against it.
+- A runtime of your own that calls the protected `Agent.needsPerson`
+  (experimental) passes it the turn's earlier calls, and it suspends.
+- Only if you built the unpublished modules from source: an `allow`
+  passed by position to `mcpTools`, `pinnedMcpTools` or
+  `openTelemetryListener`, and not as the last lambda, needs its name.
+  `searchToolsContract` takes the index as its first argument. An
+  application built against the MCP Kotlin SDK 0.16.0 has to be compiled
+  again.
+
+#### Behaviour that changed
+
+A selection; the entries marked "stable API behaviour" and those under
+Changed have the rest.
+
+- An agent sends its model at most 80,000 characters of one tool's
+  output. Set `maxToolOutputChars = null` (experimental) to send
+  everything as before.
+- A model attempt that failed counts in `usage` and in budgets, so a run
+  whose attempts fail can reach its budget earlier.
+- A cancelled run starts nothing new after code that blocked its thread.
+  A write stopped before its handler was called ends `Cancelled`, not
+  `Unknown`.
+- `AgentListener.onToolCall` is called for a read after every
+  `wrapToolCall` middleware returned.
+- `toString()` of a Kait exception ends with the address of its entry in
+  the error reference, and the texts of several messages changed. Compare
+  `code`; `message` has no address.
 
 ### Added
 
@@ -450,7 +543,7 @@ pre-release: the API may change in any 0.x version.
   (experimental) to another one, or to `null` to send everything as
   before. With `toolOutputLimitMiddleware` too, the smaller limit applies
   ([docs/guide/tools.md](docs/guide/tools.md#a-long-output)).
-- `kait-mcp`, which stays unpublished, is built on the MCP Kotlin SDK
+- `kait-mcp` is built on the MCP Kotlin SDK
   0.17.0 (was 0.16.0). Its own functions keep their signatures. The SDK
   changed its result types, so an application built against 0.16.0 has
   to be compiled again with `kait-mcp`: a mix of the two fails with
@@ -554,7 +647,8 @@ pre-release: the API may change in any 0.x version.
   `wrapModelCall` middleware has passed the request on, and says in
   `offered` which tools the model got when they are not the agent's.
 - A `ChatModel` of your own that already has a `modelName` property must
-  mark it `override`.
+  mark it `override`, and needs the opt-in to `ExperimentalKaitApi` for
+  that.
 - A call of a turn whose approval expired has its refusal stored in its
   step, as a denied one has. Only the turn's own state held it.
 - A timeout of `withDeadline` or of `readChildren` now names that bound and

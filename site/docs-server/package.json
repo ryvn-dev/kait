@@ -1,6 +1,6 @@
 {
   "name": "@ryvn-dev/kait",
-  "version": "0.2.0-alpha.2",
+  "version": "0.3.0-alpha.1",
   "description": "The documentation of Kait, the Kotlin library for AI agents, as an MCP server for coding agents",
   "keywords": [
     "mcp",

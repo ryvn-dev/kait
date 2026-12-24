@@ -30,7 +30,7 @@ for the experimental parts.
 
 ### The public API as text
 
-After 0.2.0-alpha.2 each jar and sources jar also holds its public API as text, one declaration per line:
+From 0.3.0-alpha.1 each jar and sources jar also holds its public API as text, one declaration per line:
 `META-INF/kait/<artifactId>.api.txt` (`kait-api.api.txt` in `kait-api`). A coding agent can read it without a network.
 
 ### Names on the Java module path
@@ -55,27 +55,27 @@ Turn routes (`kaitTurns`), run observation routes (`kaitRuns`) and a route that 
 
 ### `kait-mcp`
 
-Experimental. Needs a Kotlin 2.3 compiler or newer. On Maven Central after 0.2.0-alpha.2, not in the default `kait`
+Experimental. Needs a Kotlin 2.3 compiler or newer. On Maven Central from 0.3.0-alpha.1, not in the default `kait`
 artifact ([MCP tools](guide/tools.md#mcp-tools-experimental)).
 
 ### `kait-otel`
 
-Depends on the OpenTelemetry API only. Experimental. On Maven Central after 0.2.0-alpha.2, not in the default `kait`
+Depends on the OpenTelemetry API only. Experimental. On Maven Central from 0.3.0-alpha.1, not in the default `kait`
 artifact ([tracing](guide/tracing.md)).
 
 ### `kait-rag`
 
-No embeddings or vector store of its own. Experimental. On Maven Central after 0.2.0-alpha.2, not in the default `kait` artifact
+No embeddings or vector store of its own. Experimental. On Maven Central from 0.3.0-alpha.1, not in the default `kait` artifact
 ([guide](guide/retrieval.md)).
 
 ### `kait-rag-langchain4j`
 
-You bring the store and the model. Experimental. On Maven Central after 0.2.0-alpha.2, not in the default
+You bring the store and the model. Experimental. On Maven Central from 0.3.0-alpha.1, not in the default
 `kait` artifact ([guide](guide/retrieval.md#an-index-in-a-langchain4j-store)).
 
 ### `kait-rag-pdf`
 
-Scanned, locked, damaged and oversized files are told apart. Experimental. On Maven Central after 0.2.0-alpha.2, not in
+Scanned, locked, damaged and oversized files are told apart. Experimental. On Maven Central from 0.3.0-alpha.1, not in
 the default `kait` artifact ([module README](../kait-rag-pdf/README.md)).
 
 ### `kait-store-jdbc`
@@ -86,30 +86,30 @@ Not in the default `kait` artifact. Bring your own JDBC driver. On Maven Central
 ### `kait-strategies`
 
 `readChildren` asks several read-only branches at once and stores which answers were kept, so a restart goes on with the
-same ones. Experimental. On Maven Central after 0.2.0-alpha.2, not in the default `kait` artifact
+same ones. Experimental. On Maven Central from 0.3.0-alpha.1, not in the default `kait` artifact
 ([Ask several, keep n](guide/ask-several.md)). A plan whose steps write needs `turnStep`, which is on the run scope itself
 and needs no extra module ([Run a plan](guide/run-a-plan.md)).
 
 ### `kait-tools-code`
 
 Files go in and come back. Needs a Docker daemon. The kernel is shared, so read what it does not isolate. Experimental. On
-Maven Central after 0.2.0-alpha.2, not in the default `kait` artifact ([code tools](guide/code-tools.md)).
+Maven Central from 0.3.0-alpha.1, not in the default `kait` artifact ([code tools](guide/code-tools.md)).
 
 ### `kait-tools-sheets`
 
 Tools over a workbook or CSV file a user uploaded: the model reads its sheets, and `importTo` makes a SQLite database of
-it for the SQL tools; bring your own JDBC driver for that. Experimental. On Maven Central after 0.2.0-alpha.2, not in the
+it for the SQL tools; bring your own JDBC driver for that. Experimental. On Maven Central from 0.3.0-alpha.1, not in the
 default `kait` artifact
 ([uploaded sheets](../kait-tools-sheets/README.md)).
 
 ### `kait-tools-sql`
 
-It cannot write. Bring your own JDBC driver. Experimental. On Maven Central after 0.2.0-alpha.2, not in the default
+It cannot write. Bring your own JDBC driver. Experimental. On Maven Central from 0.3.0-alpha.1, not in the default
 `kait` artifact ([SQL tools](guide/sql-tools.md)).
 
 ### `kait-bom`
 
-On Maven Central after 0.2.0-alpha.2.
+On Maven Central from 0.3.0-alpha.1.
 
 ## One version for all modules
 

@@ -7,7 +7,7 @@
 - `openAi` reads the key from `OPENAI_API_KEY`.
 - Names marked experimental need `@file:OptIn(ExperimentalKaitApi::class)`, or for the whole module
   `kotlin { compilerOptions { optIn.add("dev.ryvn.kait.ExperimentalKaitApi") } }` in `build.gradle.kts`.
-- After 0.2.0-alpha.2 each jar holds its module's public API as text: `META-INF/kait/<artifactId>.api.txt`.
+- From 0.3.0-alpha.1 each jar holds its module's public API as text: `META-INF/kait/<artifactId>.api.txt`.
 - The links below are plain Markdown. The same address without `index.md` is the page for people.
 
 The smallest agent:

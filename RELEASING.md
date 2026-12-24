@@ -30,7 +30,7 @@ of its own, `api` dependencies on `kait-core`, `kait-middleware`, and
 others one version. `kait-api` arrives with `kait-core`; everything
 from `kait-ktor` on is not part of `kait`. `kait-store-jdbc`
 (published from 0.2.0-alpha.2 on) and the modules after it in this
-list (published after 0.2.0-alpha.2) are experimental, `kait-bom`
+list (published from 0.3.0-alpha.1 on) are experimental, `kait-bom`
 apart. The POMs of `kait-store-jdbc`, `kait-tools-sheets` and
 `kait-tools-sql` name no JDBC driver and that of `kait-otel` no
 OpenTelemetry SDK; these stay the application's own dependencies.

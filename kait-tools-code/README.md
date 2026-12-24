@@ -15,7 +15,7 @@ image, the refusals and what a restart does.
 ## Add it
 
 At the version of your other Kait modules. It is on Maven Central
-after 0.2.0-alpha.2 and is not part of `kait`. It brings no Docker library:
+from 0.3.0-alpha.1 and is not part of `kait`. It brings no Docker library:
 the `docker` command and a Linux Docker daemon are the machine's.
 
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->

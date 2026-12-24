@@ -12,7 +12,7 @@
 
 AI agents in ordinary Kotlin.
 
-> Status: alpha. `0.2.0-alpha.2` is on Maven Central, and the API may change before 1.0.
+> Status: alpha. `0.3.0-alpha.1` is on Maven Central, and the API may change before 1.0.
 > This page describes that version. The [changelog](CHANGELOG.md) lists what to change when you upgrade.
 
 Kait is a Kotlin library for building AI agents. You write a function, a few data classes and your tools. Kait runs the
@@ -21,10 +21,93 @@ even when a write may or may not have gone through.
 
 The documentation is at <https://ryvn-dev.github.io/kait/>.
 
-## Install and run the smallest agent
+## Run it without a key
 
-You need JDK 17 or newer and Gradle. Oldest consumer Kotlin tested: 2.2.0. In an empty directory, create
-`src/main/kotlin/Main.kt`:
+This example needs no account and no API key: a scripted model stands in for the real one. The agent has one tool, which
+pays a payout, and the test looks for a way to pay twice. You need JDK 17 or newer and Gradle.
+Oldest consumer Kotlin tested: 2.2.0. In an empty directory, create `src/test/kotlin/PayoutsTest.kt`:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/payouts/PayoutsTest.kt -->
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.*
+import dev.ryvn.kait.core.*
+import dev.ryvn.kait.test.*
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.Serializable
+import kotlin.test.Test
+
+@Serializable
+data class Payout(val id: String)
+
+fun payoutAgent(chatModel: ChatModel, store: ExecutionStore, bank: suspend (key: String) -> String) = createAgent {
+    model = chatModel
+    executionStore = store
+    tools {
+        writeTool<Payout>(
+            "pay",
+            "Pays a payout.",
+            allow = { payout, _ -> if (payout.id == "p1") ToolDecision.Allow else ToolDecision.Deny("No such payout.") },
+            repeat = WriteRepeat.NewWrite,
+        ) { _, _, key -> bank(key) }
+    }
+}
+
+class PayoutsTest {
+    private fun scriptedModel() = FakeModel.byRound(FakeStep.toolCall("pay", """{"id":"p1"}"""), FakeStep.reply("Paid."))
+
+    @Test
+    fun `no payout is made twice`() = runTest {
+        verifyWrites(
+            createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+            app = { payoutAgent(scriptedModel(), store, bank = { key -> system.act(key) }) },
+        ) {
+            call("pay") { agent ->
+                if (store.loadRun("p1") == null) agent.start("Pay p1.", runId = "p1") else agent.resume("p1", owner = null)
+            }
+        }
+    }
+}
+```
+
+This is the whole `build.gradle.kts`:
+
+<!-- illustrative: Gradle build file; the version is the release on Maven Central. -->
+```kotlin
+plugins {
+    kotlin("jvm") version "2.5.0"
+    kotlin("plugin.serialization") version "2.5.0"
+    application
+}
+repositories { mavenCentral() }
+dependencies {
+    implementation("io.github.ryvn-dev:kait:0.3.0-alpha.1")
+    testImplementation("io.github.ryvn-dev:kait-test:0.3.0-alpha.1")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    testImplementation(kotlin("test"))
+}
+application { mainClass.set("MainKt") }
+tasks.test {
+    useJUnitPlatform()
+    testLogging.showStandardStreams = true
+    testLogging.setExceptionFormat("full")
+}
+```
+
+`settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`. Then run `gradle test`. `verifyWrites`
+(experimental) stops the application at each change it stores, loses the bank's answers, repeats the request, and
+combines two of these. The test passes: it found no way to pay twice in 264 histories, and it lists what it did not try.
+
+Now make the mistake it looks for. In the tool, replace `bank(key)` with
+`try { bank(key) } catch (e: java.io.IOException) { bank(key) }`, which pays again when an answer is lost. The test fails
+and prints the history that pays twice, up to its last step:
+`The write with key "p1:0:0" takes effect, for the second time.`
+[Search for a history that writes twice](docs/guide/verify.md) has the test for an application of your own.
+
+## Run it with a real model
+
+In the same project, create `src/main/kotlin/Main.kt`:
 
 <!-- snippet: examples/hello/src/main/kotlin/Main.kt -->
 ```kotlin
@@ -40,39 +123,17 @@ suspend fun main() {
 }
 ```
 
-This is the whole `build.gradle.kts`:
-
-<!-- illustrative: Gradle build file; the version is the release on Maven Central. -->
-```kotlin
-plugins {
-    kotlin("jvm") version "2.5.0"
-    kotlin("plugin.serialization") version "2.5.0"
-    application
-}
-
-repositories { mavenCentral() }
-
-dependencies {
-    implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")
-}
-
-application { mainClass.set("MainKt") }
-```
-
-`settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`. Then set your OpenAI key and run the program.
-It prints one answer from the model:
+Then set your OpenAI key and run the program. It prints one answer from the model:
 
 ```bash
 export OPENAI_API_KEY=sk-...
 gradle run
 ```
 
-The [quickstart](docs/quickstart.md) goes on from here: what to do when it stops with an error, a first tool, a streamed
-answer, and a test that needs no key.
-
 ## What to read next
 
-- [Quickstart](docs/quickstart.md): this program step by step, then a first tool, streaming, and a test without a key
+- [Quickstart](docs/quickstart.md): both programs step by step, what to do when one stops with an error, a first tool
+  that reads, a streamed answer, and a test of a tool call
 - [Use Kait with a coding agent](docs/guide/coding-agents.md): give it the documentation to read
 - [Recipes](docs/README.md#recipes): one task and one whole program each, such as a chat endpoint or a tool call a person
   approves
