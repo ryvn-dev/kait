@@ -170,9 +170,11 @@ abstract class JdbcStepColumnsTest : StepColumnsContract() {
         }
         val index = "${tablePrefix}steps_by_key"
         val everyFilter = arrayOf("key" to "pay:1", "after" to "a", "status" to RunStatus.Running)
+        val pig = "\uD83D\uDC37"
 
-        for (asked in listOf(arrayOf("key" to "pay:1"), arrayOf("key" to "k".repeat(512)), everyFilter)) assertContains(plan(*asked), index)
-        for (asked in listOf(arrayOf("key" to "k".repeat(513)), arrayOf("after" to "a"), emptyArray())) assertFalse(index in plan(*asked))
+        for (key in listOf("pay:1", "k".repeat(512), pig.repeat(512))) assertContains(plan("key" to key), index)
+        assertContains(plan(*everyFilter), index)
+        for (asked in listOf(arrayOf("key" to "k".repeat(513)), arrayOf("key" to pig.repeat(513)), arrayOf("after" to "a"), emptyArray())) assertFalse(index in plan(*asked))
         assertEquals(listOf("many"), store().listRuns(10, "a", RunStatus.Running, "pay:1").map { it.runId })
     }
 

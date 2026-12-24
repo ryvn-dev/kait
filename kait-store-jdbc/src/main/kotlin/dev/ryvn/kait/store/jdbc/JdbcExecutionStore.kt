@@ -710,7 +710,6 @@ public class JdbcExecutionStore(
     }
 
     /** The statement of [listRuns] and its parameters. A key the index holds is asked for as [INDEXED_KEY] says; any other reads every step. */
-
     internal fun listRunsQuery(limit: Int, afterRunId: String?, status: RunStatus?, idempotencyKey: String?): Pair<String, List<Any?>> {
         val clauses = ArrayList<String>()
         val parameters = ArrayList<Any?>()

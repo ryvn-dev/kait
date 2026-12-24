@@ -75,11 +75,15 @@ public interface ExecutionStore {
      *
      * An empty list for a key does not say that the write was never made. Only a step of a stored run holds a key: a
      * write of a turn, or one called with `callAfterApproval`. A write of `invoke` or `stream` is in no step, a call
-     * refused before it started used no key, and a run that was deleted is not found. Ask the other system by the key.
+     * refused before it started used no key, a run that was deleted is not found, and one that 0.2.0-alpha.2 wrote is
+     * found only once the JDBC store's `migrateSchema()` ran after it. Ask the other system by the key.
      *
-     * The JDBC store finds a key of up to 512 characters in an index. For a longer one it reads every step it keeps, so
-     * the call takes longer the more runs there are; keep keys short. The in-memory store always reads every step. A key
-     * with a NUL character throws IllegalArgumentException, because no store keeps such a key where it can be found.
+     * Cost: the JDBC store finds a key of up to 512 characters in an index. For a longer one it reads every step it keeps,
+     * some 15 ms for 100,000 steps in memory on a laptop and more from disk, so keep keys short. With [status] alone it
+     * reads runs in the order of their ids until the page is full; [listResumableRuns] has an index for the runs that are
+     * not finished. The in-memory store reads every step. A key with a NUL character throws IllegalArgumentException,
+     * because no store keeps such a key where it can be found.
+     *
      * The default throws KaitConfigurationException KAIT-E239 for a store that does not list its runs.
      */
     @ExperimentalKaitApi
