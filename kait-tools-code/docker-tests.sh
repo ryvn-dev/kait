@@ -344,7 +344,7 @@ a12() {
     docker create \
         --name "$name" \
         --label dev.ryvn.kait.code=1 \
-        --label "dev.ryvn.kait.code.deadline=$(($(date +%s) + 90))" \
+        --label "dev.ryvn.kait.code.deadline=$(($(date +%s) + 95))" \
         --label dev.ryvn.kait.code.key=observation \
         --pull never \
         --network none \
@@ -353,6 +353,16 @@ a12() {
         --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
         --workdir /work \
         --env HOME=/work \
+        --env HTTP_PROXY= \
+        --env HTTPS_PROXY= \
+        --env FTP_PROXY= \
+        --env NO_PROXY= \
+        --env ALL_PROXY= \
+        --env http_proxy= \
+        --env https_proxy= \
+        --env ftp_proxy= \
+        --env no_proxy= \
+        --env all_proxy= \
         --user 65534:65534 \
         --cap-drop ALL \
         --security-opt no-new-privileges \
@@ -363,6 +373,7 @@ a12() {
         --cpus 1 \
         --ulimit nofile=256:256 \
         --ulimit core=0 \
+        --ulimit msgqueue=0:0 \
         --ipc none \
         --init \
         --log-driver none \
@@ -374,7 +385,7 @@ a12() {
     if [ "$status" -eq 0 ]; then
         for field in HostConfig.NetworkMode HostConfig.ReadonlyRootfs HostConfig.CapAdd HostConfig.CapDrop HostConfig.SecurityOpt \
             HostConfig.Privileged HostConfig.Memory HostConfig.MemorySwap HostConfig.PidsLimit HostConfig.NanoCpus HostConfig.IpcMode \
-            HostConfig.Tmpfs HostConfig.Binds HostConfig.LogConfig.Type Mounts Config.User Image; do
+            HostConfig.Ulimits HostConfig.Tmpfs HostConfig.Binds HostConfig.LogConfig.Type Mounts Config.User Image; do
             echo "$field=$(docker inspect --type container --format "{{json .$field}}" "$name" 2>&1 | one_line)" | detail
         done
         # Names only: the client may add proxy settings of its own, and their values can hold a password.
