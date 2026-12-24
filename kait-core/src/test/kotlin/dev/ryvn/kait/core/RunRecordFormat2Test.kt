@@ -125,6 +125,28 @@ class RunRecordFormat2Test {
     }
 
     @Test
+    fun `a request to stop names its ending and nothing else, and is no work of the run`() {
+        fun asked(ending: Any) = event("run.stopRequested", "ending" to ending)
+        val returned = event("run.returned", "version" to 1)
+        for (ending in listOf("finish", "resumable")) {
+            val replayed = replay(record(listOf(created, returned, asked(ending))))
+            assertEquals(false, replayed.open, ending)
+            assertTrue("which format 1 does not have" in refused(record(listOf(created, asked(ending)), format = 1)), ending)
+        }
+        assertTrue("field ending of kind run.stopRequested is not finish or resumable" in refused(record(listOf(created, asked("stopped")))))
+        val withReason = JsonObject(asked("finish") + ("reason" to JsonPrimitive("the wrong customer")))
+        assertTrue("kind run.stopRequested has no field reason" in refused(record(listOf(created, withReason))))
+        val fromOutside = buildJsonObject {
+            put("v", 1)
+            put("kind", "run.stopRequested")
+            putJsonObject("data") { put("ending", "finish") }
+            putJsonObject("refs") {}
+        }
+        val refused = assertFailsWith<KaitConfigurationException> { runEventInput("run-1", UUID.randomUUID().toString(), fromOutside) }
+        assertTrue("recorded only by the store" in refused.message!!)
+    }
+
+    @Test
     fun `a reason is for a call refused before its handler, not for one that ended otherwise`() {
         val failed = JsonObject(moved("Proposed", "EndedFailed", "Failed") + ("reason" to JsonPrimitive("allow")))
         assertTrue("was not refused" in refused(record(listOf(created, proposed, failed))))

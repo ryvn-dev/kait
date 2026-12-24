@@ -760,6 +760,7 @@ commit or roll back together:
 | `run.finished` | `version` | the run is saved finished; the record is sealed and refuses later events |
 | `step.started`, `step.completed`, `step.failed` | `op`, `version`, `write` (false for the end of a [read step](#read-steps), which has no start) | a step's start, result or failure is recorded |
 | `approval.requested`, `approval.approved`, `approval.denied`, `approval.expired`, `approval.used` | `op`, `approval`, `version` | an approval is requested, decided, decided after it expired, or used by the step it approved |
+| `run.stopRequested` | `ending`: `finish` or `resumable` | someone asks for the run to stop; who and why are in no event, and it says that it was asked, not that the run stopped |
 | `lease.acquired`, `lease.lost`, `lease.released` | `epoch` | a run lease is taken, taken over from a lease that was not given up, or given up |
 
 The agent records what it does in a run that its store keeps, with
