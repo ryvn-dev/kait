@@ -10,6 +10,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
+import java.sql.Connection
 import java.time.Clock
 import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
@@ -64,7 +65,37 @@ abstract class PostgresExecutionStoreContract(private val isolation: String) : J
 
         assertEquals(LimitTotal(16, 0), added)
         assertEquals(1, tries.get(), "The transaction was run again, so the database aborted it at $isolation.")
-        assertEquals(isolation, PostgresTestDatabase.sessionIsolation(newDataSource()))
+    }
+
+    @Test
+    fun `an amount added to a total leaves a connection that is used again at the level it had`(): Unit = runBlocking {
+        openSameStorage(Clock.systemUTC()).addToLimitTotal("tokens", 1)
+        newDataSource().connection.use { kept ->
+            val store = JdbcExecutionStore(OneConnection(newDataSource(), kept), dialect, tablePrefix, Clock.systemUTC())
+            val level = kept.transactionIsolation
+
+            assertEquals(LimitTotal(6, 0), store.addToLimitTotal("tokens", 5))
+
+            assertEquals(level, kept.transactionIsolation)
+            val shown = kept.createStatement().use { statement ->
+                statement.executeQuery("SHOW transaction_isolation").use { row ->
+                    row.next()
+                    row.getString(1)
+                }
+            }
+            assertEquals(isolation, shown)
+        }
+    }
+
+    /** A data source that hands out [kept] every time and never closes it, as a pool hands a connection out again. */
+    private class OneConnection(source: DataSource, kept: Connection) : DataSource by source {
+        private val unclosed = object : Connection by kept {
+            override fun close() = Unit
+        }
+
+        override fun getConnection(): Connection = unclosed
+
+        override fun getConnection(username: String?, password: String?): Connection = unclosed
     }
 
     private fun waitingForARowOf(table: String): Int =
