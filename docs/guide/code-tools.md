@@ -20,23 +20,15 @@ container and returns what the program printed and the files it wrote.
   before you hand in data that matters.
 
 State of the evidence: the tests that start containers ran last with
-`kait-tools-code/docker-tests.sh` on commit d4765b2d, on Linux (WSL2
+`kait-tools-code/docker-tests.sh` on commit 973a4c5f, on Linux (WSL2
 kernel 6.18) with Docker Engine 29.1.3, the systemd cgroup driver, cgroup
-v2 and Docker's built-in seccomp profile, not rootless. Of 22 tests, 19
-passed and one failed, `halfGigabyteOfOutputLeavesJvmHeapFlat`. Most
-likely the fault was in the test's own Python program, which was to write
-past the work directory and most likely wrote into it; the next run is to
-show it. Two did not run, because that daemon had neither: the one for the
-`runsc` runtime, and the one for a rootless or user-namespace daemon.
+v2 and Docker's built-in seccomp profile, not rootless. Of 24 tests, 22
+passed and none failed. Two did not run, because that daemon had neither:
+the one for the `runsc` runtime, and the one for a rootless or
+user-namespace daemon.
 
 Not run at all: a rootless daemon, user namespaces, `runsc`, Docker
-Desktop on macOS and Windows, cgroup v1 and other container engines. New
-since that run, and not run on a daemon:
-`outputLargerThanTheJvmHeapComesBack`,
-`fileWithHolesMeetsTheBoundOnWhatIsSentBack` and
-`programThatWritesIntoTheWrappersStreamMeetsTheSameBound`, which replace
-the failed test, and a script inside the container that starts one
-process less.
+Desktop on macOS and Windows, cgroup v1 and other container engines.
 
 It is not published: use it from this repository with
 `implementation(project(":kait-tools-code"))`. It needs the `docker`

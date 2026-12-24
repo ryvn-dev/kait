@@ -602,24 +602,13 @@ maintainer decision before it becomes a fix, and the test flips when the behavio
     - when a `durableStep` is rerun under a new version, under a new key (`ResumedOperationIdTest`)
 - No test in any gate talks to a real provider, a real MCP server or a real executor of another framework. They use
   `FakeModel`, Ktor's test host and mock engine, scripted transports and a scripted executor.
-- Containers: the tests of `kait-tools-code` against the fake `docker`
-  command show what the module asks for and refuses, not what a daemon
-  does with it. The ones that start containers are assumption-skipped
-  where no container can start, and no gate runs them;
-  `kait-tools-code/docker-tests.sh` does, on a machine with Docker. It
-  ran last on commit d4765b2d, on Linux (WSL2 kernel 6.18), Docker
-  Engine 29.1.3, systemd cgroup driver, cgroup v2, built-in seccomp
-  profile, not rootless: of 22 tests that start containers 19 passed and
-  one failed, `halfGigabyteOfOutputLeavesJvmHeapFlat`, most likely by a
-  fault in the test's own Python program. The one for the `runsc` runtime
-  and the one for a rootless or user-namespace daemon did not run,
-  because that daemon had neither. Not run: rootless, user namespaces,
-  `runsc`, Docker Desktop on macOS and Windows, cgroup v1, other container
-  engines. `outputLargerThanTheJvmHeapComesBack`,
-  `fileWithHolesMeetsTheBoundOnWhatIsSentBack` and
-  `programThatWritesIntoTheWrappersStreamMeetsTheSameBound` replace the
-  failed test and have not run on a daemon, nor has the script inside the
-  container since it starts one process less.
+- Containers: the tests of `kait-tools-code` against the fake `docker` command show what the module asks for and
+  refuses, not what a daemon does with it. The ones that start containers are assumption-skipped where no container can
+  start, and no gate runs them; `kait-tools-code/docker-tests.sh` does, on a machine with Docker. It ran last on commit
+  973a4c5f, on Linux (WSL2 kernel 6.18), Docker Engine 29.1.3, systemd cgroup driver, cgroup v2, built-in seccomp
+  profile, not rootless: of 24 tests that start containers 22 passed and none failed. The one for the `runsc` runtime
+  and the one for a rootless or user-namespace daemon did not run, because that daemon had neither. Not run: rootless,
+  user namespaces, `runsc`, Docker Desktop on macOS and Windows, cgroup v1, other container engines.
 - PostgreSQL store contracts are assumption-skipped without `KAIT_TEST_POSTGRES_URL`, in `preflight` and in the Docker
   gates of RELEASING.md step 3, so a green local run says nothing about them. `preflight` ends with a line that says how
   many were skipped and that `requirePostgresSuite` is required before a release. The Central upload runs them first
