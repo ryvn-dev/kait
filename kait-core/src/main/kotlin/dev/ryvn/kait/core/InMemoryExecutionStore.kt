@@ -423,6 +423,11 @@ public class InMemoryExecutionStore(
         return runRecordJson(runId, record.recordId, COVERAGE_FROM_CREATION, events, live)
     }
 
+    override suspend fun runConfigurations(runId: String): List<JsonObject?> = synchronized(runs) {
+        val run = runs[runId] ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
+        configurationDocuments(runId, configurationsUsed(COVERAGE_FROM_CREATION, run.record.events), run.record.configurations)
+    }
+
     override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
         val input = runEventInput(runId, eventId, event)
         val lease = leaseOf(this, runId)

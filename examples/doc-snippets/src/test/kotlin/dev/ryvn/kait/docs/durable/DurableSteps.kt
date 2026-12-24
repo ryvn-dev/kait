@@ -12,10 +12,13 @@ import dev.ryvn.kait.ToolRetryPolicy
 import dev.ryvn.kait.core.finishRun
 import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.core.reconcileFailed
+import dev.ryvn.kait.manifest
 import dev.ryvn.kait.runScope
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import java.time.Clock
 import java.time.Duration
 
@@ -112,5 +115,21 @@ suspend fun finishBooking(store: ExecutionStore, runId: String) {
 suspend fun showRecord(store: RunRecords) {
     // region run-record
     println(store.runRecord("order-7"))
+    // endregion
+}
+
+suspend fun showConfigurations(store: RunRecords, agent: SimpleAgent) {
+    // region run-configurations
+    val used = store.runConfigurations("order-7")
+    if (used.size > 1) println("order-7 worked under ${used.size} configurations")
+    if (used.lastOrNull() != agent.manifest()) println("the agent has changed since")
+    // endregion
+}
+
+fun showWhatIsOpen(agent: SimpleAgent) {
+    // region not-established
+    for (row in agent.manifest().getValue("notEstablished").jsonArray) {
+        println("${row.jsonObject["where"]}: ${row.jsonObject["says"]}")
+    }
     // endregion
 }

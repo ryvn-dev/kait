@@ -10,6 +10,7 @@ import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.canonicalArgumentsHash
 import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.core.reconcileFailed
 import kotlinx.coroutines.CompletableDeferred
@@ -510,6 +511,75 @@ abstract class RunRecordsContract {
         assertFalse(nonce!! in exported, "the record names the lease nonce")
         assertTrue("\"approval.used\"" in exported, exported)
     }
+
+    @Test
+    fun `the configurations of a run are the documents it used, in order, an unchanged one once`() = runBlocking {
+        val store = recordStore()
+        store.saveRun("trip", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        assertEquals(emptyList<JsonObject?>(), store.runConfigurations("trip"))
+        for (name in listOf("a", "a", "b", "a")) {
+            store.use("trip", configuration(name))
+            store.appendRunEvent("trip", UUID.randomUUID().toString(), modelStarted(UUID.randomUUID().toString()))
+        }
+        assertEquals(listOf("a", "b", "a").map(::configuration), store.runConfigurations("trip"))
+        assertEquals(listOf("a", "b", "a").map(::configuration), secondStore().runConfigurations("trip"))
+        assertEquals(4, kinds(store.runRecord("trip")).count { it == "config.used" }, "each start or resume names its own")
+        assertFalse("cancel_booking" in store.runRecord("trip").toString(), "the record shows the document")
+        assertEquals(ExecutionConflictReason.RunNotFound, conflict { store.runConfigurations("other") }.reason)
+    }
+
+    @Test
+    fun `work before the first configuration was under one that is not recorded`() = runBlocking {
+        val store = recordStore()
+        store.saveRun("older", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        store.appendRunEvent("older", UUID.randomUUID().toString(), modelStarted(UUID.randomUUID().toString()))
+        assertEquals(listOf<JsonObject?>(null), store.runConfigurations("older"))
+        store.use("older", configuration("a"))
+        assertEquals(listOf(null, configuration("a")), store.runConfigurations("older"))
+
+        val v = store.saveRun("steps", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        store.startStep("steps", StepKey("charge", 1), state, v)
+        assertEquals(listOf<JsonObject?>(null), store.runConfigurations("steps"), "a step stored without an agent")
+
+        val asked = store.saveRun("asked", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        store.requestApproval("asked", "approval-1", binding("asked", StepKey("book", 1)), Instant.now().plusSeconds(600), asked)
+        assertEquals(listOf<JsonObject?>(null), store.runConfigurations("asked"), "a person was asked")
+    }
+
+    @Test
+    fun `work of an earlier version after a configuration was named is under one that is not recorded`() = runBlocking {
+        val store = recordStore()
+        store.saveRun("back", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        store.use("back", configuration("a"))
+        val call = UUID.randomUUID().toString()
+        fun attempt(vararg more: Pair<String, String>) = runEvent(
+            "attempt.started",
+            buildJsonObject { put("call", call); put("attempt", 1); put("target", "model"); more.forEach { (key, value) -> put(key, value) } },
+        )
+        store.appendRunEvent("back", UUID.randomUUID().toString(), modelStarted(call))
+        store.appendRunEvent("back", UUID.randomUUID().toString(), attempt("attemptId" to UUID.randomUUID().toString()))
+        assertEquals(listOf<JsonObject?>(configuration("a")), store.runConfigurations("back"))
+        store.appendRunEvent("back", UUID.randomUUID().toString(), attempt())
+        assertEquals(listOf(configuration("a"), null), store.runConfigurations("back"))
+    }
+
+    /** What an agent with one tool of [description] could have as its manifest. */
+    protected fun configuration(description: String): JsonObject = buildJsonObject {
+        put("schemaVersion", 2)
+        put("tools", JsonArray(listOf(buildJsonObject { put("name", "cancel_booking"); put("description", description) })))
+    }
+
+    /** Records that run [runId] uses [document] from here on, as the runtime does. */
+    protected suspend fun RunRecords.use(runId: String, document: JsonObject, eventId: String = UUID.randomUUID().toString()) = appendRunEvent(
+        runId, eventId,
+        runEvent(
+            "config.used",
+            buildJsonObject { put("config", configOf(document)) },
+            buildJsonObject { put("config", document) },
+        ),
+    )
+
+    protected fun configOf(document: JsonObject): String = canonicalArgumentsHash(document).removePrefix("sha256:")
 
     protected fun JsonElement.text(): String = jsonPrimitive.content
 

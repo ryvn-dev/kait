@@ -11,6 +11,7 @@ import dev.ryvn.kait.ToolApproval
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.ToolOrigin
 import dev.ryvn.kait.ToolsBuilder
 import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.WriteRepeat
@@ -324,7 +325,7 @@ private fun <C> register(
             builder.externalTool(remote.name, description, parameters, writes = false, approval = asked, handler = call)
         }
     }
-    return builder.build()
+    return builder.build().map { it.withOrigin(ToolOrigin.Mcp) }
 }
 
 /**

@@ -4,18 +4,29 @@ package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.canonicalArgumentsHash
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.toolWrites
+import dev.ryvn.kait.manifest
 import dev.ryvn.kait.released.Errand
+import dev.ryvn.kait.released.Price
 import dev.ryvn.kait.released.WorkerProcess
+import dev.ryvn.kait.start
 import dev.ryvn.kait.store.jdbc.Build.Current
 import dev.ryvn.kait.store.jdbc.Build.Released
+import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
@@ -24,6 +35,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.Timeout
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -314,6 +326,84 @@ abstract class TwoVersionTest {
         storedFormat(LATER, Released.turnFormat)
         turn.does(Released, "resume", "approve" to asked)
         turn.assertFinished("done: paid a", "pay:${turn.run}:a")
+    }
+
+    @Test
+    fun theConfigurationOfWorkOfTheReleasedVersionIsNotRecordedAndNotGuessed() = runBlocking {
+        val store = storage.store()
+        val turn = Turn(Errand.Payment)
+        val asked = turn.pausedBy(Released)
+        assertEquals(listOf<JsonObject?>(null), store.runConfigurations(turn.run))
+
+        worker(Current).must("resume", turn.run, "errand" to turn.errand, "approve" to asked)
+
+        val used = store.runConfigurations(turn.run)
+        assertEquals(listOf(null, "2"), used.map { it?.text("schemaVersion") })
+    }
+
+    @Test
+    fun aRunThisBuildOnlyReadBackNamesNoConfigurationAndStaysReadableToTheReleasedVersion() = runBlocking {
+        val run = "scope-read-back"
+        worker(Released).must("scope", run)
+
+        assertEquals("reserved a", worker(Current).must("scope", run).text("scope"))
+
+        assertEquals(listOf<JsonObject?>(null), storage.store().runConfigurations(run))
+        val current = worker(Current).must("view", run)
+        val released = worker(Released).must("view", run)
+        assertEquals(current - "record", released - "record")
+        assertEquals(current.getValue("record").jsonObject - NUMBERS, released.getValue("record").jsonObject - NUMBERS)
+    }
+
+    @Test
+    fun theReleasedVersionRefusesARecordThatNamesAConfigurationOrOfferedToolsAndReadsTheRunItself() = runBlocking {
+        val store = storage.store()
+        fun assertRecordRefused(run: String) {
+            val before = worker(Current).must("view", run)
+            val read = worker(Released).must("view", run)
+            assertEquals("KAIT-E228", read.getValue("record").jsonObject.text("refused"), run)
+            assertEquals(before - "record", read - "record", "the run and its steps")
+            assertEquals(before, worker(Current).must("view", run), "a refused read changes nothing")
+        }
+
+        val configuration = buildJsonObject { put("schemaVersion", 2) }
+        val named = buildJsonObject {
+            put("v", 1)
+            put("kind", "config.used")
+            putJsonObject("data") { put("config", canonicalArgumentsHash(configuration).removePrefix("sha256:")) }
+            putJsonObject("refs") { put("config", configuration) }
+        }
+        val offered = buildJsonObject {
+            put("v", 1)
+            put("kind", "model.started")
+            putJsonObject("data") {
+                put("call", UUID.randomUUID().toString())
+                put("step", 0)
+                putJsonArray("offered") { add("pay") }
+            }
+            putJsonObject("refs") {}
+        }
+        for ((what, event) in listOf("named" to named, "offered" to offered)) {
+            val run = "scope-$what"
+            worker(Released).must("scope", run)
+            store.appendRunEvent(run, UUID.randomUUID().toString(), event)
+            assertRecordRefused(run)
+            assertEquals("reserved a", worker(Released).must("scope", run).text("scope"), "it goes on with the run all the same")
+            assertRecordRefused(run)
+            assertEquals(listOf("reserve:$run:a"), worker(Current).must("story", run).getValue("arrivals").jsonArray.map { it.jsonPrimitive.content })
+        }
+
+        val narrowed = createAgent {
+            model = FakeModel.scripted("Nothing to look up.")
+            executionStore = store
+            tools { readTool<Price>("look_up", "Looks up a price") { "900" } }
+            middleware { wrapModelCall { request, next -> next(request.withTools(emptyList())) } }
+        }
+        narrowed.start("Hello", runId = "narrowed")
+        assertRecordRefused("narrowed")
+        assertEquals(listOf<JsonObject?>(narrowed.manifest()), store.runConfigurations("narrowed"))
+        val started = store.runRecord("narrowed").getValue("events").jsonArray.map { it.jsonObject }.single { it.text("kind") == "model.started" }
+        assertEquals("[]", started.getValue("offered").toString())
     }
 
     /** Without the pairs of one build with itself, for a test that starts a process at each of many places. */

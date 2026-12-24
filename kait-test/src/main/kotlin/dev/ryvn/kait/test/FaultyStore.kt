@@ -427,6 +427,8 @@ private class LeasedFaultyStore(override val store: RunLeases) : FaultyStore(), 
 private class RecordedFaultyStore(override val store: RunRecords) : FaultyStore(), RunRecords {
     override suspend fun runRecord(runId: String): JsonObject = reading { store.runRecord(runId) }
 
+    override suspend fun runConfigurations(runId: String): List<JsonObject?> = reading { store.runConfigurations(runId) }
+
     override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject): Unit =
         appending(runId) { store.appendRunEvent(runId, eventId, event) }
 }
@@ -438,6 +440,8 @@ private class LeasedRecordedFaultyStore(override val store: RunLeases, private v
     override suspend fun checkRunLease(runId: String): Unit = reading { store.checkRunLease(runId) }
 
     override suspend fun runRecord(runId: String): JsonObject = reading { records.runRecord(runId) }
+
+    override suspend fun runConfigurations(runId: String): List<JsonObject?> = reading { records.runConfigurations(runId) }
 
     override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject): Unit =
         appending(runId) { records.appendRunEvent(runId, eventId, event) }

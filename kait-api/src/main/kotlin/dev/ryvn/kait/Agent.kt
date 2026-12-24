@@ -325,10 +325,13 @@ public class AgentSpec<C> internal constructor(
     @ExperimentalKaitApi
     public val executionStore: ExecutionStore?,
 ) {
-    /** Experimental: versioned manifest; pass the [middleware] the runtime actually runs. */
+    /**
+     * Experimental: versioned manifest; pass the [middleware] the runtime actually runs. It says what this spec declares.
+     * A runtime adds what only it knows: which middleware is its own, the limits those set, the stores and its version.
+     */
     @ExperimentalKaitApi
     public fun manifest(middleware: List<AgentMiddleware<C>> = this.middleware): JsonObject = agentManifest(
-        providerKind = model.providerKind,
+        model = model,
         tools = tools,
         middleware = middleware,
         maxSteps = maxSteps,

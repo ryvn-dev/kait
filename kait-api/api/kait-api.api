@@ -445,11 +445,13 @@ public final class dev/ryvn/kait/BudgetKt {
 
 public abstract interface class dev/ryvn/kait/ChatModel {
 	public abstract fun complete (Ldev/ryvn/kait/ModelRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getModelName ()Ljava/lang/String;
 	public fun getProviderKind ()Ljava/lang/String;
 	public abstract fun stream (Ldev/ryvn/kait/ModelRequest;)Lkotlinx/coroutines/flow/Flow;
 }
 
 public final class dev/ryvn/kait/ChatModel$DefaultImpls {
+	public static fun getModelName (Ldev/ryvn/kait/ChatModel;)Ljava/lang/String;
 	public static fun getProviderKind (Ldev/ryvn/kait/ChatModel;)Ljava/lang/String;
 }
 
@@ -1148,6 +1150,7 @@ public final class dev/ryvn/kait/RunOutcome : java/lang/Enum {
 
 public abstract interface class dev/ryvn/kait/RunRecords : dev/ryvn/kait/ExecutionStore {
 	public abstract fun appendRunEvent (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun runConfigurations (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun runRecord (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -1158,6 +1161,7 @@ public final class dev/ryvn/kait/RunRecords$DefaultImpls {
 	public static fun decideApproval (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun listApprovals (Ldev/ryvn/kait/RunRecords;ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun listRuns (Ldev/ryvn/kait/RunRecords;ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun runConfigurations (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/RunRegistry {
@@ -1427,12 +1431,14 @@ public final class dev/ryvn/kait/Tool {
 	public final fun getApproval ()Ldev/ryvn/kait/ToolApproval;
 	public final fun getDescription ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;
+	public final fun getOrigin ()Ldev/ryvn/kait/ToolOrigin;
 	public final fun getParallel ()Z
 	public final fun getParameters ()Lkotlinx/serialization/json/JsonObject;
 	public final fun getRetry ()Ldev/ryvn/kait/ToolRetryPolicy;
 	public final fun getSpec ()Ldev/ryvn/kait/ToolSpec;
 	public final fun getTimeout-FghU774 ()Lkotlin/time/Duration;
 	public final fun getWrites ()Z
+	public final fun withOrigin (Ldev/ryvn/kait/ToolOrigin;)Ldev/ryvn/kait/Tool;
 }
 
 public abstract interface class dev/ryvn/kait/ToolAdmission {
@@ -1573,6 +1579,15 @@ public final class dev/ryvn/kait/ToolException : dev/ryvn/kait/KaitException {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getToolName ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/ToolOrigin : java/lang/Enum {
+	public static final field External Ldev/ryvn/kait/ToolOrigin;
+	public static final field Kait Ldev/ryvn/kait/ToolOrigin;
+	public static final field Mcp Ldev/ryvn/kait/ToolOrigin;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ToolOrigin;
+	public static fun values ()[Ldev/ryvn/kait/ToolOrigin;
 }
 
 public abstract interface class dev/ryvn/kait/ToolPort {

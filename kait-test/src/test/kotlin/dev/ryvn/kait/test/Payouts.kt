@@ -36,7 +36,7 @@ internal class Payout(val id: String)
 internal open class Payouts(protected val store: ExecutionStore, protected val system: CountingSystem) {
     private val owner = TurnOwner(principal = "shop", tenant = "acme")
 
-    protected val agent: SimpleAgent = createAgent {
+    val agent: SimpleAgent = createAgent {
         model = FakeModel.byRound(FakeStep.toolCall("pay", """{"id":"p1"}"""), FakeStep.reply("Done."))
         executionStore = store
         tools {

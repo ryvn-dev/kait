@@ -2,6 +2,7 @@ package dev.ryvn.kait.mcp
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.ToolOrigin
 import dev.ryvn.kait.WriteRepeat
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
@@ -63,6 +64,16 @@ class McpToolsTest {
                 isError = false,
             )
         }
+    }
+
+    @Test
+    fun `imported tools say that a server carries out their calls`() = runTest {
+        val imported = mcpTools<Unit>(FakeCaller(), expose = null, readOnly = setOf("search_hotels")) { _, _, _ -> ToolDecision.Allow }
+        assertEquals(
+            mapOf("search_hotels" to ToolOrigin.Mcp, "create_booking" to ToolOrigin.Mcp),
+            imported.associate { it.name to it.origin },
+        )
+        assertEquals(listOf(false, true), imported.map { it.writes })
     }
 
     @Test

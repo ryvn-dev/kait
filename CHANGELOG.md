@@ -84,6 +84,26 @@ pre-release: the API may change in any 0.x version.
   whether it is conditional, counts over the call or the turn, and is
   editable (`tools[].approval`), and lists every limit that is set with
   its scope: `call`, `reply`, `invocation` or `turn` (`limits.declared`).
+- The agent manifest is schema version 2 (experimental). New are each
+  tool's schema (`parameters`), where it comes from (`origin`: `kait`,
+  `mcp` or `external`; `Tool.withOrigin` sets it for a library that
+  imports tools) and the child agent it hands work to (`delegatesTo`),
+  whose middleware each entry is, the model's name (`ChatModel.modelName`,
+  null for a model that does not say), the stores and what they can do,
+  and `kaitVersion`.
+- `notEstablished` in the manifest (experimental) lists what an agent's
+  setup leaves open, in sentences: a write that a person has to settle, a
+  key whose lifetime nobody declared, a store without leases, what an MCP
+  server or an adapter answers for. It is made from names and flags, never
+  from your code
+  ([what an agent leaves open](docs/durable-steps.md#what-an-agent-leaves-open)).
+- `RunRecords.runConfigurations(runId)` (experimental) returns the
+  manifests a run worked under, in order: two when it was resumed after a
+  deploy that changed the agent. An entry is null where the configuration
+  was not recorded, as for all work of 0.2.0-alpha.2. A store of your own
+  that implements `RunRecords` refuses the call with KAIT-E246 until it
+  implements it
+  ([which configuration a run worked under](docs/durable-steps.md#which-configuration-a-run-worked-under)).
 - `FailureRules` (experimental, for runtimes) is the one place that says
   which failures are transient, which keep a turn, and after which codes
   a resume may pass.
@@ -223,6 +243,13 @@ pre-release: the API may change in any 0.x version.
   id, so attempts of one model call that ran side by side are recorded
   as they happened.
   0.2.0-alpha.2 refuses to read a record with such an event (KAIT-E228).
+- Each `start`, `resume` and run scope records one event more,
+  `config.used`, before the first thing it does; when it cannot be
+  recorded, nothing runs. `model.started` is recorded once every
+  `wrapModelCall` middleware has passed the request on, and says in
+  `offered` which tools the model got when they are not the agent's.
+- A `ChatModel` of your own that already has a `modelName` property must
+  mark it `override`.
 - A call of a turn whose approval expired has its refusal stored in its
   step, as a denied one has. Only the turn's own state held it.
 - `onlyWhen` of `requireApproval` (experimental) is a `suspend` function,

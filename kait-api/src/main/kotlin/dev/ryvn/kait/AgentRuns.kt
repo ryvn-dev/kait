@@ -3,7 +3,17 @@ package dev.ryvn.kait
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.JsonObject
 
-/** Experimental: returns the versioned agent manifest as JSON. */
+/**
+ * Experimental: returns the versioned agent manifest: how this agent is set up, as JSON. It has the agent's model, tools,
+ * restrictions, middleware, limits and stores and the version of Kait, as names, schemas and flags; no key, URL or prompt.
+ * [RunRecords.runConfigurations] returns what it was for each start and resume of a run.
+ *
+ * `notEstablished` lists what this setup leaves open, a row each: its `id`; `where`, the tools, middleware or store it is
+ * about, empty for the whole agent; `class`, one of `takenOver` (somebody else answers for it), `weaker` (it holds in
+ * part), `cannotBeVerified` (it may hold, and nothing here can tell) and `lost` (it does not hold); `says`, a sentence to
+ * read; and `faults`, the faults of `verifyWrites` that can show it. The list is complete over the points this version of
+ * Kait knows, not over the application: its conditions see names and flags, never code.
+ */
 @ExperimentalKaitApi
 public fun Agent<*>.manifest(): JsonObject = experimentalCalls.manifest()
 

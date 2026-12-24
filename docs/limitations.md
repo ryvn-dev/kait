@@ -723,6 +723,9 @@ uses the tables stopped
   restore, it returns the shorter record without an error. In a whole
   record `through` is one less than the run's `next_seq` in
   `<prefix>run_record_heads`.
+- `offered` in a run record has the tools of the first request of a model
+  call that got to the provider. When a `wrapModelCall` middleware asks
+  again with other tools, the record does not show those.
 - A turn's write or a call after approval that a full run record kept
   from running looks as if it may have run. When the record has no room
   for the start of its step, which takes two events after an approval,

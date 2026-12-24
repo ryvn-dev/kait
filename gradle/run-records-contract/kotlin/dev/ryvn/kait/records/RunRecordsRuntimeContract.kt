@@ -28,6 +28,7 @@ import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.ToolRetryPolicy
+import dev.ryvn.kait.ToolSpec
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
 import dev.ryvn.kait.TurnOwner
@@ -39,6 +40,7 @@ import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.core.reconcileFailed
 import dev.ryvn.kait.core.retryMiddleware
 import dev.ryvn.kait.core.toolCallLimitMiddleware
+import dev.ryvn.kait.manifest
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.runScope
 import dev.ryvn.kait.start
@@ -46,6 +48,9 @@ import dev.ryvn.kait.streamResume
 import dev.ryvn.kait.streamTurn
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import dev.ryvn.kait.test.FaultyStore
+import dev.ryvn.kait.test.ProcessStopped
+import dev.ryvn.kait.test.StorePoint
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -631,7 +636,7 @@ abstract class RunRecordsRuntimeContract {
         val record = store.runRecord("scope")
         assertEquals(
             listOf(
-                "run.created", "step.started", "step.completed", "model.started", "attempt.started", "attempt.completed",
+                "run.created", "config.used", "step.started", "step.completed", "model.started", "attempt.started", "attempt.completed",
                 "model.completed", "run.returned",
             ),
             kinds(record),
@@ -922,7 +927,7 @@ abstract class RunRecordsRuntimeContract {
                 }
             }
 
-            assertEquals(listOf("run.created", "step.started", "step.completed", "run.returned"), kinds(store.runRecord("scope")), tool.first)
+            assertEquals(listOf("run.created", "config.used", "step.started", "step.completed", "run.returned"), kinds(store.runRecord("scope")), tool.first)
         }
     }
 
@@ -951,7 +956,7 @@ abstract class RunRecordsRuntimeContract {
         }
 
         assertEquals(2, answers.get())
-        assertEquals(listOf("run.created", "step.started", "step.completed", "run.returned"), kinds(store.runRecord("scope")))
+        assertEquals(listOf("run.created", "config.used", "step.started", "step.completed", "run.returned"), kinds(store.runRecord("scope")))
     }
 
     @Test
@@ -1413,5 +1418,309 @@ abstract class RunRecordsRuntimeContract {
             val raised = events(store.runRecord("store-$byStore")).single { text(it, "kind") == "error.raised" }
             assertEquals(byStore.toString(), text(raised, "store"))
         }
+    }
+
+    /** An agent of one build of an application: [tool] is the read tool that tells the builds apart. */
+    private fun build(store: RunRecords, tool: String, model: ChatModel): Agent<Unit> = agent(store, model, names = tool to "book_hotel")
+
+    private fun configurations(record: JsonObject): List<String?> =
+        events(record).filter { text(it, "kind") == "config.used" }.map { text(it, "config") }
+
+    @Test
+    fun `a turn names its configuration before its first model call, and a resume by a second build shows two documents`() = runBlocking {
+        val store = runtimeStore()
+        val first = build(store, "find_hotel", FakeModel.ofSteps(book()))
+        val paused = first.start("Book", Unit, "changed", owner = owner) as Turn.AwaitingApproval
+        assertEquals(listOf("run.created", "config.used"), kinds(store.runRecord("changed")).take(2))
+        assertEquals(listOf<JsonObject?>(first.manifest()), store.runConfigurations("changed"))
+
+        val reopened = reopenedStore()
+        val second = build(reopened, "look_up_hotel", FakeModel.ofSteps(FakeStep.reply("Booked.")))
+        second.resume("changed", Unit, owner, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-ann"))
+
+        assertEquals(listOf<JsonObject?>(first.manifest(), second.manifest()), reopened.runConfigurations("changed"))
+        val record = reopened.runRecord("changed")
+        assertEquals(2, configurations(record).toSet().size)
+        val names = kinds(record)
+        assertTrue(names.lastIndexOf("config.used") > names.indexOf("approval.approved"), "$names")
+        assertTrue(names.lastIndexOf("config.used") < names.indexOf("approval.used"), "named before the write it runs: $names")
+    }
+
+    @Test
+    fun `every resume names its configuration, and one that did not change is one document`() = runBlocking {
+        val store = runtimeStore()
+        approvedTurn(agent(store, FakeModel.ofSteps(book(), FakeStep.reply("Booked."))), "same")
+
+        assertEquals(2, configurations(store.runRecord("same")).size)
+        assertEquals(1, store.runConfigurations("same").size)
+    }
+
+    @Test
+    fun `a crash before the configuration is stored, or right after it, leaves no model call and a turn to resume`() = runBlocking {
+        for (stored in listOf(false, true)) {
+            val store = runtimeStore()
+            val asked = AtomicInteger()
+            val model = FakeModel { _ ->
+                asked.incrementAndGet()
+                ModelResponse(Message.Assistant("Hello."))
+            }
+            val dying = FaultyStore(store)
+            if (stored) dying.stopAfter(StorePoint.RunEvent) else dying.stopAt(StorePoint.RunEvent)
+            val first = build(dying as RunRecords, "find_hotel", model)
+
+            val stopped = runCatching { first.start("Hi", Unit, "crash", owner = owner) }.exceptionOrNull()
+
+            assertTrue(stopped is ProcessStopped, "$stopped")
+            dying.assertEveryFaultFired()
+            assertEquals(0, asked.get(), "the model was asked under a configuration nobody can name")
+            val cut = store.runRecord("crash")
+            assertEquals(listOfNotNull("run.created", "config.used".takeIf { stored }), kinds(cut))
+            assertEquals("resume", next(cut))
+            assertEquals(if (stored) 1 else 0, store.runConfigurations("crash").size, "a run that did nothing used nothing")
+
+            val second = build(reopenedStore(), "look_up_hotel", model)
+            assertTrue(second.resume("crash", Unit, owner) is Turn.Completed)
+
+            assertEquals(1, asked.get())
+            assertEquals(listOfNotNull(first.manifest().takeIf { stored }, second.manifest()), store.runConfigurations("crash"))
+        }
+    }
+
+    @Test
+    fun `a start whose configuration cannot be stored fails before the model is asked, and a lost answer names it once`() = runBlocking {
+        val store = runtimeStore()
+        val asked = AtomicInteger()
+        val model = FakeModel { _ ->
+            asked.incrementAndGet()
+            ModelResponse(Message.Assistant("Hello."))
+        }
+        val failing = FaultyStore(store).apply { failEvery(StorePoint.RunEvent) }
+
+        val failure = runCatching { agent(failing as RunRecords, model).start("Hi", Unit, "down", owner = owner) }.exceptionOrNull()
+
+        assertEquals("KAIT-E143", (failure as? KaitException)?.code, "$failure")
+        assertEquals(0, asked.get())
+        assertEquals(listOf("run.created"), kinds(store.runRecord("down")))
+
+        val losing = FaultyStore(store).apply { loseAnswer(StorePoint.RunEvent) }
+        assertTrue(agent(losing as RunRecords, model).resume("down", Unit, owner) is Turn.Completed)
+        losing.assertEveryFaultFired()
+        assertEquals(1, configurations(store.runRecord("down")).size)
+    }
+
+    @Test
+    fun `a resume that only has to end the turn names its configuration too`() = runBlocking {
+        val store = runtimeStore()
+        val dying = FaultyStore(store).apply { stopAt(StorePoint.RunFinish) }
+        val first = build(dying as RunRecords, "find_hotel", FakeModel.ofSteps(FakeStep.reply("Hello.")))
+        assertTrue(runCatching { first.start("Hi", Unit, "ending", owner = owner) }.exceptionOrNull() is ProcessStopped)
+
+        val second = build(reopenedStore(), "look_up_hotel", FakeModel.ofSteps(FakeStep.reply("Hello again.")))
+        assertTrue(second.resume("ending", Unit, owner) is Turn.Completed)
+
+        assertEquals(listOf<JsonObject?>(first.manifest(), second.manifest()), store.runConfigurations("ending"))
+        assertEquals("run.finished", kinds(store.runRecord("ending")).last())
+    }
+
+    @Test
+    fun `a run scope names its configuration before the first thing it does, and one that only reads a result names none`() = runBlocking {
+        val store = runtimeStore()
+        fun scoped(tool: String) = createAgent<Unit> {
+            model = FakeModel.ofSteps()
+            tools {
+                readTool<RecordedLookup>(tool, "Finds a hotel.") { "Grand" }
+                writeTool<RecordedBooking>(
+                    "book_hotel", "Books the hotel.",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { booking, _ -> "book:${booking.hotel}" },
+                ) { booking, _, _ -> "booked ${booking.hotel}" }
+            }
+        }
+        suspend fun plan(agent: Agent<Unit>) =
+            agent.runScope(store, "trip", Unit) { durableStep<String>("plan", 1, boundTo = "plan") { "plan" } }
+
+        plan(scoped("find_hotel"))
+        plan(scoped("look_up_hotel"))
+
+        val used = store.runConfigurations("trip").single()!!
+        assertEquals("find_hotel", text(used["tools"]!!.jsonArray.first().jsonObject, "name"))
+        val stores = used["stores"]!!.jsonObject
+        assertEquals("true", text(stores, "records"), "the store of the scope, not of the agent, which has none: $stores")
+
+        val inBlock = mutableListOf<String>()
+        scoped("look_up_hotel").runScope(store, "trip", Unit) {
+            readStep<String>("rates", 1, boundTo = "rates") { "9".also { inBlock += kinds(store.runRecord("trip")).last() } }
+        }
+        assertEquals(listOf("config.used"), inBlock)
+        assertEquals(2, store.runConfigurations("trip").size)
+
+        scoped("seek_hotel").runScope(store, "asks", Unit) {
+            callAfterApproval(
+                "pay", 1, "book_hotel", buildJsonObject { put("hotel", "Grand") }, "sam", "acme", "rates@1",
+                Instant.now().plusSeconds(1800),
+            )
+        }
+        val asking = kinds(store.runRecord("asks"))
+        assertTrue(asking.indexOf("config.used") in 1 until asking.indexOf("approval.requested"), "$asking")
+    }
+
+    @Test
+    fun `a child run names the configuration of the child agent`() = runBlocking {
+        val store = runtimeStore()
+        val asked = AtomicInteger()
+        val desk = createAgent<Unit> {
+            model = FakeModel { _ ->
+                if (asked.incrementAndGet() == 1) throw ProviderException(503, "busy")
+                ModelResponse(Message.Assistant("The Grand."))
+            }
+            executionStore = store
+            maxRetries = 0
+            tools { readTool<RecordedLookup>("find_hotel", "Finds a hotel.") { "Grand" } }
+        }
+        val parent = createAgent<Unit> {
+            model = FakeModel.ofSteps(FakeStep.toolCall("desk", buildJsonObject { put("message", "Find a hotel") }), FakeStep.reply("Done."))
+            executionStore = store
+            childAgent("desk", desk, "Finds hotels") { _, _ -> ToolDecision.Allow }
+        }
+        assertTrue(runCatching { parent.start("Go", Unit, "trip", owner = owner) }.exceptionOrNull() is ProviderException)
+        val child = store.listResumableRuns(10).map { it.runId }.single { it != "trip" }
+
+        assertTrue(parent.resume("trip", Unit, owner) is Turn.Completed)
+
+        assertEquals(listOf<JsonObject?>(parent.manifest()), store.runConfigurations("trip"))
+        assertEquals(listOf<JsonObject?>(desk.manifest()), store.runConfigurations(child))
+        assertEquals(2, configurations(store.runRecord(child)).size)
+    }
+
+    /** For each model call of [record], the tools it shows; null for one that shows none, because they are the configuration's. */
+    private fun offers(record: JsonObject): List<List<String>?> = events(record).filter { text(it, "kind") == "model.started" }
+        .map { started -> started["offered"]?.jsonArray?.map { it.jsonPrimitive.content } }
+
+    private fun narrowing(
+        store: RunRecords,
+        model: ChatModel,
+        change: suspend (ModelRequest, suspend (ModelRequest) -> ModelResponse) -> ModelResponse,
+    ) = createAgent<Unit> {
+        this.model = model
+        executionStore = store
+        maxRetries = 0
+        middleware { wrapModelCall { request, handler -> change(request, handler) } }
+        tools {
+            readTool<RecordedLookup>("find_hotel", "Finds a hotel.") { "Grand" }
+            readTool<RecordedLookup>("rate_hotel", "Rates a hotel.") { "9" }
+        }
+    }
+
+    @Test
+    fun `a model call shows the tools it was offered after all middleware, when they are not the configuration's`() = runBlocking {
+        val store = runtimeStore()
+        val model = FakeModel.ofSteps(lookup(), lookup("Bergen"), lookup("Rome"), FakeStep.reply("Found."), FakeStep.reply("Planned."))
+        val agent = narrowing(store, model) { request, handler ->
+            val tools = request.tools
+            handler(
+                when (request.step) {
+                    0 -> request.withTools(tools.filter { it.name == "find_hotel" })
+                    1 -> request.withTools(tools.reversed())
+                    2 -> request.withTools(tools + ToolSpec("ask Ann/now", "Asks.", buildJsonObject { put("type", "object") }))
+                    else -> request
+                },
+            )
+        }
+
+        assertTrue(agent.start("Find a hotel", Unit, "offered", owner = owner) is Turn.Completed)
+
+        assertEquals(
+            listOf(listOf("find_hotel"), listOf("rate_hotel", "find_hotel"), listOf("find_hotel", "rate_hotel", "ask_Ann_now"), null),
+            offers(store.runRecord("offered")),
+        )
+
+        agent.runScope(store, "scope", Unit) {
+            durableStep<String>("plan", 1, boundTo = "plan") { "plan" }
+            this.model.complete(ModelPortRequest(listOf(Message.User("Plan it."))))
+        }
+        assertEquals(listOf(emptyList<String>()), offers(store.runRecord("scope")), "a call without tools")
+    }
+
+    @Test
+    fun `a model call that a middleware answered itself shows what it was asked with`() = runBlocking {
+        val store = runtimeStore()
+        val asked = AtomicInteger()
+        val model = FakeModel { _ ->
+            asked.incrementAndGet()
+            ModelResponse(Message.Assistant("Hello."))
+        }
+        val cached = createAgent<Unit> {
+            this.model = model
+            executionStore = store
+            maxRetries = 0
+            middleware {
+                wrapModelCall { request, handler -> handler(request.withTools(emptyList())) }
+                wrapModelCall { _, _ -> ModelResponse(Message.Assistant("Known.")) }
+            }
+            tools { readTool<RecordedLookup>("find_hotel", "Finds a hotel.") { "Grand" } }
+        }
+
+        assertTrue(cached.start("Hi", Unit, "cached", owner = owner) is Turn.Completed)
+
+        assertEquals(0, asked.get())
+        assertEquals(listOf("model.started", "model.completed"), modelEvents(store.runRecord("cached")))
+        assertEquals(listOf(emptyList<String>()), offers(store.runRecord("cached")))
+
+        val refusing = narrowing(store, model) { _, _ -> throw ToolException("cache", "down") }
+        assertTrue(runCatching { refusing.start("Hi", Unit, "refused", owner = owner) }.isFailure)
+        assertEquals(listOf("model.started", "model.failed"), modelEvents(store.runRecord("refused")).map { it.substringBefore(" ") })
+        assertEquals(listOf<List<String>?>(null), offers(store.runRecord("refused")))
+    }
+
+    @Test
+    fun `a model call whose start cannot be recorded asks no provider, however often a middleware asks again`() = runBlocking {
+        val store = runtimeStore()
+        val failing = object : RunRecords by store {
+            override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
+                if (text(event, "kind") == "model.started") throw IOException("the record store is down")
+                store.appendRunEvent(runId, eventId, event)
+            }
+        }
+        val asked = AtomicInteger()
+        val model = FakeModel { _ ->
+            asked.incrementAndGet()
+            ModelResponse(Message.Assistant("Hello."))
+        }
+        val stubborn = narrowing(failing, model) { request, handler ->
+            runCatching { handler(request) }.getOrElse { runCatching { handler(request) }.getOrElse { ModelResponse(Message.Assistant("Never mind.")) } }
+        }
+
+        assertTrue(runCatching { stubborn.start("Hi", Unit, "down", owner = owner) }.isFailure)
+
+        assertEquals(0, asked.get())
+        assertEquals(emptyList<String>(), modelEvents(store.runRecord("down")))
+    }
+
+    @Test
+    fun `a hedged attempt cancelled while it records the start of its call leaves that to the other`() = runBlocking {
+        val store = runtimeStore()
+        val stalled = CompletableDeferred<Unit>()
+        val stalling = object : RunRecords by store {
+            override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
+                if (text(event, "kind") == "model.started" && stalled.complete(Unit)) awaitCancellation()
+                store.appendRunEvent(runId, eventId, event)
+            }
+        }
+        val hedging = narrowing(stalling, FakeModel.ofSteps(FakeStep.reply("Hello."))) { request, handler ->
+            coroutineScope {
+                val first = async { handler(request) }
+                stalled.await()
+                val second = async { handler(request) }
+                first.cancelAndJoin()
+                second.await()
+            }
+        }
+
+        assertTrue(hedging.start("Hi", Unit, "hedged", owner = owner) is Turn.Completed)
+
+        assertEquals(
+            listOf("model.started", "attempt.started 1", "attempt.completed 1", "model.completed"),
+            modelEvents(store.runRecord("hedged")),
+        )
     }
 }

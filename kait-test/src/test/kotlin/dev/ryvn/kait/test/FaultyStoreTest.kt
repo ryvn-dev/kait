@@ -19,6 +19,7 @@ import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Turn
+import dev.ryvn.kait.canonicalArgumentsHash
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.reconcileCompleted
@@ -27,12 +28,17 @@ import dev.ryvn.kait.start
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import org.junit.jupiter.api.Nested
 import java.lang.reflect.Modifier
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -141,6 +147,27 @@ class FaultyStoreTest {
                 .map { it.name to it.parameterTypes.toList() }.toSet()
             assertEquals(emptySet(), type.signatures() - wrapper.signatures(), "${type.simpleName} calls that no fault or stop would see")
         }
+    }
+
+    @Test
+    fun `the configurations of a run are read through the wrapper, until the process stops`() = runTest {
+        val memory = InMemoryExecutionStore()
+        val document = JsonObject(mapOf("schemaVersion" to JsonPrimitive(2)))
+        memory.saveRun("r1", RunStatus.Running, JsonPrimitive("x"), RunSnapshot.NO_VERSION)
+        memory.appendRunEvent("r1", UUID.randomUUID().toString(), configurationUsed(document))
+        for (wrapper in listOf(FaultyStore(memory), FaultyStore(object : RunRecords by memory {}))) {
+            assertEquals(listOf<JsonObject?>(document), (wrapper as RunRecords).runConfigurations("r1"))
+            wrapper.stopAt(StorePoint.RunSave)
+            assertFailsWith<ProcessStopped> { wrapper.saveRun("r2", RunStatus.Running, JsonPrimitive("x"), RunSnapshot.NO_VERSION) }
+            assertFailsWith<ProcessStopped> { (wrapper as RunRecords).runConfigurations("r1") }
+        }
+    }
+
+    private fun configurationUsed(document: JsonObject) = buildJsonObject {
+        put("v", 1)
+        put("kind", "config.used")
+        putJsonObject("data") { put("config", canonicalArgumentsHash(document).removePrefix("sha256:")) }
+        putJsonObject("refs") { put("config", document) }
     }
 
     @Test

@@ -157,6 +157,7 @@ internal class LoopRunScope<C>(
                 }
                 null -> Unit
             }
+            state.recorder?.useConfiguration()
             try {
                 state.startStep(key, durableStepIntent(id, version, bound))
             } catch (e: Throwable) {
@@ -601,6 +602,7 @@ internal class DurableRunState(
     store: ExecutionStore,
     val runId: String,
     leaseContext: CoroutineContext = EmptyCoroutineContext,
+    configuration: (() -> AgentConfiguration)? = null,
 ) {
     /** What the stores of this run threw; [store] and [recorder] note theirs. */
     val storeFailures: StoreFailures = StoreFailures()
@@ -626,7 +628,7 @@ internal class DurableRunState(
      * scope was opened under, like the store calls.
      */
     val recorder: RunRecorder? = (store as? RunRecords)?.let { records ->
-        RunRecorder(records, runId, if (store is RunLeases) leaseContext else EmptyCoroutineContext, storeFailures) {
+        RunRecorder(records, runId, if (store is RunLeases) leaseContext else EmptyCoroutineContext, storeFailures, configuration) {
             version != RunSnapshot.NO_VERSION
         }
     }

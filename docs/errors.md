@@ -694,6 +694,15 @@ for (`KaitConfigurationException`, experimental).
 your own store, keep the idempotency key of each step's intent where a query finds it, implement `listRuns`, and run
 `ExecutionStoreContract` over it.
 
+### KAIT-E246
+
+An execution store that does not keep the configurations its runs used (the default `RunRecords.runConfigurations`);
+nothing was read (`KaitConfigurationException`, experimental).
+
+**What to do:** Use `InMemoryExecutionStore` or `JdbcExecutionStore`. For your own store, keep the document that
+`appendRunEvent` gets in `refs.config` with the event, and return the documents in the order the run used them; a store
+that wraps another forwards the call.
+
 ## The model provider (KAIT-E3xx)
 
 ### KAIT-E301

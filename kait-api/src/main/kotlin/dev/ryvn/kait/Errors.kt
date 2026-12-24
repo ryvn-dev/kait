@@ -397,7 +397,7 @@ public class AnswerRejectedException(
  *   cannot read), E233 (one over a limit), E234 (an import that put no database in place); E235 (a PDF kait-rag-pdf
  *   cannot open without a password), E236 (a damaged one), E237 (one over a limit), E238 (one without any text).
  * - Stored data: E217 (tables or rows a JDBC store cannot read), E227 (conversation versions it cannot trust), E228 (a
- *   run record it cannot write or read).
+ *   run record it cannot write or read), E246 (a store that keeps no configurations of its runs).
  */
 public class KaitConfigurationException(
     override val code: String,

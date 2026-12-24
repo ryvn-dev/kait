@@ -12,6 +12,8 @@ import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.ToolOrigin
+import dev.ryvn.kait.ToolsBuilder
 import dev.ryvn.kait.WriteRepeat
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -52,7 +54,7 @@ public fun <C> AgentBuilder<C>.childAgent(
             "Pass an agent built with createAgent { } (or createAgent<C> { }); a wrapper or another runtime's agent " +
             "cannot be resumed as a child run.",
     )
-    tools {
+    val delegation = ToolsBuilder<C>().apply {
         externalTool(
             name, description, CHILD_INPUT,
             allow = { arguments, context ->
@@ -65,7 +67,8 @@ public fun <C> AgentBuilder<C>.childAgent(
             },
             repeat = WriteRepeat.NewWrite,
         ) { _, _, _ -> throw outsideTurn(name) }
-    }
+    }.build().single()
+    tools { add(delegation.withOrigin(ToolOrigin.Kait)) }
     middleware { use(ChildRegistration(name, child)) }
 }
 

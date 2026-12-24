@@ -288,6 +288,7 @@ internal class ApprovalCalls(
         var started: RunningWrite? = null
         val start: suspend (ToolCallRequest, StepStart) -> LeaseDeadline = { request, asked ->
             state.mutex.withLock {
+                state.recorder?.useConfiguration()
                 val leaseUntil = state.store.now().plusMillis((lease ?: defaultLease).inWholeMilliseconds)
                 asked.sent()
                 state.startStep(
@@ -452,6 +453,7 @@ internal class ApprovalCalls(
                         "sees stays valid, and refresh that data (a new quote and domainVersion) once it has passed."
                 }
                 val approvalId = UUID.randomUUID().toString()
+                state.recorder?.useConfiguration()
                 withStatus(state, stored, RunStatus.Waiting)
                 state.version = state.store.requestApproval(requested.runId, approvalId, requested, expiresAt, state.version)
                 Decision.Wait(ApprovalRecord(approvalId, requested, expiresAt, ApprovalState.Pending, null, null))
@@ -476,6 +478,7 @@ internal class ApprovalCalls(
         asked: StepStart,
     ): LeaseDeadline {
         val stored = state.loadOrCreate()
+        state.recorder?.useConfiguration()
         val now = state.store.now()
         if (!approval.permits(binding, now)) {
             throw ExecutionConflictException(
