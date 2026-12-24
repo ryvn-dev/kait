@@ -19,11 +19,11 @@ test file, so the ledger never claims coverage the tree does not have.
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 216 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 82 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 163 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 143 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 144 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 51 |
 | M | SQL tools: a connection that cannot write, limits on rows, characters and time, paging, tool descriptions, the tools' contract | `kait-tools-sql/src/test` | 38 |
-| N | Code tool: the exact `docker` commands, what a start and a run refuse, the returned tar, stored results, the sweep of leftovers, the tool's contract; against a fake `docker` command | `kait-tools-code/src/test` | 41 |
+| N | Code tool: the exact `docker` commands, what a start and a run refuse, the returned tar, stored results, the sweep of leftovers, the tool's contract; against a fake `docker` command | `kait-tools-code/src/test` | 73 |
 
 Sections B, C and D share `kait-core/src/test` (1575 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
@@ -33,7 +33,7 @@ adds 171 tests, of which the PostgreSQL ones only run when
 `gradle/run-records-contract` (43 tests: 12 on the store and 31 on
 the agent's own events), run in both modules, and the
 correctness report tool, `gradle/correctness-report`, has 42 tests of
-its own, 12 of them on the documentation checks and 12 on the API text. The whole tree outside `proofs/` holds 3232 `@Test`
+its own, 12 of them on the documentation checks and 12 on the API text. The whole tree outside `proofs/` holds 3265 `@Test`
 annotations. After each test of the modules that open a store,
 `gradle/run-records-replay` reads back the record of every run the
 test recorded and fails the test when one does not replay

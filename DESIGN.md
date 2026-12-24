@@ -249,14 +249,15 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 | `kait-rag` | Experimental retrieval as read tools: mandatory scope, checkable sources, in-memory keyword index | kait-api |
 | `kait-store-jdbc` | Experimental JDBC conversation and execution stores (SQLite, PostgreSQL) | kait-api |
 | `kait-tools-sql` | Experimental tools that list, describe and query a SQLite database read-only | kait-api (the JDBC driver is the application's) |
+| `kait-tools-code` | Experimental tool that runs a Python program the model wrote in a Docker container the module creates and checks | kait-api (the `docker` command is the application's) |
 | `examples/` | live-test and benchmark runners (not published) | — |
 
 Maven coordinates (provisional): group `io.github.ryvn-dev`, artifacts
 `kait` / `kait-api` / `kait-core` / `kait-middleware` / `kait-openai` /
 `kait-ktor` / `kait-test` / `kait-store-jdbc` (`gradle/modules.txt` is
 the checked list; `kait-store-jdbc` is experimental and on Maven
-Central from 0.2.0-alpha.2, and `kait-mcp`, `kait-otel`, `kait-tools-sql` and
-`kait-rag` stay experimental and unpublished for the alpha). Package:
+Central from 0.2.0-alpha.2, and `kait-mcp`, `kait-otel`, `kait-tools-sql`,
+`kait-tools-code` and `kait-rag` stay experimental and unpublished for the alpha). Package:
 `dev.ryvn.kait` for kait-api, `dev.ryvn.kait.core` for the runtime;
 every other artifact has its own subpackage
 (`dev.ryvn.kait.middleware`, `.openai`, `.ktor`, `.test`,
@@ -465,7 +466,8 @@ every other artifact has its own subpackage
   (`conversationIdFor`, `writeAgentSse`, `kaitHttpError`, `kaitRuns`,
   `runIdFor`, `kaitStructuredOutput`); the MCP adapter (`mcpTools`, `pinnedMcpTools`,
   `Server.kaitTools`); `openTelemetryListener` in kait-otel;
-  `sqlTools` and `ReadOnlyDatabase` in kait-tools-sql; and all of kait-rag.
+  `sqlTools` and `ReadOnlyDatabase` in kait-tools-sql; `codeTools` and
+  `CodeSandbox` in kait-tools-code; and all of kait-rag.
   Everything else is stable and graduates only by removing the
   annotation in a release note.
 - Ktor: `install(Kait) { agent = ...; principalId = ... }` +
@@ -636,7 +638,8 @@ kait/
 ├── kait-rag/          experimental, unpublished
 ├── kait-store-jdbc/   experimental, published from 0.2.0-alpha.2
 ├── kait-tools-sql/    experimental, unpublished
-├── examples/          sixteen example projects
+├── kait-tools-code/   experimental, unpublished
+├── examples/          seventeen example projects
 ├── proofs/
 │   └── koog-bridge/   unpublished proof over Koog primitives
 ├── preflight/         consumer builds run by ./gradlew preflight
