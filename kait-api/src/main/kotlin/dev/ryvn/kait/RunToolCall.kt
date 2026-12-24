@@ -54,8 +54,8 @@ public class RunToolCall private constructor(
     /** Characters the tool returned when the output limit cut its text for the model; null for a text the model got whole. */
     public val fullLength: Int?,
     /**
-     * The whole text of a call the output limit cut, while the process that ran it holds it. Null after a pause or a
-     * restart: `ExecutionStore.stepOutput` reads it then, by [runId] and [step].
+     * The text of a call the output limit cut, its first 1,048,576 characters, while the process that ran it holds it.
+     * Null after a pause or a restart: `ExecutionStore.stepOutput` reads it then, by [runId] and [step].
      */
     public val fullText: String?,
 ) {

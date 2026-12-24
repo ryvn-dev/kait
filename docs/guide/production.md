@@ -112,8 +112,8 @@ None of these is on unless you add it.
   ([what each limit counts over](../production.md#what-each-limit-counts-over)).
 - To keep some text from the model, or from the user, add `inputGuardrailMiddleware` and `outputGuardrailMiddleware`.
   They fail the run when your check trips ([rules](../production.md#cost-and-content-guardrails)).
-- If a tool can hang, or return too much, add `toolTimeoutMiddleware` and `toolOutputLimitMiddleware`
-  ([rules](../production.md#tool-timeouts-output-limits-and-write-checks)).
+- If a tool can hang, add `toolTimeoutMiddleware`. To allow one tool less output than `maxToolOutputChars`, add
+  `toolOutputLimitMiddleware` ([rules](../production.md#tool-timeouts-output-limits-and-write-checks)).
 - For numbers or an audit log, add `listenerMiddleware`. It reports each model call of the loop, each tool call and the
   run's end to your `AgentListener` ([rules](../production.md#run-observability)). For spans, see
   [Tracing with OpenTelemetry](tracing.md).

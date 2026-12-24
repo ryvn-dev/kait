@@ -64,7 +64,7 @@ public class AgentBuilder<C> internal constructor() {
      * Experimental: the most characters of one tool's output this agent sends its model; default 20,000, null for no limit.
      * Of a longer output the model gets the head, and a sentence that says how long it was and how to read on: with the
      * read tool `read_tool_output`, which the agent offers from then on and which reads the outputs of its own run only. An
-     * agent with a tool of that name keeps its own and offers none. Your code still gets all of the output, in
+     * agent with a tool of that name keeps its own and offers none. Your code gets the first 1,048,576 characters, in
      * [RunToolCall.fullText], and middleware around the tool sees it uncut. Characters are UTF-16 units, not tokens, and
      * the default is not measured: set it to what your model's context leaves for one output.
      */
