@@ -91,11 +91,11 @@ private fun cutText(text: String, most: Int): String {
 private const val CUT_MARK_ROOM = 32
 
 internal fun encoded(value: Any?): String = when (value) {
-    null -> JsonNull
-    is Number -> JsonPrimitive(value)
-    is Boolean -> JsonPrimitive(value)
-    is List<*> -> return value.joinToString(",", "[", "]", transform = ::encoded)
-    else -> JsonPrimitive(value.toString())
-}.toString()
+    null -> JsonNull.toString()
+    is Number -> JsonPrimitive(value).toString()
+    is Boolean -> JsonPrimitive(value).toString()
+    is List<*> -> value.joinToString(",", "[", "]", transform = ::encoded)
+    else -> JsonPrimitive(value.toString()).toString()
+}
 
 internal fun encodedNames(names: List<String>): String = JsonArray(names.map(::JsonPrimitive)).toString()

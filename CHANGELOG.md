@@ -110,9 +110,10 @@ pre-release: the API may change in any 0.x version.
   `mcp init --client <name>` writes the client's configuration. The
   package has the version of the Kait release whose pages it holds. See
   [docs/mcp.md](docs/mcp.md).
-- `kait-mcp`, `kait-otel`, `kait-rag` and `kait-tools-sql` are published
-  with the other modules, all experimental and none of them part of
-  `kait`. `kait-rag` is published with its test fixtures, so
+- `kait-mcp`, `kait-otel`, `kait-rag`, `kait-rag-pdf`,
+  `kait-strategies`, `kait-tools-code`, `kait-tools-sheets` and
+  `kait-tools-sql` are published with the other modules, all
+  experimental and none of them part of `kait`. `kait-rag` is published with its test fixtures, so
   `testFixtures("io.github.ryvn-dev:kait-rag:<version>")` brings
   `PassageSearchContract`. `kait-mcp` needs a Kotlin 2.3 compiler or
   newer ([compatibility](docs/compatibility.md#kait-mcp-needs-kotlin-23)).
@@ -122,7 +123,7 @@ pre-release: the API may change in any 0.x version.
 - A template for a module of tools that other people can use,
   `examples/tools-module-template`, and
   [its guide](docs/guide/tools-module.md).
-- `kait-strategies`, a new optional, unpublished module (experimental):
+- `kait-strategies`, a new optional module (experimental):
   `readChildren` on a run scope asks several read-only branches at once
   and returns the kept answers by key. Each answer is a read step and so
   are the keys that were kept, so a later entry returns the same answers
@@ -132,7 +133,7 @@ pre-release: the API may change in any 0.x version.
   a timeout names the branches still running (KAIT-E103). At most 16
   branches; a cancelled branch is waited for 10 seconds.
   [Ask several, keep n](docs/guide/ask-several.md) has the recipe.
-- `kait-tools-code`, a new optional, unpublished module (experimental):
+- `kait-tools-code`, a new optional module (experimental):
   `tools { codeTools(CodeSandbox.docker()) }` gives the model one read
   tool, `run_python`, which runs a Python program in a new Docker
   container with no network, no path of the machine and fixed limits.
@@ -245,7 +246,7 @@ pre-release: the API may change in any 0.x version.
   filled (KAIT-E261). The pages of a query end at `maxMatches`, and the
   model reads an error for a page after them, not that there is no more.
   See [its README](kait-rag-langchain4j/README.md).
-- `kait-rag-pdf`, a new optional, unpublished module (experimental):
+- `kait-rag-pdf`, a new optional module (experimental):
   `readPdf` reads the text of an uploaded, untrusted PDF by page for
   `kait-rag`, so that every source names its page. Bytes, pages,
   characters, unpacked data and time are bounded. A file that needs a
@@ -262,7 +263,7 @@ pre-release: the API may change in any 0.x version.
   it out, so an answer that cites it shows in
   `citationsWithoutSource`. `kait-rag-pdf` uses both for its report of
   pages without text.
-- `kait-tools-sheets`, a new optional, unpublished module (experimental):
+- `kait-tools-sheets`, a new optional module (experimental):
   `SheetFile.open` checks a workbook (`.xlsx`, `.xlsm`) or CSV file a user
   uploaded, and `importTo` writes its sheets as tables of a new SQLite
   file for `kait-tools-sql` to query. A failed import leaves no file, and

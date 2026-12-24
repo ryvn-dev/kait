@@ -49,6 +49,6 @@ class ReadmeTest {
         val source = File("src/test/kotlin/dev/ryvn/kait/tools/sheets/ReadmeTest.kt").readText()
         val code = source.substringAfter("// region answer-about-upload\n").substringBefore("// endregion")
 
-        assertEquals(code, File("README.md").readText().substringAfter("```kotlin\n").substringBefore("```"))
+        assertEquals(code, File("README.md").readText().substringAfter("#answer-about-upload -->\n```kotlin\n").substringBefore("```"))
     }
 }

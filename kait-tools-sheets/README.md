@@ -1,14 +1,33 @@
 # kait-tools-sheets
 
+Experimental: any of it may change in a minor release, and it needs an opt-in to `ExperimentalKaitApi`.
+
 An agent answers questions about a workbook (`.xlsx`, `.xlsm`) or CSV file
-a user uploaded. Experimental and unpublished: use it from this repository
-with `implementation(project(":kait-tools-sheets"))`.
+a user uploaded.
 
 - `SheetFile.open(path)` checks an upload and says why it is refused.
 - `importTo(database)` writes every sheet as a table of a new SQLite file,
   for the SQL tools of `kait-tools-sql` to query. You call it at upload;
   it is no tool, so no model decides on it and nothing needs an approval.
 - `sheetTools { ... }` gives the model three read tools over the file.
+
+## Add it
+
+At the version of your other Kait modules. It is on Maven Central after
+0.2.0-alpha.2 and is not part of `kait`.
+
+<!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
+```kotlin
+dependencies {
+    implementation("io.github.ryvn-dev:kait:$kaitVersion")
+    implementation("io.github.ryvn-dev:kait-tools-sheets:$kaitVersion")
+    // For the import and the SQL tools over it:
+    implementation("io.github.ryvn-dev:kait-tools-sql:$kaitVersion")
+    runtimeOnly("org.xerial:sqlite-jdbc:3.55.0.0")
+}
+```
+
+## Smallest use
 
 <!-- snippet: kait-tools-sheets/src/test/kotlin/dev/ryvn/kait/tools/sheets/ReadmeTest.kt#answer-about-upload -->
 ```kotlin
@@ -28,7 +47,7 @@ suspend fun answerAboutUpload(model: ChatModel, upload: Path, database: Path, qu
 }
 ```
 
-Add the driver yourself, `org.xerial:sqlite-jdbc`; only the import needs it.
+The module brings no driver; only the import needs one.
 Keep the upload where it is as long as `sheetTools` are used: every call
 reads it again, and without it the run ends with KAIT-E231. The SQL tools
 need only the database.

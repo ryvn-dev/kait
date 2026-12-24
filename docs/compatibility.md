@@ -105,7 +105,8 @@ kotlin-stdlib 2.4.21. A Kotlin 2.2 compiler cannot read that library, so
 a build with `kait-mcp` needs Kotlin 2.3 or newer: tried once by hand,
 2.2.0 fails with "Module was compiled with an incompatible version of
 Kotlin" and 2.3.21 compiles and runs. The other modules compile and run
-with 2.2.0; `kait-otel`, `kait-rag` and `kait-tools-sql` were tried by
+with 2.2.0; `kait-otel`, `kait-rag`, `kait-rag-pdf`, `kait-strategies`,
+`kait-tools-code`, `kait-tools-sheets` and `kait-tools-sql` were tried by
 hand too.
 
 The SDK also requires kotlinx-serialization-json 1.12.0, so `kait-mcp`
@@ -159,8 +160,9 @@ version by itself and needs nothing here.
 published, and whether the whole module is experimental. The published
 modules are `kait`, `kait-api`, `kait-core`, `kait-middleware`,
 `kait-openai`, `kait-ktor`, `kait-test`, the experimental
-`kait-store-jdbc`, `kait-mcp`, `kait-otel`, `kait-rag` and
-`kait-tools-sql`, and `kait-bom`, which
+`kait-store-jdbc`, `kait-mcp`, `kait-otel`, `kait-rag`,
+`kait-rag-pdf`, `kait-strategies`, `kait-tools-code`,
+`kait-tools-sheets` and `kait-tools-sql`, and `kait-bom`, which
 [names one version for all of them](modules.md#one-version-for-all-modules).
 `kait-api` holds the
 contracts (package `dev.ryvn.kait`); `kait-core` is the default
@@ -171,15 +173,14 @@ alone is enough to write a provider, middleware, store or runtime.
 
 Everything in an experimental module may change or be removed in a
 minor release. `kait-store-jdbc` is published from 0.2.0-alpha.2; the
-other four and `kait-bom` after it. The POMs of `kait-store-jdbc` and
-`kait-tools-sql` name no JDBC driver, and that of `kait-otel` no
-OpenTelemetry SDK or exporter. `kait-store-jdbc` holds
+others and `kait-bom` after it. The POMs of `kait-store-jdbc`,
+`kait-tools-sheets` and `kait-tools-sql` name no JDBC driver, and that of
+`kait-otel` no OpenTelemetry SDK or exporter. `kait-store-jdbc` holds
 `JdbcConversationStore` behind the versioned `ConversationStore` port and `JdbcExecutionStore` for runs, durable
 steps and approvals, so a paused turn resumes after a restart.
 
-`kait-rag-langchain4j`, `kait-rag-pdf`, `kait-strategies`, `kait-tools-code` and `kait-tools-sheets` are experimental
-and unpublished: they exist only as source in this repository, and everything in them may
-change or be removed.
+`kait-rag-langchain4j` is experimental and unpublished: it exists only as source in this repository, and everything in
+it may change or be removed.
 
 ## Stable and experimental API
 
@@ -338,8 +339,8 @@ version stopped. This version stores a turn in format 6, which
   cannot be released without an explicit dump update in its own commit
   (see RELEASING.md). The test fixtures of `kait-rag`, which hold
   `PassageSearchContract`, are the one published jar without a dump.
-  `kait-rag-langchain4j`, `kait-rag-pdf`, `kait-strategies`, `kait-tools-code` and `kait-tools-sheets` have a dump too, checked
-  by each module's own `check`.
+  `kait-rag-langchain4j` has a dump too, checked
+  by the module's own `check`.
 - `checkCoreBudget` (for `kait-api` and `kait-core`),
   `checkMiddlewareBudget`, `checkStoreJdbcBudget`, `checkToolsSqlBudget`,
   `checkOpenTelemetryBudget`, `checkRagBudget`, `checkRagLangChain4jBudget`, `checkRagPdfBudget`,
@@ -368,7 +369,7 @@ version stopped. This version stores a turn in format 6, which
   `preflight/api-consumer` build against the locally published
   artifacts, as an application and as a `kait-api`-only runtime
   would. `preflight/bom-consumer` takes every Kait version from
-  `kait-bom` and runs an agent with the four modules published after
+  `kait-bom` and calls each of the modules published after
   0.2.0-alpha.2. `preflight/kotlin-floor` builds the quickstart with the
   oldest consumer Kotlin stated above, and `checkKotlinFloor` keeps
   that statement equal to the version it uses.

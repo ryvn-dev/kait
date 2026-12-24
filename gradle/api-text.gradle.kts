@@ -8,10 +8,6 @@ val publishedPurposes = rootProject.extra["publishedModuleDescriptions"] as Map<
 /** The purpose line of each library module that is not published yet; a published one uses its POM description. */
 val unpublishedPurposes = mapOf(
     ":kait-rag-langchain4j" to "Experimental index for kait-rag in a LangChain4j embedding store: every search has the caller's scope as a metadata filter.",
-    ":kait-rag-pdf" to "Experimental PDF import for kait-rag: the text of an untrusted PDF by page, with page numbers as sources.",
-    ":kait-strategies" to "Experimental strategies that keep their position in the execution store: several read-only branches at once, with the answers that were kept stored.",
-    ":kait-tools-code" to "Experimental code tool: the model runs a Python program in a new Linux container without network, through the docker command.",
-    ":kait-tools-sheets" to "Experimental tools over an uploaded workbook or CSV file: the model lists, describes and reads its sheets, and the application imports them into SQLite.",
 )
 
 val apiTextModules = file("gradle/modules.txt").readLines()

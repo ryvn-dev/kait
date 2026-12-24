@@ -119,6 +119,10 @@ tasks.register("checkPublishedDependencies") {
             "kait-mcp" to listOf("io.modelcontextprotocol:kotlin-sdk"),
             "kait-otel" to listOf("$kaitGroup:kait-middleware", "io.opentelemetry:opentelemetry-api"),
             "kait-rag" to emptyList(),
+            "kait-rag-pdf" to listOf("$kaitGroup:kait-rag"),
+            "kait-strategies" to emptyList(),
+            "kait-tools-code" to emptyList(),
+            "kait-tools-sheets" to emptyList(),
             "kait-tools-sql" to emptyList(),
         )
         adapters.forEach { (artifact, ownApi) ->
@@ -131,6 +135,7 @@ tasks.register("checkPublishedDependencies") {
         val jdbcDrivers = listOf("org.xerial:sqlite-jdbc", "org.postgresql:postgresql")
         val leftToTheApplication = mapOf(
             "kait-store-jdbc" to jdbcDrivers,
+            "kait-tools-sheets" to jdbcDrivers,
             "kait-tools-sql" to jdbcDrivers,
             "kait-otel" to listOf("io.opentelemetry:opentelemetry-sdk"),
             "kait-rag" to listOf("org.junit.jupiter:junit-jupiter-api"),
@@ -141,6 +146,8 @@ tasks.register("checkPublishedDependencies") {
         }
         expect("kait-openai", "compile", modules("kait-openai", "compileClasspath"), emptyList(), listOf("io.ktor:ktor-client-cio"))
         expect("kait-openai", "runtime", modules("kait-openai", "runtimeClasspath"), listOf("io.ktor:ktor-client-cio"), emptyList())
+        expect("kait-rag-pdf", "compile", modules("kait-rag-pdf", "compileClasspath"), emptyList(), listOf("org.apache.pdfbox:pdfbox"))
+        expect("kait-rag-pdf", "runtime", modules("kait-rag-pdf", "runtimeClasspath"), listOf("org.apache.pdfbox:pdfbox"), emptyList())
         expect("kait-api", "compile", modules("kait-api", "compileClasspath"), kaitApiExports - "$kaitGroup:kait-api", listOf("$kaitGroup:kait-core"))
         expect("kait-core", "compile", modules("kait-core", "compileClasspath"), kaitApiExports, emptyList())
         val umbrella = listOf("kait-core", "kait-middleware", "kait-openai").map { "$kaitGroup:$it" }
