@@ -518,6 +518,45 @@ internal fun runRecordJson(
     return JsonObject(record)
 }
 
+/**
+ * The hash of each configuration the run of [events] worked under, in order, an unchanged one once, and null for work under
+ * one the record does not name: what is missing before a migration, work before the first `config.used`, and work of a
+ * version that names none, which is told by an attempt without an id or a tool call that does not say whose step it has.
+ */
+internal fun configurationsUsed(coverage: String, events: List<StoredRunEvent>): List<String?> {
+    val used = ArrayList<String?>()
+    fun use(config: String?) {
+        if (used.isEmpty() || used.last() != config) used += config
+    }
+    if (coverage != COVERAGE_FROM_CREATION) use(null)
+    events.forEach { event ->
+        val kind = text(event.payload["kind"])
+        when {
+            kind == CONFIG_USED -> use(text(event.payload["config"]))
+            kind == "attempt.started" && "attemptId" !in event.payload -> use(null)
+            kind == "tool.proposed" && "ownStep" !in event.payload -> use(null)
+            kind in configuredWork && used.isEmpty() -> use(null)
+        }
+    }
+    return used
+}
+
+/** The kinds of event of a run that worked, each after the `config.used` of the configuration it worked under. */
+private val configuredWork: Set<String> =
+    setOf("model.started", "tool.proposed", "approval.requested", "step.started", "step.completed", "step.failed")
+
+/**
+ * The documents of the configurations [used], by their hashes from [stored]. Throws KAIT-E228 for one that is not there or
+ * is not the document its hash names.
+ */
+internal fun configurationDocuments(runId: String, used: List<String?>, stored: Map<String, JsonObject?>): List<JsonObject?> =
+    used.map { config ->
+        config?.let {
+            stored[it]?.takeIf { document -> configOf(document) == it }
+                ?: throw recordUnreadable(runId, "the stored document of configuration $it is missing or is not the one its hash names")
+        }
+    }
+
 /** What replaying a record found: the facts the summary is built from. */
 internal class RunRecordReplay(
     val coverage: String,

@@ -351,7 +351,7 @@ public class AnswerRejectedException(
  *   builder settings), E224 and E225 (OpenAI base URL and key), E226 (kait-ktor install and routes), E229 (pinned MCP
  *   tools), E230 (a database kait-tools-sql cannot open read-only).
  * - Stored data: E217 (tables or rows a JDBC store cannot read), E227 (conversation versions it cannot trust), E228 (a
- *   run record it cannot write or read).
+ *   run record it cannot write or read), E246 (a store that keeps no configurations of its runs).
  */
 public class KaitConfigurationException(
     override val code: String,

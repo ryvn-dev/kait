@@ -12,7 +12,11 @@ import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.records.RunRecordsContract
 import dev.ryvn.kait.released.Database
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -167,6 +171,74 @@ abstract class JdbcRunRecordsContract : RunRecordsContract() {
             assertEquals(listOf("2"), query("SELECT next_seq FROM ${tablePrefix}run_record_heads WHERE run_id = '$runId'"))
             assertEquals(listOf("2"), query("SELECT count(*) FROM ${tablePrefix}run_record_events WHERE run_id = '$runId'"))
             assertEquals(listOf("1"), query("SELECT count(*) FROM ${tablePrefix}run_record_aliases WHERE run_id = '$runId'"))
+        }
+    }
+
+    @Test
+    fun `a configuration is stored once for all runs, in the write of the event that names it`() = runBlocking {
+        val store = recordStore()
+        val configs = "${tablePrefix}run_configs"
+        val document = configuration("a")
+        for (runId in listOf("one", "two", "three")) {
+            store.saveRun(runId, RunStatus.Running, state, RunSnapshot.NO_VERSION)
+            store.use(runId, document)
+        }
+        val again = UUID.randomUUID().toString()
+        repeat(2) { store.use("three", document, again) }
+        assertEquals(listOf(configOf(document)), query("SELECT config_id FROM $configs"))
+        assertEquals(document, Json.parseToJsonElement(query("SELECT payload FROM $configs").single()!!))
+        val (created, named) = events(store.runRecord("one")).map { it["atMs"]!!.text().toLong() }
+        assertTrue(query("SELECT created_ms FROM $configs").single()!!.toLong() in created..named)
+
+        // A refused event keeps no document.
+        assertEquals(ExecutionConflictReason.RunNotFound, conflict { store.use("no such run", configuration("b")) }.reason)
+        unreadable { store.use("three", configuration("c"), again) }
+        store.saveRun("three", RunStatus.Finished, state, 1)
+        assertEquals(ExecutionConflictReason.RunFinished, conflict { store.use("three", configuration("d")) }.reason)
+        assertEquals(listOf("1"), query("SELECT count(*) FROM $configs"))
+    }
+
+    @Test
+    fun `a write cut before its commit keeps neither the configuration nor its event`() = runBlocking {
+        recordStore()
+        for (cut in listOf("INSERT INTO ${tablePrefix}run_configs", "INSERT INTO ${tablePrefix}run_record_events", WatchedDataSource.COMMIT)) {
+            store().saveRun(cut, RunStatus.Running, state, RunSnapshot.NO_VERSION)
+            val watched = WatchedDataSource(newDataSource())
+            var armed = true
+            watched.before = { _, sql -> if (armed && sql.startsWith(cut)) { armed = false; throw SQLException("cut at $cut") } }
+            assertFailsWith<StoreConnectionException> { store(watched.dataSource).use(cut, configuration("a")) }
+            assertEquals(listOf("run.created"), kinds(store().runRecord(cut)), cut)
+            assertEquals(listOf("0"), query("SELECT count(*) FROM ${tablePrefix}run_configs"), cut)
+        }
+    }
+
+    @Test
+    fun `workers that name one configuration at the same time all record it`() = runBlocking {
+        recordStore()
+        val runs = (0 until 16).map { "run-$it" }
+        runs.forEach { store().saveRun(it, RunStatus.Running, state, RunSnapshot.NO_VERSION) }
+        val names = listOf("a", "b")
+        coroutineScope {
+            runs.forEachIndexed { index, runId ->
+                launch(Dispatchers.IO) { store().use(runId, configuration(names[index % 2])) }
+            }
+        }
+        assertEquals(listOf("2"), query("SELECT count(*) FROM ${tablePrefix}run_configs"))
+        runs.forEachIndexed { index, runId ->
+            assertEquals(listOf<JsonObject?>(configuration(names[index % 2])), store().runConfigurations(runId))
+        }
+    }
+
+    @Test
+    fun `a configuration whose stored document is missing or is another one is refused`() = runBlocking {
+        val store = recordStore()
+        store.saveRun("trip", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        store.use("trip", configuration("a"))
+        for (change in listOf("UPDATE ${tablePrefix}run_configs SET payload = '{}'", "UPDATE ${tablePrefix}run_configs SET payload = 'x'", "DELETE FROM ${tablePrefix}run_configs")) {
+            execute(change)
+            val refused = unreadable { store.runConfigurations("trip") }
+            assertTrue(configOf(configuration("a")) in refused.message!!, refused.message)
+            assertEquals(listOf("run.created", "config.used"), kinds(store.runRecord("trip")), "the record itself is readable")
         }
     }
 

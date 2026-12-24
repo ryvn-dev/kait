@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -347,6 +348,9 @@ public class JdbcExecutionStore(
 
     private val selectRunSql = "SELECT version, status, payload FROM $runs WHERE run_id = ?"
     private val selectStatusSql = "SELECT status, version FROM $runs WHERE run_id = ?"
+    private val selectConfigSql = "SELECT payload FROM $configs WHERE config_id = ?"
+    private val insertConfigSql =
+        "INSERT INTO $configs (config_id, payload, created_ms) VALUES (?, ?, ?) ON CONFLICT (config_id) DO NOTHING"
     private val selectRunStatusesSql = "SELECT run_id, status FROM $runs"
     private val selectApprovalStateSql = "SELECT state FROM $approvals WHERE run_id = ? AND approval_id = ?"
     private val countStartedStepsSql = "SELECT count(*) FROM $steps WHERE run_id = ? AND state = '$STEP_STARTED'"
@@ -1186,6 +1190,23 @@ public class JdbcExecutionStore(
         return runRecordJson(runId, head.recordId, head.coverage, events, live, head.format, head.table)
     }
 
+    override suspend fun runConfigurations(runId: String): List<JsonObject?> {
+        val (head, events, documents) = withContext(dispatcher) {
+            transactions.run(consistentRead = true, failed = readFailed(runId)) { connection ->
+                connection.query(selectStatusSql, runId) { it.getString(1) }.singleOrNull() ?: throw runNotFound(runId)
+                val (head, events) = records.read(connection, runId) ?: throw recordUnreadable(runId, "the run has no row in ${records.heads}")
+                val documents = configurationsUsed(head.coverage, events).filterNotNull().distinct().associateWith { config ->
+                    connection.query(selectConfigSql, config) { it.getString(1) }.singleOrNull()
+                        ?.let { payload -> runCatching { Json.parseToJsonElement(payload) as JsonObject }.getOrNull() }
+                }
+                Triple(head, events, documents)
+            }
+        }
+        // Checks the record as runRecord does, so that a list is never read from one that is refused.
+        runRecordJson(runId, head.recordId, head.coverage, events, RecordLiveness(false, false, false), head.format, head.table)
+        return configurationDocuments(runId, configurationsUsed(head.coverage, events), documents)
+    }
+
     override suspend fun appendRunEvent(runId: String, eventId: String, event: JsonObject) {
         val input = runEventInput(runId, eventId, event)
         val lease = leaseOf(this, runId)
@@ -1196,6 +1217,7 @@ public class JdbcExecutionStore(
             ) { connection ->
                 val row = guard(connection, runId, lease)
                 val version = connection.query(selectStatusSql, runId) { it.getLong(2) }.singleOrNull() ?: throw runNotFound(runId)
+                input.document?.let { connection.update(insertConfigSql, configOf(it), it.toString(), eventTime(connection)) }
                 val head = records.lock(connection, runId) ?: throw recordUnreadable(runId, "the run has no row in ${records.heads}")
                 when (records.repeats(connection, runId, eventId, input)) {
                     true -> return@run
