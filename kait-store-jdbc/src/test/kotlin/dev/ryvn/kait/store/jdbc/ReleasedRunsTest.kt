@@ -56,9 +56,28 @@ abstract class ReleasedRunsTest {
 
             assertEquals(expected["view"], worker.ask("view", run))
             assertEquals(expected["resumed"], JsonArray(goOn(worker, run, expected.text("errand")?.let(Errand::valueOf))))
-            assertEquals(sinceChanged(run, expected.getValue("story").jsonObject), sinceChanged(run, worker.ask("story", run)))
+            val story = withoutUpgrade(expected, worker.ask("story", run))
+            assertEquals(sinceChanged(run, expected.getValue("story").jsonObject), sinceChanged(run, story))
             storage.replayEveryRecord()
         }
+    }
+
+    /**
+     * [story] without the save that upgraded its turn to this version's format, the one thing more CHANGELOG.md says this
+     * version stores of a turn it goes on with. It is the first save, and comes before a model is asked or a step started. A
+     * turn whose one call only has to be read back from its step is upgraded by the save of its next model request.
+     */
+    private fun withoutUpgrade(expected: JsonObject, story: JsonObject): JsonObject {
+        val view = expected.getValue("view").jsonObject
+        val before = view.getValue("run").jsonObject
+        val isOpenTurn = "kaitTurn" in before.getValue("state").jsonObject && before.text("status") != "Finished"
+        if (!isOpenTurn || story.text("status") != "Finished" || expected.text("run") in READS_BACK) return story
+        val events = story.getValue("events").jsonArray.toMutableList()
+        val stored = view.getValue("record").jsonObject.getValue("events").jsonArray.size
+        val added = events.drop(stored)
+        assertEquals(emptyList(), added.takeWhile { it != SAVED }.filter { it in GOES_ON }, "a turn is upgraded before it goes on: $added")
+        events.removeAt(stored + added.indexOf(SAVED))
+        return JsonObject(story + ("events" to JsonArray(events)))
     }
 
     /**
@@ -80,6 +99,9 @@ abstract class ReleasedRunsTest {
     private fun JsonObject.text(key: String): String? = getValue(key).jsonPrimitive.contentOrNull
 
     private companion object {
+        val READS_BACK = setOf("tools-write-in-flight", "resumed-write-in-flight")
+        val SAVED = JsonPrimitive("run.checkpoint")
+        val GOES_ON = setOf("model.started", "attempt.started", "step.started", "child.linked").map(::JsonPrimitive)
         val CALL_MOVED = JsonPrimitive("tool.moved")
         val STEP_ENDED = JsonPrimitive("step.completed")
         val CHILD_CALL_FAILED = JsonPrimitive("desk-1 Failed")

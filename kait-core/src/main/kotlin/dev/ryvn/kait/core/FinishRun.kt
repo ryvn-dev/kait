@@ -29,8 +29,9 @@ private val FINISH_WAIT_CAP: Duration = 200.milliseconds
  * step did: reconcile it first, or pass [evenWithStartedSteps] to give up on ever recording it. Inside
  * [dev.ryvn.kait.RunLeases.withRunLease] the run is finished under that lease; a leased run is refused outside one.
  *
- * The state of a run scope is kept. A turn's state is reduced to its owner, as [finishExpiredTurns] does: its history
- * and calls are dropped, and a later `resume` of it gets `RunFinished`. Runs of child agents below it are not finished.
+ * The state of a run scope is kept. A turn's state is reduced to its owner, the tools of the calls it had not started and
+ * the ids of its child runs, as [finishExpiredTurns] does: its history and calls are dropped, and a later `resume` of it
+ * gets `RunFinished`. Runs of child agents below it are not finished.
  */
 @ExperimentalKaitApi
 public suspend fun ExecutionStore.finishRun(runId: String, evenWithStartedSteps: Boolean = false) {
@@ -46,7 +47,7 @@ public suspend fun ExecutionStore.finishRun(runId: String, evenWithStartedSteps:
             )
         }
         val state = stored.run.state
-        val last = if (state is JsonObject && TurnCheckpoint.isTurn(state)) TurnCheckpoint.abandoned(state) else state
+        val last = if (state is JsonObject && TurnCheckpoint.isTurn(state)) TurnCheckpoint.abandoned(stored, by = "finishRun") else state
         try {
             saveRun(runId, RunStatus.Finished, last, stored.run.version)
             return

@@ -263,6 +263,9 @@ public sealed class FaultyStore : ExecutionStore {
     override suspend fun listResumableRuns(limit: Int, afterRunId: String?): List<RunSnapshot> =
         reading { store.listResumableRuns(limit, afterRunId) }
 
+    override suspend fun listRuns(limit: Int, afterRunId: String?, status: RunStatus?, idempotencyKey: String?): List<RunSnapshot> =
+        reading { store.listRuns(limit, afterRunId, status, idempotencyKey) }
+
     override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long =
         changing(if (status == RunStatus.Finished) StorePoint.RunFinish else StorePoint.RunSave, runId, expectedVersion = expectedVersion) {
             store.saveRun(runId, status, state, expectedVersion)

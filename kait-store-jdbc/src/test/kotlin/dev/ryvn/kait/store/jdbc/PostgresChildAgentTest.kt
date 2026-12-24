@@ -3,6 +3,7 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.released.Database
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.postgresql.ds.PGSimpleDataSource
 import java.util.UUID
@@ -25,7 +26,7 @@ class PostgresChildAgentTest : JdbcChildAgentTest() {
         if (databaseUrl.isNullOrBlank()) return
         newDataSource().connection.use { connection ->
             connection.createStatement().use { statement ->
-                listOf("runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases", "conversations", "conversations_hwm", "conversations_schema").forEach { statement.execute("DROP TABLE IF EXISTS $tablePrefix$it") }
+                (Database.storeTables + listOf("conversations", "conversations_hwm", "conversations_schema")).forEach { statement.execute("DROP TABLE IF EXISTS $tablePrefix$it") }
             }
         }
     }

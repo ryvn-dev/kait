@@ -518,6 +518,17 @@ public abstract class Agent<C> {
     protected fun awaitingApproval(runId: String, approvals: List<PendingApproval>): Turn.AwaitingApproval =
         Turn.AwaitingApproval(runId, approvals)
 
+    /**
+     * Experimental, for a runtime only: [error], which ends a run, once it says which calls the run made; see
+     * [KaitException.toolCalls]. What an inner run put on the same exception is replaced, and an error of another type is
+     * returned unchanged.
+     */
+    @ExperimentalKaitApi
+    protected fun <E : Throwable> failedRun(error: E, toolCalls: List<RunToolCall>, allToolCallsRecorded: Boolean): E {
+        if (error is KaitException) error.calls = FailedRunCalls(toolCalls.toList(), allToolCallsRecorded)
+        return error
+    }
+
     /** Experimental, for a runtime only: one event of a turn's run; see [TurnEvent.Progress]. */
     @ExperimentalKaitApi
     protected fun turnProgress(event: AgentEvent): TurnEvent.Progress = TurnEvent.Progress(event)

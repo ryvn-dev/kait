@@ -24,6 +24,10 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+/**
+ * What a record in format 1 with move table 1 reads as. Each is read here a second time as format 2 with table 2, which must
+ * say the same of it, and refuse it for the same event.
+ */
 class RunRecordFormatTest {
     private val call = "11111111-1111-4111-8111-111111111111"
     private val traversal = "22222222-2222-4222-8222-222222222222"
@@ -78,26 +82,50 @@ class RunRecordFormatTest {
         return reached.getValue(state)
     }
 
-    private fun refused(record: JsonObject): KaitConfigurationException =
+    private fun asFormat2(record: JsonObject): JsonObject =
+        JsonObject(record + mapOf("format" to JsonPrimitive(2), "table" to JsonPrimitive(2)))
+
+    private fun refusal(record: JsonObject): KaitConfigurationException =
         assertFailsWith<KaitConfigurationException> { replayRunRecord("run-1", record) }.also { assertEquals("KAIT-E228", it.code) }
 
+    private fun refused(record: JsonObject): KaitConfigurationException {
+        fun place(error: KaitConfigurationException) = Regex("event [0-9]+ ").find(error.message!!)?.value
+        return refusal(record).also { assertEquals(place(it), place(refusal(asFormat2(record)))) }
+    }
+
     private fun summary(record: JsonObject, live: RecordLiveness = RecordLiveness(false, false, false)): JsonObject =
-        replayRunRecord("run-1", record).summary(live)
+        replayRunRecord("run-1", record).summary(live).also { assertEquals(it, replayRunRecord("run-1", asFormat2(record)).summary(live)) }
 
     private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     @Test
-    fun `the frozen table 1 is the runtime's transition table, starred moves and terminal states included`() {
-        assertEquals(operationTransitions.map { Triple(it.from.name, it.event.name, it.to.name) }.toSet(), recordedMoves)
-        assertEquals(operationTransitions.size, recordedMoves.size)
+    fun `the frozen table 2 is the runtime's transition table, starred moves and terminal states included, and has every move of table 1`() {
+        val moves = operationTransitions.map { Triple(it.from.name, it.event.name, it.to.name) }.toSet()
+        assertEquals(operationTransitions.size, moves.size)
+        assertEquals(moves, recordedMoves.getValue(2))
+        assertEquals(
+            setOf(
+                Triple("Executing", "AnsweredWithoutHandler", "Substituted"),
+                Triple("AwaitingApproval", "AnsweredWithoutHandler", "Substituted"),
+            ),
+            recordedMoves.getValue(2) - recordedMoves.getValue(1),
+        )
+        assertEquals(emptySet(), recordedMoves.getValue(1) - recordedMoves.getValue(2))
+        assertEquals(setOf(1L, 2L), recordedMoves.keys)
         assertEquals(OperationState.entries.filter { it.terminal }.map { it.name }.toSet(), recordedTerminalStates)
     }
 
     @Test
-    fun `allEdges - every move of table 1 replays and every state refuses a move the table does not have`() {
+    fun `allEdges - every move of each table replays and every state refuses a move the table does not have`() {
         for (transition in operationTransitions) {
             val path = pathTo(transition.from).map(::move)
-            replayRunRecord("run-1", record(created, proposed(), *path.toTypedArray(), move(transition)))
+            val events = record(created, proposed(), *path.toTypedArray(), move(transition))
+            if (Triple(transition.from.name, transition.event.name, transition.to.name) in recordedMoves.getValue(1)) {
+                summary(events)
+            } else {
+                assertTrue("event ${2 + path.size} " in refusal(events).message!!)
+                replayRunRecord("run-1", asFormat2(events))
+            }
         }
         for (state in OperationState.entries) {
             val path = pathTo(state).map(::move)
@@ -142,8 +170,8 @@ class RunRecordFormatTest {
     @Test
     fun `a record of another format or table, or whose through is not its last sequence, is refused and not renumbered`() {
         val good = record(created)
-        assertTrue("format" in refused(JsonObject(good + ("format" to JsonPrimitive(2)))).message!!)
-        assertTrue("table" in refused(JsonObject(good + ("table" to JsonPrimitive(2)))).message!!)
+        assertTrue("format" in refusal(JsonObject(good + ("format" to JsonPrimitive(3)))).message!!)
+        assertTrue("table" in refusal(JsonObject(good + ("table" to JsonPrimitive(3)))).message!!)
         assertTrue("through" in refused(record(created, through = 4)).message!!)
         assertTrue("event 1 " in refused(record(created, event("run.created", "version" to 2))).message!!)
         assertTrue("event 2 " in refused(record(created, event("run.finished", "version" to 2), event("run.returned", "version" to 2))).message!!)
@@ -204,8 +232,10 @@ class RunRecordFormatTest {
         ), RecordLiveness(false, false, false))
         assertEquals(
             """{"summary":{"status":"incomplete","lastCode":null,"next":"reconcile","uncertain":["o1"]},""" +
-                """"format":1,"table":1,"recordId":"aa6c3438-f92d-455a-84c3-7347b68ef07a","coverage":"fromCreation","through":1,""" +
-                """"events":[{"seq":0,"atMs":1000,"kind":"run.created","version":1},""" +
+                """"read":{"atMs":0,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,""" +
+                """"approvalExpired":false,"runFinished":false},""" +
+                """"format":2,"table":2,"recordId":"aa6c3438-f92d-455a-84c3-7347b68ef07a","coverage":"fromCreation","through":1,""" +
+                """"events":[{"seq":0,"atMs":1000,"kind":"run.created","version":1,"status":"Running"},""" +
                 """{"seq":1,"atMs":1001,"kind":"step.started","op":"o1","version":2,"write":true}]}""",
             shown.toString(),
         )

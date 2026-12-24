@@ -176,6 +176,17 @@ private class ReadingOnlyStore(private val inner: ExecutionStore) : ExecutionSto
     override suspend fun now(): java.time.Instant = inner.now()
 }
 
+class DefaultRunListingTest {
+    @Test
+    fun `a store that does not list its runs says so instead of finding none`(): Unit = runBlocking {
+        val reading = ReadingOnlyStore(InMemoryExecutionStore())
+
+        val refused = assertFailsWith<KaitConfigurationException> { reading.listRuns(limit = 10, idempotencyKey = "pay:1") }
+
+        assertEquals("KAIT-E245", refused.code)
+    }
+}
+
 class DefaultApprovalListingTest {
     @Test
     fun `the interface's listing reads what the in-memory store lists, page by page and filter by filter`(): Unit = runBlocking {

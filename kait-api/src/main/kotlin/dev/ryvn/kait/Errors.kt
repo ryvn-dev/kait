@@ -62,6 +62,28 @@ public sealed class KaitException(
     if (message.startsWith("$code: ")) message else "$code: $message",
     cause,
 ) {
+    /** What the run that failed with this said of its calls; one value, so a reader never sees half of it. */
+    @Volatile
+    @Transient
+    @ExperimentalKaitApi
+    internal var calls: FailedRunCalls? = null
+
+    /**
+     * Experimental: the tool calls that were over when the run failed with this exception, as [AgentResult.toolCalls]
+     * lists them for one that completed, and with the same rules: read it before you ask for the work again. Empty, with
+     * [allToolCallsRecorded] false, for an exception that no run of an agent ended with. A run that ended with an
+     * exception of another type, such as a cancellation, has no list anywhere but in its execution store.
+     */
+    @ExperimentalKaitApi
+    public val toolCalls: List<RunToolCall> get() = calls?.toolCalls.orEmpty()
+
+    /**
+     * Experimental: whether [toolCalls] holds every call of the failed run that was over. When it is false, read the
+     * stored run instead of taking a call that is not listed for one that was not made.
+     */
+    @ExperimentalKaitApi
+    public val allToolCallsRecorded: Boolean get() = calls?.allRecorded == true
+
     /**
      * The class and [message], as for every exception, then the address of the entry of [code] when it is one of Kait's
      * own. `printStackTrace` prints this text. [message] leaves the address out: models read it and stores keep it.
@@ -72,6 +94,10 @@ public sealed class KaitException(
         return "$text${if (text.last() in ".!?") "" else "."} See $ERRORS_PAGE#${code.lowercase()}"
     }
 }
+
+/** The calls of a failed run, and whether they are [allRecorded]. */
+@ExperimentalKaitApi
+internal class FailedRunCalls(val toolCalls: List<RunToolCall>, val allRecorded: Boolean)
 
 /**
  * Provider call failed (KAIT-E301). Retried, and marked retryable by the Ktor routes, when [statusCode] is null, 408,
@@ -360,6 +386,7 @@ public class AnswerRejectedException(
  *   does not have or no longer waits for), E140 and E142 (changed arguments the approval cannot take, or over the
  *   argument limits), E219 (a runtime without turns), E220 (no execution store), E221 (resumed under another agent
  *   setup), E222 (no owner), E223 (a store that does not record changed arguments).
+ * - Stored runs: E245 (a store that does not list its runs).
  * - Setup rejected before it runs: E207 (schema root), E209 (a transient retry under `WriteRepeat.NewWrite`), E210
  *   (history without a checkpointer, or a durable call without a store), E211 (external write without `allow` or an
  *   idempotency key choice), E212 (unsendable content part), E213 (tool name), E214 (retry settings), E216 (agent

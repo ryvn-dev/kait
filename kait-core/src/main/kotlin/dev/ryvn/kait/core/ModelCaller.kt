@@ -184,7 +184,7 @@ internal class ModelCaller<C>(
                 maxOf(0, returned.outputTokens - last.outputTokens),
             )
         }
-        trace?.completed(total)
+        trace?.completed(total, response.message.toolCalls.size)
         return response to total
     }
 

@@ -227,6 +227,7 @@ class ConditionalApprovalTest {
         val script = TurnScript(calls(book("c1", price = 200)))
         val waiting = assertIs<Turn.AwaitingApproval>(start(script, agent = agent(script, conditional = false))).approvals.single()
         rewrite {
+            it.becomeFormatFive()
             it["kaitTurn"] = JsonPrimitive(3)
             it.remove("unasked")
             it.remove("messageIds")
@@ -237,7 +238,7 @@ class ConditionalApprovalTest {
         val written = store.loadRun("r1")!!.run.state.jsonObject
         val done = agent(script).resume("r1", alice, aliceOwner, ApprovalDecision.approve(waiting.approvalId, by = "manager-bob"))
 
-        assertEquals(JsonPrimitive(5), written["kaitTurn"])
+        assertEquals(JsonPrimitive(3), written["kaitTurn"], "a turn that still waits is left as it is")
         assertEquals("booked for 200", outputs(done).single().text)
         assertEquals(emptyList(), asked)
     }

@@ -3,10 +3,13 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.core.toolWrites
 import dev.ryvn.kait.released.Errand
 import dev.ryvn.kait.released.WorkerProcess
 import dev.ryvn.kait.store.jdbc.Build.Current
 import dev.ryvn.kait.store.jdbc.Build.Released
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
@@ -29,8 +32,8 @@ import kotlin.test.assertTrue
 /**
  * A process on the released version and one on this build work on one database, as they do while an application is
  * upgraded one process at a time. Whoever pauses, answers, dies or goes on, every write reaches the outside once and the
- * turn ends the same. A build that is too old for what the other stored refuses and changes nothing ([Turn.does]). What the
- * released version does with what only this build can store, docs/compatibility.md tells its users.
+ * turn ends the same. A build that is too old for what the other stored refuses and changes nothing ([Turn.does]).
+ * docs/compatibility.md tells it to users.
  */
 @Timeout(value = 300, unit = TimeUnit.SECONDS)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -176,21 +179,19 @@ abstract class TwoVersionTest {
     }
 
     @TestFactory
-    fun aTurnWhoseRunHasAReadStepGoesOnWithEitherBuild() = Build.entries.map { goesOn ->
-        DynamicTest.dynamicTest("$goesOn goes on") {
-            val turn = Turn(Errand.Payment)
-            val asked = turn.pausedBy(Current)
-            assertEquals("3 of a left", newest.must("readStep", turn.run).text("read"))
-            val before = turn.view(Current)
-            assertEquals("KAIT-E133", worker(goesOn).ask("scope", turn.run).text("refused"), "a durable step under the read step's id")
-            assertEquals(before.getValue("run"), turn.view(Current).getValue("run"), "a refused step changes only the run's record")
+    fun aTurnWhoseRunHasAReadStepKeepsItWithEitherBuild() = forEveryPair({ pauses, goesOn -> "$pauses pauses, $goesOn goes on" }) { pauses, goesOn ->
+        val turn = Turn(Errand.Payment)
+        val asked = turn.pausedBy(pauses)
+        assertEquals("3 of a left", newest.must("readStep", turn.run).text("read"))
+        val before = turn.view(Current)
+        assertEquals("KAIT-E133", worker(goesOn).ask("scope", turn.run).text("refused"), "a durable step under the read step's id")
+        assertEquals(before.getValue("run"), turn.view(Current).getValue("run"), "a refused step changes only the run's record")
 
-            val finished = worker(goesOn).must("resume", turn.run, "errand" to turn.errand, "approve" to asked)
+        val finished = turn.does(goesOn, "resume", "approve" to asked)
 
-            assertEquals("completed", finished.text("turn"), "as docs/compatibility.md says")
-            turn.assertFinished("done: paid a", "pay:${turn.run}:a")
-            assertEquals(before.step("reserve@1"), turn.view(Current).step("reserve@1"), "the record of the read step")
-        }
+        assertEquals("completed", finished.text("turn"), "as docs/compatibility.md says")
+        turn.assertFinished("done: paid a", "pay:${turn.run}:a")
+        assertEquals(before.step("reserve@1"), turn.view(Current).step("reserve@1"), "the record of the read step")
     }
 
     @TestFactory
@@ -219,30 +220,84 @@ abstract class TwoVersionTest {
     }
 
     @Test
-    fun theReleasedVersionFinishesATurnPausedByARuleOverTheTurnsTotalWithoutThatRule() {
+    fun theReleasedVersionNeitherAnswersNorFinishesATurnPausedByARuleOverTheTurnsTotal() {
         val turn = Turn(Errand.Installments)
         val asked = newest.ask("start", turn.run, "errand" to turn.errand).approvalIds()
         assertEquals(1, asked.size, "60 and 60 are over the total, and only the second is")
-        assertEquals(asked, worker(Released).must("pending", turn.run, "errand" to turn.errand).approvalIds())
 
-        val finished = worker(Released).must("resume", turn.run, "errand" to turn.errand, "approve" to asked)
+        turn.assertClosedToTheReleasedVersion(asked)
 
-        assertEquals("completed", finished.text("turn"), "as docs/compatibility.md says")
-        turn.assertFinished("done: paid a; paid b; paid c", "pay:${turn.run}:a", "pay:${turn.run}:b", "pay:${turn.run}:c")
-    }
-
-    @Test
-    fun aRuleOverTheTurnsTotalCountsWhatTheReleasedVersionAnswered() {
-        val turn = Turn(Errand.Installments)
-        val asked = newest.ask("start", turn.run, "errand" to turn.errand).approvalIds()
-        worker(Released).must("decide", turn.run, "errand" to turn.errand, "approve" to asked)
-
-        val askedAgain = newest.ask("resume", turn.run, "errand" to turn.errand).approvalIds()
-
+        val askedAgain = newest.ask("resume", turn.run, "errand" to turn.errand, "approve" to asked).approvalIds()
         assertEquals(1, askedAgain.size, "the third payment is over the total too")
         assertEquals(listOf("pay:${turn.run}:a", "pay:${turn.run}:b"), turn.arrivals())
         newest.must("resume", turn.run, "errand" to turn.errand, "approve" to askedAgain)
         turn.assertFinished("done: paid a; paid b; paid c", "pay:${turn.run}:a", "pay:${turn.run}:b", "pay:${turn.run}:c")
+    }
+
+    @Test
+    fun aRuleOverTheTurnsTotalCountsWhatTheReleasedVersionPaid() {
+        val turn = Turn(Errand.Installments)
+        turn.killedIn(Released, "model 2", "start")
+        assertEquals(listOf("pay:${turn.run}:a", "pay:${turn.run}:b"), turn.arrivals(), "its own rule sees one call of 60 at a time")
+
+        val asked = newest.ask("resume", turn.run, "errand" to turn.errand).approvalIds()
+
+        assertEquals(1, asked.size, "the third payment is over the total")
+        turn.assertClosedToTheReleasedVersion(asked)
+        newest.must("resume", turn.run, "errand" to turn.errand, "approve" to asked)
+        turn.assertFinished("done: paid a; paid b; paid c", "pay:${turn.run}:a", "pay:${turn.run}:b", "pay:${turn.run}:c")
+    }
+
+    @TestFactory
+    fun aTurnThisBuildWentOnWithIsClosedToTheReleasedVersion() = listOf(Errand.Payment, Errand.DelegatedPayment).map { errand ->
+        DynamicTest.dynamicTest("$errand") {
+            val turn = Turn(errand)
+            val asked = turn.pausedBy(Released)
+            turn.killedIn(Current, "saved 1", "resume", "approve" to asked)
+            assertEquals(emptyList(), turn.arrivals(), "saved before anything ran")
+
+            turn.assertClosedToTheReleasedVersion(asked)
+
+            turn.does(Current, "resume")
+            turn.assertFinished(if (errand.delegated) "done: done: paid a" else "done: paid a", "pay:${turn.run}:a")
+        }
+    }
+
+    @Test
+    fun aSecondMigrationFillsWhatTheReleasedVersionLeftEmptyAndOneThatStartsAfterTheFirstIsRefused() {
+        val turn = Turn(Errand.Payment)
+        turn.does(Released, "resume", "approve" to turn.pausedBy(Released))
+        fun columns() = storage.database.rows(
+            "SELECT tool, idempotency_key, outcome FROM ${storage.database.prefix}steps WHERE run_id = '${turn.run}'",
+        )
+        assertEquals(listOf(listOf(null, null, null)), columns(), "the released version does not know the columns")
+        assertEquals(emptyList(), runsThatWrote("pay:${turn.run}:a"), "so nobody finds its key")
+        assertEquals(listOf("pay:${turn.run}:a" to ToolCallOutcome.Completed), turn.writes(), "and yet the step holds it")
+
+        assertEquals("KAIT-E217", worker(Released).ask("createSchema").text("refused"))
+        worker(Current).must("migrateSchema")
+
+        assertEquals(listOf(listOf("pay", "pay:${turn.run}:a", "completed")), columns())
+        assertEquals(listOf(turn.run), runsThatWrote("pay:${turn.run}:a"))
+        turn.assertFinished("done: paid a", "pay:${turn.run}:a")
+    }
+
+    @Test
+    fun aWriteThisBuildStartedAndTheReleasedVersionEndedIsFoundByItsKeyAndReadAsEnded() {
+        val turn = Turn(Errand.Payment)
+        val key = "pay:${turn.run}:a"
+        turn.killedIn(Current, "after a", "resume", "approve" to turn.pausedBy(Released))
+        assertEquals(listOf(turn.run), runsThatWrote(key))
+        assertEquals(listOf(key to ToolCallOutcome.Unknown), turn.writes())
+
+        worker(Released).must("reconcile", turn.run, "found" to "found")
+
+        val kept = "SELECT state, outcome FROM ${storage.database.prefix}steps WHERE run_id = '${turn.run}'"
+        assertEquals(listOf(listOf("completed", null)), storage.database.rows(kept), "the released version leaves the outcome empty")
+        assertEquals(listOf(turn.run), runsThatWrote(key))
+        assertEquals(listOf(key to ToolCallOutcome.Completed), turn.writes())
+        turn.does(Current, "resume")
+        turn.assertFinished("done: found", key)
     }
 
     @Test
@@ -257,12 +312,7 @@ abstract class TwoVersionTest {
             ),
         )
         storedFormat(Released.turnFormat, LATER)
-        val before = turn.view(Released)
-        for (what in listOf("pending", "decide", "resume")) {
-            val answer = worker(Released).ask(what, turn.run, "errand" to turn.errand, *(if (what == "pending") arrayOf() else arrayOf("approve" to asked)))
-            assertEquals("KAIT-E138", answer.text("refused"), what)
-        }
-        assertEquals(before, turn.view(Released))
+        turn.assertClosedToTheReleasedVersion(asked)
         storedFormat(LATER, Released.turnFormat)
         turn.does(Released, "resume", "approve" to asked)
         turn.assertFinished("done: paid a", "pay:${turn.run}:a")
@@ -298,12 +348,27 @@ abstract class TwoVersionTest {
             return does(Current, what, *fields)
         }
 
+        /** The released version refuses each thing it could do with this turn, which waits for a person about [asked]. */
+        fun assertClosedToTheReleasedVersion(asked: List<String>) {
+            val before = view(Current)
+            for (what in listOf("pending", "decide", "resume")) {
+                val decided = if (what == "pending") arrayOf() else arrayOf("approve" to asked)
+                val answer = worker(Released).ask(what, run, "errand" to errand, *decided)
+                assertEquals("KAIT-E138", answer.text("refused"), what)
+            }
+            assertEquals(before, view(Current), "a refused turn is left as it was")
+        }
+
         fun killedIn(build: Build, place: String, what: String, vararg fields: Pair<String, Any?>) {
             victims.getValue(build).next().use { it.killAt(place, what, run, "errand" to errand, *fields) }
             storage.database.endLeases()
         }
 
         fun view(build: Build): JsonObject = worker(build).must("view", run)
+
+        /** The key of each write the run's steps hold and how it ended, as this build reads them. */
+        fun writes(): List<Pair<String?, ToolCallOutcome>> =
+            runBlocking { store().loadRun(run)!!.toolWrites() }.map { it.idempotencyKey to it.outcome }
 
         /** The newest format the turn or its child's is stored in; 0 before it is stored. */
         private fun storedFormat(): Int = generateSequence(view(Current)) { it["child"]?.jsonObject }.maxOf { view ->
@@ -319,11 +384,31 @@ abstract class TwoVersionTest {
             val said = story.getValue("conversation").jsonArray.last().jsonObject
             assertEquals(text, said.text("text")?.replace(APPROVAL_ID, "ID"))
             assertEquals(writes.toList(), arrivals())
-            if (storedFormat() <= Released.turnFormat) assertEquals(view(Current), view(Released), "what each build reads of $run")
+            if (storedFormat() <= Released.turnFormat) assertReadAlike(view(Current), view(Released))
+        }
+
+        /**
+         * Both builds read the same of the run and of its child's, but for a record this build wrote in: the released
+         * version reads the same events from it or refuses it with KAIT-E228, and never reads something else.
+         */
+        private fun assertReadAlike(current: JsonObject, released: JsonObject) {
+            assertEquals(current - DIFFERS, released - DIFFERS, "what each build reads of $run")
+            val record = current.getValue("record").jsonObject
+            val read = released.getValue("record").jsonObject
+            if (record.getValue("format").jsonPrimitive.int == 1) {
+                assertEquals(record, read)
+            } else if (read.text("refused") != "KAIT-E228") {
+                assertEquals(record - NUMBERS, read - NUMBERS, "what each build reads of the record of $run")
+            }
+            current["child"]?.let { assertReadAlike(it.jsonObject, released.getValue("child").jsonObject) }
         }
     }
 
     private fun worker(build: Build): WorkerProcess = workers.getValue(build)
+
+    private fun store() = JdbcExecutionStore(storage.database.dataSource(), dialect, storage.database.prefix)
+
+    private fun runsThatWrote(key: String): List<String> = runBlocking { store().listRuns(limit = 10, idempotencyKey = key) }.map { it.runId }
 
     private fun JsonObject.text(key: String): String? = get(key)?.jsonPrimitive?.contentOrNull
 
@@ -335,6 +420,8 @@ abstract class TwoVersionTest {
 
     private companion object {
         const val LATER = 99
+        val DIFFERS = setOf("record", "child")
+        val NUMBERS = setOf("format", "table")
         val APPROVAL_ID = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
     }
 }

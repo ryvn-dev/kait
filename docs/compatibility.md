@@ -208,6 +208,8 @@ subclassing `Agent`); `maxReasks`, `streamOnlyAcceptedText`, `clock`,
 `KaitRun.callModel`; the manifest (`manifest()` / `manifestJson()`),
 `invokeStructuredOutput`, `stream(..., runId)`, and `runScope`;
 `Description` and `Tool.timeout`; `AgentMiddleware.runsAfterAgent`;
+what a run says of its tool calls (`RunToolCall`, `toolCalls`,
+`allToolCallsRecorded`, `allWritesCompleted`, `StoredRun.toolWrites`);
 `StructuredOutput`, `StructuredCheck`, `RunBudget`, and `FailureRules`; content parts
 and event envelopes (`ContentPart.toJson`, `contentPartFromJson`,
 `AgentEvent.Custom`, `encodeAgentEvent` / `decodeAgentEvent`,
@@ -246,29 +248,31 @@ shows `@ExperimentalKaitApi` on each experimental declaration.
 
 ## Two versions on one store
 
-**Do not run 0.2.0-alpha.2 workers against a store in which this version
-pauses turns under a rule that counts earlier calls** (`requireApproval`
-with `because` and `earlier`). Both versions store a turn in format 5, so
-0.2.0-alpha.2 does not refuse such a turn: it finishes it without the
-rule, and a call over the total runs without anyone being asked.
+Processes of 0.2.0-alpha.2 and of this version work on one store while an
+application is upgraded one process at a time (`TwoVersionTest`). No
+write is sent twice, and a call limit goes on counting where the other
+version stopped. This version stores a turn in format 6, which
+0.2.0-alpha.2 does not read:
 
-Without such rules, processes of 0.2.0-alpha.2 and of this version work
-on one store while an application is upgraded one process at a time.
-Each of them goes on with a turn the other paused, and no write is sent
-twice (`TwoVersionTest`). A call limit goes on counting where the other
-version stopped. What 0.2.0-alpha.2 does with what it does not have:
-
-- **A turn whose run has a read step** (`readStep`): 0.2.0-alpha.2
-  finishes the turn and leaves the step's record as it is. A
+- **A turn this version started or went on with is closed to
+  0.2.0-alpha.2.** Listing its approvals, answering them and resuming it
+  there fail with KAIT-E138 and change nothing; do it in a process of this
+  version. Before you go back to 0.2.0-alpha.2, finish these turns on
+  this version.
+- **A turn 0.2.0-alpha.2 stopped or paused** goes on with either version.
+  This version stores it in format 6 before it runs a tool or asks the
+  model for it. A resume that finds the turn waiting for the same
+  approvals leaves it as it was, unless a child agent is what waits.
+- **A rule that counts earlier calls** (`requireApproval` with `because`
+  and `earlier`) counts what 0.2.0-alpha.2 wrote in the turn before this
+  version went on with it. In a turn that 0.2.0-alpha.2 runs, its own
+  agent's rule sees one call at a time.
+- **A read step** (`readStep`) in the run of a turn 0.2.0-alpha.2 paused:
+  0.2.0-alpha.2 finishes the turn and leaves the step's record as it is. A
   `durableStep` under the id and version of the read step is refused
   with KAIT-E133 and its block does not run, as in this version.
   The rows of `readChildren` (kait-strategies) are read steps, one for
   each branch and one for the kept keys, and the same holds for them.
-- **A turn paused under a rule that counts earlier calls**: it runs the
-  calls a person approved, and judges each later call by the rule its
-  own agent declares, which sees one call at a time. Before you go back
-  to 0.2.0-alpha.2, finish these turns on this version. An approval that
-  is only answered there (`decide`) and resumed here is counted.
 
 ## How changes are caught
 

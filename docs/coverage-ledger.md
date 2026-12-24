@@ -620,12 +620,9 @@ fails when this list and the annotations in the tree differ.
 - `HandWrittenPlanTest.kt`:
   `a plan of two steps with an approval between its entries makes each write once`.
   A run scope has no step that holds a turn yet.
-- `SettlementProductTest.kt`:
-  `a read a middleware answered is not named among the calls that ran after its turn paused`.
-  A paused turn keeps the result of a read, and not that a middleware answered it.
-- `SettlementProductTest.kt`:
-  `the run's record says that a middleware answered a call whose child waited for a person`.
-  The run record has no move from a call that reached its handler to one that a middleware answered.
+- `PausedTurnReportsTest.kt`:
+  `a refused call to a child agent is streamed once, also when the turn's last save failed and it was resumed`.
+  The same fault as in the `SettlementProductTest` entry below.
 - `SettlementProductTest.kt`:
   `a call to a child agent that threw is told once although its turn could not be finished`.
   A resume streams a call to a child agent again that threw, when the turn it ended was not finished.

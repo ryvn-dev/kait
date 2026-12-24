@@ -24,6 +24,7 @@ import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.ToolSpec
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
+import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
@@ -80,11 +81,12 @@ internal class LoopAgent<C>(
     )
     private val modelCaller = ModelCaller(spec, middleware)
     private val runScopes = RunScopes(spec, middleware, toolSpecs, toolsByName, toolPipeline, modelCaller)
-    private val loop = RunLoop(spec, middleware, toolSpecs, toolsByName, toolPipeline, toolBatch, turnTools, modelCaller, children.keys)
+    private val loop = RunLoop(spec, middleware, toolSpecs, toolsByName, toolPipeline, toolBatch, turnTools, modelCaller, ::failedRun, children.keys)
     private val runStreams = RunStreams(loop, toolsByName)
     private val turnApprovals: TurnApprovals =
         TurnApprovals(executionStore, toolsByName, ::inputError, ::pendingApproval, ::approvalReason) { name -> children[name]?.turnApprovals }
-    private val turnCalls = TurnCalls(executionStore, checkpointer, toolsByName, turnApprovals, children)
+    private val config: String by lazy { canonicalArgumentsHash(manifest()).removePrefix("sha256:") }
+    private val turnCalls = TurnCalls(executionStore, checkpointer, toolsByName, turnApprovals, children) { config }
 
     @ExperimentalKaitApi
     override fun manifest(): JsonObject = withMiddlewareLimits(spec.manifest(middleware), middleware)

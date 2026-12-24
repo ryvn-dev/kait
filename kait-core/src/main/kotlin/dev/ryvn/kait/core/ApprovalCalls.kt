@@ -57,7 +57,7 @@ internal class ApprovalStep(
  * Whether a call's step may be recorded as started though its handler was never entered: the store took the start, or was
  * asked to record it and what came back was no refusal that says it recorded none.
  */
-internal class StepStart {
+internal class StepStart(val call: String? = null) {
     private var asked = false
     private var taken = false
 
@@ -296,6 +296,7 @@ internal class ApprovalCalls(
                         put("v", 1)
                         put("tool", call.name)
                         put("argumentsHash", argumentsHash)
+                        asked.call?.let { put("call", it) }
                         put("idempotencyKey", request.idempotencyKey)
                         put("owner", state.owner)
                         put("leaseUntil", leaseUntil.toString())
@@ -398,7 +399,7 @@ internal class ApprovalCalls(
                 throw bindingMismatch(state.runId, step, approval?.approvalId, settled.differencesFrom(requested))
             }
             return refuse(
-                state, stored, step, callId,
+                state, stored, step, requested.toolName, callId,
                 "Error: tool call denied: KAIT-E126: the approval of this call no longer matches it: its principal, " +
                     "tenant or domain version changed after an earlier write of this step ran, so it did not run. Ask " +
                     "for it again if it is still wanted.",
@@ -415,24 +416,23 @@ internal class ApprovalCalls(
             // Decided with changed arguments after this pass read the approval: the run pass reads them again.
             edit != null && editable && mayRequest && binding == requested -> Decision.Run(edit)
             edit != null && (!editable || binding.argumentsHash != edit.approvedBinding.argumentsHash) -> refuse(
-                state, stored, step, callId,
+                state, stored, step, requested.toolName, callId,
                 "Error: tool call denied: approval '${edit.approvalId}' was given with changed arguments, but tool " +
                     "'${requested.toolName}' is not declared editable here, so the call did not run. Ask for it again " +
                     "if it is still wanted.",
             )
             edit != null && binding != edit.approvedBinding -> refuse(
-                state, stored, step, callId,
+                state, stored, step, requested.toolName, callId,
                 "Error: tool call denied: the arguments an approver gave in approval '${edit.approvalId}' make " +
                     "the call act for another principal, tenant or domain version than the one approved, so it did " +
                     "not run. Ask for it again if it is still wanted.",
             )
             approval != null && approval.permits(binding, now) && accepts(approvers, approval) -> Decision.Run(approval)
-            expireUsed && approval != null && approval.binding == requested && !now.isBefore(approval.expiresAt) ->
-                throw ExecutionConflictException(
-                    state.runId, ExecutionConflictReason.ApprovalExpired, step = step, approvalId = approval.approvalId,
-                )
+            expireUsed && approval != null && approval.binding == requested && !now.isBefore(approval.expiresAt) -> Decision.Settled(
+                expire(state, stored, step, requested.toolName, callId, approval.approvalId), OperationEvent.ApprovalExpired,
+            )
             !mayRequest -> refuse(
-                state, stored, step, callId,
+                state, stored, step, requested.toolName, callId,
                 "Error: tool call denied: KAIT-E126: this call has no approval that permits it now, so it did not run.",
             )
             approval != null && approval.state == ApprovalState.Pending && approval.binding == requested &&
@@ -495,6 +495,7 @@ internal class ApprovalCalls(
                 put("v", 1)
                 put("tool", binding.toolName)
                 put("argumentsHash", binding.argumentsHash)
+                asked.call?.let { put("call", it) }
                 put("approvalId", approval.approvalId)
                 put("idempotencyKey", request.idempotencyKey)
                 put("owner", state.owner)
@@ -540,19 +541,47 @@ internal class ApprovalCalls(
     ): Decision {
         withStatus(state, stored, RunStatus.Running)
         val text = denialText(approval.approvalId, message)
-        state.failStep(step, toolStepPayload(ToolCallOutcome.Rejected, text))
+        state.failStep(step, refusedStepPayload(approval.binding.toolName, text))
         return Decision.Settled(
             ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected), OperationEvent.ApprovalDenied,
         )
     }
 
     /** Records that the call was refused with [text] without running, so that a resumed turn reads the same refusal. */
-    private suspend fun refuse(state: DurableRunState, stored: StoredRun, step: StepKey, callId: String, text: String): Decision {
+    private suspend fun refuse(
+        state: DurableRunState,
+        stored: StoredRun,
+        step: StepKey,
+        tool: String,
+        callId: String,
+        text: String,
+    ): Decision {
         withStatus(state, stored, RunStatus.Running)
-        state.failStep(step, toolStepPayload(ToolCallOutcome.Rejected, text))
+        state.failStep(step, refusedStepPayload(tool, text))
         return Decision.Settled(
             ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected), OperationEvent.ApprovalDenied,
         )
+    }
+
+    /**
+     * Records that the call of [step] ended because its approval [approvalId] expired before its handler was called, so that
+     * the store takes the approval for expired with it, and returns what the model reads.
+     */
+    suspend fun expired(state: DurableRunState, step: StepKey, tool: String, callId: String, approvalId: String?): ToolResult =
+        state.mutex.withLock { expire(state, state.loadOrCreate(), step, tool, callId, approvalId) }
+
+    private suspend fun expire(
+        state: DurableRunState,
+        stored: StoredRun,
+        step: StepKey,
+        tool: String,
+        callId: String,
+        approvalId: String?,
+    ): ToolResult {
+        withStatus(state, stored, RunStatus.Running)
+        val text = approvalExpiredText(approvalId)
+        state.failStep(step, refusedStepPayload(tool, text))
+        return ToolResult(callId, text, isError = true).withOutcome(ToolCallOutcome.Rejected)
     }
 
     /** Changes only the run's status: the application's state is written back as loaded, at the version it was loaded at. */

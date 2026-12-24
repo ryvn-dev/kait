@@ -685,6 +685,15 @@ branches, or an answer type without a serializer or with an interface or open cl
 several calls with their own ids, and return one type from every branch that kotlinx.serialization can store: a
 `String`, or a class marked `@Serializable` ([Ask several, keep n](guide/ask-several.md)).
 
+### KAIT-E245
+
+An execution store that does not list its runs by status or idempotency key (the default `listRuns`); no run was looked
+for (`KaitConfigurationException`, experimental).
+
+**What to do:** Use a store that implements `listRuns`, such as `InMemoryExecutionStore` or `JdbcExecutionStore`. For
+your own store, keep the idempotency key of each step's intent where a query finds it, implement `listRuns`, and run
+`ExecutionStoreContract` over it.
+
 ## The model provider (KAIT-E3xx)
 
 ### KAIT-E301

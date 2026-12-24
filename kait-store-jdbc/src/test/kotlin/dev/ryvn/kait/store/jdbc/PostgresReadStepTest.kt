@@ -3,6 +3,7 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.released.Database
 import javax.sql.DataSource
 
 class PostgresReadStepTest : JdbcReadStepTest() {
@@ -18,7 +19,7 @@ class PostgresReadStepTest : JdbcReadStepTest() {
 
     override fun disposeStorage() {
         PostgresTestDatabase.dropTables(
-            *listOf("runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases").map { tablePrefix + it }.toTypedArray(),
+            *Database.storeTables.map { tablePrefix + it }.toTypedArray(),
         )
     }
 }

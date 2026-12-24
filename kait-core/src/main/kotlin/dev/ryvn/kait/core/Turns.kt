@@ -31,6 +31,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.booleanOrNull
@@ -43,15 +44,14 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
-import java.util.UUID
 
 /**
- * What a turn keeps in its run's state between calls of start and resume, as format 5 of the run snapshot's opaque
+ * What a turn keeps in its run's state between calls of start and resume, as format 6 of the run snapshot's opaque
  * JSON: [Started] until its first model request, [Model] from each provider attempt on, [Tools] from the moment a
  * step's tool calls are known until the next request, with the step's calls and the results of the calls that already
  * have one, and [Committing] once its answer was accepted and its conversation is being saved. Earlier formats are read
- * as they were written: format 4 without message ids, format 3 also without the calls that needed no person, format 2
- * also without a lease, a child or a link, and only as [Started] and [Tools].
+ * as they were written: format 5 without how its calls ended, format 4 also without message ids, format 3 also without the
+ * calls that needed no person, format 2 also without a lease, a child or a link, and only as [Started] and [Tools].
  */
 internal sealed interface TurnCheckpoint {
     class Started(
@@ -90,6 +90,8 @@ internal sealed interface TurnCheckpoint {
             AgentResult(text, progress.messages, TokenTotals(progress.inputTokens, progress.outputTokens).usage, finishReason)
                 .withRunId(runId)
                 .withProviderAttempts(progress.providerAttempts)
+                .withToolCalls(told(runId, progress.settled, progress.children))
+                .withAllToolCallsRecorded(progress.settledFrom == 0)
     }
 
     class Tools(
@@ -109,14 +111,20 @@ internal sealed interface TurnCheckpoint {
          * other call of a tool with an approval needs a person.
          */
         val unasked: Set<Int> = emptySet(),
+        /** The calls to a tool that writes, as declared when the step's calls became known; null before a turn kept them. */
+        val writeCalls: Set<Int>? = null,
     ) : Progressed {
-        fun withLink(link: ParentLink?): Tools = Tools(progress, calls, visibleTools, results, declarations, bindings, link, unasked)
+        fun withLink(link: ParentLink?): Tools = with(link = link)
 
-        fun withProgress(progress: TurnProgress): Tools =
-            Tools(progress, calls, visibleTools, results, declarations, bindings, link, unasked)
+        fun withProgress(progress: TurnProgress): Tools = with(progress = progress)
 
-        fun withUnasked(unasked: Set<Int>): Tools =
-            Tools(progress, calls, visibleTools, results, declarations, bindings, link, unasked)
+        fun withUnasked(unasked: Set<Int>): Tools = with(unasked = unasked)
+
+        private fun with(
+            progress: TurnProgress = this.progress,
+            link: ParentLink? = this.link,
+            unasked: Set<Int> = this.unasked,
+        ): Tools = Tools(progress, calls, visibleTools, results, declarations, bindings, link, unasked, writeCalls)
     }
 
     /**
@@ -126,21 +134,25 @@ internal sealed interface TurnCheckpoint {
     class Rejection(val by: String, val message: String)
 
     companion object {
-        private const val FORMAT = 5
+        const val FORMAT: Int = 6
         private const val LEGACY_FORMAT = 2
 
         /** The first format that names the calls which needed no person. */
         private const val UNASKED_FORMAT = 4
 
         /** The first format that names each message by an id. */
-        private const val MESSAGE_IDS_FORMAT = 5
+        const val MESSAGE_IDS_FORMAT: Int = 5
 
-        /** The formats that name a turn's lease, child and link. */
-        private val linkedFormats = LEGACY_FORMAT + 1..FORMAT
+        /** The first format that keeps how each call ended, and says what a reader has to know. */
+        const val SETTLED_FORMAT: Int = 6
+
+        private val configName = Regex("[0-9a-f]{64}")
         private val toolCallList = ListSerializer(ToolCall.serializer())
 
-        fun encode(checkpoint: TurnCheckpoint, owner: TurnOwner?, lineage: TurnLineage = TurnLineage.PLAIN): JsonObject = buildJsonObject {
-            put("kaitTurn", FORMAT)
+        /** The state of a turn at [checkpoint] that runs under the configuration [config], the hash of its agent's manifest. */
+        fun encode(checkpoint: TurnCheckpoint, owner: TurnOwner?, config: String, lineage: TurnLineage = TurnLineage.PLAIN): JsonObject = buildJsonObject {
+            putFormat()
+            put("config", config)
             put("owner", encodeOwner(owner))
             put("leased", lineage.leased)
             put("child", lineage.child?.let(::encodeChild) ?: JsonNull)
@@ -198,8 +210,15 @@ internal sealed interface TurnCheckpoint {
                     )
                     put("link", checkpoint.link?.let(::encodeLink) ?: JsonNull)
                     put("unasked", buildJsonArray { checkpoint.unasked.sorted().forEach { add(JsonPrimitive(it)) } })
+                    put("writeCalls", buildJsonArray { checkpoint.writeCalls.orEmpty().sorted().forEach { add(JsonPrimitive(it)) } })
                 }
             }
+        }
+
+        /** The format of every state this version writes, and what a reader must know to read it: nothing but the format. */
+        private fun JsonObjectBuilder.putFormat() {
+            put("kaitTurn", FORMAT)
+            put("requires", JsonArray(emptyList()))
         }
 
         /**
@@ -226,11 +245,24 @@ internal sealed interface TurnCheckpoint {
                 )
             }
             return try {
+                if (format >= SETTLED_FORMAT) requireKnown(fields)
                 val lineage = if (format == LEGACY_FORMAT) TurnLineage.PLAIN else decodeLineage(fields)
-                DecodedTurn(strictDecode(fields, format), lineage)
+                DecodedTurn(strictDecode(fields, format), lineage, format)
             } catch (e: RuntimeException) {
                 throw unreadable(runId, e.message ?: e::class.simpleName ?: "it is damaged", e)
             }
+        }
+
+        /**
+         * Throws unless this version knows all that [fields], of a format that says so, requires of its reader. A turn asked
+         * to stop is one no version writes yet, and one this version would run on.
+         */
+        private fun requireKnown(fields: JsonObject) {
+            val required = fields.getValue("requires").jsonArray.map { value ->
+                value.jsonPrimitive.also { require(it.isString) { "requires is not a list of names" } }.content
+            }
+            require(required.isEmpty()) { "it requires ${required.joinToString { "'$it'" }}, which this version does not know" }
+            require(fields["stop"].let { it == null || it is JsonNull }) { "it holds a stop, which this version does not know" }
         }
 
         /**
@@ -239,9 +271,13 @@ internal sealed interface TurnCheckpoint {
          */
         fun finishedChild(runId: String, state: JsonElement): Pair<ChildLink, ChildReceipt>? {
             val fields = state as? JsonObject ?: return null
-            if (formatOf(fields) !in linkedFormats || fields["child"].let { it == null || it is JsonNull }) return null
+            val format = formatOf(fields) ?: return null
+            if (format <= LEGACY_FORMAT || fields["child"].let { it == null || it is JsonNull }) return null
             return try {
-                require((fields["phase"] as? JsonPrimitive)?.content == "finished") { "its phase is not finished" }
+                require(format <= FORMAT) { "it is in turn format $format, and this version reads formats $LEGACY_FORMAT to $FORMAT" }
+                if (format >= SETTLED_FORMAT) requireKnown(fields)
+                val phase = (fields["phase"] as? JsonPrimitive)?.content
+                require(phase == "finished" || phase == "abandoned") { "its phase is not finished" }
                 decodeChild(fields.getValue("child").jsonObject) to decodeReceipt(fields.getValue("receipt").jsonObject)
             } catch (e: RuntimeException) {
                 throw unreadable(runId, e.message ?: e::class.simpleName ?: "it is damaged", e)
@@ -269,8 +305,9 @@ internal sealed interface TurnCheckpoint {
                 is JsonPrimitive -> value.takeIf { it.isString }?.content ?: throw IllegalArgumentException("$key is not text")
                 else -> throw IllegalArgumentException("$key is not text")
             }
-            fun progress() = TurnProgress.decode(fields, hasMessageIds = format >= MESSAGE_IDS_FORMAT)
+            fun progress() = TurnProgress.decode(fields, format)
             val phase = text("phase")
+            require(format < SETTLED_FORMAT || text("config")?.matches(configName) == true) { "config is no configuration's name" }
             return when {
                 phase == "started" -> Started(text("message") ?: throw IllegalArgumentException("message is missing"), text("conversationId"))
                 phase == "model" && format != LEGACY_FORMAT ->
@@ -279,7 +316,7 @@ internal sealed interface TurnCheckpoint {
                     progress(),
                     text("text") ?: throw IllegalArgumentException("text is missing"),
                     FinishReason.valueOf(text("finishReason") ?: throw IllegalArgumentException("finishReason is missing")),
-                    flag(fields, "cleanup"),
+                    flagIn(fields, "cleanup"),
                 ).also { require(it.progress.conversationId != null) { "it saves a conversation it does not name" } }
                 phase == "tools" -> {
                     val calls = Json.decodeFromJsonElement(toolCallList, fields.getValue("calls"))
@@ -288,7 +325,11 @@ internal sealed interface TurnCheckpoint {
                         if (value is JsonNull) null else value.jsonPrimitive.also { require(it.isString) }.content
                     }
                     require(declarations.size == calls.size) { "declarations do not match the calls" }
-                    Tools(
+                    fun callsIn(key: String): Set<Int> = fields.getValue(key).jsonArray.map { value ->
+                        value.jsonPrimitive.also { require(!it.isString) { "$key is not a list of calls" } }.int
+                            .also { require(it in calls.indices) { "$key names call $it, which is not one of the step's" } }
+                    }.toSet()
+                    val at = Tools(
                         progress = progress(),
                         calls = calls,
                         visibleTools = fields["visibleTools"]?.takeUnless { it is JsonNull }?.jsonArray?.map { it.jsonPrimitive.content }?.toSet(),
@@ -309,52 +350,89 @@ internal sealed interface TurnCheckpoint {
                                 require(link.index in calls.indices) { "the link names call ${link.index}, which is not one of the step's" }
                             }
                         },
-                        unasked = if (format < UNASKED_FORMAT) {
-                            emptySet()
-                        } else {
-                            fields.getValue("unasked").jsonArray.map { value ->
-                                value.jsonPrimitive.also { require(!it.isString) { "unasked is not a list of calls" } }.int
-                                    .also { require(it in calls.indices) { "unasked names call $it, which is not one of the step's" } }
-                            }.toSet()
-                        },
+                        unasked = if (format < UNASKED_FORMAT) emptySet() else callsIn("unasked"),
+                        writeCalls = if (format < SETTLED_FORMAT) null else callsIn("writeCalls"),
                     )
+                    if (format < SETTLED_FORMAT) at.withProgress(at.progress.withCallsFrom(at.firstSettledStep(), at.linkedChildren())) else at
                 }
                 else -> throw IllegalArgumentException("its phase is '$phase'")
             }
         }
 
-        /**
-         * The run's state once its turn ended: no history, calls or arguments, only who owned it; a child run keeps its
-         * link and the [receipt] its parent reads.
-         */
-        fun finished(owner: TurnOwner?, lineage: TurnLineage = TurnLineage.PLAIN, receipt: ChildReceipt? = null): JsonObject =
-            buildJsonObject {
-                put("kaitTurn", FORMAT)
-                put("owner", encodeOwner(owner))
-                put("phase", "finished")
-                val child = lineage.child
-                if (child != null) {
-                    put("child", encodeChild(child))
-                    put("receipt", encodeReceipt(receipt ?: throw IllegalStateException("A finished child run keeps its receipt.")))
-                }
-            }
+        /** The first model step an earlier format's [this] can keep all calls of: the next one when a call of its own already ended. */
+        private fun Tools.firstSettledStep(): Int = progress.step + if (results.isEmpty()) 0 else 1
+
+        private fun Tools.linkedChildren(): List<ChildCall> =
+            listOfNotNull(link?.let { ChildCall(CallPosition(progress.step, it.index), it.childId) })
 
         /**
-         * The run's [state] once it was given up: only who owned it, and for a child run where it sat, with the [receipt]
-         * a run above that goes on still reads.
+         * The run's state once its turn ended under the configuration [config]: no history, calls or arguments, only who
+         * owned it, the calls of its last reply it had [notStarted], and the runs it handed work to ([children]; null when it
+         * does not know all of them). A child run keeps its link and the [receipt] its parent reads.
          */
-        fun abandoned(state: JsonElement, receipt: ChildReceipt? = null): JsonObject = buildJsonObject {
-            put("kaitTurn", FORMAT)
-            put("owner", encodeOwner(ownerOf(state)))
+        fun finished(
+            owner: TurnOwner?,
+            config: String,
+            lineage: TurnLineage = TurnLineage.PLAIN,
+            receipt: ChildReceipt? = null,
+            notStarted: List<NotStartedCall> = emptyList(),
+            children: List<ChildCall>? = null,
+        ): JsonObject = buildJsonObject {
+            putFormat()
+            put("config", config)
+            put("owner", encodeOwner(owner))
             put("phase", "finished")
+            putCalls(notStarted, children)
+            val child = lineage.child
+            if (child != null) {
+                put("child", encodeChild(child))
+                put("receipt", encodeReceipt(receipt ?: throw IllegalStateException("A finished child run keeps its receipt.")))
+            }
+        }
+
+        /**
+         * The state of run [stored] once its turn was given up [by] `finishRun` or `expiry`, null for a child run whose call
+         * went on without it: what [finished] keeps, as far as the state it stopped in says it, and for a child run where it
+         * sat, with the [receipt] a run above that goes on still reads.
+         */
+        fun abandoned(stored: StoredRun, by: String?, receipt: ChildReceipt? = null): JsonObject = buildJsonObject {
+            val state = stored.run.state
+            putFormat()
+            ((state as? JsonObject)?.get("config") as? JsonPrimitive)?.takeIf { it.isString }?.let { put("config", it) }
+            put("owner", encodeOwner(ownerOf(state)))
+            put("phase", "abandoned")
+            by?.let { put("by", it) }
+            val stopped = try {
+                decode(stored.run.runId, state)
+            } catch (unreadable: KaitConfigurationException) {
+                null
+            }
+            if (stopped != null) putCalls((stopped as? Tools)?.notStarted(stored).orEmpty(), (stopped as? Progressed).knownChildren())
             ((state as? JsonObject)?.get("child") as? JsonObject)?.let { child ->
                 put("child", child)
                 receipt?.let { put("receipt", encodeReceipt(it)) }
             }
         }
 
+        private fun JsonObjectBuilder.putCalls(notStarted: List<NotStartedCall>, children: List<ChildCall>?) {
+            children?.let { runs -> put("children", buildJsonArray { runs.forEach { add(it.encode()) } }) }
+            put("notStarted", buildJsonArray { notStarted.forEach { add(it.encode()) } })
+        }
+
+        /** The runs a turn that stopped here handed work to; null when it does not know those of its earlier steps. */
+        private fun Progressed?.knownChildren(): List<ChildCall>? =
+            if (this == null) emptyList() else progress.children.takeIf { progress.settledFrom == 0 }
+
+        /** The calls of this step that [stored] and the step itself hold nothing of but that the model made them. */
+        private fun Tools.notStarted(stored: StoredRun): List<NotStartedCall> {
+            val known = progress.settled.map { it.at } + progress.children.map { it.at }
+            return OpenReply(progress.step, calls, results.keys).notStarted(stored, known.toSet()) { index ->
+                writeCalls?.let { index in it }.takeIf { declarations[index] != null }
+            }
+        }
+
         private fun decodeLineage(fields: JsonObject): TurnLineage {
-            val leased = flag(fields, "leased")
+            val leased = flagIn(fields, "leased")
             val child = fields.getValue("child").takeUnless { it is JsonNull }?.jsonObject?.let(::decodeChild)
             require(child == null || leased) { "a child run is always leased" }
             return TurnLineage(leased, child)
@@ -370,9 +448,9 @@ internal sealed interface TurnCheckpoint {
         }
 
         private fun decodeChild(fields: JsonObject): ChildLink {
-            val depth = count(fields, "depth")
+            val depth = countIn(fields, "depth")
             require(depth in 1..MAX_CHILD_DEPTH) { "the child depth $depth is not from 1 to $MAX_CHILD_DEPTH" }
-            return ChildLink(text(fields, "parentId"), count(fields, "step"), count(fields, "index"), text(fields, "name"), text(fields, "binding"), depth)
+            return ChildLink(textIn(fields, "parentId"), countIn(fields, "step"), countIn(fields, "index"), textIn(fields, "name"), textIn(fields, "binding"), depth)
         }
 
         private fun encodeLink(link: ParentLink): JsonObject = buildJsonObject {
@@ -390,17 +468,17 @@ internal sealed interface TurnCheckpoint {
         }
 
         private fun decodeLink(fields: JsonObject): ParentLink {
-            val childId = text(fields, "childId")
+            val childId = textIn(fields, "childId")
             require(isChildRunId(childId)) { "the link names run '$childId', which is no child run" }
             return ParentLink(
-                index = count(fields, "index"),
-                name = text(fields, "name"),
-                binding = text(fields, "binding"),
+                index = countIn(fields, "index"),
+                name = textIn(fields, "name"),
+                binding = textIn(fields, "binding"),
                 childId = childId,
-                ids = CallIds(uuid(fields, "call"), uuid(fields, "traversal")),
-                created = flag(fields, "created"),
-                recordId = if (fields.getValue("recordId") is JsonNull) null else uuid(fields, "recordId"),
-                returned = flag(fields, "returned"),
+                ids = CallIds(uuidIn(fields, "call"), uuidIn(fields, "traversal")),
+                created = flagIn(fields, "created"),
+                recordId = if (fields.getValue("recordId") is JsonNull) null else uuidIn(fields, "recordId"),
+                returned = flagIn(fields, "returned"),
                 aliases = fields.getValue("aliases").jsonObject.mapValues { (_, value) ->
                     value.jsonPrimitive.also { require(it.isString) { "an alias does not name an approval" } }.content
                 },
@@ -415,7 +493,7 @@ internal sealed interface TurnCheckpoint {
         }
 
         private fun decodeCharge(fields: JsonObject): ChildCharge =
-            ChildCharge(count(fields, "attempts"), countLong(fields, "inputTokens"), countLong(fields, "outputTokens"))
+            ChildCharge(countIn(fields, "attempts"), countLongIn(fields, "inputTokens"), countLongIn(fields, "outputTokens"))
 
         private fun encodeReceipt(receipt: ChildReceipt): JsonObject = buildJsonObject {
             put("v", 1)
@@ -444,8 +522,8 @@ internal sealed interface TurnCheckpoint {
 
         /** The receipt in [fields]; one written before receipts named the child's writes is read without them. */
         private fun decodeReceipt(fields: JsonObject): ChildReceipt {
-            require(count(fields, "v") == 1) { "the receipt is not of version 1" }
-            val completed = when (text(fields, "outcome")) {
+            require(countIn(fields, "v") == 1) { "the receipt is not of version 1" }
+            val completed = when (textIn(fields, "outcome")) {
                 "completed" -> true
                 "failed" -> false
                 else -> throw IllegalArgumentException("the receipt's outcome is neither completed nor failed")
@@ -454,28 +532,11 @@ internal sealed interface TurnCheckpoint {
             val writes = fields["writes"]?.jsonArray?.map { value ->
                 val write = value.jsonObject
                 ChildWrite(
-                    text(write, "runId"), text(write, "tool"), text(write, "step"), ToolCallOutcome.valueOf(text(write, "outcome")),
+                    textIn(write, "runId"), textIn(write, "tool"), textIn(write, "step"), ToolCallOutcome.valueOf(textIn(write, "outcome")),
                 )
             }
-            return ChildReceipt(completed, text(fields, "text"), code, decodeCharge(fields.getValue("charge").jsonObject), writes)
+            return ChildReceipt(completed, textIn(fields, "text"), code, decodeCharge(fields.getValue("charge").jsonObject), writes)
         }
-
-        private fun text(fields: JsonObject, key: String): String =
-            fields.getValue(key).jsonPrimitive.also { require(it.isString) { "$key is not text" } }.content
-
-        private fun flag(fields: JsonObject, key: String): Boolean =
-            fields.getValue(key).jsonPrimitive.also { require(!it.isString) { "$key is not true or false" } }.boolean
-
-        private fun uuid(fields: JsonObject, key: String): String =
-            text(fields, key).also { require(UUID.fromString(it).toString() == it) { "$key is not a lowercase UUID" } }
-
-        private fun count(fields: JsonObject, key: String): Int =
-            fields.getValue(key).jsonPrimitive.also { require(!it.isString) { "$key is not a number" } }.int
-                .also { require(it >= 0) { "$key is negative" } }
-
-        private fun countLong(fields: JsonObject, key: String): Long =
-            fields.getValue(key).jsonPrimitive.also { require(!it.isString) { "$key is not a number" } }.long
-                .also { require(it >= 0) { "$key is negative" } }
 
         /** True when [state] is a turn's, of any format. */
         fun isTurn(state: JsonObject): Boolean = "kaitTurn" in state
@@ -486,7 +547,7 @@ internal sealed interface TurnCheckpoint {
         /** True when [state] is a turn's state in a format that names a lease and runs only under one; read leniently. */
         fun isLeased(state: JsonElement): Boolean {
             val fields = state as? JsonObject ?: return false
-            return formatOf(fields) in linkedFormats &&
+            return formatOf(fields).let { it != null && it > LEGACY_FORMAT } &&
                 (fields["leased"] as? JsonPrimitive)?.takeUnless { it.isString }?.booleanOrNull == true
         }
 
@@ -556,9 +617,21 @@ internal class TurnSession(
     val durable: DurableRunState,
     val restored: TurnCheckpoint?,
     val owner: TurnOwner?,
+    /** The name of the configuration this turn's agent runs under. */
+    private val config: String,
     val rejections: Map<String, TurnCheckpoint.Rejection> = emptyMap(),
     val lineage: TurnLineage = TurnLineage.PLAIN,
+    /** The status and turn format of the state [restored] was read from; null for a new turn. */
+    val restoredAs: StoredAs? = null,
 ) {
+    /** The status a resumed turn was stored with, and the format its state was in. */
+    class StoredAs(val status: RunStatus, val format: Int)
+
+    /** True while the turn's stored state is of an earlier format: until this version saves it for the first time. */
+    @Volatile
+    var outdated: Boolean = restoredAs != null && restoredAs.format < TurnCheckpoint.FORMAT
+        private set
+
     @Volatile
     var paused: List<PendingApproval>? = null
 
@@ -597,9 +670,29 @@ internal class TurnSession(
         durable.mutex.withLock {
             durable.loadOrCreate()
             durable.version = durable.store.saveRun(
-                durable.runId, status, TurnCheckpoint.encode(checkpoint(), owner, lineage), durable.version,
+                durable.runId, status, TurnCheckpoint.encode(checkpoint(), owner, config, lineage), durable.version,
             )
+            outdated = false
         }
+    }
+
+    /**
+     * True when the turn is stored as [paused], in an earlier format, and waits for the same approvals still: such a turn is
+     * left as it is, so the version that paused it can go on with it as long as nobody else did.
+     */
+    fun stillWaitsAs(paused: TurnCheckpoint.Tools): Boolean {
+        val stored = restored as? TurnCheckpoint.Tools ?: return false
+        return outdated && restoredAs?.status == RunStatus.Waiting && stored.progress.step == paused.progress.step &&
+            stored.results.keys == paused.results.keys && stored.bindings == paused.bindings && stored.unasked == paused.unasked
+    }
+
+    /**
+     * Saves a turn of an earlier format as [checkpoint] in this version's format, with the status it had, once: before
+     * a resume that goes on asks the model, calls a handler or touches a child run. From then on an earlier version refuses
+     * the turn, so it never runs on without what this one keeps in it.
+     */
+    suspend fun touch(checkpoint: () -> TurnCheckpoint) {
+        if (outdated) save(restoredAs?.status ?: RunStatus.Running, checkpoint)
     }
 
     /**
@@ -638,23 +731,25 @@ internal class TurnSession(
             .filter { it.mayHaveTakenEffect }
 
     /**
-     * Marks the run finished: its answer was returned and its history saved; it cannot be resumed again. A child run
-     * keeps the [receipt] its parent reads, written in the same save.
+     * Marks the run finished: its answer was returned and its history saved; it cannot be resumed again. It keeps what
+     * [notStarted] says of the run and the [children] it handed work to, and a child run the [receipt] its parent reads,
+     * written in the same save.
      */
-    suspend fun finish(receipt: ChildReceipt? = null) {
+    suspend fun finish(receipt: ChildReceipt?, children: List<ChildCall>?, notStarted: (StoredRun) -> List<NotStartedCall>) {
         currentCoroutineContext()[ChildAncestry]?.check()
         durable.mutex.withLock {
-            durable.loadOrCreate()
+            val stored = durable.loadOrCreate()
             durable.version = durable.store.saveRun(
-                durable.runId, RunStatus.Finished, TurnCheckpoint.finished(owner, lineage, receipt), durable.version,
+                durable.runId, RunStatus.Finished,
+                TurnCheckpoint.finished(owner, config, lineage, receipt, notStarted(stored), children), durable.version,
             )
             durable.recorder?.finished = true
         }
     }
 }
 
-/** A turn's checkpoint as read from its run's state, with where the turn sits. */
-internal class DecodedTurn(val checkpoint: TurnCheckpoint, val lineage: TurnLineage)
+/** A turn's checkpoint as read from its run's state, with where the turn sits and the [format] the state is in. */
+internal class DecodedTurn(val checkpoint: TurnCheckpoint, val lineage: TurnLineage, val format: Int)
 
 /**
  * Counts in [run] the calls of the resumed step [at] that reached their handler after the turn's last save. They are read

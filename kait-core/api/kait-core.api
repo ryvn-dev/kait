@@ -75,6 +75,7 @@ public final class dev/ryvn/kait/core/InMemoryExecutionStore : dev/ryvn/kait/Run
 	public final fun getMaxStepsPerRun ()I
 	public fun listApprovals (ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun listResumableRuns (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun listRuns (ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun loadApproval (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun loadRun (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun now (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -138,6 +139,10 @@ public final class dev/ryvn/kait/core/RetryMiddleware : dev/ryvn/kait/AgentMiddl
 	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/core/StoredToolWritesKt {
+	public static final fun toolWrites (Ldev/ryvn/kait/StoredRun;)Ljava/util/List;
 }
 
 public final class dev/ryvn/kait/core/ToolCallLimitMiddleware : dev/ryvn/kait/AgentMiddleware {

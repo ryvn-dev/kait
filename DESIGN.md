@@ -388,6 +388,7 @@ every other artifact has its own subpackage
   | KAIT-E237 | `readPdf` stopped at one of its limits, which the message names: file size, pages, characters, unpacked data, the table of a font or time, or while four earlier reads had not stopped yet; no page returned (`KaitConfigurationException`, kait-rag-pdf, experimental) |
   | KAIT-E238 | `readPdf` found no text on any page, as in a scan; nothing to index (`KaitConfigurationException`, kait-rag-pdf, experimental) |
   | KAIT-E239 | `readChildren` refused the call before any branch ran, and nothing was stored: no branch, more than 16, a blank key, a key that holds `/`, two branches with one key, an n of `Keep.first` or `Keep.atLeast` below 1 or above the number of branches, or an answer type without a serializer or with an interface or open class in it (`KaitConfigurationException`, kait-strategies, experimental) |
+  | KAIT-E245 | An execution store that does not list its runs by status or idempotency key (the default `listRuns`); no run was looked for (`KaitConfigurationException`, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 

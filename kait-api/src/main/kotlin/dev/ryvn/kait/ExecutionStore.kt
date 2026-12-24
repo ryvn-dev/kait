@@ -34,9 +34,10 @@ import java.time.Instant
  * - Approval decisions are a compare-and-set on the approval's own state, not on the run version, because approvers act
  *   outside the run and never hold its version. Rejected: a decision that bumps the run version, which would fail the
  *   run's own next write for no reason.
- * - Payloads are opaque JSON the store never interprets. A store persists them in its own versioned envelope and
- *   refuses a format it cannot read; no public Kait class is serialized, so changing one never changes stored data.
- *   Version your own payloads inside them.
+ * - Payloads are JSON the store gives back as it took it. Kait's stores also read what the runtime wrote in one, such as
+ *   an intent's tool and idempotency key, to find a step by it; a payload without that is stored all the same. A store
+ *   persists payloads in its own versioned envelope and refuses a format it cannot read; no public Kait class is
+ *   serialized, so changing one never changes stored data. Version your own payloads inside them.
  * - A finished run is never changed again, its approvals included.
  * - Approvals load in the order they were requested, and [saveRun] never changes them: `callAfterApproval` takes the
  *   last approval requested for a step as that step's approval and keeps none of its bookkeeping in the run's state.
@@ -64,6 +65,38 @@ public interface ExecutionStore {
      * started steps, know that the owner is gone or that [StepRecord.Started.startedAt] is older than your longest step.
      */
     public suspend fun listResumableRuns(limit: Int, afterRunId: String? = null): List<RunSnapshot>
+
+    /**
+     * Experimental: at most [limit] runs, finished ones included, ordered by run id, after [afterRunId] when given: pass
+     * the last id of a page to get the next. Each filter given narrows the list: the runs with [status], and the runs
+     * that started a write under [idempotencyKey], which is what the tool's `idempotencyKey` returned for it. An
+     * application that has such a key, from the other system or from its own order number, finds the run with it, and
+     * `toolWrites` of kait-core tells how the write ended.
+     *
+     * An empty list for a key does not say that the write was never made. Only a step of a stored run holds a key: a
+     * write of a turn, or one called with `callAfterApproval`. A write of `invoke` or `stream` is in no step, a call
+     * refused before it started used no key, a run that was deleted is not found, and one that 0.2.0-alpha.2 wrote is
+     * found only once the JDBC store's `migrateSchema()` ran after it. Ask the other system by the key.
+     *
+     * Cost: the JDBC store finds a key of up to 512 characters in an index. For a longer one it reads every step it keeps,
+     * some 15 ms for 100,000 steps in memory on a laptop and more from disk, so keep keys short. With [status] alone it
+     * reads runs in the order of their ids until the page is full; [listResumableRuns] has an index for the runs that are
+     * not finished. The in-memory store reads every step. A key with a NUL character throws IllegalArgumentException,
+     * because no store keeps such a key where it can be found.
+     *
+     * The default throws KaitConfigurationException KAIT-E245 for a store that does not list its runs.
+     */
+    @ExperimentalKaitApi
+    public suspend fun listRuns(
+        limit: Int,
+        afterRunId: String? = null,
+        status: RunStatus? = null,
+        idempotencyKey: String? = null,
+    ): List<RunSnapshot> = throw KaitConfigurationException(
+        "KAIT-E245",
+        "This execution store does not list its runs by status or idempotency key, so no run was looked for. Use " +
+            "InMemoryExecutionStore or JdbcExecutionStore, or implement listRuns in your store.",
+    )
 
     /** Creates the run when [expectedVersion] is [RunSnapshot.NO_VERSION], otherwise replaces its status and state, and returns the new version. */
     public suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long

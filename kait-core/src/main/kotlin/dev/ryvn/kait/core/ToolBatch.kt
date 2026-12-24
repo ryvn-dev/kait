@@ -35,11 +35,11 @@ internal class ToolBatch<C>(
         step: Int = 0,
     ): List<ToolResult> {
         val runId = currentCoroutineContext()[KaitRun]?.runId ?: ""
-        fun operationId(index: Int): String = operationIdFor(runId, step, index)
+        fun invocation(call: ToolCall, index: Int, emit: (suspend (AgentEvent) -> Unit)?) = ToolInvocation.loop(
+            call, context, operationIdFor(runId, step, index), CallPosition(step, index), failures, visibleTools, emit,
+        )
         if (calls.size == 1) {
-            return listOf(
-                pipeline.execute(ToolInvocation.loop(calls.single(), context, operationId(0), failures, visibleTools, emit)),
-            )
+            return listOf(pipeline.execute(invocation(calls.single(), 0, emit)))
         }
         val emitMutex = Mutex()
         val guardedEmit: (suspend (AgentEvent) -> Unit)? = emit?.let { target ->
@@ -59,18 +59,12 @@ internal class ToolBatch<C>(
             }
             val group = calls.subList(index, end)
             results += if (group.size == 1) {
-                listOf(
-                    pipeline.execute(ToolInvocation.loop(group.single(), context, operationId(index), failures, visibleTools, guardedEmit)),
-                )
+                listOf(pipeline.execute(invocation(group.single(), index, guardedEmit)))
             } else {
                 coroutineScope {
                     group.mapIndexed { offset, call ->
                         async {
-                            semaphore.withPermit {
-                                pipeline.execute(
-                                    ToolInvocation.loop(call, context, operationId(index + offset), failures, visibleTools, guardedEmit),
-                                )
-                            }
+                            semaphore.withPermit { pipeline.execute(invocation(call, index + offset, guardedEmit)) }
                         }
                     }.awaitAll()
                 }

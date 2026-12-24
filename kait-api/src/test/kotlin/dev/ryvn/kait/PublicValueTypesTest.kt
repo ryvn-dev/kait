@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait
 
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +30,7 @@ class PublicValueTypesTest {
     @Test
     fun `AgentResult keeps value semantics and each with function changes one field`() {
         val base = AgentResult("done", messages, Usage(1, 2), FinishReason.Stop).withRunId("run-1").withProviderAttempts(1)
+        val call = RunToolCall("run-1", StepKey("tool-call:0:0", 0), "pay", writes = true, ToolCallOutcome.Completed, handlerCalled = true)
         assertValueContract(
             base,
             same = AgentResult("done", listOf(Message.User("hi")), Usage(1, 2), FinishReason.Stop)
@@ -40,6 +43,8 @@ class PublicValueTypesTest {
                 "finishReason" to base.withFinishReason(FinishReason.Length),
                 "runId" to base.withRunId("run-2"),
                 "providerAttempts" to base.withProviderAttempts(2),
+                "toolCalls" to base.withToolCalls(listOf(call)),
+                "allToolCallsRecorded" to base.withAllToolCallsRecorded(true),
             ),
         )
     }

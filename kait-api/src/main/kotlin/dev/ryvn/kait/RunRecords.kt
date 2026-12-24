@@ -29,11 +29,13 @@ import kotlinx.serialization.json.JsonObject
 public interface RunRecords : ExecutionStore {
     /**
      * Returns the record of run [runId]: `summary` first, holding `status`, `lastCode`, `next` and `uncertain`, then
-     * `format`, `table`, `recordId`, `coverage`, `through` (the last sequence, -1 for none) and `events` in sequence
-     * order, each with `seq`, `atMs` on the store's time and `kind`. `next` is one of `reconcile`, `wait`, `inspect`,
-     * `decide`, `resume` and `done`, and `uncertain` lists the steps and tool calls whose write may have landed with no
-     * outcome recorded, oldest first; `childWrites`, there only when a child agent left such a write, names each by the
-     * child's `runId`, the `tool` and the `step` (docs/durable-steps.md, "What happened to this run?").
+     * `read`, `format`, `table`, `recordId`, `coverage`, `through` (the last sequence, -1 for none) and `events` in
+     * sequence order, each with `seq`, `atMs` on the store's time and `kind`. `next` is one of `reconcile`, `wait`,
+     * `inspect`, `decide`, `resume` and `done`, and `uncertain` lists the steps and tool calls whose write may have
+     * landed with no outcome recorded, oldest first; `childWrites`, there only when a child agent left such a write,
+     * names each by the child's `runId`, the `tool` and the `step` (docs/durable-steps.md, "What happened to this
+     * run?"). `read` holds what was true when the record was read and may change with time alone: `atMs`, `leaseLive`,
+     * `stepLeaseLive`, `awaitingDecision`, `approvalExpired` and `runFinished`.
      *
      * It changes nothing, and checks every event against the format before it answers: a record this version cannot
      * read, or one with a missing sequence or a move the transition table does not have, throws

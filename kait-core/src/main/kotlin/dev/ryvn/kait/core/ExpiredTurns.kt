@@ -112,7 +112,7 @@ private suspend fun ExecutionStore.finishTurn(stored: StoredRun): Boolean {
     val runId = stored.run.runId
     val state = stored.run.state
     val finish: suspend () -> Unit = {
-        saveRun(runId, RunStatus.Finished, TurnCheckpoint.abandoned(state), stored.run.version)
+        saveRun(runId, RunStatus.Finished, TurnCheckpoint.abandoned(stored, by = "expiry"), stored.run.version)
     }
     return try {
         // A delegating turn is leased for good, so it is finished under its lease.

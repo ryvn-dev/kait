@@ -110,6 +110,17 @@ class FaultyStoreTest {
     }
 
     @Test
+    fun `the runs of the wrapped store are listed through the wrapper until it stops`() = runTest {
+        bookingAgent(store, system).start("Book", runId = "r1")
+        assertEquals(listOf("r1"), store.listRuns(limit = 10, idempotencyKey = "room-101").map { it.runId })
+
+        store.stopAt(StorePoint.RunSave)
+        assertFailsWith<ProcessStopped> { store.saveRun("r2", RunStatus.Running, JsonPrimitive("state"), RunSnapshot.NO_VERSION) }
+
+        assertFailsWith<ProcessStopped> { store.listRuns(limit = 10) }
+    }
+
+    @Test
     fun `it has leases and records exactly when the wrapped store has them`() {
         val memory = InMemoryExecutionStore()
         val plain = FaultyStore(object : ExecutionStore by memory {})

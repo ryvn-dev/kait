@@ -4,10 +4,12 @@ package dev.ryvn.kait.core
 
 import dev.ryvn.kait.AgentEvent
 import dev.ryvn.kait.ApprovalBinding
+import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.ApprovalState
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
@@ -164,6 +166,12 @@ internal class TurnTools<C>(
             }
             unasked = stillUnasked(turn, checkpoint(results, bindings), context)
         }
+        // A turn of an earlier format is saved as it stands before the first call that runs.
+        suspend fun beforeCall() {
+            if (!turn.outdated) return
+            keepRecordedEnds(turn, calls, step, results.keys)
+            turn.touch { checkpoint(results, bindings).withUnasked(unasked) }
+        }
         fun runsPlain(call: ToolCall): Boolean {
             val tool = toolsByName[call.name]
             return tool == null || call.argumentsError != null || !tool.writes
@@ -176,9 +184,10 @@ internal class TurnTools<C>(
                 if (index in results) continue
                 val tool = toolsByName[call.name]?.takeUnless { runsPlain(call) }
                 when {
-                    tool == null -> results[index] = pipeline.execute(
-                        ToolInvocation.loop(call, context, operationIdFor(turn.durable.runId, step, index), failures, visible, emit),
-                    )
+                    tool == null -> {
+                        beforeCall()
+                        results[index] = runPlain(call, context, turn.durable.runId, step, index, visible, emit)
+                    }
                     asksPerson(index) -> when (
                         val probed = approvalCall(turn, tool, call, context, visible, step, index, null, bindings[index], settling = true)
                     ) {
@@ -193,15 +202,17 @@ internal class TurnTools<C>(
                         is LoopApproval.Done -> {
                             results[index] = probed.result.withToolCallId(call.id)
                             if (!probed.readBack) unannounced += index
+                            noteRefused(call, CallPosition(step, index), probed)
                         }
                     }
                     else -> Unit
                 }
             }
             if (pending.isNotEmpty()) {
+                keepRecordedEnds(turn, calls, step, results.keys)
                 val paused = checkpoint(results, bindings).withUnasked(unasked)
                 val explained = explained(turn, paused, pending)
-                turn.save(paused, RunStatus.Waiting)
+                if (!turn.stillWaitsAs(paused)) turn.save(paused, RunStatus.Waiting)
                 for (index in unannounced) announce(calls[index], results.getValue(index), emit)
                 turn.paused = explained
                 return null
@@ -215,14 +226,15 @@ internal class TurnTools<C>(
                 ordered += earlier
                 continue
             }
+            beforeCall()
             val runId = turn.durable.runId
             val tool = toolsByName[call.name]
             ordered += when {
-                runsPlain(call) -> pipeline.execute(ToolInvocation.loop(call, context, operationIdFor(runId, step, index), failures, visible, emit))
+                runsPlain(call) -> runPlain(call, context, runId, step, index, visible, emit)
                 asksPerson(index) -> when (
                     val done = approvalCall(turn, tool!!, call, context, visible, step, index, emit, bindings[index], settling = false)
                 ) {
-                    is LoopApproval.Done -> done.result.withToolCallId(call.id)
+                    is LoopApproval.Done -> done.result.withToolCallId(call.id).also { noteRefused(call, CallPosition(step, index), done) }
                     is LoopApproval.Waiting, is LoopApproval.Ready ->
                         throw IllegalStateException("Once a step's writes run, an approval call neither waits nor stays ready.")
                 }
@@ -231,7 +243,7 @@ internal class TurnTools<C>(
                     val recorded = ungated.recordedWrite(turn.durable, call, written, null) { atHandler, atEnd ->
                         pipeline.execute(
                             ToolInvocation.loop(
-                                call, context, operationIdFor(runId, step, index), failures, visible, emit,
+                                call, context, operationIdFor(runId, step, index), CallPosition(step, index), failures, visible, emit,
                                 ToolDispatch.Recorded(unasked = index in unasked, atHandler, atEnd),
                                 recordedAs = written,
                             ),
@@ -241,7 +253,37 @@ internal class TurnTools<C>(
                 }
             }
         }
+        keepRecordedEnds(turn, calls, step, calls.indices)
         return ordered
+    }
+
+    /**
+     * Notes that the approval runtime refused [call], as its step now says: the turn keeps that once the step is over, and a
+     * run that fails before then still tells it.
+     */
+    private suspend fun noteRefused(call: ToolCall, at: CallPosition, done: LoopApproval.Done) {
+        val calls = (currentCoroutineContext()[KaitRun] as? LoopRun)?.calls ?: return
+        if (done.readBack || calls[at] != null) return
+        calls.noted(
+            SettledCall(
+                at, call.id, call.name, writes = true, done.result.outcome, HandlerEnd.NotCalled, StoredEnd.Stored, AnsweredBy.Nobody,
+            ),
+        )
+    }
+
+    /**
+     * Keeps for the turn how those of the [calls] of model step [step] ended that are [answered] but were not told here: as
+     * their steps say. A read that an earlier format's turn answered before it stopped has none and stays unkept.
+     */
+    private suspend fun keepRecordedEnds(turn: TurnSession, calls: List<ToolCall>, step: Int, answered: Iterable<Int>) {
+        val ends = (currentCoroutineContext()[KaitRun] as? LoopRun)?.calls ?: return
+        val unkept = answered.filter { ends[CallPosition(step, it)] == null }
+        if (unkept.isEmpty()) return
+        val stored = turn.durable.mutex.withLock { turn.durable.loadOrCreate() }
+        for (index in unkept) {
+            val call = calls[index]
+            stored.settledCall(CallPosition(step, index), call, toolsByName[call.name]?.writes ?: true)?.let(ends::settled)
+        }
     }
 
     /** The [pending] approvals of the step paused as [at], in call order, each with the reason its tool's rule gives. */
@@ -261,6 +303,22 @@ internal class TurnTools<C>(
         emit(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
         emit(AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError, result.outcome))
     }
+
+    /** Runs [call], number [index] of model step [step], in no step of its own; [edit] is the approval that changed it. */
+    private suspend fun runPlain(
+        call: ToolCall,
+        context: C,
+        runId: String,
+        step: Int,
+        index: Int,
+        visible: Set<String>?,
+        emit: (suspend (AgentEvent) -> Unit)?,
+        edit: ApprovalRecord? = null,
+    ): ToolResult = pipeline.execute(
+        ToolInvocation.loop(
+            call, context, operationIdFor(runId, step, index), CallPosition(step, index), failures, visible, emit, edit = edit,
+        ),
+    )
 
     /**
      * One call of a turn to a tool that needs a person, through the approval runtime. A call whose step has a record is
@@ -287,7 +345,7 @@ internal class TurnTools<C>(
         ungated.recorded(turn.durable, call, turnStep(step, index), settled)?.let { return it }
         // Refused by the tool's own check: the gate answers it, and no approval is asked for.
         val requested = bindingOf(runId, tool, call, context, step, index)
-            ?: return LoopApproval.Done(pipeline.execute(ToolInvocation.loop(call, context, operationId, failures, visible, emit)))
+            ?: return LoopApproval.Done(runPlain(call, context, runId, step, index, visible, emit))
         // An approver who changed the arguments approved that call instead: it runs, and is gated, with them.
         val edit = turn.durable.store.loadRun(runId)?.approvals
             ?.lastOrNull { it.binding.step == requested.step }
@@ -297,12 +355,13 @@ internal class TurnTools<C>(
             requested
         } else {
             bindingOf(runId, tool, runs, context, step, index)
-                ?: return LoopApproval.Done(pipeline.execute(ToolInvocation.loop(runs, context, operationId, failures, visible, emit, edit = edit)))
+                ?: return LoopApproval.Done(runPlain(runs, context, runId, step, index, visible, emit, edit))
         }
         val calls = ApprovalCalls(declared.lease ?: approvalLease(runTimeout)) { gatedCall, gatedStep, beforeRun ->
             pipeline.execute(
                 ToolInvocation.loop(
-                    gatedCall, context, operationId, failures, visible, emit, ToolDispatch.Approval(beforeRun), edit, gatedStep,
+                    gatedCall, context, operationId, CallPosition(step, index), failures, visible, emit, ToolDispatch.Approval(beforeRun),
+                    edit, gatedStep,
                 ),
             )
         }
@@ -315,9 +374,7 @@ internal class TurnTools<C>(
             )
         } catch (e: ExecutionConflictException) {
             if (e.reason != ExecutionConflictReason.ApprovalExpired) throw e
-            LoopApproval.Done(
-                ToolResult(call.id, approvalExpiredText(e.approvalId), isError = true).withOutcome(ToolCallOutcome.Rejected),
-            )
+            LoopApproval.Done(calls.expired(turn.durable, requested.step, tool.name, call.id, e.approvalId))
         }
     }
 }
