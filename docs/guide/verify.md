@@ -129,6 +129,10 @@ store it is about, a sentence, and the faults of the search that can show it, wh
 about a row. With a counterexample the rows come after its history. A store that keeps no run records has no
 configuration to read, and the first line says so.
 
+When the test passes `keyLifetime`, the row `key-lifetime` says the lifetime the test declared, since the search goes by
+it. An agent that a tool hands work to, and any other agent the scenario runs, has its own rows after these, under a
+line that names it by its tools.
+
 ## Keep what was searched as a file
 
 A search covers the rules it checked, with the faults it tried, for one configuration. Later somebody takes an
@@ -177,7 +181,8 @@ fault that the search has in addition. The report says when the file lacks somet
 
 The file is JSON with a version of its own, `"kaitBaseline": 1`: the `configuration`, which is the agent's manifest as
 the first run recorded it; `searched`, with `rule`, `faults`, `histories` and `seed` for each rule; and `notSearched`.
-An application with several agents has the others under `otherConfigurations`. A file of a newer version than your
+An application with several agents has the others under `otherConfigurations`, and a change there is named with its
+place, such as `otherConfigurations[0].tools[look_up].description`, and with the agent that is. A file of a newer version than your
 `kait-test` reads, or one that is no baseline, is refused with [KAIT-E256](../errors.md#kait-e256) and left as it is.
 
 The file holds names and settings. The code inside a handler, an `allow` rule or a key function is not in it, so a

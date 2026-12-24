@@ -358,7 +358,7 @@ compiling examples, AGENTS.md, llms files, experimental manifest.
 - docs/guide/streaming.md — AgentEvent types, failures from the flow, cancellation
 - docs/guide/ktor.md — dependencies with an engine and auth, a local embeddedServer first, then with authentication; routes, errors, typed context, own routes
 - docs/guide/testing.md — FakeModel tests: scripted replies, tool calls, streams, errors
-- docs/guide/verify.md — experimental verifyWrites: searches an application that writes for a history that writes twice, drops a write or reports one wrongly; the test to copy, a recovery that passes, adopting it in an existing application, replaying a found history, what is not searched
+- docs/guide/verify.md — experimental verifyWrites: searches an application that writes for a history that writes twice, drops a write or reports one wrongly; the test to copy, a recovery that passes, adopting it in an existing application, replaying a found history, what is not searched; the rows of what is not established that the report begins with, keeping what was searched as a file (baseline, kait-verify.json), failing in CI when a rule left the search or the configuration changed
 - docs/guide/models.md — OpenAI, the Responses API, Ollama and other compatible servers, reasoningEffort, extraBody, live endpoint check
 - docs/guide/production.md — defaults table, time limits and retries, production controls
 - docs/guide/approval.md — experimental, how to build a turn that stops before a write until someone decides: a limit, some calls only, over HTTP
