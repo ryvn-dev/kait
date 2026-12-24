@@ -99,7 +99,7 @@ class SheetChatTest {
             "sql_query" to """{"sql":"WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT count(*) FROM n"}""",
         )
 
-        assertContains(page.text, "Rows 1 to 100; more follow.")
+        assertContains(page.text, "Rows 1 to 100; this is not all of them.")
         assertContains(all.text, "Rows 1 to 100; more follow.")
         assertTrue(endless.isError)
         assertContains(endless.text, "stopped after 10s")
