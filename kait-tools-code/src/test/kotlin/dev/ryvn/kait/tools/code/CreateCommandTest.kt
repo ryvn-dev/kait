@@ -56,6 +56,7 @@ class CreateCommandTest {
         "--cpus", "1",
         "--ulimit", "nofile=256:256",
         "--ulimit", "core=0",
+        "--ulimit", "msgqueue=0:0",
         "--ipc", "none",
         "--init",
         "--log-driver", "none",

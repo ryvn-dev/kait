@@ -51,11 +51,16 @@ class RefusedRunTest {
         assertContains(sandbox.refusal(), "PIDs limit discarded")
     }
 
+    private fun ulimits(vararg limits: Pair<String, Int>) =
+        limits.joinToString(",", "[", "]") { (name, value) -> """{"Name":"$name","Hard":$value,"Soft":$value}""" }
+
     /** One case per field: what docker inspect says in place of what was asked, and the word the refusal names it by. */
     private val differences: List<Triple<String, String, String>> = listOf(
         Triple("HostConfig.NetworkMode", "\"bridge\"", "NetworkMode"),
         Triple("HostConfig.ReadonlyRootfs", "false", "ReadonlyRootfs"),
         Triple("Mounts", """[{"Type":"volume","Name":"v","Destination":"/data","RW":true}]""", "Mounts"),
+        Triple("HostConfig.Binds", "[\"/:/host\"]", "Binds"),
+        Triple("HostConfig.Mounts", """[{"Type":"bind","Source":"/","Target":"/host"}]""", "Mounts"),
         Triple("HostConfig.Tmpfs", """{"/tmp":"rw,noexec,nosuid,nodev,size=16m"}""", "Tmpfs"),
         Triple("HostConfig.CapAdd", "[\"NET_RAW\"]", "CapAdd"),
         Triple("HostConfig.CapDrop", "[]", "CapDrop"),
@@ -68,6 +73,9 @@ class RefusedRunTest {
         Triple("HostConfig.Runtime", "\"runc\"", "Runtime"),
         Triple("Image", "\"sha256:${"0".repeat(64)}\"", "Image"),
         Triple("Config.Env", """["HOME=/work","https_proxy=http://user:pass-word@proxy:3128"]""", "https_proxy"),
+        Triple("HostConfig.Ulimits", ulimits("nofile" to 1_048_576, "core" to 0, "msgqueue" to 0), "nofile"),
+        Triple("HostConfig.Ulimits", ulimits("nofile" to 256, "msgqueue" to 0), "core"),
+        Triple("HostConfig.Ulimits", ulimits("nofile" to 256, "core" to 0, "msgqueue" to 819_200), "msgqueue"),
         Triple("HostConfig.PidsLimit", "null", "PidsLimit"),
         Triple("Config.User", "\"\"", "User"),
         Triple("HostConfig.Privileged", "true", "Privileged"),
@@ -75,8 +83,8 @@ class RefusedRunTest {
 
     @TestFactory
     fun runRefusedWhenInspectDiffers(): List<DynamicTest> = differences.map { (field, value, word) ->
-        dynamicTest(field) {
-            val fixture = CodeFixture(directory.resolve(field))
+        dynamicTest("$field $word") {
+            val fixture = CodeFixture(directory.resolve("$field-$word"))
             val settings = settings(fixture.results, runtime = "runsc")
             val sandbox = fixture.started(settings)
             val changed: JsonElement = Json.parseToJsonElement(value)

@@ -21,6 +21,7 @@
     "MemorySwap": 536870912,
     "NanoCpus": 1000000000,
     "PidsLimit": 64,
+    "Ulimits": [{"Name": "core", "Hard": 0, "Soft": 0}, {"Name": "msgqueue", "Hard": 0, "Soft": 0}, {"Name": "nofile", "Hard": 256, "Soft": 256}],
     "Init": true
   },
   "Mounts": [],
