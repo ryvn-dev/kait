@@ -10,6 +10,9 @@ uses the network):
 docker build -t kait-code-chart:1 examples/code-chart
 ```
 
+The Dockerfile names the version of the plotting library alone; the build resolves that library's own dependencies when it
+runs.
+
 Then run it, with a scripted model and no key:
 
 ```bash
