@@ -1,11 +1,14 @@
 package dev.ryvn.kait.middleware
 
 import dev.ryvn.kait.AgentEvent
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.TextContentPart
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.ToolContent
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.Usage
@@ -171,6 +174,28 @@ class ToolOutputLimitMiddlewareTest {
             ),
             lastToolResult(model),
         )
+    }
+
+    @OptIn(ExperimentalKaitApi::class)
+    @Test
+    fun `an oversized read in error mode gives the model the error alone and the application its artifacts`() = runTest {
+        val model = lookupThenReply()
+        val agent = createAgent {
+            this.model = model
+            tools {
+                readTool<CityInput, ToolContent>("lookup", "Lookup") { input ->
+                    ToolContent("x".repeat(100)).withParts(listOf(TextContentPart("more"))).withArtifact("rows", 7).withNext("lookup", input)
+                }
+            }
+            middleware { use(toolOutputLimitMiddleware(40, onOverflow = ToolOutputOverflow.ErrorResult)) }
+        }
+
+        val call = agent.invoke("go").toolCalls.single()
+
+        val error = "Error: tool 'lookup' returned 100 characters, over the limit of 40. Call it again with a narrower request."
+        assertEquals(Message.ToolOutput("call_1", error, isError = true, toolName = "lookup"), lastToolResult(model))
+        assertEquals(ToolCallOutcome.Failed, call.outcome)
+        assertEquals(7, call.content?.artifact<Int>("rows"))
     }
 
     @Test

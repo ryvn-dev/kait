@@ -18,6 +18,9 @@ public enum class ToolOutputOverflow { Truncate, ErrorResult }
  * error results are always truncated, and the truncation notice can push text past the limit. A write tool whose
  * call completed stays successful in both modes: its text is truncated (`Truncate`) or replaced (`ErrorResult`) by a
  * notice that the write completed and its output was too large, never an invitation to call it again.
+ *
+ * An agent cuts at `maxToolOutputChars` without this, 20,000 by default, and its model can read on in what was cut. Add
+ * this for a smaller limit, one per tool, or an error result; the model cannot read on in what this one cut.
  */
 public fun <C> toolOutputLimitMiddleware(
     maxChars: Int,
@@ -67,12 +70,10 @@ internal class ToolOutputLimitMiddleware<C>(
                 kept + "\n\n[Output truncated: the tool returned $size characters and only the first $end are shown.$advice]",
             )
         }
-        return ToolResult(
-            result.toolCallId,
-            "Error: tool '${request.name}' returned $size characters, over the limit of $limit. " +
-                "Call it again with a narrower request.",
-            isError = true,
-        )
+        val error = "Error: tool '${request.name}' returned $size characters, over the limit of $limit. " +
+            "Call it again with a narrower request."
+        // The model gets the error alone; what the tool returned for the application stays.
+        return result.withContent(result.content.withText(error).withParts(emptyList()).withNext(null)).withIsError(true)
     }
 
     private fun head(text: String, limit: Int): Pair<String, Int> {
