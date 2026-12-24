@@ -34,7 +34,7 @@ fun tracedAgent(model: ChatModel, openTelemetry: OpenTelemetry): Agent<Unit> = c
 
 ### The `kait-otel` module
 
-> **Note:** It is on Maven Central after 0.2.0-alpha.2.
+> **Note:** It is on Maven Central from 0.3.0-alpha.1.
 
 It brings the OpenTelemetry API only. Your application sets up the SDK and the exporter, and a BOM of OpenTelemetry in
 your build decides the version of all three.

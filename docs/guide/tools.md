@@ -605,7 +605,7 @@ when it needs them, and their checks stay as they are. See [Many tools](tool-sea
 
 `kait-mcp` builds on the official MCP Kotlin SDK; Kait does not reimplement the protocol. Add
 `implementation("io.github.ryvn-dev:kait-mcp:$kaitVersion")`, at the version of your other Kait modules. It is not part of
-`kait`, it is on Maven Central after 0.2.0-alpha.2, and it needs a
+`kait`, it is on Maven Central from 0.3.0-alpha.1, and it needs a
 [Kotlin 2.3 compiler or newer](../compatibility.md#kait-mcp-needs-kotlin-23).
 
 You import tools from a connected MCP client. External metadata is not authorization, so a tool counts as read-only only when your code lists it

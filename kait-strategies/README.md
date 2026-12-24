@@ -7,7 +7,7 @@ on `kait-api` alone (`checkStrategiesBudget`).
 
 ## Add it
 
-At the version of your other Kait modules. It is on Maven Central after 0.2.0-alpha.2 and is not part of `kait`.
+At the version of your other Kait modules. It is on Maven Central from 0.3.0-alpha.1 and is not part of `kait`.
 
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin

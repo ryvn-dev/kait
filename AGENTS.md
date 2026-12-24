@@ -93,26 +93,26 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
 - `kait-test`
 - `kait-mcp`: experimental MCP adapter on the official Kotlin SDK;
   imported tools are read-only only when declared in code, others
-  write-gated deny-by-default. Published after 0.2.0-alpha.2, not in
+  write-gated deny-by-default. Published from 0.3.0-alpha.1, not in
   the default artifact. The SDK is 0.x and brings kotlin-stdlib 2.4, so
   a consumer needs a Kotlin 2.3 compiler.
 - `kait-otel`: experimental `openTelemetryListener` for
   `listenerMiddleware`; OpenTelemetry API only on the main classpath
   (`checkOpenTelemetryBudget`), never content in a span.
-  Published after 0.2.0-alpha.2, not in the default artifact.
+  Published from 0.3.0-alpha.1, not in the default artifact.
 - `kait-rag`: experimental retrieval: `searchTools` over a
   `PassageSearch` (ranked and exact search, list, read by id and by
   place), `searchToolsPrompt`, `InMemoryDocumentIndex`, `sources` and
   `citationsWithoutSource`; depends on `kait-api` only
-  (`checkRagBudget`). Published after 0.2.0-alpha.2 with its test
+  (`checkRagBudget`). Published from 0.3.0-alpha.1 with its test
   fixtures (`PassageSearchContract`), not in the default artifact.
 - `kait-rag-langchain4j`: experimental `LangChain4jDocumentIndex` for
   `kait-rag` over a LangChain4j `EmbeddingStore` and `EmbeddingModel`,
   which the application brings (`checkRagLangChain4jBudget`).
-  Published after 0.2.0-alpha.2, not in the default artifact.
+  Published from 0.3.0-alpha.1, not in the default artifact.
 - `kait-rag-pdf`: experimental `readPdf` for `kait-rag`: an untrusted
-  PDF by page, on Apache PDFBox (`checkRagPdfBudget`). Published after
-  0.2.0-alpha.2, not in the default artifact.
+  PDF by page, on Apache PDFBox (`checkRagPdfBudget`). Published from
+  0.3.0-alpha.1, not in the default artifact.
 - `kait-store-jdbc`: experimental JDBC conversation, execution and
   file stores, SQLite/PostgreSQL, published with the other modules from
   0.2.0-alpha.2, not in the default artifact. JDBC drivers stay the
@@ -120,23 +120,23 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
 - `kait-strategies`: experimental strategies that keep their position
   in the execution store: `readChildren` with `Keep`, built from
   `readStep`; depends on `kait-api` only (`checkStrategiesBudget`).
-  Published after 0.2.0-alpha.2, not in the default artifact.
+  Published from 0.3.0-alpha.1, not in the default artifact.
 - `kait-tools-code`: experimental read tool `run_python` (`codeTools`,
   `CodeSandbox`), Python in a Docker container through the `docker`
   command; no mount, network or free Docker flag, and every created
   container is checked before it starts; depends on `kait-api` only
   (`checkToolsCodeBudget`). Tests that start containers are skipped
-  without Docker: `kait-tools-code/docker-tests.sh`. Published after
-  0.2.0-alpha.2, not in the default artifact.
+  without Docker: `kait-tools-code/docker-tests.sh`. Published from
+  0.3.0-alpha.1, not in the default artifact.
 - `kait-tools-sheets`: experimental tools over an uploaded workbook or
   CSV file (`sheetTools`, `SheetFile`) and its import into SQLite; the
   JDK reads the formats, the driver is compile-only
-  (`checkToolsSheetsBudget`). Published after 0.2.0-alpha.2, not in the
+  (`checkToolsSheetsBudget`). Published from 0.3.0-alpha.1, not in the
   default artifact.
 - `kait-tools-sql`: experimental read-only SQL tools (`sqlTools`,
   `ReadOnlyDatabase`), SQLite. The connection enforces read-only, never
   a check of the SQL text; the driver is compile-only
-  (`checkToolsSqlBudget`). Published after 0.2.0-alpha.2, not in the
+  (`checkToolsSqlBudget`). Published from 0.3.0-alpha.1, not in the
   default artifact.
 - `kait-bom`: a `java-platform` that constrains every published module to
   the build's version and names no third-party artifact. No code.

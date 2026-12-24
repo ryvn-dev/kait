@@ -25,7 +25,7 @@ fun calculator(model: ChatModel): SimpleAgent {
 one sandbox when the application starts, share it between agents, and `close()` it at the end.
 
 > **Note:** Add `implementation("io.github.ryvn-dev:kait-tools-code:$kaitVersion")`, at the version of your other Kait
-> modules. It is on Maven Central after 0.2.0-alpha.2.
+> modules. It is on Maven Central from 0.3.0-alpha.1.
 
 It needs the `docker` command and a Linux Docker daemon that is running, and the image has to be there already:
 

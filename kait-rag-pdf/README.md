@@ -7,7 +7,7 @@ that an answer can cite "lease.pdf, page 12" and your code can check that a tool
 
 ## Add it
 
-At the version of your other Kait modules. It is on Maven Central after 0.2.0-alpha.2 and is not part of `kait`. It brings `kait-rag`
+At the version of your other Kait modules. It is on Maven Central from 0.3.0-alpha.1 and is not part of `kait`. It brings `kait-rag`
 with it.
 
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->

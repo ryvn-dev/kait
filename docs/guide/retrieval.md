@@ -3,7 +3,7 @@
 `kait-rag` (experimental) gives a model read tools over documents you index: a ranked search, an exact search that counts,
 a list of the documents, and reads by id and by place. Add
 `implementation("io.github.ryvn-dev:kait-rag:$kaitVersion")`, at the version of your other Kait modules. It is on Maven
-Central after 0.2.0-alpha.2.
+Central from 0.3.0-alpha.1.
 
 The rules:
 
@@ -19,7 +19,7 @@ The rules:
    matches words, for tests and small data. For more, use a [LangChain4j store](#an-index-in-a-langchain4j-store) or
    implement `PassageSearch`.
 
-Two modules read files. Both are experimental and on Maven Central after 0.2.0-alpha.2:
+Two modules read files. Both are experimental and on Maven Central from 0.3.0-alpha.1:
 
 - [`kait-rag-pdf`](../../kait-rag-pdf/README.md) reads the text of a PDF page by page, for an index of `kait-rag`. It
   has no text recognition: it reports pages without text, such as scans, and refuses a file that has text on no page.
@@ -134,7 +134,7 @@ index returns a passage outside the scope, the call fails, the model gets none o
 ## An index in a LangChain4j store
 
 `kait-rag-langchain4j` keeps the passages in a LangChain4j `EmbeddingStore` and finds them by meaning. It is experimental,
-and on Maven Central after 0.2.0-alpha.2: add `implementation("io.github.ryvn-dev:kait-rag-langchain4j:$kaitVersion")`.
+and on Maven Central from 0.3.0-alpha.1: add `implementation("io.github.ryvn-dev:kait-rag-langchain4j:$kaitVersion")`.
 It brings `langchain4j-core` 1.25.0, so take the artifacts of your store and model from the 1.25 line of LangChain4j. You
 bring the store and the embedding model:
 

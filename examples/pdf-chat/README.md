@@ -41,4 +41,4 @@ A store that keeps every message, as `JdbcConversationStore` does by default, se
 `summarizationMiddleware` ([Long conversations](../../docs/production.md#long-conversations)).
 
 The rules, the limits and what the text of a PDF can look like: [`kait-rag-pdf`](../../kait-rag-pdf/README.md). It and
-`kait-rag` are experimental, and on Maven Central after 0.2.0-alpha.2.
+`kait-rag` are experimental, and on Maven Central from 0.3.0-alpha.1.
