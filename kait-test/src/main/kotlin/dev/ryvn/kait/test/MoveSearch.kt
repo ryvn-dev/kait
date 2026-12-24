@@ -30,6 +30,9 @@ import java.io.IOException
 import java.math.BigDecimal
 import java.time.Instant
 import kotlin.random.Random
+import kotlin.time.Duration
+import kotlin.time.toJavaDuration
+import kotlin.time.toKotlinDuration
 
 /** One call of a tool as the played model makes it. */
 internal data class MoveCall(val tool: String, val arguments: JsonObject) {
@@ -160,6 +163,13 @@ internal class MoveValues(private val seeds: Map<String, List<Any>>, private val
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
 
+/** A bound the move "time passes" can go past; [none] says why a search had no value for it. */
+private enum class TimeBound(val says: String, val none: String) {
+    Lease("the lease of a started write", "no write was left started when time passed"),
+    Approval("the expiry of a waiting approval", "no approval waited when time passed"),
+    Key("the lifetime of a key", "no write had taken effect when time passed"),
+}
+
 /** A breadth-first search over sequences of moves; see [searchMoves]. */
 internal class MoveSearch<A>(
     private val plan: MovePlan<A>,
@@ -170,6 +180,7 @@ internal class MoveSearch<A>(
     private val twoCallReplies: Int,
     private val seed: Long,
     private val replay: List<String> = emptyList(),
+    private val keyLifetime: Duration? = null,
 ) {
     private val values = MoveValues(plan.seeds, valuesPerTool)
     private val tools = LinkedHashMap<String, ToolSpec>()
@@ -179,6 +190,9 @@ internal class MoveSearch<A>(
     private var configurations: List<JsonObject>? = null
     private var unread: String? = "No run recorded a configuration."
     private var takesStops = false
+
+    /** How often a move of the clock went past each bound, over every sequence played. */
+    private val passed = mutableMapOf<TimeBound, Int>()
 
     /** The sentences of the stored steps that were in no form this check reads, each once. */
     private val notRead = linkedSetOf<String>()
@@ -208,6 +222,7 @@ internal class MoveSearch<A>(
         private val clock = SettableClock(Instant.parse("2026-01-05T09:00:00Z"))
         private val kept = mutableListOf<Any>()
         val system = CountingSystem()
+        private val lastEffect = mutableMapOf<String, Instant>()
         lateinit var storage: ExecutionStore
         private lateinit var process: MoveProcess
         private var app: A? = null
@@ -218,7 +233,17 @@ internal class MoveSearch<A>(
                 override suspend fun act(key: String, answer: String): String {
                     val fault = armed.also { armed = null }
                     if (fault == MoveEvent.Unsent) throw IOException("The outside system could not be reached. Nothing was done.")
+                    val first = system.firstAnswer(key)
+                    val now = clock.instant()
+                    // With a lifetime the outside system drops a repeated key until it has forgotten it; without one it takes each call.
+                    val remembered = keyLifetime?.let { life -> lastEffect[key]?.let { !life.isFinite() || !now.isAfter(it.plus(life.toJavaDuration())) } } == true
+                    if (first != null && remembered) {
+                        note("The outside system knows the key and answers as before: no new effect")
+                        if (fault == MoveEvent.Lost) throw IOException("The connection dropped before the answer came.")
+                        return first
+                    }
                     system.effect(key, answer)
+                    lastEffect[key] = now
                     if (fault == MoveEvent.Lost) throw IOException("The connection dropped before the answer came.")
                     return answer
                 }
@@ -285,7 +310,30 @@ internal class MoveSearch<A>(
                 MoveEvent.Restart -> build()
                 MoveEvent.NewRequest -> request++
                 MoveEvent.Stop -> stop()
+                MoveEvent.TimePasses -> passTime()
             }
+        }
+
+        /** Moves the clock to just after the nearest bound that has a value; without one the move cannot happen. */
+        private suspend fun passTime() {
+            val now = clock.instant()
+            val bounds = buildList {
+                for (run in runs()) {
+                    run.steps.filterIsInstance<StepRecord.Started>().forEach { step -> storedStep(step).leaseUntil?.let { add(TimeBound.Lease to it) } }
+                    run.approvals.filter { it.state == ApprovalState.Pending }.forEach { add(TimeBound.Approval to it.expiresAt) }
+                }
+                keyLifetime?.takeIf { it.isFinite() }?.let { life -> lastEffect.values.forEach { add(TimeBound.Key to it.plus(life.toJavaDuration())) } }
+            }.filter { !it.second.isBefore(now) }
+            val nearest = bounds.minOfOrNull { it.second }
+            if (nearest == null) {
+                drop(MoveEvent.TimePasses.id)
+                return
+            }
+            val after = nearest.plusSeconds(1)
+            val over = bounds.filter { !it.second.isAfter(after) }.map { it.first }.distinct().sorted()
+            clock.set(after)
+            over.forEach { passed.merge(it, 1, Int::plus) }
+            note("${java.time.Duration.between(now, after).toKotlinDuration()} pass: the clock is past ${over.joinToString(" and ") { it.says }}")
         }
 
         private suspend fun stop() {
@@ -503,6 +551,8 @@ internal class MoveSearch<A>(
             Move.EndTurn -> before is Move.Reply
             is Move.Happens -> when (move.event) {
                 MoveEvent.Unsent, MoveEvent.Lost -> true
+                // Time can pass twice: the second move goes past the next bound.
+                MoveEvent.TimePasses -> before != null
                 else -> before != null && before != move
             }
         }
@@ -562,7 +612,7 @@ internal class MoveSearch<A>(
             }
         }
         val text = buildString {
-            val rows = notEstablishedLines(configurations, unread)
+            val rows = notEstablishedLines(configurations, unread, keyLifetime)
             if (found.isEmpty()) rows.forEach { appendLine(it) }
             appendFound(found)
             if (found.isNotEmpty()) rows.forEach { appendLine(it) }
@@ -577,6 +627,7 @@ internal class MoveSearch<A>(
                 }
             }
             appendRules()
+            if (replay.any { MoveEvent.TimePasses.id in splitOutside(it, '>') }) appendTime()
             appendLine("Replayed: ${count(replay.size, "sequence")}. Nothing else was searched, so this says nothing about any other sequence.")
         }.trimEnd()
         return MoveReport(text, found, replay.size, alphabet.moves.size, failed = found.isNotEmpty())
@@ -687,7 +738,7 @@ internal class MoveSearch<A>(
     }
 
     private fun report(alphabet: Alphabet, found: List<FoundPath>, levels: List<Level>, played: Int, dropped: Int, threw: Int, lost: Int, held: Int): String = buildString {
-        val rows = notEstablishedLines(configurations, unread)
+        val rows = notEstablishedLines(configurations, unread, keyLifetime)
         val ended = found.size >= paths
         if (found.isEmpty()) {
             rows.forEach { appendLine(it) }
@@ -707,6 +758,7 @@ internal class MoveSearch<A>(
         appendLine("Outside events, ${alphabet.events.size} of ${MoveEvent.entries.size}:")
         alphabet.events.forEach { appendLine("  - ${it.id}: ${it.says}") }
         if (alphabet.notTried.isNotEmpty()) appendLine("  - not tried: ${alphabet.notTried.joinToString("; ")}")
+        if (MoveEvent.TimePasses in alphabet.events) appendTime()
         appendLine(
             "Sequences played, shortest first: " +
                 levels.joinToString("; ") { level ->
@@ -750,6 +802,21 @@ internal class MoveSearch<A>(
         }
     }
 
+    /** Which bounds a move of the clock went past, and which it had no value for and why. */
+    private fun StringBuilder.appendTime() {
+        appendLine("Time passes moved the clock to just after the nearest of three bounds:")
+        for (bound in TimeBound.entries) {
+            val times = passed[bound]
+            val none = when {
+                bound != TimeBound.Key -> bound.none
+                keyLifetime == null -> "keyLifetime was not passed; the outside system then takes a repeated key as a new write"
+                !keyLifetime.isFinite() -> "keyLifetime is infinite: the outside system never forgets a key"
+                else -> bound.none
+            }
+            appendLine("  - ${bound.says}: " + if (times != null) count(times, "time") else "no value, because $none")
+        }
+    }
+
     private fun StringBuilder.appendRules() {
         appendLine("Rules:")
         for (rule in plan.rules) {
@@ -770,7 +837,7 @@ internal class MoveSearch<A>(
             "a sequence longer than the depth, and the sequences the budget left out",
             "values other than the seeds, their halves and the number just under them",
             "three or more calls in one reply, and calls of two agents in one reply",
-            "the clock: an approval that expires, a lease that ends, a key the outside system forgot",
+            "time other than the three bounds: a deadline of the application's own, a timeout, a clock that goes back",
             "two requests at the same time, and a failure of the store (verifyWrites tries those)",
             "what the model says: a rule sees writes and the outside system, never text",
         )

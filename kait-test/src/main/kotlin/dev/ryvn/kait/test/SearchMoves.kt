@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.time.Clock
+import kotlin.time.Duration
 
 /**
  * Searches for a sequence of model replies and outside events that makes your application break a rule of yours. No
@@ -41,7 +42,7 @@ import java.time.Clock
  * **What it tries.** The moves of the model: one call; the same call again; two calls in one reply; ending its turn, so
  * that the next call comes in a new turn. And what happens outside, each named by a [MoveEvent]: an outside write fails
  * before its effect, or takes effect and loses its answer; a person approves or rejects; the process starts again; a new
- * request comes; someone asks the run to stop. A sequence is as long as [depth] at most, where a reply with two calls
+ * request comes; someone asks the run to stop; time passes. A sequence is as long as [depth] at most, where a reply with two calls
  * counts as two, and a sequence in which a move could not happen is left out.
  *
  * **What it checks.** Your rules, at the end of each sequence, on a new process. A rule is your reading of the policy:
@@ -66,8 +67,14 @@ import java.time.Clock
  * seeds change; one that names a tool the application no longer offers, or values the seeds no longer give, fails and
  * says which move does not fit.
  *
- * Run it in `runTest`. It tries no move of the clock, no two requests at once and no failure of the store, which
- * [verifyWrites] tries.
+ * **Time.** The clock stands still until the move [MoveEvent.TimePasses], which sets it to just after the nearest bound
+ * the search has a value for: the lease of a write that was left started, the expiry of an approval that waits, and with
+ * [keyLifetime] the moment the outside system forgets a key. [keyLifetime] is how long the real system drops a repeated
+ * key, as for [verifyWrites]: with it the played system answers a key it knows as before and makes no new effect until
+ * that time is over; without it every call is a new effect. The report says which bounds a sequence went past and which
+ * had no value.
+ *
+ * Run it in `runTest`. It tries no two requests at once and no failure of the store, which [verifyWrites] tries.
  */
 @ExperimentalKaitApi
 public suspend fun <A> searchMoves(
@@ -81,9 +88,10 @@ public suspend fun <A> searchMoves(
     twoCallReplies: Int = 12,
     seed: Long = 0,
     replay: List<String> = emptyList(),
+    keyLifetime: Duration? = null,
     scenario: MoveScenario<A>.() -> Unit,
 ) {
-    val report = searchMovesIn(createStore, app, seeds, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, scenario)
+    val report = searchMovesIn(createStore, app, seeds, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, keyLifetime, scenario)
     if (report.failed) throw AssertionError(report.text)
     println(report.text)
 }
@@ -101,6 +109,7 @@ internal suspend fun <A> searchMovesIn(
     twoCallReplies: Int = 12,
     seed: Long = 0,
     replay: List<String> = emptyList(),
+    keyLifetime: Duration? = null,
     scenario: MoveScenario<A>.() -> Unit,
 ): MoveReport {
     require(depth >= 1) { "depth is $depth. Pass how many moves a sequence has at most, such as 4." }
@@ -108,8 +117,12 @@ internal suspend fun <A> searchMovesIn(
     require(paths >= 1) { "paths is $paths. Pass how many sequences that break a rule to print at most; 1 prints the shortest." }
     require(valuesPerTool >= 1) { "valuesPerTool is $valuesPerTool. Pass how many combinations of values to use for a tool at most." }
     require(twoCallReplies >= 0) { "twoCallReplies is $twoCallReplies. Pass how many replies with two calls to use at most; 0 uses none." }
+    require(keyLifetime == null || keyLifetime.isPositive()) {
+        "keyLifetime is $keyLifetime. Pass how long the outside system drops a repeated key, such as 24.hours, " +
+            "Duration.INFINITE when it keeps a key for ever, or leave it out."
+    }
     val plan = MoveScenario<A>().apply(scenario).plan(createStore, app, seeds)
-    return MoveSearch(plan, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay).run()
+    return MoveSearch(plan, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, keyLifetime).run()
 }
 
 /** What [searchMoves] builds an application from; made anew for every sequence, and again after a restart. */
@@ -121,7 +134,7 @@ public class MoveProcess internal constructor(
     public val store: ExecutionStore,
     /** The outside system for the write tools; a restart keeps it, and the search makes its writes fail. */
     public val system: CountingSystem,
-    /** The clock [store] reads. It stands still. */
+    /** The clock [store] reads. It stands still unless the move "time passes" sets it on. */
     public val clock: Clock,
     private val keptObjects: MutableList<Any>,
 ) {
@@ -163,6 +176,12 @@ public enum class MoveEvent(internal val id: String, internal val says: String) 
 
     /** Someone asks every run that is not finished to stop; tried when the store takes such a request. */
     Stop("stop", "someone asks the run to stop"),
+
+    /**
+     * Time passes: the clock moves to just after the nearest of the lease of a started write, the expiry of a waiting
+     * approval and, with a `keyLifetime`, the moment the outside system forgets a key. It cannot happen when none has a value.
+     */
+    TimePasses("time-passes", "time passes"),
 }
 
 /**
