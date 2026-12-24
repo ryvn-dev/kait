@@ -13,6 +13,7 @@ import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.RunStops
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
@@ -145,25 +146,57 @@ class FaultyStoreTest {
     }
 
     @Test
-    fun `it has leases and records exactly when the wrapped store has them`() {
+    fun `it has leases, records and stop requests exactly when the wrapped store has them`() {
         val memory = InMemoryExecutionStore()
-        val plain = FaultyStore(object : ExecutionStore by memory {})
-        val leased = FaultyStore(object : RunLeases by memory {})
-        val recorded = FaultyStore(object : RunRecords by memory {})
-        val both = FaultyStore(memory)
-
-        assertEquals(
-            listOf(false to false, true to false, false to true, true to true),
-            listOf(plain, leased, recorded, both).map { (it is RunLeases) to (it is RunRecords) },
+        val wrapped = listOf(
+            object : ExecutionStore by memory {},
+            object : RunLeases by memory {},
+            object : RunRecords by memory {},
+            object : RunStops by memory {},
+            object : RunRecords by memory, RunLeases {
+                override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = memory.withRunLease(runId, block)
+                override suspend fun checkRunLease(runId: String) = memory.checkRunLease(runId)
+            },
+            object : RunStops by memory, RunLeases {
+                override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = memory.withRunLease(runId, block)
+                override suspend fun checkRunLease(runId: String) = memory.checkRunLease(runId)
+            },
+            object : RunRecords by memory, RunStops {
+                override suspend fun requestStop(runId: String, by: String, reason: String?, resumable: Boolean) =
+                    memory.requestStop(runId, by, reason, resumable)
+                override suspend fun stopRequest(runId: String) = memory.stopRequest(runId)
+            },
+            memory,
         )
+        fun optional(store: ExecutionStore) = Triple(store is RunLeases, store is RunRecords, store is RunStops)
+
+        assertEquals(8, wrapped.map(::optional).toSet().size)
+        for (store in wrapped) assertEquals(optional(store), optional(FaultyStore(store)))
     }
 
     @Test
     fun `no call of a store goes past the wrapper`() {
-        for ((type, wrapper) in listOf(ExecutionStore::class.java to FaultyStore::class.java, RunLeases::class.java to store.javaClass, RunRecords::class.java to store.javaClass)) {
+        val wrapper = generateSequence<Class<*>>(store.javaClass) { it.superclass }.takeWhile { it != Any::class.java }.toList()
+        for (type in listOf(ExecutionStore::class, RunLeases::class, RunRecords::class, RunStops::class)) {
             fun Class<*>.signatures() = declaredMethods.filter { !it.isSynthetic && !Modifier.isStatic(it.modifiers) }
                 .map { it.name to it.parameterTypes.toList() }.toSet()
-            assertEquals(emptySet(), type.signatures() - wrapper.signatures(), "${type.simpleName} calls that no fault or stop would see")
+            val forwarded = wrapper.flatMap { it.signatures() }.toSet()
+            assertEquals(emptySet(), type.java.signatures() - forwarded, "${type.simpleName} calls that no fault or stop would see")
+        }
+    }
+
+    @Test
+    fun `a stop request goes through the wrapper, until the process stops`() = runTest {
+        for (stopsAlone in listOf(false, true)) {
+            val memory = InMemoryExecutionStore()
+            memory.saveRun("r1", RunStatus.Running, JsonPrimitive("x"), RunSnapshot.NO_VERSION)
+            val wrapper = FaultyStore(if (stopsAlone) object : RunStops by memory {} else memory)
+            val stops = wrapper as RunStops
+            assertEquals(stops.requestStop("r1", by = "ada").id, stops.stopRequest("r1")?.id)
+            wrapper.stopAt(StorePoint.RunSave)
+            assertFailsWith<ProcessStopped> { wrapper.saveRun("r2", RunStatus.Running, JsonPrimitive("x"), RunSnapshot.NO_VERSION) }
+            assertFailsWith<ProcessStopped> { stops.requestStop("r1", by = "ada") }
+            assertFailsWith<ProcessStopped> { stops.stopRequest("r1") }
         }
     }
 
