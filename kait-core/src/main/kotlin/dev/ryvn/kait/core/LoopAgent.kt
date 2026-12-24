@@ -75,7 +75,7 @@ internal class LoopAgent<C>(
         (executionStore as? RunLeases)?.takeIf { children.isNotEmpty() }?.let { store ->
             ChildCalls(
                 children, store, toolPipeline, toolFailures, spec.maxProviderAttempts,
-                middleware.filterIsInstance<BudgetMiddleware<*>>(), middleware.filterIsInstance<ToolCallLimitMiddleware<*>>(),
+                middleware.filterIsInstance<BudgetMiddleware<*>>(),
             )
         }
     private val turnTools = TurnTools(

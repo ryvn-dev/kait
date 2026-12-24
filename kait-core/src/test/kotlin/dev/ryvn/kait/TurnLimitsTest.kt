@@ -10,11 +10,16 @@ import dev.ryvn.kait.core.toolCallLimitMiddleware
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -154,6 +159,77 @@ class TurnLimitsTest {
         assertFailsWith<LimitExceededException> { desk.agent(script.model(), store, use = cap()).resume("r1", alice, aliceOwner) }
 
         assertEquals(listOf("note two"), desk.ops)
+    }
+
+    /** What each save of run r1 keeps of the limit [name]: what is used and what each call without a result holds. */
+    private fun savedCounts(name: String, saves: List<JsonObject>): List<Pair<Int, Map<String, Int>>> = saves
+        .mapNotNull { it["limits"]?.jsonObject?.get(name)?.jsonObject }
+        .map { count -> count.getValue("used").jsonPrimitive.int to count.getValue("held").jsonObject.mapValues { it.value.jsonPrimitive.int } }
+        .fold(emptyList()) { kept, count -> if (kept.lastOrNull() == count) kept else kept + count }
+
+    @Test
+    fun `the save that enters a step holds each call a cap counts and the next one has them as used`() = runBlocking {
+        val saves = CopyOnWriteArrayList<JsonObject>()
+        val watched = object : ExecutionStore by store {
+            override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long =
+                store.saveRun(runId, status, state, expectedVersion).also { saves += state.jsonObject }
+        }
+        val use = { listOf<AgentMiddleware<Customer>>(toolCallLimitMiddleware("add_note", 9), toolCallLimitMiddleware(9)) }
+        val script = TurnScript(calls(search("c1"), book("c2"), note("c3", "x")), calls(note("c4", "y")))
+        val id = assertIs<Turn.AwaitingApproval>(
+            desk.agent(script.model(), watched, use = use()).start("Book it", alice, "r1", owner = aliceOwner),
+        ).approvals.single().approvalId
+
+        assertIs<Turn.Completed>(
+            desk.agent(script.model(), watched, use = use()).resume("r1", alice, aliceOwner, ApprovalDecision.approve(id, by = "manager-bob")),
+        )
+
+        assertEquals(
+            listOf(0 to emptyMap(), 0 to mapOf("0:2" to 1), 1 to emptyMap(), 1 to mapOf("1:0" to 1), 2 to emptyMap()),
+            savedCounts("toolCalls:add_note#1", saves),
+        )
+        assertEquals(
+            listOf(
+                0 to emptyMap(), 0 to mapOf("0:0" to 1, "0:1" to 1, "0:2" to 1), 1 to mapOf("0:1" to 1, "0:2" to 1), 3 to emptyMap(),
+                3 to mapOf("1:0" to 1), 4 to emptyMap(),
+            ),
+            savedCounts("toolCalls#1", saves),
+        )
+    }
+
+    @Test
+    fun `an agent without the cap that finishes a step counts the calls the step held`() = runBlocking {
+        val cap = { listOf<AgentMiddleware<Customer>>(toolCallLimitMiddleware("create_booking", 1)) }
+        val script = TurnScript(calls(book("c1"), book("c2", hotel = "hotel-2")), calls(book("c3", hotel = "hotel-3")))
+        val asked = assertIs<Turn.AwaitingApproval>(
+            desk.agent(script.model(), store, use = cap()).start("Book it", alice, "r1", owner = aliceOwner),
+        ).approvals
+
+        val again = assertIs<Turn.AwaitingApproval>(
+            desk.agent(script.model(), store).resume(
+                "r1", alice, aliceOwner, ApprovalDecision.approve(asked[0].approvalId, by = "manager-bob"),
+                ApprovalDecision.reject(asked[1].approvalId, by = "manager-bob", message = "no"),
+            ),
+        ).approvals.single()
+
+        val kept = store.loadRun("r1")!!.run.state.jsonObject.getValue("limits").jsonObject.getValue("toolCalls:create_booking#1").jsonObject
+        assertEquals(buildJsonObject { put("used", 1); put("held", buildJsonObject { }) }, kept, "the booking that ran and not the one refused")
+        assertFailsWith<LimitExceededException> {
+            desk.agent(script.model(), store, use = cap()).resume("r1", alice, aliceOwner, ApprovalDecision.approve(again.approvalId, by = "manager-bob"))
+        }
+        assertEquals(listOf("book hotel-1"), desk.ops)
+    }
+
+    @Test
+    fun `a write whose outcome is unknown stays held in the turn`() = runBlocking {
+        val cap = { listOf<AgentMiddleware<Customer>>(toolCallLimitMiddleware("add_note", 2)) }
+        desk.onNote = { throw IOException("the connection dropped") }
+        assertFailsWith<ExecutionConflictException> {
+            desk.agent(TurnScript(calls(note("c1", "one"))).model(), store, use = cap()).start("Note it", alice, "r1", owner = aliceOwner)
+        }
+
+        val kept = store.loadRun("r1")!!.run.state.jsonObject.getValue("limits").jsonObject.getValue("toolCalls:add_note#1").jsonObject
+        assertEquals(buildJsonObject { put("used", 0); put("held", buildJsonObject { put("0:0", 1) }) }, kept)
     }
 
     @Test

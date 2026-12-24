@@ -57,7 +57,10 @@ internal class LoopRun(
     /** How each of the model's calls ended, and the child runs they handed work to. */
     val calls: RunCalls = RunCalls()
 
-    /** The calls, by operation id, that the counter of a tool call limit already held when the turn was resumed. */
+    /** How often each call, by operation id, was counted in the counter of a tool call limit. */
+    val passes: MutableMap<Pair<String, String>, Int> = ConcurrentHashMap()
+
+    /** The calls, by operation id, that a resumed turn counted before their middleware runs again. */
     val alreadyCounted: MutableSet<Pair<String, String>> = ConcurrentHashMap.newKeySet()
 
     /** What this run spent so far, its own child runs included. */

@@ -57,6 +57,7 @@ internal class TurnProgress(
         inputTokens: Long = this.inputTokens,
         outputTokens: Long = this.outputTokens,
         providerAttempts: Int = this.providerAttempts,
+        limits: Map<String, LimitCount> = this.limits,
         settled: List<SettledCall> = this.settled,
         settledFrom: Int = this.settledFrom,
         children: List<ChildCall> = this.children,
@@ -74,8 +75,9 @@ internal class TurnProgress(
     /** This progress with [messages], one for each of its own, and the calls [settled], in place of them. */
     fun withEnds(messages: List<Message>, settled: List<SettledCall>): TurnProgress = with(messages = messages, settled = settled)
 
-    /** This progress of a turn of an earlier format, whose calls are kept from step [settledFrom] on, with its [children]. */
-    fun withCallsFrom(settledFrom: Int, children: List<ChildCall>): TurnProgress = with(settledFrom = settledFrom, children = children)
+    /** This progress of a turn of an earlier format, whose calls are kept from step [settledFrom] on, with its [children] and [limits]. */
+    fun withCallsFrom(settledFrom: Int, children: List<ChildCall>, limits: Map<String, LimitCount>): TurnProgress =
+        with(settledFrom = settledFrom, children = children, limits = limits)
 
     /** Writes this progress into the checkpoint object [into] is building. */
     fun encode(into: JsonObjectBuilder) {

@@ -243,20 +243,10 @@ internal class RunLoop<C>(
         var reply = resumed?.let { OpenReply(it.progress.step, it.calls, it.results.keys) }
         val storeFailures = session?.durable?.storeFailures ?: StoreFailures()
 
-        // The limits that count over the turn, each with this run's counter for it.
-        val turnLimits = middlewareLimits(middleware).mapNotNull { limit -> limit.counter?.let { limit to it } }
-
-        // A count this agent has no limit for, and what calls hold of any, stay in the turn as they were read.
-        val restoredLimits = restored?.progress?.limits.orEmpty()
-
-        fun limitCounts(): Map<String, LimitCount> = restoredLimits + turnLimits.associate { (limit, counter) ->
-            val before = restoredLimits[limit.name]
-            val used = loopRun?.counter(counter)?.get()?.toLong() ?: 0
-            limit.name to LimitCount(maxOf(used, before?.used ?: 0), before?.held.orEmpty())
-        }
+        val turnLimits = TurnLimits(middleware, loopRun, restored?.progress?.limits.orEmpty(), ends)
 
         /** How far the turn came, for the checkpoint it saves next. */
-        fun progress(limits: Map<String, LimitCount> = limitCounts()): TurnProgress {
+        fun progress(limits: Map<String, LimitCount> = turnLimits.counts(step)): TurnProgress {
             countModelCalls()
             val totals = tokens.get()
             return TurnProgress(
@@ -288,7 +278,7 @@ internal class RunLoop<C>(
             overLimit: Map<Int, OverLimit>,
             writeCalls: Set<Int> = calls.indices.filterTo(mutableSetOf()) { toolsByName[calls[it].name]?.writes == true },
         ): TurnCheckpoint.Tools = TurnCheckpoint.Tools(
-            progress(), calls, visible, results, calls.map { declarationOf(toolsByName[it.name]) }, bindings, unasked = unasked,
+            progress(turnLimits.counts(step, calls, results.keys)), calls, visible, results, calls.map { declarationOf(toolsByName[it.name]) }, bindings, unasked = unasked,
             writeCalls = writeCalls, overLimit = overLimit,
         )
 
@@ -362,7 +352,7 @@ internal class RunLoop<C>(
                 tokens.set(TokenTotals(progress.inputTokens, progress.outputTokens))
                 // Limits count the whole turn: the counts before it stopped go on, whichever process resumes it.
                 loopRun?.providerAttempts?.set(progress.providerAttempts)
-                for ((limit, counter) in turnLimits) loopRun?.counter(counter)?.set(countedBefore(restoredLimits[limit.name]))
+                turnLimits.restore()
                 // Those of the step it stopped in are known once that step is read.
                 if (resumed == null) ends.allKnown = settledFrom == 0
                 loadedVersion = progress.conversationVersion
@@ -383,7 +373,7 @@ internal class RunLoop<C>(
             if (restored is TurnCheckpoint.Committing) result = restored.result(loopRun?.runId ?: "")
             if (resumed != null) {
                 val stored = session!!.durable.let { durable -> durable.mutex.withLock { durable.loadOrCreate() } }
-                loopRun?.let { countRecorded(it, middleware, resumed, stored) }
+                turnLimits.countReached(resumed, stored)
                 resumed.standing(stored) { toolPipeline.toolNamed(it.name)?.writes ?: true }.forEach(ends::noted)
                 ends.allKnown = settledFrom == 0
                 val visible = resumed.visibleTools?.let { (toolsByName.keys + listOfNotNull(toolPipeline.readingTool?.name)) intersect it }
@@ -438,7 +428,7 @@ internal class RunLoop<C>(
                 val visibleTools = java.util.concurrent.atomic.AtomicReference<Set<String>?>(null)
                 // Each attempt is counted in the turn before it is sent, so an attempt whose answer never came is not lost.
                 // The limits count the model call once, however many resumes it takes, so the turn keeps them as they were.
-                val limits = limitCounts()
+                val limits = turnLimits.counts(step)
                 var savedTokens: Long? = null
                 val beforeSend: (suspend () -> Unit)? = session?.let { kept ->
                     {
@@ -807,9 +797,6 @@ internal class RunLoop<C>(
         return outcome.keep(committedResult!!.withText(finalText).ofRun())
     }
 }
-
-/** Where the counter of a limit goes on from in a resumed turn that [counted] so much: no higher than it can still count from. */
-private fun countedBefore(counted: LimitCount?): Int = (counted?.used ?: 0).coerceAtMost(Int.MAX_VALUE / 2L).toInt()
 
 /**
  * The calls of this resumed step to a tool that writes: those the turn kept, or for a turn of an earlier format those to a

@@ -239,13 +239,17 @@ earlier one afterwards.
 `modelCallLimitMiddleware`, `toolCallLimitMiddleware` over all tools or
 one, and `budgetMiddleware` count a turn from its start to its end. A
 resume, in any process, goes on from the turn's last save, and a write
-whose start was recorded after that save counts too.
+whose start was recorded after that save counts too. The save that
+enters a step holds each of its calls in the tool call limits that count
+it, before the first of them runs.
 
 **Enforcement boundary.** `kait-core`,
 [`Turns.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt):
 `save()` writes the counts with the turn's state, with a
-compare-and-set on the run's version, and `countRecorded()` adds the
-calls a crash left recorded;
+compare-and-set on the run's version;
+[`TurnLimits.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnLimits.kt):
+`counts()` gives each save what is used and what the calls without a
+result hold, and `countReached()` adds the calls a crash left recorded;
 [`ModelCaller.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ModelCaller.kt):
 `callModel()` counts an attempt before it is sent, and `chargeFailed()`
 charges what a failed one is known to have used.

@@ -42,8 +42,8 @@ internal fun limitNamesByCounter(middleware: List<AgentMiddleware<*>>): Map<Stri
     middlewareLimits(middleware).mapNotNull { limit -> limit.counter?.let { it to limit.name } }.toMap()
 
 /**
- * What a turn counted for one limit: [used], and what each of its calls, named `<step>:<index>`, holds of the limit until
- * its end is known. This version holds nothing itself and keeps what it reads.
+ * What a turn counted for one limit: [used], and what each of its calls, named `<step>:<index>`, holds of the limit from the
+ * save that entered the step until the save that knows its end.
  */
 internal class LimitCount(val used: Long, val held: Map<String, Long> = emptyMap()) {
     fun encode(): JsonObject = buildJsonObject {
@@ -53,17 +53,24 @@ internal class LimitCount(val used: Long, val held: Map<String, Long> = emptyMap
 
     companion object {
         /** The largest count, which every JSON reader holds exactly. */
-        private const val MAX_COUNT = 1L shl 53
+        const val MAX_COUNT: Long = 1L shl 53
 
         private val callName = Regex("[0-9]+:[0-9]+")
 
         fun decode(fields: JsonObject): LimitCount {
             val holds = fields.getValue("held").jsonObject
             return LimitCount(amountIn(fields, "used"), holds.mapValues { (call, _) ->
-                require(callName.matches(call)) { "a limit holds something for '$call', which is no call" }
+                require(callName.matches(call) && call.split(':').all { it.toIntOrNull() != null }) {
+                    "a limit holds something for '$call', which is no call"
+                }
                 amountIn(holds, call)
             })
         }
+
+        fun nameOf(at: CallPosition): String = "${at.step}:${at.index}"
+
+        fun positionOf(call: String): CallPosition =
+            CallPosition(call.substringBefore(':').toInt(), call.substringAfter(':').toInt())
 
         private fun amountIn(fields: JsonObject, key: String): Long =
             countLongIn(fields, key).also { require(it <= MAX_COUNT) { "the limit count $key is over 2^53" } }

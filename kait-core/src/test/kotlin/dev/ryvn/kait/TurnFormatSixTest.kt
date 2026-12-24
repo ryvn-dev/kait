@@ -449,7 +449,7 @@ class TurnFormatSixTest {
     }
 
     @Test
-    fun `a count this agent has no limit for, and what is held under one, are kept as they were`() = runBlocking {
+    fun `a count of a kind this version does not know is kept as it was, and one it knows settles what a call held`() = runBlocking {
         val script = TurnScript(calls(book("c1")), calls(book("c2")))
         fun agent() = desk.agent(script.model(), store, use = listOf(toolCallLimitMiddleware("create_booking", 9)))
         val id = pausedOn(agent()).single()
@@ -461,7 +461,7 @@ class TurnFormatSixTest {
 
         assertIs<Turn.AwaitingApproval>(resume(agent(), yes(id)))
 
-        val counted = json("used" to 4, "held" to json("0:0" to 1))
+        val counted = json("used" to 4, "held" to json("1:0" to 1))
         assertEquals(json("amount:refund#1" to kept, "toolCalls:create_booking#1" to counted), state()["limits"])
     }
 

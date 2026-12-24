@@ -382,7 +382,7 @@ internal sealed interface TurnCheckpoint {
                             index(key) to OverLimit(names.toSet(), textIn(value.jsonObject, "reason"))
                         },
                     )
-                    if (format < SETTLED_FORMAT) at.withProgress(at.progress.withCallsFrom(at.firstSettledStep(), at.linkedChildren())) else at
+                    if (format < SETTLED_FORMAT) at.withProgress(at.progress.withCallsFrom(at.firstSettledStep(), at.linkedChildren(), at.heldByLink())) else at
                 }
                 else -> throw IllegalArgumentException("its phase is '$phase'")
             }
@@ -390,6 +390,12 @@ internal sealed interface TurnCheckpoint {
 
         /** The first model step an earlier format's [this] can keep all calls of: the next one when a call of its own already ended. */
         private fun Tools.firstSettledStep(): Int = progress.step + if (results.isEmpty()) 0 else 1
+
+        /** The counts of an earlier format's [this], in which the call that handed work to a child run holds what it counted. */
+        private fun Tools.heldByLink(): Map<String, LimitCount> {
+            val index = link?.index?.takeIf { it !in results } ?: return progress.limits
+            return progress.limits.withHeld(CallPosition(progress.step, index), calls[index].name)
+        }
 
         private fun Tools.linkedChildren(): List<ChildCall> =
             listOfNotNull(link?.let { ChildCall(CallPosition(progress.step, it.index), it.childId) })
@@ -781,19 +787,6 @@ internal class TurnSession(
 
 /** A turn's checkpoint as read from its run's state, with where the turn sits and the [format] the state is in. */
 internal class DecodedTurn(val checkpoint: TurnCheckpoint, val lineage: TurnLineage, val format: Int)
-
-/**
- * Counts in [run] the calls of the resumed step [at] that reached their handler after the turn's last save. They are read
- * back from their steps in [stored] without the middleware, so the limits in [middleware] would not see them again.
- */
-internal fun countRecorded(run: LoopRun, middleware: List<AgentMiddleware<*>>, at: TurnCheckpoint.Tools, stored: StoredRun) {
-    val ran = at.calls.filterIndexed { index, _ ->
-        index !in at.results && stored.toolRecord(turnStep(at.progress.step, index)).let { it?.intent != null || it?.isReadCall == true }
-    }
-    for (limit in middleware.filterIsInstance<ToolCallLimitMiddleware<*>>()) {
-        run.counter(limit.counterName).addAndGet(ran.count { limit.counts(it.name) })
-    }
-}
 
 /**
  * Refuses a cap in [middleware] on a tool that is not one of [tools]: it would never count anything. An agent that
