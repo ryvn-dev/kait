@@ -106,6 +106,13 @@ list, README.md, llms.txt or llms-full.txt drift from it.
   stores, SQLite/PostgreSQL, published with the other modules from
   0.2.0-alpha.2, not in the default artifact. JDBC drivers stay the
   application's dependency, never transitive.
+- `kait-tools-code`: experimental read tool `run_python` (`codeTools`,
+  `CodeSandbox`), Python in a Docker container through the `docker`
+  command; no mount, network or free Docker flag, and every created
+  container is checked before it starts; depends on `kait-api` only
+  (`checkToolsCodeBudget`). Tests that start containers are skipped
+  without Docker: `kait-tools-code/docker-tests.sh`. Experimental and
+  unpublished for the alpha, not in the default artifact.
 - `kait-tools-sql`: experimental read-only SQL tools (`sqlTools`,
   `ReadOnlyDatabase`), SQLite. The connection enforces read-only, never
   a check of the SQL text; the driver is compile-only
