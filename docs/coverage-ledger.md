@@ -18,7 +18,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, tool search, budget, the reason of a limit | `kait-middleware/src/test`, budget files and `LimitReasonTest` in `kait-core` | 251 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 231 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 222 |
-| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 99 |
+| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions, what a client is sent of a tool's content and the next call read back | `kait-mcp/src/test` | 105 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 174 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 183 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
@@ -38,7 +38,7 @@ Two contracts run in both `kait-core` and `kait-store-jdbc`: the run lease contr
 tests), and the run record contract, `gradle/run-records-contract` (72 tests: 18 on the store, 47 on the agent's own
 events and 7 on what a store keeps beside a step's payload). The correctness report tool, `gradle/correctness-report`,
 has 44 tests of its own, 14 of them on the documentation checks and 12 on the API text. The whole tree outside `proofs/`
-holds 3777 `@Test` annotations.
+holds 3783 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).

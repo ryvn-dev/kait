@@ -317,6 +317,22 @@ pre-release: the API may change in any 0.x version.
 
 ### Changed
 
+- `kaitTools` sends more of a `ToolContent` to an MCP client
+  (experimental). An exported tool that returns one page with a next
+  call now tells the client there is more: the text ends with the
+  sentence an agent's model reads, `[There is more. To read on, call
+  ...]`, and the call is data in the result's `_meta` under
+  `dev.ryvn.kait/next`. Before, the next call was dropped without a
+  word, so a paged tool read as complete. A text part is a text block of
+  its own; any other part, a file included, is still not sent and is now
+  named in one line of the text. Artifacts are not sent, and the text is
+  sent whole, without the agent's limit on a tool output. `mcpTools`
+  reads the next call back when it names the same tool, so a tool
+  exported by one Kait process and imported by another pages as it does
+  where it is defined; `externalContentTool` in `kait-api` is the
+  `externalTool` whose handler returns a `ToolContent`, which the import
+  is built on. [MCP tools](docs/guide/tools.md#mcp-tools-experimental)
+  has the table.
 - A stored run at rest is saved as `Running` when a resumed turn or a
   run scope starts work in it, and as `Waiting` again when a scope that
   made only steps returns. Before, an approved write was started first

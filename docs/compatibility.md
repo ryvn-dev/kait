@@ -222,7 +222,7 @@ and event envelopes (`ContentPart.toJson`, `contentPartFromJson`,
 `AgentEventStamper`); the ports and gated tools
 (`ExecutionGuarantees`, `ModelPort`, `ToolPort`, `asUnmanagedPort`,
 `ToolRestriction`, `Tool.admit`, `ToolAdmission`, `ManagedTool`,
-`buildManaged`, `externalTool`, `addAll`, `ToolContract`); the run scope
+`buildManaged`, `externalTool`, `externalContentTool`, `addAll`, `ToolContract`); the run scope
 (`KaitRunScope`, `childScope`, `durableStep`, `readStep`, `callAfterApproval`,
 `withDeadline`, `ApprovalCall`, `DurableStepFailedException`,
 `ReadStepNotStoredException`, `ReadStepFailedException`, `ReadStepFailure`);
