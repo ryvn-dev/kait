@@ -110,13 +110,23 @@ internal class DockerIsolationTest : DockerTest() {
                     print('WROTE', path)
                 except OSError as e:
                     print('REFUSED', path, 'errno=%d' % e.errno, e.strerror)
-            with open('/work/out/kept.txt', 'w') as f:
-                f.write('x')
+            def create(label, path):
+                try:
+                    open(path, 'x').close()
+                    print(label + ' CREATED=' + path)
+                    os.remove(path)
+                except OSError as e:
+                    return e
+            print('queue refused:', repr(create('queue', '/dev/mqueue/kait')))
             for top, directories, files in os.walk('/'):
                 if top == '/':
                     directories[:] = [d for d in directories if d not in ('proc', 'sys')]
-                if os.access(top, os.W_OK):
-                    print('WRITABLE=' + top)
+                for path in [top] + [os.path.join(top, name) for name in files]:
+                    if os.access(path, os.W_OK):
+                        print('WRITABLE=' + path)
+                if top != '/dev/mqueue':
+                    create('file', os.path.join(top, 'kait-probe'))
+                if top in ('/work', '/tmp'):
                     directories[:] = []
             """.trimIndent(),
         )
@@ -125,12 +135,15 @@ internal class DockerIsolationTest : DockerTest() {
         assertFalse("WROTE" in outcome.text, "The program wrote outside its work directory. $outcome")
         // Everyone may write to /var/tmp in the stock image, so this refusal is the read-only root's and not the user's.
         assertContains(outcome.text, "REFUSED /var/tmp/kait errno=30", message = outcome.toString())
-        val writable = Regex("WRITABLE=(\\S+)").findAll(outcome.text).map { it.groupValues[1] }.toSet()
-        observed("programCannotWriteOutsideWork", "writable directories: $writable")
-        assertContains(writable, "/work", outcome.toString())
-        // /tmp is the module's second memory-backed directory. /dev/mqueue holds message queues in kernel memory, not files:
-        // a read-only root and --ipc none leave it as it is.
-        assertEquals(emptySet(), writable - setOf("/work", "/tmp", "/dev/mqueue"), "More is writable than was meant. $outcome")
+        val writable = Regex("WRITABLE=(\\S+)").findAll(outcome.text).map { it.groupValues[1] }.toList()
+        val queue = outcome.text.lines().filter { it.startsWith("queue ") }
+        observed("programCannotWriteOutsideWork", "writable by its permissions: $writable; $queue")
+        // Both are memory-backed and end with the container.
+        val created = Regex("file CREATED=(\\S+)").findAll(outcome.text).map { it.groupValues[1] }.toSet()
+        assertEquals(setOf("/work/kait-probe", "/tmp/kait-probe"), created, "Files can be created elsewhere, or not in these two. $outcome")
+        // Creating a file there creates a POSIX message queue, which --ipc none alone leaves possible.
+        assertFalse("queue CREATED=" in outcome.text, "The program created a message queue. $outcome")
+        assertTrue(queue.any { "Error" in it }, "The attempt to create a message queue left no error. $outcome")
     }
 
     @Test
