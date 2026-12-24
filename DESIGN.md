@@ -538,8 +538,10 @@ every other artifact has its own subpackage
   retrieval as read tools (kait-rag).
 - Planned, not in 0.2.0-alpha.2: Anthropic and Gemini providers;
   PII-redaction middleware.
-- v0.3: minimal RAG — embeddings, chunking, vector store interface
-  (in-memory and pgvector implementations).
+- v0.3: minimal RAG — a search tool with a scope for each caller,
+  chunking, an in-memory keyword index (kait-rag), and an index in a
+  LangChain4j embedding store (kait-rag-langchain4j). Kait has no
+  embedding or vector store interface of its own.
 - Later, if demand shows: Spring Boot starter, KMP targets.
 - v1.0: API freeze, documentation site, stable Maven Central release.
 
