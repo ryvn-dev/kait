@@ -641,14 +641,13 @@ maintainer decision before it becomes a fix, and the test flips when the behavio
 - Containers: the tests of `kait-tools-code` against the fake `docker` command show what the module asks for and
   refuses, not what a daemon does with it. The ones that start containers are assumption-skipped where no container can
   start, and no gate runs them; `kait-tools-code/docker-tests.sh` does, on a machine with Docker. It ran last on commit
-  6b65d97d, on Linux (WSL2 kernel 6.18), Docker Engine 29.1.3, systemd cgroup driver, cgroup v2, built-in seccomp
-  profile, not rootless: of 24 tests that start containers 22 passed and none failed. The one for the `runsc` runtime
+  3843d23d, on Linux (WSL2 kernel 6.18), Docker Engine 29.1.3, systemd cgroup driver, cgroup v2, built-in seccomp
+  profile, not rootless: of 25 tests that start containers 23 passed and none failed. The one for the `runsc` runtime
   and the one for a rootless or user-namespace daemon did not run, because that daemon had neither. Not run: rootless,
   user namespaces, `runsc`, Docker Desktop on macOS and Windows, cgroup v1, other container engines.
-  `CodeTools.kt` has changed since that run (a tool without `onFile` keeps the program's files for the run) and has not
-  run on a daemon in its new form. `DockerSheetChartTest` (`examples/sheet-chat`), a chart drawn from an uploaded file's database, and the
-  form of `DockerChartTest` that reads the chart with `openFile` were written after that run and have not run on a
-  daemon.
+  Two of the 23 are `DockerChartTest` (`examples/code-chart`) and `DockerSheetChartTest` (`examples/sheet-chat`), in
+  which a tool without `onFile` keeps the program's files for the run. The checks that no container is left give one
+  in the state `removing` thirty seconds, since the daemon finishes a removal after the run has returned.
 - PostgreSQL store contracts are assumption-skipped without `KAIT_TEST_POSTGRES_URL`, in `preflight` and in the Docker
   gates of RELEASING.md step 3, so a green local run says nothing about them. `preflight` ends with a line that says how
   many were skipped and that `requirePostgresSuite` is required before a release. The Central upload runs them first

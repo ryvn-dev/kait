@@ -407,11 +407,15 @@ before starting it, and it refuses to run rather than run with less.
 
 ## State of the evidence
 
-The tests that start containers ran last with `kait-tools-code/docker-tests.sh` on commit 6b65d97d, on Linux (WSL2
+The tests that start containers ran last with `kait-tools-code/docker-tests.sh` on commit 3843d23d, on Linux (WSL2
 kernel 6.18) with Docker Engine 29.1.3, the systemd cgroup driver, cgroup v2 and Docker's built-in seccomp profile, not
-rootless. Of 24 tests, 22 passed and none failed. Two did not run, because that daemon had neither: the one for the
-`runsc` runtime, and the one for a rootless or user-namespace daemon.
+rootless. Of 25 tests, 23 passed and none failed. Two did not run, because that daemon had neither: the one for the
+`runsc` runtime, and the one for a rootless or user-namespace daemon. Two of the 23 are the tests of the examples
+`code-chart` and `sheet-chat`, in which a tool without `onFile` keeps the program's files for the run.
+
+A run returns once the daemon has the order to remove the container; the sandbox waits five seconds for the removal
+and leaves the rest to the daemon. On a busy machine one container was seen in the state `removing` right after its
+run and was gone afterwards, so the tests that look for leftovers give a container in that state thirty seconds.
 
 Not run at all: a rootless daemon, user namespaces, `runsc`, Docker Desktop on macOS and Windows, cgroup v1 and other
-container engines. Changed after that run, and not run on a daemon since: a tool without `onFile` keeps the program's
-files for the run (`CodeTools.kt`). That was tested with a stand-in for the `docker` command (`ReturnedFilesTest`).
+container engines.
