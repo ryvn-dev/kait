@@ -181,6 +181,9 @@ provider failure, streaming events.
 For an application whose tools write, [search for a history that writes twice](verify.md). `verifyWrites` (experimental)
 stops the application at every change it stores, and loses or delays its outside calls.
 
+To test what a model could do with your tools, [search the model's moves](search-moves.md): `searchMoves` (experimental)
+plays the model, with no script, and looks for a sequence of calls that breaks a rule of yours.
+
 ## A store of your own
 
 Authors of an execution store can run `ExecutionStoreContract` (experimental) from `kait-test` against their store

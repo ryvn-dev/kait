@@ -290,7 +290,60 @@ public abstract class dev/ryvn/kait/test/FileStoreContract {
 	public final fun two saves of the same file at once leave one whole file ()V
 }
 
+public final class dev/ryvn/kait/test/MoveEvent : java/lang/Enum {
+	public static final field Approve Ldev/ryvn/kait/test/MoveEvent;
+	public static final field Lost Ldev/ryvn/kait/test/MoveEvent;
+	public static final field NewRequest Ldev/ryvn/kait/test/MoveEvent;
+	public static final field Reject Ldev/ryvn/kait/test/MoveEvent;
+	public static final field Restart Ldev/ryvn/kait/test/MoveEvent;
+	public static final field Stop Ldev/ryvn/kait/test/MoveEvent;
+	public static final field Unsent Ldev/ryvn/kait/test/MoveEvent;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/test/MoveEvent;
+	public static fun values ()[Ldev/ryvn/kait/test/MoveEvent;
+}
+
+public final class dev/ryvn/kait/test/MoveOutcome {
+	public final fun getApp ()Ljava/lang/Object;
+	public final fun getHeld ()Ljava/util/List;
+	public final fun getWrites ()Ljava/util/List;
+}
+
+public final class dev/ryvn/kait/test/MoveProcess {
+	public final fun getClock ()Ljava/time/Clock;
+	public final fun getModel ()Ldev/ryvn/kait/ChatModel;
+	public final fun getStore ()Ldev/ryvn/kait/ExecutionStore;
+	public final fun getSystem ()Ldev/ryvn/kait/test/CountingSystem;
+	public final fun kept (Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/test/MoveScenario {
+	public final fun approve (Lkotlin/jvm/functions/Function3;)V
+	public final fun reject (Lkotlin/jvm/functions/Function4;)V
+	public final fun request (Lkotlin/jvm/functions/Function4;)V
+	public final fun rule (Ljava/lang/String;Ljava/util/Set;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun rule$default (Ldev/ryvn/kait/test/MoveScenario;Ljava/lang/String;Ljava/util/Set;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+}
+
+public final class dev/ryvn/kait/test/MoveWrite {
+	public final fun getApprovedBy ()Ljava/lang/String;
+	public final fun getArguments ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getEffects ()I
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getOutcome ()Ldev/ryvn/kait/ToolCallOutcome;
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun getTool ()Ljava/lang/String;
+	public final fun int (Ljava/lang/String;)I
+	public final fun text (Ljava/lang/String;)Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/ryvn/kait/test/ProcessStopped : java/lang/VirtualMachineError {
+}
+
+public final class dev/ryvn/kait/test/SearchMovesKt {
+	public static final fun searchMoves (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Ljava/util/Map;IIIIIJLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun searchMoves$default (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Ljava/util/Map;IIIIIJLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/test/StorePoint : java/lang/Enum {

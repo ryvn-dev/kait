@@ -99,6 +99,7 @@ val siteApiNames = tasks.register("siteApiNames") {
         "readTool" to "guide/tools.md#a-read-tool",
         "requireApproval" to "guide/approval.md#ask-when-a-limit-is-passed",
         "resume" to "guide/approval.md#start-decide-resume",
+        "searchMoves" to "guide/search-moves.md",
         "SimpleAgent" to "quickstart.md#your-first-agent",
         "stream" to "guide/streaming.md#stream-tokens-and-tool-events",
         "systemPrompt" to "quickstart.md#your-first-agent",

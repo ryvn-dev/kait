@@ -20,6 +20,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import kotlin.time.Duration
 
 /** The version of the baseline file this library writes and reads. */
 internal const val BASELINE_VERSION: Int = 1
@@ -89,12 +90,12 @@ internal class Searched(
  * The lines a report begins with: what the configuration of each agent that ran leaves open, a line each, as the agent's
  * manifest lists it under `notEstablished`, with the word the manifest has for its class.
  */
-internal fun notEstablishedLines(configurations: List<JsonObject>?, unread: String?): List<String> {
+internal fun notEstablishedLines(configurations: List<JsonObject>?, unread: String?, keyLifetime: Duration? = null): List<String> {
     if (configurations == null) return listOf("Not established for this application: not read. ${unread.orEmpty()}")
     val lines = mutableListOf<String>()
     configurations.forEachIndexed { index, configuration ->
         val rows = (configuration["notEstablished"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-        val who = if (index == 0) "this application" else "another agent of it (tools: ${toolNames(configuration).joinToString().ifEmpty { "none" }})"
+        val who = if (index == 0) "this application" else "another agent of it (${agentLabel(index, configurations)})"
         if (rows.isEmpty()) {
             lines += "Not established for $who: nothing that the list of this version of Kait has."
             return@forEachIndexed
@@ -104,15 +105,40 @@ internal fun notEstablishedLines(configurations: List<JsonObject>?, unread: Stri
             val where = (row["where"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
             val faults = (row["faults"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
             val standing = row.text("class").orEmpty()
+            val declared = keyLifetime.takeIf { row.text("id") == KEY_LIFETIME_ROW }
             lines += buildString {
                 append("  - ${row.text("id")} ($standing)")
                 if (where.isNotEmpty()) append(", ${where.joinToString()}")
-                append(": ${row.text("says")}")
-                if (faults.isNotEmpty()) append(" A history with ${orList(faults)} can show it.")
+                append(": ${if (declared == null) row.text("says") else keyLifetimeSays(declared)}")
+                if (faults.isNotEmpty() && declared?.isFinite() != false) append(" A history with ${orList(faults)} can show it.")
             }
         }
     }
     return lines
+}
+
+/** The row of the manifest about how long the outside system remembers a key, which the `keyLifetime` of a search speaks to. */
+private const val KEY_LIFETIME_ROW = "key-lifetime"
+
+/** What the row says when the test declared [lifetime]: the application still declares none, and the search goes by the test's. */
+private fun keyLifetimeSays(lifetime: Duration): String =
+    "A repeat of these writes has no second effect only while the outside system remembers the idempotency key. The " +
+        "application does not declare how long that is. This test declares it with keyLifetime: " +
+        if (lifetime.isFinite()) {
+            "$lifetime. The search goes by that: after that time the same key takes effect again."
+        } else {
+            "for ever. The search goes by that: no history lets the clock pass the lifetime of a key."
+        }
+
+/**
+ * Which agent the configuration at [index] is of, for a reader who has only the documents: the one a tool hands work to
+ * when the first configuration has exactly one such tool and there is one other agent, and always its own tools.
+ */
+internal fun agentLabel(index: Int, configurations: List<JsonObject>): String {
+    val tools = "tools: ${toolNames(configurations[index]).joinToString().ifEmpty { "none" }}"
+    val handingOver = (configurations.first()["tools"] as? JsonArray).orEmpty()
+        .mapNotNull { tool -> (tool as? JsonObject)?.takeIf { "delegatesTo" in it }?.text("name") }
+    return if (configurations.size == 2 && handingOver.size == 1) "the child agent that the tool ${handingOver[0]} hands work to; $tools" else tools
 }
 
 private fun orList(words: List<String>): String = if (words.size == 1) words[0] else words.dropLast(1).joinToString() + " or " + words.last()
@@ -168,7 +194,13 @@ internal fun baselineChanges(old: JsonObject, now: JsonObject): List<BaselineCha
     val before = (old["otherConfigurations"] as? JsonArray).orEmpty()
     val after = (now["otherConfigurations"] as? JsonArray).orEmpty()
     for (index in 0 until maxOf(before.size, after.size)) {
-        configurationChanges("otherConfigurations[$index].", before.getOrNull(index) as? JsonObject, after.getOrNull(index) as? JsonObject, changes)
+        val found = mutableListOf<BaselineChange>()
+        configurationChanges("otherConfigurations[$index].", before.getOrNull(index) as? JsonObject, after.getOrNull(index) as? JsonObject, found)
+        // The place alone does not say which agent that is, so each change names it as the rows of the report do.
+        val holder = if (index < before.size) old else now
+        val all = listOfNotNull(holder["configuration"] as? JsonObject) + (holder["otherConfigurations"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        val who = if (index + 1 < all.size) " (otherConfigurations[$index] is ${agentLabel(index + 1, all)})" else ""
+        found.forEach { changes += BaselineChange(it.kind, it.says + who) }
     }
     val searchedNow = rulesOf(now)
     for ((rule, faults) in rulesOf(old)) {

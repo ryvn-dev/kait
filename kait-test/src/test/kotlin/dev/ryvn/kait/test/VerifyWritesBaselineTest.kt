@@ -3,12 +3,18 @@
 package dev.ryvn.kait.test
 
 import dev.ryvn.kait.AgentBuilder
+import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.childAgent
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.resume
+import dev.ryvn.kait.start
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -30,6 +36,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 
 /** The baseline file of [verifyWrites], and the rows its report begins with. */
 class VerifyWritesBaselineTest {
@@ -83,6 +91,63 @@ class VerifyWritesBaselineTest {
         }
         return printed.toString()
     }
+
+    /** [Payouts] whose model first asks a clerk, a child agent with one read tool described as [lookUp], and then pays. */
+    private fun CrashTest.Process.withClerk(lookUp: String = "Finds a payout"): Payouts {
+        val clerk = createAgent {
+            model = FakeModel.byRound(FakeStep.reply("p1 is due."))
+            executionStore = store
+            tools { readTool<Payout>("look_up", lookUp) { payout -> payout.id } }
+        }
+        return Payouts(
+            store, system,
+            last = {
+                model = FakeModel.byRound(
+                    FakeStep.toolCall("clerk", """{"message":"Is p1 due?"}"""),
+                    FakeStep.toolCall("pay", """{"id":"p1"}"""),
+                    FakeStep.reply("Done."),
+                )
+                childAgent("clerk", clerk, "Knows what is due.") { _, _ -> ToolDecision.Allow }
+            },
+        )
+    }
+
+    /** [Payouts] beside a second agent of the application, which notes each request in a run of its own. */
+    private class AuditedPayouts(store: ExecutionStore, system: CountingSystem, private val auditor: SimpleAgent) : Payouts(store, system) {
+        override suspend fun request(id: String): String = super.request(id).also { audit(id) }
+
+        override suspend fun goOn(id: String) = if (id.startsWith("audit-")) audit(id.removePrefix("audit-")) else super.goOn(id)
+
+        private suspend fun audit(id: String) {
+            val run = store.loadRun("audit-$id")
+            if (run == null) auditor.start("Note $id.", runId = "audit-$id") else if (run.run.status != RunStatus.Finished) auditor.resume("audit-$id", null)
+        }
+    }
+
+    private fun CrashTest.Process.audited(noteTool: String = "Notes a request"): Payouts = AuditedPayouts(
+        store, system,
+        createAgent {
+            model = FakeModel.byRound(FakeStep.reply("Noted."))
+            executionStore = store
+            tools { readTool<Payout>("note", noteTool) { payout -> payout.id } }
+        },
+    )
+
+    /** Searches the payouts that [app] builds and returns what the search printed. */
+    private suspend fun searchOf(mode: BaselineMode, keyLifetime: Duration? = null, baseline: Path? = file, app: CrashTest.Process.() -> Payouts): String {
+        val printed = StringBuilder()
+        verifyWritesIn(mode, { clock -> InMemoryExecutionStore(clock = clock) }, { app() }, keyLifetime, budget = 12, print = { printed.appendLine(it) }) {
+            baseline?.let { baseline(it) }
+            call("request") { it.request("p1") }
+            call("approve") { it.approve("p1", by = "ann") }
+            recover { it.recover() }
+        }
+        return printed.toString()
+    }
+
+    private fun written(): JsonObject = Json.parseToJsonElement(file.readText()).jsonObject
+
+    private fun toolsOf(configuration: JsonObject): List<String> = configuration.getValue("tools").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
 
     private suspend fun changed(setup: Setup): String {
         search(mode = BaselineMode.Write)
@@ -248,6 +313,76 @@ class VerifyWritesBaselineTest {
         search(mode = BaselineMode.Write, rules = emptyList())
 
         assertContains(search(), "does not have")
+    }
+
+    // ---- More than one agent ----
+
+    @Test
+    fun `a child agent has its own configuration in the baseline and its own rows in the report`() = runTest {
+        val report = searchOf(BaselineMode.Write) { withClerk() }
+
+        assertEquals(listOf("pay", "clerk"), toolsOf(written().getValue("configuration").jsonObject))
+        val others = written().getValue("otherConfigurations").jsonArray
+        assertEquals(listOf(listOf("look_up")), others.map { toolsOf(it.jsonObject) })
+        val rows = report.lines()
+        assertTrue(rows[0].startsWith("Not established for this application"), report)
+        val child = rows.indexOfFirst { it.startsWith("Not established for another agent of it (the child agent that the tool clerk hands work to; tools: look_up)") }
+        assertTrue(child > 0 && child < rows.indexOfFirst { "no counterexample found" in it }, report)
+        assertContains(rows[child + 1], "- outside-the-agent (lost):")
+        assertContains(searchOf(BaselineMode.Require) { withClerk() }, "matches")
+    }
+
+    @Test
+    fun `a change in the child agent fails the baseline and names the child`() = runTest {
+        searchOf(BaselineMode.Write) { withClerk() }
+
+        val message = assertFailsWith<AssertionError> { searchOf(BaselineMode.Compare) { withClerk(lookUp = "Finds a payout by its id") } }.message.orEmpty()
+
+        assertContains(message, "in 1 place")
+        assertContains(message, "configuration: otherConfigurations[0].tools[look_up].description was \"Finds a payout\" and is \"Finds a payout by its id\"")
+        assertContains(message, "(otherConfigurations[0] is the child agent that the tool clerk hands work to; tools: look_up)")
+    }
+
+    @Test
+    fun `a second agent of the application has its own configuration, its rows and its changes`() = runTest {
+        val report = searchOf(BaselineMode.Write) { audited() }
+
+        assertEquals(listOf("pay"), toolsOf(written().getValue("configuration").jsonObject))
+        assertEquals(listOf(listOf("note")), written().getValue("otherConfigurations").jsonArray.map { toolsOf(it.jsonObject) })
+        assertContains(report, "Not established for another agent of it (tools: note)")
+
+        val message = assertFailsWith<AssertionError> { searchOf(BaselineMode.Compare) { audited(noteTool = "Notes a request in the ledger") } }.message.orEmpty()
+
+        assertContains(message, "configuration: otherConfigurations[0].tools[note].description")
+        assertContains(message, "(otherConfigurations[0] is tools: note)")
+    }
+
+    @Test
+    fun `an agent that is gone fails the baseline as a removed configuration`() = runTest {
+        searchOf(BaselineMode.Write) { withClerk() }
+
+        val message = assertFailsWith<AssertionError> { searchOf(BaselineMode.Compare) { Payouts(store, system) } }.message.orEmpty()
+
+        assertContains(message, "capability boundary: otherConfigurations[0].configuration was removed")
+        assertContains(message, "the child agent that the tool clerk hands work to")
+    }
+
+    // ---- The lifetime of a key ----
+
+    @Test
+    fun `the row about the lifetime of a key says the lifetime the test declared`() = runTest {
+        val silent = searchOf(BaselineMode.Compare, baseline = null) { Payouts(store, system) }
+        val declared = searchOf(BaselineMode.Compare, keyLifetime = 24.hours, baseline = null) { Payouts(store, system) }
+        val forEver = searchOf(BaselineMode.Compare, keyLifetime = Duration.INFINITE, baseline = null) { Payouts(store, system) }
+
+        fun row(report: String) = report.lines().single { "- key-lifetime (" in it }
+        assertContains(row(silent), "How long it does is not declared here")
+        assertContains(row(silent), "A history with key-over or again-later can show it.")
+        assertFalse("not declared here" in row(declared), row(declared))
+        assertContains(row(declared), "This test declares it with keyLifetime: 1d.")
+        assertContains(row(declared), "A history with key-over or again-later can show it.")
+        assertContains(row(forEver), "This test declares it with keyLifetime: for ever.")
+        assertFalse("can show it" in row(forEver), row(forEver))
     }
 
     // ---- A baseline that is missing or cannot be read ----
