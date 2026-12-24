@@ -359,6 +359,7 @@ compiling examples, AGENTS.md, llms files, experimental manifest.
 - docs/guide/ktor.md — dependencies with an engine and auth, a local embeddedServer first, then with authentication; routes, errors, typed context, own routes
 - docs/guide/testing.md — FakeModel tests: scripted replies, tool calls, streams, errors
 - docs/guide/verify.md — experimental verifyWrites: searches an application that writes for a history that writes twice, drops a write or reports one wrongly; the test to copy, a recovery that passes, adopting it in an existing application, replaying a found history, what is not searched; the rows of what is not established that the report begins with, keeping what was searched as a file (baseline, kait-verify.json), failing in CI when a rule left the search or the configuration changed
+- docs/guide/search-moves.md — experimental searchMoves: Kait plays the model, makes calls from the tools' schemas and seed values, mixes in outside events (a failed write, a lost answer, approve, reject, restart, a new request, a stop) and looks for a sequence that breaks a rule of yours; the test to copy, what a rule sees, the report, what it does not tell you
 - docs/guide/models.md — OpenAI, the Responses API, Ollama and other compatible servers, reasoningEffort, extraBody, live endpoint check
 - docs/guide/production.md — defaults table, time limits and retries, production controls
 - docs/guide/approval.md — experimental, how to build a turn that stops before a write until someone decides: a limit, some calls only, over HTTP

@@ -185,6 +185,8 @@ An application with several agents has the others under `otherConfigurations`, a
 place, such as `otherConfigurations[0].tools[look_up].description`, and with the agent that is. A file of a newer version than your
 `kait-test` reads, or one that is no baseline, is refused with [KAIT-E256](../errors.md#kait-e256) and left as it is.
 
+The file is for `verifyWrites`. [`searchMoves`](search-moves.md), which plays the model, keeps no file.
+
 The file holds names and settings. The code inside a handler, an `allow` rule or a key function is not in it, so a
 change there passes; the list "Not searched" says so each time. With `budget = 0` nothing is searched, and the file is
 neither compared nor written.

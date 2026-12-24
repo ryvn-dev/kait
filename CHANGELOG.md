@@ -173,8 +173,26 @@ pre-release: the API may change in any 0.x version.
   boundary, execution policy, execution model, state ownership,
   configuration) and its place. A missing file fails only with
   `KAIT_VERIFY_BASELINE=require`; one of a newer version is refused
-  (KAIT-E256). Code inside lambdas is not in the file.
+  (KAIT-E256). Code inside lambdas is not in the file. An agent that a
+  tool hands work to, and any other agent of the scenario, has its own
+  rows and its own configuration in the file, and a change there names
+  that agent. With `keyLifetime` the row `key-lifetime` says the
+  lifetime the test declared.
   [Keep what was searched as a file](docs/guide/verify.md#keep-what-was-searched-as-a-file).
+- `searchMoves` in `kait-test` (experimental) tests an application
+  without a model: Kait plays one. It makes calls from the schemas of
+  the tools the application offers and from seed values (one call, the
+  same call again, two calls in one reply, a whole number's halves and
+  the number just under it, and ending the turn), mixes in outside
+  events (a write that fails, an answer that is lost, an approval, a
+  rejection, a restart, a new request, a request to stop), and tries
+  the sequences shortest first, each against a new application. A
+  sequence that breaks a rule of yours comes as numbered steps with
+  what the application answered and what the outside system holds. A
+  search that finds nothing says what it tried, how many sequences of
+  how many, and what it never tries. A rule is your reading of the
+  policy. [Search the model's moves](docs/guide/search-moves.md) has
+  the test to copy.
 - `kait-test` can stop a turn that writes and restart it (all
   experimental). `CrashTest.atEveryPoint` runs a scenario once for each
   change its run stores, stops the process before or after that change or

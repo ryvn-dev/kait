@@ -44,6 +44,7 @@ This index lists every page, by kind. If you are new here, start with the [quick
 
 - [Testing](guide/testing.md): offline tests with `FakeModel`
 - [Search for a history that writes twice](guide/verify.md): `verifyWrites` stops your application at every change it stores and loses or delays its outside calls (experimental)
+- [Search the model's moves](guide/search-moves.md): `searchMoves` plays the model and looks for a sequence of calls and outside events that breaks a rule of yours (experimental)
 - [Ktor](guide/ktor.md): serve an agent over HTTP with JSON and server-sent events
 - [Tracing with OpenTelemetry](guide/tracing.md): one span per run, model call and tool call, without content (experimental)
 - [Go to production](guide/production.md): the defaults, and what to decide about time limits, retries, budgets and guardrails
