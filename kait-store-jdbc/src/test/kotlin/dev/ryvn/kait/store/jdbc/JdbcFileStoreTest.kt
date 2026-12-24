@@ -9,14 +9,6 @@ import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.test.FileStoreContract
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.JsonObject
-import org.junit.jupiter.api.AfterEach
-import org.junit.jupiter.api.BeforeEach
-import org.junit.jupiter.api.Test
-import org.sqlite.SQLiteDataSource
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
@@ -24,6 +16,8 @@ import java.security.MessageDigest
 import java.sql.SQLException
 import java.time.Clock
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
 import kotlin.test.assertContentEquals
@@ -32,6 +26,17 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.sqlite.SQLiteDataSource
 
 private val fileTables = listOf("files", "file_chunks", "schema")
 private val storeTables =
@@ -260,6 +265,32 @@ abstract class JdbcFileStoreTest {
 
         val failure = assertFailsWith<java.io.IOException> { withContext(Dispatchers.IO) { stream.use { it.readBytes() } } }
         assertTrue("deleted while it was read" in failure.message.orEmpty(), failure.message)
+    }
+
+    @Test
+    fun `a save holds its transaction while it reads its content, and on SQLite every other write waits for it`() = runBlocking<Unit> {
+        val store = files().also { it.createSchema() }
+        val slow = bytesOf(20, 3_000)
+        val reading = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val paused = object : ByteArrayInputStream(slow) {
+            override fun readNBytes(buffer: ByteArray, offset: Int, length: Int): Int {
+                reading.countDown()
+                release.await(60, TimeUnit.SECONDS)
+                return super.readNBytes(buffer, offset, length)
+            }
+        }
+
+        val saving = launch(Dispatchers.IO) { store.save("run-1", partOf(slow)) { paused } }
+        assertTrue(withContext(Dispatchers.IO) { reading.await(30, TimeUnit.SECONDS) }, "the save never read its content")
+        val other = async(Dispatchers.IO) { runCatching { files().put("run-2", bytesOf(21, 100)) } }
+        val wentThrough = withTimeoutOrNull(if (dialect == JdbcDialect.Sqlite) 1_000 else 30_000) { other.await().isSuccess } == true
+        release.countDown()
+        saving.join()
+        other.await()
+
+        assertEquals(dialect != JdbcDialect.Sqlite, wentThrough, "another save while the first one reads its content")
+        assertContentEquals(slow, store.read("run-1", partOf(slow).id))
     }
 
     @Test

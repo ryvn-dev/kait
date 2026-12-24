@@ -1379,6 +1379,12 @@ reads each row of bytes on a connection of its own, so a slow reader
 holds no connection; give the store a pooled data source. A file that
 is deleted while it is read ends that read with an `IOException`.
 
+A save holds its transaction while it reads the content. SQLite has one
+writer, so there every other write to the database file waits for a
+save, the execution store's writes included: hand `save` content that is
+already local, such as a file on disk. On PostgreSQL other saves go on
+meanwhile (`SqliteFileStoreTest`, `PostgresFileStoreTest`).
+
 `JdbcExecutionStore.migrateSchema()` makes the two tables with the
 execution tables, under the same prefix, and adds the marker row
 `('files', 1)`. A `JdbcFileStore` without an execution store has its own
