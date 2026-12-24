@@ -37,6 +37,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 
 /** The baseline file of [verifyWrites], and the rows its report begins with. */
 class VerifyWritesBaselineTest {
@@ -364,6 +365,24 @@ class VerifyWritesBaselineTest {
 
         assertContains(message, "capability boundary: otherConfigurations[0].configuration was removed")
         assertContains(message, "the child agent that the tool clerk hands work to")
+    }
+
+    // ---- The lifetime of a key ----
+
+    @Test
+    fun `the row about the lifetime of a key says the lifetime the test declared`() = runTest {
+        val silent = searchOf(BaselineMode.Compare, baseline = null) { Payouts(store, system) }
+        val declared = searchOf(BaselineMode.Compare, keyLifetime = 24.hours, baseline = null) { Payouts(store, system) }
+        val forEver = searchOf(BaselineMode.Compare, keyLifetime = Duration.INFINITE, baseline = null) { Payouts(store, system) }
+
+        fun row(report: String) = report.lines().single { "- key-lifetime (" in it }
+        assertContains(row(silent), "How long it does is not declared here")
+        assertContains(row(silent), "A history with key-over or again-later can show it.")
+        assertFalse("not declared here" in row(declared), row(declared))
+        assertContains(row(declared), "This test declares it with keyLifetime: 1d.")
+        assertContains(row(declared), "A history with key-over or again-later can show it.")
+        assertContains(row(forEver), "This test declares it with keyLifetime: for ever.")
+        assertFalse("can show it" in row(forEver), row(forEver))
     }
 
     // ---- A baseline that is missing or cannot be read ----

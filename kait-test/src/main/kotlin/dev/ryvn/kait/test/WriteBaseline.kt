@@ -20,6 +20,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import kotlin.time.Duration
 
 /** The version of the baseline file this library writes and reads. */
 internal const val BASELINE_VERSION: Int = 1
@@ -89,7 +90,7 @@ internal class Searched(
  * The lines a report begins with: what the configuration of each agent that ran leaves open, a line each, as the agent's
  * manifest lists it under `notEstablished`, with the word the manifest has for its class.
  */
-internal fun notEstablishedLines(configurations: List<JsonObject>?, unread: String?): List<String> {
+internal fun notEstablishedLines(configurations: List<JsonObject>?, unread: String?, keyLifetime: Duration? = null): List<String> {
     if (configurations == null) return listOf("Not established for this application: not read. ${unread.orEmpty()}")
     val lines = mutableListOf<String>()
     configurations.forEachIndexed { index, configuration ->
@@ -104,16 +105,30 @@ internal fun notEstablishedLines(configurations: List<JsonObject>?, unread: Stri
             val where = (row["where"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
             val faults = (row["faults"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.content }
             val standing = row.text("class").orEmpty()
+            val declared = keyLifetime.takeIf { row.text("id") == KEY_LIFETIME_ROW }
             lines += buildString {
                 append("  - ${row.text("id")} ($standing)")
                 if (where.isNotEmpty()) append(", ${where.joinToString()}")
-                append(": ${row.text("says")}")
-                if (faults.isNotEmpty()) append(" A history with ${orList(faults)} can show it.")
+                append(": ${if (declared == null) row.text("says") else keyLifetimeSays(declared)}")
+                if (faults.isNotEmpty() && declared?.isFinite() != false) append(" A history with ${orList(faults)} can show it.")
             }
         }
     }
     return lines
 }
+
+/** The row of the manifest about how long the outside system remembers a key, which the `keyLifetime` of a search speaks to. */
+private const val KEY_LIFETIME_ROW = "key-lifetime"
+
+/** What the row says when the test declared [lifetime]: the application still declares none, and the search goes by the test's. */
+private fun keyLifetimeSays(lifetime: Duration): String =
+    "A repeat of these writes has no second effect only while the outside system remembers the idempotency key. The " +
+        "application does not declare how long that is. This test declares it with keyLifetime: " +
+        if (lifetime.isFinite()) {
+            "$lifetime. The search goes by that: after that time the same key takes effect again."
+        } else {
+            "for ever. The search goes by that: no history lets the clock pass the lifetime of a key."
+        }
 
 /**
  * Which agent the configuration at [index] is of, for a reader who has only the documents: the one a tool hands work to

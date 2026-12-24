@@ -253,7 +253,7 @@ internal class WriteSearch<A>(
     /** The first lines of a report: what the application's configuration leaves open, read from the history without a fault. */
     private fun established(from: HistoryResult): List<String> {
         val read = from.configurations ?: cleanConfigurations ?: return emptyList()
-        return notEstablishedLines(read.documents, read.unread)
+        return notEstablishedLines(read.documents, read.unread, plan.keyLifetime)
     }
 
     private fun notSearchedText(left: Pair<Int, Int>?): String =
