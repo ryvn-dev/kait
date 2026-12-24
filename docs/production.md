@@ -234,6 +234,8 @@ Every limit counts over one of four scopes:
 | `ToolRetryPolicy.Transient(maxAttempts)` and a tool's own `timeout` | `call` | under the tool |
 | `toolTimeoutMiddleware`, `toolOutputLimitMiddleware` | `call` | the middleware's name only |
 | `withBudget { }` | the block, in one process | no |
+| `maxFileBytes`, one file a tool keeps | `call` | no |
+| `maxFilesPerRun`, `maxFileBytesPerRun` | a run, in one process | no |
 
 No limit counts over several turns, one customer or one day. Keep such a total in your own database, and check it in
 `allow`, in `onlyWhen` or in the tool.
@@ -549,6 +551,34 @@ paused, stored, and continued later. The experimental turns of `start` and `resu
 Side-effecting tools can dedupe retried runs on a key derived from the call (`ToolCallRequest.idempotencyKey`). Under
 `WriteRepeat.NewWrite` the key is the operation id, which changes with every `invoke` or `stream` call and repeats
 whenever a run id is reused (see [When a write can run twice](#when-a-write-can-run-twice)).
+
+### Files a tool keeps
+
+A tool that hands a file over with the experimental `toolFile` ([Files](guide/files.md)) adds a second thing to keep
+beside the run: the bytes. What is kept, where, and for how long:
+
+| What | Where | Until |
+|---|---|---|
+| The part that names a file: id, length, type, name, run | In the tool's output: the conversation's history, the stored step of the call, the turn's state | The conversation and the run are deleted. It holds no bytes. A part outlives its file: it records that a file was made, not that it is kept |
+| The bytes, an agent without an execution store | `InMemoryFileStore`, 256 MiB by default | The store is over its size, when the files of ended runs go, the longest ended first; or the process ends |
+| The bytes, an agent with a `JdbcExecutionStore` | The file tables of that database | `deleteFinishedRuns` deletes the run. Nothing deletes a run before you call it |
+| The bytes, `fileStore = ...` of your own | Your storage | `deleteUnnamedFiles` finds the run gone |
+| A file no result names: its call failed after the save, or the process stopped | The same store | `deleteUnnamedFiles`, once its run is finished or gone |
+
+Schedule two calls, in this order, with every store that is not in memory: `deleteFinishedRuns(before)` and then
+`deleteUnnamedFiles(executionStore, fileStore, savedBefore)`, each again while it returns its `limit`
+([How long a file is kept](guide/files.md#how-long-a-file-is-kept)). The first sets how long a download works: a file
+never outlives its run, so a product that offers last month's files keeps last month's runs, or copies the files out.
+The second costs one `loadRun` for each run that has files older than `savedBefore`; it was not measured.
+
+Size the storage from `maxFileBytesPerRun` (64 MiB by default) times the runs you keep, and lower `maxFileBytes`
+(16 MiB), `maxFilesPerRun` (32) and `maxFileBytesPerRun` to what your tools make; none of the three defaults was
+measured as a need. The two limits of a run are counted in the process that runs it, so a turn resumed in another
+process counts from zero there. A file over a limit is an error result for the model, and nothing of it is kept.
+
+Kait serves no file. Your download route checks its caller, passes the owner to `openFile`, and sends the stream as an
+attachment with `X-Content-Type-Options: nosniff`: the name and the media type of a part are what a tool said, and a
+model can make a tool write HTML.
 
 ### Tool retry
 

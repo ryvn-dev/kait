@@ -1531,9 +1531,9 @@ evicts the run. Tested in `RunRecordsContract`
 
 ## File store
 
-Experimental, and half built: this release has the storage and the
-agent's choice of a store. No tool can hand a file over yet; that comes
-with tool content.
+Experimental. This section is about the storage and the agent's choice
+of a store; [Files](guide/files.md) is the page for a tool that hands a
+file over and an application that reads it.
 
 A file store keeps the bytes of files a run produced, outside the
 messages and the step records. A file is named by a `FileContentPart`:
@@ -1570,6 +1570,17 @@ evicts the run. An execution store compiled against 0.2.0-alpha.2 is
 set beside it (`CompiledConsumerTest`). A store that wraps another
 forwards the file store with one line, see
 [Wrapping a store](#wrapping-a-store). Tested in `AgentFileStoreTest`.
+
+A child agent (`childAgent`) that sets no `fileStore` keeps its files in
+its parent's file store, as it shares the parent's execution store, so
+the parent's caller reaches a file a child's tool kept. A child with a
+`fileStore` of its own keeps them there, and the parent does not open
+them. A child without one that is given to two parents with different
+file stores is refused when the second parent is built (KAIT-E216). An
+agent without an execution store tells its in-memory file store when a
+run ends, so the files of ended runs are the first to go. The agent's
+manifest names the kind of its file store in `stores.files`
+(`ToolFileTest`, `FileLifeTest`).
 
 ### The nine rules
 
@@ -1625,10 +1636,14 @@ downloads was tried.
 execution tables, under the same prefix, and adds the marker row
 `('files', 1)`; so does `migrateSchema()` for tables an earlier version
 made. A user of the JDBC execution store has nothing more to call.
-Neither makes them beside execution tables a later version made. Their
-statements are not in the execution store's `schema` but in
-`JdbcFileStore.schema`: give both lists to a migration tool. A
-`JdbcFileStore` without an execution store has its own `createSchema()`.
+Neither makes them beside execution tables a later version made.
+`JdbcExecutionStore.schema` is one text for all of it: it holds the
+statements of the file tables after those of the execution tables, so a
+migration tool that applies it makes everything `createSchema()` makes
+and the first file is kept at once (`SqliteFileStoreTest`,
+`PostgresFileStoreTest`). `JdbcFileStore.schema` has the file statements
+alone, for a `JdbcFileStore` without an execution store, which has its
+own `createSchema()`.
 A store whose tables are missing throws KAIT-E217 on first use, and the
 message names the three calls.
 
@@ -1697,8 +1712,15 @@ in its database under its prefix; a stop between the two leaves both.
 Files in another store stay, and so do the files of a run that the
 released 0.2.0-alpha.2 deletes: that version does not know the tables.
 A process of it that is running resumes the runs of such a database and
-finishes them as before (`TwoVersionTest`). For those, list with `saved` and remove with
-`delete`.
+finishes them as before (`TwoVersionTest`). For those, run
+`deleteUnnamedFiles(executionStore, fileStore, savedBefore)` of
+kait-core after `deleteFinishedRuns`: it removes the files of runs that
+are gone from the execution store and the files a finished run does not
+name, and leaves every file of a run that is not finished. A stop
+between the two calls leaves files of runs that are gone, which the next
+call removes (`SqliteFilesOfDeletedRunsTest`,
+`PostgresFilesOfDeletedRunsTest`). See
+[how long a file is kept](guide/files.md#how-long-a-file-is-kept).
 
 Tested on SQLite and PostgreSQL in `SqliteFileStoreContractTest`,
 `PostgresFileStoreContractTest`, `SqliteFileStoreTest`,

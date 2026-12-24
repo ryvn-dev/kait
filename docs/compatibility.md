@@ -236,7 +236,10 @@ hash types, the in-memory and JDBC store implementations,
 `ConversationStoreCheckpointer`, and `ExecutionStoreContract`; the
 file stores (`FileContentPart`, `FileStore`, `SavedFile`,
 `InMemoryFileStore`, `JdbcFileStore`, `FileStoreContract`,
-`FileStoreProvider`, the builder's `fileStore`); the
+`FileStoreProvider`, the builder's `fileStore`, `maxFileBytes`,
+`maxFilesPerRun`, `maxFileBytesPerRun` and `fileMediaTypes`, `toolFile`,
+`ToolFiles`, `AgentResult.files`, `Agent.openFile`,
+`deleteUnnamedFiles`); the
 crash tests of `kait-test` (`FakeStep.toolCalls`, `FakeModel.byRound`,
 `FakeModel.byPrompt`, `CountingSystem`, `FaultyStore`, `StorePoint`,
 `ProcessStopped`, `CrashTest`, `WriteRequest`, `assertSameWriteKey`,
@@ -295,7 +298,17 @@ version stopped. This version stores a turn in format 6, which
   0.2.0-alpha.2 does not read them. A process of it that is running
   views, resumes and finishes a run that has files as one that has
   none. Its `deleteFinishedRuns` deletes the run and leaves
-  the files; delete those with `JdbcFileStore.delete(runId)`.
+  the files; delete those with `JdbcFileStore.delete(runId)`, or with
+  `deleteUnnamedFiles`, to which they are the files of a run that is
+  gone.
+- **A file a tool handed over** (`toolFile`, [Files](guide/files.md)) is
+  a part of the tool's output, so the two entries on `ToolContent` and
+  on parts above hold for it: 0.2.0-alpha.2 reads the text of a step
+  whose end names a file, with the file's line in it, and refuses a
+  conversation that holds a file part with KAIT-E217. It has no
+  `toolFile` and no `openFile`. An execution store compiled against it
+  offers no file store: set `fileStore` beside it, or the first
+  `toolFile` is refused with KAIT-E247.
 
 ## How changes are caught
 
