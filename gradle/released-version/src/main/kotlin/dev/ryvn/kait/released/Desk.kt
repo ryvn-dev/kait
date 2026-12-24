@@ -142,13 +142,17 @@ open class Desk(
         tools {
             readTool<Entry>("quote", "Look up the price of an item") { entry -> "quote ${entry.item} 900" }
             noteTool()
-            writeTool<Price>(
-                "pay", "Pay for an item",
-                allow = { _, _ -> ToolDecision.Allow },
-                idempotencyKey = { price, _ -> "pay:${price.run}:${price.item}" },
-                approval = approvalOfPayments(),
-            ) { price, _, key -> write("paid", price.run, price.item, key) }
+            payTool()
         }
+    }
+
+    internal open fun ToolsBuilder<String>.payTool() {
+        writeTool<Price>(
+            "pay", "Pay for an item",
+            allow = { _, _ -> ToolDecision.Allow },
+            idempotencyKey = { price, _ -> "pay:${price.run}:${price.item}" },
+            approval = approvalOfPayments(),
+        ) { price, _, key -> write("paid", price.run, price.item, key) }
     }
 
     internal open fun ToolsBuilder<String>.noteTool() {

@@ -3,6 +3,7 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.LimitTotal
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.VersionedConversation
@@ -394,6 +395,42 @@ abstract class TwoVersionTest {
         assertEquals(listOf(key to ToolCallOutcome.Completed), turn.writes())
         turn.does(Current, "resume")
         turn.assertFinished("done: found", key)
+    }
+
+    @Test
+    fun theReleasedVersionNeverCountsTowardALimitAndWhatItPausedIsCountedByThisBuild(): Unit = runBlocking {
+        val uncounted = Turn(Errand.Payment)
+        uncounted.does(Released, "resume", "approve" to uncounted.pausedBy(Released))
+        uncounted.assertFinished("done: paid a", "pay:${uncounted.run}:a")
+        assertEquals(LimitTotal(0, 0), store().limitTotal("paid/${uncounted.run}"))
+
+        val turn = Turn(Errand.Payment)
+        val asked = turn.pausedBy(Released)
+        newest.must("resume", turn.run, "errand" to turn.errand, "approve" to asked)
+
+        turn.assertFinished("done: paid a", "pay:${turn.run}:a")
+        assertEquals(LimitTotal(used = 900, held = 0), store().limitTotal("paid/${turn.run}"))
+    }
+
+    @TestFactory
+    fun aHoldStaysWhenTheReleasedVersionRecordsTheEndOfTheCall() = listOf("found", null).map { found ->
+        DynamicTest.dynamicTest(if (found == null) "that it failed" else "that it completed") {
+            runBlocking {
+                val turn = Turn(Errand.Payment)
+                val asked = turn.pausedBy(Released)
+                storage.process(Current, "newest victim", mainClass = NewestWorker::class.java.name)
+                    .use { it.killAt("after a", "resume", turn.run, "errand" to turn.errand, "approve" to asked) }
+                storage.database.endLeases()
+                val key = "paid/${turn.run}"
+                assertEquals(LimitTotal(used = 0, held = 900), store().limitTotal(key), "the write is unknown")
+
+                worker(Released).must("reconcile", turn.run, "found" to found)
+
+                assertEquals(LimitTotal(used = 0, held = 900), store().limitTotal(key), "it never counts, so the hold stays")
+                newest.must("resume", turn.run, "errand" to turn.errand)
+                assertEquals(LimitTotal(used = 0, held = 900), store().limitTotal(key), "and nobody settles it later")
+            }
+        }
     }
 
     @Test
