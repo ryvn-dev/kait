@@ -34,6 +34,10 @@ pre-release: the API may change in any 0.x version.
   model to read on before it answers, where it used to say only how. A
   page of `read_tool_output` and a cut output keep the earlier
   sentence.
+- The error a model reads when a read tool timed out ends with "Call it
+  again with arguments that make it do less, such as a smaller range:
+  the same request is likely to time out again."; it ended with "Retry
+  with a narrower request."
 
 ## [0.3.0-alpha.1] - 2026-12-25
 

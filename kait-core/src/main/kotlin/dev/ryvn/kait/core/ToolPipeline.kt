@@ -428,7 +428,7 @@ internal class ToolPipeline<C>(
                 failedAs(
                     ToolResult(
                         call.id,
-                        "Error: Tool '${call.name}' timed out (${e.message}). Retry with a narrower request.",
+                        "Error: Tool '${call.name}' timed out (${e.message}). $AFTER_TIMEOUT",
                         isError = true,
                     ),
                     e,
@@ -466,7 +466,7 @@ internal class ToolPipeline<C>(
         } catch (e: ToolTimeoutException) {
             val timedOut = ToolResult(
                 call.id,
-                "Error: Tool '${call.name}' timed out after ${e.timeout} (KAIT-E113). Retry with a narrower request.",
+                "Error: Tool '${call.name}' timed out after ${e.timeout} (KAIT-E113). $AFTER_TIMEOUT",
                 isError = true,
             )
             frame.failed = { timedOut }
@@ -964,3 +964,6 @@ private fun undeclaredWriteKey(toolName: String, operationId: String): KaitConfi
             "the write inside durableStep, whose record keeps it from running again.",
     )
 
+/** What the model is told to do after a read timed out. */
+private const val AFTER_TIMEOUT: String =
+    "Call it again with arguments that make it do less, such as a smaller range: the same request is likely to time out again."
