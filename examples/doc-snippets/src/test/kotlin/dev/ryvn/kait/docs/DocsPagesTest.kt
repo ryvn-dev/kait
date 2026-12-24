@@ -142,13 +142,16 @@ class DocsPagesTest {
         assertTrue(readmes.isNotEmpty(), "no kait*/README.md found")
         val experimental = page("gradle/modules.txt").readLines()
             .mapNotNull { Regex("""^(kait\S*)\s+published\s+experimental$""").find(it)?.groupValues?.get(1) }
+        val unpublished = page("gradle/modules.txt").readLines()
+            .mapNotNull { Regex("""^(kait\S*)\s+unpublished\s""").find(it)?.groupValues?.get(1) }
         val problems = readmes.flatMap { readme ->
             val module = readme.parentFile.name
             val text = readme.readText()
+            val dependency = if (module in unpublished) "project(\":$module\")" else "\"io.github.ryvn-dev:$module:"
             listOfNotNull(
                 "$module/README.md must say in its first paragraph that it is experimental"
                     .takeIf { module in experimental && !text.lines().drop(1).first { it.isNotBlank() }.startsWith("Experimental") },
-                "$module/README.md must show io.github.ryvn-dev:$module".takeIf { "\"io.github.ryvn-dev:$module:" !in text },
+                "$module/README.md must show $dependency".takeIf { dependency !in text },
             )
         }
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))

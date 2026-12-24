@@ -464,8 +464,9 @@ A run scope's operation id reused for a different tool or different arguments; t
 Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two
 tools with one name (at registration or build), a tool declared with `requireApproval` and no `executionStore`, a
 `toolCallLimitMiddleware` for a tool the agent does not have, a `requireApproval` `expiresIn` or `lease` that is not
-positive and finite, a kait-mcp `callTimeout` or a `sqlTools` limit out of range, or a `childAgent` whose store has no
-run leases or is not its parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`).
+positive and finite, a kait-mcp `callTimeout` or a `sqlTools`, `sheetTools`, `SheetFile` or `readPdf` limit out of
+range, or a `childAgent` whose store has no run leases or is not its parent's, or that nests more than 8 deep; nothing
+built (`KaitConfigurationException`).
 
 **What to do:** Fix the setting the message names; the defaults are in [Production](guide/production.md#defaults).
 
@@ -604,6 +605,75 @@ missing, there is no such file, it is not a SQLite database, its path holds a `?
 when the driver is missing. When a user has no database yet, throw a `ToolException` that says so from the `sqlTools`
 block instead ([SQL tools](guide/sql-tools.md)).
 
+### KAIT-E231
+
+`SheetFile` given a path that names no file it can read, or `importTo` a path outside an existing directory or with a
+`?`, or no SQLite driver on the class path; nothing read or written (`KaitConfigurationException`, kait-tools-sheets,
+experimental).
+
+**What to do:** Store the upload before you open it, create the database's directory, and add `org.xerial:sqlite-jdbc`
+to the application. In a `sheetTools` call it ends the run.
+
+### KAIT-E232
+
+An uploaded file that `SheetFile` cannot read, so nothing was read or imported: another format (`.xls`, `.xlsb`,
+`.ods`), a password, damage, a document type in its XML, or a text that is not UTF-8 (`KaitConfigurationException`,
+kait-tools-sheets, experimental).
+
+**What to do:** Show the message to the user: it says how to save the file and names no path. In a `sheetTools` call
+the model reads it as an error result.
+
+### KAIT-E233
+
+An uploaded file over a limit of `SheetFile`: its size, what it unpacks to, its rows, columns, texts or parts, or the
+time to read it; not read further, and an import wrote no database (`KaitConfigurationException`, kait-tools-sheets,
+experimental).
+
+**What to do:** Ask for a smaller file. When files of that size are expected, raise `maxBytes`, `maxUnpackedBytes` or
+`maxRows` of `SheetFile.open`, or the `timeout` of the call; the other limits are fixed.
+
+### KAIT-E234
+
+`SheetFile.importTo` put no database in place, and what was at its path is unchanged: there was a file already,
+another connection writes the old database, SQLite or the disk failed, or the upload changed meanwhile
+(`KaitConfigurationException`, kait-tools-sheets, experimental).
+
+**What to do:** Do what the message names; the cause has the answer of SQLite or the disk. Pass `replace = true` only
+when the file at the path is an earlier import.
+
+### KAIT-E235
+
+`readPdf` got a PDF that is encrypted and does not open without a password; nothing of it read
+(`KaitConfigurationException`, kait-rag-pdf, experimental).
+
+**What to do:** Ask the user for a copy saved without a password.
+
+### KAIT-E236
+
+`readPdf` got a file that cannot be opened, is not a PDF, is cut off or is damaged, a broken cross-reference table
+included, or was written to while it was read; no page returned, not even the readable ones
+(`KaitConfigurationException`, kait-rag-pdf, experimental).
+
+**What to do:** Store the upload before you read it, or upload the file again. If it still fails and a viewer opens
+it, save it from there as a new PDF. The cause has what the file system or the parser found.
+
+### KAIT-E237
+
+`readPdf` stopped at one of its limits, which the message names: file size, pages, characters, unpacked data, the
+table of a font or time, or while four earlier reads had not stopped yet; no page returned
+(`KaitConfigurationException`, kait-rag-pdf, experimental).
+
+**What to do:** Ask for a smaller file or a part of it. Raise the named parameter only for files you trust
+([limits](../kait-rag-pdf/README.md#limits)).
+
+### KAIT-E238
+
+`readPdf` found no text on any page, as in a scan; nothing to index (`KaitConfigurationException`, kait-rag-pdf,
+experimental).
+
+**What to do:** Run text recognition (OCR) on the file and read its result. Single pages without text do not fail: see
+`PdfDocument.pagesWithoutText`.
+
 ## The model provider (KAIT-E3xx)
 
 ### KAIT-E301
@@ -611,8 +681,9 @@ block instead ([SQL tools](guide/sql-tools.md)).
 Provider failure (`ProviderException`).
 
 **What to do:** Read `statusCode` and the message. 401 or 403: check the key and what it may call; a turn from `start`
-keeps its state, so `resume` it with the fixed key. 400: check the request and the model name. 408, 409, 5xx and
-network failures are retried up to `maxRetries` before you see them; a reply in another format is not. The message and
+keeps its state, so `resume` it with the fixed key. 400: check the model name, the parameters, the length of the
+conversation and the schemas. 404: check `baseUrl`, the model name and `api`. 408, 409, 5xx and network failures are
+retried up to `maxRetries` before you see them: go on later; a reply in another format is not. The message and
 `requestId` (experimental) name the provider's request id when it sent one: quote it to the provider's support. A 429
 for an exhausted quota is not retried: add credit first. With `summarizationMiddleware`, a summary that is empty or
 was cut short (finish reason `Length` or `ContentFilter`) also fails the run with this code, and the stored history is

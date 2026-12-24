@@ -15,5 +15,7 @@ kait-test        published    stable
 kait-mcp         published    experimental
 kait-otel        published    experimental
 kait-rag         published    experimental
+kait-rag-pdf     unpublished  experimental
 kait-store-jdbc  published    experimental
+kait-tools-sheets unpublished  experimental
 kait-tools-sql   published    experimental

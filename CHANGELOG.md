@@ -94,6 +94,24 @@ pre-release: the API may change in any 0.x version.
 - `AgentMiddleware.runsAfterAgent` (experimental), `true` by default.
   Override it with `false` in a middleware class without an `afterAgent`
   hook, so that a turn whose finish was not stored can be resumed.
+- `kait-rag-pdf`, a new optional, unpublished module (experimental):
+  `readPdf` reads the text of an uploaded, untrusted PDF by page for
+  `kait-rag`, so that every source names its page. Bytes, pages,
+  characters, unpacked data and time are bounded. A file that needs a
+  password (KAIT-E235), is damaged (KAIT-E236), is over a limit
+  (KAIT-E237) or has no text at all (KAIT-E238) is refused whole.
+  `withPagesWithoutText` tells the model which pages a search could not
+  see. No text recognition. See [its README](kait-rag-pdf/README.md)
+  and `examples/pdf-chat`.
+- `kait-tools-sheets`, a new optional, unpublished module (experimental):
+  `SheetFile.open` checks a workbook (`.xlsx`, `.xlsm`) or CSV file a user
+  uploaded, and `importTo` writes its sheets as tables of a new SQLite
+  file for `kait-tools-sql` to query. A failed import leaves no file, and
+  a reader or a copy never sees a partial one. `sheetTools` gives the
+  model three read tools over the file itself. Size, expansion, rows and
+  time are bounded, and formulas give the value the file stores. The
+  codes are KAIT-E231 to E234
+  ([kait-tools-sheets](kait-tools-sheets/README.md)).
 
 ### Changed
 
@@ -155,6 +173,10 @@ pre-release: the API may change in any 0.x version.
   run. Message texts are not part of the
   [compatibility promise](docs/compatibility.md#not-covered): a program
   compares `code`.
+- The KAIT-E301 of `openAi(...)` for an HTTP 400, 404, 408, 409 or 5xx, or
+  a 429 the provider said not to retry, names the next step: what to check
+  in the request, `baseUrl` or the model name, or that an agent retries
+  the status and the request can be sent again later.
 - [docs/completed-tool-calls.md](docs/completed-tool-calls.md) says what
   `MaxStepsExceededException.completedToolCalls` names and what it does
   not: a failed call and a write with an unknown outcome are in it.

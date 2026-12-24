@@ -19,8 +19,10 @@ flowchart TD
     kait_openai["kait-openai"]
     kait_otel["kait-otel<br/>experimental"]
     kait_rag["kait-rag<br/>experimental"]
+    kait_rag_pdf["kait-rag-pdf<br/>experimental, unpublished"]
     kait_store_jdbc["kait-store-jdbc<br/>experimental"]
     kait_test["kait-test"]
+    kait_tools_sheets["kait-tools-sheets<br/>experimental, unpublished"]
     kait_tools_sql["kait-tools-sql<br/>experimental"]
     kait --> kait_core
     kait --> kait_middleware
@@ -32,8 +34,10 @@ flowchart TD
     kait_openai --> kait_api
     kait_otel --> kait_middleware
     kait_rag --> kait_api
+    kait_rag_pdf --> kait_rag
     kait_store_jdbc --> kait_api
     kait_test --> kait_api
+    kait_tools_sheets --> kait_api
     kait_tools_sql --> kait_api
 ```
 <!-- module-graph:end -->
@@ -48,12 +52,14 @@ flowchart TD
 - `kait-store-jdbc` has the SQLite and PostgreSQL stores.
 - `kait-mcp` imports tools from MCP servers and offers yours to MCP clients.
 - `kait-tools-sql` lets the model read a SQLite database.
+- `kait-tools-sheets` lets the model read an uploaded workbook or CSV file, and imports it into SQLite.
 - `kait-rag` searches your documents.
+- `kait-rag-pdf` reads the text of an uploaded PDF by page for `kait-rag`.
 - `kait-otel` reports runs to OpenTelemetry.
 - `kait-test` has `FakeModel` and the execution store contract.
 - `kait` is the one dependency most applications name.
-- `kait-bom` has no code and is not in the graph: it gives all of them
-  one version.
+- `kait-bom` has no code and is not in the graph: it gives all the
+  published ones one version.
 
 [Compatibility](compatibility.md#modules) says what is published and what is experimental.
 

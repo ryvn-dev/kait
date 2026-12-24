@@ -9,7 +9,7 @@ approval.
 - [`tools-module-template`](tools-module-template) — a module of tools for other people's agents, to copy: it
   depends on `kait-api` alone ([guide](../docs/guide/tools-module.md)).
 
-Twelve small apps under `examples/`, each one file of application code
+Fourteen small apps under `examples/`, each one file of application code
 plus tests that run on `FakeModel`. With `OPENAI_API_KEY` set they call
 a real model; without it they say so and fall back to a fake one,
 except `approval-ktor-postgres` and `child-agent`, whose models are
@@ -42,9 +42,13 @@ always scripted.
   experimental execution store. Surviving restarts needs the JDBC
   store in `kait-store-jdbc`, experimental and on Maven Central from
   `0.2.0-alpha.2`.
+- [`sheet-chat`](sheet-chat) — questions about a workbook or CSV file a user
+  uploaded: imported into SQLite, then read with SELECTs the model writes.
 - [`child-agent`](child-agent) — a shop agent hands a reservation to a
   warehouse agent, whose API key expires after the write; the turn
   resumes and reserves once.
+- [`pdf-chat`](pdf-chat) — questions about an uploaded PDF, answered with
+  the file and page of every source, checked by code; needs a key to run.
 - [`ktor-two-tenant`](ktor-two-tenant) — one agent served to
   two tenants over Ktor, with a test kit for the tenant boundary.
 - [`approval-ktor-postgres`](approval-ktor-postgres) — a Ktor
@@ -71,7 +75,7 @@ coordinates instead: `implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")` b
 `kait-middleware` and `kait-openai`; add `io.github.ryvn-dev:kait-ktor` for the Ktor routes and
 `io.github.ryvn-dev:kait-test` for `FakeModel` in tests. The experimental JDBC stores are
 `io.github.ryvn-dev:kait-store-jdbc`; `kait-mcp`, `kait-otel`, `kait-tools-sql` and `kait-rag` are published after
-0.2.0-alpha.2.
+0.2.0-alpha.2. `kait-rag-pdf` and `kait-tools-sheets` are not published.
 
 `ktor-chat` puts `kait-test` on its main class path on purpose: without `OPENAI_API_KEY` it answers from
 `FakeModel` so it runs offline. In your own application, keep `kait-test` in `testImplementation`.

@@ -16,10 +16,12 @@ for the experimental parts.
 | `kait-mcp` | MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. Experimental. Needs a Kotlin 2.3 compiler or newer. On Maven Central after 0.2.0-alpha.2, not in the default `kait` artifact ([MCP tools](guide/tools.md#mcp-tools-experimental)) |
 | `kait-otel` | OpenTelemetry listener: one span per run, model call and tool call, without prompts, arguments or results. Depends on the OpenTelemetry API only. Experimental. On Maven Central after 0.2.0-alpha.2, not in the default `kait` artifact ([tracing](guide/tracing.md)) |
 | `kait-rag` | Retrieval: `searchTools` over an index of your own or a small in-memory one, with a scope for each caller and citations you can check. No embeddings or vector store. Experimental. On Maven Central after 0.2.0-alpha.2, not in the default `kait` artifact ([guide](guide/retrieval.md)) |
+| `kait-rag-pdf` | PDF import for `kait-rag`: the text of an uploaded PDF by page, with the page number on every source. Scanned, locked, damaged and oversized files are told apart. Experimental and unpublished: use it from this repository. Not in the default `kait` artifact ([module README](../kait-rag-pdf/README.md)) |
 | `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL) for conversations and for turns that pause for a person, so a paused turn resumes after a restart. Not in the default `kait` artifact. Bring your own JDBC driver. On Maven Central from 0.2.0-alpha.2 ([stores](stores.md)) |
+| `kait-tools-sheets` | Tools over a workbook or CSV file a user uploaded: the model reads its sheets, and `importTo` makes a SQLite database of it for the SQL tools. Experimental and unpublished: use it from this repository. Not in the default `kait` artifact ([uploaded sheets](../kait-tools-sheets/README.md)) |
 | `kait-tools-sql` | SQL tools: the model lists the tables of a SQLite database, describes them and runs a SELECT. It cannot write. Bring your own JDBC driver. Experimental. On Maven Central after 0.2.0-alpha.2, not in the default `kait` artifact ([SQL tools](guide/sql-tools.md)) |
 | `kait-test` | `FakeModel` for offline tests; `ExecutionStoreContract` (opt-in) for authors of an execution store |
-| `kait-bom` | The versions of all the others in one place, no code ([below](#one-version-for-all-modules)). On Maven Central after 0.2.0-alpha.2 |
+| `kait-bom` | The versions of all the other published modules in one place, no code ([below](#one-version-for-all-modules)). On Maven Central after 0.2.0-alpha.2 |
 
 [Architecture](architecture.md) shows how they depend on each other.
 

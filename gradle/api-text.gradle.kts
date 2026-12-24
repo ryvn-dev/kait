@@ -6,7 +6,10 @@
 val publishedPurposes = rootProject.extra["publishedModuleDescriptions"] as Map<String, String>
 
 /** The purpose line of each library module that is not published yet; a published one uses its POM description. */
-val unpublishedPurposes = emptyMap<String, String>()
+val unpublishedPurposes = mapOf(
+    ":kait-rag-pdf" to "Experimental PDF import for kait-rag: the text of an untrusted PDF by page, with page numbers as sources.",
+    ":kait-tools-sheets" to "Experimental tools over an uploaded workbook or CSV file: the model lists, describes and reads its sheets, and the application imports them into SQLite.",
+)
 
 val apiTextModules = file("gradle/modules.txt").readLines()
     .map { it.trim() }

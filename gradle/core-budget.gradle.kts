@@ -205,6 +205,16 @@ project(":kait-store-jdbc") {
     )
 }
 
+// The workbook and CSV readers use the JDK alone; the SQLite driver of the import is compile-only.
+project(":kait-tools-sheets") {
+    runtimeDependencyBudget(
+        "checkToolsSheetsBudget",
+        coreDependencyBudget + "project :kait-api",
+        "kait-tools-sheets may depend only on kait-api and the core dependency budget; the zip and XML readers come from the JDK.",
+        "Keep org.xerial:sqlite-jdbc in compileOnly and testImplementation, and org.apache.poi:poi-ooxml in testImplementation.",
+    )
+}
+
 // SQL tools use java.sql from the JDK; the driver is compile-only, so the application chooses the one it runs.
 project(":kait-tools-sql") {
     runtimeDependencyBudget(
@@ -233,6 +243,17 @@ project(":kait-rag") {
         coreDependencyBudget + "project :kait-api",
         "kait-rag may depend only on kait-api and the core dependency budget.",
         "Implement PassageSearch over the client in the application or in a module of its own.",
+    )
+}
+
+// The PDF parser is the module's own; what it brings is listed one by one, so that a new one fails here.
+project(":kait-rag-pdf") {
+    runtimeDependencyBudget(
+        "checkRagPdfBudget",
+        coreDependencyBudget + "project :kait-api" + "project :kait-rag" +
+            setOf("pdfbox", "pdfbox-io", "fontbox").map { "org.apache.pdfbox:$it" } + "commons-logging:commons-logging",
+        "kait-rag-pdf may depend only on kait-rag, its dependency budget and Apache PDFBox with fontbox, pdfbox-io and commons-logging.",
+        "Keep image codecs, text recognition and other parsers in the application or in a module of their own.",
     )
 }
 

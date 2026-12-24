@@ -1,0 +1,20 @@
+public final class dev/ryvn/kait/rag/pdf/PagesWithoutTextKt {
+	public static final fun withPagesWithoutText (Ldev/ryvn/kait/rag/PassageSearch;)Ldev/ryvn/kait/rag/PassageSearch;
+}
+
+public final class dev/ryvn/kait/rag/pdf/PdfDocument {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDocumentId ()Ljava/lang/String;
+	public final fun getExtractionRestricted ()Z
+	public final fun getPageCount ()I
+	public final fun getPagesWithoutText ()Ljava/util/List;
+	public final fun getParts ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/rag/pdf/ReadPdfKt {
+	public static final fun readPdf-G-WJXV0 (Ljava/lang/String;Ljava/nio/file/Path;JIIIJJLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun readPdf-G-WJXV0$default (Ljava/lang/String;Ljava/nio/file/Path;JIIIJJLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
