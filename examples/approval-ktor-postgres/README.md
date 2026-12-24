@@ -82,6 +82,16 @@ the same file), the requester refused as a decider, the approver's
 listing and approval, the requester's resume with one booking; a
 rejection that books nothing and reaches the model; a resume before
 the decision; a request with no demo principal.
+
+One of its tests searches with `verifyWrites` (stops, lost and late
+replies, expired approvals, repeated requests) for a history where one
+request books two rooms. It calls the agent, not the routes, on an
+in-memory store. To run it alone and read what it searched:
+
+```bash
+./gradlew :examples:approval-ktor-postgres:test --rerun --tests '*ApprovalServiceTest.no stop*'
+```
+
 `PostgresApprovalServiceTest` runs the restart scenario against the
 database named by `KAIT_TEST_POSTGRES_URL`; without that variable the
 build leaves it out, so it is neither run nor reported as skipped.

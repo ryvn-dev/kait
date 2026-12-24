@@ -2,12 +2,24 @@
 
 package dev.ryvn.kait.examples.approvalktor
 
+import dev.ryvn.kait.Agent
+import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.decideAsApprover
+import dev.ryvn.kait.ktor.turnOwnerFor
+import dev.ryvn.kait.pendingApprovals
+import dev.ryvn.kait.resume
+import dev.ryvn.kait.start
+import dev.ryvn.kait.test.CrashTest
+import dev.ryvn.kait.test.verifyWrites
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.postgresql.ds.PGSimpleDataSource
@@ -77,4 +89,34 @@ class ApprovalServiceTest {
         }
         assertEquals(0, database.bookings())
     }
+
+    @Test
+    fun `no stop, lost reply or retry books a room twice`() = runTest {
+        verifyWrites(createStore = { clock -> InMemoryExecutionStore(clock = clock) }, app = { searchedAgent() }) {
+            call("start") { requesterAsks(it) }
+            call("approve") { agent ->
+                val asked = agent.pendingApprovals("trip-1", turnOwnerFor(DEMO_REQUESTER))
+                asked.forEach { agent.decideAsApprover("trip-1", ApprovalDecision.approve(it.approvalId, DEMO_APPROVER)) }
+            }
+            call("resume") { requesterAsks(it) }
+            invariant("one request books at most one room") { assertTrue(system.effects.size <= 1, "booked ${system.effects.size} times") }
+        }
+    }
+
+    /** What the requester's two routes do: start the turn, or resume the one that is there. */
+    private suspend fun CrashTest.Process.requesterAsks(agent: Agent<Guest>): Turn {
+        val owner = turnOwnerFor(DEMO_REQUESTER)
+        if (store.loadRun("trip-1") != null) return agent.resume("trip-1", Guest(DEMO_REQUESTER), owner)
+        return agent.start("Book a room in Lisbon for two nights.", Guest(DEMO_REQUESTER), "trip-1", owner = owner)
+    }
+
+    /** The example's agent on the store of the search, with `system` in place of the booking system. */
+    private fun CrashTest.Process.searchedAgent(): Agent<Guest> = bookingAgent(
+        demoModel(), store,
+        object : BookingSystem {
+            override fun search(city: String) = "hotel-1 in $city"
+
+            override suspend fun book(booking: RoomBooking, key: String) = system.act(key, answer = "booked ${booking.hotelId}")
+        },
+    )
 }
