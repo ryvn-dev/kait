@@ -55,7 +55,7 @@ internal class ToolPipeline<C>(
     private val onToolError: ((String, Throwable) -> Unit)? = spec.onToolError
     private val toolCallTimeout: Duration? = spec.toolCallTimeout
     private val toolGate = ToolGate(spec.restrictions, approvals)
-    private val outputLimit = ToolOutputLimit(limit = null, readable = false)
+    private val outputLimit = ToolOutputLimit(spec.maxToolOutputChars, readable = false)
 
     /**
      * One call of [tool] past its first checks: what the gate and the approval runtime settle, read when its handler

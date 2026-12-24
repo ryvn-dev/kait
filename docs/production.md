@@ -223,6 +223,7 @@ Every limit counts over one of four scopes:
 | `maxRetries` | `call` | `retries` |
 | `modelCallTimeout`, each attempt | `call` | `modelCallTimeoutSeconds` |
 | `toolCallTimeout`, each attempt | `call` | `toolCallTimeoutSeconds` |
+| `maxToolOutputChars`, the text of one tool's output | `call` | `maxToolOutputChars` |
 | `modelCallLimitMiddleware(maxModelCalls)` | `turn` | `modelCalls#n` |
 | `toolCallLimitMiddleware(maxToolCalls)` | `turn` | `toolCalls#n` |
 | `toolCallLimitMiddleware(tool, maxToolCalls)` | `turn` | `toolCalls:<tool>#n` |
