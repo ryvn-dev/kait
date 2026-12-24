@@ -59,19 +59,13 @@ import kotlin.time.toJavaDuration
  * the tracer throws is handled by `listenerMiddleware`, whose default lets the run go on. [provider] (such as `openai`)
  * and [agentName] are fixed names of 1 to 128 ASCII letters, digits, `_`, `.` or `-`; anything else throws
  * [IllegalArgumentException].
+ *
+ * With [model], each model call's span is `chat {model}` and carries `gen_ai.request.model`. Pass the id your chat model
+ * is built with, the same for every run; Kait does not read it from the model. It is not blank, at most 200 characters
+ * and free of control characters, else [IllegalArgumentException]; null reports no model.
  */
 @ExperimentalKaitApi
-public fun openTelemetryListener(tracer: Tracer, provider: String, agentName: String): AgentListener<Any?> =
-    openTelemetryListener(tracer, provider, agentName, model = null)
-
-/**
- * Experimental: [openTelemetryListener] that also names the model: each model call's span is `chat {model}` and carries
- * `gen_ai.request.model`. Pass the id your chat model is built with, the same for every run; Kait does not read it from
- * the model. It is not blank, at most 200 characters and free of control characters, else [IllegalArgumentException];
- * null reports no model.
- */
-@ExperimentalKaitApi
-public fun openTelemetryListener(tracer: Tracer, provider: String, agentName: String, model: String?): AgentListener<Any?> {
+public fun openTelemetryListener(tracer: Tracer, provider: String, agentName: String, model: String? = null): AgentListener<Any?> {
     requireFixedName("provider", provider)
     requireFixedName("agentName", agentName)
     require(model == null || (model.isNotBlank() && model.length <= MAX_MODEL_LENGTH && model.none(Char::isISOControl))) {

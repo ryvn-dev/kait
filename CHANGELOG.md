@@ -133,6 +133,10 @@ pre-release: the API may change in any 0.x version.
   was, with nothing of the reply run.
 - The protected `Agent.needsPerson` (experimental, for runtimes) suspends
   and takes the turn's earlier calls.
+- `mcpTools` and `pinnedMcpTools` in `kait-mcp` and `openTelemetryListener`
+  in `kait-otel` (all experimental) are one function each, with defaults
+  for `approval`, `callTimeout` and `model`, instead of overloads. An
+  `allow` passed by position and not as the last lambda needs its name.
 - A model attempt that failed counts in `usage`, `budgetMiddleware` and
   `withBudget` with what it is known to have used: what the provider
   reported before it broke, or, for a budget, an estimate when it had

@@ -162,49 +162,25 @@ private fun validCallTimeout(timeout: Duration): Duration {
  * `unknown`, as [kaitTools] sends it when the write may have taken effect,
  * throws [UnknownToolOutcomeException] (KAIT-E123) with the key that was sent
  * as its `intentId`.
- */
-@ExperimentalKaitApi
-public suspend fun <C> mcpTools(
-    client: Client,
-    expose: Set<String>? = null,
-    readOnly: Set<String> = emptySet(),
-    allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
-        { name, _, _ -> notApproved(name) },
-): List<Tool> = mcpTools(ClientToolCaller(client), expose, readOnly, allow = allow)
-
-/**
- * Experimental: [mcpTools] where each `tools/call` waits at most [callTimeout] for the server's answer.
  *
- * It is from 1 millisecond to 24 hours, else [KaitConfigurationException] (KAIT-E216); null keeps the MCP SDK's own
- * limit, 60 seconds. A read that runs over fails, and a write that runs over ends with an unknown outcome (KAIT-E123),
- * because the server may still carry it out. The agent's `toolCallTimeout` and run timeout still apply, and listing the
- * tools keeps the SDK's limit.
- */
-@ExperimentalKaitApi
-public suspend fun <C> mcpTools(
-    client: Client,
-    expose: Set<String>? = null,
-    readOnly: Set<String> = emptySet(),
-    callTimeout: Duration?,
-    allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
-        { name, _, _ -> notApproved(name) },
-): List<Tool> = mcpTools(ClientToolCaller(client, callTimeout), expose, readOnly, allow = allow)
-
-/**
- * Experimental: [mcpTools] where a person approves the calls of the writes [approval] returns a [ToolApproval] for.
+ * [approval] makes a person approve the calls of the writes it returns a [ToolApproval] for. It is asked once for every
+ * imported tool, while importing; null, for that tool or as the parameter, asks no one, and an approval for a [readOnly]
+ * name throws [KaitConfigurationException] (KAIT-E211). Build it with `requireApproval`, in scope there, whose functions
+ * get the call's arguments as a [JsonObject]. [allow] still decides first and denies by default. A turn of `start`,
+ * `resume` or `streamTurn` pauses for the approval; `invoke` and `stream` refuse it (KAIT-E135).
  *
- * [approval] is asked once for every imported tool, while importing; null asks no one for that tool, and an approval
- * for a [readOnly] name throws [KaitConfigurationException] (KAIT-E211). Build it with `requireApproval`, in scope
- * there, whose functions get the call's arguments as a [JsonObject]. [allow] still decides first and denies by default.
- * A turn of `start`, `resume` or `streamTurn` pauses for the approval; `invoke` and `stream` refuse it (KAIT-E135).
- * [callTimeout] bounds each call as in the [mcpTools] that takes only it; the wait for the person does not count.
+ * [callTimeout] is how long each `tools/call` waits for the server's answer, not counting the wait for a person. It is
+ * from 1 millisecond to 24 hours, else [KaitConfigurationException] (KAIT-E216); null keeps the MCP SDK's own limit, 60
+ * seconds. A read that runs over fails, and a write that runs over ends with an unknown outcome (KAIT-E123), because the
+ * server may still carry it out. The agent's `toolCallTimeout` and run timeout still apply, and listing the tools keeps
+ * the SDK's limit.
  */
 @ExperimentalKaitApi
 public suspend fun <C> mcpTools(
     client: Client,
     expose: Set<String>? = null,
     readOnly: Set<String> = emptySet(),
-    approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)?,
+    approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)? = null,
     callTimeout: Duration? = null,
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
         { name, _, _ -> notApproved(name) },
@@ -243,35 +219,14 @@ internal suspend fun <C> mcpTools(
  * A pin is not an approval: a tool outside [readOnly] stays a write tool gated by [allow], which denies by default.
  * A pin covers the description only, not the tool's input schema, what the server does when called, or a change the
  * server makes after this call; call this again to check again, and tools imported earlier stay as they were. Names,
- * pagination, idempotency keys and remote errors are as in [mcpTools].
+ * pagination, idempotency keys, remote errors, [approval] and [callTimeout] are as in [mcpTools].
  */
 @ExperimentalKaitApi
 public suspend fun <C> pinnedMcpTools(
     client: Client,
     pins: Map<String, String>,
     readOnly: Set<String> = emptySet(),
-    allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
-        { name, _, _ -> notApproved(name) },
-): List<Tool> = pinnedMcpTools(ClientToolCaller(client), pins, readOnly, allow = allow)
-
-/** Experimental: [pinnedMcpTools] where each `tools/call` waits at most [callTimeout], as in the [mcpTools] that takes it. */
-@ExperimentalKaitApi
-public suspend fun <C> pinnedMcpTools(
-    client: Client,
-    pins: Map<String, String>,
-    readOnly: Set<String> = emptySet(),
-    callTimeout: Duration?,
-    allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
-        { name, _, _ -> notApproved(name) },
-): List<Tool> = pinnedMcpTools(ClientToolCaller(client, callTimeout), pins, readOnly, allow = allow)
-
-/** Experimental: [pinnedMcpTools] with an [approval] for each imported write, as in the [mcpTools] that takes one. */
-@ExperimentalKaitApi
-public suspend fun <C> pinnedMcpTools(
-    client: Client,
-    pins: Map<String, String>,
-    readOnly: Set<String> = emptySet(),
-    approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)?,
+    approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)? = null,
     callTimeout: Duration? = null,
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
         { name, _, _ -> notApproved(name) },

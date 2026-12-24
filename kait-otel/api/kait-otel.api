@@ -1,5 +1,5 @@
 public final class dev/ryvn/kait/otel/OpenTelemetryListenerKt {
-	public static final fun openTelemetryListener (Lio/opentelemetry/api/trace/Tracer;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/middleware/AgentListener;
 	public static final fun openTelemetryListener (Lio/opentelemetry/api/trace/Tracer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/middleware/AgentListener;
+	public static synthetic fun openTelemetryListener$default (Lio/opentelemetry/api/trace/Tracer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/middleware/AgentListener;
 }
 
