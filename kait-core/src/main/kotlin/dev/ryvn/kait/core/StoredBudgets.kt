@@ -21,6 +21,7 @@ internal class StoredBudgetMiddleware<C>(
     val maxTokens: Long,
     val key: (C) -> String,
     val estimator: TokenEstimator,
+    val because: String? = null,
 ) : AgentMiddleware<C> {
     init {
         if (maxTokens !in 1..LARGEST_TOTAL) {
@@ -50,6 +51,7 @@ internal class StoredBudget(
     val maxTokens: Long,
     val estimator: TokenEstimator,
     val store: ExecutionStore,
+    val because: String?,
     private val keyOf: () -> String,
 ) {
     /** The total the next attempt counts toward; one that no store keeps is KAIT-E250. */
@@ -71,7 +73,7 @@ internal class StoredBudget(
 internal fun <C> storedBudgets(middleware: List<AgentMiddleware<C>>, context: C, store: ExecutionStore?): List<StoredBudget> {
     if (store == null) return emptyList()
     return middleware.filterIsInstance<StoredBudgetMiddleware<C>>().mapIndexed { index, budget ->
-        StoredBudget("$STORED_TOKENS#${index + 1}", budget.maxTokens, budget.estimator, store) { budget.key(context) }
+        StoredBudget("$STORED_TOKENS#${index + 1}", budget.maxTokens, budget.estimator, store, budget.because) { budget.key(context) }
     }
 }
 
@@ -93,7 +95,7 @@ internal class StoredCharges(budgets: List<StoredBudget>, private val cleanupTim
             throw LimitExceededException(
                 "The runs that share limit '${reached.name}' used their ${reached.maxTokens} tokens " +
                     "(budgetMiddleware(maxTokens, key), every run with the same key), so the model was not asked. Start the work again " +
-                    "in the next period of the key, or raise maxTokens when the runs need more.",
+                    "in the next period of the key, or raise maxTokens when the runs need more." + reasonText(reached.because),
             )
         }
     }

@@ -21,6 +21,7 @@ class dev.ryvn.kait.middleware.GuardrailMiddlewareTest = approval/guardrail/budg
 class dev.ryvn.kait.middleware.ToolOutputLimitMiddlewareTest = approval/guardrail/budget
 class dev.ryvn.kait.middleware.ToolTimeoutMiddlewareTest = timeout
 class dev.ryvn.kait.middleware.SummarizationMiddlewareTest = matched only
+class dev.ryvn.kait.middleware.ToolSearchMiddlewareTest = matched only
 class dev.ryvn.kait.AgentLoopEdgeCaseTest = matched only
 class dev.ryvn.kait.RunBoundsTest = matched only
 class dev.ryvn.kait.BoundedFailureTest = matched only

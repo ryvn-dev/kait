@@ -593,6 +593,12 @@ tooling can use it to inspect what an agent may do without reading its code. The
 provider kind, the limits with what each counts over, and the tools. For each tool it has the presence of `writes` and
 `allow`, whether a person approves it, and the restriction names.
 
+## Many tools (experimental)
+
+Every model call carries the description and the schema of every tool. When an agent has dozens of them, put the ones most
+runs do not need behind a search: `middleware { use(toolSearchMiddleware { addAll(imported) }) }`. The model finds them
+when it needs them, and their checks stay as they are. See [Many tools](tool-search.md).
+
 ## MCP tools (experimental)
 
 `kait-mcp` builds on the official MCP Kotlin SDK; Kait does not reimplement the protocol. Add

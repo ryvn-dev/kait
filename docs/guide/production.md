@@ -117,6 +117,8 @@ None of these is on unless you add it.
   They fail the run when your check trips ([rules](../production.md#cost-and-content-guardrails)).
 - If a tool can hang, add `toolTimeoutMiddleware`. To allow one tool less output than `maxToolOutputChars`, add
   `toolOutputLimitMiddleware` ([rules](../production.md#tool-timeouts-output-limits-and-write-checks)).
+- If the agent has dozens of tools, add `toolSearchMiddleware` (experimental): the model finds the rarer ones with a
+  search ([Many tools](tool-search.md)).
 - For numbers or an audit log, add `listenerMiddleware`. It reports each model call of the loop, each tool call and the
   run's end to your `AgentListener` ([rules](../production.md#run-observability)). For spans, see
   [Tracing with OpenTelemetry](tracing.md).

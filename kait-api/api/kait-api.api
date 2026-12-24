@@ -460,6 +460,7 @@ public final class dev/ryvn/kait/BudgetExceededException : dev/ryvn/kait/KaitExc
 	public final fun getMaxCost ()Ljava/lang/Double;
 	public final fun getMaxTokens ()Ljava/lang/Integer;
 	public final fun getUsage ()Ldev/ryvn/kait/Usage;
+	public final fun withReason (Ljava/lang/String;)Ldev/ryvn/kait/BudgetExceededException;
 }
 
 public final class dev/ryvn/kait/BudgetKt {

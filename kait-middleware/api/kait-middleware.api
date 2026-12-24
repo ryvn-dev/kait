@@ -94,6 +94,15 @@ public final class dev/ryvn/kait/middleware/ToolCallRecord {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class dev/ryvn/kait/middleware/ToolMatcher {
+	public static final field Companion Ldev/ryvn/kait/middleware/ToolMatcher$Companion;
+	public abstract fun match (Ljava/lang/String;Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/middleware/ToolMatcher$Companion {
+	public final fun getKeywords ()Ldev/ryvn/kait/middleware/ToolMatcher;
+}
+
 public final class dev/ryvn/kait/middleware/ToolOutputLimitMiddlewareKt {
 	public static final fun toolOutputLimitMiddleware (ILjava/util/Map;Ldev/ryvn/kait/middleware/ToolOutputOverflow;)Ldev/ryvn/kait/AgentMiddleware;
 	public static synthetic fun toolOutputLimitMiddleware$default (ILjava/util/Map;Ldev/ryvn/kait/middleware/ToolOutputOverflow;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
@@ -105,6 +114,11 @@ public final class dev/ryvn/kait/middleware/ToolOutputOverflow : java/lang/Enum 
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/middleware/ToolOutputOverflow;
 	public static fun values ()[Ldev/ryvn/kait/middleware/ToolOutputOverflow;
+}
+
+public final class dev/ryvn/kait/middleware/ToolSearchMiddlewareKt {
+	public static final fun toolSearchMiddleware (ILdev/ryvn/kait/middleware/ToolMatcher;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/AgentMiddleware;
+	public static synthetic fun toolSearchMiddleware$default (ILdev/ryvn/kait/middleware/ToolMatcher;Ljava/lang/String;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ldev/ryvn/kait/AgentMiddleware;
 }
 
 public final class dev/ryvn/kait/middleware/ToolTimeoutBehavior : java/lang/Enum {

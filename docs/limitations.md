@@ -664,6 +664,11 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   the rules in each write tool's `allow` or `requireApproval`, not in the
   conversation, or say in `summaryPrompt` how to report such text
   (`SummarizationMiddlewareTest`).
+- Tool search (`toolSearchMiddleware`, experimental) is tested with a
+  scripted model only. Whether a real model searches when it should, and
+  from how many tools on a search helps, is not measured. The default
+  matcher compares words and knows no synonyms
+  ([Many tools](guide/tool-search.md)).
 
 ## OpenAI-compatible endpoints
 

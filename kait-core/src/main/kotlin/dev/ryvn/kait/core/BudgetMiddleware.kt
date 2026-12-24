@@ -33,6 +33,19 @@ public fun <C> budgetMiddleware(
 ): AgentMiddleware<C> = BudgetMiddleware(maxTokens, maxCost, pricing, estimator)
 
 /**
+ * Experimental: [budgetMiddleware] for one run, with [because]: why the limit is there, for whoever reads the message of its
+ * [BudgetExceededException] or the limit in the manifest. A blank one counts as none.
+ */
+@ExperimentalKaitApi
+public fun <C> budgetMiddleware(
+    maxTokens: Int? = null,
+    maxCost: Double? = null,
+    pricing: TokenPricing? = null,
+    estimator: TokenEstimator = TokenEstimator.Approximate,
+    because: String?,
+): AgentMiddleware<C> = BudgetMiddleware(maxTokens, maxCost, pricing, estimator, statedReason(because))
+
+/**
  * Experimental: middleware enforcing a soft token ceiling over every run that [key] gives the same text, in every process on one
  * execution store. Put the period in the key, and the total starts again with the next one:
  *
@@ -64,11 +77,24 @@ public fun <C> budgetMiddleware(
     estimator: TokenEstimator = TokenEstimator.Approximate,
 ): AgentMiddleware<C> = StoredBudgetMiddleware(maxTokens, key, estimator)
 
+/**
+ * Experimental: [budgetMiddleware] for every run of a [key], with [because]: why the limit is there, for whoever reads the
+ * message of its [dev.ryvn.kait.LimitExceededException] or the limit in the manifest. A blank one counts as none.
+ */
+@ExperimentalKaitApi
+public fun <C> budgetMiddleware(
+    maxTokens: Long,
+    key: (C) -> String,
+    estimator: TokenEstimator = TokenEstimator.Approximate,
+    because: String?,
+): AgentMiddleware<C> = StoredBudgetMiddleware(maxTokens, key, estimator, statedReason(because))
+
 internal class BudgetMiddleware<C>(
     internal val maxTokens: Int?,
     internal val maxCost: Double?,
     private val pricing: TokenPricing?,
     private val estimator: TokenEstimator,
+    internal val because: String? = null,
 ) : AgentMiddleware<C> {
     init {
         require(maxTokens != null || maxCost != null) {
@@ -116,11 +142,14 @@ internal class BudgetMiddleware<C>(
     }
 
     /** Throws [BudgetExceededException] when [counted], a run's tokens so far, reached a limit. */
+    @OptIn(ExperimentalKaitApi::class)
     fun check(counted: TokenTotals) {
         val cost = pricing?.let { counted.cost(it) }
         val tokensReached = maxTokens != null && counted.total >= maxTokens
         val costReached = maxCost != null && cost != null && cost >= maxCost
-        if (tokensReached || costReached) throw BudgetExceededException(counted.usage, cost, maxTokens, maxCost)
+        if (!tokensReached && !costReached) return
+        val reached = BudgetExceededException(counted.usage, cost, maxTokens, maxCost)
+        throw because?.let(reached::withReason) ?: reached
     }
 }
 

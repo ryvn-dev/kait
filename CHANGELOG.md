@@ -8,6 +8,26 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- Tool search (experimental), for an agent with many tools.
+  `middleware { use(toolSearchMiddleware { addAll(tools) }) }` in
+  `kait-middleware` keeps these tools out of the model's list until the
+  model finds them with one search tool, `search_tools`. A found tool is
+  in the list from the next model call on, for as long as the search
+  result is among the messages, a `resume` in another process included.
+  Its `allow` check, approval, limits and middleware apply as before. A
+  call to a tool that was not found does not run. Nothing found is a
+  result, and a search that failed is an error. `ToolMatcher.Keywords`
+  ranks by the words of name and description; a `ToolMatcher` of your own
+  replaces it, and one that returns a tool it was not given fails the
+  search with KAIT-E262. [Many tools](docs/guide/tool-search.md) has an
+  example and the rules.
+- A reason on two limits (experimental).
+  `toolCallLimitMiddleware(tool, maxToolCalls, because)` and
+  `budgetMiddleware(..., because = ...)`, with and without a `key`, say
+  why the limit is there, as `limitTotal(because = ...)` does: at the end
+  of the error of the call it stopped, and as `because` of the limit in
+  the manifest and in `runConfigurations`. A budget check of your own
+  says it with `BudgetExceededException.withReason`.
 - Limits over every run (experimental). `writeTool(..., limits =
   listOf(limitTotal(max, key, amount)))` keeps a total in the execution
   store under a key you give, such as a customer and a date, for every
@@ -276,6 +296,9 @@ pre-release: the API may change in any 0.x version.
 
 ### Changed
 
+- When the model calls a tool that its request did not offer, the error
+  it reads also names the tools it can call, as the error for a tool that
+  does not exist does.
 - An agent sends its model at most 80,000 characters of one tool's
   output, where it sent all of it. The model gets the head of a longer
   one and a sentence that says how long it was and how to read on: with

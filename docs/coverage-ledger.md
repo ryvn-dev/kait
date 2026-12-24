@@ -15,12 +15,12 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | shared |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | shared |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | shared |
-| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 236 |
+| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, tool search, budget, the reason of a limit | `kait-middleware/src/test`, budget files and `LimitReasonTest` in `kait-core` | 251 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 231 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 216 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 99 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 173 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 177 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 179 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 65 |
 | M | SQL tools: a connection that cannot write, limits on rows, characters and time, paging, tool descriptions, the tools' contract | `kait-tools-sql/src/test` | 38 |
@@ -31,14 +31,14 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | R | File stores: the part's JSON form with and without `run`; the nine rules of a file store (`FileStoreContract`, 13 cases) on the in-memory store, SQLite, PostgreSQL and the object storage example; the in-memory limit; rows of 1 MiB; a connection lost before each statement of a save and at its commit; a file deleted while it is read; `createSchema` and `migrateSchema` of the execution store make the tables, and neither does beside a later version's; which file store an agent uses, with a store compiled against the released version refused at its first file (KAIT-E247); the in-memory execution store's own files when a run finishes and when it is evicted; `deleteFinishedRuns` with a stop between a run's rows and its file rows; the released version on a database with the file tables (`TwoVersionTest`); a tool that hands a file over (`toolFile` with a path, a stream and bytes, each limit, a path that changes while it is saved, outside a handler), the line the model reads and a long text beside a file, `AgentResult.files` and the owner rule of `openFile`, a child agent's file, `deleteUnnamedFiles` on runs that are gone, finished and unfinished and beside running turns, a stop while a file is saved, before and after the step end and at every store point of a turn with files, a stop between `deleteFinishedRuns` and `deleteUnnamedFiles`, the schema text applied by hand, and the guide's programs (`ToolFileTest`, `FileLifeTest`, `ReleasedStoreFileTest`, `FilesGuideTest`) | `kait-api/src/test`, `kait-test/src/main`, `kait-core/src/test`, `kait-store-jdbc/src/test`, `examples/doc-snippets/src/test`, `gradle/released-version/src/test`, `gradle/released-version/src/withThisBuild` | 87 |
 | S | Index in a LangChain4j store: the whole scope as a filter on every read, a store that drops or refuses the filter, two tenants, a store that something else filled, metadata of another type, the window of a cursor, replacing and deleting, failures and cancellation; `PassageSearchContract` on the in-memory store of LangChain4j, no other store | `kait-rag-langchain4j/src/test` | 26 |
 
-Sections B, C and D share `kait-core/src/test` (1661 tests) and are split by file name rather than by module.
+Sections B, C and D share `kait-core/src/test` (1665 tests) and are split by file name rather than by module.
 `kait-store-jdbc` adds 206 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set.
 
 Two contracts run in both `kait-core` and `kait-store-jdbc`: the run lease contract, `gradle/run-leases-contract` (16
 tests), and the run record contract, `gradle/run-records-contract` (72 tests: 18 on the store, 47 on the agent's own
 events and 7 on what a store keeps beside a step's payload). The correctness report tool, `gradle/correctness-report`,
 has 44 tests of its own, 14 of them on the documentation checks and 12 on the API text. The whole tree outside `proofs/`
-holds 3688 `@Test` annotations.
+holds 3706 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
@@ -133,7 +133,8 @@ scenario closure.
     - Denials never execute.
     - Malformed tool arguments never execute.
     - A call to an unknown tool names the tools of that request, in its order and capped, never one hidden from the
-      model. This holds in the loop, a run scope's port, an unmanaged port and a resumed turn (`UnknownToolTextTest`).
+      model. This holds in the loop, a run scope's port, an unmanaged port and a resumed turn. The refusal of a call to a
+      tool that this request did not offer names them too (`UnknownToolTextTest`).
     - Arguments over the size or depth limit never execute, whichever model sent them, and are refused by a run scope's
       port, a managed tool and an approval too (`ToolCallArgumentLimitsTest`).
     - Under `toolCallTimeout`, a read that runs over retries and answers inside one call. A late return or throw, even
@@ -416,6 +417,13 @@ scenario closure.
     - Listener records carry their run id and each tool call's outcome, the write's own also outside a middleware that
       rewrites it, and a delegation that pauses is told once, when it ends (`ListenerPausedDelegationTest`).
     - The output limit keeps a completed write successful and never asks for it again.
+    - Tool search (`ToolSearchMiddlewareTest`) offers a found tool from the next model call on, and a tool that was not
+      found does not run. A found write keeps its `allow` check, a restriction, a call limit and an approval. A second
+      agent over the same store has what the first one found, stopped in the search or after it. The run record lists the
+      tools of each step, 6 of 201 in one case. Nothing matched is a result; a blank query, a matcher that throws and one
+      that returns a tool of its own (KAIT-E262) are errors. No test asks a real model whether it searches when it should.
+    - The reason of a tool call limit and of both budgets ends the error of the call that was stopped and is in the
+      manifest and the stored configuration; without one, or with a blank one, both are as before (`LimitReasonTest`).
     - Summarization keeps tool pairs together.
     - Middleware model calls are metered like loop calls, and a tool's `KaitRun.callModel` call is metered but skips
       `wrapModelCall` (`CallModelBypassTest`).

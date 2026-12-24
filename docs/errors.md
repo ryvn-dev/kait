@@ -825,6 +825,16 @@ its own or one among the hits whose metadata is missing or of another type; no p
 something else fills, implement `PassageSearch` yourself ([your own index](guide/retrieval.md#your-own-index)). Let
 nothing else write metadata that starts with `kait_`.
 
+### KAIT-E262
+
+A `ToolMatcher` given to `toolSearchMiddleware` returned a tool that is not one of those it was given, so the search
+failed and found nothing; the model read an error result, and this is its cause (`KaitConfigurationException`,
+experimental).
+
+**What to do:** Return only tools from the list that `match` gets, the same objects, best first; do not keep tools of
+another agent or build new ones. The message names the tool. When nothing fits, return an empty list
+([Match by meaning](guide/tool-search.md#match-by-meaning)).
+
 ### KAIT-E265
 
 `toolFile` was called outside a tool handler of an agent's run, so there is no run to keep the file under; nothing was

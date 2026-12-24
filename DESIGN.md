@@ -241,7 +241,7 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 |---|---|---|
 | `kait-api` | Contracts: agent, model, tool, middleware, store and error types, experimental manifest and runtime ports | coroutines, kotlinx.serialization |
 | `kait-core` | Default runtime: `createAgent` DSL, agent loop, built-in retry, call limits and budget, in-memory stores | kait-api |
-| `kait-middleware` | Optional middleware, public API only: guardrails, tool timeout, tool output limit, listener, summarization | kait-api |
+| `kait-middleware` | Optional middleware, public API only: guardrails, tool timeout, tool output limit, tool search, listener, summarization | kait-api |
 | `kait-openai` | OpenAI-compatible provider (OpenAI, Ollama, vLLM, OpenRouter, …) | kait-api, Ktor client |
 | `kait-ktor` | Ktor plugin, `/chat` JSON and SSE routes | kait-api, Ktor server |
 | `kait-test` | `FakeModel`: scripted replies, tool calls, streaming, errors | kait-api |
@@ -294,7 +294,8 @@ every other artifact has its own subpackage
   `budgetMiddleware`, `inputGuardrailMiddleware`,
   `outputGuardrailMiddleware`, `toolTimeoutMiddleware`,
   `toolOutputLimitMiddleware`,
-  `listenerMiddleware`, `summarizationMiddleware`.
+  `listenerMiddleware`, `summarizationMiddleware`,
+  and the experimental `toolSearchMiddleware`.
 - Agent loop semantics: model → tool calls → results → repeat until the
   model answers without tool calls or `maxSteps` is hit. Tool exceptions
   are fed back to the model as error results by default (configurable to
@@ -405,6 +406,7 @@ every other artifact has its own subpackage
   | KAIT-E251 | An execution store that does not read the whole output of a cut tool result which the store it wraps keeps apart (the default `stepOutput`); nothing was returned (`KaitConfigurationException`, experimental) |
   | KAIT-E260 | The embedding store given to `LangChain4jDocumentIndex` refused a metadata filter or returned a segment outside it, so no passage was returned; or it cannot remove by such a filter or add under given ids, and the write stopped (`KaitConfigurationException`, kait-rag-langchain4j, experimental) |
   | KAIT-E261 | The embedding store given to `LangChain4jDocumentIndex` holds segments that its `put` did not store, and either none of its own or one among the hits whose metadata is missing or of another type; no passage was returned (`KaitConfigurationException`, kait-rag-langchain4j, experimental) |
+  | KAIT-E262 | A `ToolMatcher` given to `toolSearchMiddleware` returned a tool that is not one of those it was given, so the search failed and found nothing; the model read an error result, and this is its cause (`KaitConfigurationException`, experimental) |
   | KAIT-E265 | `toolFile` was called outside a tool handler of an agent's run, so there is no run to keep the file under; nothing was kept (`KaitConfigurationException`, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
