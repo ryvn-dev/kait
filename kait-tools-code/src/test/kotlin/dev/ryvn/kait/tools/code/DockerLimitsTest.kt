@@ -130,9 +130,13 @@ internal class DockerLimitsTest : DockerTest() {
             assertEquals(0, child.awaitExit(), child.text)
             assertFalse("OutOfMemoryError" in child.text, child.text)
             assertTrue(outcome.startsWith(DockerChildJvm.OUTCOME + "error result"), "500 MB cannot fit in 8 MB of work space. ${child.text}")
+            if (name == "print") assertSaysFull(outcome, "Print less") else assertContains(outcome, "sent back more than the 8 MB")
             bench.assertNoContainerLeft(outcome)
         }
     }
+
+    private fun assertSaysFull(text: String, advice: String) =
+        listOf("The program filled its work directory: 8 MB", advice).forEach { assertContains(text, it) }
 
     @OptIn(kotlin.io.path.ExperimentalPathApi::class)
     @Test
@@ -158,11 +162,14 @@ internal class DockerLimitsTest : DockerTest() {
         assertFalse(caught.failed, caught.toString())
         val (written, error) = checkNotNull(Regex("written=(\\d+) errno=(\\d+)").find(caught.text)) { "No count came back. $caught" }.destructured
         assertEquals("28", error, "ENOSPC was expected. $caught")
+        assertFalse("filled its work directory" in caught.text, "The program had removed what filled it. $caught")
         assertTrue(written.toLong() in 1..8 * MEGABYTE, "The work space is 8 MB. $caught")
 
         val left = sandbox.outcome("f = open('/work/out/fill', 'wb', buffering=0)\nwhile True:\n    f.write(b'x' * 65536)")
         observed("fullWorkSpaceIsAnErrorInsideOnly", "$written bytes, then errno $error; a program that leaves it full ended with: $left")
         assertTrue(left.failed, left.toString())
+        assertSaysFull(left.text, "Write smaller or fewer files")
+        assertFalse("printed nothing" in left.text, left.toString())
 
         val kept = bench.results.walk().filter { it.isRegularFile() }.sumOf { it.fileSize() }
         assertTrue(kept <= 16 * MEGABYTE, "$kept bytes are kept on this machine for runs of 8 MB each.")
@@ -170,6 +177,40 @@ internal class DockerLimitsTest : DockerTest() {
         assertFalse(next.failed, next.toString())
         assertContains(next.text, "the next one works", message = next.toString())
         bench.assertNoContainerLeft(next)
+    }
+
+    /** Whether what is written there counts as memory is recorded only. */
+    @Test
+    fun tmpStopsAtSixteenMegabytes() = runBlocking<Unit> {
+        DockerTestDaemon.assumeAvailable("the test that /tmp takes 16 MB and no more")
+
+        val outcome = bench.open().outcome(
+            """
+            import os
+            def charged():
+                try:
+                    return open('/sys/fs/cgroup/memory.current').read().strip()
+                except OSError as e:
+                    return 'unknown (errno %d)' % e.errno
+            before, written, error = charged(), 0, 0
+            f = open('/tmp/fill', 'wb', buffering=0)
+            while error == 0 and written < 32 * 1048576:
+                try:
+                    written += f.write(b'x' * 65536)
+                except OSError as e:
+                    error = e.errno
+            f.close()
+            print('written=%d errno=%d' % (written, error))
+            print('memory charged before: %s, after: %s' % (before, charged()))
+            """.trimIndent(),
+        )
+
+        observed("tmpStopsAtSixteenMegabytes", outcome.toString())
+        assertFalse(outcome.failed, outcome.toString())
+        val (written, error) = checkNotNull(Regex("written=(\\d+) errno=(\\d+)").find(outcome.text)) { "No count came back. $outcome" }.destructured
+        assertEquals("28", error, "ENOSPC was expected. $outcome")
+        assertTrue(written.toLong() in 15 * MEGABYTE..16 * MEGABYTE, "/tmp is asked for with 16 MB. $outcome")
+        bench.assertNoContainerLeft(outcome)
     }
 
     /** Records which it is; both are within what the module promises. */

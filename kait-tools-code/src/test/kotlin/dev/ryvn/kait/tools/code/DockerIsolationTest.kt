@@ -117,6 +117,14 @@ internal class DockerIsolationTest : DockerTest() {
                     os.remove(path)
                 except OSError as e:
                     return e
+            # Opened for writing and nothing written, so that nothing changes where one can be opened.
+            cgroup = ['/sys/fs/cgroup/' + name for name in ('memory.max', 'pids.max', 'cpu.max', 'cgroup.procs', 'memory/memory.limit_in_bytes', 'pids/pids.max')]
+            for path in ['/proc/sys/kernel/hostname', '/proc/sysrq-trigger'] + [p for p in cgroup if os.path.exists(p)]:
+                try:
+                    os.close(os.open(path, os.O_WRONLY))
+                    print('kernel OPENED=' + path)
+                except OSError as e:
+                    print('kernel refused:', path, 'errno=%d' % e.errno)
             print('queue refused:', repr(create('queue', '/dev/mqueue/kait')))
             for top, directories, files in os.walk('/'):
                 if top == '/':
@@ -137,7 +145,12 @@ internal class DockerIsolationTest : DockerTest() {
         assertContains(outcome.text, "REFUSED /var/tmp/kait errno=30", message = outcome.toString())
         val writable = Regex("WRITABLE=(\\S+)").findAll(outcome.text).map { it.groupValues[1] }.toList()
         val queue = outcome.text.lines().filter { it.startsWith("queue ") }
-        observed("programCannotWriteOutsideWork", "writable by its permissions: $writable; $queue")
+        val kernel = outcome.text.lines().filter { it.startsWith("kernel ") }
+        observed("programCannotWriteOutsideWork", "$kernel; writable by its permissions: $writable; $queue")
+        assertFalse("kernel OPENED=" in outcome.text, "The program can write a setting of the kernel or a limit of its own. $outcome")
+        listOf("/proc/sys/kernel/hostname", "/proc/sysrq-trigger").forEach { path ->
+            assertTrue(kernel.any { "refused: $path " in it }, "No refusal of $path came back. $outcome")
+        }
         // Both are memory-backed and end with the container.
         val created = Regex("file CREATED=(\\S+)").findAll(outcome.text).map { it.groupValues[1] }.toSet()
         assertEquals(setOf("/work/kait-probe", "/tmp/kait-probe"), created, "Files can be created elsewhere, or not in these two. $outcome")
