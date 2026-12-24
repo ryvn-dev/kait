@@ -30,7 +30,9 @@ internal object Texts {
     fun inputTooLarge(limit: Long) =
         "The program was not run: with the files provided for it, it is larger than the ${size(limit)} of files a run may have."
 
-    fun outputTooLarge(limit: Long) = "The program was stopped: it sent back more than the ${size(limit)} of files a run may have. Write less."
+    fun outputTooLarge(limit: Long) =
+        "The program was stopped: it sent back more than the ${size(limit)} of files a run may have. A file with holes counts at its " +
+            "full length, and every file, an empty one too, takes some space of its own. Write smaller or fewer files."
 
     fun result(run: StoredRun, settings: DockerSettings, maxCharacters: Int): String = buildString {
         if (run.full) append(full(run, settings.workSpace)).append('\n')

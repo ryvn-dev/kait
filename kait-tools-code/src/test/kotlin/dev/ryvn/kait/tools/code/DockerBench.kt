@@ -16,6 +16,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import java.time.Instant
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
@@ -91,15 +92,15 @@ internal class DockerBench(
     ).also { sandboxes += it }
 
     /** Runs [program] with the limits of [open] in a JVM of its own; with [stay] that JVM waits after the run until it is killed. */
-    fun child(program: String, timeout: Duration = 5.seconds, stay: Boolean = false, options: List<String> = emptyList()): ChildJvm {
-        val number = children.size
-        val text = directory.resolve("child-$number.py").apply { writeText(program) }
-        val output = directory.resolve("child-$number.log")
-        val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
-        val command = listOf(java) + options + listOf("-cp", System.getProperty("java.class.path"), DockerChildJvm::class.java.name) +
-            listOf(memory.toString(), timeout.inWholeSeconds.toString(), results.toString(), text.toString(), stay.toString())
-        val process = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output.toFile()).start()
-        return ChildJvm(process, output).also { children += it }
+    fun child(
+        program: String,
+        timeout: Duration = 5.seconds,
+        workSpace: Long = 8 * MEGABYTE,
+        stay: Boolean = false,
+        options: List<String> = emptyList(),
+    ): ChildJvm {
+        val place = directory.resolve("child-${children.size}").createDirectories()
+        return childJvm(place, program, results, memory, workSpace, timeout, stay, options).also { children += it }
     }
 
     /** The containers of this bench's runs, stopped ones too, without those of a start check. */
@@ -154,7 +155,29 @@ internal class DockerBench(
     }
 }
 
-/** A JVM started by [DockerBench.child]. */
+/** Starts [DockerChildJvm] with its program and its log in [place], and with [path] before its PATH. */
+internal fun childJvm(
+    place: Path,
+    program: String,
+    results: Path,
+    memory: Long,
+    workSpace: Long,
+    timeout: Duration = 5.seconds,
+    stay: Boolean = false,
+    options: List<String> = emptyList(),
+    path: Path? = null,
+): ChildJvm {
+    val text = place.resolve("program.py").apply { writeText(program) }
+    val output = place.resolve("child.log")
+    val java = Path.of(System.getProperty("java.home"), "bin", "java").toString()
+    val command = listOf(java) + options + listOf("-cp", System.getProperty("java.class.path"), DockerChildJvm::class.java.name) +
+        listOf(memory, workSpace, timeout.inWholeSeconds, results, text, if (stay) DockerChildJvm.STAY else "end").map { it.toString() }
+    val builder = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output.toFile())
+    if (path != null) builder.environment()["PATH"] = "$path:${System.getenv("PATH")}"
+    return ChildJvm(builder.start(), output)
+}
+
+/** A JVM started by [childJvm]. */
 internal class ChildJvm(private val process: Process, private val output: Path) {
     val text: String get() = if (output.exists()) output.readText() else ""
 

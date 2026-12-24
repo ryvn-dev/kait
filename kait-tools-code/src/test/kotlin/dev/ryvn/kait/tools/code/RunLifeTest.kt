@@ -123,9 +123,33 @@ class RunLifeTest {
 
         val over = assertFailsWith<ToolException> { sandbox.kit().run("print(1)") }
 
-        assertContains(over.message.orEmpty(), "sent back more than")
+        assertEquals(
+            "The program was stopped: it sent back more than the 1 MB of files a run may have. A file with holes counts at its full " +
+                "length, and every file, an empty one too, takes some space of its own. Write smaller or fewer files.",
+            over.message.orEmpty().substringAfter(": "),
+        )
         assertTrue(fixture.docker.flooded in 1..4, "${fixture.docker.flooded} MB were read")
         assertKilledAndRemoved()
+    }
+
+    /** 40 MB come back to a JVM whose heap ends at 32 MB. */
+    @Test
+    fun whatComesBackIsNotHeldInMemory() {
+        val settings = settings(fixture.results, processes = DockerBench.PROCESSES, memory = 256 * MEGABYTE)
+        val half = (20 * MEGABYTE).toInt()
+        fixture.ready(settings)
+        fixture.docker.answer("start", output("x".repeat(half), files = mapOf("half" to ByteArray(half))))
+
+        val child = childJvm(
+            directory, "print(1)", fixture.results, settings.memory, settings.workSpace, options = listOf("-Xmx32m"), path = fixture.docker.bin,
+        )
+        try {
+            assertContains(child.awaitOutcome(), "half (application/octet-stream, 20,971,520 bytes)")
+            assertEquals(0, child.awaitExit(), child.text)
+            assertFalse("OutOfMemoryError" in child.text)
+        } finally {
+            child.kill()
+        }
     }
 
     @Test

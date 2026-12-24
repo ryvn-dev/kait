@@ -15,13 +15,14 @@ internal object DockerChildJvm {
     const val OUTCOME: String = "OUTCOME "
     const val FILE: String = "FILE "
     const val HEAP: String = "HEAP "
+    const val STAY: String = "stay"
 
     @JvmStatic
     fun main(arguments: Array<String>) {
-        val (memory, timeout, results, program, stay) = arguments
+        val (memory, workSpace, timeout, results, program) = arguments
         val sandbox = CodeSandbox.docker(
             image = DockerTestDaemon.image, timeout = timeout.toInt().seconds, memory = memory.toLong(),
-            processes = DockerBench.PROCESSES, workSpace = 8 * MEGABYTE, results = Path.of(results),
+            processes = DockerBench.PROCESSES, workSpace = workSpace.toLong(), results = Path.of(results),
         )
         val outcome = runBlocking {
             sandbox.outcome(Path.of(program).readText(), onFile = { _, file -> println("$FILE${file.id} ${file.sha256}") })
@@ -29,7 +30,7 @@ internal object DockerChildJvm {
         val peak = ManagementFactory.getMemoryPoolMXBeans().filter { it.type == MemoryType.HEAP }.sumOf { it.peakUsage.used }
         println("$HEAP$peak")
         println(OUTCOME + outcome.toString().lines().joinToString(" | "))
-        if (stay.toBoolean()) Thread.sleep(Long.MAX_VALUE)
+        if (arguments.last() == STAY) Thread.sleep(Long.MAX_VALUE)
         sandbox.close()
     }
 }
