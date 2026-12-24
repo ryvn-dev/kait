@@ -35,15 +35,15 @@ experimental and described in [stores](../stores.md).
 ## Concurrent calls on one conversation
 
 Concurrent runs on the same `conversationId` are serialized per agent instance, so history stays coherent, including
-across a structured output repair attempt. Runs on different threads proceed in parallel. Waiting for a busy thread
-counts toward the invoke `timeout`. If saving history fails after a run completes, Kait throws `CheckpointException` with
-the finished answer attached as `exception.result` instead of silently losing it.
+across a structured output repair attempt. Runs on different conversations proceed in parallel. Waiting for a busy
+conversation counts toward the invoke `timeout`. If saving history fails after a run completes, Kait throws
+`CheckpointException` with the finished answer attached as `exception.result` instead of silently losing it.
 
 A turn (`start`, `resume`) that stopped while it saved its history keeps its answer. When the checkpointer checks
 versions, `resume` saves it if the conversation has not moved, and saves nothing if the conversation already holds this
 turn. See [what is stored](../approval-in-the-loop.md#what-is-stored).
 
-Two agent instances serving one thread race on the same history. What happens to the stale save depends on the
+Two agent instances serving one conversation race on the same history. What happens to the stale save depends on the
 checkpointer's `versioning`:
 
 - With the experimental `CompareAndSet`, it fails with `ConversationVersionConflictException` (KAIT-E124) instead of
@@ -53,8 +53,8 @@ checkpointer's `versioning`:
 - With `versioning = CheckpointVersioning.LastWriterWins`, the `save` is unchecked, so the last writer wins and the other
   turn is lost silently.
 
-The losing turn is never re-run. Route a thread to one agent instance, or handle the conflict and retry the turn yourself
-if that is safe for your tools.
+The losing turn is never re-run. Route a conversation to one agent instance, or handle the conflict and retry the turn
+yourself if that is safe for your tools.
 
 ## Typed per-request context
 
