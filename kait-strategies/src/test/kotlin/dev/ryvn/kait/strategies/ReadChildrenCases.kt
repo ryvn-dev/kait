@@ -445,12 +445,13 @@ abstract class ReadChildrenCases {
     fun `a branch that ignores cancellation - E103 after ten seconds, no join row, and the next entry returns the stored answers`() = runBlocking<Unit> {
         val store = openStore()
         val release = CompletableDeferred<Unit>()
-        val stuck: Pair<String, suspend () -> String> = "stuck" to { withContext(NonCancellable) { release.await() }; "late" }
+        val stuckBegan = CompletableDeferred<Unit>()
+        val stuck: Pair<String, suspend () -> String> = "stuck" to { stuckBegan.complete(Unit); withContext(NonCancellable) { release.await() }; "late" }
         val started = TimeSource.Monotonic.markNow()
 
         val timedOut = assertFailsWith<KaitTimeoutException> {
             withContext(Dispatchers.Default) {
-                scope(store) { readChildren<String>("ask", 1, "the rates", child("a"), stuck, child("b"), keep = Keep.first(2)) }
+                scope(store) { readChildren<String>("ask", 1, "the rates", child("a", stuckBegan), stuck, child("b", stuckBegan), keep = Keep.first(2)) }
             }
         }
         val waited = started.elapsedNow()
