@@ -249,7 +249,7 @@ internal class RunRecorder(
 
         /**
          * The events that name no configuration, because nothing was done under it: a stored result read back, and how a
-         * call ended. So a turn that an earlier version paused, and that waits still, stays readable to that version.
+         * call ended. So a run of an earlier version that a scope only reads back stays readable to that version.
          */
         private val workless = setOf("tool.replayed", "run.returned", "run.failed", "run.cancelled", "error.raised")
 
