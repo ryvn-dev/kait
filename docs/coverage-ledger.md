@@ -609,6 +609,8 @@ maintainer decision before it becomes a fix, and the test flips when the behavio
   profile, not rootless: of 24 tests that start containers 22 passed and none failed. The one for the `runsc` runtime
   and the one for a rootless or user-namespace daemon did not run, because that daemon had neither. Not run: rootless,
   user namespaces, `runsc`, Docker Desktop on macOS and Windows, cgroup v1, other container engines.
+  `programThatWritesIntoTheWrappersStreamMeetsTheSameBound` has changed since that run and has not run on a daemon in
+  its new form.
 - PostgreSQL store contracts are assumption-skipped without `KAIT_TEST_POSTGRES_URL`, in `preflight` and in the Docker
   gates of RELEASING.md step 3, so a green local run says nothing about them. `preflight` ends with a line that says how
   many were skipped and that `requirePostgresSuite` is required before a release. The Central upload runs them first

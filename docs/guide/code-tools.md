@@ -29,6 +29,10 @@ user-namespace daemon.
 
 Not run at all: a rootless daemon, user namespaces, `runsc`, Docker
 Desktop on macOS and Windows, cgroup v1 and other container engines.
+Changed after that run, and not run on a daemon since:
+`programThatWritesIntoTheWrappersStreamMeetsTheSameBound`, which now
+first reports the processes above the program and passes only when the
+program was stopped.
 
 It is not published: use it from this repository with
 `implementation(project(":kait-tools-code"))`. It needs the `docker`
