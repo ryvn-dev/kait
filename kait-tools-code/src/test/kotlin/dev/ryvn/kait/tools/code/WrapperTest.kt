@@ -28,11 +28,16 @@ class WrapperTest {
     /** The name in the header of each entry of the last tar the wrapper sent, the ones that only rename another left out. */
     private var sentNames: List<String> = emptyList()
 
-    private fun run(program: String, tarFirst: Path? = null): ReturnedOutput {
+    /** Skips the test on a machine that lacks a command the wrapper calls. */
+    private fun assumeTheWrappersCommands() {
         val missing = (NEEDED_COMMANDS + "sh").filter { command ->
             System.getenv("PATH").orEmpty().split(':').none { it.isNotEmpty() && Files.isExecutable(Path.of(it, command)) }
         }
         assumeTrue(missing.isEmpty(), "This machine has no $missing, so the wrapper was not run.")
+    }
+
+    private fun run(program: String, tarFirst: Path? = null): ReturnedOutput {
+        assumeTheWrappersCommands()
         val work = Files.createTempDirectory(directory, "work")
         val sheet = directory.resolve("sales.csv").apply { writeText("North,3") }
         val builder = ProcessBuilder("sh", "-c", WRAPPER.replace("cd /work", "cd '$work'"), "kait-code", "10")
@@ -54,6 +59,7 @@ class WrapperTest {
     /** A stand-in for a tar that sends, beside each name it was given, an entry `._<name>` that nobody asked for. */
     @Test
     fun tarThatAddsEntriesOfItsOwnIsSkippedWithWhatItAdded() {
+        assumeTheWrappersCommands()
         val real = System.getenv("PATH").orEmpty().split(':').map { Path.of(it, "tar") }.firstOrNull { Files.isExecutable(it) }
         assumeTrue(real != null, "This machine has no tar, so the wrapper was not run.")
         val bin = directory.resolve("bin").createDirectories()
