@@ -19,6 +19,7 @@ This index lists every page, by kind. If you are new here, start with the [quick
 ### Build an agent
 
 - [Tools](guide/tools.md): read tools, write tools with a check, what the model reads when a tool fails, MCP tools
+- [Files](guide/files.md): a tool hands a file over, the model reads one line, the application reads the bytes (experimental)
 - [A tools module of your own](guide/tools-module.md): tools other people can add to their agents, from a template that
   states and tests what they do (experimental)
 - [Approval by a person](guide/approval.md): a turn that stops before a write until someone decides, over a limit or

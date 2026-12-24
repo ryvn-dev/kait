@@ -320,6 +320,15 @@ public class AgentResult private constructor(
     @ExperimentalKaitApi
     public val allWritesCompleted: Boolean get() = allToolCallsRecorded && toolCalls.everyWriteCompleted()
 
+    /**
+     * Experimental: the files the tools of this run handed over with `toolFile`, from the `parts` of [toolCalls] in their
+     * order, each id once. A part says that a file was made, not that it is still kept: `Agent.openFile` with [runId]
+     * and the part's id gives the bytes, or null. When [allToolCallsRecorded] is false the list may lack files.
+     */
+    @ExperimentalKaitApi
+    public val files: List<FileContentPart>
+        get() = toolCalls.flatMap { it.content?.parts.orEmpty() }.filterIsInstance<FileContentPart>().distinctBy { it.id }
+
     private fun with(
         text: String = this.text,
         messages: List<Message> = this.messages,

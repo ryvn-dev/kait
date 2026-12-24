@@ -13,6 +13,7 @@ import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.Checkpointer
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FileStore
 import dev.ryvn.kait.KaitRunScope
 import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.RunLeases
@@ -20,7 +21,9 @@ import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.StructuredOutput
 import dev.ryvn.kait.StructuredResult
 import dev.ryvn.kait.Tool
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.TurnOwner
+import java.io.InputStream
 import dev.ryvn.kait.ToolSpec
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
@@ -63,13 +66,22 @@ internal class LoopAgent<C>(
     internal val declaredTools: Collection<Tool> get() = tools
 
     init {
+        for ((name, child) in children) {
+            if (!child.files.follow(files)) {
+                throw KaitConfigurationException(
+                    "KAIT-E216",
+                    "Agent builder setting rejected: child agent '$name' sets no fileStore and is a child of two agents that keep " +
+                        "their files in different stores. Set fileStore on the child agent, or give both parents the same one. The agent was not built.",
+                )
+            }
+        }
         requireCappedTools(middleware, toolsByName.keys, readsOn = spec.maxToolOutputChars != null)
         requireStoreForBudgets(middleware, executionStore)
     }
 
     private val toolPipeline = ToolPipeline(
         spec, middleware,
-        ApprovalAdmission({ admission, approval, now -> admitApproved(admission, approval, now) }, ::admitUnasked, ::limitClaims),
+        ApprovalAdmission({ admission, approval, now -> admitApproved(admission, approval, now) }, ::admitUnasked, ::limitClaims), files,
     )
     private val toolBatch = ToolBatch(toolPipeline, toolsByName, maxParallelTools, toolFailures)
     private val childCalls: ChildCalls<C>? =
@@ -85,7 +97,7 @@ internal class LoopAgent<C>(
     )
     private val modelCaller = ModelCaller(spec, middleware)
     private val runScopes = RunScopes(spec, middleware, toolSpecs, toolsByName, toolPipeline, modelCaller, ::configurationIn)
-    private val loop = RunLoop(spec, middleware, toolSpecs, toolsByName, toolPipeline, toolBatch, turnTools, modelCaller, ::failedRun, children.keys)
+    private val loop = RunLoop(spec, middleware, toolSpecs, toolsByName, toolPipeline, toolBatch, turnTools, modelCaller, ::failedRun, children.keys, files::runFinished)
     private val runStreams = RunStreams(loop, toolsByName)
     private val turnApprovals: TurnApprovals =
         TurnApprovals(executionStore, toolsByName, ::inputError, ::pendingApproval, ::approvalReason) { name -> children[name]?.turnApprovals }
@@ -97,7 +109,7 @@ internal class LoopAgent<C>(
 
     /** The manifest of work of this agent that is kept in [store]: a run scope may be given another store than the agent's. */
     private fun manifestIn(store: ExecutionStore?): JsonObject =
-        configurationOf(withMiddlewareLimits(spec.manifest(middleware), middleware), middleware, store, checkpointer)
+        configurationOf(withMiddlewareLimits(spec.manifest(middleware), middleware), middleware, store, checkpointer, files.kind())
 
     private fun configurationIn(store: ExecutionStore): AgentConfiguration =
         if (store === executionStore) configuration else AgentConfiguration(manifestIn(store))
@@ -264,6 +276,44 @@ internal class LoopAgent<C>(
     @ExperimentalKaitApi
     override suspend fun decideAsApprover(runId: String, vararg decisions: ApprovalDecision): List<PendingApproval> =
         turnApprovals.decideAsApprover(runId, decisions)
+
+    @ExperimentalKaitApi
+    override suspend fun openFile(runId: String, id: String, owner: TurnOwner?): InputStream? {
+        val store = files.storeOrNull() ?: return null
+        if (!isFileId(id) || !isPlainRunId(runId)) return null
+        val stored = executionStore?.loadRun(runId)
+        // A run the execution store does not hold has no owner on record: its id is all that guards it.
+        if (stored == null) return if (owner == null) store.open(runId, id) else null
+        if (childOnly(runId, stored)) return null
+        val startedFor = TurnCheckpoint.ownerOf(stored.run.state)
+        if (startedFor != null && owner == null) {
+            throw KaitConfigurationException(
+                "KAIT-E222",
+                "openFile needs the owner of run '$runId', which was started for one, so no file was opened. Pass owner = " +
+                    "TurnOwner(principal, tenant) built from the authenticated session (never from a request body).",
+            )
+        }
+        if (startedFor != owner) return null
+        return store.open(runId, id) ?: openBelow(store, runId, id, depth = 1)
+    }
+
+    /** The most model steps a turn of this agent, or of an agent below it, can have delegated at. */
+    private val delegatingSteps: Int by lazy { maxOf(lastDelegatingStep, children.values.maxOfOrNull { it.delegatingSteps } ?: -1) }
+
+    /**
+     * File [id] of a child run below run [runId]: a file a child agent's tool kept is under the child's run, whose id
+     * follows from the place of the call that delegated to it. Null when no run below has it.
+     */
+    private suspend fun openBelow(store: FileStore, runId: String, id: String, depth: Int): InputStream? {
+        val runs = executionStore ?: return null
+        if (children.isEmpty() || depth > MAX_CHILD_DEPTH) return null
+        for (step in 0..delegatingSteps) {
+            val childId = childRunId(runId, step, 0)
+            if (runs.loadRun(childId) == null) continue
+            (store.open(childId, id) ?: openBelow(store, childId, id, depth + 1))?.let { return it }
+        }
+        return null
+    }
 
     private fun turnOf(turn: TurnSession, result: AgentResult): Turn =
         turn.paused?.let { awaitingApproval(turn.durable.runId, it) } ?: completedTurn(result)

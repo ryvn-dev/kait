@@ -38,9 +38,33 @@ pre-release: the API may change in any 0.x version.
   files; without it the agent follows its execution store, which offers
   its file store as a `FileStoreProvider` (the in-memory and the JDBC
   store do), and keeps them in memory when it has none. With another
-  execution store the first file is refused with KAIT-E247. No tool can
-  hand a file over yet. [File store](docs/stores.md#file-store) has the
-  rules and an example over object storage.
+  execution store the first file is refused with KAIT-E247.
+  [File store](docs/stores.md#file-store) has the rules and an example
+  over object storage. `JdbcExecutionStore.schema` holds the statements
+  of the file tables too, so a migration tool that applies it makes
+  everything `createSchema()` makes.
+- A tool hands a file over (experimental). `toolFile(path)`,
+  `toolFile(stream)` and `toolFile(bytes)` in a tool's handler keep the
+  file under the run and return its `FileContentPart`, which the handler
+  returns with `ToolContent(text).withParts(...)`; `FileContentPart` is a
+  `ContentPart` now. The model reads one line for a file,
+  `[file chart.png, image/png, 3008 bytes]`, and never the bytes; the
+  limit on a tool's output cuts the text and not the part.
+  `AgentResult.files` lists the files of a run, and
+  `agent.openFile(runId, id, owner)` returns the bytes, or null for a
+  file that is gone or another owner's (KAIT-E222 without the owner of a
+  run that has one). The builder's `maxFileBytes` (16 MiB),
+  `maxFilesPerRun` (32), `maxFileBytesPerRun` (64 MiB) and
+  `fileMediaTypes` bound what a run keeps; a file over one of them is an
+  error result for the model. A child agent without a file store keeps
+  its files in its parent's. `deleteUnnamedFiles` in `kait-core` removes
+  the files of runs that are gone and the files a finished run does not
+  name. `toolFile` outside a tool handler is refused with KAIT-E265. A
+  read tool that returns a file is kept in a step of its turn, and the
+  manifest names the kind of the file store. No file is sent to a model
+  as an image or a document. `codeTools` of `kait-tools-code` without
+  `onFile` keeps each file of a program that succeeded this way. See
+  [Files](docs/guide/files.md).
 - The documentation can be read by a coding agent over MCP: the npm
   package `@ryvn-dev/kait` runs a server on your machine
   (`npx @ryvn-dev/kait@latest mcp`) with the pages of its release and

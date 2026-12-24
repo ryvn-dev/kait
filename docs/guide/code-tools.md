@@ -66,8 +66,23 @@ application starts, share it between agents, and `close()` it at the end.
 
 The last block gets the run's context and returns the files for this
 call. The program finds copies of them in `/work/in`. What it writes to
-`/work/out` comes back through `onFile`, one call for each file, also
-when the program failed.
+`/work/out` comes back in one of two ways.
+
+Without `onFile` you set nothing: each file of a program that succeeded
+is kept for the run with `toolFile`, as [Files](files.md) describes. The
+result lists them in `result.files`, `agent.openFile(runId, id)` returns
+the bytes, and the model reads one line for each beside the names the
+tool prints. The part's `id` is the file's `sha256`, and its name and
+media type are those of the `CodeFile`. The agent's `maxFileBytes`,
+`maxFilesPerRun` and `maxFileBytesPerRun` hold beside the sandbox's 32
+files and `workSpace`, the smaller of each pair: a file over one of them
+makes the call an error result that names the setting. The files of a
+program that failed are not kept for the run, since an error result
+names no file; `sandbox.file(id)` still has them while the result is
+kept. A tool called outside an agent's run keeps none.
+
+With `onFile` the files are yours, one call for each file, also when the
+program failed, and Kait keeps none for the run:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/code/CodeGuide.kt#chart-agent -->
 ```kotlin
@@ -190,7 +205,7 @@ guarantees and what it does not.
 |---|---|---|
 | `maxCharacters` | 20,000 | most characters of output the model reads, 1,000 to 1,000,000 |
 | `name` | `run_python` | the tool's name; register the tool twice with two names for two sandboxes |
-| `onFile` | none | gets each file the program returned |
+| `onFile` | none: each file is kept for the run with `toolFile` | gets each file the program returned, in place of that |
 | `files` | none | the files for this call |
 
 A value out of range throws KAIT-E216, and a tool name no provider takes

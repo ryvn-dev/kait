@@ -281,6 +281,7 @@ class ManifestTest {
                     "execution": null,
                     "leases": false,
                     "records": false,
+                    "files": "InMemoryFileStore",
                     "conversation": null,
                     "conversationVersions": null
                 },

@@ -68,6 +68,7 @@ internal class RunLoop<C>(
     private val modelCaller: ModelCaller<C>,
     private val failedRun: (Throwable, List<RunToolCall>, Boolean) -> Throwable,
     private val childNames: Set<String> = emptySet(),
+    private val runEnded: (runId: String) -> Unit = {},
 ) {
     private val model: ChatModel = spec.model
     private val checkpointer: Checkpointer? = spec.checkpointer
@@ -185,6 +186,8 @@ internal class RunLoop<C>(
             outcome.under { if (deadline == null || !holdsDeadline) bounded() else deadline.nestedRun(bounded) }
         } catch (e: Throwable) {
             throw failedRun(e, run.calls.told(run.runId), run.calls.allKnown)
+        } finally {
+            if (turn == null) runEnded(run.runId)
         }
     }
 

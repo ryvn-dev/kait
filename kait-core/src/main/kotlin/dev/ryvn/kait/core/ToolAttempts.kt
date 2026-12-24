@@ -7,6 +7,7 @@ import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolContent
+import dev.ryvn.kait.ToolFiles
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.ToolRetryPolicy
@@ -64,6 +65,7 @@ internal suspend fun executeWithRetry(
     trace: ToolTrace? = null,
     limit: Duration? = null,
     settled: () -> Boolean = { false },
+    files: ToolFiles? = null,
 ): ToolContent {
     val policy = (request.tool.retry as? ToolRetryPolicy.Transient)
         ?.takeIf { !request.tool.writes || request.declaredIdempotencyKey != null }
@@ -93,7 +95,8 @@ internal suspend fun executeWithRetry(
         val returned: ToolContent? = try {
             val running = current
             withinAttemptLimit(limit, request.name) {
-                val handler: suspend () -> ToolContent = { running.executeForContent(request.idempotencyKey) }
+                val called: suspend () -> ToolContent = { running.executeForContent(request.idempotencyKey) }
+                val handler: suspend () -> ToolContent = if (files == null) called else ({ withElement(files, called) })
                 if (watch == null) handler() else watch.watching(handler)
             }
         } catch (e: Throwable) {

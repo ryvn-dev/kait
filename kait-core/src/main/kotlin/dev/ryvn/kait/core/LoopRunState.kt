@@ -62,6 +62,9 @@ internal class LoopRun(
     /** How often each call, by operation id, was counted in the counter of a tool call limit. */
     val passes: MutableMap<Pair<String, String>, Int> = ConcurrentHashMap()
 
+    /** The files this run's tools handed over in this process, which its limits count. */
+    val files: RunFiles = RunFiles()
+
     /** The calls, by operation id, that a resumed turn counted before their middleware runs again. */
     val alreadyCounted: MutableSet<Pair<String, String>> = ConcurrentHashMap.newKeySet()
 

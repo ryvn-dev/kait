@@ -95,6 +95,9 @@ public fun contentPartFromJson(
                         "{\"type\":\"text\",\"payload\":{\"text\":\"...\"}}.",
                 ),
         )
+        // A file part this version cannot read whole, as one with a field it does not know, stays as it was written.
+        FileContentPart.TYPE -> runCatching { FileContentPart.fromPayload(payload) }.getOrNull()?.takeIf { it.payload() == payload }
+            ?: UnknownContentPart(type, payload)
         else -> UnknownContentPart(type, payload)
     }
 }

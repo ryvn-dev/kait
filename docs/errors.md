@@ -804,6 +804,16 @@ store](stores.md#wrapping-a-store)). A store that wraps with `ExecutionStore by 
 against this version. Until then a run goes on: after a `resume` the model reads that the rest of a cut output is gone,
 and Kait logs this code at WARN.
 
+### KAIT-E265
+
+`toolFile` was called outside a tool handler of an agent's run, so there is no run to keep the file under; nothing was
+kept (`KaitConfigurationException`, experimental).
+
+**What to do:** Call `toolFile` in the handler of a `readTool` or `writeTool` that the agent runs, on the handler's own
+coroutine or one started in it, and return the part with `ToolContent(text).withParts(listOf(part))`. Code that runs
+elsewhere, such as a thread pool of your own or a test that calls the handler's function directly, hands the bytes to
+the handler first; see [Files](guide/files.md).
+
 ## The model provider (KAIT-E3xx)
 
 ### KAIT-E301

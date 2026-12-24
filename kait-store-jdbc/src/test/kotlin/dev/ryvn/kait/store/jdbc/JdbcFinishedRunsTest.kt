@@ -113,7 +113,7 @@ abstract class JdbcFinishedRunsTest {
         changedAt(runId, at)
     }
 
-    /** A leased run with a row in every table: a completed step and a decided approval. */
+    /** A leased run with a row in every table: a completed step, a decided approval and a file. */
     private suspend fun fullRun(runId: String, status: RunStatus) {
         val store = store()
         store.withRunLease(runId) {
@@ -125,6 +125,9 @@ abstract class JdbcFinishedRunsTest {
             store.decideApproval(runId, "approval-1", true, "manager-ann")
             store.saveRun(runId, status, empty, version)
         }
+        val bytes = "a file of $runId".toByteArray()
+        val id = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        store.fileStore.save(runId, dev.ryvn.kait.FileContentPart(id, bytes.size.toLong(), "text/plain")) { bytes.inputStream() }
         changedAt(runId, march)
     }
 
@@ -135,7 +138,7 @@ abstract class JdbcFinishedRunsTest {
         fullRun("waiting", RunStatus.Waiting)
         val unfinished = listOf("running", "waiting").map(::rows)
         for (counts in unfinished + rows("finished")) {
-            assertTrue(counts.size == 7 && counts.values.all { it > 0 }, "$counts")
+            assertTrue(counts.size == 9 && counts.values.all { it > 0 }, "$counts")
         }
 
         assertEquals(1, store().deleteFinishedRuns(march.plusSeconds(1), 10))

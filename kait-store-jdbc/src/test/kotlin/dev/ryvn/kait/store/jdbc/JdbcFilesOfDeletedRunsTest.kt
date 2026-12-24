@@ -7,6 +7,8 @@ import dev.ryvn.kait.FileContentPart
 import dev.ryvn.kait.FileStore
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.core.InMemoryFileStore
+import dev.ryvn.kait.core.deleteUnnamedFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -119,6 +121,24 @@ abstract class JdbcFilesOfDeletedRunsTest {
         assertEquals(1, executions().deleteFinishedRuns(Instant.now().plusSeconds(3600), limit = 10))
         assertNull(executions().loadRun("old-1"))
         assertNull(files().open("old-1", part.id))
+    }
+
+    @Test
+    fun `file - stopped between deleteFinishedRuns and deleteUnnamedFiles - the next clean-up removes the files of the run that is gone`() = runBlocking<Unit> {
+        val execution = executions().also { it.createSchema(); it.migrateSchema() }
+        finishedRun(execution, "old-1")
+        finishedRun(execution, "alive", RunStatus.Running)
+        val outside = InMemoryFileStore()
+        val gone = outside.put("old-1", bytesOf(12, mebibyte + 1))
+        val kept = outside.put("alive", bytesOf(12, mebibyte + 1))
+
+        assertEquals(1, execution.deleteFinishedRuns(Instant.now().plusSeconds(3600), limit = 10))
+        assertNotNull(outside.open("old-1", gone.id), "the stop: the run is gone and its file outside the database is still there")
+
+        assertEquals(1, deleteUnnamedFiles(executions(), outside, Instant.now().plusSeconds(3600)))
+        assertNull(outside.open("old-1", gone.id))
+        assertContentEquals(bytesOf(12, mebibyte + 1), outside.read("alive", kept.id))
+        assertEquals(0, deleteUnnamedFiles(executions(), outside, Instant.now().plusSeconds(3600)))
     }
 
     @Test
