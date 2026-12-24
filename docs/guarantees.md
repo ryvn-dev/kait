@@ -504,9 +504,9 @@ answers a run that disappeared after this scope read it (finished and
 evicted, or deleted) with `RunNotFound` instead of creating it again
 without its step records.
 [`TurnSteps.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnSteps.kt):
-`turnStep()` finds the run of its turn by an id made of the scope's run
-id, the step's id and its version, so a later entry goes on with that
-turn and its recorded writes. `kait-api`,
+`TurnSteps.run()`, which `turnStep` calls, finds the run of its turn by
+an id made of the scope's run id, the step's id and its version, so a
+later entry goes on with that turn and its recorded writes. `kait-api`,
 [`ExecutionStore.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
 `startStep()` refuses a step that already has a record.
 
