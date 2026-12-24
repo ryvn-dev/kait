@@ -335,6 +335,11 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
+- An agent of `createAgent { }` (the form without a typed context) was
+  never freed when its model, a tool or its store referred back to the
+  object that owned it, so an application that builds such an agent for
+  each request ran out of memory in the end. The agent is now freed with
+  its owner. An agent built once and kept was not affected.
 - A cancelled run starts nothing new after code that blocked its thread
   without suspending, as a JDBC or a blocking HTTP call does (stable API
   behaviour). When the caller left, or the run's `timeout` ended, while a
