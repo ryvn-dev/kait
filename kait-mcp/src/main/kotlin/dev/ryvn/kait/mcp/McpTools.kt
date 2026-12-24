@@ -407,7 +407,8 @@ private fun CallToolResult.nextCall(): NextToolCall? {
 }
 
 /** The sentence an agent ends a tool's text with for [next], word for word. */
-private fun readOn(next: NextToolCall): String = "[There is more. To read on, call '${next.toolName}' with ${next.arguments}.]"
+private fun readOn(next: NextToolCall): String =
+    "[This result is not whole: more follows. Before you answer, call '${next.toolName}' yourself with ${next.arguments} to read on.]"
 
 /**
  * What an MCP client is sent of this content. The first text block is the text, then one line that names every part

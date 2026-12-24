@@ -708,7 +708,7 @@ Of a tool that [returns a `ToolContent`](#return-more-than-text), a client is se
 | Part of a `ToolContent` | What an MCP client gets |
 |---|---|
 | `text` | the first text block, whole: the agent's limit of 80,000 characters on a tool output is not applied to an export |
-| `next` | the sentence an agent ends the text with, `[There is more. To read on, call ...]`, and the call as data in the result's `_meta` under `dev.ryvn.kait/next` |
+| `next` | the sentence an agent ends the text with, `[This result is not whole: more follows. Before you answer, call ...]`, and the call as data in the result's `_meta` under `dev.ryvn.kait/next` |
 | `parts` | each text part as a text block of its own, in order; any other part is not sent and is named in one line of the text |
 | `artifacts` | nothing: they are for your own code, and no field of an MCP result is kept from the client's model |
 
