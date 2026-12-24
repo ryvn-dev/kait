@@ -414,6 +414,7 @@ every other artifact has its own subpackage
   | KAIT-E261 | The embedding store given to `LangChain4jDocumentIndex` holds segments that its `put` did not store, and either none of its own or one among the hits whose metadata is missing or of another type; no passage was returned (`KaitConfigurationException`, kait-rag-langchain4j, experimental) |
   | KAIT-E262 | A `ToolMatcher` given to `toolSearchMiddleware` returned a tool that is not one of those it was given, so the search failed and found nothing; the model read an error result, and this is its cause (`KaitConfigurationException`, experimental) |
   | KAIT-E265 | `toolFile` was called outside a tool handler of an agent's run, so there is no run to keep the file under; nothing was kept (`KaitConfigurationException`, experimental) |
+  | KAIT-E280 | `searchTools`, `searchToolsPrompt` or `searchToolsContract` was given an ability in `abilities` that the index does not have, so no tool was registered (`KaitConfigurationException`, kait-rag, experimental) |
   | KAIT-E301 | Provider failure (`ProviderException`) |
   | KAIT-E302 | Provider rate limit (`RateLimitException`) |
 

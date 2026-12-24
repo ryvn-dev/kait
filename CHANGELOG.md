@@ -318,6 +318,11 @@ pre-release: the API may change in any 0.x version.
   place. `searchToolsContract` takes the index as its first argument.
   [The guide](docs/guide/retrieval.md#which-tool-for-which-question) has
   a table of the tools.
+- `kait-rag` (experimental): `searchTools`, `searchToolsPrompt` and
+  `searchToolsContract` take `abilities`, the tools to register beside
+  `search` and `read_passage`: every one the index has unless you pass
+  fewer, `emptySet()` for none. An ability that the index does not have
+  is refused when the agent is built (KAIT-E280).
 - `kait-tools-sheets`, a new optional module (experimental):
   `SheetFile.open` checks a workbook (`.xlsx`, `.xlsm`) or CSV file a user
   uploaded, and `importTo` writes its sheets as tables of a new SQLite
