@@ -418,8 +418,9 @@ group_a() {
 # image of examples/code-chart; whatever is there already is not fetched again. The programs under test have no network.
 # Two tests wait for a deadline of about a minute each. Two others need a daemon with the runsc runtime or with a user
 # namespace, and are skipped on any other.
-# Exit 0: nothing failed, and nothing but those two was skipped. Exit 1: a test failed, or the build did. Exit 3: nothing
-# failed, but another test was skipped.
+# Exit 0: nothing failed, and no test that needs the daemon but those two was skipped. Exit 1: a test failed, or the build
+# did. Exit 3: nothing failed, but another test that needs the daemon was skipped. A skipped test that needs no daemon
+# (one needs root) is counted in its own line and does not change the exit code.
 
 pull_if_absent() {
     docker image inspect "$1" >/dev/null 2>&1 || docker pull "$1" || stop "'docker pull $1' failed, so no test was run."
@@ -503,7 +504,7 @@ GRADLE
         exit 1
     fi
     unexpected=$(printf '%s\n' "$reasons" | grep -cvE '^$|^(runsUnderRunscWhenRegistered|rootlessDaemonPassesTheStartCheck): ')
-    [ "$unexpected" -eq 0 ] && [ "$other_skipped" -eq 0 ] || exit 3
+    [ "$unexpected" -eq 0 ] || exit 3
 }
 
 [ "$#" -le 1 ] || usage
