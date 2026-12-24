@@ -33,12 +33,12 @@
 <body>
 <div class="root">
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
-<a class="library-name--link" href="../../index.html" tabindex="1">
+<a class="docs--link" href="../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../index.html" tabindex="1">
                     Kait
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.2.0-alpha.2
+        <div class="library-version" id="library-version">0.3.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -189,6 +189,21 @@
               </div>
             </div>
           </div>
+<a data-name="1536451901%2FClasslikes%2F-417707252" anchor-label="ToolMatcher" id="1536451901%2FClasslikes%2F-417707252" data-filterable-set=":kait-middleware/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-middleware/main" data-filterable-set=":kait-middleware/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="-tool-matcher/index.html"><span>Tool</span><wbr><span><span>Matcher</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1536451901%2FClasslikes%2F-417707252"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-middleware/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><span class="token keyword">interface </span><a href="-tool-matcher/index.html">ToolMatcher</a></div><div class="brief "><p class="paragraph">Experimental: decides which tools a search of <a href="tool-search-middleware.html">toolSearchMiddleware</a> finds. Implement it to match by meaning, with an embedding model.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
 <a data-name="-1989935696%2FClasslikes%2F-417707252" anchor-label="ToolOutputOverflow" id="-1989935696%2FClasslikes%2F-417707252" data-filterable-set=":kait-middleware/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-middleware/main" data-filterable-set=":kait-middleware/main">
             <div class="main-subrow keyValue ">
@@ -294,6 +309,21 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-middleware/main"><div class="symbol monospace"><span class="token keyword">fun </span><span class="token operator">&lt;</span><a href="tool-output-limit-middleware.html">C</a><span class="token operator">&gt; </span><a href="tool-output-limit-middleware.html"><span class="token function">toolOutputLimitMiddleware</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">maxChars<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter ">perTool<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-map/index.html">Map</a><span class="token operator">&lt;</span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator">&gt;</span><span class="token operator"> = </span>emptyMap()<span class="token punctuation">, </span></span><span class="parameter ">onOverflow<span class="token operator">: </span><a href="-tool-output-overflow/index.html">ToolOutputOverflow</a><span class="token operator"> = </span>ToolOutputOverflow.Truncate</span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-agent-middleware/index.html">AgentMiddleware</a><span class="token operator">&lt;</span><a href="tool-output-limit-middleware.html">C</a><span class="token operator">&gt;</span></div><div class="brief "><p class="paragraph">Caps tool result text at <a href="tool-output-limit-middleware.html">maxChars</a> characters (<a href="tool-output-limit-middleware.html">perTool</a> overrides by tool name; all limits must be positive); error results are always truncated, and the truncation notice can push text past the limit. A write tool whose call completed stays successful in both modes: its text is truncated (<code class="lang-kotlin">Truncate</code>) or replaced (<code class="lang-kotlin">ErrorResult</code>) by a notice that the write completed and its output was too large, never an invitation to call it again.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-981803992%2FFunctions%2F-417707252" anchor-label="toolSearchMiddleware" id="-981803992%2FFunctions%2F-417707252" data-filterable-set=":kait-middleware/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-middleware/main" data-filterable-set=":kait-middleware/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="tool-search-middleware.html"><span>tool</span><wbr><span>Search</span><wbr><span><span>Middleware</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-981803992%2FFunctions%2F-417707252"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-middleware/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><span class="token operator">&lt;</span><a href="tool-search-middleware.html">C</a><span class="token operator">&gt; </span><a href="tool-search-middleware.html"><span class="token function">toolSearchMiddleware</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">maxResults<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">5</span><span class="token punctuation">, </span></span><span class="parameter ">matcher<span class="token operator">: </span><a href="-tool-matcher/index.html">ToolMatcher</a><span class="token operator"> = </span>ToolMatcher.Keywords<span class="token punctuation">, </span></span><span class="parameter ">name<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator"> = </span><span class="token string">"search_tools"</span><span class="token punctuation">, </span></span><span class="parameter ">searchable<span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-tools-builder/index.html">ToolsBuilder</a><span class="token operator">&lt;</span><a href="tool-search-middleware.html">C</a><span class="token operator">&gt;</span><span class="token punctuation">.</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-unit/index.html">Unit</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../kait-api/dev.ryvn.kait/-agent-middleware/index.html">AgentMiddleware</a><span class="token operator">&lt;</span><a href="tool-search-middleware.html">C</a><span class="token operator">&gt;</span></div><div class="brief "><p class="paragraph">Experimental: keeps <a href="tool-search-middleware.html">searchable</a> tools out of the model's list until the model finds them with one search tool, <a href="tool-search-middleware.html">name</a>. For an agent with many tools, its own or imported over MCP:</p></div></div></div>
                 </div>
               </div>
             </div>

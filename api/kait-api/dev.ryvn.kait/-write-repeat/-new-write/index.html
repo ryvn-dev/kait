@@ -33,12 +33,12 @@
 <body>
 <div class="root">
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
-<a class="library-name--link" href="../../../../index.html" tabindex="1">
+<a class="docs--link" href="../../../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../../../index.html" tabindex="1">
                     Kait
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.2.0-alpha.2
+        <div class="library-version" id="library-version">0.3.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -93,7 +93,7 @@
   <div class="breadcrumbs"><a href="../../../index.html">kait-api</a><span class="delimiter">/</span><a href="../../index.html">dev.ryvn.kait</a><span class="delimiter">/</span><a href="../index.html">WriteRepeat</a><span class="delimiter">/</span><span class="current">NewWrite</span></div>
   <div class="cover ">
     <h1 class="cover"><span>New</span><wbr><span><span>Write</span></span></h1>
-    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">data </span><span class="token keyword">object </span><a href="index.html">NewWrite</a> : <a href="../index.html">WriteRepeat</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/Tools.kt#L136">source</a>)</span></span></div><p class="paragraph">The explicit opt-out for a write tool's key function: no key is derived from the call, so a repeated call reaches the other system as a new write. Kait keys each call itself: by its operation id in a run (<code class="lang-kotlin">runId:step:index</code>, a new run id for every <code class="lang-kotlin">invoke</code> and <code class="lang-kotlin">stream</code>, so a client retry of a turn writes again; <code class="lang-kotlin">runId:&lt;step id&gt;@&lt;version&gt;:step:index</code> inside a durable step), by a new random key through <a href="../../-managed-tool/index.html">ManagedTool</a>.</p></div></div>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">data </span><span class="token keyword">object </span><a href="index.html">NewWrite</a> : <a href="../index.html">WriteRepeat</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Tools.kt#L150">source</a>)</span></span></div><p class="paragraph">The explicit opt-out for a write tool's key function: no key is derived from the call, so a repeated call reaches the other system as a new write. Kait keys each call itself: by its operation id in a run (<code class="lang-kotlin">runId:step:index</code>, a new run id for every <code class="lang-kotlin">invoke</code> and <code class="lang-kotlin">stream</code>, so a client retry of a turn writes again; <code class="lang-kotlin">runId:&lt;step id&gt;@&lt;version&gt;:step:index</code> inside a durable step), by a new random key through <a href="../../-managed-tool/index.html">ManagedTool</a>.</p></div></div>
   </div>
   <div class="tabbedcontent">
     <div class="tabs-section" tabs-section="tabs-section"></div>

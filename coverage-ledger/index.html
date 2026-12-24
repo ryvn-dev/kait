@@ -8,7 +8,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="AI agents in ordinary Kotlin.">
+        <meta name="description" content="What the tests check, section by section, and the known gaps">
       
       
       
@@ -30,10 +30,10 @@
       <meta name="generator" content="zensical-0.1.7">
     
     
-      
-        <title>Coverage ledger - Kait</title>
-      
-    
+  
+    <title>Coverage ledger - Kait</title>
+  
+
     
       
         
@@ -57,12 +57,19 @@
       
     
     
+      <link rel="stylesheet" href="../assets/site.css">
+    
     <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
 
     
     
+  
+  
+  <link rel="describedby" type="text/plain" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="./index.md">
+
   </head>
   
   
@@ -89,16 +96,18 @@
     </div>
     
     
+  
+  
+  
       
 
   
 
-<header class="md-header md-header--shadow" data-md-component="header">
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
     <a href="./.." title="Kait" class="md-header__button md-logo" aria-label="Kait" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+  <img src="../assets/logo.svg" alt="Kait">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -124,7 +133,7 @@
     </div>
     
       
-        <form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -183,13 +192,164 @@
     </div>
   </nav>
   
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="./.." class="md-tabs__link">
+        
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../quickstart/" class="md-tabs__link">
+          
+  
+  Get started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../guide/tools/" class="md-tabs__link">
+          
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../recipes/retry-a-tool-call/" class="md-tabs__link">
+          
+  
+  Recipes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../errors/" class="md-tabs__link">
+          
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../guarantees/" class="md-tabs__link">
+          
+  
+  Guarantees
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
 </header>
     
+
     <div class="md-container" data-md-component="container">
       
       
-        
-          
         
       
       <main class="md-main" data-md-component="main">
@@ -203,13 +363,14 @@
                     
 
 
+  
 
-<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
     <a href="./.." title="Kait" class="md-nav__button md-logo" aria-label="Kait" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+  <img src="../assets/logo.svg" alt="Kait">
 
     </a>
     Kait
@@ -235,31 +396,57 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="./.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
     
     
     
     
       
-        
+      
         
       
     
     
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
         
           
-          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="">
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
             
   
   
   <span class="md-ellipsis">
     
   
-  Start
+  Get started
 
     
   </span>
@@ -270,12 +457,12 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_1">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
               <span class="md-nav__icon md-icon"></span>
               
   
-  Start
+  Get started
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -287,14 +474,68 @@
   
   
     <li class="md-nav__item">
-      <a href="./.." class="md-nav__link">
+      <a href="../quickstart/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Your first agent
+  Quickstart
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/coding-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Use Kait with a coding agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MCP server
 
     
   </span>
@@ -334,6 +575,33 @@
 
                 
               
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../modules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Modules and requirements
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
             </ul>
           </nav>
         
@@ -353,19 +621,19 @@
     
     
       
-        
+      
         
       
     
     
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
         
           
-          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
             
   
   
@@ -383,12 +651,63 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_2">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
               <span class="md-nav__icon md-icon"></span>
               
   
   Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_1" id="__nav_3_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Build an agent
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_1_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Build an agent
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -408,6 +727,114 @@
     
   
   Tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tool-search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Many tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Files
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tools-module/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  A tools module of your own
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/approval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval by a person
 
     
   </span>
@@ -461,7 +888,7 @@
   <span class="md-ellipsis">
     
   
-  Conversation memory and per-request context
+  Memory and per-request context
 
     
   </span>
@@ -489,60 +916,6 @@
     
   
   Streaming
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/ktor/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Ktor
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/testing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Testing
 
     
   </span>
@@ -616,6 +989,147 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/ask-several/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ask several, keep n
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/run-a-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run a plan
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_2" id="__nav_3_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Connect data
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Connect data
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answers from your documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/sql-tools/" class="md-nav__link">
         
   
@@ -643,14 +1157,903 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/retrieval/" class="md-nav__link">
+      <a href="../guide/code-tools/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Answers from your documents
+  Code tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_3" id="__nav_3_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test and run
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Test and run
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/verify/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search for a history that writes twice
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/search-moves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search the model's moves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/ktor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tracing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Go to production
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Recipes
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Recipes
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/retry-a-tool-call/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Retry a tool call
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/approve-a-tool-call/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approve a tool call
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/data-class-from-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Get a data class from text
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/chat-endpoint-with-memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  A chat endpoint with memory
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/local-model-with-ollama/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run on a local model with Ollama
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/test-without-a-network/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test without a network
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/cap-the-cost-of-a-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cap the cost of a run
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/answers-from-your-documents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api-by-name/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API by name
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ktor-errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor error mapping
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../completed-tool-calls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Completed tool calls
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limits, retries and middleware
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../approval-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval turns
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../durable-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Durable steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation and execution stores
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streamed events
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-operation-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tool call states
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Compatibility
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API reference
 
     
   </span>
@@ -687,23 +2090,26 @@
         
         
       
+      
+        
+      
     
     
     <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
         
           
-          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
             
   
   
   <span class="md-ellipsis">
     
   
-  Guarantees and limits
+  Guarantees
 
     
   </span>
@@ -714,12 +2120,12 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
-            <label class="md-nav__title" for="__nav_3">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_6">
               <span class="md-nav__icon md-icon"></span>
               
   
-  Guarantees and limits
+  Guarantees
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -785,14 +2191,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../compatibility/" class="md-nav__link">
+      <a href="../architecture/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Compatibility
+  Architecture
 
     
   </span>
@@ -858,6 +2264,62 @@
   
 
                 
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_6_6" id="__nav_6_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Evidence
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_6_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Evidence
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
               
                 
                   
@@ -955,6 +2417,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Known gaps">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#disabled-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Disabled tests
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#skipped-on-every-machine" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Skipped on every machine
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -997,498 +2487,6 @@
           </nav>
         
       
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
-        
-          
-          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_4">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Production
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/production/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../production/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production controls
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/tracing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Tracing with OpenTelemetry
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-            </ul>
-          </nav>
-        
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
-        
-          
-          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Errors
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_5">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Errors
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../errors/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Errors
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../ktor-errors/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Ktor error mapping
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-            </ul>
-          </nav>
-        
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
-        
-          
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Reference
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_6">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Reference
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../approval-in-the-loop/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Approval in the agent loop
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../stores/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Conversation and execution stores
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../durable-steps/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Durable steps
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../events/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Streamed events
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../architecture/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Architecture
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../tool-operation-states/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Tool call states
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../api/index.html" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  API reference
-
-    
-  </span>
-  
-  
-
-      </a>
     </li>
   
 
@@ -1573,6 +2571,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Known gaps">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#disabled-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Disabled tests
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#skipped-on-every-machine" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Skipped on every machine
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1593,14 +2619,22 @@
 
   
   
+  <nav class="kait-actions" aria-label="This page for a coding agent">
+    <button type="button" data-md-copy-url="./index.md">Copy as Markdown</button>
+    <a href="./index.md">View as Markdown</a>
+    <a href="https://claude.ai/new?q=Read%20https%3A//ryvn-dev.github.io/kait/coverage-ledger/index.md%20so%20I%20can%20ask%20you%20about%20it." target="_blank" rel="noopener noreferrer">Open in Claude</a>
+    <a href="https://chatgpt.com/?q=Read%20https%3A//ryvn-dev.github.io/kait/coverage-ledger/index.md%20so%20I%20can%20ask%20you%20about%20it." target="_blank" rel="noopener noreferrer">Open in ChatGPT</a>
+    <a href="../mcp/">Connect your agent</a>
+  </nav>
 
 
 <h1 id="coverage-ledger">Coverage ledger<a class="headerlink" href="#coverage-ledger" title="Permanent link">&para;</a></h1>
-<p>What the test suite checks, section by section, and what it does not.
-Counts are <code>@Test</code> annotations in the tree; a disabled (<code>@Ignore</code>) or
-assumption-skipped test counts in its section and is called out under
-known gaps. Update this page in the same commit that adds or removes a
-test file, so the ledger never claims coverage the tree does not have.</p>
+<p>This page lists what the test suite checks, section by section, and what it does not. Counts are <code>@Test</code> annotations in
+the tree. A disabled (<code>@Ignore</code>) or assumption-skipped test counts in its section. Every disabled one is named under
+<a href="#disabled-tests">Disabled tests</a>, those that depend on where they run in the
+<a href="../threat-model-details/#tests-that-are-skipped">threat model details</a>, and those skipped everywhere under
+<a href="#skipped-on-every-machine">Skipped on every machine</a>. Update this page in the same commit that adds or
+removes a test file, so that the ledger never claims coverage the tree does not have.</p>
 <h2 id="sections">Sections<a class="headerlink" href="#sections" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1616,61 +2650,61 @@ test file, so the ledger never claims coverage the tree does not have.</p>
 <td>A</td>
 <td>Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate</td>
 <td><code>kait-api/src/test</code></td>
-<td style="text-align: right;">113</td>
+<td style="text-align: right;">152</td>
 </tr>
 <tr>
 <td>B</td>
 <td>Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies</td>
 <td><code>kait-core/src/test</code> (loop, runtime, strategy files)</td>
-<td style="text-align: right;">—</td>
+<td style="text-align: right;">shared</td>
 </tr>
 <tr>
 <td>C</td>
 <td>Tools and the gate: read/write tools, <code>allow</code>, restrictions, idempotency, parallel effects, unknown outcomes</td>
 <td><code>kait-core/src/test</code> (tool, gate, outcome files)</td>
-<td style="text-align: right;">—</td>
+<td style="text-align: right;">shared</td>
 </tr>
 <tr>
 <td>D</td>
 <td>Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts</td>
 <td><code>kait-core/src/test</code>, <code>kait-store-jdbc/src/test</code></td>
-<td style="text-align: right;">—</td>
+<td style="text-align: right;">shared</td>
 </tr>
 <tr>
 <td>E</td>
-<td>Middleware: guardrails, listener, summarization, tool timeout and output limit, budget</td>
-<td><code>kait-middleware/src/test</code>, budget files in <code>kait-core</code></td>
-<td style="text-align: right;">178</td>
+<td>Middleware: guardrails, listener, summarization, tool timeout and output limit, tool search, budget, the reason of a limit</td>
+<td><code>kait-middleware/src/test</code>, budget files and <code>LimitReasonTest</code> in <code>kait-core</code></td>
+<td style="text-align: right;">253</td>
 </tr>
 <tr>
 <td>F</td>
 <td>Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy</td>
 <td><code>kait-openai/src/test</code></td>
-<td style="text-align: right;">218</td>
+<td style="text-align: right;">233</td>
 </tr>
 <tr>
 <td>G</td>
 <td>Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output</td>
 <td><code>kait-ktor/src/test</code></td>
-<td style="text-align: right;">216</td>
+<td style="text-align: right;">222</td>
 </tr>
 <tr>
 <td>H</td>
-<td>MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions</td>
+<td>MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions, what a client is sent of a tool's content and the next call read back</td>
 <td><code>kait-mcp/src/test</code></td>
-<td style="text-align: right;">81</td>
+<td style="text-align: right;">106</td>
 </tr>
 <tr>
 <td>I</td>
-<td>Test kit: <code>FakeModel</code> scripting, requests, refusals; execution-store and checkpointer contracts</td>
+<td>Test kit: <code>FakeModel</code> scripting, requests, refusals; execution-store and checkpointer contracts; the search over a model's moves on four small desks</td>
 <td><code>kait-test/src/test</code></td>
-<td style="text-align: right;">78</td>
+<td style="text-align: right;">249</td>
 </tr>
 <tr>
 <td>J</td>
 <td>Examples, doc snippets and preflight consumers</td>
 <td><code>examples/*/src/test</code>, <code>preflight/*/src/test</code></td>
-<td style="text-align: right;">133</td>
+<td style="text-align: right;">202</td>
 </tr>
 <tr>
 <td>K</td>
@@ -1680,695 +2714,731 @@ test file, so the ledger never claims coverage the tree does not have.</p>
 </tr>
 <tr>
 <td>L</td>
-<td>Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the contract for an index</td>
+<td>Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the exact search with its count and excerpts, the list of documents, the read by place, and which of these tools an index gets; the contract for an index</td>
 <td><code>kait-rag/src/test</code>, <code>kait-rag/src/testFixtures</code></td>
-<td style="text-align: right;">49</td>
+<td style="text-align: right;">107</td>
+</tr>
+<tr>
+<td>M</td>
+<td>SQL tools: a connection that cannot write, limits on rows, characters and time, paging, tool descriptions, the tools' contract</td>
+<td><code>kait-tools-sql/src/test</code></td>
+<td style="text-align: right;">38</td>
+</tr>
+<tr>
+<td>N</td>
+<td>Strategies: <code>readChildren</code> keeps all, the first n or at least n; failures, timeouts and cancelled branches; writes refused; stops between the stored rows; refused calls; two workers without a lease, and one of them told that the run moved on while a branch of its own never answers. Each case on the in-memory store, SQLite and PostgreSQL (<code>ReadChildrenCases</code>, 25 cases, 75 runs); two workers of one process that begin together. A turn as a step (<code>TurnStepCases</code>, 33 cases on the same three stores): one case for each state the store can have of the turn, two workers, stop requests, the refusals, the limit of 64</td>
+<td><code>kait-strategies/src/test</code></td>
+<td style="text-align: right;">60</td>
+</tr>
+<tr>
+<td>O</td>
+<td>Uploaded sheets: what a CSV field or a workbook cell becomes, limits on size, rows, characters and time, damaged and protected files, the import into SQLite and what a reader sees during it, the tools' contract</td>
+<td><code>kait-tools-sheets/src/test</code></td>
+<td style="text-align: right;">74</td>
+</tr>
+<tr>
+<td>P</td>
+<td>Text of a PDF: one part for each page, pages without text, damaged and protected files, limits on size, memory and time, the report on unread pages inside the caller's scope, after an exact search too</td>
+<td><code>kait-rag-pdf/src/test</code></td>
+<td style="text-align: right;">52</td>
+</tr>
+<tr>
+<td>Q</td>
+<td>Code tool: the exact <code>docker</code> commands, what a start and a run refuse, the returned tar, stored results, the sweep of leftovers, the tool's contract, the returned files kept for the run when no <code>onFile</code> is passed, the data chat of <code>examples/sheet-chat</code> with a chart as a file of the answer, before and after a restart (<code>SheetChartTest</code>), against a fake <code>docker</code> command; what a program reaches in a real container, skipped without a daemon</td>
+<td><code>kait-tools-code/src/test</code></td>
+<td style="text-align: right;">91</td>
+</tr>
+<tr>
+<td>R</td>
+<td>File stores: the part's JSON form with and without <code>run</code>; the nine rules of a file store (<code>FileStoreContract</code>, 13 cases) on the in-memory store, SQLite, PostgreSQL and the object storage example; the in-memory limit; rows of 1 MiB; a connection lost before each statement of a save and at its commit; a file deleted while it is read; <code>createSchema</code> and <code>migrateSchema</code> of the execution store make the tables, and neither does beside a later version's; which file store an agent uses, with a store compiled against the released version refused at its first file (KAIT-E247); the in-memory execution store's own files when a run finishes and when it is evicted; <code>deleteFinishedRuns</code> with a stop between a run's rows and its file rows; the released version on a database with the file tables (<code>TwoVersionTest</code>); a tool that hands a file over (<code>toolFile</code> with a path, a stream and bytes, each limit, a path that changes while it is saved, outside a handler), the line the model reads and a long text beside a file, <code>AgentResult.files</code> and the owner rule of <code>openFile</code>, a child agent's file, <code>deleteUnnamedFiles</code> on runs that are gone, finished and unfinished and beside running turns, a stop while a file is saved, before and after the step end and at every store point of a turn with files, a stop between <code>deleteFinishedRuns</code> and <code>deleteUnnamedFiles</code>, the schema text applied by hand, the two limits of a run after another agent resumed it, and the guide's programs (<code>ToolFileTest</code>, <code>FileLifeTest</code>, <code>ReleasedStoreFileTest</code>, <code>FilesGuideTest</code>)</td>
+<td><code>kait-api/src/test</code>, <code>kait-test/src/main</code>, <code>kait-core/src/test</code>, <code>kait-store-jdbc/src/test</code>, <code>examples/doc-snippets/src/test</code>, `gradle/released-version</td>
+<td style="text-align: right;">89</td>
+</tr>
+<tr>
+<td>S</td>
+<td>Index in a LangChain4j store: the whole scope as a filter on every read, a store that drops or refuses the filter, two tenants, a store that something else filled, metadata of another type, the window of a cursor, replacing and deleting, failures and cancellation, a page read by its place in order; <code>PassageSearchContract</code> on the in-memory store of LangChain4j; the contract and 15 scope tests on a PostgreSQL table with pgvector beside a tenant of thousands of passages, in each of the store's three metadata forms, only when <code>KAIT_TEST_PGVECTOR_URL</code> is set</td>
+<td><code>kait-rag-langchain4j/src/test</code></td>
+<td style="text-align: right;">43</td>
 </tr>
 </tbody>
 </table>
-<p>Sections B, C and D share <code>kait-core/src/test</code> (1353 tests)
-and are split by file name rather than by module; <code>kait-store-jdbc</code>
-adds 158 tests, of which the PostgreSQL ones only run when
-<code>KAIT_TEST_POSTGRES_URL</code> is set. The run lease contract,
-<code>gradle/run-leases-contract</code> (16 tests), and the run record contract,
-<code>gradle/run-records-contract</code> (34 tests: 12 on the store and 22 on
-the agent's own events), run in both modules, and the
-correctness report tool, <code>gradle/correctness-report</code>, has 26 tests of
-its own, 8 of them on the documentation checks. The whole tree outside <code>proofs/</code> holds 2721 <code>@Test</code>
-annotations. <a href="../acceptance-scenarios/">Acceptance scenarios</a> have their own ledger;
-this page is about behaviour coverage, not scenario closure.</p>
+<p>Sections B, C and D share <code>kait-core/src/test</code> (1702 tests) and are split by file name rather than by module.
+<code>kait-store-jdbc</code> adds 261 tests, of which the PostgreSQL ones only run when <code>KAIT_TEST_POSTGRES_URL</code> is set.</p>
+<p>Two contracts run in both <code>kait-core</code> and <code>kait-store-jdbc</code>: the run lease contract, <code>gradle/run-leases-contract</code> (16
+tests), and the run record contract, <code>gradle/run-records-contract</code> (72 tests: 18 on the store, 47 on the agent's own
+events and 7 on what a store keeps beside a step's payload). The correctness report tool, <code>gradle/correctness-report</code>,
+has 49 tests of its own, 18 of them on the documentation checks and 13 on the API text. The whole tree outside <code>proofs/</code>
+holds 4215 <code>@Test</code> annotations.</p>
+<p>After each test of the modules that open a store, <code>gradle/run-records-replay</code> reads back the record of every run the test
+recorded and fails the test when one does not replay (<code>RunRecordsReplayTest</code>).</p>
+<p><a href="../acceptance-scenarios/">Acceptance scenarios</a> have their own ledger. This page is about behaviour coverage, not
+scenario closure.</p>
 <h2 id="what-is-checked-where">What is checked where<a class="headerlink" href="#what-is-checked-where" title="Permanent link">&para;</a></h2>
 <ul>
-<li>A: <code>providerFailure</code> keeps the status, message, cause and the
-  provider's wait, zero included, and refuses a negative one
-  (<code>ProviderRetryHintTest</code>);
-  every <code>readTool</code> and <code>writeTool</code> form carries its own <code>timeout</code>, and
-  one outside 1 millisecond to 24 hours fails with KAIT-E216
-  (<code>ToolTimeoutDeclarationTest</code>); <code>@Description</code> text reaches a
-  property's schema, nullable and value-class ones too, and two types
-  that differ only in it do not share a schema (<code>DescriptionTest</code>);
-  the 17 exception classes <code>ErrorCodesTest</code> lists carry a stable
-  code in their band, and their messages start with that code once;
-  the other 8 <code>KaitException</code> subclasses
-  (<code>ConversationVersionConflictException</code>, <code>ExecutionConflictException</code>,
-  <code>DurableStepFailedException</code>, <code>RunEventGapException</code>,
-  <code>RunStartConflictException</code>, <code>RunCancelledException</code>,
-  <code>RunCapacityException</code>, <code>StoreConnectionException</code>) are not in that
-  list; unknown content parts round-trip
-  and malformed envelopes fail loudly; the canonical argument hash is
-  key-order independent; an approval permits only its exact binding
-  (run, step, tool, hash, principal, tenant, domain version) before
-  expiry; <code>withBudget</code> and <code>TokenPricing</code> reject invalid limits;
-  <code>Usage</code>, <code>TokenPricing</code> and <code>ToolSpec</code> compare by value; <code>Usage</code>
-  sums and <code>totalTokens</code> saturate at <code>Int.MAX_VALUE</code>
-  (<code>UsageSaturationTest</code>); a tool
-  result's outcome follows <code>isError</code> unless set explicitly; the stable
-  inline structured <code>invoke</code> compiles to no experimental declaration;
-  stored history, tool calls and event envelopes keep their exact JSON,
-  and messages, events (envelope aside), decisions, retry policies and
-  execution-store records keep their equality and <code>toString</code>; each
-  <code>with</code> function changes only its field, and an event's returns it
-  unstamped; a second tool with a registered name fails with KAIT-E216
-  on every registration path; an external write with no idempotency
-  key choice fails with KAIT-E211 and one retried under
-  <code>repeat = WriteRepeat.NewWrite</code> with KAIT-E209, and a write declared
-  with <code>WriteRepeat.NewWrite</code> derives no key at admission.</li>
-<li>B: <code>createAgent(model) { }</code> builds what setting <code>model</code> in the block
-  does, with and without a typed context (<code>CreateAgentWithModelTest</code>);
-  the loop bounds steps, provider attempts, retries and timeouts,
-  and only the bound that created a timeout reports it as KAIT-E103:
-  a caller's <code>withTimeout</code> passes through unchanged
-  (<code>DeadlineOwnershipTest</code>), and one inside a hook, a middleware or a
-  <code>ChatModel</code> fails the run with an ordinary exception that has the
-  timeout as its cause (<code>CallbackTimeoutTest</code>, <code>WhoCancelledTest</code>); its message names the model call or the
-  tool it cut off, the first started of several, and no argument
-  (<code>RunTimeoutInFlightTest</code>); each retry waits within the upper half of
-  a window doubling to its cap, for any seed and without overflow
-  (<code>RetryDelayTest</code>); a provider's <code>Retry-After</code> on a 429 or 5xx is
-  waited exactly, 0 included, and never makes a 400, 401, quota 429 or
-  vetoed failure retryable, while the provider's own <code>x-should-retry</code>
-  answer overrides the status rule both ways within <code>maxRetries</code>
-  (<code>ProviderRetryAfterTest</code>, <code>OpenAiRetryAfterTest</code>); 408 and 409 are
-  retried, and a wait over <code>maxRetryAfter</code> or past the end of the run
-  is not started: the call ends at once with the provider's error and
-  the earlier attempts suppressed on it (<code>RetryEndTest</code>); a listener,
-  write recorder or stream collector that never returns holds a
-  cancelled call for at most 10 seconds (<code>StuckCollectorTest</code>);
-  protocol, certificate and interrupted-I/O failures, nested or not,
-  and a 503 after a streamed token make one attempt with no wait
-  (<code>RetryVetoTest</code>);
-  invalid retry settings fail with KAIT-E214 and invalid builder
-  settings with KAIT-E216; stamping never mutates a shared event;
-  hooks and <code>reask</code> cannot resurrect rejected text into history;
-  structured repair never re-executes tools; a structured reply skips
-  leading brace groups that do not decode, nested, fenced or with
-  braces in strings, while a JSON object after the decoded one stays
-  several objects (<code>StructuredOutputCheckTest</code>); cancelling a stream
-  cancels the model call and running tools, delivers no <code>ToolFinished</code>
-  for a read or write still running, and ends the run <code>Cancelled</code>
-  (<code>StreamCollectorCancellationTest</code>); a write starts only after the
-  collector's emit of its <code>ToolStarted</code> returned, in 200 cancelled
-  streams with fast and slow collectors, never when the collector is
-  cancelled first, and each parallel write after its own
-  (<code>StreamWriteHandshakeTest</code>); a custom stream that ends without a
-  finish reason completes as <code>Stop</code> (<code>StreamCorrectnessTest</code>). A run scope's streamed
-  model port call goes through the same wrap chain, budget checks,
-  deadline, <code>modelCallTimeout</code> and attempt cap, is not retried after
-  its first token, keeps the text sent before a failure, makes a new
-  model call at the next step on each collection, and is cancelled
-  with its collector; a port that only completes streams its whole
-  reply as one chunk. A run scope runs beforeAgent once before its
-  block and afterAgent once after it with Completed, Failed, Cancelled
-  or a timeout, as the loop does; each port model call runs between
-  beforeModel and afterModel, whose reask asks again in the same call
-  and step up to <code>maxReasks</code>; a child scope runs its own beforeAgent
-  and afterAgent under its run id and shares usage, steps and the
-  deadline. A run scope's event collector gets tool events for port
-  tool calls and tokens for streamed port calls, child scopes
-  included, one at a time under the root run id in one gapless
-  sequence, and no terminal event; nested runs send it nothing.</li>
-<li>C: denials never execute; malformed tool arguments never execute;
-  a call to an unknown tool names the tools of that request, in its
-  order and capped, never one hidden from the model, in the loop, a
-  run scope's port, an unmanaged port and a resumed turn
-  (<code>UnknownToolTextTest</code>);
-  arguments over the size or depth limit never execute, whichever
-  model sent them, and are refused by a run scope's port, a managed
-  tool and an approval too (<code>ToolCallArgumentLimitsTest</code>);
-  under <code>toolCallTimeout</code> a read that runs over retries and answers
-  inside one call, a late return or throw, even from a blocking
-  handler, is dropped, a write without <code>Transient</code> runs once and ends
-  KAIT-E123 with a KAIT-E113 cause and its step started, a write with
-  it repeats with the same key, and the run timeout at the same
-  instant, a cancelled caller, a lease ending at the same instant and
-  a handler's own timeout all keep their own outcome
-  (<code>ToolCallTimeoutTest</code>; on SQLite and PostgreSQL
-  <code>JdbcToolCallTimeoutTest</code>); a tool's own <code>timeout</code> replaces it for
-  that tool, longer or shorter, with the same outcomes
-  (<code>ToolOwnTimeoutTest</code>); a tool's <code>Transient</code> policy does not
-  retry a protocol, certificate or interrupted-I/O failure
-  (<code>RetryVetoTest</code>);
-  a tool admission runs its handler once and a second execute fails
-  with KAIT-E134, and a retry is admitted again and restricted again,
-  so an allow check or a restriction that denies stops the retries,
-  and a write whose earlier attempt may have landed then ends unknown
-  (<code>SingleUseAdmissionTest</code>,
-  <code>ToolAdmissionTest</code>); a retry refused because the approver rule
-  stopped accepting the decider names them in the exception's cause,
-  never in what the model reads (<code>ToolFailureTextTest</code>);
-  writes run serially unless declared parallel; a started write whose
-  outcome is unknown is reported as unknown, never as rolled back;
-  <code>wrapToolCall</code> middleware may change a call's text but not the
-  outcome of a write that ran, nor turn an unknown outcome into
-  another, in events, durable steps and approval calls, and its
-  result answers the call it wrapped (<code>WrapToolCallOutcomeTest</code>);
-  a typed answer the content filter cut ends the run with KAIT-E117
-  after one model call (<code>StructuredRepairTest</code>);
-  <code>wrapModelCall</code> middleware cannot hide a truncation or a refusal,
-  so a truncated tool call never runs (<code>WrapModelCallGuaranteeTest</code>);
-  a tool call from a <code>Length</code> reply never runs, streamed, under
-  <code>throwOnToolError</code>, or through a run scope's tool port, and a step
-  limit counts only the calls that ran (<code>TruncatedToolCallTest</code>);
-  builder settings are validated at build time, and a blank or repeated
-  restriction name fails with KAIT-E216; a restriction that throws
-  denies the call with a fixed reason the model sees and hands the
-  exception to listeners as the cause. Every
-  tool port keys a write by the caller's run id, step and index, and
-  reports a write that crashed, timed out or was cancelled as unknown;
-  a run scope's tool port refuses a tool the run did not offer, returns
-  error results whatever <code>throwOnToolError</code> says, rejects an operation
-  id reused for another call (KAIT-E215), with an execution store
-  refuses a <code>WriteRepeat.NewWrite</code> write outside <code>durableStep</code> before it
-  runs, in one process and from two JVMs (KAIT-E218), keys a call
-  inside <code>durableStep</code> by the step's id and version, and is capped by
-  <code>budgetMiddleware</code>. A keyed write retries with its key and ends
-  unknown; every <code>writeTool</code> handler takes <code>(input, context, key)</code>,
-  and a declared key reaches it unchanged on each transient retry; a write that throws an <code>Error</code> is unknown; argument decode
-  errors are never retried; a call over the tool-call limit is
-  rejected. A <code>CancellationException</code> a tool throws while its run is
-  still active is a failed read or an unknown write, in the loop and
-  in a run scope, and is not retried; cancelling the run still
-  cancels it. Child scopes label calls with their own run id and key
-  them by the root scope's operation ids.</li>
-<li>D: a stale conversation save fails with KAIT-E124 and the turn is
-  not re-run, with both built-in checkpointers used directly, behind a
-  <code>Checkpointer by</code> wrapper and behind a hand-written wrapper that
-  forwards <code>versioning</code>, while a checkpointer that declares
-  <code>LastWriterWins</code> keeps one whole turn and loses the other
-  (<code>CheckpointerContractTest</code>); <code>InMemoryCheckpointer</code> never reuses a
-  version after eviction or <code>clear</code>, so a stale save after its
-  conversation was evicted and saved again fails instead of
-  overwriting, and a run whose conversation is evicted mid-run fails
-  with KAIT-E124 saying so (<code>InMemoryCheckpointerEvictionTest</code>);
-  <code>InMemoryConversationStore</code> shares that version rule, so a stale
-  writer conflicts after its conversation was evicted and created
-  again, through the store and through both checkpointers
-  (<code>ConversationStoreContract</code>, <code>CheckpointerContractTest</code>);
-  <code>JdbcConversationStore</code> with <code>maxMessages</code> keeps the messages the
-  in-memory store would and by default every one
-  (<code>JdbcConversationStoreContract</code>), and a stored row this version
-  cannot read fails with KAIT-E217, naming the row and not its content
-  (<code>SqliteUnreadableRowTest</code>);
-  <code>JdbcConversationStore</code> keeps each conversation id's last version in
-  its high-water table, so a stale writer conflicts after the row was
-  deleted with SQL and created again, two creators after a delete get
-  one version, a cut before any statement or the commit leaves both
-  tables as they were, <code>migrateSchema()</code> moves version 1 tables or
-  leaves them whole, and tables it cannot trust are refused with
-  KAIT-E217 or KAIT-E227, on SQLite and on PostgreSQL
-  (<code>SqliteConversationVersionsTest</code>, <code>PostgresConversationVersionsTest</code>);
-  two coroutines that call <code>ConversationStoreCheckpointer</code> directly
-  after loading one version cannot both save
-  (<code>ConversationStoreCheckpointerTest</code>); a durable step is bound to its
-  <code>boundTo</code>, so a resumed call with other input, or a record without a
-  binding, fails with KAIT-E133 before the block runs or a recorded
-  result is returned, while the same input in another key order
-  resumes (<code>DurableStepBindingTest</code>); a started durable step reads as
-  unknown and is never started again, and a block's failure leaves it
-  started unless the failure says nothing took effect
-  (<code>DurableStepFailureTest</code>); under a retry policy the block runs again
-  inside its one recorded start, never after a definite failure, an
-  unknown write or a cancellation (<code>DurableStepRetryTest</code>), and never
-  after its lease is lost (<code>DurableStepLeaseTest</code>);
-  <code>reconcileCompleted</code> and <code>reconcileFailed</code> record a started step's
-  outcome as the runtime does and refuse any other step
-  (<code>ReconcileStepsTest</code>); <code>finishRun</code> ends a run, refuses one with a
-  started step, and leaves a finished one as it is (<code>FinishRunTest</code>);
-  <code>deleteFinishedRuns</code> leaves no row of a finished run in any table and
-  touches no other run (<code>SqliteFinishedRunsTest</code>,
-  <code>PostgresFinishedRunsTest</code>), and keeps a finished child of a run that
-  can still be resumed (<code>JdbcChildAgentTest</code>); an unknown write outcome thrown in a step leaves
-  it started, as does a write through the scope's tool port that
-  returns <code>Unknown</code> when the block then returns: KAIT-E123 with the
-  write's key, never Completed (<code>DurableStepUnknownWriteTest</code>), and so
-  does one in a nested <code>invoke</code>, <code>stream</code>, structured call, run scope
-  or durable step or a child coroutine of the block, also when the
-  block catches the nested run's KAIT-E123, while a write in a
-  coroutine that does not inherit the block's context is not seen
-  (<code>DurableStepNestedWriteTest</code>), including a retried write whose
-  last attempt threw <code>ToolException</code> after one that may have landed,
-  which ends Unknown, never Failed (<code>UnknownWriteOutcomeTest</code>), while
-  a nested <code>ToolException</code> write lets the step complete, a nested
-  <code>WriteRepeat.NewWrite</code> write is keyed by the nested run's id, which the
-  step record does not keep, and a Completed or Failed step makes no
-  nested model call on resume (<code>DurableStepNestedWriteTest</code>); a recorded result durableStep cannot read fails with
-  KAIT-E132 without running the step, while a hand-recorded failure
-  of any shape is rethrown; a step reconciled by hand in the
-  documented shapes resumes; a store failure while recording a
-  failure keeps the block's failure; execution-store changes are compare-and-set on the
-  run version. <code>callAfterApproval</code> never reads or changes the run's
-  state: an approval works over a state of any JSON shape, and an
-  application save while the approval is pending or after it was
-  decided keeps it (<code>ApprovalRunStateTest</code>, <code>JdbcApprovalResumeTest</code>);
-  an approval call starts its step where the handler is called, after
-  every middleware, so a middleware answer or a throw before the
-  handler records nothing and leaves the approval usable, and an
-  approval that expired while middleware ran is not used
-  (<code>ApprovalExecutingAtHandlerTest</code>); expiry is checked at the store's
-  time when an approval is read and used, whatever the agent builder's
-  deprecated clock says (<code>ApprovalStoreClockTest</code>), and a store's
-  <code>now()</code> is its clock's instant on every instance
-  (<code>ExecutionStoreContract</code>); a decider the application's approver
-  rule refuses gets <code>ApproverRefused</code> and leaves the approval pending
-  on every store (<code>ExecutionStoreContract</code>), and an approval decided
-  by such a decider is not used while a denial stays final
-  (<code>ApproverRuleTest</code>); a recorded approval step's result goes only
-  to a call with its approval's binding, another tenant, domain
-  version or principal gets <code>ApprovalBindingMismatch</code> and no result,
-  also for a step left started (<code>ApprovalReplayBindingTest</code>,
-  <code>Alpha1AuditApprovalReplayTest</code>); a second resumer while the
-  first process holds an approval step's lease gets <code>StepRunning</code> and
-  the tool runs once, after the lease ended it gets an unknown outcome
-  and the first process does not run the tool, and a step started
-  without a lease is unknown at once (<code>ApprovalLeaseTest</code>, and over
-  two JDBC store instances <code>JdbcApprovalResumeTest</code>); a handler still
-  running at its lease end, of an approval call, of a turn's approved
-  write and of a turn's plain write under the default lease, is
-  cancelled at that instant of the store's time, started once, never
-  lands, leaves its step started and is reported unknown, to the
-  owner and to a second resumer after the lease, while a handler that
-  finishes inside its lease is recorded as before (<code>LeaseDeadlineTest</code>);
-  a handler that catches its cancellation at the lease end and throws,
-  or blocks its thread past the lease end and returns, ends unknown,
-  starts once, leaves its step started and is reported unknown to a
-  second resumer (<code>LeaseEndOutcomeTest</code>);
-  and a <code>toolTimeoutMiddleware</code> shorter than the lease ends the call
-  first with its own unknown outcome (<code>ToolTimeoutUnderLeaseTest</code>); a lease in a
-  started step's intent reads back on another instance and is timed
-  by the store's time (<code>ExecutionStoreContract</code>),
-  and a step result the application recorded by hand is read
-  whatever its shape, <code>completeStep</code> as a success and <code>failStep</code> as a
-  failure;
-  stores load a run's approvals in request order and <code>saveRun</code> never
-  changes them (<code>ExecutionStoreContract</code>); a started step's
-  <code>startedAt</code> is null or the store clock's instant at the start
-  (<code>ExecutionStoreContract</code>); a JDBC store whose connection is lost at
-  any statement of the transaction that records a step's outcome, or
-  after its commit, records it once on a new connection without running
-  the work again, and after three tries the caller gets KAIT-E143 and
-  the step stays started (<code>SqliteConnectionLossTest</code>,
-  <code>PostgresConnectionLossTest</code>, which also ends the server session);
-  both built-in stores fill <code>startedAt</code>, the
-  JDBC store to the millisecond and also from a row the database
-  stamped (<code>InMemoryExecutionStoreContractTest</code>,
-  <code>JdbcExecutionStoreContract</code>); a JDBC store without a clock reads
-  its time from the database and one with a clock from the clock
-  (<code>JdbcExecutionStoreContract</code>); a scope creates a missing
-  run with the state <code>{}</code> and its durable steps never change the
-  state (<code>DurableStepTest</code>). A turn of the experimental <code>start</code> pauses
-  before a write that needs a person, with every pending approval of
-  the step listed in call order, the step's reads run and none of its
-  writes; <code>resume</code> starts each approved write once, in call order,
-  gives a rejection's message to the model as the call's result, never uses an
-  approval that expired or one decided by someone the approver rule
-  refuses, asks a fresh approval for changed arguments under the same
-  call id, lets one of two resumers start the write and gives the other
-  <code>StepRunning</code>, and after a process stopped with the write's start
-  recorded answers <code>StepRunning</code> while the lease is live and
-  <code>StepOutcomeUnknown</code> after it, never running the write again; a fresh
-  agent instance resumes it over the same in-memory store
-  (<code>TurnApprovalTest</code>) and over a fresh JDBC store on the same database
-  (<code>SqliteTurnResumeTest</code>, <code>PostgresTurnResumeTest</code>); <code>pendingApprovals</code>
-  lists a paused turn's undecided, unexpired approvals with their
-  arguments and writes nothing, <code>decide</code> records an approval without
-  running anything, records a rejection's denial with its message so a
-  fresh agent instance's <code>resume</code> gives it to the model, refuses a
-  decider the rule refuses with nothing recorded, and both answer
-  another owner's run and a missing one with <code>RunNotFound</code> and a
-  finished one with <code>RunFinished</code> (<code>TurnDecisionTest</code>); an approver
-  the rule accepts lists a pending approval with its arguments and
-  decides it without being the owner, the owner's resume then runs the
-  write once, a refused principal, a missing run and an unknown
-  approval id are the same <code>RunNotFound</code> with nothing recorded, the
-  same decision twice counts once and a contrary one is
-  <code>ApprovalDecided</code> (<code>TurnApproverTest</code>); a second resumer whose run
-  the first finished and the in-memory store evicted meanwhile gets
-  <code>RunNotFound</code> and the write runs once, and a run id used again after
-  eviction never gets a version the evicted run had
-  (<code>EvictedRunResumeTest</code>, and through <code>removeFinishedRun</code>
-  <code>ExecutionStoreContract</code>); <code>streamTurn</code>
-  ends with the same turn, <code>invoke</code> and <code>stream</code> refuse such a step
-  with KAIT-E135 before any of its tools runs, and <code>Tool.admit</code>,
-  <code>ManagedTool.call</code> and <code>asUnmanagedPort</code> never run such a tool:
-  only a runtime admits it, through a protected <code>Agent</code> member
-  (<code>TurnApprovalTest</code>). Every approval of a step is settled before its
-  first write, and a binding that changed refuses the step or the call
-  (<code>TurnStepBindingsTest</code>); decisions are checked together, never write
-  the run's state and leave a concurrent write's record intact
-  (<code>TurnDecisionsTest</code>); a moved conversation or another checkpointer
-  kind refuses the resume before any write (<code>TurnConversationTest</code>), and
-  so does another tool setup (<code>TurnChangedAgentTest</code>); only the owner
-  resumes, and another owner gets what an unknown run gets
-  (<code>TurnOwnerTest</code>); an approver's changed arguments of a tool
-  declared editable run in place of the model's, once, with the
-  idempotency key and step intent of the changed call and a note to the
-  model, the tool's <code>allow</code> check and the agent's restrictions decide
-  the changed call, a tool not declared editable, another tool's input
-  and arguments that do not decode are KAIT-E140 with nothing recorded,
-  an edit after expiry is <code>ApprovalExpired</code>, arguments that move the
-  call to another domain version are refused where the call runs, an
-  edit recorded while a resume settles the step runs on its next pass,
-  a later step reusing the call id asks a fresh approval, a started
-  step whose intent names other arguments than the approval permits is
-  never read back, and a resume after the changed call started runs
-  neither call (<code>TurnApprovalEditTest</code>); <code>finishExpiredTurns</code> finishes
-  a waiting turn whose approvals all expired past the grace, decided
-  or not, once, after which resume, decide and decisions get
-  <code>RunFinished</code>, and leaves a turn inside the grace, one with a live
-  approval (which is then decided and used once), a running turn, one
-  with a started call, a run that is not a turn and a turn a resume
-  moved after the sweep read it (<code>ExpiredTurnSweepTest</code>), and finishes a
-  turn that waits for a child agent's approval with the runs below it
-  (<code>ChildAgentApprovalTest</code>), two
-  processes sweeping at once finish each turn once
-  (<code>SqliteTurnResumeTest</code>, <code>PostgresTurnResumeTest</code>), and the
-  interface's default <code>listApprovals</code> lists what the in-memory store
-  lists (<code>DefaultApprovalListingTest</code>), which every store lists by
-  expiry, paged and filtered, an expired one read as expired, and
-  every store that issues references gives each approval its own,
-  revealing nothing and resolved on every instance
-  (<code>ExecutionStoreContract</code>); every view of a pending approval carries
-  the store's reference, the agent resolves it, and another store's or
-  an evicted run's resolves to nothing (<code>TurnApprovalReferenceTest</code>); a pause reaches no <code>afterAgent</code>
-  (<code>TurnHooksTest</code>); limits, usage and provider attempts count the
-  whole turn (<code>TurnLimitsTest</code>); damaged or older state, an unknown
-  approval and a missing store are coded refusals (<code>TurnErrorsTest</code>);
-  a turn that ends drops its history from the run's state
-  (<code>TurnDataTest</code>); and only the runtime creates turn types, with
-  <code>streamResume</code> and an expired approval reading <code>Rejected</code> on the
-  stream and in history alike (<code>TurnNamesTest</code>). The JDBC stores pass their contracts on PostgreSQL under
-  read committed, repeatable read and serializable, where a database
-  abort for contention becomes the same version conflict, and on
-  SQLite with a held lock; the JDBC store refuses to decide an
-  approval of a finished run; <code>createSchema()</code> refuses tables of
-  another shape or schema version with KAIT-E217; two JVMs racing one
-  durable step get one effect per run, and a step killed mid-block
-  stays Started and is not run again (<code>TwoProcessTest</code>, which also
-  records that a plain run-scope call of a write with a key function
-  runs again after a kill); a reconciler that fails a step while its
-  owner, on another data source, is still in the block keeps its
-  Failed record, the owner's effect happens and its record is refused
-  with KAIT-E126 <code>StaleVersion</code>, and a retry under a new step version
-  with the same key gets the first booking back from a system that
-  deduplicates (<code>SqliteLiveOwnerReconcileTest</code>,
-  <code>PostgresLiveOwnerReconcileTest</code>). Under a run lease one worker holds
-  a run at a time and the next lease is numbered one higher; renewals
-  change no version; a paused worker that lost its lease records
-  nothing, not even an identical outcome, and its late release keeps
-  the successor's lease; a refused renewal or a silent watchdog
-  cancels the work; changes from outside the lease are refused while
-  approval decisions are not; a run created outside any lease cannot
-  be leased (<code>InMemoryRunLeasesTest</code>, <code>SqliteRunLeasesTest</code>,
-  <code>PostgresRunLeasesTest</code>); a change that waited past the lease end on
-  the database's time rolls back, <code>migrateSchema()</code> moves version 4
-  tables to 5 keeping every run, and an enrolled run never enters a
-  step started before (the JDBC classes); two JVMs leasing one run run
-  its step once, and a process killed after acquiring, after the
-  start, after the effect or after the outcome is followed by one that
-  runs an absent step once and never a started one (<code>TwoProcessTest</code>);
-  a later lease never enters a step an earlier one left started, a
-  lost lease leaves the step started and calls no tool, and a scope
-  kept past its lease does not borrow the next (<code>DurableStepLeaseTest</code>);
-  a fatal error or a throw after an unknown write leaves the step
-  started (<code>DurableStepSettlementTest</code>). Tenant context alone does not namespace history —
-  namespaced conversation ids do (see
-  <a href="../production/">Production controls</a>).
-  A child agent's delegation is stopped after each store write in turn:
-  the child's write runs at most once, neither model is asked again for
-  a recorded answer, usage is charged once (<code>ChildAgentTest</code>, and over
-  SQLite and PostgreSQL <code>JdbcChildAgentTest</code>); a parent whose lease
-  ended cannot settle its child; the child's approval is shown and
-  decided once through the root, also from a grandchild
-  (<code>ChildAgentApprovalTest</code>); the parent's attempt cap (64 for the tree by default), budget and the
-  earlier of the two time limits hold over the child
-  (<code>ChildAgentLimitsTest</code>); failures, cancellation, unknown writes and a
-  deleted child leave no child settled twice (<code>ChildAgentFailureTest</code>);
-  a decision for a child that ended, is gone or is held by another
-  worker is answered from the parent's own stored state, a parent that
-  finished is still <code>RunFinished</code>, and no write runs twice
-  (<code>EndedDelegationTest</code>, over SQLite and PostgreSQL
-  <code>JdbcChildAgentTest</code>, on the turn routes <code>ChildAgentRoutesTest</code>);
-  streamed events carry the child's run id and one <code>Turn</code> ends the
-  stream (<code>ChildAgentStreamTest</code>, <code>ChildAgentRoutesTest</code>). A turn
-  refused with 401 or 403 sends the same messages on resume, its attempts
-  add up over resumes, and a stop around the history save or among the
-  <code>afterAgent</code> hooks repeats neither; a write with an unknown outcome is
-  reconciled before a failed model call is resumed (<code>TurnRecoveryTest</code>);
-  format 5 of the turn state is pinned and formats 2, 3 and 4 still read
-  (<code>TurnFormatThreeTest</code>, <code>ConditionalApprovalTest</code>,
-  <code>ShortenedHistoryTest</code>); an <code>onlyWhen</code>
-  condition is asked once per call, its kept answer holds in the next
-  process after it flipped, a condition that throws needs a person, and
-  a call <code>allow</code> denies is not asked about (<code>ConditionalApprovalTest</code>).</li>
-<li>E: a <code>perTool</code> timeout for a name that is no tool logs one WARN
-  naming it, and names that are all tools log nothing
-  (<code>ToolTimeoutMiddlewareNamesTest</code>); guardrails trip before any model
-  call on input and never leak the checked text, and in a run scope check the latest user message
-  of each model port call; a listener sees a run scope start and end;
-  a strategy written only on a run scope's raw ports (streamed draft,
-  critique with one tool round, streamed revise) is stopped by the
-  input guardrail, a third-party beforeModel policy, budget (KAIT-E111),
-  deadline (KAIT-E103), attempt cap (KAIT-E102) and cancellation, and
-  its listener boundaries and ordered events arrive; listener failures do not change the run unless
-  mandatory; listener records carry their run id and each tool call's
-  outcome, the write's own also outside a middleware that rewrites it,
-  and a delegation that pauses is told once, when it ends
-  (<code>ListenerPausedDelegationTest</code>); the output limit keeps a completed write successful and
-  never asks for it again; summarization keeps tool pairs together; middleware model
-  calls are metered like loop calls, and a tool's <code>KaitRun.callModel</code>
-  call is metered but skips <code>wrapModelCall</code> (<code>CallModelBypassTest</code>).
-  Parallel model port calls all complete once they passed the budget
-  check, so both budgets overshoot by the calls in flight and by one
-  call when calls are sequential, while the model and tool call
-  limits, the attempt cap and the deadline are not overshot
-  (<code>ParallelCallBoundsTest</code>). <code>withBudget</code> and <code>budgetMiddleware</code> trip
-  on token and cost limits past <code>Int.MAX_VALUE</code> tokens, and a run's
-  usage saturates there (<code>BudgetPastIntRangeTest</code>).</li>
-<li>F: <code>Retry-After</code> is read as ASCII delay seconds, with decimals too,
-  after <code>retry-after-ms</code>, or as one of the three HTTP date forms with a matching weekday and real day, to the
-  millisecond, kept on a 5xx and a 429 rate limit and dropped on a
-  client error, a quota 429 or a repeated header, and a redacted
-  certificate failure keeps its type and is not retried
-  (<code>OpenAiRetryAfterTest</code>); a reply, stream event or error body over
-  its limit ends the call (<code>ProviderReplyLimitsTest</code>), and so does a
-  connection silent for its limit, before the answer or inside a
-  stream, while a stream that keeps sending outlives it
-  (<code>SilentConnectionTimeoutTest</code>); each call logs the provider's
-  request id and names Kait in <code>User-Agent</code>
-  (<code>ProviderCallIdentityTest</code>); request shapes for both API modes; mid-stream failure throws a
-  typed provider error; error bodies are redacted and bounded; an
-  in-body string error code is not a status, a deterministic one is
-  not retried, and an in-body rate limit is a rate-limit error; an
-  exhausted quota (<code>insufficient_quota</code>), in an HTTP 429, a 200 body or
-  a stream, is a provider error that is never retried, in both APIs;
-  cancelling while an error body is read stays a cancellation, never a
-  provider error; each <code>extraBody</code> field replaces Kait's default for it
-  whole, and never the model, stream, messages, tools or format the
-  request fills (<code>OpenAiRequestOptionsTest</code>). A streamed tool call
-  keeps the first non-empty id and name in both API modes, a repeated
-  or emptied one changes neither, whole arguments repeated in Chat
-  Completions deltas concatenate and are rejected, never executed,
-  and a Responses call without <code>call_id</code> takes its item id; a Chat
-  Completions delta without <code>index</code> continues the current call unless
-  it carries another id, alone, in one chunk with others, or mixed
-  with indexed deltas, and a Responses event found only by output
-  index or by neither key joins the call it belongs to
-  (<code>OpenAiStreamToolCallDeltaTest</code>).</li>
-<li>G: a write that ran past <code>toolCallTimeout</code> answers 409
-  <code>unknown_outcome</code>, never retryable, and a read 504 <code>tool_timeout</code>
-  (<code>ToolCallTimeoutHttpTest</code>); a denied call goes back to the model
-  and the JSON route answers 200, and it answers 403 <code>tool_denied</code> when
-  the agent throws on tool errors (<code>ErrorStatusMappingTest</code>);
-  the same client conversation id is isolated per authenticated
-  principal, and the anonymous namespace cannot collide with a
-  principal; a missing or blank conversation id is stateless; the
-  documented error table matches the route mapping, and a provider
-  error with status 429 is not retryable; once a write tool's handler
-  ran in the request no failure is retryable on the JSON or SSE route,
-  while one after only a read stays retryable (<code>KtorErrorTableTest</code>,
-  <code>RetryableAfterWriteTest</code>, <code>Alpha1AuditRetryableAfterWriteTest</code>); the stream route answers 200
-  and reports a run failure before any model call as its <code>error</code>
-  event (<code>SseTerminalErrorExactJsonTest</code>); a full
-  registry answers 503 <code>run_capacity</code> with a <code>Retry-After</code> of 1 to 5
-  seconds (<code>ErrorCorrelationTest</code>), a registry closed when the server
-  stops lets a started write finish, and a custom route can address
-  an anonymous run; a run started by a request inside <code>withBudget</code> is
-  stopped by that budget (<code>RunObservationTest</code>), as is a registry run
-  started inside one after the block returned (<code>RunRegistryTest</code>); the JSON response carries the id of the run that
-  answered; the token, tool, custom and completed SSE events and the
-  chat request JSON are pinned byte for byte, and the error body is
-  pinned as <code>KaitErrorResponse</code> JSON but not as an SSE <code>error</code> event.
-  Unknown chat request fields are ignored, and no 400 body for a
-  malformed, mistyped or incomplete request carries serializer wording
-  (<code>ChatBodyErrorJsonTest</code>). The turn routes pause, list, decide and
-  resume a turn over JSON and SSE with the write run once; another
-  principal's turn and a missing one get the same 404 body on every
-  route; a <code>by</code> in the decision body is ignored and a decider the rule
-  refuses gets 403 with nothing recorded; a rejection's message reaches
-  the model on a later resume request; a second resume of a finished
-  turn is 409 <code>run_finished</code>, says to read the conversation before
-  sending again, and runs nothing; a request without a
-  principal is 401 with <code>allowAnonymous</code> set; and the documented
-  turn conflict table matches the mapping, none retryable after a write
-  (<code>TurnRoutesTest</code>, <code>KtorErrorTableTest</code>). A rate limit or run timeout
-  on start keeps the turn, is not retryable and says to resume, and the
-  resume goes on; a rate limit on resume before a write stays
-  retryable and the repeated resume goes on; a rate limit after an
-  approved write ran is not retryable on the route and its stream
-  form, says a write ran, and the later resume answers from the record
-  with the write run once; a tool timeout that finished the turn is not
-  retryable and says to start a new turn (<code>TurnRoutesRetryableTest</code>).
-  A manager the rule accepts
-  lists and approves by <code>approvalRef</code> and the requester's resume pays
-  once; the requester is refused on both routes and the approval stays
-  pending; an outsider gets the same 404 body as a missing turn or an
-  unknown reference on both approver routes, without arguments; and
-  with <code>tenantOf</code> the same principal id in two tenants never reaches
-  the other's turn, and an <code>approvalRef</code> that leaked to another tenant
-  is the missing-reference 404 there on both approver routes, for a
-  principal the rule would accept, with the approval left pending;
-  the <code>approvalRef</code> is the store's reference, which reveals no run id,
-  step, tool, principal, tenant, approval id or arguments, another
-  store's is 404, and a decision through one approval's reference for
-  another is 400; an accepted approver's items carry <code>requestedBy</code> and
-  <code>domainVersion</code>, and no answer to the owner or an outsider does
-  (<code>TurnApproverRoutesTest</code>).
-  The structured output route answers the registered type with its
-  run id and reported usage and no text, whatever schema the client
-  sends; repairs an invalid reply inside one run with one history
-  save; never calls the model for a rejected request, a missing
-  identity or a failing context resolver; answers a reply that stays
-  invalid 502 <code>KAIT-E105</code> without the model text; keeps a timeout or a
-  failing serializer after a write not retryable without running
-  anything twice; sends nothing after a disconnect at any await; and
-  runs a repeated request again, so only a business key keeps one
-  effect (<code>StructuredOutputRouteTest</code>). Two routes racing on one
-  JDBC conversation save once and answer the other 409 <code>KAIT-E124</code>
-  with one model call each (<code>SqliteStructuredOutputRaceTest</code>; the
-  PostgreSQL form only with <code>KAIT_TEST_POSTGRES_URL</code>).</li>
-<li>H: a server's <code>readOnlyHint</code> never makes a tool read-only;
-  undeclared imported tools are write-gated and deny by default;
-  nested schemas survive import and export; a tool removed on the
-  server fails closed; an imported write the server answers with an
-  error is <code>Failed</code>, and one whose call throws is <code>Unknown</code>; an
-  exported tool answers a failure other than a denial or
-  <code>ToolException</code> without its message (<code>McpImportExportEdgeTest</code>); a pinned
-  import compares the UTF-8 bytes of each description with its pin,
-  lists the server's tools once, refuses the whole import on one
-  missing or changed tool without quoting the server, and leaves a
-  pinned write denied by default (<code>PinnedMcpToolsTest</code>); an imported
-  write with an approval pauses the turn with the arguments the model
-  sent and reaches the server once, after the approval
-  (<code>McpApprovalTest</code>); a result's image, audio and resource blocks are
-  named to the model, one line for each kind, without their content
-  (<code>McpDroppedContentTest</code>); a call ends at <code>callTimeout</code>, or at the
-  SDK's minute without one, and a write that runs over ends Unknown
-  (<code>McpPeerTest</code>); an exported tool carries <code>readOnlyHint</code>, and one
-  that needs a person's approval is refused at setup with nothing
+<li>A:<ul>
+<li><code>providerFailure</code> keeps the status, message, cause and the provider's wait, zero included, and refuses a negative
+  one (<code>ProviderRetryHintTest</code>).</li>
+<li>Every <code>readTool</code> and <code>writeTool</code> form carries its own <code>timeout</code>, and one outside 1 millisecond to 24 hours fails
+  with KAIT-E216 (<code>ToolTimeoutDeclarationTest</code>).</li>
+<li><code>@Description</code> text reaches a property's schema, nullable and value-class ones too, and two types that differ only
+  in it do not share a schema (<code>DescriptionTest</code>).</li>
+<li>The 17 exception classes <code>ErrorCodesTest</code> lists carry a stable code in their band, and their messages start with
+  that code once.</li>
+<li>What a stack trace prints ends with the address of the code's entry in <a href="../errors/">errors</a>, and the message does
+  not have it.</li>
+<li>The other 8 <code>KaitException</code> subclasses (<code>ConversationVersionConflictException</code>, <code>ExecutionConflictException</code>,
+  <code>DurableStepFailedException</code>, <code>RunEventGapException</code>, <code>RunStartConflictException</code>, <code>RunCancelledException</code>,
+  <code>RunCapacityException</code>, <code>StoreConnectionException</code>) are not in that list.</li>
+<li>Unknown content parts round-trip and malformed envelopes fail loudly.</li>
+<li>The canonical argument hash is key-order independent.</li>
+<li>An approval permits only its exact binding (run, step, tool, hash, principal, tenant, domain version) before
+  expiry.</li>
+<li><code>withBudget</code> and <code>TokenPricing</code> reject invalid limits.</li>
+<li><code>Usage</code>, <code>TokenPricing</code> and <code>ToolSpec</code> compare by value.</li>
+<li><code>Usage</code> sums and <code>totalTokens</code> saturate at <code>Int.MAX_VALUE</code> (<code>UsageSaturationTest</code>).</li>
+<li>A tool result's outcome follows <code>isError</code> unless set explicitly.</li>
+<li>The stable inline structured <code>invoke</code> compiles to no experimental declaration.</li>
+<li>Stored history, tool calls and event envelopes keep their exact JSON, and messages, events (envelope aside),
+  decisions, retry policies and execution-store records keep their equality and <code>toString</code>.</li>
+<li>Each <code>with</code> function changes only its field, and an event's returns it unstamped.</li>
+<li>A second tool with a registered name fails with KAIT-E216 on every registration path.</li>
+<li>An external write with no idempotency key choice fails with KAIT-E211 and one retried under <code>repeat =
+  WriteRepeat.NewWrite</code> with KAIT-E209, and a write declared with <code>WriteRepeat.NewWrite</code> derives no key at
+  admission.</li>
+</ul>
+</li>
+<li>B:<ul>
+<li><code>createAgent(model) { }</code> builds what setting <code>model</code> in the block does, with and without a typed context
+  (<code>CreateAgentWithModelTest</code>).</li>
+<li>The loop bounds steps, provider attempts, retries and timeouts, and only the bound that created a timeout reports
+  it as KAIT-E103.</li>
+<li>A caller's <code>withTimeout</code> passes through unchanged (<code>DeadlineOwnershipTest</code>). One inside a hook, a middleware or a
+  <code>ChatModel</code> fails the run with an ordinary exception that has the timeout as its cause (<code>CallbackTimeoutTest</code>,
+  <code>WhoCancelledTest</code>).</li>
+<li>The message of KAIT-E103 names the model call or the tool it cut off, the first started of several, and no
+  argument (<code>RunTimeoutInFlightTest</code>).</li>
+<li>Each retry waits within the upper half of a window doubling to its cap, for any seed and without overflow
+  (<code>RetryDelayTest</code>).</li>
+<li>A provider's <code>Retry-After</code> on a 429 or 5xx is waited exactly, 0 included, and never makes a 400, 401, quota 429 or
+  vetoed failure retryable. The provider's own <code>x-should-retry</code> answer overrides the status rule both ways within
+  <code>maxRetries</code> (<code>ProviderRetryAfterTest</code>, <code>OpenAiRetryAfterTest</code>).</li>
+<li>408 and 409 are retried. A wait over <code>maxRetryAfter</code> or past the end of the run is not started: the call ends at
+  once with the provider's error and the earlier attempts suppressed on it (<code>RetryEndTest</code>).</li>
+<li>A listener, write recorder or stream collector that never returns holds a cancelled call for at most 10 seconds
+  (<code>StuckCollectorTest</code>).</li>
+<li>Protocol, certificate and interrupted-I/O failures, nested or not, and a 503 after a streamed token make one
+  attempt with no wait (<code>RetryVetoTest</code>).</li>
+<li>Invalid retry settings fail with KAIT-E214 and invalid builder settings with KAIT-E216.</li>
+<li>Stamping never mutates a shared event.</li>
+<li>Hooks and <code>reask</code> cannot resurrect rejected text into history.</li>
+<li>Structured repair never re-executes tools.</li>
+<li>A structured reply skips leading brace groups that do not decode, nested, fenced or with braces in strings, while
+  a JSON object after the decoded one stays several objects (<code>StructuredOutputCheckTest</code>).</li>
+<li>Cancelling a stream cancels the model call and running tools, delivers no <code>ToolFinished</code> for a read or write still
+  running, and ends the run <code>Cancelled</code> (<code>StreamCollectorCancellationTest</code>).</li>
+<li>A write starts only after the collector's emit of its <code>ToolStarted</code> returned, and each parallel write after its
+  own. It never starts when the collector is cancelled first. This is checked in 200 cancelled streams with fast
+  and slow collectors (<code>StreamWriteHandshakeTest</code>).</li>
+<li>A run may be cancelled, or pass its timeout, while a handler, an <code>allow</code> check, an <code>onlyWhen</code> rule, a hook, a
+  middleware or a model call blocks its thread. Such a run starts no other handler, rule, read step, retry, hook or
+  model request. It saves no answer but counts its tokens. It keeps the outcome of a write that returned, which a
+  resume counts once against a tool call limit. This is checked from <code>invoke</code>, <code>stream</code>, <code>start</code>, <code>resume</code>, a child
+  agent, a call after approval and a run scope's ports, under no bound, a <code>toolCallTimeout</code> or the tool's own
+  <code>timeout</code> (<code>BlockingCancelTest</code> and its two subclasses).</li>
+<li>A custom stream that ends without a finish reason completes as <code>Stop</code> (<code>StreamCorrectnessTest</code>).</li>
+<li>A run scope's streamed model port call goes through the same wrap chain, budget checks, deadline,
+  <code>modelCallTimeout</code> and attempt cap. It is not retried after its first token, keeps the text sent before a failure,
+  makes a new model call at the next step on each collection, and is cancelled with its collector.</li>
+<li>A port that only completes streams its whole reply as one chunk.</li>
+<li>A run scope runs beforeAgent once before its block and afterAgent once after it with Completed, Failed, Cancelled
+  or a timeout, as the loop does.</li>
+<li>Each port model call runs between beforeModel and afterModel, whose reask asks again in the same call and step up
+  to <code>maxReasks</code>.</li>
+<li>A child scope runs its own beforeAgent and afterAgent under its run id and shares usage, steps and the deadline.</li>
+<li>A run scope's event collector gets tool events for port tool calls and tokens for streamed port calls, child
+  scopes included. They come one at a time under the root run id in one gapless sequence, with no terminal event.</li>
+<li>Nested runs send it nothing.</li>
+</ul>
+</li>
+<li>C:<ul>
+<li>Denials never execute.</li>
+<li>Malformed tool arguments never execute.</li>
+<li>A call to an unknown tool names the tools of that request, in its order and capped, never one hidden from the
+  model. This holds in the loop, a run scope's port, an unmanaged port and a resumed turn. The refusal of a call to a
+  tool that this request did not offer names them too (<code>UnknownToolTextTest</code>).</li>
+<li>Arguments over the size or depth limit never execute, whichever model sent them, and are refused by a run scope's
+  port, a managed tool and an approval too (<code>ToolCallArgumentLimitsTest</code>).</li>
+<li>Under <code>toolCallTimeout</code>, a read that runs over retries and answers inside one call. A late return or throw, even
+  from a blocking handler, is dropped. A write without <code>Transient</code> runs once and ends KAIT-E123 with a KAIT-E113
+  cause and its step started. A write with it repeats with the same key. The run timeout at the same instant, a
+  cancelled caller, a lease ending at the same instant and a handler's own timeout all keep their own outcome. A
+  write that returned as its caller left is completed within the bound and unknown past it (<code>ToolCallTimeoutTest</code>;
+  on SQLite and PostgreSQL <code>JdbcToolCallTimeoutTest</code>).</li>
+<li>A tool's own <code>timeout</code> replaces <code>toolCallTimeout</code> for that tool, longer or shorter, with the same outcomes
+  (<code>ToolOwnTimeoutTest</code>).</li>
+<li>A tool's <code>Transient</code> policy does not retry a protocol, certificate or interrupted-I/O failure (<code>RetryVetoTest</code>).</li>
+<li>A tool admission runs its handler once, and a second execute fails with KAIT-E134. A retry is admitted again and
+  restricted again, so an allow check or a restriction that denies stops the retries. A write whose earlier attempt
+  may have landed then ends unknown (<code>SingleUseAdmissionTest</code>, <code>ToolAdmissionTest</code>).</li>
+<li>A retry refused because the approver rule stopped accepting the decider names them in the exception's cause, never
+  in what the model reads (<code>ToolFailureTextTest</code>).</li>
+<li>Writes run serially unless declared parallel.</li>
+<li>A started write whose outcome is unknown is reported as unknown, never as rolled back.</li>
+<li><code>wrapToolCall</code> middleware may change a call's text but not the outcome of a write that ran, nor turn an unknown
+  outcome into another, in events, durable steps and approval calls. Its result answers the call it wrapped
+  (<code>WrapToolCallOutcomeTest</code>).</li>
+<li>A typed answer the content filter cut ends the run with KAIT-E117 after one model call (<code>StructuredRepairTest</code>).</li>
+<li><code>wrapModelCall</code> middleware cannot hide a truncation or a refusal, so a truncated tool call never runs
+  (<code>WrapModelCallGuaranteeTest</code>).</li>
+<li>A tool call from a <code>Length</code> reply never runs, streamed, under <code>throwOnToolError</code>, or through a run scope's tool
+  port, and a step limit counts only the calls that ran (<code>TruncatedToolCallTest</code>).</li>
+<li>Builder settings are validated at build time, and a blank or repeated restriction name fails with KAIT-E216.</li>
+<li>A restriction that throws denies the call with a fixed reason the model sees and hands the exception to listeners
+  as the cause.</li>
+<li>Every tool port keys a write by the caller's run id, step and index, and reports a write that crashed, timed out
+  or was cancelled as unknown.</li>
+<li>A run scope's tool port refuses a tool the run did not offer, and returns error results whatever
+  <code>throwOnToolError</code> says. It rejects an operation id reused for another call (KAIT-E215). With an execution store
+  it refuses a <code>WriteRepeat.NewWrite</code> write outside <code>durableStep</code> before it runs, in one process and from two JVMs
+  (KAIT-E218). It keys a call inside <code>durableStep</code> by the step's id and version, and is capped by
+  <code>budgetMiddleware</code>.</li>
+<li>A keyed write retries with its key and ends unknown.</li>
+<li>Every <code>writeTool</code> handler takes <code>(input, context, key)</code>, and a declared key reaches it unchanged on each transient
+  retry.</li>
+<li>A write that throws an <code>Error</code> is unknown.</li>
+<li>Argument decode errors are never retried.</li>
+<li>A call over the tool-call limit is rejected.</li>
+<li>A <code>CancellationException</code> a tool throws while its run is still active is a failed read or an unknown write, in the
+  loop and in a run scope, and is not retried.</li>
+<li>Cancelling the run still cancels it.</li>
+<li>Child scopes label calls with their own run id and key them by the root scope's operation ids.</li>
+</ul>
+</li>
+<li>D:<ul>
+<li>A stale conversation save fails with KAIT-E124 and the turn is not re-run. This holds with both built-in
+  checkpointers used directly, behind a <code>Checkpointer by</code> wrapper and behind a hand-written wrapper that forwards
+  <code>versioning</code>. A checkpointer that declares <code>LastWriterWins</code> keeps one whole turn and loses the other
+  (<code>CheckpointerContractTest</code>).</li>
+<li><code>InMemoryCheckpointer</code> never reuses a version after eviction or <code>clear</code>, so a stale save after its conversation
+  was evicted and saved again fails instead of overwriting. A run whose conversation is evicted mid-run fails with
+  KAIT-E124 saying so (<code>InMemoryCheckpointerEvictionTest</code>).</li>
+<li><code>InMemoryConversationStore</code> shares that version rule, so a stale writer conflicts after its conversation was
+  evicted and created again, through the store and through both checkpointers (<code>ConversationStoreContract</code>,
+  <code>CheckpointerContractTest</code>).</li>
+<li><code>JdbcConversationStore</code> with <code>maxMessages</code> keeps the messages the in-memory store would and by default every one
+  (<code>JdbcConversationStoreContract</code>), and a stored row this version cannot read fails with KAIT-E217, naming the row
+  and not its content (<code>SqliteUnreadableRowTest</code>).</li>
+<li><code>JdbcConversationStore</code> keeps each conversation id's last version in its high-water table, so a stale writer
+  conflicts after the row was deleted with SQL and created again. Two creators after a delete get one version. A cut
+  before any statement or the commit leaves both tables as they were. <code>migrateSchema()</code> moves version 1 tables or
+  leaves them whole, and tables it cannot trust are refused with KAIT-E217 or KAIT-E227. This holds on SQLite and on
+  PostgreSQL (<code>SqliteConversationVersionsTest</code>, <code>PostgresConversationVersionsTest</code>).</li>
+<li>Two coroutines that call <code>ConversationStoreCheckpointer</code> directly after loading one version cannot both save
+  (<code>ConversationStoreCheckpointerTest</code>).</li>
+<li>A durable step is bound to its <code>boundTo</code>. A resumed call with other input, or a record without a binding,
+  therefore fails with KAIT-E133 before the block runs or a recorded result is returned. The same input in another
+  key order resumes (<code>DurableStepBindingTest</code>).</li>
+<li>A started durable step reads as unknown and is never started again, and a block's failure leaves it started unless
+  the failure says nothing took effect (<code>DurableStepFailureTest</code>).</li>
+<li>Under a retry policy the block runs again inside its one recorded start, never after a definite failure, an
+  unknown write or a cancellation (<code>DurableStepRetryTest</code>), and never after its lease is lost
+  (<code>DurableStepLeaseTest</code>).</li>
+<li>A <code>readStep</code> records only its end, and runs its block again until one is stored and never after. It tells its
+  stored failures and an end the store did not take apart (<code>ReadStepTest</code>). Both hold after a crash at every store
+  call too (<code>ReadStepCrashTest</code>). It checks its lease before the block and at the save (<code>ReadStepLeaseTest</code>), and
+  refuses a managed write in the block by every path before its allow check (<code>ReadStepWriteTest</code>). It does the same
+  over the JDBC store (<code>SqliteReadStepTest</code>, <code>PostgresReadStepTest</code>).</li>
+<li>The record of a read step, a durable step or a tool call is refused with KAIT-E133 by the readers of the other
+  kinds, and records written by 0.2.0-alpha.2 are read as before (<code>StepKindTest</code>).</li>
+<li><code>reconcileCompleted</code> and <code>reconcileFailed</code> record a started step's outcome as the runtime does and refuse any
+  other step (<code>ReconcileStepsTest</code>).</li>
+<li><code>finishRun</code> ends a run, refuses one with a started step, and leaves a finished one as it is (<code>FinishRunTest</code>).</li>
+<li><code>deleteFinishedRuns</code> leaves no row of a finished run in any table and touches no other run
+  (<code>SqliteFinishedRunsTest</code>, <code>PostgresFinishedRunsTest</code>), and keeps a finished child of a run that can still be
+  resumed (<code>JdbcChildAgentTest</code>).</li>
+<li>An unknown write outcome thrown in a step leaves it started. So does a write through the scope's tool port that
+  returns <code>Unknown</code> when the block then returns: KAIT-E123 with the write's key, never Completed
+  (<code>DurableStepUnknownWriteTest</code>).</li>
+<li>An unknown write in a nested <code>invoke</code>, <code>stream</code>, structured call, run scope or durable step or a child coroutine
+  of the block leaves the step started too, even when the block catches the nested run's KAIT-E123. A write in a
+  coroutine that does not inherit the block's context is not seen (<code>DurableStepNestedWriteTest</code>).</li>
+<li>A retried write whose last attempt threw <code>ToolException</code> after one that may have landed is an unknown write too:
+  it ends Unknown, never Failed (<code>UnknownWriteOutcomeTest</code>).</li>
+<li>A nested <code>ToolException</code> write lets the step complete. A nested <code>WriteRepeat.NewWrite</code> write is keyed by the
+  nested run's id, which the step record does not keep. A Completed or Failed step makes no nested model call on
+  resume (<code>DurableStepNestedWriteTest</code>).</li>
+<li>A recorded result durableStep cannot read fails with KAIT-E132 without running the step, while a hand-recorded
+  failure of any shape is rethrown.</li>
+<li>A step reconciled by hand in the documented shapes resumes.</li>
+<li>A store failure while recording a failure keeps the block's failure.</li>
+<li>Execution-store changes are compare-and-set on the run version.</li>
+<li><code>callAfterApproval</code> never reads or changes the run's state. An approval works over a state of any JSON shape, and
+  an application save while the approval is pending or after it was decided keeps it (<code>ApprovalRunStateTest</code>,
+  <code>JdbcApprovalResumeTest</code>).</li>
+<li>An approval call starts its step where the handler is called, after every middleware, so a middleware answer or a
+  throw before the handler records nothing and leaves the approval usable. An approval that expired while middleware
+  ran is not used (<code>ApprovalExecutingAtHandlerTest</code>).</li>
+<li>Expiry is checked at the store's time when an approval is read and used, whatever the agent builder's deprecated
+  clock says (<code>ApprovalStoreClockTest</code>), and a store's <code>now()</code> is its clock's instant on every instance
+  (<code>ExecutionStoreContract</code>).</li>
+<li>A decider the application's approver rule refuses gets <code>ApproverRefused</code> and leaves the approval pending on every
+  store (<code>ExecutionStoreContract</code>), and an approval decided by such a decider is not used while a denial stays final
+  (<code>ApproverRuleTest</code>).</li>
+<li>A recorded approval step's result goes only to a call with its approval's binding. Another tenant, domain version
+  or principal gets <code>ApprovalBindingMismatch</code> and no result, even for a step left started
+  (<code>ApprovalReplayBindingTest</code>, <code>Alpha1AuditApprovalReplayTest</code>).</li>
+<li>A second resumer while the first process holds an approval step's lease gets <code>StepRunning</code>, and the tool runs
+  once. After the lease ended it gets an unknown outcome, and the first process does not run the tool. A step
+  started without a lease is unknown at once (<code>ApprovalLeaseTest</code>, and over two JDBC store instances
+  <code>JdbcApprovalResumeTest</code>).</li>
+<li>A handler still running at its lease end is cancelled at that instant of the store's time. It is started once,
+  never lands and leaves its step started. It is reported unknown, to the owner and to a second resumer after the
+  lease. This holds for the handler of an approval call, of a turn's approved write and of a turn's plain write
+  under the default lease. A handler that finishes inside its lease is recorded as before (<code>LeaseDeadlineTest</code>).</li>
+<li>A handler that catches its cancellation at the lease end and throws, or blocks its thread past the lease end and
+  returns, ends unknown. It starts once, leaves its step started and is reported unknown to a second resumer
+  (<code>LeaseEndOutcomeTest</code>).</li>
+<li>A <code>toolTimeoutMiddleware</code> shorter than the lease ends the call first with its own unknown outcome
+  (<code>ToolTimeoutUnderLeaseTest</code>).</li>
+<li>A lease in a started step's intent reads back on another instance and is timed by the store's time
+  (<code>ExecutionStoreContract</code>).</li>
+<li>A step result the application recorded by hand is read whatever its shape, <code>completeStep</code> as a success and
+  <code>failStep</code> as a failure.</li>
+<li>Stores load a run's approvals in request order and <code>saveRun</code> never changes them (<code>ExecutionStoreContract</code>).</li>
+<li>A started step's <code>startedAt</code> is null or the store clock's instant at the start (<code>ExecutionStoreContract</code>).</li>
+<li>A JDBC store whose connection is lost at any statement of the transaction that records a step's outcome, or after
+  its commit, records it once on a new connection without running the work again. After three tries, the caller gets
+  KAIT-E143 and the step stays started (<code>SqliteConnectionLossTest</code>, <code>PostgresConnectionLossTest</code>, which also ends
+  the server session).</li>
+<li>Both built-in stores fill <code>startedAt</code>, the JDBC store to the millisecond and also from a row the database stamped
+  (<code>InMemoryExecutionStoreContractTest</code>, <code>JdbcExecutionStoreContract</code>).</li>
+<li>A JDBC store without a clock reads its time from the database and one with a clock from the clock
+  (<code>JdbcExecutionStoreContract</code>).</li>
+<li>A scope creates a missing run with the state <code>{}</code> and its durable steps never change the state
+  (<code>DurableStepTest</code>).</li>
+<li>A turn of the experimental <code>start</code> pauses before a write that needs a person, with every pending approval of the
+  step listed in call order, the step's reads run and none of its writes.</li>
+<li><code>resume</code> starts each approved write once, in call order, and gives a rejection's message to the model as the
+  call's result. It never uses an approval that expired or one decided by someone the approver rule refuses, and
+  asks a fresh approval for changed arguments under the same call id. It lets one of two resumers start the write
+  and gives the other <code>StepRunning</code>. After a process stopped with the write's start recorded, it answers
+  <code>StepRunning</code> while the lease is live and <code>StepOutcomeUnknown</code> after it, never running the write again.</li>
+<li>A fresh agent instance resumes the turn over the same in-memory store (<code>TurnApprovalTest</code>) and over a fresh JDBC
+  store on the same database (<code>SqliteTurnResumeTest</code>, <code>PostgresTurnResumeTest</code>).</li>
+<li><code>pendingApprovals</code> lists a paused turn's undecided, unexpired approvals with their arguments and writes nothing.
+  <code>decide</code> records an approval without running anything, records a rejection's denial with its message so a fresh
+  agent instance's <code>resume</code> gives it to the model, and refuses a decider the rule refuses with nothing recorded.
+  Both answer another owner's run and a missing one with <code>RunNotFound</code> and a finished one with <code>RunFinished</code>
+  (<code>TurnDecisionTest</code>).</li>
+<li>An approver the rule accepts lists a pending approval with its arguments and decides it without being the owner,
+  and the owner's resume then runs the write once. A refused principal, a missing run and an unknown approval id are
+  the same <code>RunNotFound</code> with nothing recorded. The same decision twice counts once and a contrary one is
+  <code>ApprovalDecided</code> (<code>TurnApproverTest</code>).</li>
+<li>A second resumer whose run the first finished and the in-memory store evicted meanwhile gets <code>RunNotFound</code>, and
+  the write runs once. A run id used again after eviction never gets a version the evicted run had
+  (<code>EvictedRunResumeTest</code>, and through <code>removeFinishedRun</code> <code>ExecutionStoreContract</code>).</li>
+<li><code>streamTurn</code> ends with the same turn. <code>invoke</code> and <code>stream</code> refuse such a step with KAIT-E135 before any of its
+  tools runs. <code>Tool.admit</code>, <code>ManagedTool.call</code> and <code>asUnmanagedPort</code> never run such a tool: only a runtime admits
+  it, through a protected <code>Agent</code> member (<code>TurnApprovalTest</code>).</li>
+<li>Every approval of a step is settled before its first write, and a binding that changed refuses the step or the
+  call (<code>TurnStepBindingsTest</code>).</li>
+<li>Decisions are checked together, never write the run's state and leave a concurrent write's record intact
+  (<code>TurnDecisionsTest</code>).</li>
+<li>A moved conversation or another checkpointer kind refuses the resume before any write (<code>TurnConversationTest</code>),
+  and so does another tool setup (<code>TurnChangedAgentTest</code>).</li>
+<li>Only the owner resumes, and another owner gets what an unknown run gets (<code>TurnOwnerTest</code>).</li>
+<li>An approver's changed arguments of a tool declared editable run in place of the model's, once, with the
+  idempotency key and step intent of the changed call and a note to the model. The tool's <code>allow</code> check and the
+  agent's restrictions decide the changed call. A tool not declared editable, another tool's input and arguments
+  that do not decode are KAIT-E140 with nothing recorded. An edit after expiry is <code>ApprovalExpired</code>. Arguments that
+  move the call to another domain version are refused where the call runs. An edit recorded while a resume settles
+  the step runs on its next pass. A later step reusing the call id asks a fresh approval. A started step whose
+  intent names other arguments than the approval permits is never read back. A resume after the changed call started
+  runs neither call (<code>TurnApprovalEditTest</code>).</li>
+<li><code>finishExpiredTurns</code> finishes a waiting turn whose approvals all expired past the grace, decided or not, once,
+  after which resume, decide and decisions get <code>RunFinished</code>. It leaves a turn inside the grace, a running turn,
+  one with a started call and a run that is not a turn. It also leaves a turn with a live approval, which is then
+  decided and used once, and a turn a resume moved after the sweep read it (<code>ExpiredTurnSweepTest</code>).</li>
+<li><code>finishExpiredTurns</code> finishes a turn that waits for a child agent's approval with the runs below it
+  (<code>ChildAgentApprovalTest</code>), and two processes sweeping at once finish each turn once (<code>SqliteTurnResumeTest</code>,
+  <code>PostgresTurnResumeTest</code>).</li>
+<li>The interface's default <code>listApprovals</code> lists what the in-memory store lists (<code>DefaultApprovalListingTest</code>). Every
+  store lists them by expiry, paged and filtered, an expired one read as expired. Every store that issues references
+  gives each approval its own, revealing nothing and resolved on every instance (<code>ExecutionStoreContract</code>).</li>
+<li>Every view of a pending approval carries the store's reference, the agent resolves it, and another store's or an
+  evicted run's resolves to nothing (<code>TurnApprovalReferenceTest</code>).</li>
+<li>A pause reaches no <code>afterAgent</code> (<code>TurnHooksTest</code>).</li>
+<li>Limits, usage and provider attempts count the whole turn (<code>TurnLimitsTest</code>), a write in flight at a stop included,
+  while a rule that reads each call alone is told of no write in flight (<code>WriteInFlightLimitsTest</code>).</li>
+<li>Damaged or older state, an unknown approval and a missing store are coded refusals (<code>TurnErrorsTest</code>).</li>
+<li>A turn that ends drops its history from the run's state (<code>TurnDataTest</code>).</li>
+<li>Only the runtime creates turn types, with <code>streamResume</code> and an expired approval reading <code>Rejected</code> on the stream
+  and in history alike (<code>TurnNamesTest</code>).</li>
+<li>The JDBC stores pass their contracts on PostgreSQL under read committed, repeatable read and serializable, where a
+  database abort for contention becomes the same version conflict, and on SQLite with a held lock.</li>
+<li>The JDBC store refuses to decide an approval of a finished run.</li>
+<li><code>createSchema()</code> refuses tables of another shape or schema version with KAIT-E217.</li>
+<li>Two JVMs racing one durable step get one effect per run, and a step killed mid-block stays Started and is not run
+  again (<code>TwoProcessTest</code>). The same test records that a plain run-scope call of a write with a key function runs
+  again after a kill.</li>
+<li>A reconciler that fails a step while its owner, on another data source, is still in the block keeps its Failed
+  record. The owner's effect happens and its record is refused with KAIT-E126 <code>StaleVersion</code>. A retry under a new
+  step version with the same key gets the first booking back from a system that deduplicates
+  (<code>SqliteLiveOwnerReconcileTest</code>, <code>PostgresLiveOwnerReconcileTest</code>).</li>
+<li>Under a run lease one worker holds a run at a time and the next lease is numbered one higher.</li>
+<li>Renewals change no version.</li>
+<li>A paused worker that lost its lease records nothing, not even an identical outcome, and its late release keeps the
+  successor's lease.</li>
+<li>A refused renewal or a silent watchdog cancels the work.</li>
+<li>Changes from outside the lease are refused while approval decisions are not.</li>
+<li>A run created outside any lease cannot be leased (<code>InMemoryRunLeasesTest</code>, <code>SqliteRunLeasesTest</code>,
+  <code>PostgresRunLeasesTest</code>).</li>
+<li>A change that waited past the lease end on the database's time rolls back. <code>migrateSchema()</code> moves version 4
+  tables to 5 keeping every run. An enrolled run never enters a step started before (the JDBC classes).</li>
+<li>Two JVMs leasing one run run its step once. A process killed after acquiring, after the start, after the effect or
+  after the outcome is followed by one that runs an absent step once and never a started one (<code>TwoProcessTest</code>).</li>
+<li>A plan in a run scope (a plan step, three researchers, an approval, two writes) is stopped before and after each
+  change it stores, and each change is refused once: the next entry ends it with each write once
+  (<code>InMemoryPlanThatWritesTest</code>, <code>SqlitePlanThatWritesTest</code>, <code>PostgresPlanThatWritesTest</code>). A JVM killed in the
+  approved write is followed by one that ends the plan (<code>TwoProcessTest</code>).</li>
+<li>A later lease never enters a step an earlier one left started. A lost lease leaves the step started and calls no
+  tool. A scope kept past its lease does not borrow the next (<code>DurableStepLeaseTest</code>).</li>
+<li>A fatal error or a throw after an unknown write leaves the step started (<code>DurableStepSettlementTest</code>).</li>
+<li>Tenant context alone does not namespace history, but namespaced conversation ids do (see <a href="../production/">Limits, retries and
+  middleware</a>).</li>
+<li>A child agent's delegation is stopped after each store write in turn. The child's write runs at most once,
+  neither model is asked again for a recorded answer, and usage is charged once (<code>ChildAgentTest</code>, and over SQLite
+  and PostgreSQL <code>JdbcChildAgentTest</code>).</li>
+<li>A parent whose lease ended cannot settle its child.</li>
+<li>The child's approval is shown and decided once through the root, also from a grandchild
+  (<code>ChildAgentApprovalTest</code>).</li>
+<li>The parent's attempt cap (64 for the tree by default), budget and the earlier of the two time limits hold over the
+  child (<code>ChildAgentLimitsTest</code>).</li>
+<li>Failures, cancellation, unknown writes and a deleted child leave no child settled twice (<code>ChildAgentFailureTest</code>).</li>
+<li>A decision for a child that ended, is gone or is held by another worker is answered from the parent's own stored
+  state. A parent that finished is still <code>RunFinished</code>, and no write runs twice (<code>EndedDelegationTest</code>, over SQLite
+  and PostgreSQL <code>JdbcChildAgentTest</code>, on the turn routes <code>ChildAgentRoutesTest</code>).</li>
+<li>Streamed events carry the child's run id and one <code>Turn</code> ends the stream (<code>ChildAgentStreamTest</code>,
+  <code>ChildAgentRoutesTest</code>).</li>
+<li>A turn refused with 401 or 403 sends the same messages on resume, its attempts add up over resumes, and a stop
+  around the history save or among the <code>afterAgent</code> hooks repeats neither.</li>
+<li>A write with an unknown outcome is reconciled before a failed model call is resumed (<code>TurnRecoveryTest</code>).</li>
+<li>A turn whose finish was not stored is finished by a resume, in memory and over SQLite, unless an <code>afterAgent</code> hook
+  may have run (<code>FailedFinishTest</code>). A run that 0.2.0-alpha.2 left stuck there is told by its record and ended with
+  <code>finishRun</code> (<code>EarlierVersionStuckRunTest</code>).</li>
+<li>What turn format 6 holds is pinned, and a turn of format 5 is saved in it before its next work
+  (<code>TurnFormatSixTest</code>). The formats 2 to 5 are still read (<code>TurnFormatThreeTest</code>, <code>ConditionalApprovalTest</code>,
+  <code>ShortenedHistoryTest</code>, <code>EarlierVersionTurnTest</code>).</li>
+<li>An <code>onlyWhen</code> condition is asked once per call, and its kept answer holds in the next process after it flipped. A
+  condition that throws needs a person, and a call <code>allow</code> denies is not asked about (<code>ConditionalApprovalTest</code>).</li>
+<li>A rule over the turn counts an amount split over one reply, over several and over a restart, an approver's changed
+  amount, a running write and one with an unknown outcome. A crash at any point of the turn refunds no more than the
+  limit without a person (<code>CumulativeApprovalTest</code>, <code>CumulativeLimitCrashTest</code>).</li>
+<li>Turns written by 0.2.0-alpha.2 resume under it (<code>EarlierVersionTurnTest</code>).</li>
+<li>Each limit goes on over a pause and a crash (<code>LimitScopesTest</code>), and a failed model attempt is charged with what
+  it is known to have used (<code>FailedAttemptBudgetTest</code>).</li>
+<li>A limit over every run counts calls of one reply, of several turns and of two stores that start together, keeps the
+  amount of an unknown outcome, and settles it when the call is reconciled (<code>StoredLimitTest</code>,
+  <code>SqliteStoredLimitTest</code>, <code>PostgresStoredLimitTest</code>). A crash at any write of the step never leaves the total below
+  what ran. A token limit over every run is checked before each attempt and charged after it (<code>StoredBudgetTest</code>).</li>
+<li>The tool that reads on in a cut output stays when a middleware narrows the tools by name (<code>ReadToolOutputTest</code>).</li>
+<li>A stop asked before each stored change of a turn, for both endings, starts no write after it and lists what
+  completed, what may have landed and what never ran. A handler that runs ends first, a "yes" given before a stop to
+  finish never runs, and a turn that rested goes on once (<code>StopRunTest</code>). The same with a child agent, asked of
+  either run (<code>StopRunChildTest</code>), and with the stop sent from a second store at the same moment
+  (<code>SqliteStopRunTest</code>, <code>PostgresStopRunTest</code>). A worker of 0.2.0-alpha.2 does not look for the request
+  (<code>TwoVersionTest</code>).</li>
+<li>An approver's note is kept within its bounds, or the decision is not made, and is in no event and no model
+  request (<code>ApprovalNoteTest</code>).</li>
+</ul>
+</li>
+<li>E:<ul>
+<li>A <code>perTool</code> timeout for a name that is no tool logs one WARN naming it, and names that are all tools log nothing
+  (<code>ToolTimeoutMiddlewareNamesTest</code>).</li>
+<li>Guardrails trip before any model call on input and never leak the checked text, and in a run scope check the
+  latest user message of each model port call.</li>
+<li>A listener sees a run scope start and end.</li>
+<li>A strategy written only on a run scope's raw ports (streamed draft, critique with one tool round, streamed
+  revise) is stopped by the input guardrail, a third-party beforeModel policy, budget (KAIT-E111), deadline
+  (KAIT-E103), attempt cap (KAIT-E102) and cancellation. Its listener boundaries and ordered events arrive.</li>
+<li>Listener failures do not change the run unless mandatory.</li>
+<li>Listener records carry their run id and each tool call's outcome, the write's own also outside a middleware that
+  rewrites it, and a delegation that pauses is told once, when it ends (<code>ListenerPausedDelegationTest</code>).</li>
+<li>The output limit keeps a completed write successful and never asks for it again.</li>
+<li>Tool search (<code>ToolSearchMiddlewareTest</code>) offers a found tool from the next model call on, and a tool that was not
+  found does not run. A found write keeps its <code>allow</code> check, a restriction, a call limit and an approval. A second
+  agent over the same store has what the first one found, stopped in the search or after it. The run record lists the
+  tools of each step, 6 of 201 in one case. Nothing matched is a result; a blank query, a matcher that throws and one
+  that returns a tool of its own (KAIT-E262) are errors. No test asks a real model whether it searches when it should.</li>
+<li>The reason of a tool call limit and of both budgets ends the error of the call that was stopped and is in the
+  manifest and the stored configuration; without one, or with a blank one, both are as before (<code>LimitReasonTest</code>).</li>
+<li>Summarization keeps tool pairs together.</li>
+<li>Middleware model calls are metered like loop calls, and a tool's <code>KaitRun.callModel</code> call is metered but skips
+  <code>wrapModelCall</code> (<code>CallModelBypassTest</code>).</li>
+<li>Parallel model port calls all complete once they passed the budget check, so both budgets overshoot by the calls
+  in flight and by one call when calls are sequential. The model and tool call limits, the attempt cap and the
+  deadline are not overshot (<code>ParallelCallBoundsTest</code>).</li>
+<li><code>withBudget</code> and <code>budgetMiddleware</code> trip on token and cost limits past <code>Int.MAX_VALUE</code> tokens, and a run's usage
+  saturates there (<code>BudgetPastIntRangeTest</code>).</li>
+</ul>
+</li>
+<li>F:<ul>
+<li><code>Retry-After</code> is read as ASCII delay seconds, with decimals too, after <code>retry-after-ms</code>, or as one of the three
+  HTTP date forms with a matching weekday and real day, to the millisecond. It is kept on a 5xx and a 429 rate limit
+  and dropped on a client error, a quota 429 or a repeated header. A redacted certificate failure keeps its type and
+  is not retried (<code>OpenAiRetryAfterTest</code>).</li>
+<li>A reply, stream event or error body over its limit ends the call (<code>ProviderReplyLimitsTest</code>). So does a connection
+  silent for its limit, before the answer or inside a stream, while a stream that keeps sending outlives it
+  (<code>SilentConnectionTimeoutTest</code>).</li>
+<li>Each call logs the provider's request id and names Kait in <code>User-Agent</code> (<code>ProviderCallIdentityTest</code>).</li>
+<li>Request shapes for both API modes.</li>
+<li>Mid-stream failure throws a typed provider error.</li>
+<li>Error bodies are redacted and bounded.</li>
+<li>An in-body string error code is not a status, a deterministic one is not retried, and an in-body rate limit is a
+  rate-limit error.</li>
+<li>An exhausted quota (<code>insufficient_quota</code>), in an HTTP 429, a 200 body or a stream, is a provider error that is
+  never retried, in both APIs.</li>
+<li>Cancelling while an error body is read stays a cancellation, never a provider error.</li>
+<li>Each <code>extraBody</code> field replaces Kait's default for it whole, and never the model, stream, messages, tools or
+  format the request fills (<code>OpenAiRequestOptionsTest</code>).</li>
+<li>A streamed tool call keeps the first non-empty id and name in both API modes, and a repeated or emptied one
+  changes neither. Whole arguments repeated in Chat Completions deltas concatenate and are rejected, never executed.
+  A Responses call without <code>call_id</code> takes its item id.</li>
+<li>A Chat Completions delta without <code>index</code> continues the current call unless it carries another id, alone, in one
+  chunk with others, or mixed with indexed deltas. A Responses event found only by output index or by neither key
+  joins the call it belongs to (<code>OpenAiStreamToolCallDeltaTest</code>).</li>
+</ul>
+</li>
+<li>G:<ul>
+<li>A write that ran past <code>toolCallTimeout</code> answers 409 <code>unknown_outcome</code>, never retryable, and a read 504
+  <code>tool_timeout</code> (<code>ToolCallTimeoutHttpTest</code>).</li>
+<li>A denied call goes back to the model and the JSON route answers 200, and it answers 403 <code>tool_denied</code> when the
+  agent throws on tool errors (<code>ErrorStatusMappingTest</code>).</li>
+<li>The same client conversation id is isolated per authenticated principal, and the anonymous namespace cannot
+  collide with a principal.</li>
+<li>A missing or blank conversation id is stateless.</li>
+<li>The documented error table matches the route mapping, and a provider error with status 429 is not retryable.</li>
+<li>Once a write tool's handler ran in the request no failure is retryable on the JSON or SSE route, while one after
+  only a read stays retryable (<code>KtorErrorTableTest</code>, <code>RetryableAfterWriteTest</code>,
+  <code>Alpha1AuditRetryableAfterWriteTest</code>).</li>
+<li>The stream route answers 200 and reports a run failure before any model call as its <code>error</code> event
+  (<code>SseTerminalErrorExactJsonTest</code>).</li>
+<li>A full registry answers 503 <code>run_capacity</code> with a <code>Retry-After</code> of 1 to 5 seconds (<code>ErrorCorrelationTest</code>). A
+  registry closed when the server stops lets a started write finish. A custom route can address an anonymous run.</li>
+<li>A run started by a request inside <code>withBudget</code> is stopped by that budget (<code>RunObservationTest</code>), as is a registry
+  run started inside one after the block returned (<code>RunRegistryTest</code>).</li>
+<li>The JSON response carries the id of the run that answered.</li>
+<li>The token, tool, custom and completed SSE events and the chat request JSON are pinned byte for byte, and the error
+  body is pinned as <code>KaitErrorResponse</code> JSON but not as an SSE <code>error</code> event.</li>
+<li>Unknown chat request fields are ignored, and no 400 body for a malformed, mistyped or incomplete request carries
+  serializer wording (<code>ChatBodyErrorJsonTest</code>).</li>
+<li>The turn routes pause, list, decide and resume a turn over JSON and SSE with the write run once.</li>
+<li>Another principal's turn and a missing one get the same 404 body on every route.</li>
+<li>A <code>by</code> in the decision body is ignored and a decider the rule refuses gets 403 with nothing recorded.</li>
+<li>A rejection's message reaches the model on a later resume request.</li>
+<li>A second resume of a finished turn is 409 <code>run_finished</code>, says to read the conversation before sending again, and
+  runs nothing.</li>
+<li>A request without a principal is 401 with <code>allowAnonymous</code> set.</li>
+<li>The documented turn conflict table matches the mapping, none retryable after a write (<code>TurnRoutesTest</code>,
+  <code>KtorErrorTableTest</code>).</li>
+<li>A rate limit or run timeout on start keeps the turn, is not retryable and says to resume, and the resume goes on.</li>
+<li>A rate limit on resume before a write stays retryable and the repeated resume goes on.</li>
+<li>A rate limit after an approved write ran is not retryable on the route and its stream form, says a write ran, and
+  the later resume answers from the record with the write run once.</li>
+<li>A tool timeout that finished the turn is not retryable and says to start a new turn (<code>TurnRoutesRetryableTest</code>).</li>
+<li>A manager the rule accepts lists and approves by <code>approvalRef</code> and the requester's resume pays once.</li>
+<li>The requester is refused on both routes and the approval stays pending.</li>
+<li>An outsider gets the same 404 body as a missing turn or an unknown reference on both approver routes, without
+  arguments.</li>
+<li>With <code>tenantOf</code>, the same principal id in two tenants never reaches the other's turn. An <code>approvalRef</code> that leaked
+  to another tenant is the missing-reference 404 there on both approver routes, for a principal the rule would
+  accept, with the approval left pending.</li>
+<li>The <code>approvalRef</code> is the store's reference, which reveals no run id, step, tool, principal, tenant, approval id or
+  arguments, another store's is 404, and a decision through one approval's reference for another is 400.</li>
+<li>An accepted approver's items carry <code>requestedBy</code> and <code>domainVersion</code>, and no answer to the owner or an outsider
+  does (<code>TurnApproverRoutesTest</code>).</li>
+<li>The structured output route answers the registered type with its run id and reported usage and no text, whatever
+  schema the client sends.</li>
+<li>It repairs an invalid reply inside one run with one history save.</li>
+<li>It never calls the model for a rejected request, a missing identity or a failing context resolver.</li>
+<li>It answers a reply that stays invalid 502 <code>KAIT-E105</code> without the model text.</li>
+<li>It keeps a timeout or a failing serializer after a write not retryable without running anything twice.</li>
+<li>It sends nothing after a disconnect at any await.</li>
+<li>It runs a repeated request again, so only a business key keeps one effect (<code>StructuredOutputRouteTest</code>).</li>
+<li>Two routes racing on one JDBC conversation save once and answer the other 409 <code>KAIT-E124</code> with one model call each
+  (<code>SqliteStructuredOutputRaceTest</code>; the PostgreSQL form only with <code>KAIT_TEST_POSTGRES_URL</code>).</li>
+<li>The stop route takes the turn's owner alone and records the caller as who asked; a body with a field it does not
+  know stops nothing (<code>TurnStopRoutesTest</code>).</li>
+</ul>
+</li>
+<li>H:<ul>
+<li>A server's <code>readOnlyHint</code> never makes a tool read-only.</li>
+<li>Undeclared imported tools are write-gated and deny by default.</li>
+<li>Nested schemas survive import and export.</li>
+<li>A tool removed on the server fails closed.</li>
+<li>An imported write the server answers with an error is <code>Failed</code>, and one whose call throws is <code>Unknown</code>.</li>
+<li>An exported tool answers a failure other than a denial or <code>ToolException</code> without its message
+  (<code>McpImportExportEdgeTest</code>).</li>
+<li>A pinned import compares the UTF-8 bytes of each description with its pin and lists the server's tools once. It
+  refuses the whole import on one missing or changed tool without quoting the server, and leaves a pinned write
+  denied by default (<code>PinnedMcpToolsTest</code>).</li>
+<li>An imported write with an approval pauses the turn with the arguments the model sent and reaches the server once,
+  after the approval (<code>McpApprovalTest</code>).</li>
+<li>A result's image, audio and resource blocks are named to the model, one line for each kind, without their content,
+  and structured content beside such a block and no text is left out and named too (<code>McpDroppedContentTest</code>).</li>
+<li>A call ends at <code>callTimeout</code>, or at the SDK's minute without one, and a write that runs over ends Unknown
+  (<code>McpPeerTest</code>).</li>
+<li>A write on a client that has no transport is not sent and ends Failed, and a repeat is a new call with a new key;
+  a write the transport or the SDK refuses, or whose connection closes after the call, stays Unknown (<code>McpPeerTest</code>).</li>
+<li>An import that cannot list the server's tools, on a client without a transport or when a <code>tools/list</code> request ends
+  with an MCP error, fails with KAIT-E104 and says what to do (<code>McpPeerTest</code>, <code>PinnedMcpToolsTest</code>).</li>
+<li>An exported tool carries <code>readOnlyHint</code>, and one that needs a person's approval is refused at setup with nothing
   exported (<code>McpImportExportEdgeTest</code>).</li>
-<li>I: <code>FakeModel</code> consumes its script in order, records requests, and
-  fails loudly when exhausted, naming the model call by its position;
-  scripted steps compare by value; tool-call arguments written as JSON
-  text make the same step as the object, text that is not a JSON object
-  fails while the script is built, and <code>remainingSteps</code> counts the
-  steps left (<code>FakeScriptTest</code>).</li>
-<li>J: README and production examples compile and run verbatim, and the
-  Kotlin blocks of the llms files equal compiled sources; a
-  third-party strategy and a toy runtime build against <code>kait-api</code>
-  alone in preflight. The approval service example pauses a
-  requester's turn in one process, refuses the requester as decider,
-  and has the approver approve and the requester resume it in another
-  over the same SQLite file with one booking, books nothing on a rejection whose
-  message reaches the model, and answers a resume before the decision
-  with the same pending approval (<code>ApprovalServiceTest</code>); the approval
-  page's check holds a new message back until the waiting turn is
-  decided and finished, and without it that turn's resume fails with
-  KAIT-E124 and its approval stays pending (<code>TurnApprovalTest</code> of the
-  doc snippets); the tools guide's result check replaces an implausible
-  read before the model reads it (<code>CheckedResultTest</code>); the same
-  restart scenario over PostgreSQL (<code>PostgresApprovalServiceTest</code>)
-  runs only with <code>KAIT_TEST_POSTGRES_URL</code>. The README's first test
-  (<code>HelloAgentTest</code>, 1 test) runs on <code>FakeModel</code>; <code>DocsPagesTest</code>
-  (6 tests) checks that docs/errors.md has the codes and meanings of
-  the DESIGN.md error table, that the KDoc of
-  <code>KaitConfigurationException</code> names its codes, that every relative link and anchor in
-  the README, docs, examples/README.md and llms files resolves, that
-  compiled code has every import of the llms files' import table, and
-  the README's first-screen rules.</li>
-<li>K: a run is one root span with one child per model call and per tool
-  call that ran, retries counted on the model call's span and the run's
-  token totals on its own; no message, argument, result, id or
-  exception text placed in a run reaches a span, and the model's name
-  only as the application gave it; a paused run ends its span at the pause and its resume opens
-  no root; two runs with one id each end their own span once while the
-  end races the job's completion (500 rounds); a cancelled run leaves
-  no span open; a tracer that throws or an exporter that fails changes
-  neither the result nor the number of model calls and writes
-  (<code>OpenTelemetryListenerTest</code>). The spans are recorded in memory by
-  the OpenTelemetry SDK; no test sends them to a collector.</li>
+</ul>
+</li>
+<li>I:<ul>
+<li><code>FakeModel</code> consumes its script in order, records requests, and fails loudly when exhausted, naming the model call
+  by its position.</li>
+<li>Scripted steps compare by value.</li>
+<li>Tool-call arguments written as JSON text make the same step as the object, text that is not a JSON object fails
+  while the script is built, and <code>remainingSteps</code> counts the steps left (<code>FakeScriptTest</code>).</li>
+</ul>
+</li>
+<li>J:<ul>
+<li>README and production examples compile and run verbatim, and the Kotlin blocks of the llms files equal compiled
+  sources.</li>
+<li>A third-party strategy and a toy runtime build against <code>kait-api</code> alone in preflight.</li>
+<li>The approval service example pauses a requester's turn in one process and refuses the requester as decider. The
+  approver approves and the requester resumes it in another process over the same SQLite file, with one booking. It
+  books nothing on a rejection whose message reaches the model, and answers a resume before the decision with the
+  same pending approval (<code>ApprovalServiceTest</code>).</li>
+<li>The approval page's check holds a new message back until the waiting turn is decided and finished. Without it
+  that turn's resume fails with KAIT-E124 and its approval stays pending (<code>TurnApprovalTest</code> of the doc snippets).</li>
+<li>The tools guide's result check replaces an implausible read before the model reads it (<code>CheckedResultTest</code>).</li>
+<li>The same restart scenario over PostgreSQL (<code>PostgresApprovalServiceTest</code>) runs only with <code>KAIT_TEST_POSTGRES_URL</code>.</li>
+<li>The testing guide's first test (<code>HelloAgentTest</code>, 1 test) and the quickstart's (<code>FirstAgentTest</code>, 1 test) run on
+  <code>FakeModel</code>. So does every program of the recipes (<code>RecipesTest</code>, 7 tests, and <code>WeatherAgentTest</code>, 1 test),
+  except that the local model's asks a stub server.</li>
+<li><code>DocsPagesTest</code> (10 tests) checks that docs/errors.md has the codes and meanings of the DESIGN.md error table and
+  every code of the source, and that the KDoc of <code>KaitConfigurationException</code> names its codes. It checks that every
+  relative link and anchor in the README, docs, examples/README.md, the site's home page and llms files resolves,
+  and that compiled code has every import of the llms files' import table. It also checks that docs/modules.md and
+  the site's <code>llms.txt</code> state the tested Kotlin floor, and the first-screen rules of the README, the quickstart and
+  the home page.</li>
+</ul>
+</li>
+<li>K:<ul>
+<li>A run is one root span with one child per model call and per tool call that ran, retries counted on the model
+  call's span and the run's token totals on its own.</li>
+<li>No message, argument, result, id or exception text placed in a run reaches a span, and the model's name only as
+  the application gave it.</li>
+<li>A paused run ends its span at the pause and its resume opens no root.</li>
+<li>Two runs with one id each end their own span once while the end races the job's completion (500 rounds).</li>
+<li>A cancelled run leaves no span open.</li>
+<li>A tracer that throws or an exporter that fails changes neither the result nor the number of model calls and writes
+  (<code>OpenTelemetryListenerTest</code>).</li>
+<li>The spans are recorded in memory by the OpenTelemetry SDK.</li>
+<li>No test sends them to a collector.</li>
+</ul>
+</li>
 </ul>
 <h2 id="known-gaps">Known gaps<a class="headerlink" href="#known-gaps" title="Permanent link">&para;</a></h2>
-<p>Behaviour the suite records as <code>current behaviour - ...</code> instead of
-asserting as intended. Each one needs a maintainer decision before it
-becomes a fix; the test flips when the behaviour changes.</p>
+<p>The suite records this behaviour as <code>current behaviour - ...</code> instead of asserting it as intended. Each gap needs a
+maintainer decision before it becomes a fix, and the test flips when the behaviour changes.</p>
 <ul>
 <li>Invalid MCP tool names: a remote name with spaces or punctuation
   imports and is offered to the model, which providers may reject.
   Only blank and duplicate names fail at import. Recorded in
   <code>McpImportEdgeTest</code>.</li>
-<li>Canonical hash number spelling: <code>1</code> and <code>1.0</code> (and <code>12.5</code> /
-  <code>12.50</code>) hash differently, so an approval bound to one spelling
-  does not permit the other. This is documented on
-  <code>canonicalArgumentsHash</code> today; whether semantically equal numbers
-  should hash alike is a decision, because changing it changes every
-  stored hash. Recorded in <code>ApprovalAndBudgetContractTest</code>.</li>
+<li>Canonical hash number spelling: <code>1</code> and <code>1.0</code> (and <code>12.5</code> / <code>12.50</code>) hash differently, so an approval bound to one
+  spelling does not permit the other. This is documented on <code>canonicalArgumentsHash</code> today. Whether semantically equal
+  numbers should hash alike is a decision, because changing it changes every stored hash. Recorded in
+  <code>ApprovalAndBudgetContractTest</code>.</li>
 <li>Tenant isolation is the application's: context, principal and
   approval bindings carry the tenant, but nothing namespaces history,
   run ids or idempotency keys automatically. See the tenant note in
-  <a href="../production/">Production controls</a>.</li>
-<li>JDBC conversation versions after a delete are kept only while the
-  high-water table is changed by the store alone: rows of it deleted or
-  lowered by hand, or a conversation table restored without it, are not
-  tested, and versions loaded from version 1 tables before
-  <code>migrateSchema()</code> can match again (see
-  <a href="../stores/#moving-version-1-tables">stores</a>).</li>
-<li>Run leases: cancellation is tested at the caller, in the block and
-  by the watchdog, not at every suspension point of acquire, start,
-  heartbeat, encoding, finish and release; a scope opened outside any
-  lease and used inside a later lease still sees that lease; checks use the database's time and the worker's watchdog,
-  which assumes clocks that run at the same rate.</li>
-<li>Child agents: the check of the runs above a child and the child's
-  write are two steps, so one write can land after its parent lost the
-  lease; the tests expire a lease before the check and inside the
-  write, not between the two. Real process kills are not used: a stop
-  is a cancellation right after a store write, or a store that fails.</li>
-<li>Disabled acceptance tests: child runs with a chosen ownership, the only one left.
-  See <a href="../acceptance-scenarios/">Acceptance scenarios</a>.</li>
-<li>Repeated writes: the suite records that a write runs again under a
-  transient retry policy (<code>UnknownWriteOutcomeTest</code>), on a second
-  stream request (<code>RunObservationTest</code>), in two concurrent turns
-  (<code>ConcurrentConversationTurns</code>) and for a plain call of a keyed
-  write in a store-backed run scope after a restart (<code>TwoProcessTest</code>);
-  that a <code>durableStep</code> rerun under a new version runs its write again
-  under a new key, and that a key function's key reused for other
-  arguments repeats after a restart, which Kait does not refuse
-  (<code>ResumedOperationIdTest</code>). See
-  <a href="../production/#when-a-write-can-run-twice">When a write can run twice</a>.</li>
-<li>No test in any gate talks to a real provider, a real MCP server or a
-  real executor of another framework: they use <code>FakeModel</code>, Ktor's test host and mock
-  engine, scripted transports and a scripted executor.</li>
-<li>PostgreSQL store contracts are assumption-skipped without
-  <code>KAIT_TEST_POSTGRES_URL</code>, in <code>preflight</code> and in the Docker gates of
-  RELEASING.md step 3, so a green local run says nothing about them;
-  <code>preflight</code> ends with a line giving how many were skipped and that
-  <code>requirePostgresSuite</code> is required before a release. The Central
-  upload runs them first (<code>requirePostgresSuite</code>, step 7) and stops
-  when any was skipped. The PostgreSQL test of
-  <code>examples/approval-ktor-postgres</code> is excluded by its build, not
-  skipped, without that variable, and <code>PostgresStructuredOutputRaceTest</code>
-  in <code>kait-ktor</code> is assumption-skipped; <code>requirePostgresSuite</code> reads
-  neither: only <code>kait-store-jdbc</code>'s PostgreSQL suite gates a release.</li>
+  <a href="../production/">Limits, retries and middleware</a>.</li>
+<li>JDBC conversation versions after a delete are kept only while the high-water table is changed by the store alone. Rows
+  of it deleted or lowered by hand, or a conversation table restored without it, are not tested. Versions loaded from
+  version 1 tables before <code>migrateSchema()</code> can match again (see <a href="../stores/#moving-version-1-tables">stores</a>).</li>
+<li>Run leases: cancellation is tested at the caller, in the block and by the watchdog, not at every suspension point of
+  acquire, start, heartbeat, encoding, finish and release. A scope opened outside any lease and used inside a later lease
+  still sees that lease. Checks use the database's time and the worker's watchdog, which assumes clocks that run at the
+  same rate.</li>
+<li>Child agents: the check of the runs above a child and the child's write are two steps, so one write can land after its
+  parent lost the lease. The tests expire a lease before the check and inside the write, not between the two. Real
+  process kills are not used: a stop is a cancellation right after a store write, or a store that fails.</li>
+<li>Disabled acceptance tests: child runs with a chosen ownership, the only one left. See
+  <a href="../acceptance-scenarios/">Acceptance scenarios</a>.</li>
+<li>Strategies written by hand in a run scope keep no position of their own. A plan whose steps are turns begun with <code>start</code>
+  cannot pass a finished step on its second entry, charges twice when each entry takes a new run id, and runs a stored
+  turn under another step's name when the plan is asked from a model again (<code>HandWrittenPlanTest</code>). Written with
+  <code>turnStep</code> it goes on (<code>TurnStepCases</code> in <code>kait-strategies</code>, and <code>PlanThatWritesTest</code> in <code>kait-store-jdbc</code>, which stops
+  it at every change it stores). A first two of three written with coroutines picks other winners on a
+  second entry, and a loser that writes is cancelled in its write and writes again (<code>HandWrittenFanOutTest</code>).</li>
+<li>Repeated writes: the suite records that a key function's key reused for other arguments repeats after a restart, which
+  Kait does not refuse (<code>ResumedOperationIdTest</code>). It also records that a write runs again in these cases (see
+  <a href="../production/#when-a-write-can-run-twice">When a write can run twice</a>):<ul>
+<li>under a transient retry policy (<code>UnknownWriteOutcomeTest</code>)</li>
+<li>on a second stream request (<code>RunObservationTest</code>)</li>
+<li>in two concurrent turns (<code>ConcurrentConversationTurns</code>)</li>
+<li>for a plain call of a keyed write in a store-backed run scope after a restart (<code>TwoProcessTest</code>)</li>
+<li>when a <code>durableStep</code> is rerun under a new version, under a new key (<code>ResumedOperationIdTest</code>)</li>
 </ul>
+</li>
+<li>No test in any gate talks to a real provider, a real MCP server or a real executor of another framework. They use
+  <code>FakeModel</code>, Ktor's test host and mock engine, scripted transports and a scripted executor.</li>
+<li>Containers: the tests of <code>kait-tools-code</code> against the fake <code>docker</code> command show what the module asks for and
+  refuses, not what a daemon does with it. The ones that start containers are assumption-skipped where no container can
+  start, and no gate runs them; <code>kait-tools-code/docker-tests.sh</code> does, on a machine with Docker. It ran last on commit
+  3843d23d, on Linux (WSL2 kernel 6.18), Docker Engine 29.1.3, systemd cgroup driver, cgroup v2, built-in seccomp
+  profile, not rootless: of 25 tests that start containers 23 passed and none failed. The one for the <code>runsc</code> runtime
+  and the one for a rootless or user-namespace daemon did not run, because that daemon had neither. Not run: rootless,
+  user namespaces, <code>runsc</code>, Docker Desktop on macOS and Windows, cgroup v1, other container engines.
+  Two of the 23 are <code>DockerChartTest</code> (<code>examples/code-chart</code>) and <code>DockerSheetChartTest</code> (<code>examples/sheet-chat</code>), in
+  which a tool without <code>onFile</code> keeps the program's files for the run. The checks that no container is left give one
+  in the state <code>removing</code> thirty seconds, since the daemon finishes a removal after the run has returned.</li>
+<li>PostgreSQL store contracts are assumption-skipped without <code>KAIT_TEST_POSTGRES_URL</code>, in <code>preflight</code> and in the Docker
+  gates of RELEASING.md step 3, so a green local run says nothing about them. <code>preflight</code> ends with a line that says how
+  many were skipped and that <code>requirePostgresSuite</code> is required before a release. The Central upload runs them first
+  (<code>requirePostgresSuite</code>, step 7) and stops when any was skipped.</li>
+<li>Without that variable, the PostgreSQL test of <code>examples/approval-ktor-postgres</code> is excluded by its build, not skipped,
+  and <code>PostgresStructuredOutputRaceTest</code> in <code>kait-ktor</code> and <code>PostgresReadChildrenTest</code> and <code>PostgresTurnStepTest</code> in
+  <code>kait-strategies</code> are assumption-skipped. <code>requirePostgresSuite</code> reads none of the four: only <code>kait-store-jdbc</code>'s PostgreSQL suite gates a
+  release.</li>
+</ul>
+<h3 id="disabled-tests">Disabled tests<a class="headerlink" href="#disabled-tests" title="Permanent link">&para;</a></h3>
+<p>Every test marked <code>@Ignore</code>, and what is missing for it to pass. <code>./gradlew checkDisabledTests</code>, part of <code>preflight</code>,
+fails when this list and the annotations in the tree differ.</p>
+<ul>
+<li><code>ChildRunCancellationTest.kt</code>:
+  <code>a managed-owned child run follows its declared ownership policy when the parent is cancelled</code>.
+  Runs owned by the runtime do not exist yet, so there is no ownership rule to test.</li>
+</ul>
+<h3 id="skipped-on-every-machine">Skipped on every machine<a class="headerlink" href="#skipped-on-every-machine" title="Permanent link">&para;</a></h3>
+<p>Tests that an assumption skips wherever they run. They are not disabled and do not depend on the machine, so neither the
+list above nor the <a href="../threat-model-details/#tests-that-are-skipped">threat model details</a> names them.</p>
+<ul>
+<li><code>ServiceIndexTest.kt</code> (<code>examples/doc-snippets</code>), three cases it takes from <code>PassageSearchContract</code>:
+  <code>a read by locator keeps to the documents it names and to the scope</code>,
+  <code>a read by locator returns what the scope has at that place</code> and
+  <code>the limit of a read by locator counts matches only</code>.
+  The contract skips its cases of a read by locator for an index that has no <code>fetchAt</code>, and the guide's example index
+  has none.</li>
+<li><code>ServiceIndexTest.kt</code>, and <code>LangChain4jDocumentIndexContractTest.kt</code> and the pgvector contract tests in
+  <code>PgVectorContractTest.kt</code> (<code>kait-rag-langchain4j</code>), nine cases each from <code>PassageSearchContract</code>:
+  <code>a text search finds every passage of the scope with one of its terms</code>,
+  <code>a term is literal text</code>,
+  <code>a term is found across a line break</code>,
+  <code>pages of a text search give every match once and in one order</code>,
+  <code>a cursor of another text search is refused</code>,
+  <code>a text search keeps to the documents it names and to the scope</code>,
+  <code>the list has the documents of the scope</code>,
+  <code>pages of the list give every document once and in one order</code> and
+  <code>a cursor of another list of documents is refused</code>.
+  The contract skips them for an index that does not have the ability, and these have neither a text search nor a list.</li>
+</ul>
+<p>All of them run for <code>InMemoryDocumentIndex</code> (<code>InMemoryDocumentIndexContractTest</code>).</p>
 
 
 
@@ -2377,6 +3447,9 @@ becomes a fix; the test flips when the behaviour changes.</p>
 
 
 
+
+  
+  
 
 
 
@@ -2388,6 +3461,8 @@ becomes a fix; the test flips when the behaviour changes.</p>
             </div>
           
           
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
 <script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
         </div>
         
@@ -2446,7 +3521,7 @@ becomes a fix; the test flips when the behaviour changes.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.2.0-alpha.2, Apache License 2.0
+      Kait 0.3.0-alpha.1, Apache License 2.0
     </div>
   
   
@@ -2474,7 +3549,7 @@ becomes a fix; the test flips when the behaviour changes.</p>
       
         
         
-      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.code.copy","navigation.footer","navigation.sections","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.code.copy","content.tabs.link","navigation.footer","navigation.sections","navigation.tabs","navigation.tabs.sticky","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
     
     
   

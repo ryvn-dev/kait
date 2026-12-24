@@ -33,12 +33,12 @@
 <body>
 <div class="root">
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
-<a class="library-name--link" href="../../../index.html" tabindex="1">
+<a class="docs--link" href="../../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../../index.html" tabindex="1">
                     Kait
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.2.0-alpha.2
+        <div class="library-version" id="library-version">0.3.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -94,7 +94,7 @@
   <div class="cover ">
     <h1 class="cover"><span>create</span><wbr><span><span>Schema</span></span></h1>
   </div>
-  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-store-jdbc/main"><div class="symbol monospace"><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="create-schema.html"><span class="token function">createSchema</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcConversationStore.kt#L163">source</a>)</span></span></div><p class="paragraph">Runs <a href="schema.html">schema</a> in one transaction and checks the tables. On a database without the marker row it creates the three tables, and refuses a conversation table that is already there, since its deleted conversations' versions are unknown. Otherwise it creates nothing: a schema marker with another version, a missing table, a table without the columns or the key this version writes, or a table name too long for PostgreSQL with its suffixes throws <a href="../../../kait-api/dev.ryvn.kait/-kait-configuration-exception/index.html">KaitConfigurationException</a> KAIT-E217 and nothing is created. Version 1 tables move to version 2 with <a href="migrate-schema.html">migrateSchema</a>. Other failures throw the driver's <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.sql/java/sql/SQLException.html">SQLException</a>.</p></div></div>
+  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-store-jdbc/main"><div class="symbol monospace"><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="create-schema.html"><span class="token function">createSchema</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcConversationStore.kt#L163">source</a>)</span></span></div><p class="paragraph">Runs <a href="schema.html">schema</a> in one transaction and checks the tables. On a database without the marker row it creates the three tables, and refuses a conversation table that is already there, since its deleted conversations' versions are unknown. Otherwise it creates nothing: a schema marker with another version, a missing table, a table without the columns or the key this version writes, or a table name too long for PostgreSQL with its suffixes throws <a href="../../../kait-api/dev.ryvn.kait/-kait-configuration-exception/index.html">KaitConfigurationException</a> KAIT-E217 and nothing is created. Version 1 tables move to version 2 with <a href="migrate-schema.html">migrateSchema</a>. Other failures throw the driver's <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.sql/java/sql/SQLException.html">SQLException</a>.</p></div></div>
 </div>
     <div class="footer">
         <div class="footer--container">

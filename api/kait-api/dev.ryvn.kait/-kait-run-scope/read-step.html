@@ -1,0 +1,117 @@
+<!doctype html>
+<html class="no-js" lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" charset="UTF-8">
+    <title>readStep</title>
+<link href="../../../images/logo-icon.svg" rel="icon" type="image/svg"><script>var pathToRoot = "../../../";</script>
+    <script>document.documentElement.classList.replace("no-js", "js");</script>
+    <script>const storage = localStorage.getItem("dokka-dark-mode")
+      if (storage == null) {
+        const osDarkSchemePreferred = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        if (osDarkSchemePreferred === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      } else {
+        const savedDarkMode = JSON.parse(storage)
+        if (savedDarkMode === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      }
+    </script>
+<script type="text/javascript" src="../../../scripts/sourceset_dependencies.js" async></script>
+<link href="../../../styles/style.css" rel="Stylesheet">
+<link href="../../../styles/main.css" rel="Stylesheet">
+<link href="../../../styles/prism.css" rel="Stylesheet">
+<link href="../../../styles/logo-styles.css" rel="Stylesheet">
+<link href="../../../ui-kit/ui-kit.min.css" rel="Stylesheet">
+<script type="text/javascript" src="../../../scripts/safe-local-storage_blocking.js"></script>
+<script type="text/javascript" src="../../../scripts/navigation-loader.js" async></script>
+<script type="text/javascript" src="../../../scripts/platform-content-handler.js" async></script>
+<script type="text/javascript" src="../../../scripts/main.js" defer></script>
+<script type="text/javascript" src="../../../scripts/prism.js" async></script>
+<script type="text/javascript" src="../../../ui-kit/ui-kit.min.js" defer></script></head>
+<body>
+<div class="root">
+    <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
+<a class="docs--link" href="../../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../../index.html" tabindex="1">
+                    Kait
+            </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
+        </button>
+        <div class="navigation-controls--break ui-kit_mobile-only"></div>
+        <div class="library-version" id="library-version">0.3.0-alpha.1
+        </div>
+        <div class="navigation-controls">
+        <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
+                <button class="platform-tag platform-selector jvm-like" data-active="" aria-pressed="true" data-filter=":kait-api/main">jvm</button>
+            <div class="dropdown filter-section--dropdown" data-role="dropdown" id="filter-section-dropdown">
+                <button class="button button_dropdown filter-section--dropdown-toggle" role="combobox" data-role="dropdown-toggle" aria-controls="platform-tags-listbox" aria-haspopup="listbox" aria-expanded="false" aria-label="Toggle source sets"></button>
+                <ul role="listbox" id="platform-tags-listbox" class="dropdown--list" data-role="dropdown-listbox" aria-label="Target filter">
+                    <div class="dropdown--header"><span>Target filter</span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close target filter">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                        <li role="option" class="dropdown--option platform-selector-option jvm-like" tabindex="0">
+                            <label class="checkbox">
+                                <input type="checkbox" class="checkbox--input" id=":kait-api/main" data-filter=":kait-api/main">
+                                <span class="checkbox--icon"></span>
+                                jvm
+                            </label>
+                        </li>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </ul>
+            <button class="navigation-controls--btn navigation-controls--btn_theme" id="theme-toggle-button" type="button">Switch theme
+            </button>
+            <div class="navigation-controls--btn navigation-controls--btn_search" id="searchBar" role="button">Search in
+                API
+            </div>
+        </div>
+    </header>
+    <div id="container">
+        <nav id="leftColumn" class="sidebar" data-item-type="SECTION" data-item-config="{&quot;defaultSize&quot;: 280, &quot;minSize&quot;: 200, &quot;maxSize&quot;: 400}">
+            <a class="toc--skip-link" href="#main">Skip to content</a>
+            <div class="dropdown theme-dark_mobile" data-role="dropdown" id="toc-dropdown">
+                <ul role="listbox" id="toc-listbox" class="dropdown--list dropdown--list_toc-list" data-role="dropdown-listbox" aria-label="Table of contents">
+                    <div class="dropdown--header">
+                            <span>
+                                    Kait
+                            </span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close table of contents">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                    <div class="sidebar--inner" id="sideMenu"></div>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </nav>
+        <div id="resizer" class="resizer" data-item-type="BAR"></div>
+        <div id="main" data-item-type="SECTION" role="main">
+<div class="main-content" data-page-type="member" id="content" pageids="kait-api::dev.ryvn.kait/KaitRunScope/readStep/#kotlin.String#kotlin.Int#kotlinx.serialization.json.JsonElement#kotlinx.serialization.KSerializer[TypeParam(bounds=[kotlin.Any?])]#dev.ryvn.kait.ToolRetryPolicy#kotlin.coroutines.SuspendFunction1[dev.ryvn.kait.KaitRunScope[TypeParam(bounds=[kotlin.Any?])],TypeParam(bounds=[kotlin.Any?])]/PointingToDeclaration//1250888910">
+  <div class="breadcrumbs"><a href="../../index.html">kait-api</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait</a><span class="delimiter">/</span><a href="index.html">KaitRunScope</a><span class="delimiter">/</span><span class="current">readStep</span></div>
+  <div class="cover ">
+    <h1 class="cover"><span>read</span><wbr><span><span>Step</span></span></h1>
+  </div>
+  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">open </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><span class="token operator">&lt;</span><a href="read-step.html">T</a><span class="token operator">&gt; </span><a href="read-step.html"><span class="token function">readStep</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">id<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">version<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter ">boundTo<span class="token operator">: </span><span data-unresolved-link="kotlinx.serialization.json/JsonElement///PointingToDeclaration/">JsonElement</span><span class="token punctuation">, </span></span><span class="parameter ">serializer<span class="token operator">: </span><span data-unresolved-link="kotlinx.serialization/KSerializer///PointingToDeclaration/">KSerializer</span><span class="token operator">&lt;</span><a href="read-step.html">T</a><span class="token operator">&gt;</span><span class="token punctuation">, </span></span><span class="parameter ">retry<span class="token operator">: </span><a href="../-tool-retry-policy/index.html">ToolRetryPolicy</a><span class="token operator"> = </span>ToolRetryPolicy.Never<span class="token punctuation">, </span></span><span class="parameter ">block<span class="token operator">: </span><span class="token keyword">suspend </span><a href="index.html">KaitRunScope</a><span class="token operator">&lt;</span><a href="index.html">C</a><span class="token operator">&gt;</span><span class="token punctuation">.</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="read-step.html">T</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="read-step.html">T</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/RunScope.kt#L276">source</a>)</span></span></div><p class="paragraph">Experimental read step: runs <a href="read-step.html">block</a>, work without an outside effect such as a model call or a lookup, and records only how it ended, so <a href="read-step.html">block</a> may run again. A later call of <a href="read-step.html">id</a> at <a href="read-step.html">version</a> with the same <a href="read-step.html">boundTo</a> returns the recorded result without running <a href="read-step.html">block</a>, also after the run finished. Until an end is recorded, every call runs <a href="read-step.html">block</a> from its beginning: after a crash, a cancellation, a failure that is not final, or a save the store did not take. The model may be billed again at every crash, without a bound across process deaths. Use <a href="durable-step.html">durableStep</a> for work that writes.</p><p class="paragraph">No write runs in <a href="read-step.html">block</a>: a write tool or child agent called in the block's coroutines, through <a href="tools.html">tools</a>, a nested agent or run scope, <a href="../-tool/admit.html">Tool.admit</a>, <a href="../-managed-tool/index.html">ManagedTool</a> or <a href="../as-unmanaged-port.html">asUnmanagedPort</a>, throws <a href="../-kait-configuration-exception/index.html">KaitConfigurationException</a> KAIT-E146 before its allow check is asked, and so do <a href="durable-step.html">durableStep</a>, <a href="turn-step.html">turnStep</a> and <a href="call-after-approval.html">callAfterApproval</a>. A coroutine that does not inherit the block's context (another CoroutineScope, GlobalScope, runBlocking, a <a href="../-run-registry/index.html">RunRegistry</a> run) and an effect your own code has are not seen. A read step may hold other read steps, and a durable step may hold read steps.</p><p class="paragraph">Before <a href="read-step.html">block</a> runs, and before each repeat, the run must be open and still this scope's: a finished run throws <a href="../-execution-conflict-exception/index.html">ExecutionConflictException</a> <code class="lang-kotlin">RunFinished</code>, a run another process moved on <code class="lang-kotlin">StaleVersion</code>, and under a run lease (<a href="../-run-leases/index.html">RunLeases</a>) the lease is checked. Without a lease a run has no owner, so two processes may both run <a href="read-step.html">block</a>; the store keeps the end that arrives first. Give each parallel branch its own <a href="read-step.html">id</a>: a call of a step whose block is running in this process throws <code class="lang-kotlin">StepRunning</code>.</p><p class="paragraph"><a href="read-step.html">retry</a> bounds how often one call runs <a href="read-step.html">block</a>: once with <a href="../-tool-retry-policy/-never/index.html">ToolRetryPolicy.Never</a>, or up to <code class="lang-kotlin">maxAttempts</code> times with <a href="../-tool-retry-policy/-transient/index.html">ToolRetryPolicy.Transient</a>, by the rule and the waits of a tool's retry. How <a href="read-step.html">block</a> ended decides the record:</p><ul><li><p class="paragraph">it returned: the value is recorded, encoded by <a href="read-step.html">serializer</a>, with the hash of <a href="read-step.html">boundTo</a> as <a href="durable-step.html">durableStep</a> computes it. A value that cannot be encoded is recorded as a failure and throws KAIT-E132;</p></li><li><p class="paragraph">it threw <a href="../-tool-exception/index.html">ToolException</a> or <a href="../-tool-denied-exception/index.html">ToolDeniedException</a>, or every attempt of <a href="../-tool-retry-policy/-transient/index.html">ToolRetryPolicy.Transient</a> failed: that is final. It is recorded and rethrown, and later calls throw <a href="../-read-step-failed-exception/index.html">ReadStepFailedException</a> (KAIT-E148);</p></li><li><p class="paragraph">it threw anything else, or was cancelled: nothing is recorded, the exception is rethrown, and the next call runs <a href="read-step.html">block</a> again. When <a href="read-step.html">block</a> ended and the store does not take the record, this throws <a href="../-read-step-not-stored-exception/index.html">ReadStepNotStoredException</a> (KAIT-E147): done, not stored, and it may run again.</p></li></ul><p class="paragraph">A record of other input, or one that a durable step or an approval call wrote under this <a href="read-step.html">id</a> and <a href="read-step.html">version</a>, throws KAIT-E133 and runs nothing, and those refuse a read step's record in turn. Requires a scope opened with an execution store and a stable run id (KAIT-E210). A run scope that has no read steps throws UnsupportedOperationException before anything runs.</p><hr><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">inline suspend </span><span class="token keyword">fun </span><span class="token operator">&lt;</span><span class="token keyword">reified </span><a href="read-step.html">T</a><span class="token operator">&gt; </span><a href="read-step.html"><span class="token function">readStep</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">id<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">version<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter ">boundTo<span class="token operator">: </span><span data-unresolved-link="kotlinx.serialization.json/JsonElement///PointingToDeclaration/">JsonElement</span><span class="token punctuation">, </span></span><span class="parameter ">retry<span class="token operator">: </span><a href="../-tool-retry-policy/index.html">ToolRetryPolicy</a><span class="token operator"> = </span>ToolRetryPolicy.Never<span class="token punctuation">, </span></span><span class="parameter "><span class="token keyword">noinline </span>block<span class="token operator">: </span><span class="token keyword">suspend </span><a href="index.html">KaitRunScope</a><span class="token operator">&lt;</span><a href="index.html">C</a><span class="token operator">&gt;</span><span class="token punctuation">.</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="read-step.html">T</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="read-step.html">T</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/RunScope.kt#L294">source</a>)</span></span></div><p class="paragraph">Experimental read step bound to <a href="read-step.html">boundTo</a>, with the serializer for <a href="read-step.html">T</a> inferred: a recorded result is returned without running <a href="read-step.html">block</a>, until an end is recorded every call runs <a href="read-step.html">block</a> again, and no write tool runs in it. The serializer overload has all the rules.</p><hr><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">inline suspend </span><span class="token keyword">fun </span><span class="token operator">&lt;</span><span class="token keyword">reified </span><a href="read-step.html">T</a><span class="token operator">&gt; </span><a href="read-step.html"><span class="token function">readStep</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">id<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">version<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter ">boundTo<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">retry<span class="token operator">: </span><a href="../-tool-retry-policy/index.html">ToolRetryPolicy</a><span class="token operator"> = </span>ToolRetryPolicy.Never<span class="token punctuation">, </span></span><span class="parameter "><span class="token keyword">noinline </span>block<span class="token operator">: </span><span class="token keyword">suspend </span><a href="index.html">KaitRunScope</a><span class="token operator">&lt;</span><a href="index.html">C</a><span class="token operator">&gt;</span><span class="token punctuation">.</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="read-step.html">T</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="read-step.html">T</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/RunScope.kt#L308">source</a>)</span></span></div><p class="paragraph">Experimental read step bound to the string <a href="read-step.html">boundTo</a> (the same binding as <code class="lang-kotlin">JsonPrimitive(boundTo)</code>), with the serializer for <a href="read-step.html">T</a> inferred: a recorded result is returned without running <a href="read-step.html">block</a>, until an end is recorded every call runs <a href="read-step.html">block</a> again, and no write tool runs in it. The serializer overload has all the rules.</p></div></div>
+</div>
+    <div class="footer">
+        <div class="footer--container">
+            <a href="#content" id="go-to-top-link" class="footer--button footer--button_go-to-top"></a>
+            <div class="footer--content">
+                <div>
+                    <span>Generated by </span>
+                    <a class="footer--link footer--link_external" href="https://github.com/Kotlin/dokka">
+                        Dokka
+                    </a>
+                    <div>© 2026 Copyright</div>
+                </div>
+            </div>
+        </div>
+    </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

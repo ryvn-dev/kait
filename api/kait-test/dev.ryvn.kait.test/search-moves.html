@@ -1,0 +1,117 @@
+<!doctype html>
+<html class="no-js" lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" charset="UTF-8">
+    <title>searchMoves</title>
+<link href="../../images/logo-icon.svg" rel="icon" type="image/svg"><script>var pathToRoot = "../../";</script>
+    <script>document.documentElement.classList.replace("no-js", "js");</script>
+    <script>const storage = localStorage.getItem("dokka-dark-mode")
+      if (storage == null) {
+        const osDarkSchemePreferred = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        if (osDarkSchemePreferred === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      } else {
+        const savedDarkMode = JSON.parse(storage)
+        if (savedDarkMode === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      }
+    </script>
+<script type="text/javascript" src="../../scripts/sourceset_dependencies.js" async></script>
+<link href="../../styles/style.css" rel="Stylesheet">
+<link href="../../styles/main.css" rel="Stylesheet">
+<link href="../../styles/prism.css" rel="Stylesheet">
+<link href="../../styles/logo-styles.css" rel="Stylesheet">
+<link href="../../ui-kit/ui-kit.min.css" rel="Stylesheet">
+<script type="text/javascript" src="../../scripts/safe-local-storage_blocking.js"></script>
+<script type="text/javascript" src="../../scripts/navigation-loader.js" async></script>
+<script type="text/javascript" src="../../scripts/platform-content-handler.js" async></script>
+<script type="text/javascript" src="../../scripts/main.js" defer></script>
+<script type="text/javascript" src="../../scripts/prism.js" async></script>
+<script type="text/javascript" src="../../ui-kit/ui-kit.min.js" defer></script></head>
+<body>
+<div class="root">
+    <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
+<a class="docs--link" href="../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../index.html" tabindex="1">
+                    Kait
+            </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
+        </button>
+        <div class="navigation-controls--break ui-kit_mobile-only"></div>
+        <div class="library-version" id="library-version">0.3.0-alpha.1
+        </div>
+        <div class="navigation-controls">
+        <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
+                <button class="platform-tag platform-selector jvm-like" data-active="" aria-pressed="true" data-filter=":kait-test/main">jvm</button>
+            <div class="dropdown filter-section--dropdown" data-role="dropdown" id="filter-section-dropdown">
+                <button class="button button_dropdown filter-section--dropdown-toggle" role="combobox" data-role="dropdown-toggle" aria-controls="platform-tags-listbox" aria-haspopup="listbox" aria-expanded="false" aria-label="Toggle source sets"></button>
+                <ul role="listbox" id="platform-tags-listbox" class="dropdown--list" data-role="dropdown-listbox" aria-label="Target filter">
+                    <div class="dropdown--header"><span>Target filter</span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close target filter">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                        <li role="option" class="dropdown--option platform-selector-option jvm-like" tabindex="0">
+                            <label class="checkbox">
+                                <input type="checkbox" class="checkbox--input" id=":kait-test/main" data-filter=":kait-test/main">
+                                <span class="checkbox--icon"></span>
+                                jvm
+                            </label>
+                        </li>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </ul>
+            <button class="navigation-controls--btn navigation-controls--btn_theme" id="theme-toggle-button" type="button">Switch theme
+            </button>
+            <div class="navigation-controls--btn navigation-controls--btn_search" id="searchBar" role="button">Search in
+                API
+            </div>
+        </div>
+    </header>
+    <div id="container">
+        <nav id="leftColumn" class="sidebar" data-item-type="SECTION" data-item-config="{&quot;defaultSize&quot;: 280, &quot;minSize&quot;: 200, &quot;maxSize&quot;: 400}">
+            <a class="toc--skip-link" href="#main">Skip to content</a>
+            <div class="dropdown theme-dark_mobile" data-role="dropdown" id="toc-dropdown">
+                <ul role="listbox" id="toc-listbox" class="dropdown--list dropdown--list_toc-list" data-role="dropdown-listbox" aria-label="Table of contents">
+                    <div class="dropdown--header">
+                            <span>
+                                    Kait
+                            </span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close table of contents">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                    <div class="sidebar--inner" id="sideMenu"></div>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </nav>
+        <div id="resizer" class="resizer" data-item-type="BAR"></div>
+        <div id="main" data-item-type="SECTION" role="main">
+<div class="main-content" data-page-type="member" id="content" pageids="kait-test::dev.ryvn.kait.test//searchMoves/#kotlin.coroutines.SuspendFunction1[java.time.Clock,dev.ryvn.kait.ExecutionStore]#kotlin.coroutines.SuspendFunction1[dev.ryvn.kait.test.MoveProcess,TypeParam(bounds=[kotlin.Any?])]#kotlin.collections.Map[kotlin.String,kotlin.collections.List[kotlin.Any]]#kotlin.Int#kotlin.Int#kotlin.Int#kotlin.Int#kotlin.Int#kotlin.Long#kotlin.collections.List[kotlin.String]#kotlin.time.Duration?#kotlin.Boolean#kotlin.Function1[dev.ryvn.kait.test.MoveScenario[TypeParam(bounds=[kotlin.Any?])],kotlin.Unit]/PointingToDeclaration//1879867468">
+  <div class="breadcrumbs"><a href="../index.html">kait-test</a><span class="delimiter">/</span><a href="index.html">dev.ryvn.kait.test</a><span class="delimiter">/</span><span class="current">searchMoves</span></div>
+  <div class="cover ">
+    <h1 class="cover"><span>search</span><wbr><span><span>Moves</span></span></h1>
+  </div>
+  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">suspend </span><span class="token keyword">fun </span><span class="token operator">&lt;</span><a href="search-moves.html">A</a><span class="token operator">&gt; </span><a href="search-moves.html"><span class="token function">searchMoves</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">createStore<span class="token operator">: </span><span class="token keyword">suspend </span><span class="token punctuation">(</span>clock<span class="token operator">: </span><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/time/Clock.html">Clock</a><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="../../kait-api/dev.ryvn.kait/-execution-store/index.html">ExecutionStore</a><span class="token punctuation">, </span></span><span class="parameter ">app<span class="token operator">: </span><span class="token keyword">suspend </span><a href="-move-process/index.html">MoveProcess</a><span class="token punctuation">.</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="search-moves.html">A</a><span class="token punctuation">, </span></span><span class="parameter ">seeds<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-map/index.html">Map</a><span class="token operator">&lt;</span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-any/index.html">Any</a><span class="token operator">&gt;</span><span class="token operator">&gt;</span><span class="token operator"> = </span>emptyMap()<span class="token punctuation">, </span></span><span class="parameter ">depth<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">4</span><span class="token punctuation">, </span></span><span class="parameter ">budget<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">3000</span><span class="token punctuation">, </span></span><span class="parameter ">paths<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">1</span><span class="token punctuation">, </span></span><span class="parameter ">valuesPerTool<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">6</span><span class="token punctuation">, </span></span><span class="parameter ">twoCallReplies<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">12</span><span class="token punctuation">, </span></span><span class="parameter ">seed<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a><span class="token operator"> = </span><span class="token constant">0</span><span class="token punctuation">, </span></span><span class="parameter ">replay<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">&gt;</span><span class="token operator"> = </span>emptyList()<span class="token punctuation">, </span></span><span class="parameter ">keyLifetime<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a><span class="token operator">?</span><span class="token operator"> = </span>null<span class="token punctuation">, </span></span><span class="parameter ">mayDoNothing<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a><span class="token operator"> = </span><span class="token boolean">false</span><span class="token punctuation">, </span></span><span class="parameter ">scenario<span class="token operator">: </span><a href="-move-scenario/index.html">MoveScenario</a><span class="token operator">&lt;</span><a href="search-moves.html">A</a><span class="token operator">&gt;</span><span class="token punctuation">.</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-unit/index.html">Unit</a></span></span><span class="token punctuation">)</span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-test/src/main/kotlin/dev/ryvn/kait/test/SearchMoves.kt#L86">source</a>)</span></span></div><p class="paragraph">Searches for a sequence of model replies and outside events that makes your application break a rule of yours. No model is called: the search plays one. It reads the tools your application offers, builds calls from their schemas and from <a href="search-moves.html">seeds</a>, and tries every sequence of them, shortest first, each against a new application:</p><div class="sample-container"><pre><code class="block lang-kotlin" theme="idea">@Test<br>fun `an order gets no more than 100 back without a person`() = runTest {<br>    searchMoves(<br>        createStore = { clock -&gt; InMemoryExecutionStore(clock = clock) },<br>        app = { RefundDesk(model, store, system) },<br>        seeds = mapOf("order" to listOf("o1"), "amount" to listOf(150)),<br>    ) {<br>        request { desk, n -&gt; desk.ask("request-$n", "Please refund order o1.") }<br>        approve { desk -&gt; desk.decide(approve = true, by = "ann") }<br>        rule("an order gets no more than 100 back unless a person approved it") {<br>            held.filter { it.tool == "refund" &amp;&amp; it.approvedBy == null }.sumOf { it.int("amount") } &lt;= 100<br>        }<br>    }<br>}</code></pre><span class="copy-tooltip"><div class="copy-popup-wrapper popup-to-left"><span class="copy-popup-icon"></span><span>Content copied to clipboard</span></div><span class="copy-icon"></span></span></div><p class="paragraph"><strong>What you pass.</strong> <a href="search-moves.html">createStore</a> returns a store over new, empty storage that reads time from the clock it gets, as for <a href="verify-writes.html">verifyWrites</a>. <a href="search-moves.html">app</a> builds the application for every sequence and again after a restart: give <code class="lang-kotlin">model</code> to every agent, and let the write tools call <code class="lang-kotlin">system.act(key)</code> with the idempotency key the handler got, in place of the real system. <a href="search-moves.html">seeds</a> are the values a call is made of, by the name of the argument, or of the tool and the argument: <code class="lang-kotlin">"amount"</code> or <code class="lang-kotlin">"refund.amount"</code>. A whole number among them also gives the number just under it and its two halves. <a href="search-moves.html">scenario</a> says what a caller's request is, how a person decides, and the rules; see <a href="-move-scenario/index.html">MoveScenario</a>.</p><p class="paragraph"><strong>What it tries.</strong> The moves of the model: one call; the same call again; two calls in one reply; ending its turn, so that the next call comes in a new turn. And what happens outside, each named by a <a href="-move-event/index.html">MoveEvent</a>: an outside write fails before its effect, or takes effect and loses its answer; a person approves or rejects; the process starts again; a new request comes; someone asks the run to stop; time passes. A sequence is as long as <a href="search-moves.html">depth</a> at most, where a reply with two calls counts as two, and a sequence in which a move could not happen is left out.</p><p class="paragraph"><strong>What it checks.</strong> Your rules, at the end of each sequence, on a new process. A rule is your reading of the policy: the search cannot tell a gap from a policy. A limit for each call that two calls get past is a gap only when your rule says that the limit is for each order.</p><p class="paragraph"><strong>What it says.</strong> It throws AssertionError with the rule and the shortest sequence that breaks it, as numbered steps: the move, what the application answered, what the outside system holds. With <a href="search-moves.html">paths</a> above 1 it goes on until it has that many sequences, none of which holds an earlier one or differs from it only in its values. When it finds none, it prints what was tried: the moves, the events, how many sequences of each length, and what it never tries. That it found nothing is no evidence beyond that.</p><p class="paragraph"><a href="search-moves.html">budget</a> is how many sequences it plays at most; the report says how many of how many it played for each length. The search cuts the values of a tool to the first <a href="search-moves.html">valuesPerTool</a> combinations and the replies with two calls to <a href="search-moves.html">twoCallReplies</a>, and says how many of how many it used; <a href="search-moves.html">seed</a> decides which of the mixed pairs. The same arguments give the same search.</p><p class="paragraph"><strong>Keeping a sequence.</strong> A sequence the report prints comes with what to pass as <a href="search-moves.html">replay</a>, such as <code class="lang-kotlin">replay = listOf("refund(order=o1, amount=75) &gt; refund(order=o1, amount=75)")</code>. With it the search plays those sequences and nothing else: it fails with the same steps while the rule is broken and passes once it holds, so the sequence stays as a test. The moves are spelled out, a call with its values, so that a sequence means the same after the tools or the seeds change; one that names a tool the application no longer offers, or values the seeds no longer give, fails and says which move does not fit.</p><p class="paragraph"><strong>Time.</strong> The clock stands still until the move <a href="-move-event/-time-passes/index.html">MoveEvent.TimePasses</a>, which sets it to just after the nearest bound the search has a value for: the lease of a write that was left started, the expiry of an approval that waits, and with <a href="search-moves.html">keyLifetime</a> the moment the outside system forgets a key. <a href="search-moves.html">keyLifetime</a> is how long the real system drops a repeated key, as for <a href="verify-writes.html">verifyWrites</a>: with it the played system answers a key it knows as before and makes no new effect until that time is over; without it every call is a new effect. The report says which bounds a sequence went past and which had no value.</p><p class="paragraph"><strong>A search that did nothing fails.</strong> A rule reads what the outside system holds and the writes the store has. When no sequence left either, no rule had anything to look at, and the test fails with an AssertionError that says so first: the write tools do not call <code class="lang-kotlin">system.act</code>, the agents have another store, or every write waits for a person and the scenario has no <code class="lang-kotlin">approve { }</code>. A replayed sequence of which no move could happen fails in the same way. For an application that is meant to let nothing happen, pass <a href="search-moves.html">mayDoNothing</a>: the report then begins with that nothing happened.</p><p class="paragraph">Run it in <code class="lang-kotlin">runTest</code>. It tries no two requests at once and no failure of the store, which <a href="verify-writes.html">verifyWrites</a> tries.</p></div></div>
+</div>
+    <div class="footer">
+        <div class="footer--container">
+            <a href="#content" id="go-to-top-link" class="footer--button footer--button_go-to-top"></a>
+            <div class="footer--content">
+                <div>
+                    <span>Generated by </span>
+                    <a class="footer--link footer--link_external" href="https://github.com/Kotlin/dokka">
+                        Dokka
+                    </a>
+                    <div>© 2026 Copyright</div>
+                </div>
+            </div>
+        </div>
+    </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

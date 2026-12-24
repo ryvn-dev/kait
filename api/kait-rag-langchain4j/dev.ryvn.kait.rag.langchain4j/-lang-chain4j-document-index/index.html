@@ -1,0 +1,269 @@
+<!doctype html>
+<html class="no-js" lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" charset="UTF-8">
+    <title>LangChain4jDocumentIndex</title>
+<link href="../../../images/logo-icon.svg" rel="icon" type="image/svg"><script>var pathToRoot = "../../../";</script>
+    <script>document.documentElement.classList.replace("no-js", "js");</script>
+    <script>const storage = localStorage.getItem("dokka-dark-mode")
+      if (storage == null) {
+        const osDarkSchemePreferred = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        if (osDarkSchemePreferred === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      } else {
+        const savedDarkMode = JSON.parse(storage)
+        if (savedDarkMode === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      }
+    </script>
+<script type="text/javascript" src="../../../scripts/sourceset_dependencies.js" async></script>
+<link href="../../../styles/style.css" rel="Stylesheet">
+<link href="../../../styles/main.css" rel="Stylesheet">
+<link href="../../../styles/prism.css" rel="Stylesheet">
+<link href="../../../styles/logo-styles.css" rel="Stylesheet">
+<link href="../../../ui-kit/ui-kit.min.css" rel="Stylesheet">
+<script type="text/javascript" src="../../../scripts/safe-local-storage_blocking.js"></script>
+<script type="text/javascript" src="../../../scripts/navigation-loader.js" async></script>
+<script type="text/javascript" src="../../../scripts/platform-content-handler.js" async></script>
+<script type="text/javascript" src="../../../scripts/main.js" defer></script>
+<script type="text/javascript" src="../../../scripts/prism.js" async></script>
+<script type="text/javascript" src="../../../ui-kit/ui-kit.min.js" defer></script></head>
+<body>
+<div class="root">
+    <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
+<a class="docs--link" href="../../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../../index.html" tabindex="1">
+                    Kait
+            </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
+        </button>
+        <div class="navigation-controls--break ui-kit_mobile-only"></div>
+        <div class="library-version" id="library-version">0.3.0-alpha.1
+        </div>
+        <div class="navigation-controls">
+        <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
+                <button class="platform-tag platform-selector jvm-like" data-active="" aria-pressed="true" data-filter=":kait-rag-langchain4j/main">jvm</button>
+            <div class="dropdown filter-section--dropdown" data-role="dropdown" id="filter-section-dropdown">
+                <button class="button button_dropdown filter-section--dropdown-toggle" role="combobox" data-role="dropdown-toggle" aria-controls="platform-tags-listbox" aria-haspopup="listbox" aria-expanded="false" aria-label="Toggle source sets"></button>
+                <ul role="listbox" id="platform-tags-listbox" class="dropdown--list" data-role="dropdown-listbox" aria-label="Target filter">
+                    <div class="dropdown--header"><span>Target filter</span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close target filter">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                        <li role="option" class="dropdown--option platform-selector-option jvm-like" tabindex="0">
+                            <label class="checkbox">
+                                <input type="checkbox" class="checkbox--input" id=":kait-rag-langchain4j/main" data-filter=":kait-rag-langchain4j/main">
+                                <span class="checkbox--icon"></span>
+                                jvm
+                            </label>
+                        </li>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </ul>
+            <button class="navigation-controls--btn navigation-controls--btn_theme" id="theme-toggle-button" type="button">Switch theme
+            </button>
+            <div class="navigation-controls--btn navigation-controls--btn_search" id="searchBar" role="button">Search in
+                API
+            </div>
+        </div>
+    </header>
+    <div id="container">
+        <nav id="leftColumn" class="sidebar" data-item-type="SECTION" data-item-config="{&quot;defaultSize&quot;: 280, &quot;minSize&quot;: 200, &quot;maxSize&quot;: 400}">
+            <a class="toc--skip-link" href="#main">Skip to content</a>
+            <div class="dropdown theme-dark_mobile" data-role="dropdown" id="toc-dropdown">
+                <ul role="listbox" id="toc-listbox" class="dropdown--list dropdown--list_toc-list" data-role="dropdown-listbox" aria-label="Table of contents">
+                    <div class="dropdown--header">
+                            <span>
+                                    Kait
+                            </span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close table of contents">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                    <div class="sidebar--inner" id="sideMenu"></div>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </nav>
+        <div id="resizer" class="resizer" data-item-type="BAR"></div>
+        <div id="main" data-item-type="SECTION" role="main">
+<div class="main-content" data-page-type="classlike" id="content" pageids="kait-rag-langchain4j::dev.ryvn.kait.rag.langchain4j/LangChain4jDocumentIndex///PointingToDeclaration//1089780872">
+  <div class="breadcrumbs"><a href="../../index.html">kait-rag-langchain4j</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait.rag.langchain4j</a><span class="delimiter">/</span><span class="current">LangChain4jDocumentIndex</span></div>
+  <div class="cover ">
+    <h1 class="cover"><span>Lang</span><wbr><span>Chain4j</span><wbr><span>Document</span><wbr><span><span>Index</span></span></h1>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-rag-langchain4j/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">class </span><a href="index.html">LangChain4jDocumentIndex</a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">store<span class="token operator">: </span><span data-unresolved-link="dev.langchain4j.store.embedding/EmbeddingStore///PointingToDeclaration/">EmbeddingStore</span><span class="token operator">&lt;</span><span data-unresolved-link="dev.langchain4j.data.segment/TextSegment///PointingToDeclaration/">TextSegment</span><span class="token operator">&gt;</span><span class="token punctuation">, </span></span><span class="parameter ">embeddingModel<span class="token operator">: </span><span data-unresolved-link="dev.langchain4j.model.embedding/EmbeddingModel///PointingToDeclaration/">EmbeddingModel</span><span class="token punctuation">, </span></span><span class="parameter ">minScore<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-double/index.html">Double</a><span class="token operator"> = </span><span class="token constant">0.0</span><span class="token punctuation">, </span></span><span class="parameter ">maxMatches<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">50</span><span class="token punctuation">, </span></span><span class="parameter ">chunkChars<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter ">overlapChars<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">150</span><span class="token punctuation">, </span></span><span class="parameter ">searchesEveryPassage<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a><span class="token operator"> = </span><span class="token boolean">false</span></span></span><span class="token punctuation">)</span> : <a href="../../../kait-rag/dev.ryvn.kait.rag/-passage-search/index.html">PassageSearch</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-langchain4j/src/main/kotlin/dev/ryvn/kait/rag/langchain4j/LangChain4jDocumentIndex.kt#L63">source</a>)</span></span></div><p class="paragraph">Experimental: a document index in a LangChain4j embedding store, for <code class="lang-kotlin">searchTools</code>. <a href="put.html">put</a> splits a document, embeds its passages and stores them with their scope as metadata. Every read sends the caller's scope to the store as a metadata filter, joined with AND, and tests each hit against that filter again.</p><p class="paragraph">A read fails with <a href="../../../kait-api/dev.ryvn.kait/-kait-configuration-exception/index.html">KaitConfigurationException</a> and returns no passage when the store refuses a metadata filter or returns a segment outside it (KAIT-E260), and when <a href="put.html">put</a> did not store what the store holds (KAIT-E261): in a tool call this ends the run. Other failures of the store and the model are thrown as they are.</p><p class="paragraph">A vector search has no words to miss: in a scope that holds anything it finds something, however far. Set minScore, 0 to 1, to a value you measured with your model to leave far matches out. The pages of one query together give its maxMatches best matches; a page after them throws a <a href="../../../kait-api/dev.ryvn.kait/-tool-exception/index.html">ToolException</a> that tells the model so. chunkChars and overlapChars are those of <a href="../../../kait-rag/dev.ryvn.kait.rag/chunk-passages.html">chunkPassages</a>.</p><p class="paragraph">A store with an approximate vector index can leave out passages of a small scope and says nothing. This class cannot see which kind of store it has, so it marks every page with <a href="../../../kait-rag/dev.ryvn.kait.rag/-passage-page/may-be-incomplete.html">PassagePage.mayBeIncomplete</a>, and a model that finds nothing reads that a passage may have been missed. Set searchesEveryPassage to true only for a store that compares the query with every passage of the scope, such as LangChain4j's in-memory one or a pgvector table without a vector index. A read by id or by place has no such mark: over an approximate index it can miss a passage that exists.</p><p class="paragraph">Its one ability is <a href="../../../kait-rag/dev.ryvn.kait.rag/-passage-ability/-fetch-at/index.html">PassageAbility.FetchAt</a>. A LangChain4j store ranks by a vector: it does not look into the text, count or list, so there is no <a href="index.html#535206143%2FFunctions%2F1089780872">findText</a> and no <a href="index.html#-848902406%2FFunctions%2F1089780872">listDocuments</a>.</p><p class="paragraph">The calls block a thread of <span data-unresolved-link="kotlinx.coroutines/Dispatchers/IO/#/PointingToDeclaration/">Dispatchers.IO</span>. Cancelling a read interrupts that thread and waits for it, so a client that ignores interrupts runs to its end first. Safe for concurrent use when store and embeddingModel are.</p></div></div>
+  </div>
+  <div class="tabbedcontent">
+    <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
+    <div class="tabs-section-body">
+      <div data-togglable="CONSTRUCTOR">
+        <h2 class="tableheader">Constructors</h2>
+        <div class="table"><a data-name="1775444007%2FConstructors%2F1089780872" anchor-label="LangChain4jDocumentIndex" id="1775444007%2FConstructors%2F1089780872" data-filterable-set=":kait-rag-langchain4j/main"></a>
+          <div class="table-row table-row_content" data-togglable="CONSTRUCTOR" data-filterable-current=":kait-rag-langchain4j/main" data-filterable-set=":kait-rag-langchain4j/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="-lang-chain4j-document-index.html"><span>Lang</span><wbr><span>Chain4j</span><wbr><span>Document</span><wbr><span><span>Index</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1775444007%2FConstructors%2F1089780872"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-rag-langchain4j/main"><div class="symbol monospace"><span class="token keyword">constructor</span><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">store<span class="token operator">: </span><span data-unresolved-link="dev.langchain4j.store.embedding/EmbeddingStore///PointingToDeclaration/">EmbeddingStore</span><span class="token operator">&lt;</span><span data-unresolved-link="dev.langchain4j.data.segment/TextSegment///PointingToDeclaration/">TextSegment</span><span class="token operator">&gt;</span><span class="token punctuation">, </span></span><span class="parameter ">embeddingModel<span class="token operator">: </span><span data-unresolved-link="dev.langchain4j.model.embedding/EmbeddingModel///PointingToDeclaration/">EmbeddingModel</span><span class="token punctuation">, </span></span><span class="parameter ">minScore<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-double/index.html">Double</a><span class="token operator"> = </span><span class="token constant">0.0</span><span class="token punctuation">, </span></span><span class="parameter ">maxMatches<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">50</span><span class="token punctuation">, </span></span><span class="parameter ">chunkChars<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter ">overlapChars<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">150</span><span class="token punctuation">, </span></span><span class="parameter ">searchesEveryPassage<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a><span class="token operator"> = </span><span class="token boolean">false</span></span></span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div data-togglable="PROPERTY">
+        <h2 class="tableheader">Properties</h2>
+        <div class="table"><a data-name="2061825635%2FProperties%2F1089780872" anchor-label="abilities" id="2061825635%2FProperties%2F1089780872" data-filterable-set=":kait-rag-langchain4j/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-rag-langchain4j/main" data-filterable-set=":kait-rag-langchain4j/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="abilities.html"><span><span>abilities</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="2061825635%2FProperties%2F1089780872"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-rag-langchain4j/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">override </span><span class="token keyword">val </span><a href="abilities.html">abilities</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-set/index.html">Set</a><span class="token operator">&lt;</span><a href="../../../kait-rag/dev.ryvn.kait.rag/-passage-ability/index.html">PassageAbility</a><span class="token operator">&gt;</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div data-togglable="FUNCTION">
+        <h2 class="tableheader">Functions</h2>
+        <div class="table"><a data-name="-673175465%2FFunctions%2F1089780872" anchor-label="fetch" id="-673175465%2FFunctions%2F1089780872" data-filterable-set=":kait-rag-langchain4j/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-rag-langchain4j/main" data-filterable-set=":kait-rag-langchain4j/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="fetch.html"><span><span>fetch</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-673175465%2FFunctions%2F1089780872"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-rag-langchain4j/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend override </span><span class="token keyword">fun </span><a href="fetch.html"><span class="token function">fetch</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">id<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">scope<span class="token operator">: </span><a href="../../../kait-rag/dev.ryvn.kait.rag/-search-scope/index.html">SearchScope</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../../kait-rag/dev.ryvn.kait.rag/-passage/index.html">Passage</a><span class="token operator">?</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-560453877%2FFunctions%2F1089780872" anchor-label="fetchAt" id="-560453877%2FFunctions%2F1089780872" data-filterable-set=":kait-rag-langchain4j/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-rag-langchain4j/main" data-filterable-set=":kait-rag-langchain4j/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="fetch-at.html"><span>fetch</span><wbr><span><span>At</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-560453877%2FFunctions%2F1089780872"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-rag-langchain4j/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend override </span><span class="token keyword">fun </span><a href="fetch-at.html"><span class="token function">fetchAt</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">locator<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">scope<span class="token operator">: </span><a href="../../../kait-rag/dev.ryvn.kait.rag/-search-scope/index.html">SearchScope</a><span class="token punctuation">, </span></span><span class="parameter ">limit<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter ">documentIds<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-set/index.html">Set</a><span class="token operator">&lt;</span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">&gt;</span><span class="token operator">?</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="../../../kait-rag/dev.ryvn.kait.rag/-passage/index.html">Passage</a><span class="token operator">&gt;</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="535206143%2FFunctions%2F1089780872" anchor-label="findText" id="535206143%2FFunctions%2F1089780872" data-filterable-set=":kait-rag-langchain4j/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-rag-langchain4j/main" data-filterable-set=":kait-rag-langchain4j/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="index.html#535206143%2FFunctions%2F1089780872"><span>find</span><wbr><span><span>Text</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="535206143%2FFunctions%2F1089780872"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-rag-langchain4j/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="index.html#535206143%2FFunctions%2F1089780872"><span class="token function">findText</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">terms<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">&gt;</span><span class="token punctuation">, </span></span><span class="parameter ">scope<span class="token operator">: </span><a href="../../../kait-rag/dev.ryvn.kait.rag/-search-scope/index.html">SearchScope</a><span class="token punctuation">, </span></span><span class="parameter ">limit<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter ">cursor<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span><span class="token punctuation">, </span></span><span class="parameter ">documentIds<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-set/index.html">Set</a><span class="token operator">&lt;</span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">&gt;</span><span class="token operator">?</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../../kait-rag/dev.ryvn.kait.rag/-passage-matches/index.html">PassageMatches</a></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-848902406%2FFunctions%2F1089780872" anchor-label="listDocuments" id="-848902406%2FFunctions%2F1089780872" data-filterable-set=":kait-rag-langchain4j/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-rag-langchain4j/main" data-filterable-set=":kait-rag-langchain4j/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="index.html#-848902406%2FFunctions%2F1089780872"><span>list</span><wbr><span><span>Documents</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-848902406%2FFunctions%2F1089780872"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-rag-langchain4j/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="index.html#-848902406%2FFunctions%2F1089780872"><span class="token function">listDocuments</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">scope<span class="token operator">: </span><a href="../../../kait-rag/dev.ryvn.kait.rag/-search-scope/index.html">SearchScope</a><span class="token punctuation">, </span></span><span class="parameter ">limit<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter ">cursor<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../../kait-rag/dev.ryvn.kait.rag/-document-page/index.html">DocumentPage</a></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1980347740%2FFunctions%2F1089780872" anchor-label="put" id="-1980347740%2FFunctions%2F1089780872" data-filterable-set=":kait-rag-langchain4j/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-rag-langchain4j/main" data-filterable-set=":kait-rag-langchain4j/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="put.html"><span><span>put</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1980347740%2FFunctions%2F1089780872"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-rag-langchain4j/main"><div class="symbol monospace"><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="put.html"><span class="token function">put</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">documentId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">parts<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="../../../kait-rag/dev.ryvn.kait.rag/-document-part/index.html">DocumentPart</a><span class="token operator">&gt;</span><span class="token punctuation">, </span></span><span class="parameter ">scope<span class="token operator">: </span><a href="../../../kait-rag/dev.ryvn.kait.rag/-search-scope/index.html">SearchScope</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="../../../kait-rag/dev.ryvn.kait.rag/-passage/index.html">Passage</a><span class="token operator">&gt;</span></div><div class="brief "><p class="paragraph">Stores a document under <a href="put.html">scope</a>, split into passages, and returns them. It replaces what this <a href="put.html">documentId</a> had under the same scope: a passage with the same text at the same position keeps its id, and every other old id is gone. Under another scope it is another document.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="435964093%2FFunctions%2F1089780872" anchor-label="remove" id="435964093%2FFunctions%2F1089780872" data-filterable-set=":kait-rag-langchain4j/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-rag-langchain4j/main" data-filterable-set=":kait-rag-langchain4j/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="remove.html"><span><span>remove</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="435964093%2FFunctions%2F1089780872"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-rag-langchain4j/main"><div class="symbol monospace"><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="remove.html"><span class="token function">remove</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">documentId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">scope<span class="token operator">: </span><a href="../../../kait-rag/dev.ryvn.kait.rag/-search-scope/index.html">SearchScope</a></span></span><span class="token punctuation">)</span></div><div class="brief "><p class="paragraph">Deletes the document <a href="remove.html">documentId</a> wherever <a href="remove.html">scope</a> admits it. Nothing happens when there is none. The document id can be used again.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1005941694%2FFunctions%2F1089780872" anchor-label="search" id="-1005941694%2FFunctions%2F1089780872" data-filterable-set=":kait-rag-langchain4j/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-rag-langchain4j/main" data-filterable-set=":kait-rag-langchain4j/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="search.html"><span><span>search</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1005941694%2FFunctions%2F1089780872"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-rag-langchain4j/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend override </span><span class="token keyword">fun </span><a href="search.html"><span class="token function">search</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">query<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">scope<span class="token operator">: </span><a href="../../../kait-rag/dev.ryvn.kait.rag/-search-scope/index.html">SearchScope</a><span class="token punctuation">, </span></span><span class="parameter ">limit<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter ">cursor<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../../kait-rag/dev.ryvn.kait.rag/-passage-page/index.html">PassagePage</a></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+    <div class="footer">
+        <div class="footer--container">
+            <a href="#content" id="go-to-top-link" class="footer--button footer--button_go-to-top"></a>
+            <div class="footer--content">
+                <div>
+                    <span>Generated by </span>
+                    <a class="footer--link footer--link_external" href="https://github.com/Kotlin/dokka">
+                        Dokka
+                    </a>
+                    <div>© 2026 Copyright</div>
+                </div>
+            </div>
+        </div>
+    </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

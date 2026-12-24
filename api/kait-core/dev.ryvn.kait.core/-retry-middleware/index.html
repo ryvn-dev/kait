@@ -33,12 +33,12 @@
 <body>
 <div class="root">
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
-<a class="library-name--link" href="../../../index.html" tabindex="1">
+<a class="docs--link" href="../../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../../index.html" tabindex="1">
                     Kait
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.2.0-alpha.2
+        <div class="library-version" id="library-version">0.3.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -93,7 +93,7 @@
   <div class="breadcrumbs"><a href="../../index.html">kait-core</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait.core</a><span class="delimiter">/</span><span class="current">RetryMiddleware</span></div>
   <div class="cover ">
     <h1 class="cover"><span>Retry</span><wbr><span><span>Middleware</span></span></h1>
-    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">RetryMiddleware</a><span class="token operator">&lt;</span><a href="index.html">C</a><span class="token operator">&gt;</span><span class="token punctuation">(</span><span class="parameters "><span class="parameter "><span class="token keyword">val </span>maxRetries<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">3</span><span class="token punctuation">, </span></span><span class="parameter "><span class="token keyword">val </span>initialBackoff<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a><span class="token operator"> = </span>200.milliseconds<span class="token punctuation">, </span></span><span class="parameter "><span class="token keyword">val </span>maxBackoff<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a><span class="token operator"> = </span>5.seconds<span class="token punctuation">, </span></span><span class="parameter "><span class="token keyword">val </span>maxRetryAfter<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a><span class="token operator"> = </span>60.seconds</span></span><span class="token punctuation">)</span> : <a href="../../../kait-api/dev.ryvn.kait/-agent-middleware/index.html">AgentMiddleware</a><span class="token operator">&lt;</span><a href="index.html">C</a><span class="token operator">&gt; </span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/BuiltInMiddleware.kt#L30">source</a>)</span></span></div><p class="paragraph">Retries retryable provider failures with jittered exponential backoff, or after the wait the provider asked for.</p></div></div>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">RetryMiddleware</a><span class="token operator">&lt;</span><a href="index.html">C</a><span class="token operator">&gt;</span><span class="token punctuation">(</span><span class="parameters "><span class="parameter "><span class="token keyword">val </span>maxRetries<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">3</span><span class="token punctuation">, </span></span><span class="parameter "><span class="token keyword">val </span>initialBackoff<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a><span class="token operator"> = </span>200.milliseconds<span class="token punctuation">, </span></span><span class="parameter "><span class="token keyword">val </span>maxBackoff<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a><span class="token operator"> = </span>5.seconds<span class="token punctuation">, </span></span><span class="parameter "><span class="token keyword">val </span>maxRetryAfter<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a><span class="token operator"> = </span>60.seconds</span></span><span class="token punctuation">)</span> : <a href="../../../kait-api/dev.ryvn.kait/-agent-middleware/index.html">AgentMiddleware</a><span class="token operator">&lt;</span><a href="index.html">C</a><span class="token operator">&gt; </span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/BuiltInMiddleware.kt#L31">source</a>)</span></span></div><p class="paragraph">Retries retryable provider failures with jittered exponential backoff, or after the wait the provider asked for.</p></div></div>
   </div>
   <div class="tabbedcontent">
     <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
@@ -190,6 +190,21 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">val </span><a href="../-tool-call-limit-middleware/index.html#-1394643696%2FProperties%2F529364825">middlewareName</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1691205340%2FProperties%2F529364825" anchor-label="runsAfterAgent" id="1691205340%2FProperties%2F529364825" data-filterable-set=":kait-core/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-core/main" data-filterable-set=":kait-core/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="../-tool-call-limit-middleware/index.html#1691205340%2FProperties%2F529364825"><span>runs</span><wbr><span>After</span><wbr><span><span>Agent</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1691205340%2FProperties%2F529364825"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">open </span><span class="token keyword">val </span><a href="../-tool-call-limit-middleware/index.html#1691205340%2FProperties%2F529364825">runsAfterAgent</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></div></div></div>
                 </div>
               </div>
             </div>

@@ -1,0 +1,117 @@
+<!doctype html>
+<html class="no-js" lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" charset="UTF-8">
+    <title>importTo</title>
+<link href="../../../images/logo-icon.svg" rel="icon" type="image/svg"><script>var pathToRoot = "../../../";</script>
+    <script>document.documentElement.classList.replace("no-js", "js");</script>
+    <script>const storage = localStorage.getItem("dokka-dark-mode")
+      if (storage == null) {
+        const osDarkSchemePreferred = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        if (osDarkSchemePreferred === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      } else {
+        const savedDarkMode = JSON.parse(storage)
+        if (savedDarkMode === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      }
+    </script>
+<script type="text/javascript" src="../../../scripts/sourceset_dependencies.js" async></script>
+<link href="../../../styles/style.css" rel="Stylesheet">
+<link href="../../../styles/main.css" rel="Stylesheet">
+<link href="../../../styles/prism.css" rel="Stylesheet">
+<link href="../../../styles/logo-styles.css" rel="Stylesheet">
+<link href="../../../ui-kit/ui-kit.min.css" rel="Stylesheet">
+<script type="text/javascript" src="../../../scripts/safe-local-storage_blocking.js"></script>
+<script type="text/javascript" src="../../../scripts/navigation-loader.js" async></script>
+<script type="text/javascript" src="../../../scripts/platform-content-handler.js" async></script>
+<script type="text/javascript" src="../../../scripts/main.js" defer></script>
+<script type="text/javascript" src="../../../scripts/prism.js" async></script>
+<script type="text/javascript" src="../../../ui-kit/ui-kit.min.js" defer></script></head>
+<body>
+<div class="root">
+    <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
+<a class="docs--link" href="../../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../../index.html" tabindex="1">
+                    Kait
+            </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
+        </button>
+        <div class="navigation-controls--break ui-kit_mobile-only"></div>
+        <div class="library-version" id="library-version">0.3.0-alpha.1
+        </div>
+        <div class="navigation-controls">
+        <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
+                <button class="platform-tag platform-selector jvm-like" data-active="" aria-pressed="true" data-filter=":kait-tools-sheets/main">jvm</button>
+            <div class="dropdown filter-section--dropdown" data-role="dropdown" id="filter-section-dropdown">
+                <button class="button button_dropdown filter-section--dropdown-toggle" role="combobox" data-role="dropdown-toggle" aria-controls="platform-tags-listbox" aria-haspopup="listbox" aria-expanded="false" aria-label="Toggle source sets"></button>
+                <ul role="listbox" id="platform-tags-listbox" class="dropdown--list" data-role="dropdown-listbox" aria-label="Target filter">
+                    <div class="dropdown--header"><span>Target filter</span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close target filter">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                        <li role="option" class="dropdown--option platform-selector-option jvm-like" tabindex="0">
+                            <label class="checkbox">
+                                <input type="checkbox" class="checkbox--input" id=":kait-tools-sheets/main" data-filter=":kait-tools-sheets/main">
+                                <span class="checkbox--icon"></span>
+                                jvm
+                            </label>
+                        </li>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </ul>
+            <button class="navigation-controls--btn navigation-controls--btn_theme" id="theme-toggle-button" type="button">Switch theme
+            </button>
+            <div class="navigation-controls--btn navigation-controls--btn_search" id="searchBar" role="button">Search in
+                API
+            </div>
+        </div>
+    </header>
+    <div id="container">
+        <nav id="leftColumn" class="sidebar" data-item-type="SECTION" data-item-config="{&quot;defaultSize&quot;: 280, &quot;minSize&quot;: 200, &quot;maxSize&quot;: 400}">
+            <a class="toc--skip-link" href="#main">Skip to content</a>
+            <div class="dropdown theme-dark_mobile" data-role="dropdown" id="toc-dropdown">
+                <ul role="listbox" id="toc-listbox" class="dropdown--list dropdown--list_toc-list" data-role="dropdown-listbox" aria-label="Table of contents">
+                    <div class="dropdown--header">
+                            <span>
+                                    Kait
+                            </span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close table of contents">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                    <div class="sidebar--inner" id="sideMenu"></div>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </nav>
+        <div id="resizer" class="resizer" data-item-type="BAR"></div>
+        <div id="main" data-item-type="SECTION" role="main">
+<div class="main-content" data-page-type="member" id="content" pageids="kait-tools-sheets::dev.ryvn.kait.tools.sheets/SheetFile/importTo/#java.nio.file.Path#kotlin.Boolean#kotlin.time.Duration/PointingToDeclaration//5446624">
+  <div class="breadcrumbs"><a href="../../index.html">kait-tools-sheets</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait.tools.sheets</a><span class="delimiter">/</span><a href="index.html">SheetFile</a><span class="delimiter">/</span><span class="current">importTo</span></div>
+  <div class="cover ">
+    <h1 class="cover"><span>import</span><wbr><span><span>To</span></span></h1>
+  </div>
+  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-tools-sheets/main"><div class="symbol monospace"><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="import-to.html"><span class="token function">importTo</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">database<span class="token operator">: </span><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/nio/file/Path.html">Path</a><span class="token punctuation">, </span></span><span class="parameter ">replace<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a><span class="token operator"> = </span><span class="token boolean">false</span><span class="token punctuation">, </span></span><span class="parameter ">timeout<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a><span class="token operator"> = </span>1.minutes</span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="../-sheet-import/index.html">SheetImport</a><span class="token operator">&gt;</span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-tools-sheets/src/main/kotlin/dev/ryvn/kait/tools/sheets/SheetFile.kt#L63">source</a>)</span></span></div><p class="paragraph">Experimental: writes every sheet as a table of a new SQLite database at <a href="import-to.html">database</a>, and returns one <a href="../-sheet-import/index.html">SheetImport</a> for each table. Call it when the file is uploaded, before an agent runs; it is no tool, so no model decides it. Add <code class="lang-kotlin">org.xerial:sqlite-jdbc</code> to your application.</p><ul><li><p class="paragraph"><strong>All or nothing.</strong> The database is written under a temporary name in the same directory and moved into place when it is complete. Who opens or copies <a href="import-to.html">database</a> at any moment gets the old complete file, or none, or the new complete one. When this throws, <a href="import-to.html">database</a> is as it was; when it is cancelled, it is as it was or complete.</p></li><li><p class="paragraph"><strong>Never twice into one table.</strong> Each call writes a new database. When <a href="import-to.html">database</a> exists the call is refused, unless <a href="import-to.html">replace</a> is true: then the whole file is replaced. Of two calls at the same time for one new <a href="import-to.html">database</a> one is refused; where the file system has no hard links, or with <a href="import-to.html">replace</a>, the later complete file stays.</p></li><li><p class="paragraph"><strong>Names.</strong> Every run of characters of a sheet or column name that are not letters or digits becomes one <code class="lang-kotlin">_</code>; a leading digit gets a <code class="lang-kotlin">_</code> in front, a name is cut to 63 characters, and a second use of a name (whatever its case) gets <code class="lang-kotlin">_2</code>. A column without a header is <code class="lang-kotlin">column_</code> and its position. A CSV file's table is <code class="lang-kotlin">data</code>.</p></li><li><p class="paragraph"><strong>Types.</strong> From all rows: <code class="lang-kotlin">INTEGER</code>, <code class="lang-kotlin">REAL</code>, or <code class="lang-kotlin">TEXT</code> (dates too), <code class="lang-kotlin">INTEGER</code> 1 and 0 for a column of only booleans, and <code class="lang-kotlin">ANY</code> for a column of several kinds, where each value keeps its own. A CSV column is a number column only when every value is a number that loses nothing, so <code class="lang-kotlin">007</code> or 20 digits keep the column text. Tables are <code class="lang-kotlin">STRICT</code>.</p></li><li><p class="paragraph">A sheet without a value gives no table. An empty cell, an error such as <code class="lang-kotlin">#N/A</code> and a formula without a stored value are NULL; the last two are counted in <a href="../-sheet-import/cells-without-value.html">SheetImport.cellsWithoutValue</a>.</p></li></ul><p class="paragraph">The file can be read only by the user this process runs as. A process that is killed can leave a file named <code class="lang-kotlin">.kait-import-*.tmp</code> beside <a href="import-to.html">database</a>. Blocking work runs on <code class="lang-kotlin">Dispatchers.IO</code>.</p><p class="paragraph">Throws <a href="../../../kait-api/dev.ryvn.kait/-kait-configuration-exception/index.html">KaitConfigurationException</a>: KAIT-E231 when the SQLite driver is missing or a path is wrong, KAIT-E232 when the content cannot be read, KAIT-E233 when it goes over a limit or <a href="import-to.html">timeout</a>, KAIT-E234 when the database could not be put in place or was there already, and KAIT-E216 when <a href="import-to.html">timeout</a> is not 1 millisecond to 24 hours. No message names a path.</p></div></div>
+</div>
+    <div class="footer">
+        <div class="footer--container">
+            <a href="#content" id="go-to-top-link" class="footer--button footer--button_go-to-top"></a>
+            <div class="footer--content">
+                <div>
+                    <span>Generated by </span>
+                    <a class="footer--link footer--link_external" href="https://github.com/Kotlin/dokka">
+                        Dokka
+                    </a>
+                    <div>© 2026 Copyright</div>
+                </div>
+            </div>
+        </div>
+    </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

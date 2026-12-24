@@ -33,12 +33,12 @@
 <body>
 <div class="root">
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
-<a class="library-name--link" href="../../../index.html" tabindex="1">
+<a class="docs--link" href="../../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../../index.html" tabindex="1">
                     Kait
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.2.0-alpha.2
+        <div class="library-version" id="library-version">0.3.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -93,7 +93,7 @@
   <div class="breadcrumbs"><a href="../../index.html">kait-api</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait</a><span class="delimiter">/</span><span class="current">AgentResult</span></div>
   <div class="cover ">
     <h1 class="cover"><span>Agent</span><wbr><span><span>Result</span></span></h1>
-    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">AgentResult</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/Messages.kt#L244">source</a>)</span></span></div><p class="paragraph">Final result of a completed run.</p></div></div>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">AgentResult</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Messages.kt#L261">source</a>)</span></span></div><p class="paragraph">Final result of a completed run.</p></div></div>
   </div>
   <div class="tabbedcontent">
     <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
@@ -110,7 +110,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">constructor</span><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">text<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">messages<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="../-message/index.html">Message</a><span class="token operator">&gt;</span><span class="token punctuation">, </span></span><span class="parameter ">usage<span class="token operator">: </span><a href="../-usage/index.html">Usage</a><span class="token punctuation">, </span></span><span class="parameter ">finishReason<span class="token operator">: </span><a href="../-finish-reason/index.html">FinishReason</a></span></span><span class="token punctuation">)</span></div><div class="brief "><p class="paragraph">Result with no run id and 0 provider attempts; runtimes set them with <a href="with-run-id.html">withRunId</a> and <a href="with-provider-attempts.html">withProviderAttempts</a>.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">constructor</span><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">text<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">messages<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="../-message/index.html">Message</a><span class="token operator">&gt;</span><span class="token punctuation">, </span></span><span class="parameter ">usage<span class="token operator">: </span><a href="../-usage/index.html">Usage</a><span class="token punctuation">, </span></span><span class="parameter ">finishReason<span class="token operator">: </span><a href="../-finish-reason/index.html">FinishReason</a></span></span><span class="token punctuation">)</span></div><div class="brief "><p class="paragraph">Result with no run id, 0 provider attempts and no recorded tool calls; runtimes set them with <a href="with-run-id.html">withRunId</a>, <a href="with-provider-attempts.html">withProviderAttempts</a>, <a href="with-tool-calls.html">withToolCalls</a> and <a href="with-all-tool-calls-recorded.html">withAllToolCallsRecorded</a>.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -119,7 +119,52 @@
       </div>
       <div data-togglable="PROPERTY">
         <h2 class="tableheader">Properties</h2>
-        <div class="table"><a data-name="220172705%2FProperties%2F1250888910" anchor-label="finishReason" id="220172705%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+        <div class="table"><a data-name="-812390996%2FProperties%2F1250888910" anchor-label="allToolCallsRecorded" id="-812390996%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="all-tool-calls-recorded.html"><span>all</span><wbr><span>Tool</span><wbr><span>Calls</span><wbr><span><span>Recorded</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-812390996%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">val </span><a href="all-tool-calls-recorded.html">allToolCallsRecorded</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></div><div class="brief "><p class="paragraph">Experimental: whether <a href="../../../kait-api/dev.ryvn.kait/-agent-result/-agent-result.html">toolCalls</a> holds every call of this run that is over. False for a turn that began under a version of Kait that did not record how its calls ended, and for a result whose runtime never said so.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-2116776286%2FProperties%2F1250888910" anchor-label="allWritesCompleted" id="-2116776286%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="all-writes-completed.html"><span>all</span><wbr><span>Writes</span><wbr><span><span>Completed</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-2116776286%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">val </span><a href="all-writes-completed.html">allWritesCompleted</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></div><div class="brief "><p class="paragraph">Experimental: whether this run made at least one write and every write the model asked for went through. It is true only when every call is recorded (<a href="all-tool-calls-recorded.html">allToolCallsRecorded</a>) and, for each tool and idempotency key, the last call completed in the tool's handler. So a write that failed and then completed under the same key went through.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="793315019%2FProperties%2F1250888910" anchor-label="files" id="793315019%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="files.html"><span><span>files</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="793315019%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">val </span><a href="files.html">files</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="../-file-content-part/index.html">FileContentPart</a><span class="token operator">&gt;</span></div><div class="brief "><p class="paragraph">Experimental: the files the tools of this run handed over with <code class="lang-kotlin">toolFile</code>, from the <code class="lang-kotlin">parts</code> of <a href="tool-calls.html">toolCalls</a> in their order, each id once. A part says that a file was made, not that it is still kept: <code class="lang-kotlin">Agent.openFile</code> with <a href="run-id.html">runId</a> and the part's id gives the bytes, or null. When <a href="all-tool-calls-recorded.html">allToolCallsRecorded</a> is false the list may lack files.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="220172705%2FProperties%2F1250888910" anchor-label="finishReason" id="220172705%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
             <div class="main-subrow keyValue ">
               <div class=""><span class="inline-flex">
@@ -194,6 +239,21 @@
               </div>
             </div>
           </div>
+<a data-name="440800869%2FProperties%2F1250888910" anchor-label="toolCalls" id="440800869%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="tool-calls.html"><span>tool</span><wbr><span><span>Calls</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="440800869%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">val </span><a href="tool-calls.html">toolCalls</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="../-run-tool-call/index.html">RunToolCall</a><span class="token operator">&gt;</span></div><div class="brief "><p class="paragraph">Experimental: the tool calls of this run that are over, in the order the model made them, with how each ended. A resumed turn's list begins with the calls it made before it stopped. A call that was never started, as each of a reply that a middleware rejected, is not in it, and neither are the calls of a child run, which has its own (<a href="../-run-tool-call/child-run-id.html">RunToolCall.childRunId</a>). When <a href="../../../kait-api/dev.ryvn.kait/-agent-result/-agent-result.html">allToolCallsRecorded</a> is false the list may lack calls.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
 <a data-name="-699775263%2FProperties%2F1250888910" anchor-label="usage" id="-699775263%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
             <div class="main-subrow keyValue ">
@@ -254,6 +314,21 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">override </span><span class="token keyword">fun </span><a href="to-string.html"><span class="token function">toString</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-766919221%2FFunctions%2F1250888910" anchor-label="withAllToolCallsRecorded" id="-766919221%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="with-all-tool-calls-recorded.html"><span>with</span><wbr><span>All</span><wbr><span>Tool</span><wbr><span>Calls</span><wbr><span><span>Recorded</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-766919221%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><a href="with-all-tool-calls-recorded.html"><span class="token function">withAllToolCallsRecorded</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">allToolCallsRecorded<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="index.html">AgentResult</a></div><div class="brief "><p class="paragraph">Experimental, for a runtime and tests: returns a copy with <a href="with-all-tool-calls-recorded.html">allToolCallsRecorded</a> replaced.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -329,6 +404,21 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">fun </span><a href="with-text.html"><span class="token function">withText</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">text<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="index.html">AgentResult</a></div><div class="brief "><p class="paragraph">Returns a copy with <a href="with-text.html">text</a> replaced.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="342286465%2FFunctions%2F1250888910" anchor-label="withToolCalls" id="342286465%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="with-tool-calls.html"><span>with</span><wbr><span>Tool</span><wbr><span><span>Calls</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="342286465%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><a href="with-tool-calls.html"><span class="token function">withToolCalls</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">toolCalls<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="../-run-tool-call/index.html">RunToolCall</a><span class="token operator">&gt;</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="index.html">AgentResult</a></div><div class="brief "><p class="paragraph">Experimental, for a runtime and tests: returns a copy with <a href="with-tool-calls.html">toolCalls</a> replaced.</p></div></div></div>
                 </div>
               </div>
             </div>

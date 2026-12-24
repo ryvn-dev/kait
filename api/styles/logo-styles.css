@@ -7,3 +7,5 @@
     --dokka-logo-height: 28px;
     --dokka-logo-width: 28px;
 }
+
+.docs--link { align-self: center; margin-inline: 1rem; color: #fff; white-space: nowrap; text-decoration: none; }

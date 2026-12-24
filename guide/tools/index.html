@@ -8,7 +8,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="AI agents in ordinary Kotlin.">
+        <meta name="description" content="Read tools, write tools with a check, what the model reads when a tool fails, MCP tools">
       
       
       
@@ -17,10 +17,10 @@
       
       
       
-        <link rel="prev" href="../why/">
+        <link rel="prev" href="../../modules/">
       
       
-        <link rel="next" href="../structured-output/">
+        <link rel="next" href="../tool-search/">
       
       
         
@@ -30,10 +30,10 @@
       <meta name="generator" content="zensical-0.1.7">
     
     
-      
-        <title>Tools - Kait</title>
-      
-    
+  
+    <title>Tools - Kait</title>
+  
+
     
       
         
@@ -57,12 +57,19 @@
       
     
     
+      <link rel="stylesheet" href="../../assets/site.css">
+    
     <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
 
     
     
+  
+  
+  <link rel="describedby" type="text/plain" href="../../llms.txt">
+  <link rel="alternate" type="text/markdown" href="./index.md">
+
   </head>
   
   
@@ -89,16 +96,18 @@
     </div>
     
     
+  
+  
+  
       
 
   
 
-<header class="md-header md-header--shadow" data-md-component="header">
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
     <a href="../.." title="Kait" class="md-header__button md-logo" aria-label="Kait" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+  <img src="../../assets/logo.svg" alt="Kait">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -124,7 +133,7 @@
     </div>
     
       
-        <form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -183,13 +192,166 @@
     </div>
   </nav>
   
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../quickstart/" class="md-tabs__link">
+          
+  
+  Get started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+      
+    
+    
+    
+      
+  
+  
+  
+    
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="././" class="md-tabs__link">
+          
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../recipes/retry-a-tool-call/" class="md-tabs__link">
+          
+  
+  Recipes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../errors/" class="md-tabs__link">
+          
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../guarantees/" class="md-tabs__link">
+          
+  
+  Guarantees
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
 </header>
     
+
     <div class="md-container" data-md-component="container">
       
       
-        
-          
         
       
       <main class="md-main" data-md-component="main">
@@ -203,13 +365,14 @@
                     
 
 
+  
 
-<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
     <a href="../.." title="Kait" class="md-nav__button md-logo" aria-label="Kait" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+  <img src="../../assets/logo.svg" alt="Kait">
 
     </a>
     Kait
@@ -235,31 +398,57 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
     
     
     
     
       
-        
+      
         
       
     
     
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
         
           
-          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="">
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
             
   
   
   <span class="md-ellipsis">
     
   
-  Start
+  Get started
 
     
   </span>
@@ -270,12 +459,12 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_1">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
               <span class="md-nav__icon md-icon"></span>
               
   
-  Start
+  Get started
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -287,14 +476,68 @@
   
   
     <li class="md-nav__item">
-      <a href="../.." class="md-nav__link">
+      <a href="../../quickstart/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Your first agent
+  Quickstart
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../coding-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Use Kait with a coding agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MCP server
 
     
   </span>
@@ -334,6 +577,33 @@
 
                 
               
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../modules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Modules and requirements
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
             </ul>
           </nav>
         
@@ -358,16 +628,19 @@
         
         
       
+      
+        
+      
     
     
     <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
         
           
-          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
             
   
   
@@ -385,12 +658,68 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="true">
-            <label class="md-nav__title" for="__nav_2">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_3">
               <span class="md-nav__icon md-icon"></span>
               
   
   Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3_1" id="__nav_3_1_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Build an agent
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_1_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_3_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Build an agent
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -494,6 +823,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#return-more-than-text" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Return more than text
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-long-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A long output
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#when-a-tool-fails" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -588,10 +939,32 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#tools-in-a-library-experimental" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tools in a library (experimental)
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#error-codes-and-the-agent-manifest" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         Error codes and the agent manifest
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#many-tools-experimental" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Many tools (experimental)
       </span>
     </span>
   </a>
@@ -653,6 +1026,114 @@
   
   
     <li class="md-nav__item">
+      <a href="../tool-search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Many tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Files
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tools-module/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  A tools module of your own
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../approval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval by a person
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../structured-output/" class="md-nav__link">
         
   
@@ -687,7 +1168,7 @@
   <span class="md-ellipsis">
     
   
-  Conversation memory and per-request context
+  Memory and per-request context
 
     
   </span>
@@ -715,60 +1196,6 @@
     
   
   Streaming
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../ktor/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Ktor
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../testing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Testing
 
     
   </span>
@@ -842,6 +1269,150 @@
   
   
     <li class="md-nav__item">
+      <a href="../ask-several/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ask several, keep n
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../run-a-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run a plan
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_2" id="__nav_3_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Connect data
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Connect data
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answers from your documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../sql-tools/" class="md-nav__link">
         
   
@@ -869,14 +1440,523 @@
   
   
     <li class="md-nav__item">
-      <a href="../retrieval/" class="md-nav__link">
+      <a href="../code-tools/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Answers from your documents
+  Code tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_3" id="__nav_3_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test and run
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Test and run
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../verify/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search for a history that writes twice
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../search-moves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search the model's moves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ktor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tracing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Go to production
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Recipes
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Recipes
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/retry-a-tool-call/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Retry a tool call
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/approve-a-tool-call/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approve a tool call
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/data-class-from-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Get a data class from text
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/chat-endpoint-with-memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  A chat endpoint with memory
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/local-model-with-ollama/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run on a local model with Ollama
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/test-without-a-network/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test without a network
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/cap-the-cost-of-a-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cap the cost of a run
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../recipes/answers-from-your-documents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answer from your own documents
 
     
   </span>
@@ -908,26 +1988,26 @@
     
     
       
-        
+      
         
       
     
     
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
         
           
-          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
             
   
   
   <span class="md-ellipsis">
     
   
-  Guarantees and limits
+  Reference
 
     
   </span>
@@ -938,12 +2018,395 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_3">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
               <span class="md-nav__icon md-icon"></span>
               
   
-  Guarantees and limits
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api-by-name/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API by name
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ktor-errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor error mapping
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../completed-tool-calls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Completed tool calls
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limits, retries and middleware
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../approval-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval turns
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../durable-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Durable steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation and execution stores
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streamed events
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tool-operation-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tool call states
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Compatibility
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API reference
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guarantees
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -1009,14 +2472,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../compatibility/" class="md-nav__link">
+      <a href="../../architecture/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Compatibility
+  Architecture
 
     
   </span>
@@ -1089,6 +2552,57 @@
   
   
   
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Evidence
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Evidence
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../../coverage-ledger/" class="md-nav__link">
         
@@ -1141,498 +2655,6 @@
           </nav>
         
       
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
-        
-          
-          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_4">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Production
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../production/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../production/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production controls
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../tracing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Tracing with OpenTelemetry
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-            </ul>
-          </nav>
-        
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
-        
-          
-          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Errors
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_5">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Errors
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../errors/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Errors
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../ktor-errors/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Ktor error mapping
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-            </ul>
-          </nav>
-        
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
-        
-          
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Reference
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_6">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Reference
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../approval-in-the-loop/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Approval in the agent loop
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../stores/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Conversation and execution stores
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../durable-steps/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Durable steps
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../events/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Streamed events
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../architecture/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Architecture
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../tool-operation-states/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Tool call states
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../api/index.html" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  API reference
-
-    
-  </span>
-  
-  
-
-      </a>
     </li>
   
 
@@ -1720,6 +2742,28 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#return-more-than-text" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Return more than text
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-long-output" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A long output
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#when-a-tool-fails" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1814,10 +2858,32 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#tools-in-a-library-experimental" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tools in a library (experimental)
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#error-codes-and-the-agent-manifest" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         Error codes and the agent manifest
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#many-tools-experimental" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Many tools (experimental)
       </span>
     </span>
   </a>
@@ -1881,21 +2947,29 @@
 
   
   
+  <nav class="kait-actions" aria-label="This page for a coding agent">
+    <button type="button" data-md-copy-url="./index.md">Copy as Markdown</button>
+    <a href="./index.md">View as Markdown</a>
+    <a href="https://claude.ai/new?q=Read%20https%3A//ryvn-dev.github.io/kait/guide/tools/index.md%20so%20I%20can%20ask%20you%20about%20it." target="_blank" rel="noopener noreferrer">Open in Claude</a>
+    <a href="https://chatgpt.com/?q=Read%20https%3A//ryvn-dev.github.io/kait/guide/tools/index.md%20so%20I%20can%20ask%20you%20about%20it." target="_blank" rel="noopener noreferrer">Open in ChatGPT</a>
+    <a href="../../mcp/">Connect your agent</a>
+  </nav>
 
 
 <h1 id="tools">Tools<a class="headerlink" href="#tools" title="Permanent link">&para;</a></h1>
-<p>A tool is a function the model can ask Kait to call. Its arguments are a <code>@Serializable</code> data class, and Kait
-generates the JSON schema the model sees from that class. There are two kinds:</p>
+<p>A tool is a function the model can ask Kait to call. After this page you can declare one, decide which calls may run,
+and handle a call that fails or is repeated.</p>
+<p>The arguments of a tool are a <code>@Serializable</code> data class, and Kait generates the JSON schema the model sees from that
+class. There are two kinds of tool:</p>
 <ul>
-<li>a <strong>read tool</strong> (<code>readTool</code>) only looks something up, so it needs nothing else;</li>
-<li>a <strong>write tool</strong> (<code>writeTool</code>) changes something outside the agent, such as an order or a booking, so it needs a
-  check that decides whether each call may run, and a decision about what happens when a call is repeated.</li>
+<li>A read tool (<a href="/kait/api/kait-api/dev.ryvn.kait/-tools-builder/read-tool.html"><code>readTool</code></a>) only looks something up, so it needs nothing else.</li>
+<li>A write tool (<a href="/kait/api/kait-api/dev.ryvn.kait/-tools-builder/write-tool.html"><code>writeTool</code></a>) changes something outside the agent, such as an order or a booking. It needs a check that
+  decides whether each call may run, and a decision about what happens when a call is repeated.</li>
 </ul>
 <p>Every snippet on this page compiles in the repository's build. Error codes are explained in
 the <a href="../../errors/">error reference</a>.</p>
 <h2 id="a-read-tool">A read tool<a class="headerlink" href="#a-read-tool" title="Permanent link">&para;</a></h2>
-<p>The JSON schema is generated from your data class — you never write it by
-hand:</p>
+<p>This agent has one read tool. Kait generates the JSON schema from <code>WeatherInput</code>, so you never write it by hand:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/tools/Tools.kt#weather-tool+weather-invoke -->
 <div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
 <span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.openai.openAi</span>
@@ -1919,19 +2993,22 @@ hand:</p>
 <span class="c1">// Kait calls get_weather, feeds the result back to the model,</span>
 <span class="c1">// and returns the final answer.</span>
 </code></pre></div>
-<p><code>weatherService</code> stands for your own code. <code>reasoningEffort = "none"</code> is there because <code>gpt-6-luna</code> calls tools on
-Chat Completions only with it; see <a href="../models/">Models</a> for the setting and its values.</p>
-<p><code>readTool&lt;...&gt;</code> registrations are read tools: quiet by default, no
-ceremony.</p>
+<p><code>weatherService</code> stands for your own code. The example sets <code>reasoningEffort = "none"</code> because <code>gpt-6-luna</code> calls tools
+on Chat Completions only with that value. See <a href="../models/">Models</a> for the setting and its values.</p>
+<p>A tool you register with <code>readTool&lt;...&gt;</code> is a read tool, and needs nothing more than this.</p>
 <h2 id="no-arguments-one-argument-or-a-typed-result">No arguments, one argument, or a typed result<a class="headerlink" href="#no-arguments-one-argument-or-a-typed-result" title="Permanent link">&para;</a></h2>
-<p>Tool arguments are always a JSON object, so a tool that takes one value still takes a data class with one field,
-such as <code>City(val name: String)</code>. An input type that is not an object, such as <code>String</code> or <code>List&lt;String&gt;</code>, fails
-when the tool is registered, with <code>KAIT-E207</code>.</p>
-<p>Two experimental shapes skip the text step:
-<code>readTool&lt;City, Forecast&gt;(...) { city -&gt; Forecast(...) }</code> sends a
-<code>@Serializable</code> result as its JSON (a <code>String</code> as it is), and
-<code>readTool("clock", "Current time") { -&gt; now() }</code> takes no arguments.
-Both need the opt-in <code>@OptIn(ExperimentalKaitApi::class)</code>:</p>
+<p>Tool arguments are always a JSON object, so a tool that takes one value still takes a data class with one field, such as
+<code>City(val name: String)</code>. If the input type is not an object, such as <code>String</code> or <code>List&lt;String&gt;</code>, registering the tool
+fails with <code>KAIT-E207</code>.</p>
+<p>Two more shapes are experimental:</p>
+<ul>
+<li><code>readTool&lt;City, Forecast&gt;(...) { city -&gt; Forecast(...) }</code> sends a <code>@Serializable</code> result as its JSON, and a <code>String</code>
+  as it is.</li>
+<li><code>readTool("clock", "Current time") { -&gt; now() }</code> takes no arguments.</li>
+</ul>
+<p>Both need an opt-in. Add <code>@OptIn(ExperimentalKaitApi::class)</code>, or, for the whole module, the compiler option
+<code>-opt-in=dev.ryvn.kait.ExperimentalKaitApi</code>. In <code>build.gradle.kts</code>, that option is
+<code>kotlin { compilerOptions { optIn.add("dev.ryvn.kait.ExperimentalKaitApi") } }</code>. This example uses the annotation:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ToolShapes.kt#shapes -->
 <div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
 
@@ -1958,11 +3035,11 @@ Both need the opt-in <code>@OptIn(ExperimentalKaitApi::class)</code>:</p>
 <span class="w">    </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>With only the input type named, as in <code>readTool&lt;City&gt;</code>, the function returns <code>String</code>. Name both types,
-<code>readTool&lt;City, Forecast&gt;</code>, to return a value.</p>
+<p>If you name only the input type, as in <code>readTool&lt;City&gt;</code>, the function returns <code>String</code>. To return a value, name both
+types: <code>readTool&lt;City, Forecast&gt;</code>.</p>
 <h2 id="say-what-an-argument-means">Say what an argument means<a class="headerlink" href="#say-what-an-argument-means" title="Permanent link">&para;</a></h2>
-<p>The model sees each argument's name and type. When those do not say enough, such as a date format or a unit, add the
-experimental <code>@Description</code> to the property:</p>
+<p>The model sees each argument's name and type. If those do not say enough, for example about a date format or a unit, add
+the experimental <code>@Description</code> to the property:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/DescribedArguments.kt#described-arguments -->
 <div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
 
@@ -1977,44 +3054,99 @@ experimental <code>@Description</code> to the property:</p>
 <span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">passengers</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">1</span><span class="p">,</span>
 <span class="p">)</span>
 </code></pre></div>
-<p>The text goes into the tool's JSON schema as the property's <code>description</code>, in nested classes too. It is advice to the
-model, not a check: validate the value in the tool, or in <code>allow</code> for a write.</p>
+<p>The text becomes the property's <code>description</code> in the tool's JSON schema, in nested classes too. It is advice to the
+model, not a check. Validate the value in the tool, or in <code>allow</code> for a write.</p>
+<h2 id="return-more-than-text">Return more than text<a class="headerlink" href="#return-more-than-text" title="Permanent link">&para;</a></h2>
+<p>The text a tool returns goes to the model. To give your own code something beside it, or to return one page of a longer
+list, return a <code>ToolContent</code> (experimental):</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ReturnedSources.kt#tool-content+note-tool+returned-sources -->
+<div class="highlight"><pre><span></span><code><span class="nd">@Serializable</span>
+<span class="kd">data</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nc">NoteSearch</span><span class="p">(</span><span class="kd">val</span><span class="w"> </span><span class="nv">words</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">skip</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">0</span><span class="p">)</span>
+
+<span class="nd">@Serializable</span>
+<span class="kd">data</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nc">NoteSource</span><span class="p">(</span><span class="kd">val</span><span class="w"> </span><span class="nv">title</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kd">val</span><span class="w"> </span><span class="nv">page</span><span class="p">:</span><span class="w"> </span><span class="kt">Int</span><span class="p">)</span>
+
+<span class="n">tools</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">readTool</span><span class="o">&lt;</span><span class="n">NoteSearch</span><span class="p">,</span><span class="w"> </span><span class="n">ToolContent</span><span class="o">&gt;</span><span class="p">(</span><span class="s">"search_notes"</span><span class="p">,</span><span class="w"> </span><span class="s">"Search the notes"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">search</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">found</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">notes</span><span class="p">.</span><span class="na">search</span><span class="p">(</span><span class="n">search</span><span class="p">.</span><span class="na">words</span><span class="p">,</span><span class="w"> </span><span class="n">search</span><span class="p">.</span><span class="na">skip</span><span class="p">)</span>
+<span class="w">        </span><span class="kd">val</span><span class="w"> </span><span class="nv">content</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ToolContent</span><span class="p">(</span><span class="n">found</span><span class="p">.</span><span class="na">text</span><span class="p">).</span><span class="na">withArtifact</span><span class="p">(</span><span class="s">"sources"</span><span class="p">,</span><span class="w"> </span><span class="n">found</span><span class="p">.</span><span class="na">sources</span><span class="p">)</span>
+<span class="w">        </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">found</span><span class="p">.</span><span class="na">hasMore</span><span class="p">)</span><span class="w"> </span><span class="n">content</span><span class="p">.</span><span class="na">withNext</span><span class="p">(</span><span class="s">"search_notes"</span><span class="p">,</span><span class="w"> </span><span class="n">search</span><span class="p">.</span><span class="na">copy</span><span class="p">(</span><span class="n">skip</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">search</span><span class="p">.</span><span class="na">skip</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="m">20</span><span class="p">))</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="n">content</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+
+<span class="kd">val</span><span class="w"> </span><span class="nv">sources</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">result</span><span class="p">.</span><span class="na">toolCalls</span><span class="p">.</span><span class="na">flatMap</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nb">it</span><span class="p">.</span><span class="na">content</span><span class="o">?.</span><span class="na">artifact</span><span class="o">&lt;</span><span class="n">List</span><span class="o">&lt;</span><span class="n">NoteSource</span><span class="o">&gt;&gt;</span><span class="p">(</span><span class="s">"sources"</span><span class="p">).</span><span class="na">orEmpty</span><span class="p">()</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Part of a <code>ToolContent</code></th>
+<th>Who gets it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>text</code></td>
+<td>the model</td>
+</tr>
+<tr>
+<td><code>next</code></td>
+<td>the model, as one sentence after the text that names the call to make</td>
+</tr>
+<tr>
+<td><code>artifacts</code></td>
+<td>your code only, in <code>result.toolCalls</code>; the model never sees them</td>
+</tr>
+<tr>
+<td><code>parts</code></td>
+<td>the message to the model, as content parts; the <code>openAi(...)</code> provider sends the text only</td>
+</tr>
+</tbody>
+</table>
+<h2 id="a-long-output">A long output<a class="headerlink" href="#a-long-output" title="Permanent link">&para;</a></h2>
+<p>An agent sends its model at most 80,000 characters of one tool's output. The number is not measured. Of a longer output
+the model gets the head and a sentence that says how long it was and how to read on: with <code>read_tool_output</code>, a read tool
+the agent offers from then on. It reads the outputs of the same run and no others. A <code>wrapModelCall</code> middleware that
+narrows the tools of a request does not remove it, unless it leaves no tool at all: to go without it, set
+<code>maxToolOutputChars = null</code> or declare a tool of your own with that name. <code>wrapToolCall</code> middleware sees the output
+uncut, and your code gets it in <code>RunToolCall.fullText</code>. Of an output of more than 1,048,576 characters, only the
+first 1,048,576 are kept.</p>
+<p>In a <a href="../../approval-in-the-loop/">turn with an execution store</a>, the store keeps that text and the artifacts with the
+run, in clear text, until the run is deleted. A <code>resume</code> reads them back and does not call the tool again. After it,
+<code>fullText</code> is null for a call that ran before: <code>store.stepOutput(call.runId, call.step)</code> reads the text.</p>
+<p>Set <code>maxToolOutputChars</code> (experimental) to what your model's context leaves for one output, or to <code>null</code> for no limit.</p>
 <h2 id="when-a-tool-fails">When a tool fails<a class="headerlink" href="#when-a-tool-fails" title="Permanent link">&para;</a></h2>
-<p>Tool errors are fed back to the model instead of failing the request
-(set <code>throwOnToolError = true</code> to change that). That includes
-malformed tool-argument JSON from the provider: the tool is never
-executed with invented input; the model receives an error result and
-can call again with valid arguments. From the handler of a write,
-throw <code>ToolException</code> only when nothing took effect: it records the
-call as failed, so the model may try again. Any other exception leaves
-the write's outcome unknown (<code>KAIT-E123</code>), which is right whenever the
-other system may have done the work. When a write's handler runs another
-agent or a durable step, the writes in there count too: the outer write
-is unknown when one of them is unknown, also when the handler returns
-normally, and when one took effect before the handler failed, also with
-<code>ToolException</code>. That holds for a write in a stream the handler cut off
-with a time limit of its own as well. Arguments over 1048576
-characters, or nested deeper than 64 levels, are treated the same
-way, whichever model sent them (<code>KAIT-E142</code>). A call to a tool that
-does not exist is answered with the names it can use, "Unknown tool
-'wether'. Tools you can call: weather, forecast.": those offered in
-that model request, at most 50, and never one you hid from the model.
-The model reads a
-<code>ToolException</code>'s own message, and an argument decoding error, as
-written; for any other exception it reads only that the tool failed,
-with <code>KAIT-E104</code>, never the exception's message, which can carry hosts,
-SQL or keys. Set the
-experimental <code>toolErrorText = { toolName, error -&gt; ... }</code> to write
-that text yourself. Each failed tool call is logged once at WARN on
-<code>dev.ryvn.kait.core.ToolCalls</code> (the exception attached, except a
-<code>ToolException</code>); set the
-experimental <code>onToolError = { toolName, error -&gt; ... }</code> to report it yourself
-instead. The call's outcome is settled before <code>onToolError</code> runs: an
-exception it throws fails the run and never changes the outcome. After a
-write whose outcome is unknown, the run then fails with <code>KAIT-E123</code>.</p>
-<p>So a failing tool shows up in four places:</p>
+<p>By default, the model receives a tool's error and the request does not fail. To fail the request instead, set
+<code>throwOnToolError = true</code>.</p>
+<p>The same holds for malformed tool-argument JSON from the provider. The tool is never executed with invented input: the
+model receives an error result and can call again with valid arguments. Arguments over 1048576 characters, or nested
+deeper than 64 levels, are treated the same way, whichever model sent them (<code>KAIT-E142</code>).</p>
+<p>If the model calls a tool that does not exist, Kait answers with the names it can use, for example "Unknown tool
+'wether'. Tools you can call: weather, forecast." The names are those offered in that model request, at most 50, and
+never one you hid from the model.</p>
+<p>The model reads a <code>ToolException</code>'s own message, and an argument decoding error, as written. For any other exception it
+reads only that the tool failed, with <code>KAIT-E104</code>. It never reads that exception's message, which can carry hosts, SQL
+or keys. To write the text yourself, set the experimental <code>toolErrorText = { toolName, error -&gt; ... }</code>.</p>
+<p>In the handler of a write, the exception you throw also decides the recorded outcome:</p>
 <ul>
-<li>in your logs, as that WARN line, once your application has an SLF4J binding (Kait ships the SLF4J API only);</li>
+<li>Throw <code>ToolException</code> only when nothing took effect. It records the call as failed, so the model may try again.</li>
+<li>Any other exception leaves the write's outcome unknown (<code>KAIT-E123</code>). That is right whenever the other system may have
+  done the work.</li>
+</ul>
+<p>When a write's handler runs another agent or a durable step, the writes in there count too. The outer write is
+then also unknown in these cases:</p>
+<ul>
+<li>One of those writes is unknown, even when the handler returns normally.</li>
+<li>One of those writes took effect before the handler failed, even when it failed with <code>ToolException</code>.</li>
+</ul>
+<p>Both cases include a write in a stream that the handler cut off with a time limit of its own.</p>
+<p>Kait logs each failed tool call once, at WARN, on <code>dev.ryvn.kait.core.ToolCalls</code>, with the exception attached unless it
+is a <code>ToolException</code>. To report the failure yourself instead, set the experimental
+<code>onToolError = { toolName, error -&gt; ... }</code>. The call's outcome is settled before <code>onToolError</code> runs, so an exception it
+throws fails the run and never changes the outcome. If it throws after a write whose outcome is unknown, the run fails
+with <code>KAIT-E123</code>.</p>
+<p>A failing tool shows up in four places:</p>
+<ul>
+<li>in your logs, as that WARN line, if your application has an SLF4J binding (Kait ships the SLF4J API only);</li>
 <li>in <code>onToolError</code>, which replaces the log line:</li>
 </ul>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ToolShapes.kt#on-tool-error -->
@@ -2027,23 +3159,23 @@ write whose outcome is unknown, the run then fails with <code>KAIT-E123</code>.<
 <span class="p">}</span>
 </code></pre></div>
 <ul>
-<li>in a stream, as an <code>AgentEvent.ToolFinished</code> event with <code>isError = true</code>:</li>
+<li>in a stream, as an <code>AgentEvent.ToolFinished</code> event with <code>isError = true</code>. Print its <code>outcome</code> too: it is <code>Unknown</code> for
+  a write that may have taken effect:</li>
 </ul>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ToolShapes.kt#failed-tool-events -->
 <div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.AgentEvent</span>
 
 <span class="n">agent</span><span class="p">.</span><span class="na">stream</span><span class="p">(</span><span class="s">"What is the weather in Oslo?"</span><span class="p">).</span><span class="na">collect</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">event</span><span class="w"> </span><span class="o">-&gt;</span>
-<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">event</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="n">AgentEvent</span><span class="p">.</span><span class="na">ToolFinished</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">event</span><span class="p">.</span><span class="na">isError</span><span class="p">)</span><span class="w"> </span><span class="n">println</span><span class="p">(</span><span class="s">"</span><span class="si">${</span><span class="n">event</span><span class="p">.</span><span class="na">name</span><span class="si">}</span><span class="s"> failed: </span><span class="si">${</span><span class="n">event</span><span class="p">.</span><span class="na">result</span><span class="si">}</span><span class="s">"</span><span class="p">)</span>
+<span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">event</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="n">AgentEvent</span><span class="p">.</span><span class="na">ToolFinished</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="n">event</span><span class="p">.</span><span class="na">isError</span><span class="p">)</span><span class="w"> </span><span class="n">println</span><span class="p">(</span><span class="s">"</span><span class="si">${</span><span class="n">event</span><span class="p">.</span><span class="na">name</span><span class="si">}</span><span class="s"> ended </span><span class="si">${</span><span class="n">event</span><span class="p">.</span><span class="na">outcome</span><span class="si">}</span><span class="s">: </span><span class="si">${</span><span class="n">event</span><span class="p">.</span><span class="na">result</span><span class="si">}</span><span class="s">"</span><span class="p">)</span>
 <span class="p">}</span>
 </code></pre></div>
 <ul>
-<li>in <code>listenerMiddleware</code>, whose <code>AgentListener</code> hears about every tool call
+<li>in <code>listenerMiddleware</code>, whose <code>AgentListener</code> is told about every tool call
   (<a href="../../production/#run-observability">run observability</a>).</li>
 </ul>
 <h2 id="check-a-result-before-the-model-reads-it">Check a result before the model reads it<a class="headerlink" href="#check-a-result-before-the-model-reads-it" title="Permanent link">&para;</a></h2>
-<p>A tool can succeed and still return something the model should not
-use. A <code>wrapToolCall</code> middleware runs around the tool, so it sees the
-result first and can return another one:</p>
+<p>A tool can succeed and still return something the model should not use. A <code>wrapToolCall</code> middleware runs around the
+tool, so it sees the result first and can return another one:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/CheckedResult.kt#checked-result -->
 <div class="highlight"><pre><span></span><code><span class="n">tools</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">readTool</span><span class="o">&lt;</span><span class="n">City</span><span class="p">,</span><span class="w"> </span><span class="n">Forecast</span><span class="o">&gt;</span><span class="p">(</span><span class="s">"forecast"</span><span class="p">,</span><span class="w"> </span><span class="s">"Tomorrow's forecast for a city"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">city</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">forecastFor</span><span class="p">(</span><span class="n">city</span><span class="p">.</span><span class="na">name</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
@@ -2061,22 +3193,17 @@ result first and can return another one:</p>
 <span class="w">    </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p><code>result.text</code> is what the model would read; for a tool with a typed
-result it is that result as JSON. An error returned for a read takes
-the place of the answer, and the run goes on.</p>
-<p>A write has already run when its result gets here. The middleware can
-change the text the model reads, never the write's outcome or its
-error flag, so check a write's input in
-<a href="#the-check-that-runs-first"><code>allow</code></a> instead, before it runs. Return
-only after <code>handler</code> returned: a write that is still running when the
-middleware returns or throws has an unknown outcome (<code>KAIT-E123</code>),
-whatever it does later.</p>
+<p><code>result.text</code> is what the model would read. For a tool with a typed result, it is that result as JSON. An error returned
+for a read takes the place of the answer, and the run continues.</p>
+<p>A write has already run when its result gets here. The middleware can change the text the model reads, but never the
+write's outcome or its error flag. To check a write's input before it runs, use
+<a href="#the-check-that-runs-first"><code>allow</code></a> instead.</p>
+<p>Return only after <code>handler</code> returned. If a write is still running when the middleware returns or throws, its outcome is
+unknown (<code>KAIT-E123</code>), whatever it does later.</p>
 <h2 id="a-write-tool">A write tool<a class="headerlink" href="#a-write-tool" title="Permanent link">&para;</a></h2>
-<p>A tool that modifies external state is a <code>writeTool</code>, and
-its <code>allow</code> check is a required parameter with no default, so a
-<code>writeTool</code> without a check does not compile. Which tools write is
-your word: Kait does not catch a write declared with <code>readTool</code>,
-where the check is optional.</p>
+<p>A tool that modifies external state is a <code>writeTool</code>. Its <code>allow</code> check is a required parameter with no default, so a
+<code>writeTool</code> without a check does not compile. You declare which tools write: Kait does not catch a write declared with
+<code>readTool</code>, where the check is optional.</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/writetool/WriteTool.kt -->
 <div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolDecision</span>
 <span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
@@ -2118,16 +3245,17 @@ where the check is optional.</p>
 </code></pre></div>
 <p><code>createAgent&lt;Caller&gt;</code> gives the agent a typed context: each call passes a <code>Caller</code>, and the tools receive it
 (<a href="../memory/#typed-per-request-context">per-request context</a>).</p>
+<p><a href="../verify/"><code>verifyWrites</code></a> in <code>kait-test</code> searches this write under stops, lost replies and repeats.</p>
 <h3 id="the-check-that-runs-first">The check that runs first<a class="headerlink" href="#the-check-that-runs-first" title="Permanent link">&para;</a></h3>
-<p>The tool's own <code>allow</code> runs first, then each agent-wide
-<code>restrictTools(name) { request, context -&gt; ToolDecision }</code> rule in
-registration order, all in the core gate before any <code>wrapToolCall</code>
-middleware. The first <code>Deny</code> stops the call; a throwing check
-denies. A denial never executes the write: the model sees
-<code>Error: tool call denied: &lt;reason&gt;</code>, or <code>ToolDeniedException</code>
-(<code>KAIT-E114</code>, outcome <code>RunOutcome.Rejected</code>) is thrown when
-<code>throwOnToolError = true</code>. <code>allow</code> may suspend, for example to ask
-a person, bounded by the run timeout; this is not pause and
+<p>The checks run in the core gate, before any <code>wrapToolCall</code> middleware, in this order:</p>
+<ol>
+<li>The tool's own <code>allow</code>.</li>
+<li>Each agent-wide <code>restrictTools(name) { request, context -&gt; ToolDecision }</code> rule, in registration order.</li>
+</ol>
+<p>The first <code>Deny</code> stops the call, and a check that throws denies it. A denial never executes the write. The model sees
+<code>Error: tool call denied: &lt;reason&gt;</code>. If <code>throwOnToolError = true</code>, <code>ToolDeniedException</code> is thrown instead
+(<code>KAIT-E114</code>, outcome <code>RunOutcome.Rejected</code>).</p>
+<p><code>allow</code> can suspend, for example to ask a person. The run timeout bounds that wait, and the run does not pause and
 resume.</p>
 <p>To test a rule, script the call with the fake model and look at how it ended. A denied call finishes with the outcome
 <code>Rejected</code>:</p>
@@ -2186,33 +3314,23 @@ resume.</p>
 </code></pre></div>
 <h3 id="repeated-calls-and-the-idempotency-key">Repeated calls and the idempotency key<a class="headerlink" href="#repeated-calls-and-the-idempotency-key" title="Permanent link">&para;</a></h3>
 <p>A call can reach your write function more than once: a retry, a repeated turn, or a model that asks twice. The
-idempotency key is how the system you write to recognises a repeat. The declared idempotency key is computed at the gate,
-replaces the default key on <code>ToolCallRequest.idempotencyKey</code>, and
-is always handed to the handler as its third parameter, so your repository
-can deduplicate retries of the same logical write. Under
-<code>repeat = WriteRepeat.NewWrite</code> the key is the operation id
-<code>runId:step:index</code>: the run id, the model step (from 0) and the
-call's position in that step (from 0); <code>%</code>, <code>:</code> and <code>@</code> in the run
-id are written <code>%25</code>, <code>%3A</code> and <code>%40</code>, so two runs never share a
-key. Core does
-not dedupe execution itself. Each <code>invoke</code> and <code>stream</code> mints a new
-run id, so under <code>WriteRepeat.NewWrite</code> a retried turn gets a new key
-and the write happens again; reusing one run id makes those keys
-collide across different writes. Stability comes
-from your declared key being deterministic for the same logical call.
-Never put a request, message or run id in the key: the same write asked
-again in a new request then runs twice.
-One write is refused outright: in a store-backed run scope
-(experimental), a <code>WriteRepeat.NewWrite</code> write called outside the
-experimental <code>durableStep</code> is refused before it runs (<code>KAIT-E218</code>), because a resumed scope could hand a
-different write an earlier write's key. Declare a key on the write
-tool, or call it inside <code>durableStep</code> (<a href="../../production/#when-a-write-can-run-twice">details</a>).</p>
+idempotency key is how the system you write to recognises a repeat. Kait's core does not deduplicate execution itself.</p>
+<p>The key you declare is computed at the gate and replaces the default key on <code>ToolCallRequest.idempotencyKey</code>. The
+handler always receives it as its third parameter, so your repository can deduplicate retries of the same logical write.
+The key is stable only as far as your function is deterministic for the same logical call. Never put a request, message
+or run id in the key: the same write asked again in a new request then runs twice.</p>
+<p>Under <code>repeat = WriteRepeat.NewWrite</code>, the key is the operation id <code>runId:step:index</code>: the run id, the model step (from
+0) and the call's position in that step (from 0). In the run id, <code>%</code>, <code>:</code> and <code>@</code> are written <code>%25</code>, <code>%3A</code> and <code>%40</code>, so
+two runs never share a key. Each <code>invoke</code> and <code>stream</code> mints a new run id, so a retried turn gets a new key and the write
+happens again. If you reuse one run id, those keys collide across different writes.</p>
+<p>One write is refused outright. In a store-backed run scope (experimental), a <code>WriteRepeat.NewWrite</code> write called outside
+the experimental <code>durableStep</code> is refused before it runs (<code>KAIT-E218</code>), because a resumed scope could hand a different
+write an earlier write's key. Declare a key on the write tool, or call it inside <code>durableStep</code> (see
+<a href="../../production/#when-a-write-can-run-twice">When a write can run twice</a>).</p>
 <h3 id="before-you-repeat-a-failed-run">Before you repeat a failed run<a class="headerlink" href="#before-you-repeat-a-failed-run" title="Permanent link">&para;</a></h3>
-<p>The result of <code>invoke</code> does not say whether a write ran, and neither
-does the exception it throws. Before you call <code>invoke</code> again, ask a
-<code>WriteCallRecorder</code> (experimental) in the coroutine context whether a
-write was called. If one was, do not repeat the run: ask the system it
-wrote to, by the idempotency key:</p>
+<p>The result of <code>invoke</code> does not say whether a write ran, and neither does the exception it throws. Before you call
+<code>invoke</code> again, ask a <code>WriteCallRecorder</code> (experimental) in the coroutine context whether a write was called. If one
+was, do not repeat the run. Ask the system it wrote to, by the idempotency key:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/RepeatedRun.kt#write-called -->
 <div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">writes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ConcurrentLinkedQueue</span><span class="o">&lt;</span><span class="kt">String</span><span class="o">&gt;</span><span class="p">()</span>
 <span class="kd">val</span><span class="w"> </span><span class="nv">recorder</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">WriteCallRecorder</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">toolName</span><span class="p">,</span><span class="w"> </span><span class="n">idempotencyKey</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">writes</span><span class="w"> </span><span class="o">+=</span><span class="w"> </span><span class="s">"</span><span class="si">$</span><span class="n">toolName</span><span class="s"> (</span><span class="si">$</span><span class="n">idempotencyKey</span><span class="s">)"</span><span class="w"> </span><span class="p">}</span>
@@ -2223,19 +3341,14 @@ wrote to, by the idempotency key:</p>
 <span class="w">    </span><span class="n">agent</span><span class="p">.</span><span class="na">invoke</span><span class="p">(</span><span class="n">message</span><span class="p">).</span><span class="na">text</span><span class="w"> </span><span class="c1">// no write was called, so the repeat repeats none</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>The recorder is told that a write's handler is about to run, not how it
-ended. The outcome is in <code>ToolFinished.outcome</code> of a stream and in the
-<code>ToolCallRecord</code> of a listener. It hears the writes that run in
-coroutines under that context, not one your tool starts in another
-scope.</p>
+<p>The recorder is told that a write's handler is about to run, not how it ended. The outcome is in <code>ToolFinished.outcome</code>
+of a stream and in the <code>ToolCallRecord</code> of a listener. The recorder hears the writes that run in coroutines under that
+context. It does not hear one your tool starts in another scope.</p>
 <h2 id="a-booking-agent">A booking agent<a class="headerlink" href="#a-booking-agent" title="Permanent link">&para;</a></h2>
-<p>A booking agent is read tools for search and availability plus a
-<code>writeTool</code> for the booking itself, whose required <code>allow</code> check
-carries the user's confirmation and whose declared idempotency
-key, minted by trusted application code in the caller context and
-never invented by the model, lets your system drop a repeat:
-Kait still calls the tool again on a retry, so the booking
-system deduplicates on that key:</p>
+<p>A booking agent has read tools for search and availability, and a <code>writeTool</code> for the booking itself. The required
+<code>allow</code> check carries the user's confirmation. The declared idempotency key lets your system drop a repeat. Trusted
+application code mints that key in the caller context, and the model never invents it. Kait still calls the tool again
+on a retry, so the booking system deduplicates on that key:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/booking/Booking.kt#booking -->
 <div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolDecision</span>
 <span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.core.createAgent</span>
@@ -2274,82 +3387,115 @@ system deduplicates on that key:</p>
 <span class="w">    </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p><code>hotels</code> and <code>bookings</code> stand for your own services. Multi-turn history and Ktor JSON/SSE routes come from the
-checkpointer and <code>kait-ktor</code>; see <a href="../memory/">memory</a> and <a href="../ktor/">Ktor</a>. Mock providers and
-<code>FakeModel</code> make the POC runnable before any real booking API
-exists. <a href="https://github.com/ryvn-dev/kait/tree/main/examples/booking"><code>examples/booking</code></a> is the complete app.</p>
+<p><code>hotels</code> and <code>bookings</code> stand for your own services. Multi-turn history comes from the checkpointer, and Ktor JSON and
+SSE routes come from <code>kait-ktor</code>; see <a href="../memory/">memory</a> and <a href="../ktor/">Ktor</a>. With mock providers and <code>FakeModel</code>, you
+can run a proof of concept before any real booking API exists. <a href="https://github.com/ryvn-dev/kait/tree/v0.3.0-alpha.1/examples/booking"><code>examples/booking</code></a> is the
+complete app.</p>
 <h2 id="approval-by-a-person-experimental">Approval by a person (experimental)<a class="headerlink" href="#approval-by-a-person-experimental" title="Permanent link">&para;</a></h2>
-<p>A write tool can wait for a person. Declare it with
-<code>approval = requireApproval(principal, tenant, domainVersion, approvers, expiresIn)</code>,
-give the agent an <code>executionStore</code>, and run the turn with <code>start</code>
-instead of <code>invoke</code>. When the model calls the tool, the step's reads
-run, none of its writes does, and <code>start</code> returns
-<code>Turn.AwaitingApproval</code>. Record the decision with <code>decide</code>, then go on
-with <code>resume</code>, in this process or another one over the same store:</p>
-<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/TurnShape.kt#turn-shape -->
+<p>A write tool can wait for a person. Declare it with <code>approval = requireApproval(...)</code>, give the agent an
+<code>executionStore</code>, and run the turn with <code>start</code> instead of <code>invoke</code>. The turn pauses before the write. After someone has
+decided, <code>resume</code> continues it, in this process or another one. <code>invoke</code> and <code>stream</code> refuse a step that calls such a
+tool (<code>KAIT-E135</code>) before any of its tools runs.</p>
+<p>To build it, see <a href="../approval/">Approval by a person</a> or
+<a href="../../recipes/approve-a-tool-call/">the shortest whole program</a>.</p>
+<h2 id="tools-in-a-library-experimental">Tools in a library (experimental)<a class="headerlink" href="#tools-in-a-library-experimental" title="Permanent link">&para;</a></h2>
+<p><a href="../tools-module/">A tools module of your own</a> goes through a whole one, with a template to copy. In short: a library of
+tools depends on <code>kait-api</code> alone and offers one function that registers them. Publish a <code>ToolContract</code>
+with it, which says which tools read and which write, what the library guarantees, and what it does not. <code>OrderBook</code>
+stands for your own service:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderTools.kt#order-tools -->
 <div class="highlight"><pre><span></span><code><span class="nd">@file</span><span class="p">:</span><span class="n">OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
 
-<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ApprovalDecision</span>
 <span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ExperimentalKaitApi</span>
-<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Turn</span>
-<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.TurnOwner</span>
-<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.decide</span>
-<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.resume</span>
-<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.start</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolApproval</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolContract</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolDecision</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ToolsBuilder</span>
+<span class="k">import</span><span class="w"> </span><span class="nn">kotlinx.serialization.Serializable</span>
 
-<span class="kd">val</span><span class="w"> </span><span class="nv">owner</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">TurnOwner</span><span class="p">(</span><span class="n">principal</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">staff</span><span class="p">.</span><span class="na">user</span><span class="p">,</span><span class="w"> </span><span class="n">tenant</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"acme"</span><span class="p">)</span><span class="w"> </span><span class="c1">// from your authenticated session</span>
-<span class="kd">var</span><span class="w"> </span><span class="nv">turn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">agent</span><span class="p">.</span><span class="na">start</span><span class="p">(</span><span class="s">"Book the Grand for two nights"</span><span class="p">,</span><span class="w"> </span><span class="n">context</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">staff</span><span class="p">,</span><span class="w"> </span><span class="n">runId</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"order-42"</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">owner</span><span class="p">)</span>
-<span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">turn</span><span class="w"> </span><span class="k">is</span><span class="w"> </span><span class="n">Turn</span><span class="p">.</span><span class="na">AwaitingApproval</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="c1">// A manager sees turn.approvals and decides, in this request or a later one:</span>
-<span class="w">    </span><span class="n">agent</span><span class="p">.</span><span class="na">decide</span><span class="p">(</span><span class="s">"order-42"</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">,</span><span class="w"> </span><span class="n">ApprovalDecision</span><span class="p">.</span><span class="na">approve</span><span class="p">(</span><span class="n">turn</span><span class="p">.</span><span class="na">approvals</span><span class="p">.</span><span class="na">single</span><span class="p">().</span><span class="na">approvalId</span><span class="p">,</span><span class="w"> </span><span class="k">by</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"manager-ann"</span><span class="p">))</span>
-<span class="w">    </span><span class="c1">// The turn goes on in this process or another one with the same execution store:</span>
-<span class="w">    </span><span class="n">turn</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">agent</span><span class="p">.</span><span class="na">resume</span><span class="p">(</span><span class="s">"order-42"</span><span class="p">,</span><span class="w"> </span><span class="n">staff</span><span class="p">,</span><span class="w"> </span><span class="n">owner</span><span class="p">)</span>
+<span class="nd">@Serializable</span>
+<span class="kd">class</span><span class="w"> </span><span class="nc">OrderId</span><span class="p">(</span><span class="kd">val</span><span class="w"> </span><span class="nv">id</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">)</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">Customer</span><span class="p">(</span><span class="kd">val</span><span class="w"> </span><span class="nv">id</span><span class="p">:</span><span class="w"> </span><span class="kt">String</span><span class="p">)</span>
+
+<span class="kd">fun</span><span class="w"> </span><span class="nf">ToolsBuilder</span><span class="o">&lt;</span><span class="n">Customer</span><span class="o">&gt;</span><span class="p">.</span><span class="na">orderTools</span><span class="p">(</span><span class="n">orders</span><span class="p">:</span><span class="w"> </span><span class="n">OrderBook</span><span class="p">,</span><span class="w"> </span><span class="n">approval</span><span class="p">:</span><span class="w"> </span><span class="n">ToolApproval</span><span class="o">&lt;</span><span class="n">OrderId</span><span class="p">,</span><span class="w"> </span><span class="n">Customer</span><span class="o">&gt;?</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">null</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">readTool</span><span class="o">&lt;</span><span class="n">OrderId</span><span class="o">&gt;</span><span class="p">(</span><span class="s">"find_order"</span><span class="p">,</span><span class="w"> </span><span class="s">"Find an order of the customer by its id"</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="n">customer</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">        </span><span class="n">orders</span><span class="p">.</span><span class="na">find</span><span class="p">(</span><span class="n">order</span><span class="p">.</span><span class="na">id</span><span class="p">,</span><span class="w"> </span><span class="n">customer</span><span class="p">.</span><span class="na">id</span><span class="p">)</span><span class="w"> </span><span class="o">?:</span><span class="w"> </span><span class="s">"This customer has no such order."</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="n">writeTool</span><span class="o">&lt;</span><span class="n">OrderId</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">        </span><span class="s">"cancel_order"</span><span class="p">,</span><span class="w"> </span><span class="s">"Cancel an order of the customer"</span><span class="p">,</span>
+<span class="w">        </span><span class="n">allow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="n">customer</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">            </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">orders</span><span class="p">.</span><span class="na">find</span><span class="p">(</span><span class="n">order</span><span class="p">.</span><span class="na">id</span><span class="p">,</span><span class="w"> </span><span class="n">customer</span><span class="p">.</span><span class="na">id</span><span class="p">)</span><span class="w"> </span><span class="o">!=</span><span class="w"> </span><span class="kc">null</span><span class="p">)</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Allow</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Deny</span><span class="p">(</span><span class="s">"not your order"</span><span class="p">)</span>
+<span class="w">        </span><span class="p">},</span>
+<span class="w">        </span><span class="n">idempotencyKey</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"cancel:</span><span class="si">${</span><span class="n">order</span><span class="p">.</span><span class="na">id</span><span class="si">}</span><span class="s">"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">        </span><span class="n">approval</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">approval</span><span class="p">,</span>
+<span class="w">    </span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">order</span><span class="p">,</span><span class="w"> </span><span class="n">customer</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">orders</span><span class="p">.</span><span class="na">cancel</span><span class="p">(</span><span class="n">order</span><span class="p">.</span><span class="na">id</span><span class="p">,</span><span class="w"> </span><span class="n">customer</span><span class="p">.</span><span class="na">id</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
 <span class="p">}</span>
-<span class="kd">val</span><span class="w"> </span><span class="nv">answer</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">(</span><span class="n">turn</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="n">Turn</span><span class="p">.</span><span class="na">Completed</span><span class="p">).</span><span class="na">result</span><span class="p">.</span><span class="na">text</span>
+
+<span class="kd">fun</span><span class="w"> </span><span class="nf">orderToolsContract</span><span class="p">():</span><span class="w"> </span><span class="n">ToolContract</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ToolContract</span><span class="p">(</span>
+<span class="w">    </span><span class="n">module</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"order-tools"</span><span class="p">,</span>
+<span class="w">    </span><span class="n">reads</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">listOf</span><span class="p">(</span><span class="s">"find_order"</span><span class="p">),</span>
+<span class="w">    </span><span class="n">writes</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">listOf</span><span class="p">(</span><span class="s">"cancel_order"</span><span class="p">),</span>
+<span class="w">    </span><span class="n">guarantees</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">listOf</span><span class="p">(</span><span class="s">"An order of another customer is never shown or cancelled."</span><span class="p">),</span>
+<span class="w">    </span><span class="n">notGuaranteed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">listOf</span><span class="p">(</span><span class="s">"That a cancelled order is refunded."</span><span class="p">),</span>
+<span class="p">)</span>
 </code></pre></div>
-<p>A <code>checkpointer</code> keeps the conversation; an <code>executionStore</code> keeps a
-paused or recoverable run. Approval and
-<a href="../delegation/">delegation</a> need only the second. Add a checkpointer
-when a later turn should remember this one.</p>
-<p>An approval lets one call run once: that run, step, tool and
-arguments, for that principal, tenant and domain version, before its
-expiry, decided by someone the <code>approvers</code> rule accepts. A write whose
-start was recorded is never run again on resume, and a turn does not
-complete while one has no known outcome: <code>resume</code> throws KAIT-E126
-naming the step, and <code>store.runRecord(runId)</code> says what happened to the
-run (<a href="../../durable-steps/#what-happened-to-this-run">what happened to this run</a>). <code>invoke</code> and <code>stream</code>
-refuse such a step with <code>KAIT-E135</code> before any of its tools runs. Kait
-authenticates no one: the owner and a decision's <code>by</code> must come from
-your authenticated session.</p>
-<p>To ask only for some calls, such as those over a limit, add
-<code>onlyWhen = { input, context -&gt; ... }</code> to <code>requireApproval</code>; see
-<a href="../../approval-in-the-loop/#asking-only-for-some-calls">asking only for some calls</a>.</p>
-<p>The full declaration, what pauses, what is stored and what is enforced
-where: <a href="../../approval-in-the-loop/">approval in the loop</a>. Each
-guarantee with the tests behind it: <a href="../../guarantees/">Guarantees</a>.
-Over HTTP, <code>kaitTurns</code> in <code>kait-ktor</code> serves start, decide and resume
-routes for the owner and an approver;
-<a href="https://github.com/ryvn-dev/kait/tree/main/examples/approval-ktor-postgres"><code>examples/approval-ktor-postgres</code></a>
-is a Ktor service on the JDBC execution store (SQLite or PostgreSQL)
-that pauses a booking, survives a restart, lets a second person
-approve it and resumes.</p>
+<p><code>card(tools)</code> prints the contract as plain text. For each tool it adds what follows from how the tool is registered:</p>
+<ul>
+<li>whether a call is a stored step</li>
+<li>what a resume does with it</li>
+<li>what happens in the block of a <a href="../../durable-steps/#read-steps">read step</a></li>
+<li>what the run record shows</li>
+</ul>
+<p>For a write whose approval has an <code>onlyWhen</code>, the card says that a rule decides which calls need a person, whether the
+rule counts the turn's earlier calls, and where the approver reads its reason. If a contract disagrees with the tools,
+for example because it lists a write under <code>reads</code>, <code>card</code> throws and names the fix. One test therefore keeps the
+contract true:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderToolsTest.kt#order-tools-card -->
+<div class="highlight"><pre><span></span><code><span class="nd">@Test</span>
+<span class="kd">fun</span><span class="w"> </span><span class="nf">`the order tools keep their contract`</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">tools</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ToolsBuilder</span><span class="o">&lt;</span><span class="n">Customer</span><span class="o">&gt;</span><span class="p">().</span><span class="na">apply</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">orderTools</span><span class="p">(</span><span class="n">orders</span><span class="p">)</span><span class="w"> </span><span class="p">}.</span><span class="na">build</span><span class="p">()</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">card</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">orderToolsContract</span><span class="p">().</span><span class="na">card</span><span class="p">(</span><span class="n">tools</span><span class="p">)</span>
+<span class="w">    </span><span class="n">assertContains</span><span class="p">(</span><span class="n">card</span><span class="p">,</span><span class="w"> </span><span class="s">"cancel_order: write"</span><span class="p">)</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>A limit on calls belongs to the agent, not to the library. To show the limits, give <code>card</code> the agent's manifest too.
+Each tool then shows every <code>toolCallLimitMiddleware</code> that counts its calls, and a tool with an approval says whether an
+approver may change its arguments:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderToolsTest.kt#order-tools-limit -->
+<div class="highlight"><pre><span></span><code><span class="nd">@Test</span>
+<span class="kd">fun</span><span class="w"> </span><span class="nf">`the card of an agent's order tools names their limit`</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="o">&lt;</span><span class="n">Customer</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">FakeModel</span><span class="p">.</span><span class="na">scripted</span><span class="p">(</span><span class="s">"unused"</span><span class="p">)</span>
+<span class="w">        </span><span class="n">middleware</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">use</span><span class="p">(</span><span class="n">toolCallLimitMiddleware</span><span class="p">(</span><span class="s">"cancel_order"</span><span class="p">,</span><span class="w"> </span><span class="m">3</span><span class="p">))</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="n">tools</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">orderTools</span><span class="p">(</span><span class="n">orders</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">tools</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ToolsBuilder</span><span class="o">&lt;</span><span class="n">Customer</span><span class="o">&gt;</span><span class="p">().</span><span class="na">apply</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">orderTools</span><span class="p">(</span><span class="n">orders</span><span class="p">)</span><span class="w"> </span><span class="p">}.</span><span class="na">build</span><span class="p">()</span>
+<span class="w">    </span><span class="kd">val</span><span class="w"> </span><span class="nv">card</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">orderToolsContract</span><span class="p">().</span><span class="na">card</span><span class="p">(</span><span class="n">tools</span><span class="p">,</span><span class="w"> </span><span class="n">agent</span><span class="p">.</span><span class="na">manifest</span><span class="p">())</span>
+<span class="w">    </span><span class="n">assertContains</span><span class="p">(</span><span class="n">card</span><span class="p">,</span><span class="w"> </span><span class="s">"Call limit: 3 of this tool in one turn (toolCalls:cancel_order#1)"</span><span class="p">)</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>The library states the guarantees: Kait prints them and does not check them. <code>sqlToolsContract()</code> and
+<code>searchToolsContract(index)</code> are the contracts of the <a href="../sql-tools/">SQL</a> and <a href="../retrieval/">retrieval</a> tools.</p>
 <h2 id="error-codes-and-the-agent-manifest">Error codes and the agent manifest<a class="headerlink" href="#error-codes-and-the-agent-manifest" title="Permanent link">&para;</a></h2>
-<p>Every <code>KaitException</code> carries a stable diagnostic <code>code</code>:
-<code>KAIT-E1xx</code> runtime, <code>KAIT-E2xx</code> configuration/registration,
-<code>KAIT-E3xx</code> provider (full table in the <a href="../../errors/">error reference</a>, from DESIGN.md). <code>KaitException</code> is
-sealed but gains subclasses in minor releases, so a <code>when</code> over it
-needs an <code>else</code> branch. And
-<code>agent.manifestJson()</code> returns a versioned, machine-readable
-agent manifest (experimental, opt-in) — tools with <code>writes</code>/<code>allow</code>
-presence and restriction names,
-middleware, provider kind, and limits — so coding agents and
-tooling can inspect what an agent may do without reading its code.</p>
+<p>Every <code>KaitException</code> carries a stable diagnostic <code>code</code>: <code>KAIT-E1xx</code> for the runtime, <code>KAIT-E2xx</code> for configuration and
+registration, and <code>KAIT-E3xx</code> for the provider. The <a href="../../errors/">error reference</a> has every one. <code>KaitException</code> is
+sealed but gains subclasses in minor releases, so a <code>when</code> over it needs an <code>else</code> branch.</p>
+<p><code>agent.manifestJson()</code> returns a versioned, machine-readable agent manifest (experimental, opt-in). Coding agents and
+tooling can use it to inspect what an agent may do without reading its code. The manifest is schema version 2. It has the
+middleware, the provider kind, the limits with what each counts over, and the tools. For each tool it has the presence of
+<code>writes</code> and <code>allow</code>, whether a person approves it, and the restriction names.</p>
+<h2 id="many-tools-experimental">Many tools (experimental)<a class="headerlink" href="#many-tools-experimental" title="Permanent link">&para;</a></h2>
+<p>Every model call carries the description and the schema of every tool. When an agent has dozens of them, put the ones most
+runs do not need behind a search: <code>middleware { use(toolSearchMiddleware { addAll(imported) }) }</code>. The model finds them
+when it needs them, and their checks stay as they are. See <a href="../tool-search/">Many tools</a>.</p>
 <h2 id="mcp-tools-experimental">MCP tools (experimental)<a class="headerlink" href="#mcp-tools-experimental" title="Permanent link">&para;</a></h2>
-<p><code>kait-mcp</code> builds on the official MCP Kotlin SDK; Kait does not
-reimplement the protocol. Import tools from a connected MCP client —
-external metadata is not authorization, so a tool counts as read-only
-only when your code lists it in <code>readOnly</code>; every other imported tool
-is a write tool gated by your <code>allow</code> check, denying by default:</p>
+<p><code>kait-mcp</code> builds on the official MCP Kotlin SDK; Kait does not reimplement the protocol. Add
+<code>implementation("io.github.ryvn-dev:kait-mcp:$kaitVersion")</code>, at the version of your other Kait modules. It is not part of
+<code>kait</code>, it is on Maven Central from 0.3.0-alpha.1, and it needs a
+<a href="../../compatibility/#kait-mcp-needs-kotlin-23">Kotlin 2.3 compiler or newer</a>.</p>
+<p>You import tools from a connected MCP client. External metadata is not authorization, so a tool counts as read-only only when your code lists it
+in <code>readOnly</code>. Every other imported tool is a write tool gated by your <code>allow</code> check, denying by default:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/mcp/McpImport.kt#mcp-import -->
 <div class="highlight"><pre><span></span><code><span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.Agent</span>
 <span class="k">import</span><span class="w"> </span><span class="nn">dev.ryvn.kait.ChatModel</span>
@@ -2372,57 +3518,97 @@ is a write tool gated by your <code>allow</code> check, denying by default:</p>
 <span class="w">    </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>An imported write sends its Kait idempotency key (<code>sha256:</code> and the
-hex SHA-256 of the tool's operation id, so the run id never reaches
-the server) in the <code>tools/call</code> request's <code>_meta</code> under
-<code>dev.ryvn.kait/idempotencyKey</code>, a Kait convention and not part of MCP,
-so the server deduplicates a repeated write only if it reads that
-key; a tool exported with <code>kaitTools</code> does. Read calls send none.</p>
-<p>When the server is a Kait server too and the write may have taken effect
-there, its error result says so in <code>_meta</code> (<code>dev.ryvn.kait/outcome</code> =
-<code>unknown</code>), and the write ends as an unknown outcome (KAIT-E123) here as
-well, with the key that was sent as <code>intentId</code>. Any other error result
-of a write counts as failed, on the server's word
-(<a href="../../limitations/#tools-and-concurrency">limitations</a>).</p>
-<p>The model reads a result's text blocks, or its structured content when
-there is no text. Kait does not forward images, audio or resources: for
-each kind it leaves out, the text ends with a line such as
-<code>[image/png content not shown]</code> or <code>[resource content not shown]</code>, so
-the model never takes a result it cannot see for an empty one.</p>
-<p>The MCP SDK gives up on a call after 60 seconds. Pass <code>callTimeout</code>,
-from 1 millisecond to 24 hours, to <code>mcpTools</code> or <code>pinnedMcpTools</code> for
-another limit on each call; the agent's <code>timeout</code> still bounds the
-whole run. A write that runs over ends as an unknown outcome
-(KAIT-E123), since the server may still carry it out.</p>
-<p>Export works the other way:
-<code>server.kaitTools(context) { readTool(...); writeTool(...) }</code>
-registers the same gated tools on an MCP <code>Server</code>, and a denied
-write returns an MCP error result without executing. A tool that
-throws a <code>ToolException</code> answers with its message; any other failure
-answers only that the tool failed, with the code of a Kait
-exception, and for a write, unless the failure is a configuration
-error, that no result was recorded and it may have taken effect.</p>
-<p>An exported write declared with <code>WriteRepeat.NewWrite</code> gets the key the
-request carries under <code>dev.ryvn.kait/idempotencyKey</code>, as
-<code>&lt;tool name&gt;:&lt;key&gt;</code>, when that key has the form an imported write sends:
-<code>sha256:</code> and 64 lowercase hex digits. With no such key it gets a new one
-on every MCP call. The caller chooses the key it sends, Kait does not
-check it, and all clients of a server share one key space, so a client
-that sends another's key names the other's write. Declare an
-<code>idempotencyKey</code> function where that matters, or when clients that send
-no key may retry; it always wins over a received key.</p>
-<p>Clients see
-<code>readOnlyHint</code> true for a read tool and false for a write. An MCP
-server cannot wait for a person, so a tool declared with
-<code>requireApproval</code> is refused when the server is set up (KAIT-E135) and
-none of the block's tools is exported.
-Transport setup, OAuth, and tenant scoping stay with your application
-and the SDK; <code>kait-mcp</code> is experimental and unpublished for the alpha:
-it is not part of the default <code>kait</code> artifact and no <code>kait-mcp</code>
-artifact is published with the alpha release.</p>
+<p>An imported write sends its Kait idempotency key in the <code>_meta</code> of the <code>tools/call</code> request, under
+<code>dev.ryvn.kait/idempotencyKey</code>. The key is <code>sha256:</code> and the hex SHA-256 of the tool's operation id, so the run id never
+reaches the server. The field is a Kait convention and not part of MCP, so the server deduplicates a repeated write only
+if it reads that key. A tool exported with <code>kaitTools</code> does. Read calls send no key.</p>
+<p>If the server is a Kait server too and the write may have taken effect there, its error result says so in <code>_meta</code>
+(<code>dev.ryvn.kait/outcome</code> = <code>unknown</code>). The write then ends as an unknown outcome (KAIT-E123) here as well, with the key
+that was sent as <code>intentId</code>. Any other error result of a write counts as failed. For that, Kait relies on what the
+server says (see <a href="../../limitations/#tools-and-concurrency">Limitations</a>).</p>
+<p>The model reads a result's text blocks, or its structured content when there is no text. Kait does not forward images,
+audio or resources. For each kind it leaves out, the text ends with a line such as <code>[image/png content not shown]</code> or
+<code>[resource content not shown]</code>, so the model never takes a result it cannot see for an empty one. Structured content
+stands in for text only when no block was left out: beside a left-out block and no text it is left out too, with the
+line <code>[structured content not shown]</code>, because a server may repeat the block in it, base64 included. A server whose
+structured content should reach the model beside an image sends it as a text block as well.</p>
+<p>The MCP SDK gives up on a call after 60 seconds. To set another limit on each call, pass <code>callTimeout</code>, from 1
+millisecond to 24 hours, to <code>mcpTools</code> or <code>pinnedMcpTools</code>. The agent's <code>timeout</code> still bounds the whole run. A write
+that runs over ends as an unknown outcome (KAIT-E123), because the server may still carry it out.</p>
+<p>Set <code>callTimeout</code> on an import over streamable HTTP. A server that
+dies in the middle of a call is not always noticed at once there: in a
+trial on one machine, a server built on the Python MCP SDK and killed
+mid-call was noticed only when the SDK's 60 seconds ran out, where over
+stdio the call ended within a second.</p>
+<p>One case of a write ends as failed (KAIT-E104) and not as an unknown outcome: the MCP client has no transport at the
+moment Kait is about to call the server, as after the stdio connection closed. Kait then makes no call, and the model
+reads that the tool was not called and nothing was sent. Calling the tool again is a new call with a new key, and nothing
+was sent under the first one, so there is nothing to reconcile. A read in that state fails with
+<code>MCP error -32000: "Not connected"</code>, words Kait sets with the SDK's code for a closed connection. Every other lost write
+stays unknown, also one the transport refused: over streamable HTTP the client keeps its transport after the server is
+gone, so a write that meets <code>-32603</code> with "Connection refused" ends as an unknown outcome (KAIT-E123).</p>
+<p>Kait does not reconnect an MCP client and does not renew a session the server has ended: the client and its connection
+are yours. A write whose call fails because the session is gone ends as an unknown outcome (KAIT-E123), like any other
+lost write.</p>
+<p><code>mcpTools</code> and <code>pinnedMcpTools</code> list the server's tools when you call them. If the client has no transport then, or a
+<code>tools/list</code> request ends with an MCP error (a server that is gone, over HTTP), the import throws a <code>ToolException</code>
+(KAIT-E104) that says the tools could not be listed and why, with the MCP error quoted and the SDK's exception as its
+cause, and nothing is imported. Connect the client first, and import again after a reconnect: tools imported before
+keep the client they were given.</p>
+<p>To export tools, call <code>server.kaitTools(context) { readTool(...); writeTool(...) }</code>. It registers the same gated tools on
+an MCP <code>Server</code>, and a denied write returns an MCP error result without executing. What the client reads when a tool
+fails depends on the failure:</p>
+<ul>
+<li>If the tool throws a <code>ToolException</code>, the answer is its message.</li>
+<li>For any other failure, the answer says only that the tool failed, with the code if the failure is a Kait exception.
+  For a write, unless the failure is a configuration error, it says that no result was recorded and that the write may
+  have taken effect.</li>
+</ul>
+<p>An exported write declared with <code>WriteRepeat.NewWrite</code> gets the key the request carries under
+<code>dev.ryvn.kait/idempotencyKey</code>, as <code>&lt;tool name&gt;:&lt;key&gt;</code>, when that key has the form an imported write sends: <code>sha256:</code> and
+64 lowercase hex digits. With no such key it gets a new one on every MCP call.</p>
+<p>The caller chooses the key it sends. Kait does not check it, and all clients of a server share one key space, so a client
+that sends another's key names the other's write. Where that matters, or when clients that send no key may retry, declare
+an <code>idempotencyKey</code> function. It always wins over a received key.</p>
+<p>Clients see <code>readOnlyHint</code> true for a read tool and false for a write. An MCP server cannot wait for a person, so a tool
+declared with <code>requireApproval</code> is refused when the server is set up (KAIT-E135), and none of the block's tools is
+exported. So is a tool with <a href="../../production/#a-limit-over-every-run">a limit over every run</a> (KAIT-E248): a call that
+arrives here has no step to count it in.</p>
+<p>Of a tool that <a href="#return-more-than-text">returns a <code>ToolContent</code></a>, a client is sent this:</p>
+<table>
+<thead>
+<tr>
+<th>Part of a <code>ToolContent</code></th>
+<th>What an MCP client gets</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>text</code></td>
+<td>the first text block, whole: the agent's limit of 80,000 characters on a tool output is not applied to an export</td>
+</tr>
+<tr>
+<td><code>next</code></td>
+<td>the sentence an agent ends the text with, <code>[There is more. To read on, call ...]</code>, and the call as data in the result's <code>_meta</code> under <code>dev.ryvn.kait/next</code></td>
+</tr>
+<tr>
+<td><code>parts</code></td>
+<td>each text part as a text block of its own, in order; any other part is not sent and is named in one line of the text</td>
+</tr>
+<tr>
+<td><code>artifacts</code></td>
+<td>nothing: they are for your own code, and no field of an MCP result is kept from the client's model</td>
+</tr>
+</tbody>
+</table>
+<p>Files do not cross an export in 0.3. A file part is named in that line, as in
+<code>[Not sent over MCP: file chart.png, image/png, 3008 bytes]</code>, and its bytes stay in your file store.</p>
+<p>A tool imported with <code>mcpTools</code> from a server that exports this way gets the next call back as <code>ToolContent.next</code> when
+it names the same tool, so the tool pages as it does where it is defined. A next call that names another tool is not
+taken, and the server's text stays as it came.</p>
+<p>Transport setup, OAuth, and tenant scoping stay with your application and the SDK.</p>
 <h3 id="let-a-person-approve-an-imported-write">Let a person approve an imported write<a class="headerlink" href="#let-a-person-approve-an-imported-write" title="Permanent link">&para;</a></h3>
-<p><code>approval</code> returns, for each imported tool, how a person approves its
-calls, or null for a tool that needs no one:</p>
+<p><code>approval</code> returns, for each imported tool, how a person approves its calls, or null for a tool that needs no one:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ApprovedMcpTools.kt#approved-mcp-tools -->
 <div class="highlight"><pre><span></span><code><span class="nd">@OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
 <span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">approvedBookingTools</span><span class="p">(</span><span class="n">client</span><span class="p">:</span><span class="w"> </span><span class="n">Client</span><span class="p">):</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">Tool</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">mcpTools</span><span class="o">&lt;</span><span class="n">Staff</span><span class="o">&gt;</span><span class="p">(</span>
@@ -2439,19 +3625,13 @@ calls, or null for a tool that needs no one:</p>
 <span class="w">    </span><span class="p">},</span>
 <span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">name</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="s">"create_booking"</span><span class="p">)</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Allow</span><span class="w"> </span><span class="k">else</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Deny</span><span class="p">(</span><span class="s">"not offered: </span><span class="si">$</span><span class="n">name</span><span class="s">"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
 </code></pre></div>
-<p>The functions of <code>requireApproval</code> read the call's arguments as a
-<code>JsonObject</code>, and that object is what the approver sees. <code>allow</code> still
-decides first. Give the agent an <code>executionStore</code> and run its turns
-with <code>start</code> and <code>resume</code>, as for
-<a href="#approval-by-a-person-experimental">any tool a person approves</a>. An
-approval for a tool in <code>readOnly</code> is refused at import with
-<code>KAIT-E211</code>. <code>externalTool</code> takes the same <code>approval</code> for a tool you
-register from a JSON schema yourself.</p>
+<p>The functions of <code>requireApproval</code> read the call's arguments as a <code>JsonObject</code>, and that object is what the approver
+sees. <code>allow</code> still decides first. Give the agent an <code>executionStore</code> and run its turns with <code>start</code> and <code>resume</code>, as for
+<a href="../approval/">any tool a person approves</a>. An approval for a tool in <code>readOnly</code> is refused at import with <code>KAIT-E211</code>.
+<code>externalTool</code> takes the same <code>approval</code> for a tool you register from a JSON schema yourself.</p>
 <h3 id="pin-the-descriptions-you-reviewed">Pin the descriptions you reviewed<a class="headerlink" href="#pin-the-descriptions-you-reviewed" title="Permanent link">&para;</a></h3>
-<p>A tool's description goes to the model, and the server can change it
-at any time. <code>pinnedMcpTools</code> imports only the tools you name in
-<code>pins</code>, and only while the server describes each one with the text you
-reviewed:</p>
+<p>A tool's description goes to the model, and the server can change it at any time. <code>pinnedMcpTools</code> imports only the tools
+you name in <code>pins</code>, and only while the server describes each one with the text you reviewed:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/PinnedMcpTools.kt#pinned-mcp-tools -->
 <div class="highlight"><pre><span></span><code><span class="nd">@OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
 <span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">reviewedBookingTools</span><span class="p">(</span><span class="n">client</span><span class="p">:</span><span class="w"> </span><span class="n">Client</span><span class="p">):</span><span class="w"> </span><span class="n">List</span><span class="o">&lt;</span><span class="n">Tool</span><span class="o">&gt;</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">pinnedMcpTools</span><span class="o">&lt;</span><span class="kt">Unit</span><span class="o">&gt;</span><span class="p">(</span>
@@ -2465,30 +3645,29 @@ reviewed:</p>
 <span class="w">    </span><span class="n">readOnly</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">setOf</span><span class="p">(</span><span class="s">"search_hotels"</span><span class="p">),</span>
 <span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Deny</span><span class="p">(</span><span class="s">"confirm first: </span><span class="si">$</span><span class="n">name</span><span class="s">"</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
 </code></pre></div>
-<p>To make a pin, read the description the server sends
-(<code>client.listTools()</code> returns it; a tool without one shows the model
-its title, or else its name), decide that you accept it, and put
-<code>sha256:</code> before the digits this prints:</p>
+<p>To make a pin:</p>
+<ol>
+<li>Read the description the server sends. <code>client.listTools()</code> returns it. A tool without one shows the model its title,
+   or else its name.</li>
+<li>Decide that you accept it.</li>
+<li>Put <code>sha256:</code> before the digits this command prints:</li>
+</ol>
 <div class="highlight"><pre><span></span><code><span class="nv">description</span><span class="o">=</span><span class="s1">'Search hotels by city and dates.'</span>
 <span class="nb">printf</span><span class="w"> </span>%s<span class="w"> </span><span class="s2">"</span><span class="nv">$description</span><span class="s2">"</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>sha256sum<span class="w">   </span><span class="c1"># macOS: shasum -a 256</span>
 </code></pre></div>
-<p>Use <code>printf %s</code>, not <code>echo</code>: the text is compared byte for byte as
-UTF-8, so a line ending at the end is another description, and so is a
-changed space or letter case. If one pinned tool is missing, listed
-twice or described differently, the call throws KAIT-E229 and imports
-nothing. The message does not contain the new digest, so that a new
+<p>Use <code>printf %s</code>, not <code>echo</code>. The text is compared byte for byte as UTF-8, so a line ending at the end is another
+description, and so is a changed space or letter case. If one pinned tool is missing, listed twice or described
+differently, the call throws KAIT-E229 and imports nothing. The message does not contain the new digest, so that a new
 pin starts with reading the new text.</p>
 <p>What a pin does not cover:</p>
 <ul>
-<li>the tool's input schema, including the descriptions inside it, which
-  the model reads too;</li>
-<li>what the server does when the tool is called, and what it returns;</li>
-<li>a change the server makes after the import: tools already imported
-  keep the description you reviewed, and the next <code>pinnedMcpTools</code>
-  call checks again.</li>
+<li>the tool's input schema, including the descriptions inside it, which the model reads too</li>
+<li>what the server does when the tool is called, and what it returns</li>
+<li>a change the server makes after the import: tools already imported keep the description you reviewed, and the next
+  <code>pinnedMcpTools</code> call checks again</li>
 </ul>
-<p>A pin is not an approval either: a pinned tool outside <code>readOnly</code> is
-still a write tool gated by <code>allow</code>, denying by default.</p>
+<p>A pin is not an approval either. A pinned tool outside <code>readOnly</code> is still a write tool gated by <code>allow</code>, denying by
+default.</p>
 
 
 
@@ -2497,6 +3676,9 @@ still a write tool gated by <code>allow</code>, denying by default.</p>
 
 
 
+
+  
+  
 
 
 
@@ -2508,6 +3690,8 @@ still a write tool gated by <code>allow</code>, denying by default.</p>
             </div>
           
           
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
 <script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
         </div>
         
@@ -2526,7 +3710,7 @@ still a write tool gated by <code>allow</code>, denying by default.</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../why/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Why Kait, and when not to use it">
+          <a href="../../modules/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Modules and requirements">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
@@ -2536,20 +3720,20 @@ still a write tool gated by <code>allow</code>, denying by default.</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                Why Kait, and when not to use it
+                Modules and requirements
               </div>
             </div>
           </a>
         
         
           
-          <a href="../structured-output/" class="md-footer__link md-footer__link--next" aria-label="Next: Structured output">
+          <a href="../tool-search/" class="md-footer__link md-footer__link--next" aria-label="Next: Many tools">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Structured output
+                Many tools
               </div>
             </div>
             <div class="md-footer__button md-icon">
@@ -2566,7 +3750,7 @@ still a write tool gated by <code>allow</code>, denying by default.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.2.0-alpha.2, Apache License 2.0
+      Kait 0.3.0-alpha.1, Apache License 2.0
     </div>
   
   
@@ -2594,7 +3778,7 @@ still a write tool gated by <code>allow</code>, denying by default.</p>
       
         
         
-      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.code.copy","navigation.footer","navigation.sections","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.code.copy","content.tabs.link","navigation.footer","navigation.sections","navigation.tabs","navigation.tabs.sticky","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
     
     
   

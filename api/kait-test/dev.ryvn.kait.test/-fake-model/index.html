@@ -33,12 +33,12 @@
 <body>
 <div class="root">
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
-<a class="library-name--link" href="../../../index.html" tabindex="1">
+<a class="docs--link" href="../../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../../index.html" tabindex="1">
                     Kait
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.2.0-alpha.2
+        <div class="library-version" id="library-version">0.3.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -93,7 +93,7 @@
   <div class="breadcrumbs"><a href="../../index.html">kait-test</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait.test</a><span class="delimiter">/</span><span class="current">FakeModel</span></div>
   <div class="cover ">
     <h1 class="cover"><span>Fake</span><wbr><span><span>Model</span></span></h1>
-    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">FakeModel</a> : <a href="../../../kait-api/dev.ryvn.kait/-chat-model/index.html">ChatModel</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-test/src/main/kotlin/dev/ryvn/kait/test/FakeModel.kt#L194">source</a>)</span></span></div><p class="paragraph">Scripted <a href="../../../kait-api/dev.ryvn.kait/-chat-model/index.html">ChatModel</a> for offline tests; records every request in <a href="requests.html">requests</a>. Prefer <a href="-companion/scripted.html">scripted</a> for plain replies and <a href="-companion/of-steps.html">ofSteps</a> for tool calls, errors or usage; use the list constructor when the steps are built as a list, and the handler constructor only when a reply depends on the request. Safe to share across concurrent calls, but scripted steps are then assigned in arrival order and a handler may run concurrently.</p></div></div>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">FakeModel</a> : <a href="../../../kait-api/dev.ryvn.kait/-chat-model/index.html">ChatModel</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-test/src/main/kotlin/dev/ryvn/kait/test/FakeModel.kt#L256">source</a>)</span></span></div><p class="paragraph">Scripted <a href="../../../kait-api/dev.ryvn.kait/-chat-model/index.html">ChatModel</a> for offline tests; records every request in <a href="requests.html">requests</a>. Each model call takes the next step, and a call past the last one throws IllegalStateException: script one step for each round, so a tool call and then the reply that follows it, and assert that <a href="remaining-steps.html">remainingSteps</a> is 0 to show the run used the whole script. Prefer <a href="-companion/scripted.html">scripted</a> for plain replies and <a href="-companion/of-steps.html">ofSteps</a> for tool calls, errors or usage; use the list constructor when the steps are built as a list, and the handler constructor only when a reply depends on the request. Safe to share across concurrent calls, but scripted steps are then assigned in arrival order and a handler may run concurrently: script calls that run side by side with <a href="-companion/by-prompt.html">byPrompt</a>, and a run that is stopped and resumed with <a href="-companion/by-round.html">byRound</a>.</p></div></div>
   </div>
   <div class="tabbedcontent">
     <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
@@ -138,7 +138,22 @@
       </div>
       <div data-togglable="PROPERTY">
         <h2 class="tableheader">Properties</h2>
-        <div class="table"><a data-name="1996220279%2FProperties%2F1879867468" anchor-label="providerKind" id="1996220279%2FProperties%2F1879867468" data-filterable-set=":kait-test/main"></a>
+        <div class="table"><a data-name="-2007022465%2FProperties%2F1879867468" anchor-label="modelName" id="-2007022465%2FProperties%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="index.html#-2007022465%2FProperties%2F1879867468"><span>model</span><wbr><span><span>Name</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-2007022465%2FProperties%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">open </span><span class="token keyword">val </span><a href="index.html#-2007022465%2FProperties%2F1879867468">modelName</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1996220279%2FProperties%2F1879867468" anchor-label="providerKind" id="1996220279%2FProperties%2F1879867468" data-filterable-set=":kait-test/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
             <div class="main-subrow keyValue ">
               <div class=""><span class="inline-flex">
@@ -163,7 +178,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="remaining-steps.html">remainingSteps</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a></div><div class="brief "><p class="paragraph">Scripted steps no call has taken yet: 0 when the run used the whole script, and always 0 with a handler.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="remaining-steps.html">remainingSteps</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a></div><div class="brief "><p class="paragraph">Scripted steps no call has taken yet: 0 when the run used the whole script, and always 0 with a handler, <a href="-companion/by-prompt.html">byPrompt</a> or <a href="-companion/by-round.html">byRound</a>.</p></div></div></div>
                 </div>
               </div>
             </div>

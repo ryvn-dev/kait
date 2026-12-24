@@ -33,12 +33,12 @@
 <body>
 <div class="root">
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
-<a class="library-name--link" href="../../../index.html" tabindex="1">
+<a class="docs--link" href="../../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../../index.html" tabindex="1">
                     Kait
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.2.0-alpha.2
+        <div class="library-version" id="library-version">0.3.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -93,7 +93,7 @@
   <div class="breadcrumbs"><a href="../../index.html">kait-api</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait</a><span class="delimiter">/</span><span class="current">AgentCalls</span></div>
   <div class="cover ">
     <h1 class="cover"><span>Agent</span><wbr><span><span>Calls</span></span></h1>
-    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">interface </span><a href="index.html">AgentCalls</a><span class="token operator">&lt;</span><a href="index.html">C</a><span class="token operator">&gt;</span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/AgentCalls.kt#L15">source</a>)</span></span></div><p class="paragraph">Experimental, for agent runtimes: the experimental calls of an <a href="../-agent/index.html">Agent</a>, which its extension functions such as <code class="lang-kotlin">start</code>, <code class="lang-kotlin">resume</code>, <code class="lang-kotlin">runScope</code> and <code class="lang-kotlin">manifest</code> forward to; an agent returns it from its <code class="lang-kotlin">calls</code>. Applications call the extension functions and never this interface. Each member answers the extension function of the same name, which documents it. The turn and approval members throw KAIT-E219 unless the runtime overrides them; <a href="stream.html">stream</a> with a run id renames the events of the <a href="stream.html">stream</a> without one unless it is overridden.</p></div></div>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">interface </span><a href="index.html">AgentCalls</a><span class="token operator">&lt;</span><a href="index.html">C</a><span class="token operator">&gt;</span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/AgentCalls.kt#L16">source</a>)</span></span></div><p class="paragraph">Experimental, for agent runtimes: the experimental calls of an <a href="../-agent/index.html">Agent</a>, which its extension functions such as <code class="lang-kotlin">start</code>, <code class="lang-kotlin">resume</code>, <code class="lang-kotlin">runScope</code> and <code class="lang-kotlin">manifest</code> forward to; an agent returns it from its <code class="lang-kotlin">calls</code>. Applications call the extension functions and never this interface. Each member answers the extension function of the same name, which documents it. The turn and approval members throw KAIT-E219 unless the runtime overrides them; <a href="stream.html">stream</a> with a run id renames the events of the <a href="stream.html">stream</a> without one unless it is overridden.</p></div></div>
   </div>
   <div class="tabbedcontent">
     <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
@@ -175,6 +175,21 @@
               </div>
             </div>
           </div>
+<a data-name="-65120570%2FFunctions%2F1250888910" anchor-label="openFile" id="-65120570%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="open-file.html"><span>open</span><wbr><span><span>File</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-65120570%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="open-file.html"><span class="token function">openFile</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">id<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">owner<span class="token operator">: </span><a href="../-turn-owner/index.html">TurnOwner</a><span class="token operator">?</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/io/InputStream.html">InputStream</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">The bytes of file <a href="open-file.html">id</a> of run <a href="open-file.html">runId</a> for <a href="open-file.html">owner</a>, or null; an agent that keeps no files has none.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
 <a data-name="1826779608%2FFunctions%2F1250888910" anchor-label="pendingApprovals" id="1826779608%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
             <div class="main-subrow keyValue ">
@@ -201,6 +216,21 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="pending-approvals-for.html"><span class="token function">pendingApprovalsFor</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approvalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approver<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="../-pending-approval/index.html">PendingApproval</a><span class="token operator">&gt;</span></div><div class="brief "><p class="paragraph">Answers the extension <code class="lang-kotlin">Agent.pendingApprovalsFor</code>; the default throws KAIT-E219.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="200988313%2FFunctions%2F1250888910" anchor-label="requestStop" id="200988313%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="request-stop.html"><span>request</span><wbr><span><span>Stop</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="200988313%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="request-stop.html"><span class="token function">requestStop</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">owner<span class="token operator">: </span><a href="../-turn-owner/index.html">TurnOwner</a><span class="token operator">?</span><span class="token punctuation">, </span></span><span class="parameter ">by<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">reason<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span><span class="token punctuation">, </span></span><span class="parameter ">resumable<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../-stop-request/index.html">StopRequest</a></div><div class="brief "><p class="paragraph">Answers the extension <code class="lang-kotlin">Agent.requestStop</code>; the default throws KAIT-E219.</p></div></div></div>
                 </div>
               </div>
             </div>

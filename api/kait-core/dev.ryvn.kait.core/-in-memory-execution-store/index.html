@@ -33,12 +33,12 @@
 <body>
 <div class="root">
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
-<a class="library-name--link" href="../../../index.html" tabindex="1">
+<a class="docs--link" href="../../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../../index.html" tabindex="1">
                     Kait
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.2.0-alpha.2
+        <div class="library-version" id="library-version">0.3.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -93,7 +93,7 @@
   <div class="breadcrumbs"><a href="../../index.html">kait-core</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait.core</a><span class="delimiter">/</span><span class="current">InMemoryExecutionStore</span></div>
   <div class="cover ">
     <h1 class="cover"><span>In</span><wbr><span>Memory</span><wbr><span>Execution</span><wbr><span><span>Store</span></span></h1>
-    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">class </span><a href="index.html">InMemoryExecutionStore</a><span class="token punctuation">(</span><span class="parameters "><span class="parameter "><span class="token keyword">val </span>maxRuns<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter "><span class="token keyword">val </span>maxStepsPerRun<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter "><span class="token keyword">val </span>maxApprovalsPerRun<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">100</span><span class="token punctuation">, </span></span><span class="parameter ">clock<span class="token operator">: </span><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/time/Clock.html">Clock</a><span class="token operator"> = </span>Clock.systemUTC()</span></span><span class="token punctuation">)</span> : <a href="../../../kait-api/dev.ryvn.kait/-run-leases/index.html">RunLeases</a>, <a href="../../../kait-api/dev.ryvn.kait/-run-records/index.html">RunRecords</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt#L42">source</a>)</span></span></div><p class="paragraph">Bounded, thread-safe in-memory <a href="../../../kait-api/dev.ryvn.kait/-execution-store/index.html">ExecutionStore</a> for tests and single-process use; everything is lost on process exit. Only finished runs are evicted, least recently used first: a full store of unfinished runs, or a run at its step or approval bound, refuses the new record with <a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-illegal-state-exception/index.html">IllegalStateException</a> instead of forgetting an unknown outcome. Versions come from one counter of the whole store, so a run created again under the id of an evicted one never gets a version the evicted run had, and a writer still holding one gets a conflict. It has no <code class="lang-kotlin">clear</code>, unlike <a href="../-in-memory-checkpointer/index.html">InMemoryCheckpointer</a>: create a new store to start empty.</p><p class="paragraph">Its run leases (<a href="../../../kait-api/dev.ryvn.kait/-run-leases/index.html">RunLeases</a>) hold within this store object, so within one process; they read the store's clock. A leased run that is finished and evicted keeps its id, so that id is never leased or created again.</p><p class="paragraph">It keeps each run's record (<a href="../../../kait-api/dev.ryvn.kait/-run-records/index.html">RunRecords</a>) with the run, under the same lock, and drops it when the run is evicted. At 100,000 events a record is full: a change that would record one more is refused with <a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-illegal-state-exception/index.html">IllegalStateException</a>, except the end of a started step and the finish, and a lease is taken or given up without its event.</p></div></div>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">class </span><a href="index.html">InMemoryExecutionStore</a><span class="token punctuation">(</span><span class="parameters "><span class="parameter "><span class="token keyword">val </span>maxRuns<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter "><span class="token keyword">val </span>maxStepsPerRun<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter "><span class="token keyword">val </span>maxApprovalsPerRun<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">100</span><span class="token punctuation">, </span></span><span class="parameter ">clock<span class="token operator">: </span><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/time/Clock.html">Clock</a><span class="token operator"> = </span>Clock.systemUTC()</span></span><span class="token punctuation">)</span> : <a href="../../../kait-api/dev.ryvn.kait/-run-leases/index.html">RunLeases</a>, <a href="../../../kait-api/dev.ryvn.kait/-run-records/index.html">RunRecords</a>, <a href="../../../kait-api/dev.ryvn.kait/-run-stops/index.html">RunStops</a>, <a href="../../../kait-api/dev.ryvn.kait/-file-store-provider/index.html">FileStoreProvider</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt#L53">source</a>)</span></span></div><p class="paragraph">Bounded, thread-safe in-memory <a href="../../../kait-api/dev.ryvn.kait/-execution-store/index.html">ExecutionStore</a> for tests and single-process use; everything is lost on process exit. Only finished runs are evicted, least recently used first: a full store of unfinished runs, or a run at its step or approval bound, refuses the new record with <a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-illegal-state-exception/index.html">IllegalStateException</a> instead of forgetting an unknown outcome. Versions come from one counter of the whole store, so a run created again under the id of an evicted one never gets a version the evicted run had, and a writer still holding one gets a conflict. It has no <code class="lang-kotlin">clear</code>, unlike <a href="../-in-memory-checkpointer/index.html">InMemoryCheckpointer</a>: create a new store to start empty.</p><p class="paragraph">Its run leases (<a href="../../../kait-api/dev.ryvn.kait/-run-leases/index.html">RunLeases</a>) hold within this store object, so within one process; they read the store's clock. A leased run that is finished and evicted keeps its id, so that id is never leased or created again.</p><p class="paragraph">It keeps each run's record (<a href="../../../kait-api/dev.ryvn.kait/-run-records/index.html">RunRecords</a>) with the run, under the same lock, and drops it when the run is evicted. At 100,000 events a record is full: a change that would record one more is refused with <a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-illegal-state-exception/index.html">IllegalStateException</a>, except the end of a started step and the finish, and a lease is taken or given up without its event.</p><p class="paragraph">It takes requests to stop a run (<a href="../../../kait-api/dev.ryvn.kait/-run-stops/index.html">RunStops</a>) and keeps each with its run, until the run is evicted.</p><p class="paragraph">It counts toward the limits of tools (<a href="limit-total.html">limitTotal</a>) for as long as the store lives: a total stays when the runs that counted toward it are evicted, one small entry for each key, and what an evicted run's step without an end held stays in it as used.</p></div></div>
   </div>
   <div class="tabbedcontent">
     <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button><button class="section-tab" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION,EXTENSION_PROPERTY,EXTENSION_FUNCTION">Members &amp; Extensions</button></div>
@@ -119,7 +119,22 @@
       </div>
       <div data-togglable="PROPERTY">
         <h2 class="tableheader">Properties</h2>
-        <div class="table"><a data-name="-575787972%2FProperties%2F529364825" anchor-label="maxApprovalsPerRun" id="-575787972%2FProperties%2F529364825" data-filterable-set=":kait-core/main"></a>
+        <div class="table"><a data-name="-1910756769%2FProperties%2F529364825" anchor-label="fileStore" id="-1910756769%2FProperties%2F529364825" data-filterable-set=":kait-core/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-core/main" data-filterable-set=":kait-core/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="file-store.html"><span>file</span><wbr><span><span>Store</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1910756769%2FProperties%2F529364825"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">override </span><span class="token keyword">val </span><a href="file-store.html">fileStore</a><span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-file-store/index.html">FileStore</a></div><div class="brief "><p class="paragraph">The files of this store's runs, in memory: those of a finished run go first when room is needed, and a run's files go when the run is evicted.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-575787972%2FProperties%2F529364825" anchor-label="maxApprovalsPerRun" id="-575787972%2FProperties%2F529364825" data-filterable-set=":kait-core/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-core/main" data-filterable-set=":kait-core/main">
             <div class="main-subrow keyValue ">
               <div class=""><span class="inline-flex">
@@ -168,7 +183,22 @@
       </div>
       <div data-togglable="FUNCTION">
         <h2 class="tableheader">Functions</h2>
-        <div class="table"><a data-name="634019751%2FFunctions%2F529364825" anchor-label="appendRunEvent" id="634019751%2FFunctions%2F529364825" data-filterable-set=":kait-core/main"></a>
+        <div class="table"><a data-name="1377416639%2FFunctions%2F529364825" anchor-label="addToLimitTotal" id="1377416639%2FFunctions%2F529364825" data-filterable-set=":kait-core/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-core/main" data-filterable-set=":kait-core/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="add-to-limit-total.html"><span>add</span><wbr><span>To</span><wbr><span>Limit</span><wbr><span><span>Total</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1377416639%2FFunctions%2F529364825"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend override </span><span class="token keyword">fun </span><a href="add-to-limit-total.html"><span class="token function">addToLimitTotal</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">key<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">amount<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-limit-total/index.html">LimitTotal</a></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="634019751%2FFunctions%2F529364825" anchor-label="appendRunEvent" id="634019751%2FFunctions%2F529364825" data-filterable-set=":kait-core/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-core/main" data-filterable-set=":kait-core/main">
             <div class="main-subrow keyValue ">
               <div class=""><span class="inline-flex">
@@ -258,17 +288,17 @@
               </div>
             </div>
           </div>
-<a data-name="-1817323204%2FFunctions%2F529364825" anchor-label="decideApproval" id="-1817323204%2FFunctions%2F529364825" data-filterable-set=":kait-core/main"></a>
+<a data-name="-1020318720%2FFunctions%2F529364825" anchor-label="decideApproval" id="-1020318720%2FFunctions%2F529364825" data-filterable-set=":kait-core/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-core/main" data-filterable-set=":kait-core/main">
             <div class="main-subrow keyValue ">
               <div class=""><span class="inline-flex">
                   <div><a href="index.html#-1256532931%2FFunctions%2F529364825"><span>decide</span><wbr><span><span>Approval</span></span></a></div>
-<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1817323204%2FFunctions%2F529364825"></span>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1020318720%2FFunctions%2F529364825"></span>
                     <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="index.html#-1256532931%2FFunctions%2F529364825"><span class="token function">decideApproval</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approvalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approved<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a><span class="token punctuation">, </span></span><span class="parameter ">decidedBy<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approvers<span class="token operator">: </span><span class="token keyword">suspend </span><span class="token punctuation">(</span>approval<span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-approval-record/index.html">ApprovalRecord</a><span class="token punctuation">, </span>decidedBy<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-approval-record/index.html">ApprovalRecord</a><span class="token operator">?</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend override </span><span class="token keyword">fun </span><a href="decide-approval.html"><span class="token function">decideApproval</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approvalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approved<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a><span class="token punctuation">, </span></span><span class="parameter ">decidedBy<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-approval-record/index.html">ApprovalRecord</a><span class="token operator">?</span></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="index.html#-1256532931%2FFunctions%2F529364825"><span class="token function">decideApproval</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approvalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approved<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a><span class="token punctuation">, </span></span><span class="parameter ">decidedBy<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approvers<span class="token operator">: </span><span class="token keyword">suspend </span><span class="token punctuation">(</span>approval<span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-approval-record/index.html">ApprovalRecord</a><span class="token punctuation">, </span>decidedBy<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-approval-record/index.html">ApprovalRecord</a><span class="token operator">?</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend override </span><span class="token keyword">fun </span><a href="decide-approval.html"><span class="token function">decideApproval</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approvalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approved<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a><span class="token punctuation">, </span></span><span class="parameter ">decidedBy<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-approval-record/index.html">ApprovalRecord</a><span class="token operator">?</span></div><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend override </span><span class="token keyword">fun </span><a href="decide-approval.html"><span class="token function">decideApproval</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approvalId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">approved<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a><span class="token punctuation">, </span></span><span class="parameter ">decidedBy<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">note<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">arguments<span class="token operator">: </span><span data-unresolved-link="kotlinx.serialization.json/JsonObject///PointingToDeclaration/">JsonObject</span><span class="token operator">?</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-approval-record/index.html">ApprovalRecord</a><span class="token operator">?</span></div></div></div>
                 </div>
               </div>
             </div>
@@ -318,6 +348,21 @@
               </div>
             </div>
           </div>
+<a data-name="-1095406217%2FFunctions%2F529364825" anchor-label="limitTotal" id="-1095406217%2FFunctions%2F529364825" data-filterable-set=":kait-core/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-core/main" data-filterable-set=":kait-core/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="limit-total.html"><span>limit</span><wbr><span><span>Total</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1095406217%2FFunctions%2F529364825"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend override </span><span class="token keyword">fun </span><a href="limit-total.html"><span class="token function">limitTotal</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">key<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-limit-total/index.html">LimitTotal</a></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
 <a data-name="-350220179%2FFunctions%2F529364825" anchor-label="listApprovals" id="-350220179%2FFunctions%2F529364825" data-filterable-set=":kait-core/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-core/main" data-filterable-set=":kait-core/main">
             <div class="main-subrow keyValue ">
@@ -344,6 +389,21 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend override </span><span class="token keyword">fun </span><a href="list-resumable-runs.html"><span class="token function">listResumableRuns</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">limit<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter ">afterRunId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="../../../kait-api/dev.ryvn.kait/-run-snapshot/index.html">RunSnapshot</a><span class="token operator">&gt;</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-632893400%2FFunctions%2F529364825" anchor-label="listRuns" id="-632893400%2FFunctions%2F529364825" data-filterable-set=":kait-core/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-core/main" data-filterable-set=":kait-core/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="list-runs.html"><span>list</span><wbr><span><span>Runs</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-632893400%2FFunctions%2F529364825"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend override </span><span class="token keyword">fun </span><a href="list-runs.html"><span class="token function">listRuns</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">limit<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token punctuation">, </span></span><span class="parameter ">afterRunId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span><span class="token punctuation">, </span></span><span class="parameter ">status<span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-run-status/index.html">RunStatus</a><span class="token operator">?</span><span class="token punctuation">, </span></span><span class="parameter ">idempotencyKey<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="../../../kait-api/dev.ryvn.kait/-run-snapshot/index.html">RunSnapshot</a><span class="token operator">&gt;</span></div></div></div>
                 </div>
               </div>
             </div>
@@ -438,6 +498,36 @@
               </div>
             </div>
           </div>
+<a data-name="-2057641476%2FFunctions%2F529364825" anchor-label="requestStop" id="-2057641476%2FFunctions%2F529364825" data-filterable-set=":kait-core/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-core/main" data-filterable-set=":kait-core/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="request-stop.html"><span>request</span><wbr><span><span>Stop</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-2057641476%2FFunctions%2F529364825"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend override </span><span class="token keyword">fun </span><a href="request-stop.html"><span class="token function">requestStop</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">by<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">reason<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span><span class="token punctuation">, </span></span><span class="parameter ">resumable<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-stop-request/index.html">StopRequest</a></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="254758568%2FFunctions%2F529364825" anchor-label="runConfigurations" id="254758568%2FFunctions%2F529364825" data-filterable-set=":kait-core/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-core/main" data-filterable-set=":kait-core/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="run-configurations.html"><span>run</span><wbr><span><span>Configurations</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="254758568%2FFunctions%2F529364825"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend override </span><span class="token keyword">fun </span><a href="run-configurations.html"><span class="token function">runConfigurations</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><span data-unresolved-link="kotlinx.serialization.json/JsonObject///PointingToDeclaration/">JsonObject</span><span class="token operator">?</span><span class="token operator">&gt;</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
 <a data-name="-741579332%2FFunctions%2F529364825" anchor-label="runRecord" id="-741579332%2FFunctions%2F529364825" data-filterable-set=":kait-core/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-core/main" data-filterable-set=":kait-core/main">
             <div class="main-subrow keyValue ">
@@ -449,6 +539,21 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend override </span><span class="token keyword">fun </span><a href="run-record.html"><span class="token function">runRecord</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><span data-unresolved-link="kotlinx.serialization.json/JsonObject///PointingToDeclaration/">JsonObject</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1250346018%2FFunctions%2F529364825" anchor-label="runStop" id="-1250346018%2FFunctions%2F529364825" data-filterable-set=":kait-core/main"></a>
+          <div class="table-row table-row_content" data-togglable="EXTENSION_FUNCTION" data-filterable-current=":kait-core/main" data-filterable-set=":kait-core/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="../run-stop.html"><span>run</span><wbr><span><span>Stop</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1250346018%2FFunctions%2F529364825"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="../../../kait-api/dev.ryvn.kait/-execution-store/index.html">ExecutionStore</a><span class="token punctuation">.</span><a href="../run-stop.html"><span class="token function">runStop</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../-run-stop/index.html">RunStop</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Experimental: what became of the last request to stop run <a href="../run-stop.html">runId</a>, also once the run is finished; null when nobody asked it to stop, or the store does not have it. It reads the run and the runs below it and changes nothing. A store that takes no requests throws <a href="../../../kait-api/dev.ryvn.kait/-kait-configuration-exception/index.html">KaitConfigurationException</a> KAIT-E252.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -479,6 +584,51 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend override </span><span class="token keyword">fun </span><a href="start-step.html"><span class="token function">startStep</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">step<span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-step-key/index.html">StepKey</a><span class="token punctuation">, </span></span><span class="parameter ">intent<span class="token operator">: </span><span data-unresolved-link="kotlinx.serialization.json/JsonElement///PointingToDeclaration/">JsonElement</span><span class="token punctuation">, </span></span><span class="parameter ">expectedVersion<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1490207010%2FFunctions%2F529364825" anchor-label="stepOutput" id="1490207010%2FFunctions%2F529364825" data-filterable-set=":kait-core/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-core/main" data-filterable-set=":kait-core/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="step-output.html"><span>step</span><wbr><span><span>Output</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1490207010%2FFunctions%2F529364825"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend override </span><span class="token keyword">fun </span><a href="step-output.html"><span class="token function">stepOutput</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">step<span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-step-key/index.html">StepKey</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1573807149%2FFunctions%2F529364825" anchor-label="stopRequest" id="1573807149%2FFunctions%2F529364825" data-filterable-set=":kait-core/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-core/main" data-filterable-set=":kait-core/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="stop-request.html"><span>stop</span><wbr><span><span>Request</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1573807149%2FFunctions%2F529364825"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><span class="token keyword">open </span><span class="token keyword">suspend override </span><span class="token keyword">fun </span><a href="stop-request.html"><span class="token function">stopRequest</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-stop-request/index.html">StopRequest</a><span class="token operator">?</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1738044635%2FFunctions%2F529364825" anchor-label="stopRun" id="-1738044635%2FFunctions%2F529364825" data-filterable-set=":kait-core/main"></a>
+          <div class="table-row table-row_content" data-togglable="EXTENSION_FUNCTION" data-filterable-current=":kait-core/main" data-filterable-set=":kait-core/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="../stop-run.html"><span>stop</span><wbr><span><span>Run</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1738044635%2FFunctions%2F529364825"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-core/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">suspend </span><span class="token keyword">fun </span><a href="../../../kait-api/dev.ryvn.kait/-execution-store/index.html">ExecutionStore</a><span class="token punctuation">.</span><a href="../stop-run.html"><span class="token function">stopRun</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">runId<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">by<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">reason<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span><span class="token operator"> = </span>null<span class="token punctuation">, </span></span><span class="parameter ">resumable<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a><span class="token operator"> = </span><span class="token boolean">false</span></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../-run-stop/index.html">RunStop</a></div><div class="brief "><p class="paragraph">Experimental: asks run <a href="../stop-run.html">runId</a> to stop and returns what the run has done so far. Whichever process runs it, no step of the run starts once the request is stored; a handler that has started is left to end, and its end is recorded. The worker comes to the request before its next model attempt or call.</p></div></div></div>
                 </div>
               </div>
             </div>

@@ -1,0 +1,117 @@
+<!doctype html>
+<html class="no-js" lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" charset="UTF-8">
+    <title>verifyWrites</title>
+<link href="../../images/logo-icon.svg" rel="icon" type="image/svg"><script>var pathToRoot = "../../";</script>
+    <script>document.documentElement.classList.replace("no-js", "js");</script>
+    <script>const storage = localStorage.getItem("dokka-dark-mode")
+      if (storage == null) {
+        const osDarkSchemePreferred = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        if (osDarkSchemePreferred === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      } else {
+        const savedDarkMode = JSON.parse(storage)
+        if (savedDarkMode === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      }
+    </script>
+<script type="text/javascript" src="../../scripts/sourceset_dependencies.js" async></script>
+<link href="../../styles/style.css" rel="Stylesheet">
+<link href="../../styles/main.css" rel="Stylesheet">
+<link href="../../styles/prism.css" rel="Stylesheet">
+<link href="../../styles/logo-styles.css" rel="Stylesheet">
+<link href="../../ui-kit/ui-kit.min.css" rel="Stylesheet">
+<script type="text/javascript" src="../../scripts/safe-local-storage_blocking.js"></script>
+<script type="text/javascript" src="../../scripts/navigation-loader.js" async></script>
+<script type="text/javascript" src="../../scripts/platform-content-handler.js" async></script>
+<script type="text/javascript" src="../../scripts/main.js" defer></script>
+<script type="text/javascript" src="../../scripts/prism.js" async></script>
+<script type="text/javascript" src="../../ui-kit/ui-kit.min.js" defer></script></head>
+<body>
+<div class="root">
+    <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
+<a class="docs--link" href="../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../index.html" tabindex="1">
+                    Kait
+            </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
+        </button>
+        <div class="navigation-controls--break ui-kit_mobile-only"></div>
+        <div class="library-version" id="library-version">0.3.0-alpha.1
+        </div>
+        <div class="navigation-controls">
+        <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
+                <button class="platform-tag platform-selector jvm-like" data-active="" aria-pressed="true" data-filter=":kait-test/main">jvm</button>
+            <div class="dropdown filter-section--dropdown" data-role="dropdown" id="filter-section-dropdown">
+                <button class="button button_dropdown filter-section--dropdown-toggle" role="combobox" data-role="dropdown-toggle" aria-controls="platform-tags-listbox" aria-haspopup="listbox" aria-expanded="false" aria-label="Toggle source sets"></button>
+                <ul role="listbox" id="platform-tags-listbox" class="dropdown--list" data-role="dropdown-listbox" aria-label="Target filter">
+                    <div class="dropdown--header"><span>Target filter</span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close target filter">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                        <li role="option" class="dropdown--option platform-selector-option jvm-like" tabindex="0">
+                            <label class="checkbox">
+                                <input type="checkbox" class="checkbox--input" id=":kait-test/main" data-filter=":kait-test/main">
+                                <span class="checkbox--icon"></span>
+                                jvm
+                            </label>
+                        </li>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </ul>
+            <button class="navigation-controls--btn navigation-controls--btn_theme" id="theme-toggle-button" type="button">Switch theme
+            </button>
+            <div class="navigation-controls--btn navigation-controls--btn_search" id="searchBar" role="button">Search in
+                API
+            </div>
+        </div>
+    </header>
+    <div id="container">
+        <nav id="leftColumn" class="sidebar" data-item-type="SECTION" data-item-config="{&quot;defaultSize&quot;: 280, &quot;minSize&quot;: 200, &quot;maxSize&quot;: 400}">
+            <a class="toc--skip-link" href="#main">Skip to content</a>
+            <div class="dropdown theme-dark_mobile" data-role="dropdown" id="toc-dropdown">
+                <ul role="listbox" id="toc-listbox" class="dropdown--list dropdown--list_toc-list" data-role="dropdown-listbox" aria-label="Table of contents">
+                    <div class="dropdown--header">
+                            <span>
+                                    Kait
+                            </span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close table of contents">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                    <div class="sidebar--inner" id="sideMenu"></div>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </nav>
+        <div id="resizer" class="resizer" data-item-type="BAR"></div>
+        <div id="main" data-item-type="SECTION" role="main">
+<div class="main-content" data-page-type="member" id="content" pageids="kait-test::dev.ryvn.kait.test//verifyWrites/#kotlin.coroutines.SuspendFunction1[java.time.Clock,dev.ryvn.kait.ExecutionStore]#kotlin.coroutines.SuspendFunction1[dev.ryvn.kait.test.CrashTest.Process,TypeParam(bounds=[kotlin.Any?])]#kotlin.time.Duration?#kotlin.collections.List[kotlin.String]#kotlin.Int#kotlin.Long#kotlin.Function1[dev.ryvn.kait.test.WriteScenario[TypeParam(bounds=[kotlin.Any?])],kotlin.Unit]/PointingToDeclaration//1879867468">
+  <div class="breadcrumbs"><a href="../index.html">kait-test</a><span class="delimiter">/</span><a href="index.html">dev.ryvn.kait.test</a><span class="delimiter">/</span><span class="current">verifyWrites</span></div>
+  <div class="cover ">
+    <h1 class="cover"><span>verify</span><wbr><span><span>Writes</span></span></h1>
+  </div>
+  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">suspend </span><span class="token keyword">fun </span><span class="token operator">&lt;</span><a href="verify-writes.html">A</a><span class="token operator">&gt; </span><a href="verify-writes.html"><span class="token function">verifyWrites</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">createStore<span class="token operator">: </span><span class="token keyword">suspend </span><span class="token punctuation">(</span>clock<span class="token operator">: </span><a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/time/Clock.html">Clock</a><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="../../kait-api/dev.ryvn.kait/-execution-store/index.html">ExecutionStore</a><span class="token punctuation">, </span></span><span class="parameter ">app<span class="token operator">: </span><span class="token keyword">suspend </span><a href="-crash-test/-process/index.html">CrashTest.Process</a><span class="token punctuation">.</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="verify-writes.html">A</a><span class="token punctuation">, </span></span><span class="parameter ">keyLifetime<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a><span class="token operator">?</span><span class="token operator"> = </span>null<span class="token punctuation">, </span></span><span class="parameter ">replay<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-list/index.html">List</a><span class="token operator">&lt;</span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">&gt;</span><span class="token operator"> = </span>emptyList()<span class="token punctuation">, </span></span><span class="parameter ">budget<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator"> = </span><span class="token constant">1000</span><span class="token punctuation">, </span></span><span class="parameter ">seed<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a><span class="token operator"> = </span><span class="token constant">0</span><span class="token punctuation">, </span></span><span class="parameter ">scenario<span class="token operator">: </span><a href="-write-scenario/index.html">WriteScenario</a><span class="token operator">&lt;</span><a href="verify-writes.html">A</a><span class="token operator">&gt;</span><span class="token punctuation">.</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-unit/index.html">Unit</a></span></span><span class="token punctuation">)</span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-test/src/main/kotlin/dev/ryvn/kait/test/VerifyWrites.kt#L75">source</a>)</span></span></div><p class="paragraph">Searches for a history that makes your application write twice, drop a write, or report one wrongly. You say how to build the application and what its callers do; the search stops, breaks and delays things by itself:</p><div class="sample-container"><pre><code class="block lang-kotlin" theme="idea">@Test<br>fun `no payout is made twice`() = runTest {<br>    verifyWrites(createStore = { clock -&gt; InMemoryExecutionStore(clock = clock) }, app = { Payouts(store, system) }) {<br>        call("request") { it.request("p1", amount = 100) }<br>        call("approve") { it.approve("p1", by = "ann") }<br>        recover { it.recover() }<br>    }<br>}</code></pre><span class="copy-tooltip"><div class="copy-popup-wrapper popup-to-left"><span class="copy-popup-icon"></span><span>Content copied to clipboard</span></div><span class="copy-icon"></span></span></div><p class="paragraph"><strong>What you pass.</strong> <a href="verify-writes.html">createStore</a> returns a store over new, empty storage that reads time from the clock it gets. It is called once for each history: make there too what else survives a stop, such as the application's own database. <a href="verify-writes.html">app</a> builds the application, or only its agent, on <code class="lang-kotlin">store</code>, <code class="lang-kotlin">system</code> and <code class="lang-kotlin">clock</code> of its block. It is called for every history and again after every stop, so make in it all that the application keeps in memory. Its write tools call <code class="lang-kotlin">system.act(key)</code> with the idempotency key the handler got, in place of the real system, and it settles an unknown write with <code class="lang-kotlin">system.find(key)</code>. Script the model with <a href="-fake-model/-companion/by-round.html">FakeModel.byRound</a> or <a href="-fake-model/-companion/by-prompt.html">FakeModel.byPrompt</a>. <a href="verify-writes.html">scenario</a> names what callers do, in order, and what the application does when it comes up; see <a href="-write-scenario/index.html">WriteScenario</a>.</p><p class="paragraph"><strong>What it tries.</strong> First the scenario without a fault, which must succeed. Then every history with one fault: the process stops before or after each stored change and starts again; the store is lost; an outside call loses its answer, never arrives, takes effect after the caller was told it failed, or is never answered; the process stops during an outside call; a question to the outside system fails; the clock passes a lease, an approval's expiry or <a href="verify-writes.html">keyLifetime</a>; a caller repeats an answered call. Then histories with two of these. After the last call time passes, up to eight days: <code class="lang-kotlin">recover</code> runs and callers who got an exception try again.</p><p class="paragraph"><strong>What it checks</strong>, besides your own invariants:</p><ul><li><p class="paragraph">one idempotency key takes effect once;</p></li><li><p class="paragraph">the same business write is not made under two keys: in a history with more effects than the one without a fault, no tool or durable step takes effect again with the same arguments where the history without a fault does not ask for it, and no call that is made again after its writes took effect writes again in another run;</p></li><li><p class="paragraph">a write stored as failed took no effect, and one stored as completed took effect;</p></li><li><p class="paragraph">a started write ends as completed or failed, or is reported as unknown: the last call or <code class="lang-kotlin">recover</code> throws, and not with a conflict about something else, such as a stale version;</p></li><li><p class="paragraph">a call does not give the answer it gives when all is done while the end of its write is not stored; an answer given while a run waits for a person is none, nor is one about another run that the call started and whose writes it made;</p></li><li><p class="paragraph">a call ends although the outside system never answers.</p></li></ul><p class="paragraph"><strong>What it says.</strong> It throws AssertionError with the broken rule, what to do, and the shortest history as numbered steps. The first line of the message has the rule, whether it is one of Kait or yours, and the replay. Without a counterexample it prints how many histories of which kinds ran. Both name what was not searched: a pass is no evidence about that.</p><p class="paragraph"><a href="verify-writes.html">replay</a> takes histories from such a report, <code class="lang-kotlin">replay = listOf("late@act#1")</code>, and runs them before the search, which goes on after them: a found fault stays a test in one line. A replayed history that cannot begin any more fails the test.</p><p class="paragraph">To run one alone, change no code: set the environment variable <code class="lang-kotlin">KAIT_VERIFY_REPLAY</code> to it, or to several with commas between them, for one run of the test. Then only these run, whatever <a href="verify-writes.html">replay</a> and <a href="verify-writes.html">budget</a> say, what happened in them is printed also when they pass, and the first line of the report says that nothing was searched. A <code class="lang-kotlin">budget = 0</code> does the same for <a href="verify-writes.html">replay</a>, and the test searches nothing until somebody takes it out.</p><p class="paragraph"><a href="verify-writes.html">budget</a> is how many histories the search may run, those with one fault first; what it leaves out is reported. <a href="verify-writes.html">seed</a> decides which pairs of faults come first; the same arguments give the same search. <a href="verify-writes.html">keyLifetime</a> is how long the real outside system drops a repeated idempotency key; leave it null when it does not, and every repeated call counts. Pass <code class="lang-kotlin">Duration.INFINITE</code> when it keeps a key for ever: then no history lets the clock pass the lifetime.</p><p class="paragraph">Run it in <code class="lang-kotlin">runTest</code>, where delays take no time. In <code class="lang-kotlin">runBlocking</code>, which an application that works on real threads or a real database needs, every retry really waits: no pair of faults is begun after 60 seconds, no call that is never answered is tried, and the report says both. Waiting in a call does not move the store's clock, so the application must not wait there for a lease to end.</p></div></div>
+</div>
+    <div class="footer">
+        <div class="footer--container">
+            <a href="#content" id="go-to-top-link" class="footer--button footer--button_go-to-top"></a>
+            <div class="footer--content">
+                <div>
+                    <span>Generated by </span>
+                    <a class="footer--link footer--link_external" href="https://github.com/Kotlin/dokka">
+                        Dokka
+                    </a>
+                    <div>© 2026 Copyright</div>
+                </div>
+            </div>
+        </div>
+    </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

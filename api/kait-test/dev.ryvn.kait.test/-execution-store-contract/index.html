@@ -33,12 +33,12 @@
 <body>
 <div class="root">
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
-<a class="library-name--link" href="../../../index.html" tabindex="1">
+<a class="docs--link" href="../../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../../index.html" tabindex="1">
                     Kait
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.2.0-alpha.2
+        <div class="library-version" id="library-version">0.3.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -93,7 +93,7 @@
   <div class="breadcrumbs"><a href="../../index.html">kait-test</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait.test</a><span class="delimiter">/</span><span class="current">ExecutionStoreContract</span></div>
   <div class="cover ">
     <h1 class="cover"><span>Execution</span><wbr><span>Store</span><wbr><span><span>Contract</span></span></h1>
-    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">abstract </span><span class="token keyword">class </span><a href="index.html">ExecutionStoreContract</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-test/src/main/kotlin/dev/ryvn/kait/test/ExecutionStoreContract.kt#L56">source</a>)</span></span></div><p class="paragraph">JUnit 5 contract every <a href="../../../kait-api/dev.ryvn.kait/-execution-store/index.html">ExecutionStore</a> must pass; extend it, implement createStore, and declare JUnit Jupiter (API and engine) for your tests: kait-test is compiled against JUnit Jupiter API 5.10 but does not bring it, so <code class="lang-kotlin">FakeModel</code> users get no JUnit. Override openSameStorage to return a store on a new connection or data source over the same storage, so the concurrency and restart cases cross instances. Hooks run on the test thread; disposeStore runs after every case, including failures, and a hook exception fails the case.</p></div></div>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">abstract </span><span class="token keyword">class </span><a href="index.html">ExecutionStoreContract</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-test/src/main/kotlin/dev/ryvn/kait/test/ExecutionStoreContract.kt#L70">source</a>)</span></span></div><p class="paragraph">JUnit 5 contract every <a href="../../../kait-api/dev.ryvn.kait/-execution-store/index.html">ExecutionStore</a> must pass; extend it, implement createStore, and declare JUnit Jupiter (API and engine) for your tests: kait-test is compiled against JUnit Jupiter API 5.10 but does not bring it, so <code class="lang-kotlin">FakeModel</code> users get no JUnit. Override openSameStorage to return a store on a new connection or data source over the same storage, so the concurrency and restart cases cross instances. Hooks run on the test thread; disposeStore runs after every case, including failures, and a hook exception fails the case. A store that does not implement <code class="lang-kotlin">listRuns</code> passes the case about it when every such call throws KAIT-E245, as the default does. One that wraps another store and does not forward <code class="lang-kotlin">stepOutput</code> passes when reading a kept output throws KAIT-E251, as the default does. The cases about the limits of a tool pass for a store whose <code class="lang-kotlin">limitTotal</code> or <code class="lang-kotlin">addToLimitTotal</code> throws KAIT-E249, as the default does: the runtime then runs nothing that counts. Those about a note pass for a store that decides nothing and throws KAIT-E253, as the default does, and those about a request to stop a run check a store that implements <a href="../../../kait-api/dev.ryvn.kait/-run-stops/index.html">RunStops</a>.</p></div></div>
   </div>
   <div class="tabbedcontent">
     <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
@@ -119,7 +119,22 @@
       </div>
       <div data-togglable="FUNCTION">
         <h2 class="tableheader">Functions</h2>
-        <div class="table"><a data-name="-1143189420%2FFunctions%2F1879867468" anchor-label="a completed step cannot be started or failed" id="-1143189420%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+        <div class="table"><a data-name="-1423916781%2FFunctions%2F1879867468" anchor-label="a call a person let go over its limit is held, and later calls without a person are refused" id="-1423916781%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a call a person let go over its limit is held, and later calls without a person are refused.html"><span><span>a</span></span> <span><span>call</span></span> <span><span>a</span></span> <span><span>person</span></span> <span><span>let</span></span> <span><span>go</span></span> <span><span>over</span></span> <span><span>its</span></span> <span><span>limit</span></span> <span><span>is</span></span> <span><span>held,</span></span> <span><span>and</span></span> <span><span>later</span></span> <span><span>calls</span></span> <span><span>without</span></span> <span><span>a</span></span> <span><span>person</span></span> <span><span>are</span></span> <span><span>refused</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1423916781%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a call a person let go over its limit is held, and later calls without a person are refused.html"><span class="token function">a call a person let go over its limit is held, and later calls without a person are refused</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1143189420%2FFunctions%2F1879867468" anchor-label="a completed step cannot be started or failed" id="-1143189420%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
             <div class="main-subrow keyValue ">
               <div class=""><span class="inline-flex">
@@ -194,6 +209,21 @@
               </div>
             </div>
           </div>
+<a data-name="725484811%2FFunctions%2F1879867468" anchor-label="a decision with a note is final like any other, and a refused one keeps no note" id="725484811%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a decision with a note is final like any other, and a refused one keeps no note.html"><span><span>a</span></span> <span><span>decision</span></span> <span><span>with</span></span> <span><span>a</span></span> <span><span>note</span></span> <span><span>is</span></span> <span><span>final</span></span> <span><span>like</span></span> <span><span>any</span></span> <span><span>other,</span></span> <span><span>and</span></span> <span><span>a</span></span> <span><span>refused</span></span> <span><span>one</span></span> <span><span>keeps</span></span> <span><span>no</span></span> <span><span>note</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="725484811%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a decision with a note is final like any other, and a refused one keeps no note.html"><span class="token function">a decision with a note is final like any other, and a refused one keeps no note</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
 <a data-name="297512989%2FFunctions%2F1879867468" anchor-label="a finished run is never changed again" id="297512989%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
             <div class="main-subrow keyValue ">
@@ -220,6 +250,21 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a lease in a started step's intent reads back on another instance and is timed by the store's time.html"><span class="token function">a lease in a started step's intent reads back on another instance and is timed by the store's time</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1006826342%2FFunctions%2F1879867468" anchor-label="a list of limits that cannot be counted is refused before anything changes" id="1006826342%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a list of limits that cannot be counted is refused before anything changes.html"><span><span>a</span></span> <span><span>list</span></span> <span><span>of</span></span> <span><span>limits</span></span> <span><span>that</span></span> <span><span>cannot</span></span> <span><span>be</span></span> <span><span>counted</span></span> <span><span>is</span></span> <span><span>refused</span></span> <span><span>before</span></span> <span><span>anything</span></span> <span><span>changes</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1006826342%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a list of limits that cannot be counted is refused before anything changes.html"><span class="token function">a list of limits that cannot be counted is refused before anything changes</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
                 </div>
               </div>
             </div>
@@ -254,6 +299,36 @@
               </div>
             </div>
           </div>
+<a data-name="-447738082%2FFunctions%2F1879867468" anchor-label="a note is kept with the decision it was given with, on every instance, and in no event" id="-447738082%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a note is kept with the decision it was given with, on every instance, and in no event.html"><span><span>a</span></span> <span><span>note</span></span> <span><span>is</span></span> <span><span>kept</span></span> <span><span>with</span></span> <span><span>the</span></span> <span><span>decision</span></span> <span><span>it</span></span> <span><span>was</span></span> <span><span>given</span></span> <span><span>with,</span></span> <span><span>on</span></span> <span><span>every</span></span> <span><span>instance,</span></span> <span><span>and</span></span> <span><span>in</span></span> <span><span>no</span></span> <span><span>event</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-447738082%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a note is kept with the decision it was given with, on every instance, and in no event.html"><span class="token function">a note is kept with the decision it was given with, on every instance, and in no event</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1819862023%2FFunctions%2F1879867468" anchor-label="a note that is blank, too long or holds a control character decides nothing" id="-1819862023%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a note that is blank, too long or holds a control character decides nothing.html"><span><span>a</span></span> <span><span>note</span></span> <span><span>that</span></span> <span><span>is</span></span> <span><span>blank,</span></span> <span><span>too</span></span> <span><span>long</span></span> <span><span>or</span></span> <span><span>holds</span></span> <span><span>a</span></span> <span><span>control</span></span> <span><span>character</span></span> <span><span>decides</span></span> <span><span>nothing</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1819862023%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a note that is blank, too long or holds a control character decides nothing.html"><span class="token function">a note that is blank, too long or holds a control character decides nothing</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
 <a data-name="606643199%2FFunctions%2F1879867468" anchor-label="a reference names its approval on every instance and after a decision, and an unknown one names none" id="606643199%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
             <div class="main-subrow keyValue ">
@@ -265,6 +340,36 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a reference names its approval on every instance and after a decision, and an unknown one names none.html"><span class="token function">a reference names its approval on every instance and after a decision, and an unknown one names none</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="2070777779%2FFunctions%2F1879867468" anchor-label="a request that finishes the run replaces a resumable one, and a resumable one that was seen gives way to a new one" id="2070777779%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a request that finishes the run replaces a resumable one, and a resumable one that was seen gives way to a new one.html"><span><span>a</span></span> <span><span>request</span></span> <span><span>that</span></span> <span><span>finishes</span></span> <span><span>the</span></span> <span><span>run</span></span> <span><span>replaces</span></span> <span><span>a</span></span> <span><span>resumable</span></span> <span><span>one,</span></span> <span><span>and</span></span> <span><span>a</span></span> <span><span>resumable</span></span> <span><span>one</span></span> <span><span>that</span></span> <span><span>was</span></span> <span><span>seen</span></span> <span><span>gives</span></span> <span><span>way</span></span> <span><span>to</span></span> <span><span>a</span></span> <span><span>new</span></span> <span><span>one</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="2070777779%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a request that finishes the run replaces a resumable one, and a resumable one that was seen gives way to a new one.html"><span class="token function">a request that finishes the run replaces a resumable one, and a resumable one that was seen gives way to a new one</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1343907089%2FFunctions%2F1879867468" anchor-label="a request to stop is kept beside the run, leaves its version alone, and asking again returns the first" id="-1343907089%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a request to stop is kept beside the run, leaves its version alone, and asking again returns the first.html"><span><span>a</span></span> <span><span>request</span></span> <span><span>to</span></span> <span><span>stop</span></span> <span><span>is</span></span> <span><span>kept</span></span> <span><span>beside</span></span> <span><span>the</span></span> <span><span>run,</span></span> <span><span>leaves</span></span> <span><span>its</span></span> <span><span>version</span></span> <span><span>alone,</span></span> <span><span>and</span></span> <span><span>asking</span></span> <span><span>again</span></span> <span><span>returns</span></span> <span><span>the</span></span> <span><span>first</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1343907089%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a request to stop is kept beside the run, leaves its version alone, and asking again returns the first.html"><span class="token function">a request to stop is kept beside the run, leaves its version alone, and asking again returns the first</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
                 </div>
               </div>
             </div>
@@ -284,6 +389,21 @@
               </div>
             </div>
           </div>
+<a data-name="436063142%2FFunctions%2F1879867468" anchor-label="a resumable request lets steps start again once a save has seen it, by its id or by waiting" id="436063142%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a resumable request lets steps start again once a save has seen it, by its id or by waiting.html"><span><span>a</span></span> <span><span>resumable</span></span> <span><span>request</span></span> <span><span>lets</span></span> <span><span>steps</span></span> <span><span>start</span></span> <span><span>again</span></span> <span><span>once</span></span> <span><span>a</span></span> <span><span>save</span></span> <span><span>has</span></span> <span><span>seen</span></span> <span><span>it,</span></span> <span><span>by</span></span> <span><span>its</span></span> <span><span>id</span></span> <span><span>or</span></span> <span><span>by</span></span> <span><span>waiting</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="436063142%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a resumable request lets steps start again once a save has seen it, by its id or by waiting.html"><span class="token function">a resumable request lets steps start again once a save has seen it, by its id or by waiting</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
 <a data-name="-3094461%2FFunctions%2F1879867468" anchor-label="a run created again after the store removed it never gets a version the removed run had" id="-3094461%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
             <div class="main-subrow keyValue ">
@@ -299,6 +419,36 @@
               </div>
             </div>
           </div>
+<a data-name="-1729162510%2FFunctions%2F1879867468" anchor-label="a run removed with a step that has no end leaves what the step held as used" id="-1729162510%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a run removed with a step that has no end leaves what the step held as used.html"><span><span>a</span></span> <span><span>run</span></span> <span><span>removed</span></span> <span><span>with</span></span> <span><span>a</span></span> <span><span>step</span></span> <span><span>that</span></span> <span><span>has</span></span> <span><span>no</span></span> <span><span>end</span></span> <span><span>leaves</span></span> <span><span>what</span></span> <span><span>the</span></span> <span><span>step</span></span> <span><span>held</span></span> <span><span>as</span></span> <span><span>used</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1729162510%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a run removed with a step that has no end leaves what the step held as used.html"><span class="token function">a run removed with a step that has no end leaves what the step held as used</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1382756075%2FFunctions%2F1879867468" anchor-label="a run that finished with a request keeps it, and asking again returns it" id="1382756075%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a run that finished with a request keeps it, and asking again returns it.html"><span><span>a</span></span> <span><span>run</span></span> <span><span>that</span></span> <span><span>finished</span></span> <span><span>with</span></span> <span><span>a</span></span> <span><span>request</span></span> <span><span>keeps</span></span> <span><span>it,</span></span> <span><span>and</span></span> <span><span>asking</span></span> <span><span>again</span></span> <span><span>returns</span></span> <span><span>it</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1382756075%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a run that finished with a request keeps it, and asking again returns it.html"><span class="token function">a run that finished with a request keeps it, and asking again returns it</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
 <a data-name="-407870153%2FFunctions%2F1879867468" anchor-label="a stale step write conflicts and records nothing" id="-407870153%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
             <div class="main-subrow keyValue ">
@@ -310,6 +460,36 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a stale step write conflicts and records nothing.html"><span class="token function">a stale step write conflicts and records nothing</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1207822181%2FFunctions%2F1879867468" anchor-label="a start that would take a total over its limit is refused, and neither recorded nor held" id="-1207822181%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a start that would take a total over its limit is refused, and neither recorded nor held.html"><span><span>a</span></span> <span><span>start</span></span> <span><span>that</span></span> <span><span>would</span></span> <span><span>take</span></span> <span><span>a</span></span> <span><span>total</span></span> <span><span>over</span></span> <span><span>its</span></span> <span><span>limit</span></span> <span><span>is</span></span> <span><span>refused,</span></span> <span><span>and</span></span> <span><span>neither</span></span> <span><span>recorded</span></span> <span><span>nor</span></span> <span><span>held</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1207822181%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a start that would take a total over its limit is refused, and neither recorded nor held.html"><span class="token function">a start that would take a total over its limit is refused, and neither recorded nor held</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-455003566%2FFunctions%2F1879867468" anchor-label="a started step holds what its call counts, and its end moves that to used or drops it" id="-455003566%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a started step holds what its call counts, and its end moves that to used or drops it.html"><span><span>a</span></span> <span><span>started</span></span> <span><span>step</span></span> <span><span>holds</span></span> <span><span>what</span></span> <span><span>its</span></span> <span><span>call</span></span> <span><span>counts,</span></span> <span><span>and</span></span> <span><span>its</span></span> <span><span>end</span></span> <span><span>moves</span></span> <span><span>that</span></span> <span><span>to</span></span> <span><span>used</span></span> <span><span>or</span></span> <span><span>drops</span></span> <span><span>it</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-455003566%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a started step holds what its call counts, and its end moves that to used or drops it.html"><span class="token function">a started step holds what its call counts, and its end moves that to used or drops it</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
                 </div>
               </div>
             </div>
@@ -359,6 +539,21 @@
               </div>
             </div>
           </div>
+<a data-name="-188110603%2FFunctions%2F1879867468" anchor-label="a step that races a request to stop started before it or was refused" id="-188110603%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a step that races a request to stop started before it or was refused.html"><span><span>a</span></span> <span><span>step</span></span> <span><span>that</span></span> <span><span>races</span></span> <span><span>a</span></span> <span><span>request</span></span> <span><span>to</span></span> <span><span>stop</span></span> <span><span>started</span></span> <span><span>before</span></span> <span><span>it</span></span> <span><span>or</span></span> <span><span>was</span></span> <span><span>refused</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-188110603%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a step that races a request to stop started before it or was refused.html"><span class="token function">a step that races a request to stop started before it or was refused</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
 <a data-name="-1703064404%2FFunctions%2F1879867468" anchor-label="a step whose outcome is unknown is never started again, not even at the current version with the same intent" id="-1703064404%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
             <div class="main-subrow keyValue ">
@@ -370,6 +565,36 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a step whose outcome is unknown is never started again, not even at the current version with the same intent.html"><span class="token function">a step whose outcome is unknown is never started again, not even at the current version with the same intent</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="151442527%2FFunctions%2F1879867468" anchor-label="a step whose outcome is unknown keeps its hold until it is reconciled, which settles it once" id="151442527%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a step whose outcome is unknown keeps its hold until it is reconciled, which settles it once.html"><span><span>a</span></span> <span><span>step</span></span> <span><span>whose</span></span> <span><span>outcome</span></span> <span><span>is</span></span> <span><span>unknown</span></span> <span><span>keeps</span></span> <span><span>its</span></span> <span><span>hold</span></span> <span><span>until</span></span> <span><span>it</span></span> <span><span>is</span></span> <span><span>reconciled,</span></span> <span><span>which</span></span> <span><span>settles</span></span> <span><span>it</span></span> <span><span>once</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="151442527%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a step whose outcome is unknown keeps its hold until it is reconciled, which settles it once.html"><span class="token function">a step whose outcome is unknown keeps its hold until it is reconciled, which settles it once</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-460388140%2FFunctions%2F1879867468" anchor-label="a step without a whole text, an unknown step and an unknown run have none to read" id="-460388140%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a step without a whole text, an unknown step and an unknown run have none to read.html"><span><span>a</span></span> <span><span>step</span></span> <span><span>without</span></span> <span><span>a</span></span> <span><span>whole</span></span> <span><span>text,</span></span> <span><span>an</span></span> <span><span>unknown</span></span> <span><span>step</span></span> <span><span>and</span></span> <span><span>an</span></span> <span><span>unknown</span></span> <span><span>run</span></span> <span><span>have</span></span> <span><span>none</span></span> <span><span>to</span></span> <span><span>read</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-460388140%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a step without a whole text, an unknown step and an unknown run have none to read.html"><span class="token function">a step without a whole text, an unknown step and an unknown run have none to read</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
                 </div>
               </div>
             </div>
@@ -389,6 +614,21 @@
               </div>
             </div>
           </div>
+<a data-name="1757370037%2FFunctions%2F1879867468" anchor-label="a stop of a missing run, of one that finished, or without a proper name or reason is refused" id="1757370037%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a stop of a missing run, of one that finished, or without a proper name or reason is refused.html"><span><span>a</span></span> <span><span>stop</span></span> <span><span>of</span></span> <span><span>a</span></span> <span><span>missing</span></span> <span><span>run,</span></span> <span><span>of</span></span> <span><span>one</span></span> <span><span>that</span></span> <span><span>finished,</span></span> <span><span>or</span></span> <span><span>without</span></span> <span><span>a</span></span> <span><span>proper</span></span> <span><span>name</span></span> <span><span>or</span></span> <span><span>reason</span></span> <span><span>is</span></span> <span><span>refused</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1757370037%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a stop of a missing run, of one that finished, or without a proper name or reason is refused.html"><span class="token function">a stop of a missing run, of one that finished, or without a proper name or reason is refused</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
 <a data-name="-315744115%2FFunctions%2F1879867468" anchor-label="a store reopened over the same storage resumes a run whose third step has an unknown outcome" id="-315744115%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
             <div class="main-subrow keyValue ">
@@ -400,6 +640,21 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a store reopened over the same storage resumes a run whose third step has an unknown outcome.html"><span class="token function">a store reopened over the same storage resumes a run whose third step has an unknown outcome</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="482902037%2FFunctions%2F1879867468" anchor-label="a waiting run is at rest, so it has seen a resumable request at once, and one that finishes it is not seen by waiting" id="482902037%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="a waiting run is at rest, so it has seen a resumable request at once, and one that finishes it is not seen by waiting.html"><span><span>a</span></span> <span><span>waiting</span></span> <span><span>run</span></span> <span><span>is</span></span> <span><span>at</span></span> <span><span>rest,</span></span> <span><span>so</span></span> <span><span>it</span></span> <span><span>has</span></span> <span><span>seen</span></span> <span><span>a</span></span> <span><span>resumable</span></span> <span><span>request</span></span> <span><span>at</span></span> <span><span>once,</span></span> <span><span>and</span></span> <span><span>one</span></span> <span><span>that</span></span> <span><span>finishes</span></span> <span><span>it</span></span> <span><span>is</span></span> <span><span>not</span></span> <span><span>seen</span></span> <span><span>by</span></span> <span><span>waiting</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="482902037%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="a waiting run is at rest, so it has seen a resumable request at once, and one that finishes it is not seen by waiting.html"><span class="token function">a waiting run is at rest, so it has seen a resumable request at once, and one that finishes it is not seen by waiting</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
                 </div>
               </div>
             </div>
@@ -460,6 +715,21 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="an approval whose binding names another run is rejected without touching either run.html"><span class="token function">an approval whose binding names another run is rejected without touching either run</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-994889860%2FFunctions%2F1879867468" anchor-label="an end recorded without a start is final and repeating it is idempotent" id="-994889860%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="an end recorded without a start is final and repeating it is idempotent.html"><span><span>an</span></span> <span><span>end</span></span> <span><span>recorded</span></span> <span><span>without</span></span> <span><span>a</span></span> <span><span>start</span></span> <span><span>is</span></span> <span><span>final</span></span> <span><span>and</span></span> <span><span>repeating</span></span> <span><span>it</span></span> <span><span>is</span></span> <span><span>idempotent</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-994889860%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="an end recorded without a start is final and repeating it is idempotent.html"><span class="token function">an end recorded without a start is final and repeating it is idempotent</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
                 </div>
               </div>
             </div>
@@ -644,6 +914,21 @@
               </div>
             </div>
           </div>
+<a data-name="898793411%2FFunctions%2F1879867468" anchor-label="concurrent starts of eight runs under one limit from two store instances never hold more than it" id="898793411%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="concurrent starts of eight runs under one limit from two store instances never hold more than it.html"><span><span>concurrent</span></span> <span><span>starts</span></span> <span><span>of</span></span> <span><span>eight</span></span> <span><span>runs</span></span> <span><span>under</span></span> <span><span>one</span></span> <span><span>limit</span></span> <span><span>from</span></span> <span><span>two</span></span> <span><span>store</span></span> <span><span>instances</span></span> <span><span>never</span></span> <span><span>hold</span></span> <span><span>more</span></span> <span><span>than</span></span> <span><span>it</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="898793411%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="concurrent starts of eight runs under one limit from two store instances never hold more than it.html"><span class="token function">concurrent starts of eight runs under one limit from two store instances never hold more than it</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
 <a data-name="893305308%2FFunctions%2F1879867468" anchor-label="concurrent starts of one step from two store instances record the intent exactly once" id="893305308%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
             <div class="main-subrow keyValue ">
@@ -734,6 +1019,21 @@
               </div>
             </div>
           </div>
+<a data-name="777616528%2FFunctions%2F1879867468" anchor-label="eight people who ask at once from two store instances get one request" id="777616528%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="eight people who ask at once from two store instances get one request.html"><span><span>eight</span></span> <span><span>people</span></span> <span><span>who</span></span> <span><span>ask</span></span> <span><span>at</span></span> <span><span>once</span></span> <span><span>from</span></span> <span><span>two</span></span> <span><span>store</span></span> <span><span>instances</span></span> <span><span>get</span></span> <span><span>one</span></span> <span><span>request</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="777616528%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="eight people who ask at once from two store instances get one request.html"><span class="token function">eight people who ask at once from two store instances get one request</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
 <a data-name="515137054%2FFunctions%2F1879867468" anchor-label="expected version that the run never reached conflicts and creates nothing" id="515137054%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
             <div class="main-subrow keyValue ">
@@ -809,6 +1109,21 @@
               </div>
             </div>
           </div>
+<a data-name="-153263736%2FFunctions%2F1879867468" anchor-label="listing runs pages through all of them, finished ones too, and each filter narrows the list" id="-153263736%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="listing runs pages through all of them, finished ones too, and each filter narrows the list.html"><span><span>listing</span></span> <span><span>runs</span></span> <span><span>pages</span></span> <span><span>through</span></span> <span><span>all</span></span> <span><span>of</span></span> <span><span>them,</span></span> <span><span>finished</span></span> <span><span>ones</span></span> <span><span>too,</span></span> <span><span>and</span></span> <span><span>each</span></span> <span><span>filter</span></span> <span><span>narrows</span></span> <span><span>the</span></span> <span><span>list</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-153263736%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="listing runs pages through all of them, finished ones too, and each filter narrows the list.html"><span class="token function">listing runs pages through all of them, finished ones too, and each filter narrows the list</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
 <a data-name="-1456799240%2FFunctions%2F1879867468" anchor-label="load of an unknown run returns null" id="-1456799240%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
             <div class="main-subrow keyValue ">
@@ -820,6 +1135,21 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="load of an unknown run returns null.html"><span class="token function">load of an unknown run returns null</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1079622436%2FFunctions%2F1879867468" anchor-label="no step starts once a stop is requested, while a started step and a read record their end" id="1079622436%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="no step starts once a stop is requested, while a started step and a read record their end.html"><span><span>no</span></span> <span><span>step</span></span> <span><span>starts</span></span> <span><span>once</span></span> <span><span>a</span></span> <span><span>stop</span></span> <span><span>is</span></span> <span><span>requested,</span></span> <span><span>while</span></span> <span><span>a</span></span> <span><span>started</span></span> <span><span>step</span></span> <span><span>and</span></span> <span><span>a</span></span> <span><span>read</span></span> <span><span>record</span></span> <span><span>their</span></span> <span><span>end</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1079622436%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="no step starts once a stop is requested, while a started step and a read record their end.html"><span class="token function">no step starts once a stop is requested, while a started step and a read record their end</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
                 </div>
               </div>
             </div>
@@ -914,6 +1244,21 @@
               </div>
             </div>
           </div>
+<a data-name="653062030%2FFunctions%2F1879867468" anchor-label="the whole text a tool returned is read by its step, and the same end recorded again changes nothing" id="653062030%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="the whole text a tool returned is read by its step, and the same end recorded again changes nothing.html"><span><span>the</span></span> <span><span>whole</span></span> <span><span>text</span></span> <span><span>a</span></span> <span><span>tool</span></span> <span><span>returned</span></span> <span><span>is</span></span> <span><span>read</span></span> <span><span>by</span></span> <span><span>its</span></span> <span><span>step,</span></span> <span><span>and</span></span> <span><span>the</span></span> <span><span>same</span></span> <span><span>end</span></span> <span><span>recorded</span></span> <span><span>again</span></span> <span><span>changes</span></span> <span><span>nothing</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="653062030%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="the whole text a tool returned is read by its step, and the same end recorded again changes nothing.html"><span class="token function">the whole text a tool returned is read by its step, and the same end recorded again changes nothing</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
 <a data-name="-617981959%2FFunctions%2F1879867468" anchor-label="tool call arguments in a run's state and in a step's intent come back with every number spelled as written" id="-617981959%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
             <div class="main-subrow keyValue ">
@@ -925,6 +1270,36 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="tool call arguments in a run's state and in a step's intent come back with every number spelled as written.html"><span class="token function">tool call arguments in a run's state and in a step's intent come back with every number spelled as written</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1472478718%2FFunctions%2F1879867468" anchor-label="what eight writers add to one total from two store instances is all in it" id="1472478718%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="what eight writers add to one total from two store instances is all in it.html"><span><span>what</span></span> <span><span>eight</span></span> <span><span>writers</span></span> <span><span>add</span></span> <span><span>to</span></span> <span><span>one</span></span> <span><span>total</span></span> <span><span>from</span></span> <span><span>two</span></span> <span><span>store</span></span> <span><span>instances</span></span> <span><span>is</span></span> <span><span>all</span></span> <span><span>in</span></span> <span><span>it</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1472478718%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="what eight writers add to one total from two store instances is all in it.html"><span class="token function">what eight writers add to one total from two store instances is all in it</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="2113279639%2FFunctions%2F1879867468" anchor-label="what was spent is added to a total beside what steps hold, and 0 only reads it" id="2113279639%2FFunctions%2F1879867468" data-filterable-set=":kait-test/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-test/main" data-filterable-set=":kait-test/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="what was spent is added to a total beside what steps hold, and 0 only reads it.html"><span><span>what</span></span> <span><span>was</span></span> <span><span>spent</span></span> <span><span>is</span></span> <span><span>added</span></span> <span><span>to</span></span> <span><span>a</span></span> <span><span>total</span></span> <span><span>beside</span></span> <span><span>what</span></span> <span><span>steps</span></span> <span><span>hold,</span></span> <span><span>and</span></span> <span><span>0</span></span> <span><span>only</span></span> <span><span>reads</span></span> <span><span>it</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="2113279639%2FFunctions%2F1879867468"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-test/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><span data-unresolved-link="org.junit.jupiter.api/Test///PointingToDeclaration/"><span class="token annotation builtin">Test</span></span></div></div><span class="token keyword">fun </span><a href="what was spent is added to a total beside what steps hold, and 0 only reads it.html"><span class="token function">what was spent is added to a total beside what steps hold, and 0 only reads it</span></a><span class="token punctuation">(</span><span class="token punctuation">)</span></div></div></div>
                 </div>
               </div>
             </div>

@@ -8,7 +8,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="AI agents in ordinary Kotlin.">
+        <meta name="description" content="Tested JDK and Kotlin versions, stable and experimental API, the order of an upgrade with JDBC tables, how breaking changes are announced">
       
       
       
@@ -17,10 +17,10 @@
       
       
       
-        <link rel="prev" href="../limitations/">
+        <link rel="prev" href="../tool-operation-states/">
       
       
-        <link rel="next" href="../threat-model/">
+        <link rel="next" href="../api/index.html">
       
       
         
@@ -30,10 +30,10 @@
       <meta name="generator" content="zensical-0.1.7">
     
     
-      
-        <title>Compatibility - Kait</title>
-      
-    
+  
+    <title>Compatibility - Kait</title>
+  
+
     
       
         
@@ -57,12 +57,19 @@
       
     
     
+      <link rel="stylesheet" href="../assets/site.css">
+    
     <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
 
     
     
+  
+  
+  <link rel="describedby" type="text/plain" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="./index.md">
+
   </head>
   
   
@@ -89,16 +96,18 @@
     </div>
     
     
+  
+  
+  
       
 
   
 
-<header class="md-header md-header--shadow" data-md-component="header">
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
     <a href="./.." title="Kait" class="md-header__button md-logo" aria-label="Kait" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+  <img src="../assets/logo.svg" alt="Kait">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -124,7 +133,7 @@
     </div>
     
       
-        <form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -183,13 +192,164 @@
     </div>
   </nav>
   
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="./.." class="md-tabs__link">
+        
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../quickstart/" class="md-tabs__link">
+          
+  
+  Get started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../guide/tools/" class="md-tabs__link">
+          
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../recipes/retry-a-tool-call/" class="md-tabs__link">
+          
+  
+  Recipes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../errors/" class="md-tabs__link">
+          
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../guarantees/" class="md-tabs__link">
+          
+  
+  Guarantees
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
 </header>
     
+
     <div class="md-container" data-md-component="container">
       
       
-        
-          
         
       
       <main class="md-main" data-md-component="main">
@@ -203,13 +363,14 @@
                     
 
 
+  
 
-<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
     <a href="./.." title="Kait" class="md-nav__button md-logo" aria-label="Kait" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+  <img src="../assets/logo.svg" alt="Kait">
 
     </a>
     Kait
@@ -235,31 +396,57 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="./.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
     
     
     
     
       
-        
+      
         
       
     
     
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
         
           
-          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="">
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
             
   
   
   <span class="md-ellipsis">
     
   
-  Start
+  Get started
 
     
   </span>
@@ -270,12 +457,12 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_1">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
               <span class="md-nav__icon md-icon"></span>
               
   
-  Start
+  Get started
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -287,14 +474,68 @@
   
   
     <li class="md-nav__item">
-      <a href="./.." class="md-nav__link">
+      <a href="../quickstart/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Your first agent
+  Quickstart
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/coding-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Use Kait with a coding agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MCP server
 
     
   </span>
@@ -334,6 +575,33 @@
 
                 
               
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../modules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Modules and requirements
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
             </ul>
           </nav>
         
@@ -353,19 +621,19 @@
     
     
       
-        
+      
         
       
     
     
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
         
           
-          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
             
   
   
@@ -383,12 +651,63 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_2">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
               <span class="md-nav__icon md-icon"></span>
               
   
   Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_1" id="__nav_3_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Build an agent
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_1_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Build an agent
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -408,6 +727,114 @@
     
   
   Tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tool-search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Many tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Files
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tools-module/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  A tools module of your own
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/approval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval by a person
 
     
   </span>
@@ -461,7 +888,7 @@
   <span class="md-ellipsis">
     
   
-  Conversation memory and per-request context
+  Memory and per-request context
 
     
   </span>
@@ -489,60 +916,6 @@
     
   
   Streaming
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/ktor/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Ktor
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/testing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Testing
 
     
   </span>
@@ -616,6 +989,147 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/ask-several/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ask several, keep n
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/run-a-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run a plan
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_2" id="__nav_3_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Connect data
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Connect data
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answers from your documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/sql-tools/" class="md-nav__link">
         
   
@@ -643,14 +1157,520 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/retrieval/" class="md-nav__link">
+      <a href="../guide/code-tools/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Answers from your documents
+  Code tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_3" id="__nav_3_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test and run
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Test and run
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/verify/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search for a history that writes twice
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/search-moves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search the model's moves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/ktor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tracing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Go to production
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Recipes
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Recipes
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/retry-a-tool-call/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Retry a tool call
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/approve-a-tool-call/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approve a tool call
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/data-class-from-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Get a data class from text
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/chat-endpoint-with-memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  A chat endpoint with memory
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/local-model-with-ollama/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run on a local model with Ollama
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/test-without-a-network/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test without a network
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/cap-the-cost-of-a-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cap the cost of a run
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/answers-from-your-documents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answer from your own documents
 
     
   </span>
@@ -687,23 +1707,26 @@
         
         
       
+      
+        
+      
     
     
     <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
         
           
-          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
             
   
   
   <span class="md-ellipsis">
     
   
-  Guarantees and limits
+  Reference
 
     
   </span>
@@ -714,12 +1737,12 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
-            <label class="md-nav__title" for="__nav_3">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_5">
               <span class="md-nav__icon md-icon"></span>
               
   
-  Guarantees and limits
+  Reference
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -731,14 +1754,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../guarantees/" class="md-nav__link">
+      <a href="../errors/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Guarantees
+  Errors
 
     
   </span>
@@ -758,14 +1781,230 @@
   
   
     <li class="md-nav__item">
-      <a href="../limitations/" class="md-nav__link">
+      <a href="../api-by-name/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Limitations
+  API by name
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ktor-errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor error mapping
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../completed-tool-calls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Completed tool calls
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limits, retries and middleware
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../approval-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval turns
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../durable-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Durable steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation and execution stores
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streamed events
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-operation-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tool call states
 
     
   </span>
@@ -889,6 +2128,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#kait-mcp-needs-kotlin-23" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        kait-mcp needs Kotlin 2.3
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#with-maven" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -938,6 +2188,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#upgrading-jdbc-tables" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Upgrading JDBC tables
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Upgrading JDBC tables">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#open-turns-by-format" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Open turns by format
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#two-versions-on-one-store" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Two versions on one store
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-changes-are-caught" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -963,6 +2252,173 @@
   
 </nav>
       
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API reference
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Guarantees
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guarantees/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Guarantees
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../limitations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limitations
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -1028,6 +2484,57 @@
   
   
   
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Evidence
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Evidence
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../coverage-ledger/" class="md-nav__link">
         
@@ -1080,498 +2587,6 @@
           </nav>
         
       
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
-        
-          
-          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_4">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Production
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/production/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../production/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production controls
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/tracing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Tracing with OpenTelemetry
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-            </ul>
-          </nav>
-        
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
-        
-          
-          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Errors
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_5">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Errors
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../errors/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Errors
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../ktor-errors/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Ktor error mapping
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-            </ul>
-          </nav>
-        
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
-        
-          
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Reference
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_6">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Reference
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../approval-in-the-loop/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Approval in the agent loop
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../stores/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Conversation and execution stores
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../durable-steps/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Durable steps
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../events/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Streamed events
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../architecture/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Architecture
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../tool-operation-states/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Tool call states
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../api/index.html" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  API reference
-
-    
-  </span>
-  
-  
-
-      </a>
     </li>
   
 
@@ -1671,6 +2686,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#kait-mcp-needs-kotlin-23" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        kait-mcp needs Kotlin 2.3
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#with-maven" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1720,6 +2746,45 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#upgrading-jdbc-tables" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Upgrading JDBC tables
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Upgrading JDBC tables">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#open-turns-by-format" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Open turns by format
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#two-versions-on-one-store" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Two versions on one store
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#how-changes-are-caught" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1759,6 +2824,13 @@
 
   
   
+  <nav class="kait-actions" aria-label="This page for a coding agent">
+    <button type="button" data-md-copy-url="./index.md">Copy as Markdown</button>
+    <a href="./index.md">View as Markdown</a>
+    <a href="https://claude.ai/new?q=Read%20https%3A//ryvn-dev.github.io/kait/compatibility/index.md%20so%20I%20can%20ask%20you%20about%20it." target="_blank" rel="noopener noreferrer">Open in Claude</a>
+    <a href="https://chatgpt.com/?q=Read%20https%3A//ryvn-dev.github.io/kait/compatibility/index.md%20so%20I%20can%20ask%20you%20about%20it." target="_blank" rel="noopener noreferrer">Open in ChatGPT</a>
+    <a href="../mcp/">Connect your agent</a>
+  </nav>
 
 
 <h1 id="compatibility">Compatibility<a class="headerlink" href="#compatibility" title="Permanent link">&para;</a></h1>
@@ -1779,7 +2851,7 @@ in any 0.x version.</p>
 <tr>
 <td>JVM bytecode</td>
 <td>Java 17 target (<code>jvmTarget = 17</code>) in every module</td>
-<td>JDK 21 (Temurin) for the release gate <code>preflight</code>, and JDK 17 (Temurin) for <code>rehearseRelease</code> before each release, both run by hand while GitHub Actions is switched off; <code>.github/workflows/ci.yml</code> holds the gate on JDK 17 and 21 for when it is switched on (see RELEASING.md)</td>
+<td>JDK 21 (Temurin) for the release gate <code>preflight</code>, and JDK 17 (Temurin) for <code>rehearseRelease</code> before each release, both run by hand before a release; <code>.github/workflows/ci.yml</code> runs the gate on JDK 17 and 21 on every push to <code>main</code> (see RELEASING.md)</td>
 </tr>
 <tr>
 <td>Kotlin, library</td>
@@ -1789,7 +2861,7 @@ in any 0.x version.</p>
 <tr>
 <td>Kotlin, consumer</td>
 <td></td>
-<td><code>preflight/kotlin-floor</code> with the Kotlin Gradle and serialization plugins 2.2.0; <code>preflight/consumer</code>, <code>preflight/api-consumer</code> and <code>preflight/maven-consumer</code> with 2.5.0</td>
+<td><code>preflight/kotlin-floor</code> with the Kotlin Gradle and serialization plugins 2.2.0; <code>preflight/consumer</code>, <code>preflight/api-consumer</code>, <code>preflight/bom-consumer</code> and <code>preflight/maven-consumer</code> with 2.5.0</td>
 </tr>
 <tr>
 <td>kotlin-stdlib</td>
@@ -1825,12 +2897,32 @@ Gradle wrapper and JDK 21. It compiles the quickstart against <code>kait</code> 
 it with <code>FakeModel</code> and checks the replies. The program also checks that
 its own class metadata is 2.2.0, so it was compiled by a 2.2 compiler.
 <code>checkKotlinFloor</code> (part of <code>preflight</code>) fails when this page or
-README.md states a floor other than <code>kotlin-consumer-floor</code>.</p>
+README.md states a floor other than <code>kotlin-consumer-floor</code>, and
+<code>DocsPagesTest</code> does the same for <a href="../modules/">Modules and requirements</a>.</p>
+<p>Oldest consumer Kotlin tested with <code>kait-mcp</code>: 2.3.21</p>
+<p><code>kait-mcp</code> has this floor of its own (<code>kotlin-mcp-consumer-floor</code>;
+<code>checkKotlinFloor</code> fails when the line above states another), because
+the MCP Kotlin SDK it brings needs a Kotlin 2.3 compiler in the build that uses it: Kotlin 2.2.0
+cannot read the SDK's kotlin-stdlib 2.4.21. <code>preflightMcpKotlinFloor</code>
+(part of <code>rehearseRelease</code>) builds <code>preflight/mcp-kotlin-floor</code> with
+the Kotlin Gradle and serialization plugins 2.3.21 against the
+<code>kait-mcp</code> jar of the build, <code>kait-api</code> from <code>build/preflight-repo</code> and
+the SDK. It exports one tool with <code>Server.kaitTools</code>, imports it with
+<code>mcpTools</code> over a connection inside the process, calls it, and checks
+that its own class metadata is 2.3.0. It fails when a later SDK, or
+<code>kait-mcp</code> itself, needs a newer compiler. It does not try any version
+between 2.3.0 and 2.3.20.</p>
+<p>A server that <code>kait-mcp</code> imports from can be on an older MCP Kotlin SDK
+than <code>kait-mcp</code> is. A server on 0.2.0 or later works; a server on 0.1.0
+does not, because it never answers a request whose id is a string, so
+the client's <code>connect</code> ends with "Request timed out" before <code>kait-mcp</code>
+is called. This was tried by hand over stdio with servers on eleven SDK
+versions from 0.1.0 to 0.17.0, and no check in the build repeats it.</p>
 <p>To try another consumer Kotlin version (this downloads its plugins, so
 it needs the network once):</p>
 <div class="highlight"><pre><span></span><code>./gradlew<span class="w"> </span>publishAllPublicationsToPreflightRepository
 ./gradlew<span class="w"> </span>-p<span class="w"> </span>preflight/kotlin-floor<span class="w"> </span>run<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>-PkaitRepository<span class="o">=</span>file://<span class="nv">$PWD</span>/build/preflight-repo/<span class="w"> </span>-PkaitVersion<span class="o">=</span><span class="m">0</span>.2.0-alpha.2<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-PkaitRepository<span class="o">=</span>file://<span class="nv">$PWD</span>/build/preflight-repo/<span class="w"> </span>-PkaitVersion<span class="o">=</span><span class="m">0</span>.3.0-alpha.1<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>-PconsumerKotlin<span class="o">=</span>&lt;version&gt;
 </code></pre></div>
 <h3 id="consumer-versions-a-gate-checks">Consumer versions a gate checks<a class="headerlink" href="#consumer-versions-a-gate-checks" title="Permanent link">&para;</a></h3>
@@ -1877,6 +2969,23 @@ newer than its own.</p>
   lower declaration would not reach <code>kait</code> users, and its metadata
   (2.2.0) does not limit the floor.</li>
 </ul>
+<h3 id="kait-mcp-needs-kotlin-23">kait-mcp needs Kotlin 2.3<a class="headerlink" href="#kait-mcp-needs-kotlin-23" title="Permanent link">&para;</a></h3>
+<p><code>kait-mcp</code> exposes the MCP Kotlin SDK 0.17.0, which requires
+kotlin-stdlib 2.4.21. A Kotlin 2.2 compiler cannot read that library, so
+a build with <code>kait-mcp</code> needs Kotlin 2.3 or newer: tried once by hand,
+2.2.0 fails with "Module was compiled with an incompatible version of
+Kotlin" and 2.3.21 compiles and runs. The other modules compile and run
+with 2.2.0; <code>kait-otel</code>, <code>kait-rag</code>, <code>kait-rag-langchain4j</code>,
+<code>kait-rag-pdf</code>, <code>kait-strategies</code>, <code>kait-tools-code</code>,
+<code>kait-tools-sheets</code> and <code>kait-tools-sql</code> were tried by
+hand too.</p>
+<p>The SDK also requires kotlinx-serialization-json 1.12.0, so <code>kait-mcp</code>
+declares 1.12.0 where the other modules declare 1.11.0. A build with
+<code>kait-mcp</code> resolves 1.12.0 for all of them.</p>
+<p>The SDK is a 0.x library and may break its API in any minor release, so
+keep the version <code>kait-mcp</code> names and upgrade the two together. The
+OpenTelemetry API that <code>kait-otel</code> names (1.69.1) keeps its stable API
+within 1.x, so a newer 1.x in your build is fine.</p>
 <h3 id="with-maven">With Maven<a class="headerlink" href="#with-maven" title="Permanent link">&para;</a></h3>
 <p>Declare <code>kotlin-stdlib</code> yourself, at the version of your Kotlin
 compiler:</p>
@@ -1912,18 +3021,22 @@ version by itself and needs nothing here.</p>
 <p><code>gradle/modules.txt</code> lists every library module, whether it is
 published, and whether the whole module is experimental. The published
 modules are <code>kait</code>, <code>kait-api</code>, <code>kait-core</code>, <code>kait-middleware</code>,
-<code>kait-openai</code>, <code>kait-ktor</code>, <code>kait-test</code>, and the experimental
-<code>kait-store-jdbc</code>. <code>kait-api</code> holds the
+<code>kait-openai</code>, <code>kait-ktor</code>, <code>kait-test</code>, the experimental
+<code>kait-store-jdbc</code>, <code>kait-mcp</code>, <code>kait-otel</code>, <code>kait-rag</code>,
+<code>kait-rag-langchain4j</code>, <code>kait-rag-pdf</code>, <code>kait-strategies</code>, <code>kait-tools-code</code>,
+<code>kait-tools-sheets</code> and <code>kait-tools-sql</code>, and <code>kait-bom</code>, which
+<a href="../modules/#one-version-for-all-modules">names one version for all of them</a>.
+<code>kait-api</code> holds the
 contracts (package <code>dev.ryvn.kait</code>); <code>kait-core</code> is the default
 runtime (package <code>dev.ryvn.kait.core</code>) and brings <code>kait-api</code> in.
 Providers, middleware, stores, Ktor routes and the test kit depend
 on <code>kait-api</code> alone in their main code, so depending on <code>kait-api</code>
-alone is enough to write a provider, middleware, store or runtime.
-<code>kait-mcp</code>, <code>kait-otel</code>, <code>kait-tools-sql</code> and <code>kait-rag</code> are experimental and unpublished: they
-exist only as source in this repository, and everything in them may
-change or be removed. <code>kait-store-jdbc</code> is experimental and published with the
-other modules from 0.2.0-alpha.2; everything in it may change in a
-minor release, and its POM names no JDBC driver. It holds
+alone is enough to write a provider, middleware, store or runtime.</p>
+<p>Everything in an experimental module may change or be removed in a
+minor release. <code>kait-store-jdbc</code> is published from 0.2.0-alpha.2; the
+others and <code>kait-bom</code> from 0.3.0-alpha.1. The POMs of <code>kait-store-jdbc</code>,
+<code>kait-tools-sheets</code> and <code>kait-tools-sql</code> name no JDBC driver, and that of
+<code>kait-otel</code> no OpenTelemetry SDK or exporter. <code>kait-store-jdbc</code> holds
 <code>JdbcConversationStore</code> behind the versioned <code>ConversationStore</code> port and <code>JdbcExecutionStore</code> for runs, durable
 steps and approvals, so a paused turn resumes after a restart.</p>
 <h2 id="stable-and-experimental-api">Stable and experimental API<a class="headerlink" href="#stable-and-experimental-api" title="Permanent link">&para;</a></h2>
@@ -1949,18 +3062,36 @@ runtime seam (<code>AgentSpec</code>, <code>AgentRuntime</code>,
 <code>runtime.createAgent { }</code>, <code>KaitRuntime</code>, <code>AgentCalls</code>,
 subclassing <code>Agent</code>); <code>maxReasks</code>, <code>streamOnlyAcceptedText</code>, <code>clock</code>,
 <code>ModelTurn.reask</code>, subclassing <code>KaitRun</code>, <code>KaitRun.attributes</code> and
-<code>KaitRun.callModel</code>; the manifest (<code>manifest()</code> / <code>manifestJson()</code>),
+<code>KaitRun.callModel</code>; the manifest (<code>manifest()</code> / <code>manifestJson()</code>,
+<code>ChatModel.modelName</code>, <code>Tool.origin</code>, <code>Tool.withOrigin</code>, <code>RunRecords.runConfigurations</code>),
 <code>invokeStructuredOutput</code>, <code>stream(..., runId)</code>, and <code>runScope</code>;
-<code>Description</code> and <code>Tool.timeout</code>;
-<code>StructuredOutput</code>, <code>StructuredCheck</code>, and <code>RunBudget</code>; content parts
+<code>Description</code> and <code>Tool.timeout</code>; <code>AgentMiddleware.runsAfterAgent</code>;
+what a tool returns beside its text (<code>ToolContent</code>, <code>ToolArtifact</code>,
+<code>NextToolCall</code>, <code>ToolResult.content</code>, <code>Message.ToolOutput.parts</code>,
+<code>Admitted.executeForContent</code>, <code>ManagedTool.callForContent</code>,
+<code>ExecutionStore.stepOutput</code>) and <code>maxToolOutputChars</code>;
+what a run says of its tool calls (<code>RunToolCall</code>, <code>toolCalls</code>,
+<code>allToolCallsRecorded</code>, <code>allWritesCompleted</code>, <code>StoredRun.toolWrites</code>);
+<code>StructuredOutput</code>, <code>StructuredCheck</code>, <code>RunBudget</code>, and <code>FailureRules</code>; content parts
 and event envelopes (<code>ContentPart.toJson</code>, <code>contentPartFromJson</code>,
 <code>AgentEvent.Custom</code>, <code>encodeAgentEvent</code> / <code>decodeAgentEvent</code>,
 <code>AgentEventStamper</code>); the ports and gated tools
 (<code>ExecutionGuarantees</code>, <code>ModelPort</code>, <code>ToolPort</code>, <code>asUnmanagedPort</code>,
 <code>ToolRestriction</code>, <code>Tool.admit</code>, <code>ToolAdmission</code>, <code>ManagedTool</code>,
-<code>buildManaged</code>, <code>externalTool</code>, <code>addAll</code>); the run scope
-(<code>KaitRunScope</code>, <code>childScope</code>, <code>durableStep</code>, <code>callAfterApproval</code>,
-<code>withDeadline</code>, <code>ApprovalCall</code>, <code>DurableStepFailedException</code>);
+<code>buildManaged</code>, <code>externalTool</code>, <code>externalContentTool</code>, <code>addAll</code>, <code>ToolContract</code>); the run scope
+(<code>KaitRunScope</code>, <code>childScope</code>, <code>durableStep</code>, <code>readStep</code>, <code>turnStep</code>, <code>callAfterApproval</code>,
+<code>withDeadline</code>, <code>ApprovalCall</code>, <code>DurableStepFailedException</code>,
+<code>ReadStepNotStoredException</code>, <code>ReadStepFailedException</code>, <code>ReadStepFailure</code>);
+the limit on one tool (<code>toolCallLimitMiddleware(tool, maxToolCalls)</code>)
+and the reason of a limit (<code>because</code> of it and of <code>budgetMiddleware</code>,
+<code>BudgetExceededException.withReason</code>);
+tool search (<code>toolSearchMiddleware</code>, <code>ToolMatcher</code>);
+the limits over every run (<code>limitTotal</code>, <code>ToolLimit</code>, <code>LimitClaim</code>,
+<code>LimitTotal</code>, <code>Tool.limits</code>, the <code>writeTool</code> overloads with <code>limits</code>,
+<code>Agent.limitClaims</code>, <code>budgetMiddleware(maxTokens, key)</code>,
+<code>ExecutionStore.limitTotal</code> and <code>ExecutionStore.addToLimitTotal</code>);
+stopping a run (<code>stopRun</code>, <code>runStop</code>, <code>RunStop</code>, <code>RunStops</code>, <code>StopRequest</code>,
+<code>Agent.requestStop</code>, <code>Turn.Stopped</code>);
 approval in the agent loop (<code>requireApproval</code>, <code>ToolApproval</code>,
 <code>Tool.approval</code>, <code>executionStore</code>, <code>start</code>, <code>resume</code>, <code>streamTurn</code>,
 <code>streamResume</code>, <code>decide</code>, <code>pendingApprovals</code>, <code>pendingApprovalsFor</code>,
@@ -1968,32 +3099,179 @@ approval in the agent loop (<code>requireApproval</code>, <code>ToolApproval</co
 <code>PendingApproval</code>, <code>ApprovalDecision</code>, <code>WriteCallRecorder</code>); the
 conversation and execution stores and their record, conflict, and
 hash types, the in-memory and JDBC store implementations,
-<code>ConversationStoreCheckpointer</code>, and <code>ExecutionStoreContract</code>; the run
+<code>ConversationStoreCheckpointer</code>, and <code>ExecutionStoreContract</code>; the
+file stores (<code>FileContentPart</code>, <code>FileStore</code>, <code>SavedFile</code>,
+<code>InMemoryFileStore</code>, <code>JdbcFileStore</code>, <code>FileStoreContract</code>,
+<code>FileStoreProvider</code>, the builder's <code>fileStore</code>, <code>maxFileBytes</code>,
+<code>maxFilesPerRun</code>, <code>maxFileBytesPerRun</code> and <code>fileMediaTypes</code>, <code>toolFile</code>,
+<code>ToolFiles</code>, <code>AgentResult.files</code>, <code>Agent.openFile</code>,
+<code>deleteUnnamedFiles</code>); the
+crash tests of <code>kait-test</code> (<code>FakeStep.toolCalls</code>, <code>FakeModel.byRound</code>,
+<code>FakeModel.byPrompt</code>, <code>CountingSystem</code>, <code>FaultyStore</code>, <code>StorePoint</code>,
+<code>ProcessStopped</code>, <code>CrashTest</code>, <code>WriteRequest</code>, <code>assertSameWriteKey</code>,
+<code>verifyWrites</code>, <code>WriteScenario</code>); the run
 registry (<code>RunRegistry</code> and its conflict, gap, and cancellation
 exceptions); the Ktor helpers (<code>conversationIdFor</code>, <code>writeAgentSse</code>,
 <code>kaitHttpError</code>, <code>kaitRuns</code>, <code>runIdFor</code>, <code>kaitTurns</code>, <code>turnOwnerFor</code>, <code>turnRunIdFor</code>, <code>tenantOf</code>); the MCP adapter
 (<code>mcpTools</code>, <code>pinnedMcpTools</code>, <code>Server.kaitTools</code>);
-<code>openTelemetryListener</code> in kait-otel; <code>sqlTools</code> and
-<code>ReadOnlyDatabase</code> in kait-tools-sql; and all of kait-rag.
+<code>openTelemetryListener</code> in kait-otel; <code>sqlTools</code>, <code>sqlToolsContract</code> and
+<code>ReadOnlyDatabase</code> in kait-tools-sql; <code>readChildren</code> and <code>Keep</code> in kait-strategies; <code>codeTools</code>, <code>codeToolsContract</code>,
+<code>CodeSandbox</code> and <code>CodeFile</code> in kait-tools-code; and all of kait-rag,
+kait-rag-langchain4j, kait-rag-pdf and kait-tools-sheets.
 Everything else is the stable surface; experimental APIs graduate by
 removing the annotation in a release note, never silently.</p>
 <p>The API reference (<code>./gradlew apiDocs</code>, written to <code>build/api-docs</code>)
 shows <code>@ExperimentalKaitApi</code> on each experimental declaration.</p>
+<h2 id="upgrading-jdbc-tables">Upgrading JDBC tables<a class="headerlink" href="#upgrading-jdbc-tables" title="Permanent link">&para;</a></h2>
+<p>The order of an upgrade for an application that keeps runs or conversations in <code>kait-store-jdbc</code>. Every other page links
+here. An application that keeps no JDBC tables has nothing to move.</p>
+<p>Which version made the tables decides whether its processes may go on:</p>
+<table>
+<thead>
+<tr>
+<th>Tables made by</th>
+<th>What <code>migrateSchema()</code> moves</th>
+<th>Processes of that version</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0.2.0-alpha.2</td>
+<td>execution tables from version 6 to 7; conversation tables stay at version 2</td>
+<td>the ones already running may go on beside this version, before and after the move; one that starts after the move is refused with KAIT-E217</td>
+</tr>
+<tr>
+<td>any earlier build</td>
+<td>execution tables of version 3, 4 or 5 to version 7, conversation tables of version 1 to version 2</td>
+<td>stop every one before step 3</td>
+</tr>
+</tbody>
+</table>
+<ol>
+<li><strong>Look at the open turns.</strong> The <a href="#open-turns-by-format">query below</a> counts them by format. Finish what you can. A turn
+   that stays open goes on after the upgrade.</li>
+<li><strong>Back up all tables of the stores, taken together.</strong></li>
+<li><strong>Stop every process of a version earlier than 0.2.0-alpha.2.</strong> Before you move conversation tables of version 1, also
+   <a href="../stores/#moving-version-1-tables">drain the versions callers hold</a>.</li>
+<li><strong>From one process of this version, call <code>migrateSchema()</code> on each store</strong>, before <code>createSchema()</code>. This is the point
+   of no return. Each store moves in one transaction: until it commits, or when it fails or its process is killed, the
+   tables are the old ones and the old version starts on them as before. After it, the old version no longer starts on
+   them, and going back needs the backup.</li>
+<li><strong>Start the processes of this version</strong>, one at a time if you like. Each calls <code>createSchema()</code> when it starts. Do not
+   let a process of 0.2.0-alpha.2 restart from here on. What the two versions make of each other's turns is in
+   <a href="#two-versions-on-one-store">Two versions on one store</a>.</li>
+<li><strong>When the last process of 0.2.0-alpha.2 has ended, call <code>migrateSchema()</code> again.</strong> It fills the new columns of the
+   steps they stored. Until then <code>listRuns(idempotencyKey = ...)</code> does not find those writes.</li>
+</ol>
+<p><strong>Going back.</strong> Before step 4 there is nothing to undo. After it, stop every process and restore the backup. The backup
+does not know what ran since: a turn that was open in it and went on afterwards asks and writes again when it is resumed.
+So first compare the outside system with the turns that were open.</p>
+<p>Tested on SQLite and PostgreSQL, from 0.2.0-alpha.2: its running processes go on beside this version after the move, one
+that starts then is refused, and a second move fills what they left empty (<code>TwoVersionTest</code>). This version goes on with
+the runs 0.2.0-alpha.2 stored (<code>ReleasedRunsTest</code>). A move killed at its statements leaves the old tables or the new ones,
+from version 3, 4, 5 and 6 (<code>KilledMigrationTest</code>). Not tested: a process of 0.2.0-alpha.2 that writes at the moment the
+tables move, which is what the move's lock is for, and processes of any earlier version beside this one.</p>
+<h3 id="open-turns-by-format">Open turns by format<a class="headerlink" href="#open-turns-by-format" title="Permanent link">&para;</a></h3>
+<p>For the default prefix; put your own in place of <code>kait_</code>. A child agent's turn is a row of its own. The row without a
+format counts the runs that hold no turn, such as a run scope.</p>
+<p>SQLite (its JSON functions are built in from 3.38):</p>
+<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="n">json_extract</span><span class="p">(</span><span class="n">payload</span><span class="p">,</span><span class="w"> </span><span class="s1">'$.state.kaitTurn'</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">turn_format</span><span class="p">,</span><span class="w"> </span><span class="k">count</span><span class="p">(</span><span class="o">*</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">open_turns</span>
+<span class="k">FROM</span><span class="w"> </span><span class="n">kait_runs</span><span class="w"> </span><span class="k">WHERE</span><span class="w"> </span><span class="n">status</span><span class="w"> </span><span class="o">&lt;&gt;</span><span class="w"> </span><span class="s1">'finished'</span><span class="w"> </span><span class="k">GROUP</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+</code></pre></div>
+<p>PostgreSQL:</p>
+<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="k">substring</span><span class="p">(</span><span class="n">payload</span><span class="w"> </span><span class="k">from</span><span class="w"> </span><span class="s1">'"kaitTurn":([0-9]+)'</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">turn_format</span><span class="p">,</span><span class="w"> </span><span class="k">count</span><span class="p">(</span><span class="o">*</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">open_turns</span>
+<span class="k">FROM</span><span class="w"> </span><span class="n">kait_runs</span><span class="w"> </span><span class="k">WHERE</span><span class="w"> </span><span class="n">status</span><span class="w"> </span><span class="o">&lt;&gt;</span><span class="w"> </span><span class="s1">'finished'</span><span class="w"> </span><span class="k">GROUP</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+</code></pre></div>
+<p>This version stores turn format 6 and reads the formats 2 to 5 of earlier builds. 0.2.0-alpha.2 stores format 5, and
+cannot go on with a turn in format 6.</p>
+<h2 id="two-versions-on-one-store">Two versions on one store<a class="headerlink" href="#two-versions-on-one-store" title="Permanent link">&para;</a></h2>
+<p>Processes of 0.2.0-alpha.2 that already run and processes of this version
+work on one store while an application is upgraded one process at a time
+(<code>TwoVersionTest</code>); the order of the steps is in
+<a href="#upgrading-jdbc-tables">Upgrading JDBC tables</a>. No
+write is sent twice, and a call limit goes on counting where the other
+version stopped. This version stores a turn in format 6, which
+0.2.0-alpha.2 does not read:</p>
+<ul>
+<li><strong>A turn this version started or went on with is closed to
+  0.2.0-alpha.2.</strong> Listing its approvals, answering them and resuming it
+  there fail with KAIT-E138 and change nothing; do it in a process of this
+  version. Before you stop the processes of this version and leave the
+  work to those of 0.2.0-alpha.2, finish these turns.</li>
+<li><strong>A turn 0.2.0-alpha.2 stopped or paused</strong> goes on with either version.
+  This version stores it in format 6 before it runs a tool or asks the
+  model for it. A resume that finds the turn waiting for the same
+  approvals leaves it as it was, unless a child agent is what waits.</li>
+<li><strong>A rule that counts earlier calls</strong> (<code>requireApproval</code> with <code>because</code>
+  and <code>earlier</code>) counts what 0.2.0-alpha.2 wrote in the turn before this
+  version went on with it. In a turn that 0.2.0-alpha.2 runs, its own
+  agent's rule sees one call at a time.</li>
+<li><strong>What a tool returned beside its text</strong> (<code>ToolContent</code>) is kept in the
+  call's step, next to the text. 0.2.0-alpha.2 reads the text of such a
+  step and nothing else of it. An output this version cut is that text:
+  the head and the sentence after it.</li>
+<li><strong>A conversation with parts in a tool's output</strong> (<code>withParts</code>) is
+  stored by <code>JdbcConversationStore</code> in payload format 2, which
+  0.2.0-alpha.2 refuses with KAIT-E217 before it asks the model. A
+  conversation without such parts stays in format 1, artifacts and cut
+  outputs included.</li>
+<li><strong>A read step</strong> (<code>readStep</code>) in the run of a turn 0.2.0-alpha.2 paused:
+  0.2.0-alpha.2 finishes the turn and leaves the step's record as it is. A
+  <code>durableStep</code> under the id and version of the read step is refused
+  with KAIT-E133 and its block does not run, as in this version.
+  The rows of <code>readChildren</code> (kait-strategies) are read steps, one for
+  each branch and one for the kept keys, and the same holds for them.</li>
+<li><strong>A turn step</strong> (<code>turnStep</code>): 0.2.0-alpha.2 takes the turn's run for a
+  child agent's and neither shows, answers nor resumes it (KAIT-E126,
+  <code>RunNotFound</code>). To it the plan's run has a started step whose outcome
+  is unknown, so it does not finish that run (KAIT-E126). Go on with a
+  plan in a process of this version.</li>
+<li><strong>A limit over every run</strong> (<code>limitTotal</code>): an agent of 0.2.0-alpha.2
+  has none, so the calls of a turn it runs are not counted. When it
+  records the end of a step this version started, or deletes such a run,
+  the call's amount stays held: later calls are refused too early, never
+  let through too late. <a href="../stores/#totals-of-limits">Correct the
+  total</a> with SQL.</li>
+<li><strong>A stop</strong> (<code>stopRun</code>): 0.2.0-alpha.2 does not look for the request. A
+  run it is working on goes on to its end, and <code>stopped</code> stays false. The
+  first process of this version that resumes the run stops there. A turn
+  that waits for a person is finished by the request itself, whichever
+  version paused it.</li>
+<li><strong>The file tables and a run's files</strong> (<a href="../stores/#file-store">File store</a>):
+  0.2.0-alpha.2 does not read them. A process of it that is running
+  views, resumes and finishes a run that has files as one that has
+  none. Its <code>deleteFinishedRuns</code> deletes the run and leaves
+  the files; delete those with <code>JdbcFileStore.delete(runId)</code>, or with
+  <code>deleteUnnamedFiles</code>, to which they are the files of a run that is
+  gone.</li>
+<li><strong>A file a tool handed over</strong> (<code>toolFile</code>, <a href="../guide/files/">Files</a>) is
+  a part of the tool's output, so the two entries on <code>ToolContent</code> and
+  on parts above hold for it: 0.2.0-alpha.2 reads the text of a step
+  whose end names a file, with the file's line in it, and refuses a
+  conversation that holds a file part with KAIT-E217. It has no
+  <code>toolFile</code> and no <code>openFile</code>. An execution store compiled against it
+  offers no file store: set <code>fileStore</code> beside it, or the first
+  <code>toolFile</code> is refused with KAIT-E247.</li>
+</ul>
 <h2 id="how-changes-are-caught">How changes are caught<a class="headerlink" href="#how-changes-are-caught" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Every published module has a committed API dump
   (<code>&lt;module&gt;/api/&lt;module&gt;.api</code>). <code>checkKotlinAbi</code> runs in <code>preflight</code> and
   fails when the public API differs from the dump, so an API change
   cannot be released without an explicit dump update in its own commit
-  (see RELEASING.md). <code>kait-mcp</code>, <code>kait-otel</code>, <code>kait-tools-sql</code> and <code>kait-rag</code> have one too, checked
-  by each module's own <code>check</code>.</li>
+  (see RELEASING.md). The test fixtures of <code>kait-rag</code>, which hold
+  <code>PassageSearchContract</code>, are the one published jar without a dump.</li>
 <li><code>checkCoreBudget</code> (for <code>kait-api</code> and <code>kait-core</code>),
   <code>checkMiddlewareBudget</code>, <code>checkStoreJdbcBudget</code>, <code>checkToolsSqlBudget</code>,
-  <code>checkOpenTelemetryBudget</code> and <code>checkRagBudget</code> hold the size of
+  <code>checkOpenTelemetryBudget</code>, <code>checkRagBudget</code>, <code>checkRagLangChain4jBudget</code>, <code>checkRagPdfBudget</code>,
+  <code>checkStrategiesBudget</code>, <code>checkToolsCodeBudget</code> and <code>checkToolsSheetsBudget</code> hold the size of
   the <code>kait-api</code> and <code>kait-core</code> surfaces and the dependency budgets
   of <code>kait-api</code>, <code>kait-core</code>, <code>kait-middleware</code>, <code>kait-store-jdbc</code> and
   <code>kait-tools-sql</code> (which bring no JDBC driver: the application adds its own),
-  <code>kait-otel</code> (the OpenTelemetry API, no SDK or exporter) and <code>kait-rag</code>. <code>checkApiOnly</code> fails when the
+  <code>kait-otel</code> (the OpenTelemetry API, no SDK or exporter), <code>kait-rag</code>,
+  <code>kait-rag-langchain4j</code> (LangChain4j's core artifact, no store or model provider),
+  <code>kait-rag-pdf</code>, <code>kait-strategies</code>, <code>kait-tools-code</code> (which starts the <code>docker</code> command and brings no client
+  library) and <code>kait-tools-sheets</code>. <code>checkApiOnly</code> fails when the
   main code of a provider, middleware, store, Ktor or test-kit
   module depends on <code>kait-core</code> instead of <code>kait-api</code>, and
   <code>preflight/api-consumer</code> builds a toy runtime against the
@@ -2010,7 +3288,9 @@ shows <code>@ExperimentalKaitApi</code> on each experimental declaration.</p>
 <li>The consumer projects in <code>preflight/consumer</code> and
   <code>preflight/api-consumer</code> build against the locally published
   artifacts, as an application and as a <code>kait-api</code>-only runtime
-  would. <code>preflight/kotlin-floor</code> builds the quickstart with the
+  would. <code>preflight/bom-consumer</code> takes every Kait version from
+  <code>kait-bom</code> and calls each of the modules first published in
+  0.3.0-alpha.1. <code>preflight/kotlin-floor</code> builds the quickstart with the
   oldest consumer Kotlin stated above, and <code>checkKotlinFloor</code> keeps
   that statement equal to the version it uses.</li>
 </ul>
@@ -2018,6 +3298,10 @@ shows <code>@ExperimentalKaitApi</code> on each experimental declaration.</p>
 <ul>
 <li>Binary compatibility between 0.x releases is not promised for either
   stable or experimental API; recompile when you upgrade.</li>
+<li>The texts of messages, on an exception or in the error body of a Ktor
+  route, are not part of the promise and may change in any release. A
+  program compares the code: the exception's <code>code</code> property, or <code>code</code>
+  in the error body. <a href="../errors/">errors.md</a> lists every code.</li>
 </ul>
 
 
@@ -2027,6 +3311,9 @@ shows <code>@ExperimentalKaitApi</code> on each experimental declaration.</p>
 
 
 
+
+  
+  
 
 
 
@@ -2038,6 +3325,8 @@ shows <code>@ExperimentalKaitApi</code> on each experimental declaration.</p>
             </div>
           
           
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
 <script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
         </div>
         
@@ -2056,7 +3345,7 @@ shows <code>@ExperimentalKaitApi</code> on each experimental declaration.</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../limitations/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Limitations">
+          <a href="../tool-operation-states/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Tool call states">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
@@ -2066,20 +3355,20 @@ shows <code>@ExperimentalKaitApi</code> on each experimental declaration.</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                Limitations
+                Tool call states
               </div>
             </div>
           </a>
         
         
           
-          <a href="../threat-model/" class="md-footer__link md-footer__link--next" aria-label="Next: Threat model">
+          <a href="../api/index.html" class="md-footer__link md-footer__link--next" aria-label="Next: API reference">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Threat model
+                API reference
               </div>
             </div>
             <div class="md-footer__button md-icon">
@@ -2096,7 +3385,7 @@ shows <code>@ExperimentalKaitApi</code> on each experimental declaration.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.2.0-alpha.2, Apache License 2.0
+      Kait 0.3.0-alpha.1, Apache License 2.0
     </div>
   
   
@@ -2124,7 +3413,7 @@ shows <code>@ExperimentalKaitApi</code> on each experimental declaration.</p>
       
         
         
-      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.code.copy","navigation.footer","navigation.sections","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.code.copy","content.tabs.link","navigation.footer","navigation.sections","navigation.tabs","navigation.tabs.sticky","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
     
     
   

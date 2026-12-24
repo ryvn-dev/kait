@@ -33,12 +33,12 @@
 <body>
 <div class="root">
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
-<a class="library-name--link" href="../../../index.html" tabindex="1">
+<a class="docs--link" href="../../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../../index.html" tabindex="1">
                     Kait
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.2.0-alpha.2
+        <div class="library-version" id="library-version">0.3.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -93,7 +93,7 @@
   <div class="breadcrumbs"><a href="../../index.html">kait-middleware</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait.middleware</a><span class="delimiter">/</span><span class="current">ToolCallRecord</span></div>
   <div class="cover ">
     <h1 class="cover"><span>Tool</span><wbr><span>Call</span><wbr><span><span>Record</span></span></h1>
-    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-middleware/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">ToolCallRecord</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-middleware/src/main/kotlin/dev/ryvn/kait/middleware/AgentListener.kt#L91">source</a>)</span></span></div><p class="paragraph">One tool call as seen by <a href="../-agent-listener/on-tool-call.html">AgentListener.onToolCall</a>.</p></div></div>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-middleware/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">ToolCallRecord</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-middleware/src/main/kotlin/dev/ryvn/kait/middleware/AgentListener.kt#L96">source</a>)</span></span></div><p class="paragraph">One tool call as seen by <a href="../-agent-listener/on-tool-call.html">AgentListener.onToolCall</a>.</p></div></div>
   </div>
   <div class="tabbedcontent">
     <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
@@ -110,7 +110,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-middleware/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="duration.html">duration</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a></div><div class="brief "><p class="paragraph">Wall time of the tool call, measured with the middleware's time source.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-middleware/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="duration.html">duration</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a></div><div class="brief "><p class="paragraph">Wall time of the tool call, without storing its end, measured with the middleware's time source.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -125,7 +125,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-middleware/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="error.html">error</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-throwable/index.html">Throwable</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Exception the tool threw, or null when it returned a result (even an error result).</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-middleware/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="error.html">error</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-throwable/index.html">Throwable</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Exception of the tool, a middleware or the store that ended the call, or null when it returned a result (even an error result).</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -140,7 +140,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-middleware/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="is-error.html">isError</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></div><div class="brief "><p class="paragraph">True when the tool returned an error result or threw.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-middleware/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="is-error.html">isError</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></div><div class="brief "><p class="paragraph">True when the call returned an error result or threw.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -170,7 +170,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-middleware/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="outcome.html">outcome</a><span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-tool-call-outcome/index.html">ToolCallOutcome</a></div><div class="brief "><p class="paragraph">How the call ended: the returned result's outcome, which for a call that ran is the runtime's whatever middleware registered inside the listener returned, or for a thrown error <code class="lang-kotlin">Unknown</code> (<a href="../../../kait-api/dev.ryvn.kait/-unknown-tool-outcome-exception/index.html">UnknownToolOutcomeException</a>), <code class="lang-kotlin">Rejected</code> (<a href="../../../kait-api/dev.ryvn.kait/-tool-denied-exception/index.html">ToolDeniedException</a>, or <a href="../../../kait-api/dev.ryvn.kait/-limit-exceeded-exception/index.html">LimitExceededException</a> from a call limit that refused the call), for a call that was cut off <code class="lang-kotlin">Unknown</code> for a write and <code class="lang-kotlin">Cancelled</code> for a read, or else <code class="lang-kotlin">Failed</code>. A write, or a call after approval, reads included, whose start may be stored although recording it failed or was cut off is <code class="lang-kotlin">Unknown</code> whatever was thrown. When a middleware inside the listener throws after it called a write's handler, the outcome is the one <a href="../../../kait-api/dev.ryvn.kait/-agent-event/-tool-finished/index.html">dev.ryvn.kait.AgentEvent.ToolFinished</a> carries: <code class="lang-kotlin">Completed</code> once the handler returned.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-middleware/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="outcome.html">outcome</a><span class="token operator">: </span><a href="../../../kait-api/dev.ryvn.kait/-tool-call-outcome/index.html">ToolCallOutcome</a></div><div class="brief "><p class="paragraph">How the call ended, as <a href="../../../kait-api/dev.ryvn.kait/-agent-event/-tool-finished/index.html">dev.ryvn.kait.AgentEvent.ToolFinished</a> says. A write keeps what its handler came to, whatever a middleware returned or threw after it, and is <code class="lang-kotlin">Unknown</code> when it may have taken effect. A call whose start may be stored although its handler did not run is <code class="lang-kotlin">Unknown</code> too, as is a write or a call after approval whose end the store did not take. A read is <code class="lang-kotlin">Failed</code> when a middleware threw after it, and <code class="lang-kotlin">Cancelled</code> when it was cut off. <code class="lang-kotlin">Rejected</code> is a call that a middleware or a call limit refused before its handler ran, or that its handler refused.</p></div></div></div>
                 </div>
               </div>
             </div>

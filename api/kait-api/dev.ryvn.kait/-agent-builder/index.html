@@ -33,12 +33,12 @@
 <body>
 <div class="root">
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
-<a class="library-name--link" href="../../../index.html" tabindex="1">
+<a class="docs--link" href="../../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../../index.html" tabindex="1">
                     Kait
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.2.0-alpha.2
+        <div class="library-version" id="library-version">0.3.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -93,7 +93,7 @@
   <div class="breadcrumbs"><a href="../../index.html">kait-api</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait</a><span class="delimiter">/</span><span class="current">AgentBuilder</span></div>
   <div class="cover ">
     <h1 class="cover"><span>Agent</span><wbr><span><span>Builder</span></span></h1>
-    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">AgentBuilder</a><span class="token operator">&lt;</span><a href="index.html">C</a><span class="token operator">&gt;</span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt#L25">source</a>)</span></span></div><p class="paragraph">The settings of an agent, written inside <code class="lang-kotlin">createAgent { }</code>: set <a href="model.html">model</a>, which is required, and change any default you need; the block then returns the agent. What it collects becomes an <a href="../-agent-spec/index.html">AgentSpec</a>, in kait-core and on an <a href="../-agent-runtime/index.html">AgentRuntime</a>. The settings are checked when the block returns: a missing model, a step, parallel or provider-attempt limit below 1, a negative retry, repair or reask count, a timeout that is not positive, or two tools with one name throws <a href="../-kait-configuration-exception/index.html">KaitConfigurationException</a> KAIT-E216 and no agent is built; a blank or repeated restriction name, or a second tool with a registered name, throws it as soon as it is added.</p></div></div>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">AgentBuilder</a><span class="token operator">&lt;</span><a href="index.html">C</a><span class="token operator">&gt;</span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt#L25">source</a>)</span></span></div><p class="paragraph">The settings of an agent, written inside <code class="lang-kotlin">createAgent { }</code>: set <a href="model.html">model</a>, which is required, and change any default you need; the block then returns the agent. What it collects becomes an <a href="../-agent-spec/index.html">AgentSpec</a>, in kait-core and on an <a href="../-agent-runtime/index.html">AgentRuntime</a>. The settings are checked when the block returns: a missing model, a step, parallel or provider-attempt limit below 1, a negative retry, repair or reask count, a timeout that is not positive, or two tools with one name throws <a href="../-kait-configuration-exception/index.html">KaitConfigurationException</a> KAIT-E216 and no agent is built; a blank or repeated restriction name, or a second tool with a registered name, throws it as soon as it is added.</p></div></div>
   </div>
   <div class="tabbedcontent">
     <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
@@ -110,7 +110,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">var </span><a href="checkpointer.html">checkpointer</a><span class="token operator">: </span><a href="../-checkpointer/index.html">Checkpointer</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Conversation history store keyed by conversationId; null (default) keeps no history.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">var </span><a href="checkpointer.html">checkpointer</a><span class="token operator">: </span><a href="../-checkpointer/index.html">Checkpointer</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Conversation history store keyed by conversationId; null (default) keeps no history, and a call that passes a conversationId then fails with KAIT-E210. A run saves once, when it has its answer: one that fails before saves nothing, and a save that fails throws <a href="../-checkpoint-exception/index.html">CheckpointException</a> (KAIT-E106) with the answer in <code class="lang-kotlin">exception.result</code>. Runs of one conversation wait for each other within this agent instance only; between two instances the later save fails with KAIT-E124, or overwrites the other turn when the checkpointer's <code class="lang-kotlin">versioning</code> is <code class="lang-kotlin">LastWriterWins</code>.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -155,7 +155,82 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">var </span><a href="execution-store.html">executionStore</a><span class="token operator">: </span><a href="../-execution-store/index.html">ExecutionStore</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Experimental: where <a href="../start.html">Agent.start</a> and <a href="../resume.html">Agent.resume</a> keep a turn that pauses for a person, its approvals and the record of each write it runs; null by default. An agent with a tool declared with <code class="lang-kotlin">requireApproval</code> needs one, and building it without one throws KAIT-E216.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">var </span><a href="execution-store.html">executionStore</a><span class="token operator">: </span><a href="../-execution-store/index.html">ExecutionStore</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Experimental: where <a href="../start.html">Agent.start</a> and <a href="../resume.html">Agent.resume</a> keep a turn that pauses for a person, its approvals and the record of each write it runs, and the totals of limits over every run; null by default. An agent with a tool declared with <code class="lang-kotlin">requireApproval</code> or <code class="lang-kotlin">limitTotal</code>, or with a <code class="lang-kotlin">budgetMiddleware</code> that has a <code class="lang-kotlin">key</code>, needs one, and building it without one throws KAIT-E216.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="2097949323%2FProperties%2F1250888910" anchor-label="fileMediaTypes" id="2097949323%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="file-media-types.html"><span>file</span><wbr><span>Media</span><wbr><span><span>Types</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="2097949323%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">var </span><a href="file-media-types.html">fileMediaTypes</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.collections/-set/index.html">Set</a><span class="token operator">&lt;</span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">&gt;</span><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Experimental: the media types a tool may hand over, such as <code class="lang-kotlin">setOf("image/png")</code>; null, the default, for any.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1477734393%2FProperties%2F1250888910" anchor-label="fileStore" id="1477734393%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="file-store.html"><span>file</span><wbr><span><span>Store</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1477734393%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">var </span><a href="file-store.html">fileStore</a><span class="token operator">: </span><a href="../-file-store/index.html">FileStore</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Experimental: where the agent keeps the bytes of files; null by default, and then it follows <a href="execution-store.html">executionStore</a>: that store's own file store when it is a <a href="../-file-store-provider/index.html">FileStoreProvider</a>, as the in-memory and the JDBC store are, and memory when there is no execution store. With any other execution store the first file is refused with KAIT-E247.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="167849425%2FProperties%2F1250888910" anchor-label="maxFileBytes" id="167849425%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="max-file-bytes.html"><span>max</span><wbr><span>File</span><wbr><span><span>Bytes</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="167849425%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">var </span><a href="max-file-bytes.html">maxFileBytes</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a></div><div class="brief "><p class="paragraph">Experimental: the most bytes of one file a tool hands over with <code class="lang-kotlin">toolFile</code>; default 16 MiB. A larger one is the tool's error.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="402855491%2FProperties%2F1250888910" anchor-label="maxFileBytesPerRun" id="402855491%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="max-file-bytes-per-run.html"><span>max</span><wbr><span>File</span><wbr><span>Bytes</span><wbr><span>Per</span><wbr><span><span>Run</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="402855491%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">var </span><a href="max-file-bytes-per-run.html">maxFileBytesPerRun</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-long/index.html">Long</a></div><div class="brief "><p class="paragraph">Experimental: the most bytes all files of one run have together; default 64 MiB.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="1596463259%2FProperties%2F1250888910" anchor-label="maxFilesPerRun" id="1596463259%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="max-files-per-run.html"><span>max</span><wbr><span>Files</span><wbr><span>Per</span><wbr><span><span>Run</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="1596463259%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">var </span><a href="max-files-per-run.html">maxFilesPerRun</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a></div><div class="brief "><p class="paragraph">Experimental: the most files the tools of one run hand over, each content counted once; default 32.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -215,7 +290,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">var </span><a href="max-retries.html">maxRetries</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a></div><div class="brief "><p class="paragraph">Retries of one model call on retryable provider failures, after its first attempt; default 3, so one call makes at most 4 attempts.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">var </span><a href="max-retries.html">maxRetries</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a></div><div class="brief "><p class="paragraph">Retries of one model call on retryable provider failures, after its first attempt; default 3, so one call makes at most 4 attempts, and 0 turns retries off. Retried, unless the provider's answer says otherwise (<a href="../-provider-exception/should-retry.html">ProviderException.shouldRetry</a>): status 408, 409, 429 and 5xx, and network failures, but not an exhausted quota or another 4xx. Never retried: a protocol or certificate failure, or a stream that already sent text. It never repeats a tool: see <a href="../-tool-retry-policy/index.html">ToolRetryPolicy</a>.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -230,7 +305,22 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">var </span><a href="max-steps.html">maxSteps</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a></div><div class="brief "><p class="paragraph">Maximum model rounds per run; default 8, exceeding it throws <a href="../-max-steps-exceeded-exception/index.html">MaxStepsExceededException</a>.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">var </span><a href="max-steps.html">maxSteps</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a></div><div class="brief "><p class="paragraph">Maximum model rounds per run; default 8. A turn of <a href="../start.html">Agent.start</a> counts them over every resume. A run that still asks for tools in its last round throws <a href="../-max-steps-exceeded-exception/index.html">MaxStepsExceededException</a> (KAIT-E101) and saves nothing to its conversation. What the tools of earlier rounds wrote stands, so running the task again can write it again; only a system that drops a repeated idempotency key prevents that.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1175688484%2FProperties%2F1250888910" anchor-label="maxToolOutputChars" id="-1175688484%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="max-tool-output-chars.html"><span>max</span><wbr><span>Tool</span><wbr><span>Output</span><wbr><span><span>Chars</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1175688484%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">var </span><a href="max-tool-output-chars.html">maxToolOutputChars</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Experimental: the most characters of one tool's output this agent sends its model; default 80,000, null for no limit. Of a longer output the model gets the head, and a sentence that says how long it was and how to read on: with the read tool <code class="lang-kotlin">read_tool_output</code>, which the agent offers from then on and which reads the outputs of its own run only. An agent with a tool of that name keeps its own and offers none. Your code gets the first 1,048,576 characters, in <a href="../-run-tool-call/full-text.html">RunToolCall.fullText</a>, and middleware around the tool sees it uncut. Characters are UTF-16 units, not tokens, and the default is not measured: set it to what your model's context leaves for one output.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -260,7 +350,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">var </span><a href="model-call-timeout.html">modelCallTimeout</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Per-provider-attempt timeout; default null, so only the run timeout bounds a call.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">var </span><a href="model-call-timeout.html">modelCallTimeout</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Bound on each provider request, and on a stream on the wait for each chunk; default null, so only <a href="timeout.html">timeout</a> bounds a call. A request that runs over is retried up to <a href="max-retries.html">maxRetries</a> times, then throws <a href="../-kait-timeout-exception/index.html">KaitTimeoutException</a> with <code class="lang-kotlin">perModelCall</code> true.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -305,7 +395,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">var </span><a href="structured-repair-attempts.html">structuredRepairAttempts</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a></div><div class="brief "><p class="paragraph">Repair turns allowed for invalid structured output; default 1.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">var </span><a href="structured-repair-attempts.html">structuredRepairAttempts</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a></div><div class="brief "><p class="paragraph">Repair turns allowed for invalid structured output; default 1, then <a href="../-structured-output-exception/index.html">StructuredOutputException</a> (KAIT-E105). A repair asks the model again in the same run and offers it no tools, so no tool runs twice for it.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -350,7 +440,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">var </span><a href="throw-on-tool-error.html">throwOnToolError</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></div><div class="brief "><p class="paragraph">When true a tool failure throws instead of returning error feedback; default false.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">var </span><a href="throw-on-tool-error.html">throwOnToolError</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-boolean/index.html">Boolean</a></div><div class="brief "><p class="paragraph">When true, a tool call that fails or is denied throws and ends the run; default false, so the model reads the error or the denial and the run goes on, and the caller of <code class="lang-kotlin">invoke</code> is not told.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -365,7 +455,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">var </span><a href="timeout.html">timeout</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Whole-run timeout including repair; default 120 seconds, null disables it.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">var </span><a href="timeout.html">timeout</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.time/-duration/index.html">Duration</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Bound on one whole run; default 120 seconds, null disables it. <a href="../start.html">Agent.start</a> and each <a href="../resume.html">Agent.resume</a> of a turn have it anew. It counts the wait for a busy conversation, every model call, retry, tool and structured repair, and on expiry throws <a href="../-kait-timeout-exception/index.html">KaitTimeoutException</a> (KAIT-E103). It cancels a tool that is running but cannot undo it: a write cut off this way may have taken effect. Cleanup hooks run after it, for up to <a href="cleanup-timeout.html">cleanupTimeout</a>.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -429,7 +519,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">fun </span><a href="restrict-tools.html"><span class="token function">restrictTools</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">name<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">restrict<span class="token operator">: </span><span class="token keyword">suspend </span><span class="token punctuation">(</span><a href="../-tool-call-request/index.html">ToolCallRequest</a><span class="token punctuation">, </span><a href="index.html">C</a><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="../-tool-decision/index.html">ToolDecision</a></span></span><span class="token punctuation">)</span></div><div class="brief "><p class="paragraph">Adds an agent-wide veto check, run after the tool's own allow check and before wrapToolCall middleware, on the tool calls this agent runs: its loop (<code class="lang-kotlin">invoke</code>, <code class="lang-kotlin">stream</code>), its run scope's tool port and <code class="lang-kotlin">callAfterApproval</code>. Calls that do not go through the agent skip it: a port from <code class="lang-kotlin">asUnmanagedPort</code>, <a href="../-managed-tool/index.html">ManagedTool</a> and so the adapters built on it (kait-mcp's <code class="lang-kotlin">Server.kaitTools</code>), and <a href="../-tool/admit.html">Tool.admit</a>. A blank or repeated <a href="restrict-tools.html">name</a> throws <a href="../-kait-configuration-exception/index.html">KaitConfigurationException</a> KAIT-E216.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">fun </span><a href="restrict-tools.html"><span class="token function">restrictTools</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">name<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">restrict<span class="token operator">: </span><span class="token keyword">suspend </span><span class="token punctuation">(</span><a href="../-tool-call-request/index.html">ToolCallRequest</a><span class="token punctuation">, </span><a href="index.html">C</a><span class="token punctuation">)</span><span class="token operator"> -&gt; </span><a href="../-tool-decision/index.html">ToolDecision</a></span></span><span class="token punctuation">)</span></div><div class="brief "><p class="paragraph">Adds an agent-wide veto check, run after the tool's own allow check and before wrapToolCall middleware, and again before each retry of the call. It can only deny: a <a href="../-tool-decision/-deny/index.html">ToolDecision.Deny</a>, or an exception it throws, stops the call and the handler never runs. It covers the tool calls this agent runs: its loop (<code class="lang-kotlin">invoke</code>, <code class="lang-kotlin">stream</code>), its run scope's tool port and <code class="lang-kotlin">callAfterApproval</code>. Calls that do not go through the agent skip it: a port from <code class="lang-kotlin">asUnmanagedPort</code>, <a href="../-managed-tool/index.html">ManagedTool</a> and so the adapters built on it (kait-mcp's <code class="lang-kotlin">Server.kaitTools</code>), and <a href="../-tool/admit.html">Tool.admit</a>. A blank or repeated <a href="restrict-tools.html">name</a> throws <a href="../-kait-configuration-exception/index.html">KaitConfigurationException</a> KAIT-E216.</p></div></div></div>
                 </div>
               </div>
             </div>

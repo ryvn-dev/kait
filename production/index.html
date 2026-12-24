@@ -8,7 +8,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="AI agents in ordinary Kotlin.">
+        <meta name="description" content="What each limit, retry and hook does, budgets, guardrails, tool limits, observability, and long conversations">
       
       
       
@@ -17,10 +17,10 @@
       
       
       
-        <link rel="prev" href="../guide/production/">
+        <link rel="prev" href="../completed-tool-calls/">
       
       
-        <link rel="next" href="../guide/tracing/">
+        <link rel="next" href="../approval-in-the-loop/">
       
       
         
@@ -30,10 +30,10 @@
       <meta name="generator" content="zensical-0.1.7">
     
     
-      
-        <title>Production controls - Kait</title>
-      
-    
+  
+    <title>Limits, retries and middleware - Kait</title>
+  
+
     
       
         
@@ -57,12 +57,19 @@
       
     
     
+      <link rel="stylesheet" href="../assets/site.css">
+    
     <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
 
     
     
+  
+  
+  <link rel="describedby" type="text/plain" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="./index.md">
+
   </head>
   
   
@@ -89,16 +96,18 @@
     </div>
     
     
+  
+  
+  
       
 
   
 
-<header class="md-header md-header--shadow" data-md-component="header">
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
     <a href="./.." title="Kait" class="md-header__button md-logo" aria-label="Kait" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+  <img src="../assets/logo.svg" alt="Kait">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -116,7 +125,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Production controls
+              Limits, retries and middleware
             
           </span>
         </div>
@@ -124,7 +133,7 @@
     </div>
     
       
-        <form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -183,13 +192,164 @@
     </div>
   </nav>
   
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="./.." class="md-tabs__link">
+        
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../quickstart/" class="md-tabs__link">
+          
+  
+  Get started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../guide/tools/" class="md-tabs__link">
+          
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../recipes/retry-a-tool-call/" class="md-tabs__link">
+          
+  
+  Recipes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../errors/" class="md-tabs__link">
+          
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../guarantees/" class="md-tabs__link">
+          
+  
+  Guarantees
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
 </header>
     
+
     <div class="md-container" data-md-component="container">
       
       
-        
-          
         
       
       <main class="md-main" data-md-component="main">
@@ -203,13 +363,14 @@
                     
 
 
+  
 
-<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
     <a href="./.." title="Kait" class="md-nav__button md-logo" aria-label="Kait" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+  <img src="../assets/logo.svg" alt="Kait">
 
     </a>
     Kait
@@ -235,31 +396,57 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="./.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
     
     
     
     
       
-        
+      
         
       
     
     
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
         
           
-          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="">
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
             
   
   
   <span class="md-ellipsis">
     
   
-  Start
+  Get started
 
     
   </span>
@@ -270,12 +457,12 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_1">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
               <span class="md-nav__icon md-icon"></span>
               
   
-  Start
+  Get started
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -287,14 +474,68 @@
   
   
     <li class="md-nav__item">
-      <a href="./.." class="md-nav__link">
+      <a href="../quickstart/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Your first agent
+  Quickstart
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/coding-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Use Kait with a coding agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MCP server
 
     
   </span>
@@ -334,6 +575,33 @@
 
                 
               
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../modules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Modules and requirements
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
             </ul>
           </nav>
         
@@ -353,19 +621,19 @@
     
     
       
-        
+      
         
       
     
     
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
         
           
-          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
             
   
   
@@ -383,12 +651,63 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_2">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
               <span class="md-nav__icon md-icon"></span>
               
   
   Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_1" id="__nav_3_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Build an agent
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_1_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Build an agent
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -408,6 +727,114 @@
     
   
   Tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tool-search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Many tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Files
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tools-module/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  A tools module of your own
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/approval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval by a person
 
     
   </span>
@@ -461,7 +888,7 @@
   <span class="md-ellipsis">
     
   
-  Conversation memory and per-request context
+  Memory and per-request context
 
     
   </span>
@@ -489,60 +916,6 @@
     
   
   Streaming
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/ktor/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Ktor
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/testing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Testing
 
     
   </span>
@@ -616,6 +989,147 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/ask-several/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ask several, keep n
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/run-a-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run a plan
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_2" id="__nav_3_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Connect data
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Connect data
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answers from your documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/sql-tools/" class="md-nav__link">
         
   
@@ -643,14 +1157,1121 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/retrieval/" class="md-nav__link">
+      <a href="../guide/code-tools/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Answers from your documents
+  Code tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_3" id="__nav_3_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test and run
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Test and run
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/verify/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search for a history that writes twice
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/search-moves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search the model's moves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/ktor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tracing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Go to production
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Recipes
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Recipes
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/retry-a-tool-call/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Retry a tool call
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/approve-a-tool-call/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approve a tool call
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/data-class-from-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Get a data class from text
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/chat-endpoint-with-memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  A chat endpoint with memory
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/local-model-with-ollama/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run on a local model with Ollama
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/test-without-a-network/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test without a network
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/cap-the-cost-of-a-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cap the cost of a run
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/answers-from-your-documents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api-by-name/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API by name
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ktor-errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor error mapping
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../completed-tool-calls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Completed tool calls
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limits, retries and middleware
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limits, retries and middleware
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#time-limits-and-retries" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Time limits and retries
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#advanced-middleware-hooks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Advanced: middleware hooks
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Advanced: middleware hooks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-each-limit-counts-over" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What each limit counts over
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-limit-over-every-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A limit over every run
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#production-middleware" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Production middleware
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Production middleware">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#cost-and-content-guardrails" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Cost and content guardrails
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tool-timeouts-output-limits-and-write-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tool timeouts, output limits, and write checks
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#files-a-tool-keeps" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Files a tool keeps
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#tool-retry" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Tool retry
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#run-observability" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Run observability
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#long-conversations" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Long conversations
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-a-call-returns" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What a call returns
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#when-a-write-can-run-twice" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        When a write can run twice
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-run-that-02-left-answered-and-unfinished" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A run that 0.2 left answered and unfinished
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../approval-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval turns
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../durable-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Durable steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation and execution stores
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streamed events
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-operation-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tool call states
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Compatibility
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API reference
 
     
   </span>
@@ -682,26 +2303,26 @@
     
     
       
-        
+      
         
       
     
     
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
         
           
-          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
             
   
   
   <span class="md-ellipsis">
     
   
-  Guarantees and limits
+  Guarantees
 
     
   </span>
@@ -712,12 +2333,12 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_3">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
               <span class="md-nav__icon md-icon"></span>
               
   
-  Guarantees and limits
+  Guarantees
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -783,14 +2404,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../compatibility/" class="md-nav__link">
+      <a href="../architecture/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Compatibility
+  Architecture
 
     
   </span>
@@ -863,6 +2484,57 @@
   
   
   
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Evidence
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Evidence
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../coverage-ledger/" class="md-nav__link">
         
@@ -915,652 +2587,6 @@
           </nav>
         
       
-    </li>
-  
-
-    
-      
-      
-  
-  
-    
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" checked>
-        
-          
-          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="true">
-            <label class="md-nav__title" for="__nav_4">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Production
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/production/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-    
-  
-  
-  
-    <li class="md-nav__item md-nav__item--active">
-      
-      
-      
-      
-        
-      
-      
-        <label class="md-nav__link md-nav__link--active" for="__toc">
-          
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production controls
-
-    
-  </span>
-  
-  
-
-          <span class="md-nav__icon md-icon"></span>
-        </label>
-      
-      <a href="././" class="md-nav__link md-nav__link--active">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production controls
-
-    
-  </span>
-  
-  
-
-      </a>
-      
-        
-
-
-<nav class="md-nav md-nav--secondary" aria-label="On this page">
-  
-  
-  
-    
-  
-  
-    <label class="md-nav__title" for="__toc">
-      <span class="md-nav__icon md-icon"></span>
-      On this page
-    </label>
-    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
-      
-        <li class="md-nav__item">
-  <a href="#time-limits-and-retries" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Time limits and retries
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#advanced-middleware-hooks" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Advanced: middleware hooks
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#production-middleware" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Production middleware
-      </span>
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Production middleware">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#cost-and-content-guardrails" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Cost and content guardrails
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#tool-timeouts-output-limits-and-write-checks" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Tool timeouts, output limits, and write checks
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#tool-retry" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Tool retry
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#run-observability" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Run observability
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#long-conversations" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Long conversations
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#when-a-write-can-run-twice" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        When a write can run twice
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-    </ul>
-  
-</nav>
-      
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/tracing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Tracing with OpenTelemetry
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-            </ul>
-          </nav>
-        
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
-        
-          
-          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Errors
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_5">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Errors
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../errors/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Errors
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../ktor-errors/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Ktor error mapping
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-            </ul>
-          </nav>
-        
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
-        
-          
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Reference
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_6">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Reference
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../approval-in-the-loop/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Approval in the agent loop
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../stores/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Conversation and execution stores
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../durable-steps/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Durable steps
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../events/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Streamed events
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../architecture/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Architecture
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../tool-operation-states/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Tool call states
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../api/index.html" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  API reference
-
-    
-  </span>
-  
-  
-
-      </a>
     </li>
   
 
@@ -1634,6 +2660,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Advanced: middleware hooks">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#what-each-limit-counts-over" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What each limit counts over
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-limit-over-every-run" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A limit over every run
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1664,6 +2718,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         Tool timeouts, output limits, and write checks
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#files-a-tool-keeps" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Files a tool keeps
       </span>
     </span>
   </a>
@@ -1709,10 +2774,32 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#what-a-call-returns" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        What a call returns
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#when-a-write-can-run-twice" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         When a write can run twice
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-run-that-02-left-answered-and-unfinished" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A run that 0.2 left answered and unfinished
       </span>
     </span>
   </a>
@@ -1737,16 +2824,22 @@
 
   
   
+  <nav class="kait-actions" aria-label="This page for a coding agent">
+    <button type="button" data-md-copy-url="./index.md">Copy as Markdown</button>
+    <a href="./index.md">View as Markdown</a>
+    <a href="https://claude.ai/new?q=Read%20https%3A//ryvn-dev.github.io/kait/production/index.md%20so%20I%20can%20ask%20you%20about%20it." target="_blank" rel="noopener noreferrer">Open in Claude</a>
+    <a href="https://chatgpt.com/?q=Read%20https%3A//ryvn-dev.github.io/kait/production/index.md%20so%20I%20can%20ask%20you%20about%20it." target="_blank" rel="noopener noreferrer">Open in ChatGPT</a>
+    <a href="../mcp/">Connect your agent</a>
+  </nav>
 
 
-<h1 id="production-controls">Production controls<a class="headerlink" href="#production-controls" title="Permanent link">&para;</a></h1>
-<p>What a running agent needs beyond a first working one: the full retry
-and timeout contract, custom middleware hooks, and the built-in
-budgets, guardrails, tool limits, listeners, and summarization. The
-<a href="../">README</a> and the <a href="../documentation/#guides">guides</a> cover getting started.</p>
+<h1 id="limits-retries-and-middleware">Limits, retries and middleware<a class="headerlink" href="#limits-retries-and-middleware" title="Permanent link">&para;</a></h1>
+<p>This page describes what a running agent needs beyond a first working one: the full retry and timeout contract, custom
+middleware hooks, and the built-in budgets, guardrails, tool limits, listeners, and summarization. It also lists what a
+call returns. To get started, see the <a href="../quickstart/">quickstart</a> and the <a href="../documentation/#guides">guides</a>.</p>
 <h2 id="time-limits-and-retries">Time limits and retries<a class="headerlink" href="#time-limits-and-retries" title="Permanent link">&para;</a></h2>
-<p>The <a href="../guide/production/#time-limits-and-retries">production guide</a> shows how to set
-<code>timeout</code>, <code>modelCallTimeout</code>, and <code>maxRetries</code>; this is what each one does.</p>
+<p><a href="../guide/production/#time-limits-and-retries">Go to production</a> says which of these to set, and lists the
+<a href="../guide/production/#defaults">defaults</a>. This table says what each one does.</p>
 <table>
 <thead>
 <tr>
@@ -1757,88 +2850,75 @@ budgets, guardrails, tool limits, listeners, and summarization. The
 <tbody>
 <tr>
 <td><code>timeout</code></td>
-<td>One deadline for the whole run, from waiting for a busy <code>conversationId</code> to saving history: every model call, retry, tool, and structured repair. On expiry the run throws <code>KaitTimeoutException</code>; <code>afterAgent</code> cleanup still runs first, so the call can return up to <code>cleanupTimeout</code> later.</td>
+<td>One deadline for the whole run, from waiting for a busy <code>conversationId</code> to saving history. It covers every model call, retry, tool, and structured repair. On expiry, the run throws <code>KaitTimeoutException</code>. <code>afterAgent</code> cleanup still runs first, so the call can return up to <code>cleanupTimeout</code> later.</td>
 </tr>
 <tr>
 <td>Retried errors</td>
-<td><code>RateLimitException</code> (429) and <code>ProviderException</code> with status 408, 409 or 5xx, or none (no response, a dropped stream, a reply without an answer). Never other 4xx, an OpenAI 429 for an exhausted quota (<code>insufficient_quota</code>, a <code>ProviderException</code> with status 429), cancellation, a stream after its first <code>Token</code> (held text under the experimental <code>streamOnlyAcceptedText</code> can still retry), or a failure caused, anywhere in its cause chain, by an HTTP protocol error (<code>ProtocolException</code>), a refused certificate (<code>CertificateException</code>, <code>SSLPeerUnverifiedException</code>), or an interrupted read or write other than a socket timeout (<code>InterruptedIOException</code>): sending the same request again fails the same way. A provider that sends <code>x-should-retry</code> decides for a refused call, as in the official OpenAI clients: <code>true</code> retries any status, still at most <code>maxRetries</code> times, and <code>false</code> retries none, a 429 included, which then is a <code>ProviderException</code> with status 429 (experimental <code>ProviderException.shouldRetry</code>). <code>openAi(...)</code> reports a 2xx reply it cannot read (another format, or over its size limit) with a <code>ProtocolException</code> cause, so it is asked once. The error thrown in the end carries the failures of the earlier attempts as <code>suppressed</code>.</td>
+<td>Kait retries <code>RateLimitException</code> (429), and <code>ProviderException</code> with status 408, 409 or 5xx, or none (no response, a dropped stream, a reply without an answer). It never retries other 4xx, an OpenAI 429 for an exhausted quota (<code>insufficient_quota</code>, a <code>ProviderException</code> with status 429), or cancellation. It never retries a stream after its first <code>Token</code>, though held text under the experimental <code>streamOnlyAcceptedText</code> can still retry. It never retries a failure caused, anywhere in its cause chain, by an HTTP protocol error (<code>ProtocolException</code>), a refused certificate (<code>CertificateException</code>, <code>SSLPeerUnverifiedException</code>), or an interrupted read or write other than a socket timeout (<code>InterruptedIOException</code>), because sending the same request again fails the same way. If a provider sends <code>x-should-retry</code>, that header decides for a refused call, as in the official OpenAI clients. <code>true</code> retries any status, still at most <code>maxRetries</code> times. <code>false</code> retries none, a 429 included, which then is a <code>ProviderException</code> with status 429 (experimental <code>ProviderException.shouldRetry</code>). <code>openAi(...)</code> reports a 2xx reply it cannot read (another format, or over its size limit) with a <code>ProtocolException</code> cause, so it is asked once. The error thrown in the end carries the failures of the earlier attempts as <code>suppressed</code>.</td>
 </tr>
 <tr>
 <td>Waits</td>
-<td>Before retry n (from 1) the wait is drawn evenly from the upper half of a window that starts at 200 ms and doubles, at most 5 s: 100 to 200 ms, then 200 to 400 ms, up to 2.5 to 5 s. When the provider sent a readable <code>retry-after-ms</code> or <code>Retry-After</code> on a failure that is retried anyway, the retry waits exactly that long instead; <code>0</code> retries at once. A wait over 60 s (<code>maxRetryAfter</code>), or one that would end after the run's <code>timeout</code>, is not started: the call fails at once with the provider's error, whose <code>retryAfter</code> names the wait. Neither wait header makes another failure retryable.</td>
+<td>Before retry n (from 1), the wait is drawn evenly from the upper half of a window. The window starts at 200 ms and doubles, to at most 5 s: 100 to 200 ms, then 200 to 400 ms, up to 2.5 to 5 s. If the provider sent a readable <code>retry-after-ms</code> or <code>Retry-After</code> on a failure that is retried anyway, the retry waits exactly that long instead, and <code>0</code> retries at once. A wait over 60 s (<code>maxRetryAfter</code>), or one that would end after the run's <code>timeout</code>, is not started. The call then fails at once with the provider's error, whose <code>retryAfter</code> names the wait. Neither wait header makes another failure retryable.</td>
 </tr>
 <tr>
 <td>Count</td>
-<td><code>maxRetries = 3</code> means up to 4 provider requests per model call. <code>maxProviderAttempts</code> caps requests per run, including requests made through the experimental <code>KaitRun.callModel</code> such as the summary call.</td>
+<td>With <code>maxRetries = 3</code>, a model call makes up to 4 provider requests. <code>maxProviderAttempts</code> caps requests per run, including requests made through the experimental <code>KaitRun.callModel</code> such as the summary call.</td>
 </tr>
 <tr>
 <td>Position</td>
-<td>The built-in retry is the innermost <code>wrapModelCall</code>: your hooks, <code>modelCallLimitMiddleware</code>, and <code>listenerMiddleware</code> (one record) see one model call however many requests it took. <code>use(retryMiddleware(...))</code> replaces it, at the position you register it. Only a retry middleware registered directly replaces it: one wrapped inside your own middleware adds a second retry around the built-in one, so set <code>maxRetries = 0</code> then.</td>
+<td>The built-in retry is the innermost <code>wrapModelCall</code>. Your hooks, <code>modelCallLimitMiddleware</code>, and <code>listenerMiddleware</code> (one record) see one model call however many requests it took. <code>use(retryMiddleware(...))</code> replaces the built-in retry, at the position you register it. Only a retry middleware registered directly replaces it. One wrapped inside your own middleware adds a second retry around the built-in one, so set <code>maxRetries = 0</code> then.</td>
 </tr>
 <tr>
 <td>Your own retry loop</td>
-<td>Set <code>maxRetries = 0</code>, or each attempt of your loop makes up to <code>maxRetries + 1</code> provider requests.</td>
+<td>Set <code>maxRetries = 0</code>. Otherwise each attempt of your loop makes up to <code>maxRetries + 1</code> provider requests.</td>
 </tr>
 </tbody>
 </table>
-<p><code>modelCallTimeout</code> bounds each provider request. On a stream it
-bounds the wait for the provider's next chunk, not the time your
-collector spends on each event, so a slow client cannot fail a fast
-provider. A request that runs over is retried like a network failure;
-when the retries run out the run throws <code>KaitTimeoutException</code> with
-<code>perModelCall = true</code>. <code>timeout</code> still bounds the whole run. If you
-bound a call yourself, inside <code>wrapModelCall</code> or inside your own
-<code>ChatModel</code> implementation, use <code>withTimeoutOrNull</code> and throw your own
-exception, not <code>withTimeout</code>: its <code>TimeoutCancellationException</code> is a
-<code>CancellationException</code>, so the call is not retried, and the run fails
-with an <code>IllegalStateException</code> that says where it was cut off and has
-the timeout as its cause (<code>CallbackTimeoutTest</code>), which the Ktor routes
-answer with a plain 500. The same holds for a time limit of your own in
-any hook, in a tool's <code>allow</code> check and in a <code>wrapToolCall</code> middleware.
-When the run's <code>timeout</code> has expired as well by then, the run fails with
-its <code>KaitTimeoutException</code> instead.
-A <code>withTimeout</code> inside a tool's handler is that tool's failure: the
-model reads a read's as an error result, and a write's outcome is
-unknown (KAIT-E123).</p>
-<p><code>toolCallTimeout</code> (experimental, default none) bounds each run of a
-tool's handler, each retry with its own bound; a tool declared with its
-own <code>timeout</code> uses that instead, under the same rules. The policy gate, a
-person's approval, the wait for a slot and the waits between retries do
-not count. A run that goes over is cancelled and fails with
-<code>ToolTimeoutException</code> (KAIT-E113), and whatever the handler returns or
-throws after that is dropped, even from a handler that blocked without
-suspending. A read retries it under its <code>ToolRetryPolicy.Transient</code> like
-any other failure, and otherwise ends with KAIT-E113. A write retries
-with the same idempotency key, arguments and operation only under
-<code>Transient</code>; any other write that runs over ends as
-<code>UnknownToolOutcomeException</code> (KAIT-E123) with the timeout as its cause,
-is never run again, and in a durable turn leaves its step started,
-because it may have landed. The run's <code>timeout</code>, cancelling the caller
-and a lost lease end the call as they would without the bound, even
-when they come at the same instant, and a timeout the handler runs into
-itself stays the tool's own failure. One case differs: a write whose
-handler returns at the instant its caller is cancelled is reported as
-completed without the bound, and with the bound its result is dropped
-and its outcome is unknown. It must be from 1 millisecond to
-24 hours (KAIT-E216). <code>toolTimeoutMiddleware</code> bounds the whole call,
-retries and waits included.</p>
-<p>A model call made by middleware or a tool during a run, such as a
-judge model asked by a guardrail, goes through
-<code>currentCoroutineContext()[KaitRun]!!.callModel(request)</code> (experimental).
-It may use any model instance. The agent's <code>modelCallTimeout</code>,
-<code>maxRetries</code>, <code>maxProviderAttempts</code> and <code>withBudget</code> apply to it,
-<code>providerAttempts</code> counts it, and its usage is added to the run usage
-that <code>budgetMiddleware</code> checks. Your <code>wrapModelCall</code> middleware does
-not run on it, so an output guardrail that asks a judge does not
-re-enter itself. <code>summarizationMiddleware</code> sends its summary request
-this way. A model you call directly with <code>ChatModel.complete</code> is not
-metered. Calling <code>callModel</code> after the run ended throws
-<code>KaitConfigurationException</code> KAIT-E125.</p>
+<p><code>modelCallTimeout</code> bounds each provider request. On a stream it bounds the wait for the provider's next chunk, not the
+time your collector spends on each event, so a slow client cannot fail a fast provider. A request that runs over is
+retried like a network failure. When the retries run out, the run throws <code>KaitTimeoutException</code> with
+<code>perModelCall = true</code>. <code>timeout</code> still bounds the whole run.</p>
+<p>To bound a call yourself, inside <code>wrapModelCall</code> or inside your own <code>ChatModel</code> implementation, use <code>withTimeoutOrNull</code>
+and throw your own exception. Do not use <code>withTimeout</code>. Its <code>TimeoutCancellationException</code> is a <code>CancellationException</code>,
+so the call is not retried. The run then fails with an <code>IllegalStateException</code> that says where it was cut off and has the
+timeout as its cause (<code>CallbackTimeoutTest</code>), and the Ktor routes answer that with a plain 500. The same holds for a time
+limit of your own in any hook, in a tool's <code>allow</code> check and in a <code>wrapToolCall</code> middleware. If the run's <code>timeout</code> has
+expired as well by then, the run fails with its <code>KaitTimeoutException</code> instead.</p>
+<p>A <code>withTimeout</code> inside a tool's handler is that tool's failure. The model reads a read's as an error result, and a
+write's outcome is unknown (KAIT-E123).</p>
+<p><code>toolCallTimeout</code> (experimental, default none) bounds each run of a tool's handler, each retry with its own bound. A tool
+declared with its own <code>timeout</code> uses that instead, under the same rules. The bound must be from 1 millisecond to 24 hours
+(KAIT-E216). The policy gate, a person's approval, the wait for a slot and the waits between retries do not count.</p>
+<p>A run of the handler that goes over is cancelled and fails with <code>ToolTimeoutException</code> (KAIT-E113). Whatever the handler
+returns or throws after that is dropped, even from a handler that blocked without suspending. What happens next depends
+on the tool:</p>
+<ul>
+<li>A read retries the timeout under its <code>ToolRetryPolicy.Transient</code> like any other failure. Otherwise it ends with
+  KAIT-E113.</li>
+<li>A write retries it only under <code>Transient</code>, with the same idempotency key, arguments and operation.</li>
+<li>Any other write that runs over ends as <code>UnknownToolOutcomeException</code> (KAIT-E123) with the timeout as its cause, because
+  it may have landed. It is never run again, and in a durable turn it leaves its step started.</li>
+</ul>
+<p>The run's <code>timeout</code>, cancelling the caller and a lost lease end the call as they would without the bound, even when they
+come at the same instant. A timeout the handler runs into itself stays the tool's own failure.</p>
+<p>A write whose handler returns within the bound is completed, with or without a bound, even when its caller was cancelled
+while the handler ran. A write whose handler the cancellation stopped, or that returned after the bound, has an unknown
+outcome.</p>
+<p>The agent applies a tool's own <code>timeout</code>, so a tool exported through <code>kait-mcp</code> and called from outside an agent runs
+without it. A tool added with <code>externalTool</code> or taken from an MCP server has none, and <code>toolCallTimeout</code> bounds that one.
+<code>toolTimeoutMiddleware</code> bounds the whole call, retries and waits included.</p>
+<p>Middleware or a tool can make a model call of its own during a run, for example when a guardrail asks a judge model. Make
+that call with <code>currentCoroutineContext()[KaitRun]!!.callModel(request)</code> (experimental). It may use any model instance:</p>
+<ul>
+<li>The agent's <code>modelCallTimeout</code>, <code>maxRetries</code>, <code>maxProviderAttempts</code> and <code>withBudget</code> apply to it.</li>
+<li><code>providerAttempts</code> counts it, and its usage is added to the run usage that <code>budgetMiddleware</code> checks.</li>
+<li>Your <code>wrapModelCall</code> middleware does not run on it, so an output guardrail that asks a judge does not re-enter itself.</li>
+</ul>
+<p><code>summarizationMiddleware</code> sends its summary request this way. A model you call directly with <code>ChatModel.complete</code> is not
+metered. Calling <code>callModel</code> after the run ended throws <code>KaitConfigurationException</code> KAIT-E125.</p>
 <h2 id="advanced-middleware-hooks">Advanced: middleware hooks<a class="headerlink" href="#advanced-middleware-hooks" title="Permanent link">&para;</a></h2>
-<p>Most applications never need this chapter. When cross-cutting
-behaviour does not fit in ordinary Kotlin around the agent,
-middleware hooks into every step of the agent loop as plain
-suspend lambdas:</p>
+<p>Most applications never need middleware hooks. Use them when cross-cutting behaviour does not fit in ordinary Kotlin
+around the agent. They hook into every step of the agent loop as plain suspend lambdas:</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/hooks/Hooks.kt#hooks -->
 <div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">)</span>
@@ -1880,57 +2960,42 @@ suspend lambdas:</p>
 <span class="w">    </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>Ordering follows the convention you would expect: <code>before*</code> hooks run in
-registration order, <code>after*</code> hooks in reverse, and <code>wrap*</code> hooks nest with
-the first registered outermost.</p>
-<p>Tool retries happen inside the tool call, inside every <code>wrapToolCall</code>
-layer, so <code>toolTimeoutMiddleware</code> is an overall bound on the whole call
-including its retry attempts and backoff, wherever it is listed. The
+<p><code>before*</code> hooks run in registration order, <code>after*</code> hooks in reverse, and <code>wrap*</code> hooks nest with the first registered
+outermost.</p>
+<p>Tool retries happen inside the tool call, inside every <code>wrapToolCall</code> layer. <code>toolTimeoutMiddleware</code> is therefore an
+overall bound on the whole call including its retry attempts and backoff, wherever it is listed. A read it times out ends
+as an error result and is not retried, and a write it times out ends <code>Unknown</code> (<code>ReadToolTimeoutRetryTest</code>). The
 experimental <code>toolCallTimeout</code>, or the tool's own <code>timeout</code>, bounds each attempt
-(<a href="#time-limits-and-retries">above</a>). A timed-out read
-ends as an error result and is not retried; a timed-out write ends
-<code>Unknown</code> (<code>ReadToolTimeoutRetryTest</code>).</p>
-<p>Usage accounting follows what the run actually spent. Every provider
-response behind a <code>wrapModelCall</code> counts, however many times the wrapper
-calls its handler, and usage a wrapper adds to the response it returns
-(for its own side call, say) counts too: per field, the run is charged
-the provider total plus whatever the returned usage adds on top of the
-last provider response, so a wrapper cannot hide provider tokens by
-returning less. A cached response returned
-without calling the handler is charged exactly the usage it carries, so
-return <code>usage = null</code> (or <code>Usage()</code>) for a cache hit that should cost
-nothing.</p>
-<p>What a call signalled belongs to the runtime too. A <code>wrapModelCall</code>
-may rewrite the message, but a <code>Length</code> finish reason or a refusal on
-the last provider response it got stands, so a response rebuilt with
-<code>ModelResponse(message, usage)</code> cannot run a truncated tool call or
-turn a refusal into an empty answer (<code>WrapModelCallGuaranteeTest</code>).
-A <code>wrapToolCall</code> may rewrite a result's text, but once its handler
-ran, an <code>Unknown</code> outcome stays <code>Unknown</code>, a write keeps the outcome
-it ran with and an error flag that follows it, and the result answers
-the call it wrapped; only a read's error flag and outcome are the
-middleware's to change. Every layer gets that settled result back
-from its handler, so a listener registered outside a rewriting
-middleware records the write's own outcome. Returning without
-calling the handler runs nothing, and that result stands
-(<code>WrapToolCallOutcomeTest</code>). Return only after the handler returned: a
-write whose handler is still running when the middleware returns or
-throws ends <code>Unknown</code> (KAIT-E123), whatever the handler does later, and a
-handler that has not started by then never starts (<code>LeftBehindWriteTest</code>).
-A middleware may call its handler from a coroutine scope of its own: the
-model or tool still runs under this run's budgets, limits, lease checks
-and record (<code>OffloadedHandlerTest</code>).</p>
-<p>A tool call from a reply cut off at the output-token limit
-(<code>finishReason = Length</code>) never runs, since its arguments may be cut
-off too. The loop answers it with an error result asking the model to
-call again with complete arguments (<code>ToolException</code> under
-<code>throwOnToolError</code>), and an experimental run scope's tool port refuses a call that
-a truncated reply of that model step carried, as a <code>Rejected</code> result
-(KAIT-E114) (<code>TruncatedToolCallTest</code>). Arguments a strategy copies
-out of a truncated reply into a call of its own are not recognised:
-check <code>finishReason</code> before using them.</p>
-<p>For reusable middleware, implement the <code>AgentMiddleware</code> interface instead —
-every hook has a no-op default, so you override only what you need:</p>
+(see <a href="#time-limits-and-retries">Time limits and retries</a>).</p>
+<p>Usage accounting follows what the run spent. Every provider response behind a <code>wrapModelCall</code> counts, however many times
+the wrapper calls its handler. Usage that a wrapper adds to the response it returns, for example for its own side call,
+counts too. Per field, the run is charged the provider total plus whatever the returned usage adds on top of the last
+provider response, so a wrapper cannot hide provider tokens by returning less. A cached response returned without calling
+the handler is charged exactly the usage it carries. For a cache hit that should cost nothing, return <code>usage = null</code> (or
+<code>Usage()</code>).</p>
+<p>What a call signalled belongs to the runtime too:</p>
+<ul>
+<li>A <code>wrapModelCall</code> may rewrite the message, but a <code>Length</code> finish reason or a refusal on the last provider response it
+  got stands. A response rebuilt with <code>ModelResponse(message, usage)</code> therefore cannot run a truncated tool call or turn
+  a refusal into an empty answer (<code>WrapModelCallGuaranteeTest</code>).</li>
+<li>A <code>wrapToolCall</code> may rewrite a result's text. After its handler ran, an <code>Unknown</code> outcome stays <code>Unknown</code>, a write
+  keeps the outcome it ran with and an error flag that follows it, and the result answers the call it wrapped. Only a
+  read's error flag and outcome are the middleware's to change.</li>
+<li>Every layer gets that settled result back from its handler, so a listener registered outside a rewriting middleware
+  records the write's own outcome.</li>
+<li>If a middleware returns without calling the handler, nothing runs, and that result stands (<code>WrapToolCallOutcomeTest</code>).</li>
+</ul>
+<p>Return only after the handler returned. A write whose handler is still running when the middleware returns or throws ends
+<code>Unknown</code> (KAIT-E123), whatever the handler does later. A handler that has not started by then never starts
+(<code>LeftBehindWriteTest</code>). A middleware may call its handler from a coroutine scope of its own: the model or tool still
+runs under this run's budgets, limits, lease checks and record (<code>OffloadedHandlerTest</code>).</p>
+<p>A tool call from a reply cut off at the output-token limit (<code>finishReason = Length</code>) never runs, because its arguments
+may be cut off too. The loop answers it with an error result that asks the model to call again with complete arguments
+(<code>ToolException</code> under <code>throwOnToolError</code>). The tool port of an experimental run scope refuses a call that a truncated
+reply of that model step carried, as a <code>Rejected</code> result (KAIT-E114) (<code>TruncatedToolCallTest</code>). Arguments a strategy
+copies out of a truncated reply into a call of its own are not recognised, so check <code>finishReason</code> before you use them.</p>
+<p>For reusable middleware, implement the <code>AgentMiddleware</code> interface instead. Every hook has a no-op default, so you</p>
+<p>override only what you need:</p>
 <!-- snippet: kait-test/src/test/kotlin/dev/ryvn/kait/test/ReadmeExamplesTest.kt#audit-middleware -->
 <div class="highlight"><pre><span></span><code><span class="kd">class</span><span class="w"> </span><span class="nc">AuditMiddleware</span><span class="w"> </span><span class="p">:</span><span class="w"> </span><span class="n">AgentMiddleware</span><span class="o">&lt;</span><span class="kt">Unit</span><span class="o">&gt;</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="kd">override</span><span class="w"> </span><span class="kd">suspend</span><span class="w"> </span><span class="kd">fun</span><span class="w"> </span><span class="nf">wrapModelCall</span><span class="p">(</span>
@@ -1945,69 +3010,282 @@ every hook has a no-op default, so you override only what you need:</p>
 <span class="w">    </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>Lower-level types a reusable middleware may meet:</p>
+<p>A reusable middleware may meet these lower-level types:</p>
 <ul>
-<li>A middleware contributes tools by overriding <code>tools</code>; build the
-  list with <code>ToolsBuilder&lt;C&gt;().apply { readTool&lt;...&gt;(...) }.build()</code>,
-  or <code>add(tool)</code> an already built <code>Tool</code>.</li>
-<li><code>ToolCallRequest</code> (<code>call</code>, <code>tool</code>, <code>runId</code>, <code>name</code>, <code>arguments</code>,
-  <code>declaredIdempotencyKey</code>, <code>operationId</code>, <code>idempotencyKey</code>) is what
-  <code>wrapToolCall</code> receives. <code>operationId</code> is Kait-assigned
-  (<code>runId:step:index</code>, with <code>%</code>, <code>:</code> and <code>@</code> in the run id written
-  <code>%25</code>, <code>%3A</code> and <code>%40</code>) and is the <code>idempotencyKey</code> when the tool is
-  declared with <code>WriteRepeat.NewWrite</code>. It is the same on a later attempt only when the
-  run id is: in an experimental run scope opened with your run id, or
-  an experimental <code>stream(..., runId)</code> given one. <code>invoke</code> and <code>stream</code> without a run id mint a new run id
-  on every call, so there it changes on every retry (see
-  <a href="#when-a-write-can-run-twice">When a write can run twice</a>). In a child run scope,
-  <code>runId</code> is the child's own id while <code>operationId</code> keeps the root
-  scope's run id. Pass it to
-  <code>handler</code> unchanged: a changed copy fails the run with <code>KAIT-E119</code>,
+<li>A middleware contributes tools by overriding <code>tools</code>. Build the list with
+  <code>ToolsBuilder&lt;C&gt;().apply { readTool&lt;...&gt;(...) }.build()</code>, or <code>add(tool)</code> an already built <code>Tool</code>.</li>
+<li><code>wrapToolCall</code> receives a <code>ToolCallRequest</code> (<code>call</code>, <code>tool</code>, <code>runId</code>, <code>name</code>, <code>arguments</code>, <code>declaredIdempotencyKey</code>,
+  <code>operationId</code>, <code>idempotencyKey</code>). Pass it to <code>handler</code> unchanged: a changed copy fails the run with <code>KAIT-E119</code>,
   because the gate approved the original.</li>
-<li><code>currentCoroutineContext()[KaitRun]</code> is the per-run scope: <code>runId</code>, a
-  mutable <code>attributes</code> map shared by every middleware in the run, and
-  <code>counter(name)</code>, both experimental. Prefix your keys so they cannot collide with
+<li><code>operationId</code> is Kait-assigned (<code>runId:step:index</code>, with <code>%</code>, <code>:</code> and <code>@</code> in the run id written <code>%25</code>, <code>%3A</code> and <code>%40</code>)
+  and is the <code>idempotencyKey</code> when the tool is declared with <code>WriteRepeat.NewWrite</code>. It is the same on a later attempt
+  only when the run id is: in an experimental run scope opened with your run id, or an experimental <code>stream(..., runId)</code>
+  given one. <code>invoke</code> and <code>stream</code> without a run id mint a new run id on every call, so there it changes on every retry
+  (see <a href="#when-a-write-can-run-twice">When a write can run twice</a>). In a child run scope, <code>runId</code> is the child's own id
+  while <code>operationId</code> keeps the root scope's run id.</li>
+<li><code>currentCoroutineContext()[KaitRun]</code> is the per-run scope: <code>runId</code>, a mutable <code>attributes</code> map shared by every
+  middleware in the run, and <code>counter(name)</code>, both experimental. Prefix your keys so that they cannot collide with
   another middleware's.</li>
-<li><code>ToolSpec</code> (<code>name</code>, <code>description</code>, <code>parameters</code> JSON schema) is how
-  a tool appears in <code>ModelRequest.tools</code>; <code>GuardrailStage</code> (<code>Input</code>,
-  <code>Output</code>) is <code>GuardrailTripwireException.stage</code>;
-  <code>CleanupTimeoutException</code> (<code>KAIT-E107</code>) is thrown when <code>afterAgent</code>
-  cleanup runs past <code>cleanupTimeout</code>.</li>
-<li><code>RetryMiddleware</code>, <code>ModelCallLimitMiddleware</code>, and
-  <code>ToolCallLimitMiddleware</code> are the classes behind the factories
-  below; use the factories.</li>
+<li><code>ToolSpec</code> (<code>name</code>, <code>description</code>, <code>parameters</code> JSON schema) is how a tool appears in <code>ModelRequest.tools</code>.</li>
+<li><code>GuardrailStage</code> (<code>Input</code>, <code>Output</code>) is <code>GuardrailTripwireException.stage</code>.</li>
+<li><code>CleanupTimeoutException</code> (<code>KAIT-E107</code>) is thrown when <code>afterAgent</code> cleanup runs past <code>cleanupTimeout</code>.</li>
+<li><code>RetryMiddleware</code>, <code>ModelCallLimitMiddleware</code>, and <code>ToolCallLimitMiddleware</code> are the classes behind the factories of
+  the same names. Use the factories.</li>
 </ul>
-<p>Built-in middleware ships as factory functions, each tied to a
-production need: <code>retryMiddleware()</code> (429/5xx/network retries with
-jittered backoff — already on by default via <code>maxRetries</code>; never
-replays a stream after its first <code>Token</code>),
-<code>modelCallLimitMiddleware(maxModelCalls)</code> (cost guardrail; counts every
-logical model call per run; built-in retries repeat
-only the provider call inside it, capped by <code>maxProviderAttempts</code>), and
-<code>toolCallLimitMiddleware(maxToolCalls)</code> (runaway-loop guardrail; counted
-per run, so one shared instance is safe across concurrent
-requests). Register them with <code>middleware { use(retryMiddleware()) }</code>.
-Budgets, guardrails, tool limits, write checks, listeners, and
-summarization are covered in <a href="#production-middleware">Production middleware</a>.</p>
-<p>State returned by hooks is honored: an <code>afterModel</code> hook that
-rewrites the assistant message controls the result text and which
-tool calls execute (removing tool calls blocks them, with no orphan
-tool results), and an <code>afterAgent</code> replacement is what <code>invoke</code>
-returns and <code>Completed</code> carries. History is committed before
-<code>afterAgent</code> hooks run, so their rewrites never change saved
-history, and hooks see <code>RunEnd.Completed</code> only after the commit
-succeeds (a failed commit reaches them as <code>RunEnd.Failed</code>).</p>
-<p>To reject an answer and ask the model again, call <code>reask</code> inside
-<code>afterModel</code> (experimental, opt-in; see <a href="../compatibility/#stable-and-experimental-api">API stability</a>). The rejected answer never becomes part of the
-conversation: it is not returned or saved, and its tool calls never
-run. Each re-ask costs a step and counts in usage; after
-<code>maxReasks</code> (default 2) rejections the run fails with
-<code>AnswerRejectedException</code> (<code>KAIT-E121</code>). Until the run ends, the
-model still sees the rejected answer and the feedback where they
-were given: before every message that came after them, such as a
-later tool call and its result, also when a <code>beforeModel</code> hook
-replaces the messages with copies (<code>beforeModel</code> itself does not see
-them).</p>
+<h3 id="what-each-limit-counts-over">What each limit counts over<a class="headerlink" href="#what-each-limit-counts-over" title="Permanent link">&para;</a></h3>
+<p>Every limit counts over one of five scopes:</p>
+<ul>
+<li>A <code>call</code> is one model or tool call.</li>
+<li>A <code>reply</code> is the tool calls of one model reply.</li>
+<li>An <code>invocation</code> is one <code>invoke</code>, <code>stream</code>, <code>start</code> or <code>resume</code>. A resume starts it again.</li>
+<li>A <code>turn</code> runs from <code>start</code> to its end, over every pause and restart. For <code>invoke</code> and <code>stream</code> it is the invocation.</li>
+<li>A <code>storedKey</code> is every run, in every process on one execution store, for which your function returns the same key.</li>
+</ul>
+<p><code>agent.manifest()</code> (experimental) lists the limits that are set in <code>limits.declared</code>, each with its <code>scope</code> and <code>max</code>, and
+with <code>because</code>, the reason you gave it. <code>limitTotal</code>, <code>toolCallLimitMiddleware(tool, maxToolCalls, because)</code> and
+<code>budgetMiddleware(..., because = ...)</code> take one. It also stands at the end of the error of the call that the limit
+stopped, after what Kait says of it: "The limit says: ...". In <code>tools[].approval</code> it says for each tool whether a person
+is needed and whether the rule counts over the <code>call</code> or the <code>turn</code>. The limit of a middleware has a number after its
+name, from 1 in the order they were added: the second cap on <code>search</code> is <code>toolCalls:search#2</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Limit</th>
+<th>Scope</th>
+<th>In the manifest</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>maxSteps</code></td>
+<td><code>turn</code></td>
+<td><code>maxSteps</code></td>
+</tr>
+<tr>
+<td><code>maxParallelTools</code></td>
+<td><code>reply</code></td>
+<td><code>maxParallelTools</code></td>
+</tr>
+<tr>
+<td><code>timeout</code></td>
+<td><code>invocation</code></td>
+<td><code>timeoutSeconds</code></td>
+</tr>
+<tr>
+<td><code>maxProviderAttempts</code>, child agents included</td>
+<td><code>turn</code></td>
+<td><code>maxProviderAttempts</code></td>
+</tr>
+<tr>
+<td><code>structuredRepairAttempts</code></td>
+<td><code>invocation</code></td>
+<td><code>structuredRepairAttempts</code></td>
+</tr>
+<tr>
+<td><code>maxReasks</code></td>
+<td><code>turn</code></td>
+<td><code>maxReasks</code></td>
+</tr>
+<tr>
+<td><code>cleanupTimeout</code></td>
+<td><code>invocation</code></td>
+<td><code>cleanupTimeoutSeconds</code></td>
+</tr>
+<tr>
+<td><code>maxRetries</code></td>
+<td><code>call</code></td>
+<td><code>retries</code></td>
+</tr>
+<tr>
+<td><code>modelCallTimeout</code>, each attempt</td>
+<td><code>call</code></td>
+<td><code>modelCallTimeoutSeconds</code></td>
+</tr>
+<tr>
+<td><code>toolCallTimeout</code>, each attempt</td>
+<td><code>call</code></td>
+<td><code>toolCallTimeoutSeconds</code></td>
+</tr>
+<tr>
+<td><code>maxToolOutputChars</code>, the text of one tool's output</td>
+<td><code>call</code></td>
+<td><code>maxToolOutputChars</code></td>
+</tr>
+<tr>
+<td><code>modelCallLimitMiddleware(maxModelCalls)</code></td>
+<td><code>turn</code></td>
+<td><code>modelCalls#n</code></td>
+</tr>
+<tr>
+<td><code>toolCallLimitMiddleware(maxToolCalls)</code></td>
+<td><code>turn</code></td>
+<td><code>toolCalls#n</code></td>
+</tr>
+<tr>
+<td><code>toolCallLimitMiddleware(tool, maxToolCalls)</code></td>
+<td><code>turn</code></td>
+<td><code>toolCalls:&lt;tool&gt;#n</code></td>
+</tr>
+<tr>
+<td><code>budgetMiddleware(maxTokens)</code>, child agents included</td>
+<td><code>turn</code></td>
+<td><code>budgetTokens#n</code></td>
+</tr>
+<tr>
+<td><code>budgetMiddleware(maxCost)</code>, child agents included</td>
+<td><code>turn</code></td>
+<td><code>budgetCost#n</code></td>
+</tr>
+<tr>
+<td><code>budgetMiddleware(maxTokens, key)</code>, child agents included</td>
+<td><code>storedKey</code></td>
+<td><code>budgetTotalTokens#n</code></td>
+</tr>
+<tr>
+<td><code>limitTotal(max, key, amount)</code>, one tool's calls</td>
+<td><code>storedKey</code></td>
+<td><code>total:&lt;tool&gt;#n</code></td>
+</tr>
+<tr>
+<td><code>requireApproval(onlyWhen)</code></td>
+<td><code>call</code></td>
+<td>under the tool</td>
+</tr>
+<tr>
+<td><code>requireApproval(because, onlyWhen)</code>, one tool's calls</td>
+<td><code>turn</code></td>
+<td>under the tool</td>
+</tr>
+<tr>
+<td><code>ToolRetryPolicy.Transient(maxAttempts)</code> and a tool's own <code>timeout</code></td>
+<td><code>call</code></td>
+<td>under the tool</td>
+</tr>
+<tr>
+<td><code>toolTimeoutMiddleware</code>, <code>toolOutputLimitMiddleware</code></td>
+<td><code>call</code></td>
+<td>the middleware's name only</td>
+</tr>
+<tr>
+<td><code>withBudget { }</code></td>
+<td>the block, in one process</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>maxFileBytes</code>, one file a tool keeps</td>
+<td><code>call</code></td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>maxFilesPerRun</code>, <code>maxFileBytesPerRun</code></td>
+<td>a run, over every resume of a turn</td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
+<p>Only the two with <code>storedKey</code> count over several turns, for one customer or one day:
+<a href="#a-limit-over-every-run">a limit over every run</a>.</p>
+<h3 id="a-limit-over-every-run">A limit over every run<a class="headerlink" href="#a-limit-over-every-run" title="Permanent link">&para;</a></h3>
+<p>"At most 100.00 refunded per customer and day" and "at most 2 million tokens per customer and day" (experimental):</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/limits/DailyLimits.kt#daily-limits -->
+<div class="highlight"><pre><span></span><code><span class="nd">@OptIn</span><span class="p">(</span><span class="n">ExperimentalKaitApi</span><span class="o">::</span><span class="n">class</span><span class="p">)</span>
+<span class="kd">fun</span><span class="w"> </span><span class="nf">refundAgent</span><span class="p">(</span><span class="n">model</span><span class="p">:</span><span class="w"> </span><span class="n">ChatModel</span><span class="p">,</span><span class="w"> </span><span class="n">store</span><span class="p">:</span><span class="w"> </span><span class="n">ExecutionStore</span><span class="p">,</span><span class="w"> </span><span class="n">bank</span><span class="p">:</span><span class="w"> </span><span class="n">Bank</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="o">&lt;</span><span class="n">User</span><span class="o">&gt;</span><span class="p">(</span><span class="n">model</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="kd">fun</span><span class="w"> </span><span class="nf">today</span><span class="p">()</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">LocalDate</span><span class="p">.</span><span class="na">now</span><span class="p">(</span><span class="n">ZoneOffset</span><span class="p">.</span><span class="na">UTC</span><span class="p">)</span>
+<span class="w">    </span><span class="n">executionStore</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">store</span>
+<span class="w">    </span><span class="n">tools</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">writeTool</span><span class="o">&lt;</span><span class="n">Refund</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">            </span><span class="s">"refund"</span><span class="p">,</span><span class="w"> </span><span class="s">"Refunds an order."</span><span class="p">,</span>
+<span class="w">            </span><span class="n">allow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Allow</span><span class="w"> </span><span class="p">},</span>
+<span class="w">            </span><span class="n">idempotencyKey</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">refund</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">refund</span><span class="p">.</span><span class="na">id</span><span class="w"> </span><span class="p">},</span>
+<span class="w">            </span><span class="n">limits</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">listOf</span><span class="p">(</span>
+<span class="w">                </span><span class="n">limitTotal</span><span class="p">(</span>
+<span class="w">                    </span><span class="n">max</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">100</span><span class="n">_00</span><span class="p">,</span>
+<span class="w">                    </span><span class="n">key</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">user</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"refund-cents/</span><span class="si">${</span><span class="n">user</span><span class="p">.</span><span class="na">customerId</span><span class="si">}</span><span class="s">/</span><span class="si">${</span><span class="n">today</span><span class="p">()</span><span class="si">}</span><span class="s">"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">                    </span><span class="n">amount</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">refund</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">refund</span><span class="p">.</span><span class="na">cents</span><span class="w"> </span><span class="p">},</span>
+<span class="w">                    </span><span class="n">because</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"At most 100.00 is refunded to a customer in a day. Offer a voucher for the rest."</span><span class="p">,</span>
+<span class="w">                </span><span class="p">),</span>
+<span class="w">            </span><span class="p">),</span>
+<span class="w">        </span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">refund</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="n">bank</span><span class="p">.</span><span class="na">refund</span><span class="p">(</span><span class="n">refund</span><span class="p">.</span><span class="na">id</span><span class="p">,</span><span class="w"> </span><span class="n">refund</span><span class="p">.</span><span class="na">cents</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">    </span><span class="n">middleware</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">use</span><span class="p">(</span><span class="n">budgetMiddleware</span><span class="p">(</span><span class="n">maxTokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="m">2</span><span class="n">_000_000</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">user</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"tokens/</span><span class="si">${</span><span class="n">user</span><span class="p">.</span><span class="na">customerId</span><span class="si">}</span><span class="s">/</span><span class="si">${</span><span class="n">today</span><span class="p">()</span><span class="si">}</span><span class="s">"</span><span class="w"> </span><span class="p">}))</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p><code>key</code> names the total: what is counted, for whom, and in which period. Another date is another key, so nothing has to be
+set back at midnight. <code>amount</code> is what the call counts, a whole number in the unit of <code>max</code>; a call with a negative one
+does not run. Kait keeps the totals in the execution store, so they hold for every run and every process on it, over
+pauses and restarts.</p>
+<table>
+<thead>
+<tr>
+<th>The call</th>
+<th>Its amount</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>starts</td>
+<td>is held, in the change that records the start. A call that would take what is used and held over <code>max</code> does not run</td>
+</tr>
+<tr>
+<td>completed</td>
+<td>is used</td>
+</tr>
+<tr>
+<td>failed, or was refused</td>
+<td>is given back</td>
+</tr>
+<tr>
+<td>has no known outcome</td>
+<td>stays held until you <a href="../durable-steps/#reconciling-a-started-step">reconcile the call</a></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>A call over the limit does not end the turn. The model reads that the call did not run, with its amount and the maximum,
+  and that it must not split the amount; then your <code>because</code>, as "The limit says: ...". It goes on from there.</li>
+<li><code>because</code> is one text for every call that is refused, also for a customer who has some of the limit left. Write the rule
+  and what to do instead, not what the customer had.</li>
+<li>When the tool has a <code>requireApproval</code>, a call over the limit waits for a person, also where <code>onlyWhen</code> is false. The
+  approver reads that it goes over in <code>PendingApproval.because</code>. An approved call counts, so later calls are refused or
+  wait too.</li>
+<li>Tools whose <code>key</code> returns the same text share one total.</li>
+<li>A handler that returns a text such as "Error: ..." completed, so its amount is used. Throw <code>ToolException</code> when nothing
+  took effect.</li>
+<li>Only a call with a step can be counted. <code>invoke</code>, <code>stream</code> and a run scope's <code>tools</code> port refuse a turn or a call that
+  uses such a tool with <a href="../errors/#kait-e248">KAIT-E248</a>; use <code>start</code>, or <code>callAfterApproval</code> in a run scope.</li>
+<li>Tokens are not held. The total is read before each request to the model, and what the request used is added after it, a
+  failed one included as far as it is known. So requests that run at the same time can take the total over <code>maxTokens</code> by
+  what they use, and a process that stops in a request leaves that one out. A total that is used up ends the run with
+  <a href="../errors/#kait-e102">KAIT-E102</a>.</li>
+<li><code>store.limitTotal(key)</code> returns what is <code>used</code> and <code>held</code>, for a page of your own. Old totals stay in the store until you
+  delete them: <a href="../stores/#totals-of-limits">Totals of limits</a>.</li>
+</ul>
+<p>Built-in middleware ships as factory functions:</p>
+<ul>
+<li><code>retryMiddleware()</code> retries 429, 5xx and network failures with jittered backoff. It is already on by default through
+  <code>maxRetries</code>, and never replays a stream after its first <code>Token</code>.</li>
+<li><code>modelCallLimitMiddleware(maxModelCalls)</code> is a cost guardrail. It counts every logical model call per run. Built-in
+  retries repeat only the provider call inside it, capped by <code>maxProviderAttempts</code>.</li>
+<li><code>toolCallLimitMiddleware(maxToolCalls)</code> is a runaway-loop guardrail. It is counted per run, so one shared instance is
+  safe across concurrent requests. <code>toolCallLimitMiddleware("search", maxToolCalls = 3)</code>, experimental, caps the calls of
+  one tool, and naming a tool the agent does not have is KAIT-E216.</li>
+</ul>
+<p>Register them with <code>middleware { use(retryMiddleware()) }</code>. <a href="#production-middleware">Production middleware</a> covers
+budgets, guardrails, tool limits, write checks, listeners, and summarization.</p>
+<p>The run uses the state that hooks return. An <code>afterModel</code> hook that rewrites the assistant message controls the result
+text and which tool calls execute. Removing tool calls blocks them, with no orphan tool results. An <code>afterAgent</code>
+replacement is what <code>invoke</code> returns and <code>Completed</code> carries. History is committed before <code>afterAgent</code> hooks run, so
+their rewrites never change saved history. Hooks see <code>RunEnd.Completed</code> only after the commit succeeds, and a failed
+commit reaches them as <code>RunEnd.Failed</code>.</p>
+<p>To reject an answer and ask the model again, call <code>reask</code> inside <code>afterModel</code> (experimental, opt-in; see
+<a href="../compatibility/#stable-and-experimental-api">API stability</a>). The rejected answer never becomes part of the
+conversation: it is not returned or saved, and its tool calls never run. Each re-ask costs a step and counts in usage.
+After <code>maxReasks</code> (default 2) rejections, the run fails with <code>AnswerRejectedException</code> (<code>KAIT-E121</code>).</p>
+<p>Until the run ends, the model still sees the rejected answer and the feedback where they were given: before every message
+that came after them, such as a later tool call and its result. That holds even when a <code>beforeModel</code> hook replaces the
+messages with copies. <code>beforeModel</code> itself does not see them.</p>
 <!-- snippet: kait-test/src/test/kotlin/dev/ryvn/kait/test/ReadmeExamplesTest.kt#reask -->
 <div class="highlight"><pre><span></span><code><span class="n">middleware</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">afterModel</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">state</span><span class="w"> </span><span class="o">-&gt;</span>
@@ -2019,67 +3297,48 @@ them).</p>
 <span class="w">    </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>One caveat: by default streamed <code>Token</code> events are delivered
-before <code>afterModel</code> runs, so a hook cannot retract them, and a
-<code>reask</code> on a stream fails (<code>KAIT-E122</code>). Set the experimental
-<code>streamOnlyAcceptedText = true</code> and each answer's text is sent
-only after <code>afterModel</code> accepted it, as the hooks left it; tool
-events stay live. An <code>afterAgent</code> rewrite is never streamed:
-<code>Completed</code> carries it, but tokens already sent and the history
-committed before the hooks do not, so redact in <code>afterModel</code>, not
-<code>afterAgent</code>. The trade is latency: text arrives when the
+<p>By default, streamed <code>Token</code> events are delivered before <code>afterModel</code> runs, so a hook cannot retract them, and a <code>reask</code>
+on a stream fails (<code>KAIT-E122</code>). Set the experimental <code>streamOnlyAcceptedText = true</code> and each answer's text is sent only
+after <code>afterModel</code> accepted it, as the hooks left it. Tool events stay live. The trade is latency: text arrives when the
 answer is complete instead of word by word.</p>
-<p>Things that surprise:</p>
+<p>An <code>afterAgent</code> rewrite is never streamed. <code>Completed</code> carries it, but tokens already sent and the history committed
+before the hooks do not, so redact in <code>afterModel</code>, not <code>afterAgent</code>.</p>
+<p>These behaviours can surprise you:</p>
 <ul>
-<li>Tokens reach the client before <code>wrapModelCall</code> and <code>afterModel</code> see
-  the response, unless the experimental <code>streamOnlyAcceptedText = true</code> is set (above).</li>
-<li>Appending a user message in <code>afterModel</code> without the experimental <code>reask</code> fails
-  (<code>KAIT-E122</code>): it would never be answered. Removing or blanking
-  the answer in <code>afterModel</code> or <code>afterAgent</code> also fails with
-  <code>KAIT-E122</code> instead of returning an empty success; an
-  <code>afterAgent</code> blanking fails the invoke, but the original answer
-  was already committed to saved history.</li>
-<li>A middleware wrapping another must forward its <code>tools</code>, read once at
-  build time; a tool not forwarded is silently missing.</li>
-<li>A <code>Deny</code> from <code>allow</code> or <code>restrictTools</code> does not pause the run: the
-  model gets an error result and continues (<code>ToolDeniedException</code> with
-  <code>throwOnToolError = true</code>).</li>
-<li>On <code>Agent&lt;C&gt;</code> the second positional <code>invoke</code> and <code>stream</code> argument is
-  always the context, which has no default, and the third the
-  conversation id: <code>invoke(message, ctx, conversationId)</code>. With
-  <code>C = String</code>, <code>invoke(message, "conv-1")</code> passes <code>"conv-1"</code> as the
-  context, so name the conversation id there.</li>
-<li>A route you write yourself must namespace the client's
-  <code>conversationId</code> under the authenticated principal, with a key no
-  other principal can produce, as <code>kaitAgent</code> does, and pass null for
-  a null or blank id. The experimental
+<li>Tokens reach the client before <code>wrapModelCall</code> and <code>afterModel</code> see the response, unless the experimental
+  <code>streamOnlyAcceptedText = true</code> is set.</li>
+<li>Appending a user message in <code>afterModel</code> without the experimental <code>reask</code> fails (<code>KAIT-E122</code>), because it would never
+  be answered. Removing or blanking the answer in <code>afterModel</code> or <code>afterAgent</code> also fails with <code>KAIT-E122</code> instead of
+  returning an empty success. An <code>afterAgent</code> blanking fails the invoke, but the original answer was already committed to
+  saved history.</li>
+<li>A middleware that wraps another must forward its <code>tools</code>, read once at build time. A tool not forwarded is silently
+  missing.</li>
+<li>A <code>Deny</code> from <code>allow</code> or <code>restrictTools</code> does not pause the run. The model gets an error result and continues
+  (<code>ToolDeniedException</code> with <code>throwOnToolError = true</code>).</li>
+<li>On <code>Agent&lt;C&gt;</code>, the second positional <code>invoke</code> and <code>stream</code> argument is always the context, which has no default, and
+  the third the conversation id: <code>invoke(message, ctx, conversationId)</code>. With <code>C = String</code>, <code>invoke(message, "conv-1")</code>
+  passes <code>"conv-1"</code> as the context, so name the conversation id there.</li>
+<li>A route you write yourself must namespace the client's <code>conversationId</code> under the authenticated principal, with a key
+  no other principal can produce, as <code>kaitAgent</code> does. It must pass null for a null or blank id. The experimental
   <code>conversationIdFor(principalId, conversationId)</code> is one way
   (<a href="../guide/ktor/#writing-your-own-route">Writing your own route</a>).</li>
-<li>Typed context does not isolate tenants by itself. Passing a tenant in
-  <code>Agent&lt;C&gt;</code> context scopes your <code>allow</code> checks and tool queries, but
-  history is keyed by <code>conversationId</code> alone: two tenants that both use
-  <code>"chat"</code> share one history. Namespace the id with the tenant (and the
-  principal) yourself, with the experimental
-  <code>conversationIdFor(principalId, conversationId, tenant)</code> for
-  example, or set the Ktor plugin's experimental <code>tenantOf</code>, so every
-  built-in route namespaces ids under the tenant and the principal. The same applies to
-  durable work: an approval only permits the exact tenant it was bound
-  to (<code>ApprovalBinding.tenant</code>), and idempotency keys should carry the
-  tenant, as in <code>idempotencyKey = { input, context -&gt; "${context.tenantId}:${input.orderId}" }</code>.</li>
+<li>Typed context does not isolate tenants by itself. Passing a tenant in <code>Agent&lt;C&gt;</code> context scopes your <code>allow</code> checks and
+  tool queries, but history is keyed by <code>conversationId</code> alone: two tenants that both use <code>"chat"</code> share one history.
+  Namespace the id with the tenant (and the principal) yourself, for example with the experimental
+  <code>conversationIdFor(principalId, conversationId, tenant)</code>. Or set the Ktor plugin's experimental <code>tenantOf</code>, so that
+  every built-in route namespaces ids under the tenant and the principal.</li>
+<li>The same applies to durable work. An approval only permits the exact tenant it was bound to (<code>ApprovalBinding.tenant</code>),
+  and idempotency keys should carry the tenant, as in
+  <code>idempotencyKey = { input, context -&gt; "${context.tenantId}:${input.orderId}" }</code>.</li>
 </ul>
 <h2 id="production-middleware">Production middleware<a class="headerlink" href="#production-middleware" title="Permanent link">&para;</a></h2>
-<p>The guardrails a production chatbot needs ship as more factory
-functions. Each one is ordinary middleware: register it with
-<code>use(...)</code>, combine as many as you need, and share one instance
-across requests — per-run state lives in the run, never on the
-instance.</p>
-<p><code>budgetMiddleware</code> is in <code>kait-core</code>. The
-others live in the <code>kait-middleware</code> artifact (package
-<code>dev.ryvn.kait.middleware</code>), which the default <code>kait</code>
-artifact already includes; depend on
-<code>io.github.ryvn-dev:kait-middleware:0.2.0-alpha.2</code> directly only if
-you assemble the modules yourself. Their exceptions, <code>GuardrailTripwireException</code> and
-<code>ToolTimeoutException</code>, stay in <code>kait-api</code>.</p>
+<p>The guardrails a production chatbot needs ship as more factory functions. Each one is ordinary middleware: register it
+with <code>use(...)</code> and combine as many as you need. Share one instance across requests, because per-run state lives in the
+run, never on the instance.</p>
+<p><code>budgetMiddleware</code> is in <code>kait-core</code>. The others are in the <code>kait-middleware</code> artifact (package
+<code>dev.ryvn.kait.middleware</code>), which the default <code>kait</code> artifact already includes. Depend on
+<code>io.github.ryvn-dev:kait-middleware:0.3.0-alpha.1</code> directly only if you assemble the modules yourself. Their exceptions,
+<code>GuardrailTripwireException</code> and <code>ToolTimeoutException</code>, stay in <code>kait-api</code>.</p>
 <table>
 <thead>
 <tr>
@@ -2099,13 +3358,13 @@ you assemble the modules yourself. Their exceptions, <code>GuardrailTripwireExce
 <tr>
 <td><code>inputGuardrailMiddleware(name) { text -&gt; }</code></td>
 <td><code>kait-middleware</code></td>
-<td>—</td>
+<td>none</td>
 <td><code>GuardrailTripwireException</code> before any model call</td>
 </tr>
 <tr>
 <td><code>outputGuardrailMiddleware(name) { text -&gt; }</code></td>
 <td><code>kait-middleware</code></td>
-<td>—</td>
+<td>none</td>
 <td><code>GuardrailTripwireException</code></td>
 </tr>
 <tr>
@@ -2123,8 +3382,14 @@ you assemble the modules yourself. Their exceptions, <code>GuardrailTripwireExce
 <tr>
 <td><code>listenerMiddleware(listener)</code></td>
 <td><code>kait-middleware</code></td>
-<td>—</td>
+<td>none</td>
 <td>observes only</td>
+</tr>
+<tr>
+<td><code>toolSearchMiddleware { addAll(tools) }</code> (experimental)</td>
+<td><code>kait-middleware</code></td>
+<td><code>maxResults = 5</code>, <code>ToolMatcher.Keywords</code></td>
+<td>a call to a tool that no search found does not run; <a href="../guide/tool-search/">Many tools</a></td>
 </tr>
 <tr>
 <td><code>summarizationMiddleware(model, triggerTokens)</code></td>
@@ -2157,89 +3422,65 @@ you assemble the modules yourself. Their exceptions, <code>GuardrailTripwireExce
 <span class="w">    </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p><code>budgetMiddleware</code> counts the run's usage against <code>maxTokens</code>,
-<code>maxCost</code> (priced by <code>TokenPricing</code>), or both. The budget is a soft
-ceiling: it is checked before each model call and before tools run,
-and charged after a call, so every call already in flight when the
-limit is crossed completes. The overshoot is bounded by the calls in
-flight: one model call when calls are sequential, as in the agent
-loop, and every parallel call on an experimental run scope's model port that
-passed its check (<code>ParallelCallBoundsTest</code>). A final answer that
-crosses the limit is still returned. When a provider reports no usage, the call is estimated
-with <code>TokenEstimator.Approximate</code> (about four characters per token). The OpenAI provider
-reports no usage when a count is missing, negative or not an integer (<code>12.0</code> and <code>"12"</code>
-read as 12), never zeros. A call reported with 0 output tokens whose reply has text or
-tool calls keeps its reported input and has its output estimated, here and in <code>withBudget</code>.
-In an experimental run scope the same two checks run on the scope's
-managed model port, through the same <code>beforeModel</code> and <code>afterModel</code>
-hooks, against the scope's usage: before each <code>model.complete</code> or
-<code>model.stream</code> call and after one whose response asks for tools. The
-usage is kept in memory, so a run resumed in another process starts
-again from zero.</p>
-<p>An experimental run scope is one run for the agent's middleware. <code>beforeAgent</code> runs
-once before the block and <code>afterAgent</code> once after it, with how it
-ended: <code>Completed</code>, <code>Failed</code>, <code>Cancelled</code>, or <code>Failed</code> with
-<code>KaitTimeoutException</code> when the scope's deadline expired. So a
-listener sees the scope's run start and end, under the scope's run
-id. Each model port call, <code>complete</code> or <code>stream</code>, runs between
-<code>beforeModel</code> and <code>afterModel</code> around the <code>wrapModelCall</code> chain, so
-the input guardrail (on the latest user message of each call, each
-distinct text once per scope), the output guardrail, summarization
-and your own policies run there; a reask asks again within the same
-call and step, up to <code>maxReasks</code>. A child scope runs its own
-<code>beforeAgent</code> and <code>afterAgent</code> under its own run id and shares the
-root scope's usage, step counter, deadline and attempt cap.</p>
-<p>What a scope does not have: conversation history and a checkpointer.
-<code>beforeAgent</code> and <code>afterAgent</code> see no messages, the scope's step
-counter and its usage, and a state they return is not used; the
-<code>Completed</code> result they see has empty text. <code>afterModel</code>'s last new
-assistant message is what the port call returns, and its other
-message edits are dropped. A reask on a streamed call is KAIT-E122
-unless <code>streamOnlyAcceptedText</code> is set, as on <code>stream</code>.</p>
-<p><code>model.stream(request)</code> streams one model call as a cold flow: each
-collection is a new call at the next step, it is retried only before
-its first chunk, and cancelling the collector cancels the call. Pass
-<code>runScope(context, events = { event -&gt; ... })</code> to receive the scope's
-<code>ToolStarted</code> and <code>ToolFinished</code> events for tool port calls and
-<code>Token</code> events for streamed model calls, with child scopes, in one
-gapless sequence under the root scope's run id. No terminal event is
-sent: the scope's return or throw ends it. The collector runs inline,
-one event at a time, and an exception it throws fails the port call
-that sent the event. Nested <code>invoke</code> runs, <code>callAfterApproval</code> and
-<code>KaitRun.callModel</code> send nothing to it.</p>
+<p><code>budgetMiddleware</code> counts the run's usage against <code>maxTokens</code>, <code>maxCost</code> (priced by <code>TokenPricing</code>), or both. The budget
+is a soft ceiling: it is checked before each model call and before tools run, and charged after a call. Every call
+already in flight when the limit is crossed therefore completes. The overshoot is bounded by the calls in flight: one
+model call when calls are sequential, as in the agent loop, and every parallel call on an experimental run scope's model
+port that passed its check (<code>ParallelCallBoundsTest</code>). A final answer that crosses the limit is still returned.</p>
+<p>When a provider reports no usage, the call is estimated with <code>TokenEstimator.Approximate</code> (about four characters per
+token). The OpenAI provider reports no usage, never zeros, when a count is missing, negative or not an integer (<code>12.0</code>
+and <code>"12"</code> read as 12). A call reported with 0 output tokens whose reply has text or tool calls keeps its reported input
+and has its output estimated, here and in <code>withBudget</code>.</p>
+<p>In an experimental run scope, the same two checks run on the scope's managed model port, through the same <code>beforeModel</code>
+and <code>afterModel</code> hooks, against the scope's usage. They run before each <code>model.complete</code> or <code>model.stream</code> call and after
+one whose response asks for tools. A run scope's usage is kept in memory, so a scope opened again in another process
+starts from zero. A turn's is kept with the turn: a resume, in any process, goes on from it (<code>LimitScopesTest</code>).</p>
+<p>For the agent's middleware, an experimental run scope is one run. <code>beforeAgent</code> runs once before the block. <code>afterAgent</code>
+runs once after it and sees how it ended: <code>Completed</code>, <code>Failed</code>, <code>Cancelled</code>, or <code>Failed</code> with <code>KaitTimeoutException</code>
+when the scope's deadline expired. A listener therefore sees the scope's run start and end, under the scope's run id.</p>
+<p>Each model port call, <code>complete</code> or <code>stream</code>, runs between <code>beforeModel</code> and <code>afterModel</code> around the <code>wrapModelCall</code>
+chain. The input guardrail, the output guardrail, summarization and your own policies therefore run there. The input
+guardrail runs on the latest user message of each call, each distinct text once per scope. A reask asks again within the
+same call and step, up to <code>maxReasks</code>.</p>
+<p>A child scope runs its own <code>beforeAgent</code> and <code>afterAgent</code> under its own run id. It shares the root scope's usage, step
+counter, deadline and attempt cap.</p>
+<p>A scope does not have conversation history or a checkpointer. <code>beforeAgent</code> and <code>afterAgent</code> see no messages, the scope's
+step counter and its usage, and a state they return is not used. The <code>Completed</code> result they see has empty text.
+<code>afterModel</code>'s last new assistant message is what the port call returns, and its other message edits are dropped. A reask
+on a streamed call is KAIT-E122 unless <code>streamOnlyAcceptedText</code> is set, as on <code>stream</code>.</p>
+<p><code>model.stream(request)</code> streams one model call as a cold flow. Each collection is a new call at the next step. It is
+retried only before its first chunk, and cancelling the collector cancels the call.</p>
+<p>To receive the scope's events, pass <code>runScope(context, events = { event -&gt; ... })</code>. The collector gets <code>ToolStarted</code> and
+<code>ToolFinished</code> events for tool port calls and <code>Token</code> events for streamed model calls, with child scopes, in one gapless
+sequence under the root scope's run id. No terminal event is sent: the scope's return or throw ends it. The collector
+runs inline, one event at a time, and an exception it throws fails the port call that sent the event. Nested <code>invoke</code>
+runs, <code>callAfterApproval</code> and <code>KaitRun.callModel</code> send nothing to it.</p>
 <p>To cap a strategy that composes several invokes, wrap it in
-<code>withBudget(maxTokens = ..., maxCost = ..., pricing = ...) { ... }</code>:
-every invoke inside, including parallel children and nested scopes,
-charges one shared meter (nested limits both apply). A run started
-inside with the suspending, experimental <code>RunRegistry.start</code>, or through the experimental <code>kaitRuns</code> routes
-under a <code>withBudget</code> around the request, charges it too, also after
-the block returned (<code>RunRegistryTest</code>, <code>RunObservationTest</code>). It is the same
-soft ceiling — checked before each provider call and charged after,
-so every call already in flight when the limit is crossed completes
-and the overshoot is bounded by the calls in flight, one call when
-they are sequential — and it composes with per-invoke
-<code>budgetMiddleware</code> limits; either can stop the work. The other bounds
-are not overshot by parallel calls: <code>modelCallLimitMiddleware</code>, the
-tool-call limit and <code>maxProviderAttempts</code> count a call before it
-starts, and the run deadline cancels the calls in flight
+<code>withBudget(maxTokens = ..., maxCost = ..., pricing = ...) { ... }</code>. Every invoke inside, including parallel children and
+nested scopes, charges one shared meter (nested limits both apply). So does a run started inside with the suspending,
+experimental <code>RunRegistry.start</code>, or through the experimental <code>kaitRuns</code> routes under a <code>withBudget</code> around the request,
+even after the block returned (<code>RunRegistryTest</code>, <code>RunObservationTest</code>).</p>
+<p><code>withBudget</code> is the same soft ceiling. It is checked before each provider call and charged after, so every call already
+in flight when the limit is crossed completes. The overshoot is bounded by the calls in flight, one call when they are
+sequential. It composes with per-invoke <code>budgetMiddleware</code> limits, and either can stop the work.</p>
+<p>Both count what a failed attempt is known to have used. That is the usage the provider reported before it broke, or with
+an answer that came after the run was cancelled. Otherwise it is an estimate, when the attempt had begun to answer or a
+timeout or a cancellation cut it off. An attempt the provider refused, or that never reached it, counts nothing. A retry
+is checked against the budgets again before it is sent (<code>FailedAttemptBudgetTest</code>, <code>BlockingCancelTest</code>).</p>
+<p>Parallel calls do not overshoot the other bounds. <code>modelCallLimitMiddleware</code>, the tool-call limit and
+<code>maxProviderAttempts</code> count a call before it starts, and the run deadline cancels the calls in flight
 (<code>ParallelCallBoundsTest</code>).</p>
-<p>The input guardrail checks the latest user message once, before the
-first model call; a tripwire throws and saves nothing to history. In
-an experimental run scope, which starts with no user message, it checks the latest
-user message of each model port call instead, each distinct text
-once per scope.
-The output guardrail checks every final answer (responses that call
-tools are skipped) and is never retried. Under <code>invoke</code> a blocked
-answer is never returned. Under <code>stream()</code> the check runs after the
-response is complete, so its tokens were already delivered: the
-flow then throws instead of emitting <code>Completed</code>. If a client must
-never see blocked text, set the experimental <code>streamOnlyAcceptedText = true</code>: text is
-held until the check passes, so a blocked answer sends no <code>Token</code>.
-Exception messages name the
-guardrail and your reason, never the checked text.
-A model call that a tool or middleware makes with the experimental <code>KaitRun.callModel</code>
-skips every <code>wrapModelCall</code> middleware, so the guardrails, listeners
-and <code>budgetMiddleware</code>'s pre-call check never see it.</p>
+<p>The input guardrail checks the latest user message once, before the first model call. A tripwire throws and saves nothing
+to history. An experimental run scope starts with no user message, so there the guardrail checks the latest user message
+of each model port call instead, each distinct text once per scope.</p>
+<p>The output guardrail checks every final answer (responses that call tools are skipped) and is never retried. Under
+<code>invoke</code>, a blocked answer is never returned. Under <code>stream()</code>, the check runs after the response is complete, so its
+tokens were already delivered, and the flow then throws instead of emitting <code>Completed</code>. If a client must never see
+blocked text, set the experimental <code>streamOnlyAcceptedText = true</code>. Text is then held until the check passes, so a
+blocked answer sends no <code>Token</code>.</p>
+<p>Exception messages name the guardrail and your reason, never the checked text. A model call that a tool or middleware
+makes with the experimental <code>KaitRun.callModel</code> skips every <code>wrapModelCall</code> middleware, so the guardrails, listeners and
+<code>budgetMiddleware</code>'s pre-call check never see it.</p>
 <h3 id="tool-timeouts-output-limits-and-write-checks">Tool timeouts, output limits, and write checks<a class="headerlink" href="#tool-timeouts-output-limits-and-write-checks" title="Permanent link">&para;</a></h3>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/ToolLimits.kt#tool-limits -->
 <div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">agent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
@@ -2265,80 +3506,132 @@ and <code>budgetMiddleware</code>'s pre-call check never see it.</p>
 <span class="w">    </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>These limits act at the tool boundary. A timed-out tool is
-cancelled and the model receives an error result it can react to
-(<code>onTimeout = ToolTimeoutBehavior.Throw</code> fails the run with
-<code>ToolTimeoutException</code> instead). A result the handler returned just as
-the limit ended is kept. For a write tool that had not returned, the
-outcome is unknown either way: <code>Throw</code> surfaces
-<code>UnknownToolOutcomeException</code> (KAIT-E123) and the error result
-carries <code>outcome = Unknown</code>, telling the model not to retry under
-a new identity. Cancellation is cooperative, so
-blocking code must be interruptible, and side effects that already
-happened are not undone. The run <code>timeout</code> still bounds the whole
-invoke and surfaces as <code>KaitTimeoutException</code>. Name the tools in
-<code>perTool</code> as they are registered: middleware cannot see an agent's
-tools when it is built, so an entry that matches no tool is not refused
-there. The first call of a tool without an entry logs one WARN naming
-the entries that match no tool offered to the model or called so far.
-The output limit
-trims the result the model sees after the tool returns, with a
-notice asking for a narrower request; it does not bound what the
-tool fetches, and <code>onOverflow = ToolOutputOverflow.ErrorResult</code>
-replaces oversized output with an error result. Error results are
-always truncated, in both modes, and the truncation notice itself
-can push the text past <code>maxChars</code>. A write tool whose call completed
-is never turned into an error: in both modes its result stays
-successful (<code>outcome = Completed</code>), truncated (<code>Truncate</code>) or replaced
-(<code>ErrorResult</code>) by a notice that the write completed and its output
-was too large, and neither notice nor a truncated write error asks
-the model to call the tool again (<code>ToolOutputLimitMiddlewareTest</code>).</p>
-<p>The gate, not middleware, is the authorization boundary: a
-<code>wrapToolCall</code> can short-circuit a call it was allowed to see, but
-it can never approve a call the gate denied. The full gate runs where
-the agent runs the call: in the loop and on an experimental run scope's ports. A
-tool called outside them, through the experimental <code>List&lt;Tool&gt;.asUnmanagedPort(...)</code>
-or a <code>ManagedTool</code> from <code>buildManaged</code> (both experimental; kait-mcp's export uses them),
-gets its own <code>allow</code> check and idempotency key but no
-<code>restrictTools</code> rule, and no middleware.
-Argument decoding is lenient about scalar types: a JSON number or
-boolean sent for a string field reaches the handler as its text form,
-and a numeric string sent for a number field is parsed, so validate
-values that matter in the write check. A <code>writeTool</code> must pass <code>allow</code>, which receives the decoded input
-and the run context and returns <code>ToolDecision.Allow</code> or
-<code>ToolDecision.Deny(reason)</code>. A rule for every tool goes on the
-agent: <code>restrictTools("name") { request, context -&gt; ToolDecision.Allow }</code>.
-Both run in the core gate before any <code>wrapToolCall</code> middleware: the
-tool's own <code>allow</code> first, then each <code>restrictTools</code> rule in
-registration order, and the first <code>Deny</code> stops the call. A denied
-call never runs and never reaches <code>wrapToolCall</code> (a caching
-middleware cannot answer it, and <code>toolCallLimitMiddleware</code> does not
-count it; <code>onToolRejected</code> hooks still observe it), and the model sees <code>Error: tool call denied: &lt;reason&gt;</code>;
-with <code>throwOnToolError = true</code> the run fails with
-<code>ToolDeniedException</code> instead. An <code>allow</code> or rule that throws
-denies the call. <code>allow</code> is a <code>suspend</code> function, so it can ask a
-person and wait for the answer; the wait counts against the run
-<code>timeout</code> (120 seconds by default), and <code>toolTimeoutMiddleware</code>
-does not bound that wait. <code>invoke</code> and <code>stream</code> cannot be paused,
-stored, and continued later; the experimental turns of <code>start</code> and
-<code>resume</code> can, for a write tool declared with <code>requireApproval</code>
-(<a href="../approval-in-the-loop/">approval in the loop</a>), and in a run scope
-the experimental durable step (docs/durable-steps.md) is the
-resumable boundary. Side-effecting
-tools can dedupe retried runs on a key derived from the call
-(<code>ToolCallRequest.idempotencyKey</code>); under <code>WriteRepeat.NewWrite</code> the key is the
-operation id, which changes with every <code>invoke</code> or <code>stream</code> call and
-repeats whenever a run id is reused (see
-<a href="#when-a-write-can-run-twice">When a write can run twice</a>).</p>
+<p>These limits act at the tool boundary. A timed-out tool is cancelled, and the model receives an error result it can react
+to. <code>onTimeout = ToolTimeoutBehavior.Throw</code> fails the run with <code>ToolTimeoutException</code> instead. A result the handler
+returned just as the limit ended is kept.</p>
+<p>For a write tool that had not returned, the outcome is unknown either way. <code>Throw</code> surfaces <code>UnknownToolOutcomeException</code>
+(KAIT-E123), and the error result carries <code>outcome = Unknown</code> and tells the model not to retry under a new identity.
+Cancellation is cooperative, so blocking code must be interruptible, and side effects that already happened are not
+undone. The run <code>timeout</code> still bounds the whole invoke and surfaces as <code>KaitTimeoutException</code>.</p>
+<p>Name the tools in <code>perTool</code> as they are registered. Middleware cannot see an agent's tools when it is built, so an entry
+that matches no tool is not refused there. The first call of a tool without an entry logs one WARN naming the entries
+that match no tool offered to the model or called so far.</p>
+<p>An agent already sends its model at most <code>maxToolOutputChars</code> of one output, and lets it
+<a href="../guide/tools/#a-long-output">read on</a>. The middleware sets a smaller limit, for all tools or for one, and the model cannot
+read on in what it cut.</p>
+<p>The output limit trims the result the model sees after the tool returns, with a notice that asks for a narrower request.
+It does not bound what the tool fetches. <code>onOverflow = ToolOutputOverflow.ErrorResult</code> replaces oversized output with an
+error result. Error results are always truncated, in both modes, and the truncation notice itself can push the text past
+<code>maxChars</code>.</p>
+<p>A write tool whose call completed is never turned into an error. In both modes its result stays successful
+(<code>outcome = Completed</code>). It is truncated (<code>Truncate</code>), or replaced (<code>ErrorResult</code>) by a notice that the write completed
+and its output was too large. Neither notice nor a truncated write error asks the model to call the tool again
+(<code>ToolOutputLimitMiddlewareTest</code>).</p>
+<p>A handler that blocks its thread, as a JDBC or a blocking HTTP call does, runs to its end after a cancellation. Only then
+does the run stop, and it starts nothing after it (<code>BlockingCancelTest</code>). To have a cancellation or a timeout interrupt
+the thread, run such a call in <code>runInterruptible(Dispatchers.IO)</code>:</p>
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/BlockingHandler.kt#interruptible-handler -->
+<div class="highlight"><pre><span></span><code><span class="kd">fun</span><span class="w"> </span><span class="nf">invoiceAgent</span><span class="p">(</span><span class="n">chatModel</span><span class="p">:</span><span class="w"> </span><span class="n">ChatModel</span><span class="p">,</span><span class="w"> </span><span class="n">ledger</span><span class="p">:</span><span class="w"> </span><span class="n">Ledger</span><span class="p">)</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">chatModel</span>
+<span class="w">    </span><span class="n">tools</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="n">writeTool</span><span class="o">&lt;</span><span class="n">Invoice</span><span class="o">&gt;</span><span class="p">(</span>
+<span class="w">            </span><span class="s">"book_invoice"</span><span class="p">,</span>
+<span class="w">            </span><span class="s">"Book an invoice in the ledger"</span><span class="p">,</span>
+<span class="w">            </span><span class="n">allow</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">input</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">                </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">ledger</span><span class="p">.</span><span class="na">isOpen</span><span class="p">(</span><span class="n">input</span><span class="p">.</span><span class="na">id</span><span class="p">))</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Allow</span>
+<span class="w">                </span><span class="k">else</span><span class="w"> </span><span class="n">ToolDecision</span><span class="p">.</span><span class="na">Deny</span><span class="p">(</span><span class="s">"the invoice is closed"</span><span class="p">)</span>
+<span class="w">            </span><span class="p">},</span>
+<span class="w">            </span><span class="n">idempotencyKey</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">input</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="w"> </span><span class="o">-&gt;</span><span class="w"> </span><span class="s">"book:</span><span class="si">${</span><span class="n">input</span><span class="p">.</span><span class="na">id</span><span class="si">}</span><span class="s">"</span><span class="w"> </span><span class="p">},</span>
+<span class="w">        </span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">input</span><span class="p">,</span><span class="w"> </span><span class="n">_</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="w"> </span><span class="o">-&gt;</span>
+<span class="w">            </span><span class="n">runInterruptible</span><span class="p">(</span><span class="n">Dispatchers</span><span class="p">.</span><span class="na">IO</span><span class="p">)</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">ledger</span><span class="p">.</span><span class="na">book</span><span class="p">(</span><span class="n">input</span><span class="p">.</span><span class="na">id</span><span class="p">,</span><span class="w"> </span><span class="n">key</span><span class="p">)</span><span class="w"> </span><span class="p">}</span>
+<span class="w">        </span><span class="p">}</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+<p>A write interrupted this way has an unknown outcome, because the ledger may have booked it. A driver that ignores the
+interrupt still runs to its end, so give it a timeout of its own as well, such as JDBC's <code>setQueryTimeout</code>.</p>
+<p>The gate, not middleware, is the authorization boundary. A <code>wrapToolCall</code> can short-circuit a call it was allowed to see,
+but it can never approve a call the gate denied.</p>
+<p>A <code>writeTool</code> must pass <code>allow</code>, which receives the decoded input and the run context and returns <code>ToolDecision.Allow</code> or
+<code>ToolDecision.Deny(reason)</code>. A rule for every tool goes on the agent:
+<code>restrictTools("name") { request, context -&gt; ToolDecision.Allow }</code>. Both run in the core gate before any <code>wrapToolCall</code>
+middleware: the tool's own <code>allow</code> first, then each <code>restrictTools</code> rule in registration order. The first <code>Deny</code> stops
+the call, and an <code>allow</code> or rule that throws denies the call.</p>
+<p>A denied call never runs and never reaches <code>wrapToolCall</code>, so a caching middleware cannot answer it, and
+<code>toolCallLimitMiddleware</code> does not count it. <code>onToolRejected</code> hooks still observe it. The model sees
+<code>Error: tool call denied: &lt;reason&gt;</code>. With <code>throwOnToolError = true</code>, the run fails with <code>ToolDeniedException</code> instead.</p>
+<p>Argument decoding is lenient about scalar types. A JSON number or boolean sent for a string field reaches the handler as
+its text form, and a numeric string sent for a number field is parsed. Validate values that matter in the write check.</p>
+<p>The full gate runs where the agent runs the call: in the loop and on an experimental run scope's ports. A tool called
+outside them gets its own <code>allow</code> check and idempotency key, but no <code>restrictTools</code> rule and no middleware. That is a
+call through the experimental <code>List&lt;Tool&gt;.asUnmanagedPort(...)</code> or a <code>ManagedTool</code> from <code>buildManaged</code> (both
+experimental; kait-mcp's export uses them).</p>
+<p><code>allow</code> is a <code>suspend</code> function, so it can ask a person and wait for the answer. The wait counts against the run
+<code>timeout</code> (120 seconds by default), and <code>toolTimeoutMiddleware</code> does not bound that wait. <code>invoke</code> and <code>stream</code> cannot be
+paused, stored, and continued later. The experimental turns of <code>start</code> and <code>resume</code> can, for a write tool declared with
+<code>requireApproval</code> (<a href="../guide/approval/">approval by a person</a>). In a run scope, the experimental
+<a href="../durable-steps/">durable step</a> is the resumable boundary.</p>
+<p>Side-effecting tools can dedupe retried runs on a key derived from the call (<code>ToolCallRequest.idempotencyKey</code>). Under
+<code>WriteRepeat.NewWrite</code> the key is the operation id, which changes with every <code>invoke</code> or <code>stream</code> call and repeats
+whenever a run id is reused (see <a href="#when-a-write-can-run-twice">When a write can run twice</a>).</p>
+<h3 id="files-a-tool-keeps">Files a tool keeps<a class="headerlink" href="#files-a-tool-keeps" title="Permanent link">&para;</a></h3>
+<p>A tool that hands a file over with the experimental <code>toolFile</code> (<a href="../guide/files/">Files</a>) adds a second thing to keep
+beside the run: the bytes. What is kept, where, and for how long:</p>
+<table>
+<thead>
+<tr>
+<th>What</th>
+<th>Where</th>
+<th>Until</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The part that names a file: id, length, type, name, run</td>
+<td>In the tool's output: the conversation's history, the stored step of the call, the turn's state</td>
+<td>The conversation and the run are deleted. It holds no bytes. A part outlives its file: it records that a file was made, not that it is kept</td>
+</tr>
+<tr>
+<td>The bytes, an agent without an execution store</td>
+<td><code>InMemoryFileStore</code>, 256 MiB by default</td>
+<td>The store is over its size, when the files of ended runs go, the longest ended first; or the process ends</td>
+</tr>
+<tr>
+<td>The bytes, an agent with a <code>JdbcExecutionStore</code></td>
+<td>The file tables of that database</td>
+<td><code>deleteFinishedRuns</code> deletes the run. Nothing deletes a run before you call it</td>
+</tr>
+<tr>
+<td>The bytes, <code>fileStore = ...</code> of your own</td>
+<td>Your storage</td>
+<td><code>deleteUnnamedFiles</code> finds the run gone</td>
+</tr>
+<tr>
+<td>A file no result names: its call failed after the save, or the process stopped</td>
+<td>The same store</td>
+<td><code>deleteUnnamedFiles</code>, once its run is finished or gone</td>
+</tr>
+</tbody>
+</table>
+<p>Schedule two calls, in this order, with every store that is not in memory: <code>deleteFinishedRuns(before)</code> and then
+<code>deleteUnnamedFiles(executionStore, fileStore, savedBefore)</code>, each again while it returns its <code>limit</code>
+(<a href="../guide/files/#how-long-a-file-is-kept">How long a file is kept</a>). The first sets how long a download works: a file
+never outlives its run, so a product that offers last month's files keeps last month's runs, or copies the files out.
+The second costs one <code>loadRun</code> for each run that has files older than <code>savedBefore</code>; it was not measured.</p>
+<p>Size the storage from <code>maxFileBytesPerRun</code> (64 MiB by default) times the runs you keep, and lower <code>maxFileBytes</code>
+(16 MiB), <code>maxFilesPerRun</code> (32) and <code>maxFileBytesPerRun</code> to what your tools make; none of the three defaults was
+measured as a need. The two limits of a run count the files the run names, also after a resume: a turn resumed in
+another process starts from the files its stored steps and state name. A file over a limit is an error result for the model, and nothing of it is kept.</p>
+<p>Kait serves no file. Your download route checks its caller, passes the owner to <code>openFile</code>, and sends the stream as an
+attachment with <code>X-Content-Type-Options: nosniff</code>: the name and the media type of a part are what a tool said, and a
+model can make a tool write HTML.</p>
 <h3 id="tool-retry">Tool retry<a class="headerlink" href="#tool-retry" title="Permanent link">&para;</a></h3>
-<p><code>retry = ToolRetryPolicy.Transient(maxAttempts, initialBackoff)</code> on
-<code>readTool</code> or <code>writeTool</code> retries a failed call within the same tool
-call: up to <code>maxAttempts</code> attempts including the first (default 3).
-Before retry n (from 1) it waits a time drawn evenly from the upper
-half of a window that starts at <code>initialBackoff</code> (default 200 ms) and
-doubles, at most 5 s or <code>initialBackoff</code> when that is longer: by
-default 100 to 200 ms, then 200 to 400 ms, up to 2.5 to 5 s. Without
-it a tool runs once (<code>ToolRetryPolicy.Never</code>).</p>
+<p>To retry a failed call within the same tool call, pass <code>retry = ToolRetryPolicy.Transient(maxAttempts, initialBackoff)</code>
+to <code>readTool</code> or <code>writeTool</code>. It makes up to <code>maxAttempts</code> attempts including the first (default 3). Without it, a tool
+runs once (<code>ToolRetryPolicy.Never</code>).</p>
+<p>Before retry n (from 1), the wait is drawn evenly from the upper half of a window. The window starts at <code>initialBackoff</code>
+(default 200 ms) and doubles, to at most 5 s, or <code>initialBackoff</code> when that is longer. By default that is 100 to 200 ms,
+then 200 to 400 ms, up to 2.5 to 5 s.</p>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/ToolRetry.kt#tool-retry -->
 <div class="highlight"><pre><span></span><code><span class="kd">val</span><span class="w"> </span><span class="nv">retryingAgent</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">createAgent</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">openAi</span><span class="p">(</span><span class="s">"gpt-6-luna"</span><span class="p">,</span><span class="w"> </span><span class="n">reasoningEffort</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">"none"</span><span class="p">)</span>
@@ -2362,35 +3655,25 @@ it a tool runs once (<code>ToolRetryPolicy.Never</code>).</p>
 <span class="p">}</span>
 </code></pre></div>
 <ul>
-<li>Every attempt sends the same idempotency key, the one the tool
-  derives, so the other system can tell a retry from a new write.
-  A write tool with a retry policy needs a key function: registering
-  one with <code>repeat = WriteRepeat.NewWrite</code> fails with
-  <code>KaitConfigurationException</code> KAIT-E209, because any attempt may have
-  taken effect.</li>
-<li>A handler exception is retried, including a <code>ToolException</code>, which
-  says the attempt had no effect, and an attempt that ran past
-  its <code>toolCallTimeout</code> or the tool's own <code>timeout</code> (KAIT-E113). A denial, a configuration error,
-  invalid arguments, an <code>UnknownToolOutcomeException</code> the handler
-  throws, cancellation (a timeout the handler ran into itself
-  included), fatal JVM errors and a failure the provider retry also
-  never repeats (protocol, certificate, interrupted I/O other than a
-  socket timeout) are never retried.</li>
-<li>When the last attempt of a write fails with anything but a
-  <code>ToolException</code>, the call ends <code>Unknown</code> (KAIT-E123): reconcile by
-  the key before trying again. So does a write whose last attempt
-  threw <code>ToolException</code> after an earlier attempt failed some other
-  way: the <code>ToolException</code> says only that its own attempt did
-  nothing, and the earlier one may have landed. A write ends <code>Failed</code>
-  only when every attempt threw <code>ToolException</code>.</li>
-<li>A write that a <code>wrapToolCall</code> middleware left running, because it
-  returned or threw before the handler did, has ended <code>Unknown</code>: no
-  further attempt is scheduled, and one that was waiting, or whose start
-  was being recorded, does not run (<code>LeftBehindWriteTest</code>).</li>
-<li>The retries happen inside the tool call, so <code>wrapToolCall</code>
-  middleware, <code>toolCallLimitMiddleware</code> and listeners see one call
-  however many attempts it took. They are separate from the
-  provider retries (<code>maxRetries</code>) above.</li>
+<li>Every attempt sends the same idempotency key, the one the tool derives, so the other system can tell a retry from a new
+  write. A write tool with a retry policy needs a key function, because any attempt may have taken effect. Registering
+  one with <code>repeat = WriteRepeat.NewWrite</code> fails with <code>KaitConfigurationException</code> KAIT-E209.</li>
+<li>A handler exception is retried. That includes a <code>ToolException</code>, which says the attempt had no effect, and an attempt
+  that ran past its <code>toolCallTimeout</code> or the tool's own <code>timeout</code> (KAIT-E113).</li>
+<li>These are never retried: a denial, a configuration error, invalid arguments, an <code>UnknownToolOutcomeException</code> the
+  handler throws, cancellation (a timeout the handler ran into itself included), fatal JVM errors, and a failure the
+  provider retry also never repeats (protocol, certificate, interrupted I/O other than a socket timeout).</li>
+<li>When the last attempt of a write fails with anything but a <code>ToolException</code>, the call ends <code>Unknown</code> (KAIT-E123).
+  Reconcile by the key before you try again.</li>
+<li>A write whose last attempt threw <code>ToolException</code> after an earlier attempt failed some other way also ends <code>Unknown</code>.
+  The <code>ToolException</code> says only that its own attempt did nothing, and the earlier one may have landed. A write ends
+  <code>Failed</code> only when every attempt threw <code>ToolException</code>.</li>
+<li>A write that a <code>wrapToolCall</code> middleware left running, because it returned or threw before the handler did, has ended
+  <code>Unknown</code>. No further attempt is scheduled, and one that was waiting, or whose start was being recorded, does not run
+  (<code>LeftBehindWriteTest</code>).</li>
+<li>The retries happen inside the tool call, so <code>wrapToolCall</code> middleware, <code>toolCallLimitMiddleware</code> and listeners see one
+  call however many attempts it took. They are separate from the
+  <a href="#time-limits-and-retries">provider retries</a> (<code>maxRetries</code>).</li>
 </ul>
 <h3 id="run-observability">Run observability<a class="headerlink" href="#run-observability" title="Permanent link">&para;</a></h3>
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/observability/Metrics.kt#metrics-listener -->
@@ -2413,51 +3696,40 @@ it a tool runs once (<code>ToolRetryPolicy.Never</code>).</p>
 <span class="w">    </span><span class="n">middleware</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="n">use</span><span class="p">(</span><span class="n">listenerMiddleware</span><span class="p">(</span><span class="n">MetricsListener</span><span class="p">()))</span><span class="w"> </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p><code>AgentListener</code> has four no-op callbacks: <code>onRunStart</code>,
-<code>onModelCall</code>, <code>onToolCall</code>, and <code>onRunEnd</code>, which also runs when the
-run fails; <code>RunSummary.end</code> is <code>RunEnd.Completed</code>, <code>Failed(error)</code>,
-or <code>Cancelled</code>. Every record carries the <code>runId</code>, so records of
-concurrent runs can be told apart, and <code>ToolCallRecord.outcome</code> says
-how a tool call ended (<code>Completed</code>, <code>Failed</code>, <code>Rejected</code>, <code>Cancelled</code>
-or <code>Unknown</code>). Middleware <code>afterAgent { state, end, context -&gt; ... }</code> sees
-the same <code>RunEnd</code>; state replacements are adopted only on completion. Each model call is recorded once, with its duration, usage,
-and error. The built-in retries run inside that call: an attempt that
-fails and is retried successfully is not recorded on its own;
-<code>call.attempts</code> counts the provider attempts behind the call
-(retries and the final attempt included), and the duration covers
-every attempt. Listeners observe
-only. Callbacks run inline, so keep them fast; a listener failure
-never changes the run (it goes to <code>onListenerError</code>, and on a failed
-call it is also attached to the original error as suppressed) unless
-you pass <code>onListenerFailure = ListenerFailureBehavior.Throw</code> for a
-mandatory audit sink. Cancellation always propagates and is not
-recorded as a failed model call or a failed read; <code>onRunEnd</code> still
-reports <code>RunEnd.Cancelled</code>. The run <code>timeout</code> is a failure, not a
-cancellation: a model call it cuts off is recorded as failed, with
-the <code>TimeoutCancellationException</code> as its error, a read it cuts off is
-recorded as <code>Cancelled</code>, and <code>onRunEnd</code> and <code>afterAgent</code> see
-<code>RunEnd.Failed</code> with a <code>KaitTimeoutException</code>. A write that either of
-them cuts off is recorded as <code>Unknown</code>, because it may have taken
-effect. A write with a step of its own, as in a turn, keeps its known
-outcome when its handler had already ended and that end was recorded.
-For a write whose end an execution store keeps, in its step or in the
-run's record, <code>onToolCall</code> is called once that end is recorded, and the
-outcome is <code>Unknown</code> when the store did not take it; <code>duration</code> does not
-include the recording. It is <code>Unknown</code> too for a write, or a call after
-approval, whose start may be stored although recording it failed. When a
-middleware inside the listener throws after it called a write's handler,
-the record has the outcome that the write's <code>ToolFinished</code> event has:
-<code>Completed</code> once the handler returned, with the exception in <code>error</code>. A
-read whose middleware fails that way is <code>Failed</code>
+<p><code>AgentListener</code> has four no-op callbacks: <code>onRunStart</code>, <code>onModelCall</code>, <code>onToolCall</code>, and <code>onRunEnd</code>, which also runs when
+the run fails. <code>RunSummary.end</code> is <code>RunEnd.Completed</code>, <code>Failed(error)</code>, or <code>Cancelled</code>. Middleware
+<code>afterAgent { state, end, context -&gt; ... }</code> sees the same <code>RunEnd</code>, and state replacements are adopted only on
+completion. Every record carries the <code>runId</code>, so you can tell records of concurrent runs apart.</p>
+<p>Listeners observe only. Callbacks run inline, so keep them fast. A listener failure never changes the run unless you pass
+<code>onListenerFailure = ListenerFailureBehavior.Throw</code>, for a mandatory audit sink. The failure goes to <code>onListenerError</code>,
+and on a failed call it is also attached to the original error as suppressed. A listener that is told of a call that
+failed, or whose run is over, is stopped after 10 seconds.</p>
+<p>Each model call is recorded once, with its duration, usage, and error. The built-in retries run inside that call, so an
+attempt that fails and is retried successfully is not recorded on its own. <code>call.attempts</code> counts the provider attempts
+behind the call (retries and the final attempt included), and the duration covers every attempt.</p>
+<p><code>ToolCallRecord.outcome</code> says how a tool call ended (<code>Completed</code>, <code>Failed</code>, <code>Rejected</code>, <code>Cancelled</code> or <code>Unknown</code>). It is
+the outcome the call's <code>ToolFinished</code> event has.</p>
+<p>Cancellation always propagates and is not recorded as a failed model call or a failed read. <code>onRunEnd</code> still reports
+<code>RunEnd.Cancelled</code>. The run <code>timeout</code> is a failure, not a cancellation:</p>
+<ul>
+<li>A model call it cuts off is recorded as failed, with the <code>TimeoutCancellationException</code> as its error.</li>
+<li>A read it cuts off is recorded as <code>Cancelled</code>.</li>
+<li><code>onRunEnd</code> and <code>afterAgent</code> see <code>RunEnd.Failed</code> with a <code>KaitTimeoutException</code>.</li>
+</ul>
+<p>A started write that a cancellation or the <code>timeout</code> cuts off is recorded as <code>Unknown</code>, because it may have taken effect,
+and one whose handler was not called yet as <code>Cancelled</code>. A write with a step of its own, as in a turn, keeps its known
+outcome when its handler had already ended and that end was recorded.</p>
+<p><code>onToolCall</code> is called after every <code>wrapToolCall</code> middleware returned, those outside the listener too. Where an execution
+store keeps how the call ended, it is called once that end is recorded, and <code>duration</code> does not include the recording.
+The outcome is <code>Unknown</code> for a write, or a call after approval, whose end the store did not take, or whose start may be
+stored although recording it failed. When a middleware throws after a write's handler returned, the outcome is
+<code>Completed</code>, with the exception in <code>error</code>. A read whose middleware fails that way is <code>Failed</code>
 (<code>ListenerCutOffToolTest</code>).</p>
-<p>To see afterwards what one run did, a turn or a run scope that an
-execution store keeps, print its run record,
-<code>store.runRecord(runId)</code>: what may have landed, and what to do next
-(<a href="../durable-steps/#what-happened-to-this-run">what happened to this run</a>).</p>
-<p>To send runs, model calls and tool calls to OpenTelemetry as spans
-without content, pass <code>openTelemetryListener</code> (experimental,
-unpublished <code>kait-otel</code>) to <code>listenerMiddleware</code>: see
-<a href="../guide/tracing/">Tracing with OpenTelemetry</a>.</p>
+<p>To see afterwards what one run did, print its run record, <code>store.runRecord(runId)</code>: what may have landed, and what to do
+next (<a href="../durable-steps/#what-happened-to-this-run">What happened to this run?</a>). The run is a turn or a run scope that an
+execution store keeps.</p>
+<p>To send runs, model calls and tool calls to OpenTelemetry as spans without content, pass <code>openTelemetryListener</code>
+(experimental, in <code>kait-otel</code>) to <code>listenerMiddleware</code>. See <a href="../guide/tracing/">Tracing with OpenTelemetry</a>.</p>
 <p>Kait also logs through the SLF4J API, with no binding of its own, so
 the lines go wherever the application's logging sends them. Each line
 names the run id when it is known and the KAIT code when there is
@@ -2465,13 +3737,10 @@ one. Kait writes no message text, tool arguments or results, headers,
 API keys or idempotency keys into the line itself. Most WARN and ERROR
 lines also attach the exception, which is logged with its own message:</p>
 <ul>
-<li>The message of KAIT-E123 contains the write's idempotency key, since
-  that is what you ask the other system about. If your key function
-  builds keys from customer data, such as a customer number or an email
-  address, that data reaches your logs. Build the key from an opaque id
-  instead, or from a keyed hash (HMAC) of that data, which stays the same
-  when the request is repeated; otherwise protect these logs as customer
-  data.</li>
+<li>The message of KAIT-E123 contains the write's idempotency key, because that is what you ask the other system about. If
+  your key function builds keys from customer data, such as a customer number or an email address, that data reaches your
+  logs. Build the key from an opaque id instead, or from a keyed hash (HMAC) of that data, which stays the same when the
+  request is repeated. Otherwise protect these logs as customer data.</li>
 <li>An exception of your own code, of the database driver or with a
   provider's error text in it says what its author wrote, which can
   quote an argument. <code>openAi(...)</code> removes its API key from a provider's
@@ -2509,8 +3778,18 @@ lines also attach the exception, which is logged with its own message:</p>
 </tr>
 <tr>
 <td>WARN</td>
+<td><code>dev.ryvn.kait.core.ToolCalls</code></td>
+<td>The model asked to read on in a cut output, and the execution store does not read the outputs it keeps (KAIT-E251)</td>
+</tr>
+<tr>
+<td>WARN</td>
 <td><code>dev.ryvn.kait.core.DurableSteps</code></td>
 <td>The block of a durable step with a <code>retry</code> policy failed on every attempt, so the step stays started; the cause is attached</td>
+</tr>
+<tr>
+<td>WARN</td>
+<td><code>dev.ryvn.kait.core.DurableSteps</code></td>
+<td>The block of a read step with a <code>retry</code> policy failed on every attempt, so the step is recorded as failed; the cause is attached</td>
 </tr>
 <tr>
 <td>WARN</td>
@@ -2551,59 +3830,121 @@ lines also attach the exception, which is logged with its own message:</p>
 <span class="w">    </span><span class="p">}</span>
 <span class="p">}</span>
 </code></pre></div>
-<p>Before each model call, if the estimated history reaches
-<code>triggerTokens</code>, older messages are replaced by one summary and at
-least the last <code>keepMessages</code> (default 20) are kept, starting at a user
-message so tool calls stay paired with their results. The summary
-comes from the model you pass explicitly; it is never streamed as
-tokens, its usage is added to the run, and the compacted history is
-what the checkpointer saves. The summary request holds at most
-<code>triggerTokens</code> estimated tokens of history, so a history that is far
-over the trigger does not overflow the summary model: the oldest
-messages over that are left out, an earlier summary last, and one WARN
-line says how many. The experimental overload with
-<code>maxSummaryInputTokens</code> sets another bound, for a summary model with a
-smaller context window. A summary call that fails fails the run
-and leaves stored history untouched. So does a summary that is empty, was
-cut off at the output limit or was stopped by a content filter
-(KAIT-E301): raise the summary model's output limit, lower
-<code>maxSummaryInputTokens</code>, or pass another model. A summary whose finish
-reason is <code>Unknown</code> is used. The summary call goes through
-the experimental <code>KaitRun.callModel</code>, so the agent's <code>maxRetries</code>, <code>modelCallTimeout</code>,
-<code>maxProviderAttempts</code> and <code>withBudget</code> apply and <code>providerAttempts</code>
-counts it; an attempt over <code>modelCallTimeout</code> is retried, then the
-run throws <code>KaitTimeoutException</code> with <code>perModelCall = true</code>. If the kept messages alone are
-still over the trigger, the run does not compact again while it
-stays over; it compacts again once history drops under and grows
-back. Token counts are estimates (<code>TokenEstimator.Approximate</code> by
-default); pass your own <code>estimator</code> for an exact tokenizer.</p>
+<p>Before each model call, if the estimated history reaches <code>triggerTokens</code>, one summary replaces the older messages. At
+least the last <code>keepMessages</code> (default 20) are kept, starting at a user message so that tool calls stay paired with their
+results. Token counts are estimates (<code>TokenEstimator.Approximate</code> by default). For an exact tokenizer, pass your own
+<code>estimator</code>.</p>
+<p>The summary comes from the model you pass explicitly. It is never streamed as tokens, its usage is added to the run, and
+the compacted history is what the checkpointer saves.</p>
+<p>The summary request holds at most <code>triggerTokens</code> estimated tokens of history, so a history that is far over the trigger
+does not overflow the summary model. The oldest messages over that are left out, an earlier summary last, and one WARN
+line says how many. The experimental overload with <code>maxSummaryInputTokens</code> sets another bound, for a summary model with a
+smaller context window.</p>
+<p>A summary call that fails fails the run and leaves stored history untouched. So does a summary that is empty, was cut off
+at the output limit or was stopped by a content filter (KAIT-E301). For those, raise the summary model's output limit,
+lower <code>maxSummaryInputTokens</code>, or pass another model. A summary whose finish reason is <code>Unknown</code> is used.</p>
+<p>The summary call goes through the experimental <code>KaitRun.callModel</code>, so the agent's <code>maxRetries</code>, <code>modelCallTimeout</code>,
+<code>maxProviderAttempts</code> and <code>withBudget</code> apply and <code>providerAttempts</code> counts it. An attempt over <code>modelCallTimeout</code> is
+retried, then the run throws <code>KaitTimeoutException</code> with <code>perModelCall = true</code>.</p>
+<p>If the kept messages alone are still over the trigger, the run does not compact again while it stays over. It compacts
+again after history drops under the trigger and grows back.</p>
+<h2 id="what-a-call-returns">What a call returns<a class="headerlink" href="#what-a-call-returns" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Field</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>AgentResult</code> (<code>invoke</code>)</td>
+<td><code>text</code></td>
+<td>Final answer, after <code>afterModel</code> and <code>afterAgent</code> hooks</td>
+</tr>
+<tr>
+<td></td>
+<td><code>messages: List&lt;Message&gt;</code></td>
+<td>Loaded history plus this run, without system prompts</td>
+</tr>
+<tr>
+<td></td>
+<td><code>usage: Usage</code></td>
+<td>Tokens for the run: <code>inputTokens</code>, <code>outputTokens</code>, <code>totalTokens</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>finishReason</code></td>
+<td><code>Stop</code>, <code>Length</code>, <code>ContentFilter</code>, or <code>Unknown</code>; never <code>ToolCalls</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>runId</code>, <code>providerAttempts</code></td>
+<td>Run id; provider requests sent, retries included</td>
+</tr>
+<tr>
+<td><code>ModelResponse</code> (<code>handler</code> result in <code>wrapModelCall</code>)</td>
+<td><code>message: Message.Assistant</code></td>
+<td>One model reply</td>
+</tr>
+<tr>
+<td></td>
+<td><code>usage: Usage?</code></td>
+<td><code>null</code> when the provider reports none</td>
+</tr>
+<tr>
+<td></td>
+<td><code>finishReason</code></td>
+<td><code>Stop</code>, <code>ToolCalls</code>, <code>Length</code>, <code>ContentFilter</code>, or <code>Unknown</code></td>
+</tr>
+<tr>
+<td></td>
+<td><code>refusal: String?</code></td>
+<td>Set on a refusal; the run then throws <code>ModelRefusalException</code></td>
+</tr>
+<tr>
+<td><code>Message.Assistant</code></td>
+<td><code>text</code>, <code>toolCalls: List&lt;ToolCall&gt;</code></td>
+<td><code>ToolCall</code> has <code>id</code>, <code>name</code>, <code>arguments: JsonObject</code>, <code>argumentsError: String?</code></td>
+</tr>
+<tr>
+<td><code>AgentEvent.Completed</code></td>
+<td><code>text</code>, <code>usage</code>, <code>finishReason</code></td>
+<td>Nothing else from <code>AgentResult</code></td>
+</tr>
+</tbody>
+</table>
+<p>If the provider truncates output (<code>finishReason = Length</code>), plain <code>invoke</code> returns the partial text with
+<code>result.finishReason == FinishReason.Length</code>. Check it before you treat the text as complete. The tool calls of a reply
+that ended with <code>Length</code> are not executed, and the model gets an error result instead. No other finish reason marks a
+reply as cut off, and a call that a strategy of your own builds from a cut-off reply runs
+(<a href="../limitations/#tools-and-concurrency">limitations</a>). Where a typed answer is expected, a reply cut by a content filter
+<a href="../guide/structured-output/#how-the-reply-is-checked">ends the run</a>.</p>
 <h2 id="when-a-write-can-run-twice">When a write can run twice<a class="headerlink" href="#when-a-write-can-run-twice" title="Permanent link">&para;</a></h2>
-<p>Kait does not guarantee that a write tool runs at most once. It hands the handler an
-idempotency key (<code>writeTool(...) { input, context, key -&gt; }</code>) so the
-other system can tell a repeat from a new write; only that system can
-make the effect happen once.</p>
-<p>Every write tool chooses its key. <code>idempotencyKey = { input, context
--&gt; ... }</code> derives it from the call, so it depends only on what you
-derive it from. <code>repeat = WriteRepeat.NewWrite</code> says a repeated
-call is a new write, and Kait keys the call itself: by the operation
-id, <code>&lt;run id&gt;:&lt;step&gt;:&lt;index&gt;</code>, the run id, the model step (from 0) and
-the call's place in that step (from 0), or
-<code>&lt;run id&gt;:&lt;step id&gt;@&lt;version&gt;:&lt;step&gt;:&lt;index&gt;</code> for a call on an
-experimental run scope inside <code>durableStep</code>. A tool called outside a
-run through an experimental <code>ManagedTool</code> from <code>buildManaged</code> under
-<code>WriteRepeat.NewWrite</code> gets <code>external:&lt;name&gt;:&lt;random UUID&gt;</code>, new on every
-call. A tool exported with kait-mcp's <code>kaitTools</code> gets such a key too,
-unless the request carries a key of the form an imported write sends;
-then its key is <code>&lt;name&gt;:&lt;that key&gt;</code>, the same when the caller repeats the
-call. Tools imported with kait-mcp's <code>mcpTools</code> are registered with
-<code>WriteRepeat.NewWrite</code>: an imported write sends a SHA-256 of the
-key Kait hands it, in a run the operation id, as <code>sha256:&lt;hex&gt;</code> in the
-<code>tools/call</code> request's <code>_meta</code> under <code>dev.ryvn.kait/idempotencyKey</code>
-(<code>McpPeerTest</code>), so the run id, which can name the user and tenant,
-never reaches the server.
-That is a Kait convention, not part of MCP, so the server tells a
-repeated call from a new one only if it reads that key, as a tool
-exported with <code>kaitTools</code> does.</p>
+<p>Kait does not guarantee that a write tool runs at most once. It hands the handler an idempotency key
+(<code>writeTool(...) { input, context, key -&gt; }</code>) so that the other system can tell a repeat from a new write. Only that
+system can make the effect happen once.</p>
+<p>Every write tool chooses its key:</p>
+<ul>
+<li><code>idempotencyKey = { input, context -&gt; ... }</code> derives it from the call, so it depends only on what you derive it from.</li>
+<li><code>repeat = WriteRepeat.NewWrite</code> says a repeated call is a new write, and Kait keys the call itself.</li>
+</ul>
+<p>Under <code>WriteRepeat.NewWrite</code>, the key depends on where the call runs:</p>
+<ul>
+<li>In a run, it is the operation id, <code>&lt;run id&gt;:&lt;step&gt;:&lt;index&gt;</code>: the run id, the model step (from 0) and the call's place
+  in that step (from 0).</li>
+<li>On an experimental run scope inside <code>durableStep</code>, it is <code>&lt;run id&gt;:&lt;step id&gt;@&lt;version&gt;:&lt;step&gt;:&lt;index&gt;</code>.</li>
+<li>Outside a run, through an experimental <code>ManagedTool</code> from <code>buildManaged</code>, it is <code>external:&lt;name&gt;:&lt;random UUID&gt;</code>, new on
+  every call.</li>
+<li>For a tool exported with kait-mcp's <code>kaitTools</code>, it is such a key too, unless the request carries a key of the form an
+  imported write sends. Then it is <code>&lt;name&gt;:&lt;that key&gt;</code>, the same when the caller repeats the call.</li>
+</ul>
+<p>Tools imported with kait-mcp's <code>mcpTools</code> are registered with <code>WriteRepeat.NewWrite</code>. An imported write sends a SHA-256
+of the key Kait hands it, in a run the operation id, as <code>sha256:&lt;hex&gt;</code> in the <code>tools/call</code> request's <code>_meta</code> under
+<code>dev.ryvn.kait/idempotencyKey</code> (<code>McpPeerTest</code>). The run id, which can name the user and tenant, therefore never reaches
+the server. That is a Kait convention, not part of MCP, so the server tells a repeated call from a new one only if it
+reads that key, as a tool exported with <code>kaitTools</code> does.</p>
 <p>A write tool runs more than once in these cases:</p>
 <table>
 <thead>
@@ -2653,79 +3994,85 @@ exported with <code>kaitTools</code> does.</p>
 </tr>
 </tbody>
 </table>
-<p>A write that completed is not reported as failed, so the model is
-not invited to repeat it: <code>toolOutputLimitMiddleware</code> keeps a
-completed write successful whatever the size of its output, with a
-notice that says the write happened (<code>ToolOutputLimitMiddlewareTest</code>).
-No <code>wrapToolCall</code> middleware can change a write's outcome after it
-ran: an unknown write stays <code>Unknown</code> and a completed one <code>Completed</code>
-in its <code>ToolFinished</code> event, the result the model and the caller
-get, and the experimental durable steps and approval calls; a middleware may change only
-the text (<code>WrapToolCallOutcomeTest</code>). One that ends while the write still
-runs leaves it <code>Unknown</code> (<code>LeftBehindWriteTest</code>).</p>
+<p>A write that completed is not reported as failed, so the model is not invited to repeat it. <code>toolOutputLimitMiddleware</code>
+keeps a completed write successful whatever the size of its output, with a notice that says the write happened
+(<code>ToolOutputLimitMiddlewareTest</code>).</p>
+<p>No <code>wrapToolCall</code> middleware can change a write's outcome after it ran; it may change only the text
+(<code>WrapToolCallOutcomeTest</code>). An unknown write stays <code>Unknown</code> and a completed one <code>Completed</code> in its <code>ToolFinished</code>
+event, the result the model and the caller get, and the experimental durable steps and approval calls. A middleware that
+ends while the write still runs leaves it <code>Unknown</code> (<code>LeftBehindWriteTest</code>).</p>
 <p>When the key changes, a system that drops repeated keys cannot tell
 the repeat from a new write. Give a write tool a key derived from the
-business intent (an order id, a confirmed request id), not from the
-run.</p>
-<p>When the key collides, two different writes share one key. The
-<code>WriteRepeat.NewWrite</code> key repeats whenever a run id is reused: two different turns
-streamed with the experimental <code>stream(message, context, runId, conversationId)</code> under
-one run id give their first writes the same key, <code>&lt;run id&gt;:0:0</code>, and a
-system that drops repeated keys then drops the second, legitimate
-write or returns the first one's result. Pass a new run id for each
-turn. Two child scopes of one experimental run scope that name the same step and
-index also share one key, because a child keeps the root scope's
-operation ids.</p>
-<p>A resumed experimental run scope can name a different write at a step and index an
-earlier process already used, because the strategy, or the model
-behind it, decides again. Under <code>WriteRepeat.NewWrite</code> the new write gets
-the old write's <code>&lt;run id&gt;:&lt;step&gt;:&lt;index&gt;</code>, a system that drops
-repeated keys answers it with the old write's result, and the run
-reports success for a write that never happened. Within one process
-Kait refuses that reuse (KAIT-E215), but it keeps nothing about it in
-the store. So a run scope opened with an execution store refuses a
-<code>WriteRepeat.NewWrite</code> write tool, called through its tool port outside
-<code>durableStep</code>, before the tool runs: <code>KaitConfigurationException</code>
-KAIT-E218. Pass a key function or call the write inside
-<code>durableStep</code>. Inside <code>durableStep</code> the operation id is
-<code>&lt;run id&gt;:&lt;step id&gt;@&lt;version&gt;:&lt;step&gt;:&lt;index&gt;</code>, so a step rerun under a
-new version, or another step at the same step and index, gets its own
-key. That key does not stop a repeat: the step's record in the
-execution store does, since a completed step never runs its block
-again. One collision remains (<code>ResumedOperationIdTest</code>): a key
-function's key is passed on as it is, so one not derived from the
-write's arguments can name two writes. A scope without a store keeps
-<code>&lt;run id&gt;:&lt;step&gt;:&lt;index&gt;</code>.</p>
-<p>Only the experimental <code>durableStep</code> and <code>callAfterApproval</code> refuse to run work again.
-They record the intent in the execution store before the effect, and
-an attempt that finds it Started, with no recorded outcome, throws
-KAIT-E126 instead of running it; a recorded result is returned
-without running it, and a durable step bound to other input than the
-call's <code>boundTo</code> throws KAIT-E133 instead of returning it. A Failed
-durable step does not run again either,
-but a Failed record does not show that the effect did not happen
-(<a href="../durable-steps/">Durable steps</a>). Everything else above
-runs again, and the key is the only defence: reconcile an <code>Unknown</code>
-by its key before you try again.</p>
-<p>A Started step may belong to a process that is still running it:
-outside a run lease an execution store records no owner, lease or
-heartbeat, so a run listed by <code>listResumableRuns</code> may be in progress
-elsewhere. A run created inside <code>withRunLease</code> (experimental,
-see <a href="../durable-steps/#run-leases">Run leases</a>) is held by one
-worker at a time, and a later lease never enters a step an earlier
-one left started. A
-recovery job that reconciles such a step (asks the other system,
-finds nothing yet, records it as failed) wins the record, the owner's
-effect happens anyway, and the owner's <code>completeStep</code> fails with
-KAIT-E126. Run recovery only by the numbered procedure in
-<a href="../durable-steps/#reconciling-a-started-step">Reconciling a started step</a>:
-reconcile only runs whose owner you know is gone, or steps whose
-<code>StepRecord.Started.startedAt</code> is older than a bound you choose that
-exceeds your longest step, and send the same idempotency key on any
-retry. A turn whose own write got no answer throws KAIT-E126 at once,
-while the other system may still be working on the call, so a job that
-then finds nothing
+business intent (an order id, the id of a confirmed booking), not from
+the request or the run.</p>
+<p>When the key collides, two different writes share one key. The <code>WriteRepeat.NewWrite</code> key repeats whenever a run id is
+reused. Two different turns streamed with the experimental <code>stream(message, context, runId, conversationId)</code> under one
+run id give their first writes the same key, <code>&lt;run id&gt;:0:0</code>. A system that drops repeated keys then drops the second,
+legitimate write or returns the first one's result. Pass a new run id for each turn. Two child scopes of one experimental
+run scope that name the same step and index also share one key, because a child keeps the root scope's operation ids.</p>
+<p>A resumed experimental run scope can name a different write at a step and index an earlier process already used, because
+the strategy, or the model behind it, decides again. Under <code>WriteRepeat.NewWrite</code>, the new write gets the old write's
+<code>&lt;run id&gt;:&lt;step&gt;:&lt;index&gt;</code>. A system that drops repeated keys answers it with the old write's result, and the run reports
+success for a write that never happened. Within one process Kait refuses that reuse (KAIT-E215), but it keeps nothing
+about it in the store.</p>
+<p>A run scope opened with an execution store therefore refuses a <code>WriteRepeat.NewWrite</code> write tool, called through its tool
+port outside <code>durableStep</code>, before the tool runs: <code>KaitConfigurationException</code> KAIT-E218. Pass a key function or call the
+write inside <code>durableStep</code>. A scope without a store keeps <code>&lt;run id&gt;:&lt;step&gt;:&lt;index&gt;</code>.</p>
+<p>Inside <code>durableStep</code>, the operation id is <code>&lt;run id&gt;:&lt;step id&gt;@&lt;version&gt;:&lt;step&gt;:&lt;index&gt;</code>, so a step rerun under a new
+version, or another step at the same step and index, gets its own key. That key does not stop a repeat. The step's record
+in the execution store does, because a completed step never runs its block again. One collision remains
+(<code>ResumedOperationIdTest</code>): a key function's key is passed on as it is, so one not derived from the write's arguments can
+name two writes.</p>
+<p>Only the experimental <code>durableStep</code> and <code>callAfterApproval</code> refuse to run work again. They record the intent in the
+execution store before the effect:</p>
+<ul>
+<li>An attempt that finds it Started, with no recorded outcome, throws KAIT-E126 instead of running it.</li>
+<li>A recorded result is returned without running it. A durable step bound to other input than the call's <code>boundTo</code> throws
+  KAIT-E133 instead of returning it.</li>
+<li>A Failed durable step does not run again either, but a Failed record does not show that the effect did not happen
+  (<a href="../durable-steps/">Durable steps</a>).</li>
+</ul>
+<p>The block of a <code>readStep</code> runs again until its end is recorded, so a write in it is refused (KAIT-E146). Everything else
+in this section runs again, and the key is the only defence: reconcile an <code>Unknown</code> by its key before you try again.</p>
+<p>A Started step may belong to a process that is still running it. Outside a run lease, an execution store records no
+owner, lease or heartbeat, so a run listed by <code>listResumableRuns</code> may be in progress elsewhere. A run created inside
+<code>withRunLease</code> (experimental, see <a href="../durable-steps/#run-leases">Run leases</a>) is held by one worker at a time, and a later
+lease never enters a step an earlier one left started.</p>
+<p>A recovery job that reconciles such a step (asks the other system, finds nothing yet, records it as failed) wins the
+record. The owner's effect happens anyway, and the owner's <code>completeStep</code> fails with KAIT-E126. Run recovery only by the
+numbered procedure in <a href="../durable-steps/#reconciling-a-started-step">Reconciling a started step</a>. Reconcile only runs
+whose owner you know is gone, or steps whose <code>StepRecord.Started.startedAt</code> is older than a bound you choose that exceeds
+your longest step. Send the same idempotency key on any retry.</p>
+<p>A turn whose own write got no answer throws KAIT-E126 at once, while the other system may still be working on the call. A
+job that then finds nothing
 <a href="../durable-steps/#when-the-other-system-has-no-record-of-it">records nothing and asks again later</a>.</p>
+<h2 id="a-run-that-02-left-answered-and-unfinished">A run that 0.2 left answered and unfinished<a class="headerlink" href="#a-run-that-02-left-answered-and-unfinished" title="Permanent link">&para;</a></h2>
+<p>0.2.0-alpha.1 and 0.2.0-alpha.2 could leave a turn stuck for good. The turn wrote, saved its conversation with the
+answer, and then the store failed, or the process stopped, before the finish of the run was stored. With any middleware
+of your own, a guardrail or an <code>afterModel</code> hook as much as an <code>afterAgent</code> hook, every <code>resume</code> of it throws KAIT-E106.
+Later versions finish such a turn on <code>resume</code> unless an <code>afterAgent</code> hook may have run. A run that is already stuck stays
+so, because its record says that hooks were running and cannot say that there were none. You recognise one by all of
+these:</p>
+<ul>
+<li><code>listResumableRuns</code> lists it, with status <code>Running</code>, long after its
+  caller got the answer or an error;</li>
+<li>its state has <code>"phase":"committing"</code> and <code>"cleanup":true</code>, and
+  <code>StoredRun.outcomeUnknown</code> is empty, so no write is open;</li>
+<li>the conversation named in its state ends with the turn's answer, the
+  one in <code>exception.result</code> of the KAIT-E106;</li>
+<li>that exception says "its afterAgent hooks were running".</li>
+</ul>
+<p>If the agent had an <code>afterAgent</code> hook or a <code>listenerMiddleware</code>, first check what the hook does and make it right by
+hand, because it may have run in part. If it had none, nothing is missing. Then call <code>store.finishRun(runId)</code>
+(experimental). It gives up three things:</p>
+<ul>
+<li>The run's own copy of the history and the answer, of which only the owner is kept. Make sure the conversation has them
+  first.</li>
+<li>Every later <code>resume</code> of the run, which gets <code>RunFinished</code>.</li>
+<li>Any <code>afterAgent</code> hook that did not run, which will never run for this turn.</li>
+</ul>
+<p>The run's steps and approvals stay readable, the conversation is not touched, and the
+next turn on it starts as usual (<code>EarlierVersionStuckRunTest</code>).</p>
 
 
 
@@ -2734,6 +4081,9 @@ then finds nothing
 
 
 
+
+  
+  
 
 
 
@@ -2745,6 +4095,8 @@ then finds nothing
             </div>
           
           
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
 <script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
         </div>
         
@@ -2763,7 +4115,7 @@ then finds nothing
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../guide/production/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Production">
+          <a href="../completed-tool-calls/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Completed tool calls">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
@@ -2773,20 +4125,20 @@ then finds nothing
                 Previous
               </span>
               <div class="md-ellipsis">
-                Production
+                Completed tool calls
               </div>
             </div>
           </a>
         
         
           
-          <a href="../guide/tracing/" class="md-footer__link md-footer__link--next" aria-label="Next: Tracing with OpenTelemetry">
+          <a href="../approval-in-the-loop/" class="md-footer__link md-footer__link--next" aria-label="Next: Approval turns">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Tracing with OpenTelemetry
+                Approval turns
               </div>
             </div>
             <div class="md-footer__button md-icon">
@@ -2803,7 +4155,7 @@ then finds nothing
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.2.0-alpha.2, Apache License 2.0
+      Kait 0.3.0-alpha.1, Apache License 2.0
     </div>
   
   
@@ -2831,7 +4183,7 @@ then finds nothing
       
         
         
-      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.code.copy","navigation.footer","navigation.sections","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.code.copy","content.tabs.link","navigation.footer","navigation.sections","navigation.tabs","navigation.tabs.sticky","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
     
     
   

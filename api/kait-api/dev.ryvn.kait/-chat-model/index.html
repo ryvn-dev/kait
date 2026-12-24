@@ -33,12 +33,12 @@
 <body>
 <div class="root">
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
-<a class="library-name--link" href="../../../index.html" tabindex="1">
+<a class="docs--link" href="../../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../../index.html" tabindex="1">
                     Kait
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.2.0-alpha.2
+        <div class="library-version" id="library-version">0.3.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -93,14 +93,29 @@
   <div class="breadcrumbs"><a href="../../index.html">kait-api</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait</a><span class="delimiter">/</span><span class="current">ChatModel</span></div>
   <div class="cover ">
     <h1 class="cover"><span>Chat</span><wbr><span><span>Model</span></span></h1>
-    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">interface </span><a href="index.html">ChatModel</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/Model.kt#L206">source</a>)</span></span></div><p class="paragraph">Provider interface: complete and stream model calls. What an implementation must honour:</p><ul><li><p class="paragraph">a failed call throws <a href="../-provider-exception/index.html">ProviderException</a> (KAIT-E301), with a null <code class="lang-kotlin">statusCode</code> when no response arrived, and a rate limit throws <a href="../-rate-limit-exception/index.html">RateLimitException</a> (KAIT-E302); the built-in retry repeats only those two (rate limits, and provider failures with no status, 408, 409 or a 5xx status), so any other exception ends the call;</p></li><li><p class="paragraph">a refusal goes in <a href="../-model-response/refusal.html">ModelResponse.refusal</a> or <a href="../-model-chunk/refusal-delta.html">ModelChunk.refusalDelta</a>, never in the text; the agent turns it into <a href="../-model-refusal-exception/index.html">ModelRefusalException</a>;</p></li><li><p class="paragraph">usage is reported when the provider gives it, and null usage counts as zero tokens;</p></li><li><p class="paragraph">a call is cancellable: the agent cancels it on a timeout or when the run is cancelled.</p></li></ul></div></div>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">interface </span><a href="index.html">ChatModel</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Model.kt#L206">source</a>)</span></span></div><p class="paragraph">Provider interface: complete and stream model calls. What an implementation must honour:</p><ul><li><p class="paragraph">a failed call throws <a href="../-provider-exception/index.html">ProviderException</a> (KAIT-E301), with a null <code class="lang-kotlin">statusCode</code> when no response arrived, and a rate limit throws <a href="../-rate-limit-exception/index.html">RateLimitException</a> (KAIT-E302); the built-in retry repeats only those two (rate limits, and provider failures with no status, 408, 409 or a 5xx status), so any other exception ends the call;</p></li><li><p class="paragraph">a refusal goes in <a href="../-model-response/refusal.html">ModelResponse.refusal</a> or <a href="../-model-chunk/refusal-delta.html">ModelChunk.refusalDelta</a>, never in the text; the agent turns it into <a href="../-model-refusal-exception/index.html">ModelRefusalException</a>;</p></li><li><p class="paragraph">usage is reported when the provider gives it, and null usage counts as zero tokens;</p></li><li><p class="paragraph">a call is cancellable: the agent cancels it on a timeout or when the run is cancelled.</p></li></ul></div></div>
   </div>
   <div class="tabbedcontent">
     <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button><button class="section-tab" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION,EXTENSION_PROPERTY,EXTENSION_FUNCTION">Members &amp; Extensions</button></div>
     <div class="tabs-section-body">
       <div data-togglable="PROPERTY">
         <h2 class="tableheader">Properties</h2>
-        <div class="table"><a data-name="-1273046302%2FProperties%2F1250888910" anchor-label="providerKind" id="-1273046302%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+        <div class="table"><a data-name="-2007022465%2FProperties%2F1250888910" anchor-label="modelName" id="-2007022465%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="model-name.html"><span>model</span><wbr><span><span>Name</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-2007022465%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">open </span><span class="token keyword">val </span><a href="model-name.html">modelName</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">Experimental: the model's name as the provider takes it, such as <code class="lang-kotlin">gpt-6-luna</code>, or null when this model does not say. The agent manifest holds it, so a run shows which model it was set up with. It is stored with the run: never put a key, a URL or anything about a user in it.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="-1273046302%2FProperties%2F1250888910" anchor-label="providerKind" id="-1273046302%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
             <div class="main-subrow keyValue ">
               <div class=""><span class="inline-flex">

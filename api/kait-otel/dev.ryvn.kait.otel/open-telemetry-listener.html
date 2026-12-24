@@ -1,0 +1,117 @@
+<!doctype html>
+<html class="no-js" lang="en">
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1" charset="UTF-8">
+    <title>openTelemetryListener</title>
+<link href="../../images/logo-icon.svg" rel="icon" type="image/svg"><script>var pathToRoot = "../../";</script>
+    <script>document.documentElement.classList.replace("no-js", "js");</script>
+    <script>const storage = localStorage.getItem("dokka-dark-mode")
+      if (storage == null) {
+        const osDarkSchemePreferred = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+        if (osDarkSchemePreferred === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      } else {
+        const savedDarkMode = JSON.parse(storage)
+        if (savedDarkMode === true) {
+          document.getElementsByTagName("html")[0].classList.add("theme-dark")
+        }
+      }
+    </script>
+<script type="text/javascript" src="../../scripts/sourceset_dependencies.js" async></script>
+<link href="../../styles/style.css" rel="Stylesheet">
+<link href="../../styles/main.css" rel="Stylesheet">
+<link href="../../styles/prism.css" rel="Stylesheet">
+<link href="../../styles/logo-styles.css" rel="Stylesheet">
+<link href="../../ui-kit/ui-kit.min.css" rel="Stylesheet">
+<script type="text/javascript" src="../../scripts/safe-local-storage_blocking.js"></script>
+<script type="text/javascript" src="../../scripts/navigation-loader.js" async></script>
+<script type="text/javascript" src="../../scripts/platform-content-handler.js" async></script>
+<script type="text/javascript" src="../../scripts/main.js" defer></script>
+<script type="text/javascript" src="../../scripts/prism.js" async></script>
+<script type="text/javascript" src="../../ui-kit/ui-kit.min.js" defer></script></head>
+<body>
+<div class="root">
+    <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
+<a class="docs--link" href="../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../index.html" tabindex="1">
+                    Kait
+            </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
+        </button>
+        <div class="navigation-controls--break ui-kit_mobile-only"></div>
+        <div class="library-version" id="library-version">0.3.0-alpha.1
+        </div>
+        <div class="navigation-controls">
+        <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
+                <button class="platform-tag platform-selector jvm-like" data-active="" aria-pressed="true" data-filter=":kait-otel/main">jvm</button>
+            <div class="dropdown filter-section--dropdown" data-role="dropdown" id="filter-section-dropdown">
+                <button class="button button_dropdown filter-section--dropdown-toggle" role="combobox" data-role="dropdown-toggle" aria-controls="platform-tags-listbox" aria-haspopup="listbox" aria-expanded="false" aria-label="Toggle source sets"></button>
+                <ul role="listbox" id="platform-tags-listbox" class="dropdown--list" data-role="dropdown-listbox" aria-label="Target filter">
+                    <div class="dropdown--header"><span>Target filter</span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close target filter">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                        <li role="option" class="dropdown--option platform-selector-option jvm-like" tabindex="0">
+                            <label class="checkbox">
+                                <input type="checkbox" class="checkbox--input" id=":kait-otel/main" data-filter=":kait-otel/main">
+                                <span class="checkbox--icon"></span>
+                                jvm
+                            </label>
+                        </li>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </ul>
+            <button class="navigation-controls--btn navigation-controls--btn_theme" id="theme-toggle-button" type="button">Switch theme
+            </button>
+            <div class="navigation-controls--btn navigation-controls--btn_search" id="searchBar" role="button">Search in
+                API
+            </div>
+        </div>
+    </header>
+    <div id="container">
+        <nav id="leftColumn" class="sidebar" data-item-type="SECTION" data-item-config="{&quot;defaultSize&quot;: 280, &quot;minSize&quot;: 200, &quot;maxSize&quot;: 400}">
+            <a class="toc--skip-link" href="#main">Skip to content</a>
+            <div class="dropdown theme-dark_mobile" data-role="dropdown" id="toc-dropdown">
+                <ul role="listbox" id="toc-listbox" class="dropdown--list dropdown--list_toc-list" data-role="dropdown-listbox" aria-label="Table of contents">
+                    <div class="dropdown--header">
+                            <span>
+                                    Kait
+                            </span>
+                        <button class="button" data-role="dropdown-toggle" aria-label="Close table of contents">
+                            <i class="ui-kit-icon ui-kit-icon_cross"></i>
+                        </button>
+                    </div>
+                    <div class="sidebar--inner" id="sideMenu"></div>
+                </ul>
+                <div class="dropdown--overlay"></div>
+            </div>
+        </nav>
+        <div id="resizer" class="resizer" data-item-type="BAR"></div>
+        <div id="main" data-item-type="SECTION" role="main">
+<div class="main-content" data-page-type="member" id="content" pageids="kait-otel::dev.ryvn.kait.otel//openTelemetryListener/#io.opentelemetry.api.trace.Tracer#kotlin.String#kotlin.String#kotlin.String?/PointingToDeclaration//-351729402">
+  <div class="breadcrumbs"><a href="../index.html">kait-otel</a><span class="delimiter">/</span><a href="index.html">dev.ryvn.kait.otel</a><span class="delimiter">/</span><span class="current">openTelemetryListener</span></div>
+  <div class="cover ">
+    <h1 class="cover"><span>open</span><wbr><span>Telemetry</span><wbr><span><span>Listener</span></span></h1>
+  </div>
+  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-otel/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><a href="open-telemetry-listener.html"><span class="token function">openTelemetryListener</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">tracer<span class="token operator">: </span><span data-unresolved-link="io.opentelemetry.api.trace/Tracer///PointingToDeclaration/">Tracer</span><span class="token punctuation">, </span></span><span class="parameter ">provider<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">agentName<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token punctuation">, </span></span><span class="parameter ">model<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span><span class="token operator"> = </span>null</span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="../../kait-middleware/dev.ryvn.kait.middleware/-agent-listener/index.html">AgentListener</a><span class="token operator">&lt;</span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-any/index.html">Any</a><span class="token operator">?</span><span class="token operator">&gt;</span><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-otel/src/main/kotlin/dev/ryvn/kait/otel/OpenTelemetryListener.kt#L68">source</a>)</span></span></div><p class="paragraph">Experimental: a listener for <code class="lang-kotlin">listenerMiddleware</code> that reports each run to <a href="open-telemetry-listener.html">tracer</a> as spans without content. The names follow the OpenTelemetry semantic conventions for generative AI, which are still in development and may change.</p><ul><li><p class="paragraph"><code class="lang-kotlin">invoke_agent {agentName}</code> (INTERNAL), one per run: <code class="lang-kotlin">gen_ai.operation.name</code>, <code class="lang-kotlin">gen_ai.agent.name</code>, and at the run's end <code class="lang-kotlin">gen_ai.usage.input_tokens</code> and <code class="lang-kotlin">gen_ai.usage.output_tokens</code>, the run's totals, unless no usage was reported.</p></li><li><p class="paragraph"><code class="lang-kotlin">chat</code> (CLIENT), one per model call, its retries inside it: <code class="lang-kotlin">gen_ai.operation.name</code>, <code class="lang-kotlin">gen_ai.provider.name</code>, <code class="lang-kotlin">gen_ai.usage.input_tokens</code> and <code class="lang-kotlin">gen_ai.usage.output_tokens</code> when the provider reported them, <code class="lang-kotlin">gen_ai.response.finish_reasons</code> when the reply had one Kait knows, and <code class="lang-kotlin">kait.provider.attempts</code>.</p></li><li><p class="paragraph"><code class="lang-kotlin">execute_tool {tool}</code> (INTERNAL), one per call that passed the gate: <code class="lang-kotlin">gen_ai.operation.name</code>, <code class="lang-kotlin">gen_ai.agent.name</code>, <code class="lang-kotlin">gen_ai.tool.name</code>, and <code class="lang-kotlin">kait.tool.outcome</code>, the name of its <a href="../../kait-api/dev.ryvn.kait/-tool-call-outcome/index.html">ToolCallOutcome</a>. A call refused before that has no span.</p></li></ul><p class="paragraph">A failure sets the status to ERROR, without a description, and <code class="lang-kotlin">error.type</code>: the Kait code, the exception's class name, or the outcome of a tool call that returned an error result. A cancelled run keeps the status unset. Prompts, replies, tool arguments and results, error messages, and run, conversation and call ids are never read into a span. Tool names are: a name from an MCP server is that server's text, so wrap this listener and leave out <code class="lang-kotlin">onToolCall</code> for names you did not choose. A name outside the character rule below is left off its span.</p><p class="paragraph">The run's span starts under the OpenTelemetry context current where the run starts, and the other two are its children. It is never made current, so spans your tools start, and the runs of agents they call, are not. A child's times are taken when its call is reported, less the measured duration, and are approximate. A run that pauses for approval ends its span at the pause with <code class="lang-kotlin">kait.segment.incomplete</code>, as does a run whose end is never reported; the resumed part has no run span, and its calls are reported under the context current then.</p><p class="paragraph">Register it first, so that it wraps the other middleware. It only observes: it does not flush an exporter, and what the tracer throws is handled by <code class="lang-kotlin">listenerMiddleware</code>, whose default lets the run go on. <a href="open-telemetry-listener.html">provider</a> (such as <code class="lang-kotlin">openai</code>) and <a href="open-telemetry-listener.html">agentName</a> are fixed names of 1 to 128 ASCII letters, digits, <code class="lang-kotlin">_</code>, <code class="lang-kotlin">.</code> or <code class="lang-kotlin">-</code>; anything else throws <a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-illegal-argument-exception/index.html">IllegalArgumentException</a>.</p><p class="paragraph">With <a href="open-telemetry-listener.html">model</a>, each model call's span is <code class="lang-kotlin">chat {model}</code> and carries <code class="lang-kotlin">gen_ai.request.model</code>. Pass the id your chat model is built with, the same for every run; Kait does not read it from the model. It is not blank, at most 200 characters and free of control characters, else <a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-illegal-argument-exception/index.html">IllegalArgumentException</a>; null reports no model.</p></div></div>
+</div>
+    <div class="footer">
+        <div class="footer--container">
+            <a href="#content" id="go-to-top-link" class="footer--button footer--button_go-to-top"></a>
+            <div class="footer--content">
+                <div>
+                    <span>Generated by </span>
+                    <a class="footer--link footer--link_external" href="https://github.com/Kotlin/dokka">
+                        Dokka
+                    </a>
+                    <div>© 2026 Copyright</div>
+                </div>
+            </div>
+        </div>
+    </div>
+        </div>
+    </div>
+</div>
+</body>
+</html>

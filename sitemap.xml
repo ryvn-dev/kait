@@ -7,6 +7,9 @@
         <loc>https://ryvn-dev.github.io/kait/acceptance-scenarios/</loc>
       </url>
       <url>
+        <loc>https://ryvn-dev.github.io/kait/api-by-name/</loc>
+      </url>
+      <url>
         <loc>https://ryvn-dev.github.io/kait/approval-in-the-loop/</loc>
       </url>
       <url>
@@ -14,6 +17,9 @@
       </url>
       <url>
         <loc>https://ryvn-dev.github.io/kait/compatibility/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/completed-tool-calls/</loc>
       </url>
       <url>
         <loc>https://ryvn-dev.github.io/kait/coverage-ledger/</loc>
@@ -34,7 +40,22 @@
         <loc>https://ryvn-dev.github.io/kait/guarantees/</loc>
       </url>
       <url>
+        <loc>https://ryvn-dev.github.io/kait/guide/approval/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/guide/ask-several/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/guide/code-tools/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/guide/coding-agents/</loc>
+      </url>
+      <url>
         <loc>https://ryvn-dev.github.io/kait/guide/delegation/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/guide/files/</loc>
       </url>
       <url>
         <loc>https://ryvn-dev.github.io/kait/guide/ktor/</loc>
@@ -52,6 +73,12 @@
         <loc>https://ryvn-dev.github.io/kait/guide/retrieval/</loc>
       </url>
       <url>
+        <loc>https://ryvn-dev.github.io/kait/guide/run-a-plan/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/guide/search-moves/</loc>
+      </url>
+      <url>
         <loc>https://ryvn-dev.github.io/kait/guide/sql-tools/</loc>
       </url>
       <url>
@@ -64,10 +91,19 @@
         <loc>https://ryvn-dev.github.io/kait/guide/testing/</loc>
       </url>
       <url>
+        <loc>https://ryvn-dev.github.io/kait/guide/tool-search/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/guide/tools-module/</loc>
+      </url>
+      <url>
         <loc>https://ryvn-dev.github.io/kait/guide/tools/</loc>
       </url>
       <url>
         <loc>https://ryvn-dev.github.io/kait/guide/tracing/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/guide/verify/</loc>
       </url>
       <url>
         <loc>https://ryvn-dev.github.io/kait/guide/why/</loc>
@@ -79,7 +115,40 @@
         <loc>https://ryvn-dev.github.io/kait/limitations/</loc>
       </url>
       <url>
+        <loc>https://ryvn-dev.github.io/kait/mcp/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/modules/</loc>
+      </url>
+      <url>
         <loc>https://ryvn-dev.github.io/kait/production/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/quickstart/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/recipes/answers-from-your-documents/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/recipes/approve-a-tool-call/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/recipes/cap-the-cost-of-a-run/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/recipes/chat-endpoint-with-memory/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/recipes/data-class-from-text/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/recipes/local-model-with-ollama/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/recipes/retry-a-tool-call/</loc>
+      </url>
+      <url>
+        <loc>https://ryvn-dev.github.io/kait/recipes/test-without-a-network/</loc>
       </url>
       <url>
         <loc>https://ryvn-dev.github.io/kait/stores/</loc>

@@ -33,12 +33,12 @@
 <body>
 <div class="root">
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
-<a class="library-name--link" href="../../../index.html" tabindex="1">
+<a class="docs--link" href="../../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../../index.html" tabindex="1">
                     Kait
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.2.0-alpha.2
+        <div class="library-version" id="library-version">0.3.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -93,7 +93,7 @@
   <div class="breadcrumbs"><a href="../../index.html">kait-openai</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait.openai</a><span class="delimiter">/</span><span class="current">OpenAiChatModel</span></div>
   <div class="cover ">
     <h1 class="cover"><span>Open</span><wbr><span>Ai</span><wbr><span>Chat</span><wbr><span><span>Model</span></span></h1>
-    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-openai/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">OpenAiChatModel</a> : <a href="../../../kait-api/dev.ryvn.kait/-chat-model/index.html">ChatModel</a>, <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/AutoCloseable.html">AutoCloseable</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-openai/src/main/kotlin/dev/ryvn/kait/openai/OpenAiChatModel.kt#L139">source</a>)</span></span></div><p class="paragraph">OpenAI <a href="../../../kait-api/dev.ryvn.kait/-chat-model/index.html">ChatModel</a> that <a href="../open-ai.html">openAi</a> returns, for OpenAI and OpenAI-compatible endpoints; Kotlin names spell the provider <code class="lang-kotlin">OpenAi</code>. <a href="api.html">api</a> is which OpenAI HTTP API it speaks, and <a href="provider-kind.html">providerKind</a> is always <code class="lang-kotlin">openai</code>. The other settings (key, model name, base URL, reasoning effort, strictness, extra body) are constructor arguments, not properties, so the API key can never be read back from the instance. As <a href="../open-ai.html">openAi</a>, it refuses a missing key for <code class="lang-kotlin">api.openai.com</code> (KAIT-E225) and an API key over plain <code class="lang-kotlin">http</code> to another host (KAIT-E224). One instance may serve concurrent calls; call <a href="close.html">close</a> once in-flight calls finish.</p></div></div>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-openai/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">OpenAiChatModel</a> : <a href="../../../kait-api/dev.ryvn.kait/-chat-model/index.html">ChatModel</a>, <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/AutoCloseable.html">AutoCloseable</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-openai/src/main/kotlin/dev/ryvn/kait/openai/OpenAiChatModel.kt#L139">source</a>)</span></span></div><p class="paragraph">OpenAI <a href="../../../kait-api/dev.ryvn.kait/-chat-model/index.html">ChatModel</a> that <a href="../open-ai.html">openAi</a> returns, for OpenAI and OpenAI-compatible endpoints; Kotlin names spell the provider <code class="lang-kotlin">OpenAi</code>. <a href="api.html">api</a> is which OpenAI HTTP API it speaks, and <a href="provider-kind.html">providerKind</a> is always <code class="lang-kotlin">openai</code>. The other settings (key, base URL, reasoning effort, strictness, extra body) are constructor arguments, not properties, so the API key can never be read back from the instance. As <a href="../open-ai.html">openAi</a>, it refuses a missing key for <code class="lang-kotlin">api.openai.com</code> (KAIT-E225) and an API key over plain <code class="lang-kotlin">http</code> to another host (KAIT-E224). One instance may serve concurrent calls; call <a href="close.html">close</a> once in-flight calls finish.</p></div></div>
   </div>
   <div class="tabbedcontent">
     <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
@@ -130,6 +130,21 @@
               <div>
                 <div class="title">
                   <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-openai/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="api.html">api</a><span class="token operator">: </span><a href="../-open-ai-api/index.html">OpenAiApi</a></div><div class="brief "><p class="paragraph">Which OpenAI HTTP API this model speaks; defaults to <a href="../-open-ai-api/-chat-completions/index.html">OpenAiApi.ChatCompletions</a>.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="326197279%2FProperties%2F-574129428" anchor-label="modelName" id="326197279%2FProperties%2F-574129428" data-filterable-set=":kait-openai/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-openai/main" data-filterable-set=":kait-openai/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="model-name.html"><span>model</span><wbr><span><span>Name</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="326197279%2FProperties%2F-574129428"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-openai/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../../../kait-api/dev.ryvn.kait/-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">open </span><span class="token keyword">override </span><span class="token keyword">val </span><a href="model-name.html">modelName</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></div><div class="brief "><p class="paragraph">Experimental: the model name every request sends, which the agent manifest holds.</p></div></div></div>
                 </div>
               </div>
             </div>

@@ -8,7 +8,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="AI agents in ordinary Kotlin.">
+        <meta name="description" content="Every KAIT-E code, what it means, and what to do">
       
       
       
@@ -17,10 +17,10 @@
       
       
       
-        <link rel="prev" href="../guide/tracing/">
+        <link rel="prev" href="../recipes/answers-from-your-documents/">
       
       
-        <link rel="next" href="../ktor-errors/">
+        <link rel="next" href="../api-by-name/">
       
       
         
@@ -30,10 +30,10 @@
       <meta name="generator" content="zensical-0.1.7">
     
     
-      
-        <title>Errors - Kait</title>
-      
-    
+  
+    <title>Errors - Kait</title>
+  
+
     
       
         
@@ -57,12 +57,19 @@
       
     
     
+      <link rel="stylesheet" href="../assets/site.css">
+    
     <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
 
     
     
+  
+  
+  <link rel="describedby" type="text/plain" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="./index.md">
+
   </head>
   
   
@@ -89,16 +96,18 @@
     </div>
     
     
+  
+  
+  
       
 
   
 
-<header class="md-header md-header--shadow" data-md-component="header">
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
     <a href="./.." title="Kait" class="md-header__button md-logo" aria-label="Kait" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+  <img src="../assets/logo.svg" alt="Kait">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -124,7 +133,7 @@
     </div>
     
       
-        <form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -183,13 +192,164 @@
     </div>
   </nav>
   
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="./.." class="md-tabs__link">
+        
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../quickstart/" class="md-tabs__link">
+          
+  
+  Get started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../guide/tools/" class="md-tabs__link">
+          
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../recipes/retry-a-tool-call/" class="md-tabs__link">
+          
+  
+  Recipes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="././" class="md-tabs__link">
+          
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../guarantees/" class="md-tabs__link">
+          
+  
+  Guarantees
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
 </header>
     
+
     <div class="md-container" data-md-component="container">
       
       
-        
-          
         
       
       <main class="md-main" data-md-component="main">
@@ -203,13 +363,14 @@
                     
 
 
+  
 
-<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
     <a href="./.." title="Kait" class="md-nav__button md-logo" aria-label="Kait" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+  <img src="../assets/logo.svg" alt="Kait">
 
     </a>
     Kait
@@ -235,31 +396,57 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="./.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
     
     
     
     
       
-        
+      
         
       
     
     
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
         
           
-          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="">
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
             
   
   
   <span class="md-ellipsis">
     
   
-  Start
+  Get started
 
     
   </span>
@@ -270,12 +457,12 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_1">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
               <span class="md-nav__icon md-icon"></span>
               
   
-  Start
+  Get started
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -287,14 +474,68 @@
   
   
     <li class="md-nav__item">
-      <a href="./.." class="md-nav__link">
+      <a href="../quickstart/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Your first agent
+  Quickstart
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/coding-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Use Kait with a coding agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MCP server
 
     
   </span>
@@ -334,6 +575,33 @@
 
                 
               
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../modules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Modules and requirements
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
             </ul>
           </nav>
         
@@ -353,19 +621,19 @@
     
     
       
-        
+      
         
       
     
     
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
         
           
-          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
             
   
   
@@ -383,12 +651,63 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_2">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
               <span class="md-nav__icon md-icon"></span>
               
   
   Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_1" id="__nav_3_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Build an agent
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_1_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Build an agent
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -408,6 +727,114 @@
     
   
   Tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tool-search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Many tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Files
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tools-module/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  A tools module of your own
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/approval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval by a person
 
     
   </span>
@@ -461,7 +888,7 @@
   <span class="md-ellipsis">
     
   
-  Conversation memory and per-request context
+  Memory and per-request context
 
     
   </span>
@@ -489,60 +916,6 @@
     
   
   Streaming
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/ktor/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Ktor
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/testing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Testing
 
     
   </span>
@@ -616,6 +989,147 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/ask-several/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ask several, keep n
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/run-a-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run a plan
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_2" id="__nav_3_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Connect data
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Connect data
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answers from your documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/sql-tools/" class="md-nav__link">
         
   
@@ -643,14 +1157,2073 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/retrieval/" class="md-nav__link">
+      <a href="../guide/code-tools/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Answers from your documents
+  Code tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_3" id="__nav_3_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test and run
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Test and run
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/verify/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search for a history that writes twice
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/search-moves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search the model's moves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/ktor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tracing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Go to production
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Recipes
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Recipes
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/retry-a-tool-call/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Retry a tool call
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/approve-a-tool-call/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approve a tool call
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/data-class-from-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Get a data class from text
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/chat-endpoint-with-memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  A chat endpoint with memory
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/local-model-with-ollama/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run on a local model with Ollama
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/test-without-a-network/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test without a network
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/cap-the-cost-of-a-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cap the cost of a run
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/answers-from-your-documents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#runs-kait-e1xx" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Runs (KAIT-E1xx)
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Runs (KAIT-E1xx)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#kait-e100" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E100
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e101" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E101
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e102" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E102
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e103" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E103
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e104" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E104
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e105" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E105
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e106" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E106
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e107" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E107
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e111" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E111
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e112" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E112
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e113" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E113
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e114" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E114
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e117" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E117
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e118" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E118
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e119" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E119
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e120" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E120
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e121" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E121
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e122" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E122
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e123" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E123
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e124" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E124
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e125" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E125
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e126" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E126
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e127" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E127
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e128" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E128
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e129" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E129
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e130" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E130
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e131" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E131
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e132" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E132
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e133" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E133
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e134" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E134
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e135" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E135
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e137" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E137
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e138" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E138
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e139" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E139
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e140" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E140
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e141" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E141
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e142" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E142
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e143" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E143
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e146" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E146
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e147" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E147
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e148" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E148
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration-and-registration-kait-e2xx" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration and registration (KAIT-E2xx)
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Configuration and registration (KAIT-E2xx)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#kait-e207" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E207
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e209" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E209
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e210" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E210
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e211" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E211
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e212" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E212
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e213" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E213
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e214" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E214
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e215" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E215
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e216" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E216
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e217" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E217
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e218" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E218
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e219" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E219
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e220" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E220
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e221" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E221
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e222" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E222
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e223" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E223
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e224" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E224
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e225" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E225
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e226" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E226
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e227" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E227
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e228" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E228
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e229" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E229
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e230" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E230
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e231" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E231
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e232" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E232
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e233" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E233
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e234" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E234
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e235" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E235
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e236" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E236
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e237" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E237
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e238" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E238
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e239" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E239
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e240" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E240
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e241" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E241
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e242" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E242
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e243" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E243
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e244" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E244
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e245" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E245
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e246" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E246
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e247" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E247
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e248" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E248
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e249" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E249
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e250" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E250
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e251" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E251
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e252" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E252
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e253" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E253
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e254" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E254
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e255" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E255
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e256" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E256
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e260" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E260
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e261" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E261
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e262" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E262
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e265" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E265
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e280" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E280
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-model-provider-kait-e3xx" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The model provider (KAIT-E3xx)
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The model provider (KAIT-E3xx)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#kait-e301" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E301
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e302" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E302
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api-by-name/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API by name
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ktor-errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor error mapping
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../completed-tool-calls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Completed tool calls
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limits, retries and middleware
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../approval-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval turns
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../durable-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Durable steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation and execution stores
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streamed events
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-operation-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tool call states
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Compatibility
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API reference
 
     
   </span>
@@ -682,26 +3255,26 @@
     
     
       
-        
+      
         
       
     
     
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
         
           
-          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
             
   
   
   <span class="md-ellipsis">
     
   
-  Guarantees and limits
+  Guarantees
 
     
   </span>
@@ -712,12 +3285,12 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_3">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6">
               <span class="md-nav__icon md-icon"></span>
               
   
-  Guarantees and limits
+  Guarantees
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -783,14 +3356,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../compatibility/" class="md-nav__link">
+      <a href="../architecture/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Compatibility
+  Architecture
 
     
   </span>
@@ -863,6 +3436,57 @@
   
   
   
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_6" id="__nav_6_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Evidence
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Evidence
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../coverage-ledger/" class="md-nav__link">
         
@@ -918,510 +3542,6 @@
     </li>
   
 
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
-        
-          
-          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_4">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Production
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/production/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../production/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production controls
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/tracing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Tracing with OpenTelemetry
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-            </ul>
-          </nav>
-        
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-    
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" checked>
-        
-          
-          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Errors
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="true">
-            <label class="md-nav__title" for="__nav_5">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Errors
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-    
-  
-  
-  
-    <li class="md-nav__item md-nav__item--active">
-      
-      
-      
-      
-        
-      
-      
-      <a href="././" class="md-nav__link md-nav__link--active">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Errors
-
-    
-  </span>
-  
-  
-
-      </a>
-      
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../ktor-errors/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Ktor error mapping
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-            </ul>
-          </nav>
-        
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
-        
-          
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Reference
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_6">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Reference
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../approval-in-the-loop/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Approval in the agent loop
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../stores/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Conversation and execution stores
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../durable-steps/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Durable steps
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../events/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Streamed events
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../architecture/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Architecture
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../tool-operation-states/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Tool call states
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../api/index.html" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  API reference
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
                 
               
             </ul>
@@ -1449,6 +3569,11 @@
                       
                     
                     
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
                   
                   <div class="md-sidebar__inner">
                     
@@ -1460,6 +3585,1132 @@
   
     
   
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#runs-kait-e1xx" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Runs (KAIT-E1xx)
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Runs (KAIT-E1xx)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#kait-e100" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E100
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e101" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E101
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e102" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E102
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e103" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E103
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e104" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E104
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e105" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E105
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e106" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E106
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e107" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E107
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e111" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E111
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e112" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E112
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e113" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E113
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e114" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E114
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e117" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E117
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e118" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E118
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e119" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E119
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e120" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E120
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e121" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E121
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e122" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E122
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e123" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E123
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e124" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E124
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e125" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E125
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e126" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E126
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e127" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E127
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e128" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E128
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e129" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E129
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e130" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E130
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e131" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E131
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e132" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E132
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e133" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E133
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e134" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E134
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e135" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E135
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e137" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E137
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e138" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E138
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e139" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E139
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e140" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E140
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e141" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E141
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e142" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E142
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e143" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E143
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e146" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E146
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e147" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E147
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e148" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E148
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#configuration-and-registration-kait-e2xx" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Configuration and registration (KAIT-E2xx)
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Configuration and registration (KAIT-E2xx)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#kait-e207" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E207
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e209" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E209
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e210" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E210
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e211" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E211
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e212" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E212
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e213" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E213
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e214" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E214
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e215" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E215
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e216" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E216
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e217" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E217
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e218" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E218
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e219" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E219
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e220" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E220
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e221" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E221
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e222" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E222
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e223" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E223
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e224" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E224
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e225" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E225
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e226" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E226
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e227" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E227
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e228" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E228
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e229" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E229
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e230" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E230
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e231" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E231
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e232" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E232
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e233" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E233
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e234" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E234
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e235" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E235
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e236" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E236
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e237" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E237
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e238" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E238
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e239" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E239
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e240" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E240
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e241" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E241
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e242" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E242
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e243" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E243
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e244" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E244
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e245" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E245
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e246" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E246
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e247" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E247
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e248" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E248
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e249" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E249
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e250" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E250
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e251" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E251
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e252" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E252
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e253" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E253
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e254" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E254
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e255" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E255
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e256" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E256
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e260" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E260
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e261" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E261
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e262" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E262
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e265" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E265
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e280" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E280
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-model-provider-kait-e3xx" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The model provider (KAIT-E3xx)
+      </span>
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The model provider (KAIT-E3xx)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#kait-e301" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E301
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#kait-e302" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        KAIT-E302
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+    </ul>
   
 </nav>
                   </div>
@@ -1477,341 +4728,645 @@
 
   
   
+  <nav class="kait-actions" aria-label="This page for a coding agent">
+    <button type="button" data-md-copy-url="./index.md">Copy as Markdown</button>
+    <a href="./index.md">View as Markdown</a>
+    <a href="https://claude.ai/new?q=Read%20https%3A//ryvn-dev.github.io/kait/errors/index.md%20so%20I%20can%20ask%20you%20about%20it." target="_blank" rel="noopener noreferrer">Open in Claude</a>
+    <a href="https://chatgpt.com/?q=Read%20https%3A//ryvn-dev.github.io/kait/errors/index.md%20so%20I%20can%20ask%20you%20about%20it." target="_blank" rel="noopener noreferrer">Open in ChatGPT</a>
+    <a href="../mcp/">Connect your agent</a>
+  </nav>
 
 
 <h1 id="errors">Errors<a class="headerlink" href="#errors" title="Permanent link">&para;</a></h1>
 <p>Every Kait failure is a <code>KaitException</code> whose message starts with a stable code, such as
 <code>KAIT-E225: openAi has no apiKey ...</code>. The code is also on the exception as <code>code</code>, and the Ktor routes send it in
-the error body. <code>KAIT-E1xx</code> codes come from a run, <code>KAIT-E2xx</code> from configuration or registration, and <code>KAIT-E3xx</code>
-from the model provider.</p>
-<p>The "Meaning" column is the error table of the <a href="https://github.com/ryvn-dev/kait/blob/main/DESIGN.md">design document</a>, word for word; a test fails when the two
-differ. How the Ktor routes answer each failure over HTTP: <a href="../ktor-errors/">Ktor error mapping</a>.</p>
-<table>
-<thead>
-<tr>
-<th>Code</th>
-<th>Meaning</th>
-<th>What to do</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>KAIT-E100</td>
-<td>Reserved; no Kait exception carries it, since every subclass names its own code</td>
-<td>Nothing: you will not see it.</td>
-</tr>
-<tr>
-<td>KAIT-E101</td>
-<td>Max steps exceeded (<code>MaxStepsExceededException</code>)</td>
-<td>The model asked for tools in more rounds than <code>maxSteps</code> (default 8). Raise <code>maxSteps</code> if the task needs more rounds; otherwise make the prompt and tool descriptions clearer. <code>exception.messages</code> holds the conversation so far.</td>
-</tr>
-<tr>
-<td>KAIT-E102</td>
-<td>Limit exceeded (<code>LimitExceededException</code>)</td>
-<td>A call limit was reached: <code>maxProviderAttempts</code> (64 unless you set it, retries and child agents included), or a <code>modelCallLimitMiddleware</code> or <code>toolCallLimitMiddleware</code> you added. Raise the limit, or find out why the run needed that many calls.</td>
-</tr>
-<tr>
-<td>KAIT-E103</td>
-<td>Run timeout, or one model call over <code>modelCallTimeout</code> (<code>KaitTimeoutException</code>; <code>perModelCall</code> tells them apart)</td>
-<td>Raise <code>timeout</code> (whole run, default 120 seconds) or <code>modelCallTimeout</code> (each provider request), or make the work shorter. When the whole run's timeout cut off a model call or a tool, the message names it, a tool by its name and never its arguments, and the limit that bounds it alone: <code>modelCallTimeout</code> or <code>toolCallTimeout</code>. A write tool cut off this way may have taken effect: the message names each one with its idempotency key, and with its step when it has one. Do not repeat it under another key; ask the other system by that key first, and <a href="../durable-steps/#reconciling-a-started-step">reconcile the step</a> before you resume the run.</td>
-</tr>
-<tr>
-<td>KAIT-E104</td>
-<td>Tool failure (<code>ToolException</code>)</td>
-<td>Your tool threw. The model reads that the tool failed and may try again; with <code>throwOnToolError = true</code> the run fails instead. From a write tool, throw <code>ToolException</code> only when the write did not happen; any other exception is an unknown outcome (KAIT-E123). See <a href="../guide/tools/#when-a-tool-fails">Tools</a>.</td>
-</tr>
-<tr>
-<td>KAIT-E105</td>
-<td>Structured output invalid (<code>StructuredOutputException</code>)</td>
-<td>Read <code>causeKind</code>, <code>field</code> and <code>rawReply</code> on the exception, then change the prompt or the data class, or raise <code>structuredRepairAttempts</code>. The Ktor routes answer it with <code>retryable: false</code>, because the run already asked the model again as often as that setting allows. See <a href="../guide/structured-output/#when-the-output-stays-invalid">Structured output</a>.</td>
-</tr>
-<tr>
-<td>KAIT-E106</td>
-<td>Checkpoint save failure, or <code>resume</code> of a turn whose answer exists but which stopped where its history save or its <code>afterAgent</code> hooks may already have happened; the turn keeps its state (<code>CheckpointException</code>)</td>
-<td>The run has its answer, in <code>exception.result</code>, but its history was not saved, or may not have been. Check the checkpointer's store. A turn from <code>start</code> keeps its state: <code>resume</code> it once the store works, which saves the history once when the checkpointer checks versions, and not again when it finds that the save had landed. A turn that stopped where its save without versions or its <code>afterAgent</code> hooks may already have happened runs neither again, and every <code>resume</code> of it throws this code: check the conversation and what the hooks did, then end the run with <code>finishRun</code>. See <a href="../approval-in-the-loop/">approval in the loop</a>.</td>
-</tr>
-<tr>
-<td>KAIT-E107</td>
-<td>Cleanup timeout (<code>CleanupTimeoutException</code>)</td>
-<td>An <code>afterAgent</code> hook ran longer than <code>cleanupTimeout</code> (default 10 seconds). Make the hook faster, or raise the bound.</td>
-</tr>
-<tr>
-<td>KAIT-E111</td>
-<td>Run budget reached (<code>BudgetExceededException</code>)</td>
-<td>The token or cost ceiling of <code>budgetMiddleware</code> or <code>withBudget</code> was reached. Raise it, or make the run use less.</td>
-</tr>
-<tr>
-<td>KAIT-E112</td>
-<td>Guardrail tripwire (<code>GuardrailTripwireException</code>)</td>
-<td>Your input or output guardrail check failed the run. Answer the user as your application decides.</td>
-</tr>
-<tr>
-<td>KAIT-E113</td>
-<td>Tool timeout (<code>ToolTimeoutException</code>)</td>
-<td>A tool call ran longer than <code>toolTimeoutMiddleware</code> allows, or one run of its handler longer than the tool's own <code>timeout</code> or else the experimental <code>toolCallTimeout</code>. Make the tool faster, or raise the bound; a read retries a timed-out run under <code>ToolRetryPolicy.Transient</code>, and a write that ran over without it ends as KAIT-E123.</td>
-</tr>
-<tr>
-<td>KAIT-E114</td>
-<td>Tool call denied at the gate (<code>ToolDeniedException</code>)</td>
-<td>A tool's <code>allow</code> check or a <code>restrictTools</code> rule denied the call; the exception reaches you only with <code>throwOnToolError = true</code>. The message has the reason.</td>
-</tr>
-<tr>
-<td>KAIT-E117</td>
-<td>Model refused the request, or the provider's content filter cut a reply that had to be a typed answer (<code>ModelRefusalException</code>)</td>
-<td>The provider marked the reply as a refusal or its filter stopped it. Show the user a message, or change the request.</td>
-</tr>
-<tr>
-<td>KAIT-E118</td>
-<td>Write tool produced a blank idempotency key (<code>KaitConfigurationException</code>)</td>
-<td>Make the tool's <code>idempotencyKey</code> function return a non-blank key, the same one for the same logical write.</td>
-</tr>
-<tr>
-<td>KAIT-E119</td>
-<td>Tool call changed after the policy gate approved it (<code>KaitConfigurationException</code>)</td>
-<td>A <code>wrapToolCall</code> middleware changed the call that the gate allowed. Do not change the tool or its arguments in <code>wrapToolCall</code>; rewrite arguments in <code>afterModel</code>, before the gate runs.</td>
-</tr>
-<tr>
-<td>KAIT-E120</td>
-<td>wrapToolCall called its handler more than once, or outside the call: before the policy gate approved it or after it finished; the tool not executed for that call of the handler (<code>KaitConfigurationException</code>)</td>
-<td>Call the <code>handler</code> of <code>wrapToolCall</code> at most once, and during <code>wrapToolCall</code>, not later. To retry a tool, declare a retry policy on it.</td>
-</tr>
-<tr>
-<td>KAIT-E121</td>
-<td>Answer rejected by afterModel, maxReasks exhausted (<code>AnswerRejectedException</code>)</td>
-<td>Your <code>afterModel</code> check rejected more answers than <code>maxReasks</code> allows. Raise <code>maxReasks</code>, or relax the check.</td>
-</tr>
-<tr>
-<td>KAIT-E122</td>
-<td>reask misuse: blank feedback, stale turn, stream without streamOnlyAcceptedText, or appended user message; or an afterModel hook that deleted or blanked the answer (<code>KaitConfigurationException</code>)</td>
-<td>Fix the <code>reask</code> call the message names: give non-blank feedback, reask only the current turn, set <code>streamOnlyAcceptedText = true</code> before reasking in a stream, do not append a user message, and keep an assistant message: to refuse the answer, call <code>reask</code>.</td>
-</tr>
-<tr>
-<td>KAIT-E123</td>
-<td>Write outcome unknown, or a durable step's block failed without saying whether its effect happened; reconcile intent identity before retry (<code>UnknownToolOutcomeException</code>)</td>
-<td>The write may or may not have happened. Ask the system you write to, by the call's idempotency key (<code>intentId</code>), before trying again. Repeat it only once that system says that it did not take effect, which a first "not found" <a href="../durable-steps/#when-the-other-system-has-no-record-of-it">does not say</a>, and never under a new key. For a durable step, <code>toolName</code> is the step id: reconcile the step, and throw <code>ToolException</code> from its block where you know nothing took effect. In a run with an execution store, <a href="../durable-steps/#what-happened-to-this-run"><code>runRecord(runId)</code></a> lists every write whose outcome is unknown and says what to do next. See <a href="../durable-steps/#when-the-block-throws">durable steps</a>.</td>
-</tr>
-<tr>
-<td>KAIT-E124</td>
-<td>Conversation version conflict; stale save rejected, turn not re-run (<code>ConversationVersionConflictException</code>)</td>
-<td>Another turn on the same conversation was saved first. Reload the conversation and send the turn again if your tools allow it, or route each conversation to one agent instance. A turn that was started with a run id stays open: <code>finishRun(runId)</code> closes it. See <a href="../guide/memory/#concurrent-calls-on-one-conversation">memory</a>.</td>
-</tr>
-<tr>
-<td>KAIT-E125</td>
-<td><code>KaitRun.callModel</code>, or a run scope's model or tool port, called after its run ended or from outside the run's coroutines, or a call limit middleware called outside a run; nothing called (<code>KaitConfigurationException</code>)</td>
-<td>Call it only while its run is active, from the run's own coroutines; pass a limit middleware to an agent.</td>
-</tr>
-<tr>
-<td>KAIT-E126</td>
-<td>Execution store change refused, a step was started and its outcome is not recorded, so it is not started again and no turn ends over it (<code>StepOutcomeUnknown</code>, which names the step), a run was finished over a started step and takes no record of it any more (<code>RunFinished</code> with the step), an approval expired before it was decided or used, the application's approver rule refused a decider (the approval stays pending), a recorded approval step was asked for under another binding (no result returned), an approval step is still leased to another process (<code>StepRunning</code>), another worker holds a live run lease (<code>StepRunning</code> without a step), a leased run was changed from outside a live lease of it (<code>StaleVersion</code> without an expected version), or <code>resume</code> named a run the store does not have or one started for another owner (<code>RunNotFound</code>, the same for both); nothing written, reload the run before deciding again; a durable step's owner gets it when a reconciler recorded the step first, though the owner's effect happened (<code>ExecutionConflictException</code>)</td>
-<td>Read the reason on the exception, reload the run, and decide again; <a href="../durable-steps/#what-happened-to-this-run"><code>runRecord(runId)</code></a> says what the run did and what to do next. For <code>StepOutcomeUnknown</code>, do not repeat the call under a new step id or version: ask the other system by your idempotency key, <a href="../durable-steps/#reconciling-a-started-step">reconcile the step</a>, then <code>resume</code> the turn or open the scope again. The process that made the call can get it at once (<code>startedHere</code> is true on the exception), while the other system may still be working on the call: a "not found" is then <a href="../durable-steps/#when-the-other-system-has-no-record-of-it">not yet an answer</a>, so never record "not sent" on the first one. A <code>resume</code> over a write of an earlier model step without a recorded end is refused before any model or tool is asked, so repeating the <code>resume</code> changes nothing. For <code>RunFinished</code> with a step, keep the other system's answer in your own records. When a call's binding is not the approved one (<code>ApprovalBindingMismatch</code>), the exception's suppressed exception names what differs: for the principal or the tenant, resume with the context of the user who started the turn, not of the approver; for the domain version, start a new turn on current data; for a <code>callAfterApproval</code>, pass the values the approval was requested with. An expired approval needs a new request: the model may call the tool again. For <code>RunNotFound</code>, check the run id and the owner. For a run lease, try again once the other worker's lease ended (at most 30 seconds after it stops renewing), or continue the run in a new <code>withRunLease</code>; see <a href="../durable-steps/#run-leases">durable steps</a>. See <a href="../approval-in-the-loop/">approval in the loop</a>.</td>
-</tr>
-<tr>
-<td>KAIT-E127</td>
-<td>Durable step recorded as failed: its block said nothing took effect or someone recorded a failure, and Kait cannot check either; not run again, so ask the other system before running the work under a new step id or version (<code>DurableStepFailedException</code>, experimental)</td>
-<td>Check the other system, then run the work under a new step id or version. See <a href="../durable-steps/">durable steps</a>.</td>
-</tr>
-<tr>
-<td>KAIT-E128</td>
-<td>Observer needs run events no longer kept; nothing skipped, the first missing sequence is named (<code>RunEventGapException</code>, experimental, outcome <code>BudgetExceeded</code>)</td>
-<td>The events from the named sequence on are gone. Read the run's current state instead of resuming the event stream. See <a href="../events/">events</a>.</td>
-</tr>
-<tr>
-<td>KAIT-E129</td>
-<td>Run id already started with a different request; this request not run (<code>RunStartConflictException</code>, experimental, outcome <code>ConfigurationError</code>)</td>
-<td>Use a new run id for a new request; send the same request to reuse a run id.</td>
-</tr>
-<tr>
-<td>KAIT-E130</td>
-<td>Run cancelled before it finished; started tools may have taken effect (<code>RunCancelledException</code>, experimental, outcome <code>UnknownOutcome</code>)</td>
-<td>Check the writes the run started, by their idempotency keys, before you run the request again under a new run id.</td>
-</tr>
-<tr>
-<td>KAIT-E131</td>
-<td>Run registry full of unfinished runs, or closed for a shutdown; this run not started, retry later (<code>RunCapacityException</code>, experimental, outcome <code>BudgetExceeded</code>)</td>
-<td>Retry after a run finishes, or on another instance when this one is stopping; or give the <code>RunRegistry</code> a higher <code>maxRuns</code>.</td>
-</tr>
-<tr>
-<td>KAIT-E132</td>
-<td>Durable step's recorded result is not <code>{"v":1,"result":...}</code> or does not decode with the step's serializer; not returned and the step not run again, correct the record. Or the block returned a value the serializer cannot encode: no result recorded, the step stays started and its effect may have happened (<code>KaitConfigurationException</code>, experimental)</td>
-<td>Correct the stored record so it is <code>{"v":1,"result":...}</code> and decodes with the step's serializer. When the message says that the returned value could not be encoded, return a value the serializer encodes, such as a finite number, ask the other system what happened, and <a href="../durable-steps/#reconciling-a-started-step">reconcile the step</a>.</td>
-</tr>
-<tr>
-<td>KAIT-E133</td>
-<td>Durable step's record is bound to other input than this call's <code>boundTo</code>, or has no binding (an earlier alpha's or a hand-written record); the block not run and no recorded result returned, reconcile a step left started first, then use a new step id, version or run id for new input (<code>KaitConfigurationException</code>, experimental)</td>
-<td>First look at the recorded step in <code>loadRun(runId)</code>. When it is started and has no outcome, its call may have happened: ask the other system and <a href="../durable-steps/#reconciling-a-started-step">reconcile the step</a> first, since the same work under another step id, version or run id could repeat it. Then, for new input, use a new step id, step version or run id.</td>
-</tr>
-<tr>
-<td>KAIT-E134</td>
-<td><code>ToolAdmission.Admitted.execute</code> called a second time; the handler not run again, call <code>Tool.admit</code> again to retry (<code>KaitConfigurationException</code>, experimental)</td>
-<td>Call <code>Tool.admit</code> again, which checks the call again, and execute the new admission with the same idempotency key.</td>
-</tr>
-<tr>
-<td>KAIT-E135</td>
-<td>A tool declared with <code>requireApproval</code> reached by a call that cannot pause for a person: <code>invoke</code> or <code>stream</code> (before any tool of the step runs), a run scope's tool port, <code>ManagedTool.call</code> or <code>asUnmanagedPort</code> (its result); or a <code>childAgent</code> called by <code>invoke</code>, <code>stream</code> or a run scope's tool port, or beside another call of its step (its result); not run, use <code>start</code> and <code>resume</code>, or <code>callAfterApproval</code> in a run scope; or a tool declared with <code>requireApproval</code> given to kait-mcp's <code>kaitTools</code>, which then exports no tool (<code>KaitConfigurationException</code>, experimental)</td>
-<td>Run the turn with <code>start</code> and <code>resume</code>, or call the tool with <code>callAfterApproval</code> in a run scope. See <a href="../guide/tools/#approval-by-a-person-experimental">Tools</a> and <a href="../guide/delegation/#limits">Delegating to another agent</a>.</td>
-</tr>
-<tr>
-<td>KAIT-E137</td>
-<td><code>resume</code> or <code>streamResume</code> of a run no turn started (a run scope's run, say); nothing recorded or run (<code>KaitConfigurationException</code>, experimental)</td>
-<td>Resume only runs that <code>start</code> or <code>streamTurn</code> started; continue a run your own code wrote with <code>runScope</code>.</td>
-</tr>
-<tr>
-<td>KAIT-E138</td>
-<td><code>resume</code> or <code>streamResume</code> of a turn whose state this version cannot read: damaged, or written in another format; nothing recorded or run, the run cannot be resumed; read its approvals and steps with <code>loadRun</code> before the work is started again (<code>KaitConfigurationException</code>, experimental)</td>
-<td>When a newer version of Kait wrote the turn, resume it with that version. Otherwise read its approvals and steps with <code>loadRun(runId)</code> first, because its writes may have happened: <a href="../durable-steps/#reconciling-a-started-step">reconcile</a> a step without an outcome, end the run with <code>finishRun</code>, and only then start the work again under a new run id.</td>
-</tr>
-<tr>
-<td>KAIT-E139</td>
-<td>A decision for an approval the run does not have, or no longer waits for because the child agent's work that asked for it has ended or is gone; that decision changes nothing and nothing is run. The message says which of the two it is and, for the second, the run's status (<code>KaitConfigurationException</code>, experimental)</td>
-<td>Pass decisions only for the run's pending approvals, as <code>pendingApprovals</code> lists them. When it lists none, <code>resume</code> the run without a decision.</td>
-</tr>
-<tr>
-<td>KAIT-E140</td>
-<td>An approval with changed arguments for a tool not declared <code>editable</code>, or arguments that do not decode as the tool's input; none of the call's decisions recorded, nothing run (<code>KaitConfigurationException</code>, experimental)</td>
-<td>Approve the call as requested, or declare the approval <code>editable</code>; changed arguments must decode as the tool's input.</td>
-</tr>
-<tr>
-<td>KAIT-E141</td>
-<td>Request body over the Ktor plugin's <code>maxRequestBytes</code>, by its Content-Length or while it is read, or a chat <code>message</code> over <code>maxMessageChars</code>; answered 413 <code>payload_too_large</code> by the built-in routes, nothing run (kait-ktor, experimental; no exception carries it)</td>
-<td>Send a smaller request, or raise <code>maxRequestBytes</code> (default 1 MiB) or <code>maxMessageChars</code> (default 100000) in <code>install(Kait)</code>.</td>
-</tr>
-<tr>
-<td>KAIT-E142</td>
-<td>Tool-call arguments over 1048576 characters or nesting objects and arrays deeper than 64 levels, whichever model or MCP client sent them: the tool does not run, the call keeps no arguments, and the model reads why as the call's <code>argumentsError</code>; <code>ApprovalDecision.approve</code> with such arguments fails (<code>KaitConfigurationException</code>, experimental), and the <code>kaitTurns</code> decision routes answer 400 <code>bad_request</code> and record nothing</td>
-<td>Nothing in a model call: the model reads why and may call again with smaller arguments. For a <code>kaitTurns</code> decision, send smaller arguments.</td>
-</tr>
-<tr>
-<td>KAIT-E143</td>
-<td>The execution store failed in a call for one run: it lost its connection, could not open one, or its database failed, so the change may or may not be stored; a turn keeps its state. The record of a step's outcome or of a run event is tried three times, any other call once; with a <code>step</code>, what the step did is recorded nowhere unless <code>loadRun</code> shows it, and a step left started is never run again (<code>StoreConnectionException</code>, experimental)</td>
-<td>Find out why the store failed. A turn is not finished by it: <code>resume</code> it once the store answers. When the exception has a <code>step</code>, its outcome may be recorded nowhere: ask the other system by your idempotency key and <a href="../durable-steps/#reconciling-a-started-step">reconcile the step</a> first. Do not repeat a call to the store yourself: load the run with <code>loadRun</code>, or read <a href="../durable-steps/#what-happened-to-this-run"><code>runRecord(runId)</code></a>, and decide from what it holds.</td>
-</tr>
-<tr>
-<td>KAIT-E207</td>
-<td>Non-object or unsupported schema root for tool input / structured output</td>
-<td>Use a <code>@Serializable</code> data class with named fields; wrap a single value, a list or a string in one.</td>
-</tr>
-<tr>
-<td>KAIT-E209</td>
-<td>Write tool declares tool retry with <code>repeat = WriteRepeat.NewWrite</code></td>
-<td>Give the tool an <code>idempotencyKey</code> function, or remove the retry: without a key, a retry could repeat the write.</td>
-</tr>
-<tr>
-<td>KAIT-E210</td>
-<td>conversationId passed without a checkpointer; history would be lost. Also <code>callAfterApproval</code> or <code>durableStep</code> in a run scope without an execution store (experimental)</td>
-<td>Set <code>checkpointer</code> on the agent, or leave out <code>conversationId</code>. In a run scope, give it an execution store.</td>
-</tr>
-<tr>
-<td>KAIT-E211</td>
-<td>External side-effecting tool registered without allow or without an idempotency key choice, or an external read (<code>writes = false</code>, or <code>readOnly</code> in <code>mcpTools</code>) registered with an approval (<code>KaitConfigurationException</code>)</td>
-<td>Pass an <code>allow</code> check and either an <code>idempotencyKey</code> function or <code>repeat = WriteRepeat.NewWrite</code>.</td>
-</tr>
-<tr>
-<td>KAIT-E212</td>
-<td>Content part the provider cannot send; refused instead of dropped (<code>KaitConfigurationException</code>)</td>
-<td>Send only content parts the provider supports, or convert the part first.</td>
-</tr>
-<tr>
-<td>KAIT-E213</td>
-<td>Tool name does not match <code>^[a-zA-Z0-9_-]{1,64}$</code>, at registration or MCP import (<code>KaitConfigurationException</code>)</td>
-<td>Rename the tool: letters, digits, <code>_</code> and <code>-</code>, at most 64 characters.</td>
-</tr>
-<tr>
-<td>KAIT-E214</td>
-<td>Retry setting rejected: <code>initialBackoff</code>, <code>maxBackoff</code> or <code>maxRetryAfter</code> not positive and finite, <code>maxBackoff</code> under <code>initialBackoff</code>, or <code>maxRetries</code> negative; the retry middleware or <code>ToolRetryPolicy.Transient</code> was not built (<code>KaitConfigurationException</code>)</td>
-<td>Pass a positive, finite wait, a cap no smaller than the first wait, and a count of zero or more.</td>
-</tr>
-<tr>
-<td>KAIT-E215</td>
-<td>A run scope's operation id reused for a different tool or different arguments; that call not executed (<code>KaitConfigurationException</code>)</td>
-<td>Use a new operation id for a different call.</td>
-</tr>
-<tr>
-<td>KAIT-E216</td>
-<td>Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two tools with one name (at registration or build), a tool declared with <code>requireApproval</code> and no <code>executionStore</code>, a <code>requireApproval</code> <code>expiresIn</code> or <code>lease</code> that is not positive and finite, a kait-mcp <code>callTimeout</code> or a <code>sqlTools</code> limit out of range, or a <code>childAgent</code> whose store has no run leases or is not its parent's, or that nests more than 8 deep; nothing built (<code>KaitConfigurationException</code>)</td>
-<td>Fix the setting the message names; the defaults are in <a href="../guide/production/#defaults">Production</a>.</td>
-</tr>
-<tr>
-<td>KAIT-E217</td>
-<td><code>createSchema()</code> or <code>migrateSchema()</code> of a JDBC store found a table without the columns this version reads and writes (or, for the conversation tables, without <code>conversation_id</code> as its key), a schema marker with another version, a run lease table already there before the move to version 5 or a run record table before the move to version 6, a run lease row it cannot read, a conversation table without a marker, or a PostgreSQL conversation table name whose last part is over 56 characters; or a store read a stored row whose payload format, fields or state it does not know; nothing created or changed (<code>KaitConfigurationException</code>, kait-store-jdbc, experimental)</td>
-<td>The message names the table and the columns or version it expected, or the row's id and the field or format it could not read, never the stored text. Execution store tables of version 3, 4 or 5 move to this version with <code>JdbcExecutionStore.migrateSchema()</code>, and conversation tables of version 1 with <code>JdbcConversationStore.migrateSchema()</code>, each called once before <code>createSchema()</code>; see <a href="../stores/">stores</a>. Otherwise point the store at a database this version created.</td>
-</tr>
-<tr>
-<td>KAIT-E218</td>
-<td>Write tool declared with <code>repeat = WriteRepeat.NewWrite</code> called through the tool port of a run scope with an execution store, outside <code>durableStep</code>; not executed, pass a key function or call it inside <code>durableStep</code> (<code>KaitConfigurationException</code>, experimental)</td>
-<td>Give the write tool an <code>idempotencyKey</code> function, or call it inside <code>durableStep</code>.</td>
-</tr>
-<tr>
-<td>KAIT-E219</td>
-<td><code>start</code>, <code>resume</code> or <code>streamTurn</code> of an <code>Agent</code> whose runtime does not override them, or a <code>childAgent</code> given an agent that <code>createAgent { }</code> did not build; nothing run (<code>KaitConfigurationException</code>, experimental)</td>
-<td>Use an agent from <code>createAgent { }</code> in kait-core, whose runtime supports turns.</td>
-</tr>
-<tr>
-<td>KAIT-E220</td>
-<td><code>start</code>, <code>resume</code>, <code>streamTurn</code> or <code>streamResume</code> of an agent without an execution store; nothing run, set <code>executionStore</code> (<code>KaitConfigurationException</code>, experimental)</td>
-<td>Set <code>executionStore</code> in <code>createAgent { }</code>.</td>
-</tr>
-<tr>
-<td>KAIT-E221</td>
-<td><code>resume</code> under another agent setup than the turn paused under: a paused call's tool missing or declared otherwise (schema, write flag, approval, or no <code>onlyWhen</code> any more for a call it needed no person for), a child agent whose tools changed, or a decision for a tool not declared with <code>requireApproval</code>; nothing recorded or run, resume with the agent that started the turn (<code>KaitConfigurationException</code>, experimental)</td>
-<td>Resume with the same agent setup that started the turn.</td>
-</tr>
-<tr>
-<td>KAIT-E222</td>
-<td><code>start</code> or <code>streamTurn</code> without an owner, of an agent with a tool declared with <code>requireApproval</code> or a child agent; nothing run, pass <code>owner = TurnOwner(principal, tenant)</code> from the authenticated session (<code>KaitConfigurationException</code>, experimental)</td>
-<td>Pass <code>owner = TurnOwner(principal, tenant)</code> from your authenticated session.</td>
-</tr>
-<tr>
-<td>KAIT-E223</td>
-<td>An execution store that does not record an approval with changed arguments (the default <code>approveWithArguments</code>); nothing decided (<code>KaitConfigurationException</code>, experimental)</td>
-<td>Use a store that implements <code>approveWithArguments</code>, as <code>InMemoryExecutionStore</code> and <code>JdbcExecutionStore</code> do, or approve the call as requested.</td>
-</tr>
-<tr>
-<td>KAIT-E224</td>
-<td><code>openAi(...)</code> or <code>OpenAiChatModel</code> with an <code>apiKey</code> and a plain <code>http</code> <code>baseUrl</code> to a host other than this machine (<code>localhost</code> or a loopback address), which would send the key unencrypted, unless the experimental <code>openAi(..., allowKeyOverHttp = true)</code> opts in; thrown at construction, nothing sent (<code>KaitConfigurationException</code>)</td>
-<td>Use an <code>https</code> <code>baseUrl</code>. On a network you trust, opt in with <code>allowKeyOverHttp = true</code>.</td>
-</tr>
-<tr>
-<td>KAIT-E225</td>
-<td><code>openAi(...)</code> or <code>OpenAiChatModel</code> without an <code>apiKey</code> for OpenAI's own host, <code>api.openai.com</code>, which needs one, while <code>OPENAI_API_KEY</code> is unset or blank, or an <code>ApiKey</code> built from a blank value; thrown at construction, nothing sent. Other base URLs need no key (<code>KaitConfigurationException</code>)</td>
-<td>Set <code>OPENAI_API_KEY</code> in the shell that runs the program (<code>export OPENAI_API_KEY=...</code>), or pass <code>apiKey = ApiKey(...)</code>. The variable is read for <code>https://api.openai.com</code> only. A server that needs no key takes its own <code>baseUrl</code>.</td>
-</tr>
-<tr>
-<td>KAIT-E226</td>
-<td><code>kait-ktor</code> install or route registration rejected: <code>install(Kait)</code> with a non-positive <code>heartbeatInterval</code> or a request limit below 1, or a <code>kaitAgent</code>, <code>kaitRuns</code> or <code>kaitTurns</code> route registered without the plugin, an agent or the principal resolver it needs, with an invalid path, or with the same turns and approvals path (<code>KaitConfigurationException</code>)</td>
-<td>Fix the setting the message names: install <code>Kait</code> before the routes, set <code>agent</code> and <code>principalId</code> (or <code>allowAnonymous = true</code> for a local single-user app), and use a valid path. See <a href="../guide/ktor/">Ktor</a>.</td>
-</tr>
-<tr>
-<td>KAIT-E227</td>
-<td>A JDBC conversation store found versions it cannot trust: a high-water row that is negative, at the largest version, or not equal to the stored conversation's version, or, in <code>migrateSchema()</code>, conversation and high-water rows that do not match; nothing saved or changed (<code>KaitConfigurationException</code>, kait-store-jdbc, experimental)</td>
-<td>The tables were changed outside the store. With the writers stopped, compare them with a backup and correct them: a high-water row is never below its conversation's last version and is never lowered. A conversation at the largest version needs a new id. See <a href="../stores/#conflicts">stores</a>.</td>
-</tr>
-<tr>
-<td>KAIT-E228</td>
-<td>A run record could not be written or read: an event for <code>appendRunEvent</code> that is not a runtime event of the record format (a store kind, an unknown kind or field, a value of the wrong type, a move the transition table does not have, an event id that is not a UUID), an event id already recorded with other content, a stored record this version cannot replay (another format or table, a gap or a repeat in the sequences, a move from the wrong state), or a JDBC run with no record head; nothing recorded or changed, and the message names no value it refused (<code>KaitConfigurationException</code>, kait-core and kait-store-jdbc, experimental)</td>
-<td>For an event you append, send <code>{"v":1,"kind":...,"data":{...},"refs":{...}}</code> with a new UUID, and repeat an id only to send the same event again. For a record that cannot be read, nothing was renumbered or dropped: read it with the Kait version that wrote it, or restore the store's data from a backup. A version older than the one that wrote it refuses a kind or field added since, though the record's format is the same. See <a href="../durable-steps/#what-happened-to-this-run">durable steps</a>.</td>
-</tr>
-<tr>
-<td>KAIT-E229</td>
-<td><code>pinnedMcpTools</code> refused the import and built no tool: a pin or the <code>pins</code> map is malformed, <code>readOnly</code> names a tool without a pin, or the server lacks a pinned tool, offers it twice, or describes it with other text than the pinned one (<code>KaitConfigurationException</code>, kait-mcp, experimental)</td>
-<td>Read the description the server sends now, as you would review a code change: it goes to the model. If you accept it, compute the new pin as <a href="../guide/tools/#pin-the-descriptions-you-reviewed">MCP tools</a> shows; otherwise leave the tool out of <code>pins</code>.</td>
-</tr>
-<tr>
-<td>KAIT-E230</td>
-<td><code>ReadOnlyDatabase.sqlite</code> could not open the file as a database that cannot be written, and no SQL ran: the driver is missing, there is no such file, it is not a SQLite database, its path holds a <code>?</code>, or a trial write or a trial <code>ATTACH</code> was not refused (<code>KaitConfigurationException</code>, kait-tools-sql, experimental)</td>
-<td>Do what the message names; the cause in your log has SQLite's own answer. Add <code>org.xerial:sqlite-jdbc</code> when the driver is missing. When a user has no database yet, throw a <code>ToolException</code> that says so from the <code>sqlTools</code> block instead (<a href="../guide/sql-tools/">SQL tools</a>).</td>
-</tr>
-<tr>
-<td>KAIT-E301</td>
-<td>Provider failure (<code>ProviderException</code>)</td>
-<td>Read <code>statusCode</code> and the message. 401 or 403: check the key and what it may call; a turn from <code>start</code> keeps its state, so <code>resume</code> it with the fixed key. 400: check the request and the model name. 408, 409, 5xx and network failures are retried up to <code>maxRetries</code> before you see them; a reply in another format is not. The message and <code>requestId</code> (experimental) name the provider's request id when it sent one: quote it to the provider's support. A 429 for an exhausted quota is not retried: add credit first. With <code>summarizationMiddleware</code>, a summary that is empty or was cut short (finish reason <code>Length</code> or <code>ContentFilter</code>) also fails the run with this code, and the stored history is unchanged: raise the summary model's output limit, lower <code>maxSummaryInputTokens</code>, or pass another model.</td>
-</tr>
-<tr>
-<td>KAIT-E302</td>
-<td>Provider rate limit (<code>RateLimitException</code>)</td>
-<td>Kait retries it with backoff up to <code>maxRetries</code>, waiting <code>retryAfter</code> when the provider gave one. If you still see it, send fewer requests or raise your provider limits.</td>
-</tr>
-</tbody>
-</table>
+the error body. Each code has an entry here, with an address of its own that ends in <code>#kait-e225</code>.</p>
+<p>From 0.3.0-alpha.1 a stack trace prints that address after the message: <code>toString()</code> of the exception adds it, <code>message</code>
+does not have it. Logback before 1.5.22 and Log4j before 2.25 print the message only.</p>
+<p>An entry says what the code means, in the words of the error table of the <a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/DESIGN.md">design document</a>, and then what
+to do; a test fails when the two pages differ. How the Ktor routes answer each failure over HTTP:
+<a href="../ktor-errors/">Ktor error mapping</a>.</p>
+<h2 id="runs-kait-e1xx">Runs (KAIT-E1xx)<a class="headerlink" href="#runs-kait-e1xx" title="Permanent link">&para;</a></h2>
+<h3 id="kait-e100">KAIT-E100<a class="headerlink" href="#kait-e100" title="Permanent link">&para;</a></h3>
+<p>Reserved; no Kait exception carries it, since every subclass names its own code.</p>
+<p><strong>What to do:</strong> Nothing; you will not see it.</p>
+<h3 id="kait-e101">KAIT-E101<a class="headerlink" href="#kait-e101" title="Permanent link">&para;</a></h3>
+<p>Max steps exceeded (<code>MaxStepsExceededException</code>).</p>
+<p><strong>What to do:</strong> The model used every round <code>maxSteps</code> allows (default 8) without a final answer. The message names the
+tools the last rounds asked for; <code>exception.messages</code> holds the conversation so far. Tell the causes apart there
+first: a tool that keeps answering with an error needs its cause fixed; a call repeated after a good result needs a
+clearer tool description or result, or a system prompt that says when to stop. Only when every round made progress,
+split the task or raise <code>maxSteps</code>. The calls that ran are not undone: <a href="../completed-tool-calls/"><code>completedToolCalls</code></a>
+names them.</p>
+<h3 id="kait-e102">KAIT-E102<a class="headerlink" href="#kait-e102" title="Permanent link">&para;</a></h3>
+<p>Limit exceeded (<code>LimitExceededException</code>).</p>
+<p><strong>What to do:</strong> A call limit was reached: <code>maxProviderAttempts</code> (64 unless you set it, retries and child agents
+included), or a <code>modelCallLimitMiddleware</code> or <code>toolCallLimitMiddleware</code> you added, which the message names as
+<code>limits.declared</code> of <code>agent.manifest()</code> does (<code>toolCalls:search#1</code>). Find out first what used the calls: retries of a
+failing provider, a tool that keeps answering with an error, a call repeated after a good result, or child agents.
+Raise the limit only when the task needs more calls. <code>budgetTotalTokens#1</code> is a <code>budgetMiddleware(maxTokens, key)</code>: every
+run with the same key used the tokens together, so start the work again in the next period of the key.</p>
+<h3 id="kait-e103">KAIT-E103<a class="headerlink" href="#kait-e103" title="Permanent link">&para;</a></h3>
+<p>Run timeout, or one model call over <code>modelCallTimeout</code> (<code>KaitTimeoutException</code>; <code>perModelCall</code> tells them apart).</p>
+<p><strong>What to do:</strong> Raise <code>timeout</code> (whole run, default 120 seconds) or <code>modelCallTimeout</code> (each provider request), or
+make the work shorter. When the whole run's timeout cut off a model call or a tool, the message names it, a tool by
+its name and never its arguments, and the limit that bounds it alone: <code>modelCallTimeout</code> or <code>toolCallTimeout</code>. A write
+tool cut off this way may have taken effect: the message names each one with its idempotency key, and with its step
+when it has one. Do not repeat it under another key; ask the other system by that key first, and
+<a href="../durable-steps/#reconciling-a-started-step">reconcile the step</a> before you resume the run.</p>
+<h3 id="kait-e104">KAIT-E104<a class="headerlink" href="#kait-e104" title="Permanent link">&para;</a></h3>
+<p>Tool failure (<code>ToolException</code>).</p>
+<p><strong>What to do:</strong> Your tool threw. The model reads that the tool failed and may try again; with
+<code>throwOnToolError = true</code> the run fails instead. From a write tool, throw <code>ToolException</code> only when the write did not
+happen; any other exception is an unknown outcome (KAIT-E123). See <a href="../guide/tools/#when-a-tool-fails">Tools</a>.</p>
+<h3 id="kait-e105">KAIT-E105<a class="headerlink" href="#kait-e105" title="Permanent link">&para;</a></h3>
+<p>Structured output invalid (<code>StructuredOutputException</code>).</p>
+<p><strong>What to do:</strong> Read <code>causeKind</code>, <code>field</code> and <code>rawReply</code> on the exception, then change the prompt or the data class,
+or raise <code>structuredRepairAttempts</code>. The Ktor routes answer it with <code>retryable: false</code>, because the run already asked
+the model again as often as that setting allows. See
+<a href="../guide/structured-output/#when-the-output-stays-invalid">Structured output</a>.</p>
+<h3 id="kait-e106">KAIT-E106<a class="headerlink" href="#kait-e106" title="Permanent link">&para;</a></h3>
+<p>Checkpoint save failure, or <code>resume</code> of a turn whose answer exists but which stopped where its history save or its
+<code>afterAgent</code> hooks may already have happened; the turn keeps its state (<code>CheckpointException</code>).</p>
+<p><strong>What to do:</strong> The run has its answer, in <code>exception.result</code>, but its history was not saved, or may not have been.
+Check the checkpointer's store. A turn from <code>start</code> keeps its state: <code>resume</code> it once the store works, which saves the
+history once when the checkpointer checks versions, and not again when it finds that the save had landed. A turn that
+stopped where its <code>afterAgent</code> hooks may already have run, or whose save without versions is not found in the
+conversation, runs neither again, and every <code>resume</code> of it throws this code: check the conversation and what the hooks
+did, then end the run with <code>finishRun</code>. A middleware class counts as one with an <code>afterAgent</code> hook until it overrides
+<code>runsAfterAgent</code> with <code>false</code>. A run that 0.2.0-alpha.1 or 0.2.0-alpha.2 left this way: <a href="../production/#a-run-that-02-left-answered-and-unfinished">how to tell it and end
+it</a>. See <a href="../approval-in-the-loop/">approval in the loop</a>.</p>
+<h3 id="kait-e107">KAIT-E107<a class="headerlink" href="#kait-e107" title="Permanent link">&para;</a></h3>
+<p>Cleanup timeout (<code>CleanupTimeoutException</code>).</p>
+<p><strong>What to do:</strong> An <code>afterAgent</code> hook ran longer than <code>cleanupTimeout</code> (default 10 seconds). Make the hook faster, or
+raise the bound.</p>
+<h3 id="kait-e111">KAIT-E111<a class="headerlink" href="#kait-e111" title="Permanent link">&para;</a></h3>
+<p>Run budget reached (<code>BudgetExceededException</code>).</p>
+<p><strong>What to do:</strong> The token or cost ceiling of <code>budgetMiddleware</code> or <code>withBudget</code> was reached; the message says which of
+the two. Make the run use less, or raise the ceiling.</p>
+<h3 id="kait-e112">KAIT-E112<a class="headerlink" href="#kait-e112" title="Permanent link">&para;</a></h3>
+<p>Guardrail tripwire (<code>GuardrailTripwireException</code>).</p>
+<p><strong>What to do:</strong> Your input or output guardrail check failed the run. Answer the user as your application decides.</p>
+<h3 id="kait-e113">KAIT-E113<a class="headerlink" href="#kait-e113" title="Permanent link">&para;</a></h3>
+<p>Tool timeout (<code>ToolTimeoutException</code>).</p>
+<p><strong>What to do:</strong> A tool call ran longer than <code>toolTimeoutMiddleware</code> allows, or one run of its handler longer than the
+tool's own <code>timeout</code> or else the experimental <code>toolCallTimeout</code>. Make the tool faster, or raise the bound; a read
+retries a timed-out run under <code>ToolRetryPolicy.Transient</code>, and a write that ran over without it ends as KAIT-E123.</p>
+<h3 id="kait-e114">KAIT-E114<a class="headerlink" href="#kait-e114" title="Permanent link">&para;</a></h3>
+<p>Tool call denied at the gate (<code>ToolDeniedException</code>).</p>
+<p><strong>What to do:</strong> A tool's <code>allow</code> check or a <code>restrictTools</code> rule denied the call; the exception reaches you only with
+<code>throwOnToolError = true</code>. The message has the reason.</p>
+<h3 id="kait-e117">KAIT-E117<a class="headerlink" href="#kait-e117" title="Permanent link">&para;</a></h3>
+<p>Model refused the request, or the provider's content filter cut a reply that had to be a typed answer
+(<code>ModelRefusalException</code>).</p>
+<p><strong>What to do:</strong> The provider marked the reply as a refusal or its filter stopped it. Show the user a message, or
+change the request.</p>
+<h3 id="kait-e118">KAIT-E118<a class="headerlink" href="#kait-e118" title="Permanent link">&para;</a></h3>
+<p>Write tool produced a blank idempotency key (<code>KaitConfigurationException</code>).</p>
+<p><strong>What to do:</strong> Make the tool's <code>idempotencyKey</code> function return a non-blank key, the same one for the same logical
+write.</p>
+<h3 id="kait-e119">KAIT-E119<a class="headerlink" href="#kait-e119" title="Permanent link">&para;</a></h3>
+<p>Tool call changed after the policy gate approved it (<code>KaitConfigurationException</code>).</p>
+<p><strong>What to do:</strong> A <code>wrapToolCall</code> middleware changed the call that the gate allowed. Do not change the tool or its
+arguments in <code>wrapToolCall</code>; rewrite arguments in <code>afterModel</code>, before the gate runs.</p>
+<h3 id="kait-e120">KAIT-E120<a class="headerlink" href="#kait-e120" title="Permanent link">&para;</a></h3>
+<p>wrapToolCall called its handler more than once, or outside the call: before the policy gate approved it or after it
+finished; the tool not executed for that call of the handler (<code>KaitConfigurationException</code>).</p>
+<p><strong>What to do:</strong> Call the <code>handler</code> of <code>wrapToolCall</code> at most once, and during <code>wrapToolCall</code>, not later. To retry a
+tool, declare a retry policy on it.</p>
+<h3 id="kait-e121">KAIT-E121<a class="headerlink" href="#kait-e121" title="Permanent link">&para;</a></h3>
+<p>Answer rejected by afterModel, maxReasks exhausted (<code>AnswerRejectedException</code>).</p>
+<p><strong>What to do:</strong> Your <code>afterModel</code> check rejected more answers than <code>maxReasks</code> allows. <code>exception.feedback</code> has the
+last reason: change the prompt or the check when the model cannot satisfy it, or raise <code>maxReasks</code> when more tries
+help.</p>
+<h3 id="kait-e122">KAIT-E122<a class="headerlink" href="#kait-e122" title="Permanent link">&para;</a></h3>
+<p>reask misuse: blank feedback, stale turn, stream without streamOnlyAcceptedText, or appended user message; or an
+afterModel hook that deleted or blanked the answer (<code>KaitConfigurationException</code>).</p>
+<p><strong>What to do:</strong> Fix the <code>reask</code> call the message names: give non-blank feedback, reask only the current turn, set
+<code>streamOnlyAcceptedText = true</code> before reasking in a stream, do not append a user message, and keep an assistant
+message: to refuse the answer, call <code>reask</code>.</p>
+<h3 id="kait-e123">KAIT-E123<a class="headerlink" href="#kait-e123" title="Permanent link">&para;</a></h3>
+<p>Write outcome unknown, or a durable step's block failed without saying whether its effect happened; reconcile intent
+identity before retry (<code>UnknownToolOutcomeException</code>).</p>
+<p><strong>What to do:</strong> The write may or may not have happened. Ask the system you write to, by the call's idempotency key
+(<code>intentId</code>), before trying again. Repeat it only once that system says that it did not take effect, which a first
+"not found" <a href="../durable-steps/#when-the-other-system-has-no-record-of-it">does not say</a>, and never under a new key. For
+a durable step, <code>toolName</code> is the step id: reconcile the step, and throw <code>ToolException</code> from its block where you know
+nothing took effect. In a run with an execution store,
+<a href="../durable-steps/#what-happened-to-this-run"><code>runRecord(runId)</code></a> lists every write whose outcome is unknown and says
+what to do next. See <a href="../durable-steps/#when-the-block-throws">durable steps</a>. Before you release,
+<a href="../guide/verify/"><code>verifyWrites</code></a> in <code>kait-test</code> searches this write under stops, lost replies and repeats.</p>
+<h3 id="kait-e124">KAIT-E124<a class="headerlink" href="#kait-e124" title="Permanent link">&para;</a></h3>
+<p>Conversation version conflict; stale save rejected, turn not re-run (<code>ConversationVersionConflictException</code>).</p>
+<p><strong>What to do:</strong> Another turn on the same conversation was saved first. Reload the conversation and send the turn again
+if your tools allow it, or route each conversation to one agent instance. A turn that was started with a run id stays
+open: <code>finishRun(runId)</code> closes it. See <a href="../guide/memory/#concurrent-calls-on-one-conversation">memory</a>.</p>
+<h3 id="kait-e125">KAIT-E125<a class="headerlink" href="#kait-e125" title="Permanent link">&para;</a></h3>
+<p><code>KaitRun.callModel</code>, or a run scope's model or tool port, called after its run ended or from outside the run's
+coroutines, or a call limit middleware called outside a run; nothing called (<code>KaitConfigurationException</code>).</p>
+<p><strong>What to do:</strong> Call it only while its run is active, from the run's own coroutines; pass a limit middleware to an
+agent.</p>
+<h3 id="kait-e126">KAIT-E126<a class="headerlink" href="#kait-e126" title="Permanent link">&para;</a></h3>
+<p>Execution store change refused, a step was started and its outcome is not recorded, so it is not started again and no
+turn ends over it (<code>StepOutcomeUnknown</code>, which names the step), a run was finished over a started step and takes no
+record of it any more (<code>RunFinished</code> with the step), an approval expired before it was decided or used, the
+application's approver rule refused a decider (the approval stays pending), a recorded approval step was asked for
+under another binding (no result returned), an approval step is still leased to another process (<code>StepRunning</code>),
+another worker holds a live run lease (<code>StepRunning</code> without a step), a leased run was changed from outside a live
+lease of it (<code>StaleVersion</code> without an expected version), a step's start would take a total over its limit
+(<code>LimitReached</code>), someone asked for the run to stop, so no further step of it starts (<code>StopRequested</code>), or <code>resume</code>
+named a run the store does not have or one started for another owner (<code>RunNotFound</code>, the same for both); nothing
+written, reload the run before deciding again; a durable step's owner gets it when a reconciler recorded the step
+first, though the owner's effect happened (<code>ExecutionConflictException</code>).</p>
+<p><strong>What to do:</strong> Read the reason on the exception, reload the run, and decide again;
+<a href="../durable-steps/#what-happened-to-this-run"><code>runRecord(runId)</code></a> says what the run did and what to do next. For
+<code>StepOutcomeUnknown</code>, do not repeat the call under a new step id or version: ask the other system by your idempotency
+key, <a href="../durable-steps/#reconciling-a-started-step">reconcile the step</a>, then <code>resume</code> the turn or open the scope
+again. The process that made the call can get it at once (<code>startedHere</code> is true on the exception), while the other
+system may still be working on the call: a "not found" is then
+<a href="../durable-steps/#when-the-other-system-has-no-record-of-it">not yet an answer</a>, so never record "not sent" on the
+first one. A <code>resume</code> over a write of an earlier model step without a recorded end is refused before any model or tool
+is asked, so repeating the <code>resume</code> changes nothing. For <code>RunFinished</code> with a step, keep the other system's answer in
+your own records. When a call's binding is not the approved one (<code>ApprovalBindingMismatch</code>), the exception's
+suppressed exception names what differs: for the principal or the tenant, resume with the context of the user who
+started the turn, not of the approver; for the domain version, start a new turn on current data; for a
+<code>callAfterApproval</code>, pass the values the approval was requested with. An expired approval needs a new request: the
+model may call the tool again. For <code>RunNotFound</code>, check the run id and the owner. In a turn, <code>LimitReached</code> never
+reaches you: the model reads that the call was refused. For <code>StopRequested</code>,
+<a href="../durable-steps/#stopping-a-run"><code>store.runStop(runId)</code></a> says who asked, why and what the run did: resume it if the
+request is resumable, and otherwise do new work under a new run id. For a run lease, try again once the
+other worker's lease ended (at most 30 seconds after it stops renewing), or continue the run in a new <code>withRunLease</code>;
+see <a href="../durable-steps/#run-leases">durable steps</a>. See <a href="../approval-in-the-loop/">approval in the loop</a>.</p>
+<h3 id="kait-e127">KAIT-E127<a class="headerlink" href="#kait-e127" title="Permanent link">&para;</a></h3>
+<p>Durable step recorded as failed: its block said nothing took effect or someone recorded a failure, and Kait cannot
+check either; not run again, so ask the other system before running the work under a new step id or version
+(<code>DurableStepFailedException</code>, experimental).</p>
+<p><strong>What to do:</strong> Check the other system, then run the work under a new step id or version. See
+<a href="../durable-steps/">durable steps</a>.</p>
+<h3 id="kait-e128">KAIT-E128<a class="headerlink" href="#kait-e128" title="Permanent link">&para;</a></h3>
+<p>Observer needs run events no longer kept; nothing skipped, the first missing sequence is named
+(<code>RunEventGapException</code>, experimental, outcome <code>BudgetExceeded</code>).</p>
+<p><strong>What to do:</strong> The events from the named sequence on are gone. Read the run's current state instead of resuming the
+event stream. See <a href="../events/">events</a>.</p>
+<h3 id="kait-e129">KAIT-E129<a class="headerlink" href="#kait-e129" title="Permanent link">&para;</a></h3>
+<p>Run id already started with a different request; this request not run (<code>RunStartConflictException</code>, experimental,
+outcome <code>ConfigurationError</code>).</p>
+<p><strong>What to do:</strong> Use a new run id for a new request; send the same request to reuse a run id.</p>
+<h3 id="kait-e130">KAIT-E130<a class="headerlink" href="#kait-e130" title="Permanent link">&para;</a></h3>
+<p>Run cancelled before it finished; started tools may have taken effect (<code>RunCancelledException</code>, experimental, outcome
+<code>UnknownOutcome</code>).</p>
+<p><strong>What to do:</strong> Check the writes the run started, by their idempotency keys, before you run the request again under a
+new run id.</p>
+<h3 id="kait-e131">KAIT-E131<a class="headerlink" href="#kait-e131" title="Permanent link">&para;</a></h3>
+<p>Run registry full of unfinished runs, or closed for a shutdown; this run not started, retry later
+(<code>RunCapacityException</code>, experimental, outcome <code>BudgetExceeded</code>).</p>
+<p><strong>What to do:</strong> Retry after a run finishes, or on another instance when this one is stopping; or give the
+<code>RunRegistry</code> a higher <code>maxRuns</code>.</p>
+<h3 id="kait-e132">KAIT-E132<a class="headerlink" href="#kait-e132" title="Permanent link">&para;</a></h3>
+<p>Durable step's recorded result is not <code>{"v":1,"result":...}</code> or does not decode with the step's serializer; not
+returned and the step not run again, correct the record. Or the block returned a value the serializer cannot encode:
+no result recorded, the step stays started and its effect may have happened. The same two for a read step, whose
+record names its kind, version and input too; there a value that cannot be encoded is recorded as a failure
+(<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Correct the stored record so it is <code>{"v":1,"result":...}</code> and decodes with the step's serializer. When
+the message says that the returned value could not be encoded, return a value the serializer encodes, such as a finite
+number, ask the other system what happened, and <a href="../durable-steps/#reconciling-a-started-step">reconcile the step</a>. For
+a read step, whatever the message says, raise the step's version instead: its block has no outside effect.</p>
+<h3 id="kait-e133">KAIT-E133<a class="headerlink" href="#kait-e133" title="Permanent link">&para;</a></h3>
+<p>Durable step's record is bound to other input than this call's <code>boundTo</code>, or has no binding (an earlier alpha's or a
+hand-written record); the block not run and no recorded result returned, reconcile a step left started first, then use
+a new step id, version or run id for new input. The same for a read step, and for a step id and version whose record
+another kind of step wrote: a read step, a durable step or a tool call (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> First look at the recorded step in <code>loadRun(runId)</code>. When it is started and has no outcome, its call
+may have happened: ask the other system and <a href="../durable-steps/#reconciling-a-started-step">reconcile the step</a> first,
+since the same work under another step id, version or run id could repeat it. Then, for new input, use a new step id,
+step version or run id. When the message names another kind of step, give each piece of work its own step id.</p>
+<h3 id="kait-e134">KAIT-E134<a class="headerlink" href="#kait-e134" title="Permanent link">&para;</a></h3>
+<p><code>ToolAdmission.Admitted.execute</code> called a second time; the handler not run again, call <code>Tool.admit</code> again to retry
+(<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Call <code>Tool.admit</code> again, which checks the call again, and execute the new admission with the same
+idempotency key.</p>
+<h3 id="kait-e135">KAIT-E135<a class="headerlink" href="#kait-e135" title="Permanent link">&para;</a></h3>
+<p>A tool declared with <code>requireApproval</code> reached by a call that cannot pause for a person: <code>invoke</code> or <code>stream</code> (before
+any tool of the step runs), a run scope's tool port, <code>ManagedTool.call</code> or <code>asUnmanagedPort</code> (its result); or a
+<code>childAgent</code> called by <code>invoke</code>, <code>stream</code> or a run scope's tool port, or beside another call of its step (its result);
+not run, use <code>start</code> and <code>resume</code>, or <code>callAfterApproval</code> in a run scope; or a tool declared with <code>requireApproval</code>
+given to kait-mcp's <code>kaitTools</code>, which then exports no tool (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Run the turn with <code>start</code> and <code>resume</code>, or call the tool with <code>callAfterApproval</code> in a run scope. See
+<a href="../guide/approval/">Approval by a person</a> and
+<a href="../guide/delegation/#limits">Delegating to another agent</a>.</p>
+<h3 id="kait-e137">KAIT-E137<a class="headerlink" href="#kait-e137" title="Permanent link">&para;</a></h3>
+<p><code>resume</code> or <code>streamResume</code> of a run no turn started (a run scope's run, say); nothing recorded or run
+(<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Resume only runs that <code>start</code> or <code>streamTurn</code> started; continue a run your own code wrote with
+<code>runScope</code>.</p>
+<h3 id="kait-e138">KAIT-E138<a class="headerlink" href="#kait-e138" title="Permanent link">&para;</a></h3>
+<p><code>resume</code> or <code>streamResume</code> of a turn whose state this version cannot read: damaged, or written in another format;
+nothing recorded or run, the run cannot be resumed; read its approvals and steps with <code>loadRun</code> before the work is
+started again (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> When a newer version of Kait wrote the turn, resume it with that version. Otherwise read its approvals
+and steps with <code>loadRun(runId)</code> first, because its writes may have happened:
+<a href="../durable-steps/#reconciling-a-started-step">reconcile</a> a step without an outcome, end the run with <code>finishRun</code>, and
+only then start the work again under a new run id.</p>
+<h3 id="kait-e139">KAIT-E139<a class="headerlink" href="#kait-e139" title="Permanent link">&para;</a></h3>
+<p>A decision for an approval the run does not have, or no longer waits for because the child agent's work that asked for
+it has ended or is gone; that decision changes nothing and nothing is run. The message says which of the two it is
+and, for the second, the run's status (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Pass decisions only for the run's pending approvals, as <code>pendingApprovals</code> lists them. When it lists
+none, <code>resume</code> the run without a decision.</p>
+<h3 id="kait-e140">KAIT-E140<a class="headerlink" href="#kait-e140" title="Permanent link">&para;</a></h3>
+<p>An approval with changed arguments for a tool not declared <code>editable</code>, or arguments that do not decode as the tool's
+input; none of the call's decisions recorded, nothing run (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Approve the call as requested, or declare the approval <code>editable</code>; changed arguments must decode as
+the tool's input.</p>
+<h3 id="kait-e141">KAIT-E141<a class="headerlink" href="#kait-e141" title="Permanent link">&para;</a></h3>
+<p>Request body over the Ktor plugin's <code>maxRequestBytes</code>, by its Content-Length or while it is read, or a chat <code>message</code>
+over <code>maxMessageChars</code>; answered 413 <code>payload_too_large</code> by the built-in routes, nothing run (kait-ktor, experimental;
+no exception carries it).</p>
+<p><strong>What to do:</strong> Send a smaller request, or raise <code>maxRequestBytes</code> (default 1 MiB) or <code>maxMessageChars</code>
+(default 100000) in <code>install(Kait)</code>.</p>
+<h3 id="kait-e142">KAIT-E142<a class="headerlink" href="#kait-e142" title="Permanent link">&para;</a></h3>
+<p>Tool-call arguments over 1048576 characters or nesting objects and arrays deeper than 64 levels, whichever model or
+MCP client sent them: the tool does not run, the call keeps no arguments, and the model reads why as the call's
+<code>argumentsError</code>; <code>ApprovalDecision.approve</code> with such arguments fails (<code>KaitConfigurationException</code>, experimental),
+and the <code>kaitTurns</code> decision routes answer 400 <code>bad_request</code> and record nothing.</p>
+<p><strong>What to do:</strong> Nothing in a model call: the model reads why and may call again with smaller arguments. For a
+<code>kaitTurns</code> decision, send smaller arguments.</p>
+<h3 id="kait-e143">KAIT-E143<a class="headerlink" href="#kait-e143" title="Permanent link">&para;</a></h3>
+<p>The execution store failed in a call for one run: it lost its connection, could not open one, or its database failed,
+so the change may or may not be stored; a turn keeps its state. The record of a step's outcome or of a run event is
+tried three times, any other call once; with a <code>step</code>, what the step did is recorded nowhere unless <code>loadRun</code> shows
+it, and a step left started is never run again (<code>StoreConnectionException</code>, experimental).</p>
+<p><strong>What to do:</strong> Find out why the store failed. A turn is not finished by it: <code>resume</code> it once the store answers. When
+the exception has a <code>step</code>, its outcome may be recorded nowhere: ask the other system by your idempotency key and
+<a href="../durable-steps/#reconciling-a-started-step">reconcile the step</a> first. Do not repeat a call to the store yourself:
+load the run with <code>loadRun</code>, or read <a href="../durable-steps/#what-happened-to-this-run"><code>runRecord(runId)</code></a>, and decide from
+what it holds.</p>
+<h3 id="kait-e146">KAIT-E146<a class="headerlink" href="#kait-e146" title="Permanent link">&para;</a></h3>
+<p>A write in the block of a read step, which may run again: a write tool or child agent called there by any path,
+<code>durableStep</code> or <code>callAfterApproval</code>; it did not run and its allow check was not asked (<code>KaitConfigurationException</code>,
+experimental).</p>
+<p><strong>What to do:</strong> Do the write after the <code>readStep</code> call, with what it returned, in a <code>durableStep</code> when it must not be
+lost or repeated. See <a href="../durable-steps/#read-steps">read steps</a>.</p>
+<h3 id="kait-e147">KAIT-E147<a class="headerlink" href="#kait-e147" title="Permanent link">&para;</a></h3>
+<p>The block of a read step ended and the store refused or failed to record how: done, not stored, and it may run again;
+no result returned, and a turn keeps its state (<code>ReadStepNotStoredException</code>, experimental).</p>
+<p><strong>What to do:</strong> Look at the cause. For a KAIT-E143, open the run again under the same run id once the store answers.
+For a KAIT-E126, another process changed, finished or leased the run: load it with <code>loadRun</code>, and use what it
+recorded. The next <code>readStep</code> call returns a stored result, or runs the block again and bills its model calls again.</p>
+<h3 id="kait-e148">KAIT-E148<a class="headerlink" href="#kait-e148" title="Permanent link">&para;</a></h3>
+<p>Read step recorded as failed: its block threw <code>ToolException</code> or <code>ToolDeniedException</code>, failed on every attempt of its
+retry policy, or returned a value that cannot be encoded; not run again (<code>ReadStepFailedException</code>, experimental).</p>
+<p><strong>What to do:</strong> Fix the cause that the message and <code>failure</code> name, then raise the step's version. A read step has no
+outside effect, so there is nothing to ask another system.</p>
+<h2 id="configuration-and-registration-kait-e2xx">Configuration and registration (KAIT-E2xx)<a class="headerlink" href="#configuration-and-registration-kait-e2xx" title="Permanent link">&para;</a></h2>
+<h3 id="kait-e207">KAIT-E207<a class="headerlink" href="#kait-e207" title="Permanent link">&para;</a></h3>
+<p>Non-object or unsupported schema root for tool input / structured output.</p>
+<p><strong>What to do:</strong> Use a <code>@Serializable</code> data class with named fields; wrap a single value, a list or a string in one.</p>
+<h3 id="kait-e209">KAIT-E209<a class="headerlink" href="#kait-e209" title="Permanent link">&para;</a></h3>
+<p>Write tool declares tool retry with <code>repeat = WriteRepeat.NewWrite</code>.</p>
+<p><strong>What to do:</strong> Give the tool an <code>idempotencyKey</code> function, or remove the retry: without a key, a retry could repeat
+the write.</p>
+<h3 id="kait-e210">KAIT-E210<a class="headerlink" href="#kait-e210" title="Permanent link">&para;</a></h3>
+<p>conversationId passed without a checkpointer; history would be lost. Also <code>callAfterApproval</code> or <code>durableStep</code> in a
+run scope without an execution store (experimental).</p>
+<p><strong>What to do:</strong> Set <code>checkpointer</code> on the agent, or leave out <code>conversationId</code>. In a run scope, give it an execution
+store.</p>
+<h3 id="kait-e211">KAIT-E211<a class="headerlink" href="#kait-e211" title="Permanent link">&para;</a></h3>
+<p>External side-effecting tool registered without allow or without an idempotency key choice, or an external read
+(<code>writes = false</code>, or <code>readOnly</code> in <code>mcpTools</code>) registered with an approval (<code>KaitConfigurationException</code>).</p>
+<p><strong>What to do:</strong> Pass an <code>allow</code> check and either an <code>idempotencyKey</code> function or <code>repeat = WriteRepeat.NewWrite</code>.</p>
+<h3 id="kait-e212">KAIT-E212<a class="headerlink" href="#kait-e212" title="Permanent link">&para;</a></h3>
+<p>Content part the provider cannot send; refused instead of dropped (<code>KaitConfigurationException</code>).</p>
+<p><strong>What to do:</strong> Send only content parts the provider supports, or convert the part first.</p>
+<h3 id="kait-e213">KAIT-E213<a class="headerlink" href="#kait-e213" title="Permanent link">&para;</a></h3>
+<p>Tool name does not match <code>^[a-zA-Z0-9_-]{1,64}$</code>, at registration or MCP import (<code>KaitConfigurationException</code>).</p>
+<p><strong>What to do:</strong> Rename the tool: letters, digits, <code>_</code> and <code>-</code>, at most 64 characters.</p>
+<h3 id="kait-e214">KAIT-E214<a class="headerlink" href="#kait-e214" title="Permanent link">&para;</a></h3>
+<p>Retry setting rejected: <code>initialBackoff</code>, <code>maxBackoff</code> or <code>maxRetryAfter</code> not positive and finite, <code>maxBackoff</code> under
+<code>initialBackoff</code>, or <code>maxRetries</code> negative; the retry middleware or <code>ToolRetryPolicy.Transient</code> was not built
+(<code>KaitConfigurationException</code>).</p>
+<p><strong>What to do:</strong> Pass a positive, finite wait, a cap no smaller than the first wait, and a count of zero or more.</p>
+<h3 id="kait-e215">KAIT-E215<a class="headerlink" href="#kait-e215" title="Permanent link">&para;</a></h3>
+<p>A run scope's operation id reused for a different tool or different arguments; that call not executed
+(<code>KaitConfigurationException</code>).</p>
+<p><strong>What to do:</strong> Use a new operation id for a different call.</p>
+<h3 id="kait-e216">KAIT-E216<a class="headerlink" href="#kait-e216" title="Permanent link">&para;</a></h3>
+<p>Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two
+tools with one name (at registration or build), a tool declared with <code>requireApproval</code> or <code>limitTotal</code>, or a
+<code>budgetMiddleware</code> with a <code>key</code>, and no <code>executionStore</code>, the maximum of such a limit out of range, a
+<code>toolCallLimitMiddleware</code> for a tool the agent does not have, a <code>requireApproval</code> <code>expiresIn</code> or <code>lease</code> that is not
+positive and finite, a kait-mcp <code>callTimeout</code>, a <code>sqlTools</code>, <code>sheetTools</code>, <code>SheetFile</code> or <code>readPdf</code> limit or a
+<code>codeTools</code> or <code>CodeSandbox.docker</code> setting out of range, or a <code>childAgent</code> whose store has no run leases or is not its
+parent's, or that nests more than 8 deep; nothing built (<code>KaitConfigurationException</code>).</p>
+<p><strong>What to do:</strong> Fix the setting the message names; the defaults are in <a href="../guide/production/#defaults">Production</a>.</p>
+<h3 id="kait-e217">KAIT-E217<a class="headerlink" href="#kait-e217" title="Permanent link">&para;</a></h3>
+<p><code>createSchema()</code> or <code>migrateSchema()</code> of a JDBC store found a table without the columns this version reads and writes
+(or, for the conversation tables, without <code>conversation_id</code> as its key), a schema marker with another version, a table
+already there that the move of older tables makes, a run lease
+row it cannot read, a conversation table without a marker, or a PostgreSQL conversation table name whose last part is
+over 56 characters; or a <code>JdbcFileStore</code> was used before its two tables were made; or a store read a stored row whose
+payload format, fields or state it does not know; nothing created or changed (<code>KaitConfigurationException</code>,
+kait-store-jdbc, experimental).</p>
+<p><strong>What to do:</strong> The message names the table and the columns or version it expected, or the row's id and the field or
+format it could not read, never the stored text. Execution store tables of version 3 to 6 move to this version with
+<code>JdbcExecutionStore.migrateSchema()</code>, and conversation tables of version 1 with
+<code>JdbcConversationStore.migrateSchema()</code>, each called before <code>createSchema()</code>. Which processes to stop first, and what
+going back takes: <a href="../compatibility/#upgrading-jdbc-tables">Upgrading JDBC tables</a>. The tables
+of a <code>JdbcFileStore</code> are made by <code>createSchema()</code> and <code>migrateSchema()</code> of <code>JdbcExecutionStore</code>, or by
+<code>JdbcFileStore.createSchema()</code> for a file store of its own. Otherwise point the store at a database this version created.</p>
+<h3 id="kait-e218">KAIT-E218<a class="headerlink" href="#kait-e218" title="Permanent link">&para;</a></h3>
+<p>Write tool declared with <code>repeat = WriteRepeat.NewWrite</code> called through the tool port of a run scope with an execution
+store, outside <code>durableStep</code>; not executed, pass a key function or call it inside <code>durableStep</code>
+(<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Give the write tool an <code>idempotencyKey</code> function, or call it inside <code>durableStep</code>.</p>
+<h3 id="kait-e219">KAIT-E219<a class="headerlink" href="#kait-e219" title="Permanent link">&para;</a></h3>
+<p><code>start</code>, <code>resume</code> or <code>streamTurn</code> of an <code>Agent</code> whose runtime does not override them, or a <code>childAgent</code> given an agent
+that <code>createAgent { }</code> did not build; nothing run (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Use an agent from <code>createAgent { }</code> in kait-core, whose runtime supports turns.</p>
+<h3 id="kait-e220">KAIT-E220<a class="headerlink" href="#kait-e220" title="Permanent link">&para;</a></h3>
+<p><code>start</code>, <code>resume</code>, <code>streamTurn</code> or <code>streamResume</code> of an agent without an execution store; nothing run, set
+<code>executionStore</code> (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Set <code>executionStore</code> in <code>createAgent { }</code>.</p>
+<h3 id="kait-e221">KAIT-E221<a class="headerlink" href="#kait-e221" title="Permanent link">&para;</a></h3>
+<p><code>resume</code> under another agent setup than the turn paused under: a paused call's tool missing or declared otherwise
+(schema, write flag, approval, or no <code>onlyWhen</code> any more for a call it needed no person for), a child agent whose
+tools changed, or a decision for a tool not declared with <code>requireApproval</code>; nothing recorded or run, resume with the
+agent that started the turn (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Resume with the same agent setup that started the turn.</p>
+<h3 id="kait-e222">KAIT-E222<a class="headerlink" href="#kait-e222" title="Permanent link">&para;</a></h3>
+<p><code>start</code> or <code>streamTurn</code> without an owner, of an agent with a tool declared with <code>requireApproval</code> or a child agent;
+nothing run, pass <code>owner = TurnOwner(principal, tenant)</code> from the authenticated session (<code>KaitConfigurationException</code>,
+experimental).</p>
+<p><strong>What to do:</strong> Pass <code>owner = TurnOwner(principal, tenant)</code> from your authenticated session.</p>
+<h3 id="kait-e223">KAIT-E223<a class="headerlink" href="#kait-e223" title="Permanent link">&para;</a></h3>
+<p>An execution store that does not record an approval with changed arguments (the default <code>approveWithArguments</code>);
+nothing decided (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Use a store that implements <code>approveWithArguments</code>, as <code>InMemoryExecutionStore</code> and
+<code>JdbcExecutionStore</code> do, or approve the call as requested.</p>
+<h3 id="kait-e224">KAIT-E224<a class="headerlink" href="#kait-e224" title="Permanent link">&para;</a></h3>
+<p><code>openAi(...)</code> or <code>OpenAiChatModel</code> with an <code>apiKey</code> and a plain <code>http</code> <code>baseUrl</code> to a host other than this machine
+(<code>localhost</code> or a loopback address), which would send the key unencrypted, unless the experimental
+<code>openAi(..., allowKeyOverHttp = true)</code> opts in; thrown at construction, nothing sent (<code>KaitConfigurationException</code>).</p>
+<p><strong>What to do:</strong> Use an <code>https</code> <code>baseUrl</code>. On a network you trust, opt in with <code>allowKeyOverHttp = true</code>.</p>
+<h3 id="kait-e225">KAIT-E225<a class="headerlink" href="#kait-e225" title="Permanent link">&para;</a></h3>
+<p><code>openAi(...)</code> or <code>OpenAiChatModel</code> without an <code>apiKey</code> for OpenAI's own host, <code>api.openai.com</code>, which needs one, while
+<code>OPENAI_API_KEY</code> is unset or blank, or an <code>ApiKey</code> built from a blank value; thrown at construction, nothing sent.
+Other base URLs need no key (<code>KaitConfigurationException</code>).</p>
+<p><strong>What to do:</strong> Set <code>OPENAI_API_KEY</code> in the shell that runs the program (<code>export OPENAI_API_KEY=...</code>), or pass
+<code>apiKey = ApiKey(...)</code>. The variable is read for <code>https://api.openai.com</code> only. A server that needs no key takes its
+own <code>baseUrl</code>.</p>
+<h3 id="kait-e226">KAIT-E226<a class="headerlink" href="#kait-e226" title="Permanent link">&para;</a></h3>
+<p><code>kait-ktor</code> install or route registration rejected: <code>install(Kait)</code> with a non-positive <code>heartbeatInterval</code> or a
+request limit below 1, or a <code>kaitAgent</code>, <code>kaitRuns</code> or <code>kaitTurns</code> route registered without the plugin, an agent or
+the principal resolver it needs, with an invalid path, or with the same turns and approvals path
+(<code>KaitConfigurationException</code>).</p>
+<p><strong>What to do:</strong> Fix the setting the message names: install <code>Kait</code> before the routes, set <code>agent</code> and <code>principalId</code> (or
+<code>allowAnonymous = true</code> for a local single-user app), and use a valid path. See <a href="../guide/ktor/">Ktor</a>.</p>
+<h3 id="kait-e227">KAIT-E227<a class="headerlink" href="#kait-e227" title="Permanent link">&para;</a></h3>
+<p>A JDBC conversation store found versions it cannot trust: a high-water row that is negative, at the largest version,
+or not equal to the stored conversation's version, or, in <code>migrateSchema()</code>, conversation and high-water rows that do
+not match; nothing saved or changed (<code>KaitConfigurationException</code>, kait-store-jdbc, experimental).</p>
+<p><strong>What to do:</strong> The tables were changed outside the store. With the writers stopped, compare them with a backup and
+correct them: a high-water row is never below its conversation's last version and is never lowered. A conversation at
+the largest version needs a new id. See <a href="../stores/#conflicts">stores</a>.</p>
+<h3 id="kait-e228">KAIT-E228<a class="headerlink" href="#kait-e228" title="Permanent link">&para;</a></h3>
+<p>A run record could not be written or read: an event for <code>appendRunEvent</code> that is not a runtime event of the record
+format (a store kind, an unknown kind or field, a value of the wrong type, a move the transition table does not have,
+an event id that is not a UUID), an event id already recorded with other content, a stored record this version cannot
+replay (another format or table, a gap or a repeat in the sequences, a move from the wrong state), or a JDBC run with
+no record head; nothing recorded or changed, and the message names no value it refused (<code>KaitConfigurationException</code>,
+kait-core and kait-store-jdbc, experimental).</p>
+<p><strong>What to do:</strong> For an event you append, send <code>{"v":1,"kind":...,"data":{...},"refs":{...}}</code> with a new UUID, and
+repeat an id only to send the same event again. For a record that cannot be read, nothing was renumbered or dropped:
+read it with the Kait version that wrote it, or restore the store's data from a backup. A version older than the one
+that wrote it refuses a kind or field added since, even when the record's format is the same. See
+<a href="../durable-steps/#what-happened-to-this-run">durable steps</a>.</p>
+<h3 id="kait-e229">KAIT-E229<a class="headerlink" href="#kait-e229" title="Permanent link">&para;</a></h3>
+<p><code>pinnedMcpTools</code> refused the import and built no tool: a pin or the <code>pins</code> map is malformed, <code>readOnly</code> names a tool
+without a pin, or the server lacks a pinned tool, offers it twice, or describes it with other text than the pinned one
+(<code>KaitConfigurationException</code>, kait-mcp, experimental).</p>
+<p><strong>What to do:</strong> Read the description the server sends now, as you would review a code change: it goes to the model. If
+you accept it, compute the new pin as <a href="../guide/tools/#pin-the-descriptions-you-reviewed">MCP tools</a> shows; otherwise
+leave the tool out of <code>pins</code>.</p>
+<h3 id="kait-e230">KAIT-E230<a class="headerlink" href="#kait-e230" title="Permanent link">&para;</a></h3>
+<p><code>ReadOnlyDatabase.sqlite</code> could not open the file as a database that cannot be written, and no SQL ran: the driver is
+missing, there is no such file, it is not a SQLite database, its path holds a <code>?</code>, or a trial write or a trial
+<code>ATTACH</code> was not refused (<code>KaitConfigurationException</code>, kait-tools-sql, experimental).</p>
+<p><strong>What to do:</strong> Do what the message names; the cause in your log has SQLite's own answer. Add <code>org.xerial:sqlite-jdbc</code>
+when the driver is missing. When a user has no database yet, throw a <code>ToolException</code> that says so from the <code>sqlTools</code>
+block instead (<a href="../guide/sql-tools/">SQL tools</a>).</p>
+<h3 id="kait-e231">KAIT-E231<a class="headerlink" href="#kait-e231" title="Permanent link">&para;</a></h3>
+<p><code>SheetFile</code> given a path that names no file it can read, or <code>importTo</code> a path outside an existing directory or with a
+<code>?</code>, or no SQLite driver on the class path; nothing read or written (<code>KaitConfigurationException</code>, kait-tools-sheets,
+experimental).</p>
+<p><strong>What to do:</strong> Store the upload before you open it, create the database's directory, and add <code>org.xerial:sqlite-jdbc</code>
+to the application. In a <code>sheetTools</code> call it ends the run.</p>
+<h3 id="kait-e232">KAIT-E232<a class="headerlink" href="#kait-e232" title="Permanent link">&para;</a></h3>
+<p>An uploaded file that <code>SheetFile</code> cannot read, so nothing was read or imported: another format (<code>.xls</code>, <code>.xlsb</code>,
+<code>.ods</code>), a password, damage, a document type in its XML, or a text that is not UTF-8 (<code>KaitConfigurationException</code>,
+kait-tools-sheets, experimental).</p>
+<p><strong>What to do:</strong> Show the message to the user: it says how to save the file and names no path. In a <code>sheetTools</code> call
+the model reads it as an error result.</p>
+<h3 id="kait-e233">KAIT-E233<a class="headerlink" href="#kait-e233" title="Permanent link">&para;</a></h3>
+<p>An uploaded file over a limit of <code>SheetFile</code>: its size, what it unpacks to, its rows, columns, texts or parts, or the
+time to read it; not read further, and an import wrote no database (<code>KaitConfigurationException</code>, kait-tools-sheets,
+experimental).</p>
+<p><strong>What to do:</strong> Ask for a smaller file. When files of that size are expected, raise <code>maxBytes</code>, <code>maxUnpackedBytes</code> or
+<code>maxRows</code> of <code>SheetFile.open</code>, or the <code>timeout</code> of the call; the other limits are fixed.</p>
+<h3 id="kait-e234">KAIT-E234<a class="headerlink" href="#kait-e234" title="Permanent link">&para;</a></h3>
+<p><code>SheetFile.importTo</code> put no database in place, and what was at its path is unchanged: there was a file already,
+another connection writes the old database, SQLite or the disk failed, or the upload changed meanwhile
+(<code>KaitConfigurationException</code>, kait-tools-sheets, experimental).</p>
+<p><strong>What to do:</strong> Do what the message names; the cause has the answer of SQLite or the disk. Pass <code>replace = true</code> only
+when the file at the path is an earlier import.</p>
+<h3 id="kait-e235">KAIT-E235<a class="headerlink" href="#kait-e235" title="Permanent link">&para;</a></h3>
+<p><code>readPdf</code> got a PDF that is encrypted and does not open without a password; nothing of it read
+(<code>KaitConfigurationException</code>, kait-rag-pdf, experimental).</p>
+<p><strong>What to do:</strong> Ask the user for a copy saved without a password.</p>
+<h3 id="kait-e236">KAIT-E236<a class="headerlink" href="#kait-e236" title="Permanent link">&para;</a></h3>
+<p><code>readPdf</code> got a file that cannot be opened, is not a PDF, is cut off or is damaged, a broken cross-reference table
+included, or was written to while it was read; no page returned, not even the readable ones
+(<code>KaitConfigurationException</code>, kait-rag-pdf, experimental).</p>
+<p><strong>What to do:</strong> Store the upload before you read it, or upload the file again. If it still fails and a viewer opens
+it, save it from there as a new PDF. The cause has what the file system or the parser found.</p>
+<h3 id="kait-e237">KAIT-E237<a class="headerlink" href="#kait-e237" title="Permanent link">&para;</a></h3>
+<p><code>readPdf</code> stopped at one of its limits, which the message names: file size, pages, characters, unpacked data, the
+table of a font or time, or while four earlier reads had not stopped yet; no page returned
+(<code>KaitConfigurationException</code>, kait-rag-pdf, experimental).</p>
+<p><strong>What to do:</strong> Ask for a smaller file or a part of it. Raise the named parameter only for files you trust
+(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-pdf/README.md#limits">limits</a>).</p>
+<h3 id="kait-e238">KAIT-E238<a class="headerlink" href="#kait-e238" title="Permanent link">&para;</a></h3>
+<p><code>readPdf</code> found no text on any page, as in a scan; nothing to index (<code>KaitConfigurationException</code>, kait-rag-pdf,
+experimental).</p>
+<p><strong>What to do:</strong> Run text recognition (OCR) on the file and read its result. Single pages without text do not fail: see
+<code>PdfDocument.pagesWithoutText</code>.</p>
+<h3 id="kait-e239">KAIT-E239<a class="headerlink" href="#kait-e239" title="Permanent link">&para;</a></h3>
+<p><code>readChildren</code> refused the call before any branch ran, and nothing was stored: no branch, more than 16, a blank key, a
+key that holds <code>/</code>, two branches with one key, an n of <code>Keep.first</code> or <code>Keep.atLeast</code> below 1 or above the number of
+branches, or an answer type without a serializer or with an interface or open class in it
+(<code>KaitConfigurationException</code>, kait-strategies, experimental).</p>
+<p><strong>What to do:</strong> Do what the message names. Give each branch its own key without a slash, ask more than 16 branches in
+several calls with their own ids, and return one type from every branch that kotlinx.serialization can store: a
+<code>String</code>, or a class marked <code>@Serializable</code> (<a href="../guide/ask-several/">Ask several, keep n</a>).</p>
+<h3 id="kait-e240">KAIT-E240<a class="headerlink" href="#kait-e240" title="Permanent link">&para;</a></h3>
+<p><code>CodeSandbox.docker</code> could not ask the Docker daemon, and no program ran: the <code>docker</code> command is missing, or the
+daemon did not answer or answered something Kait cannot read (<code>KaitConfigurationException</code>, kait-tools-code,
+experimental).</p>
+<p><strong>What to do:</strong> Run the command the message names in a shell on the same machine. Install Docker or put <code>docker</code> on
+the <code>PATH</code> of this process, start the daemon, and let the process's user reach it (<a href="../guide/code-tools/">code tools</a>).</p>
+<h3 id="kait-e241">KAIT-E241<a class="headerlink" href="#kait-e241" title="Permanent link">&para;</a></h3>
+<p><code>CodeSandbox.docker</code> found a daemon without a condition the module needs, which the message names, and no program ran:
+it is not Linux, has no seccomp, cannot limit memory, swap, processes or processor time, has the cgroup driver <code>none</code>,
+does not have the <code>runtime</code> asked for, or has no user namespace while <code>requireUserNamespace</code> is set
+(<code>KaitConfigurationException</code>, kait-tools-code, experimental).</p>
+<p><strong>What to do:</strong> Fix the daemon or point <code>docker</code> at another one. Register the runtime with the daemon, or leave
+<code>runtime</code> out; run the daemon rootless or with user namespaces, or decide that you accept one without and leave
+<code>requireUserNamespace</code> at <code>false</code> (<a href="../guide/code-tools/#what-it-isolates-and-what-it-does-not">what it isolates</a>).</p>
+<h3 id="kait-e242">KAIT-E242<a class="headerlink" href="#kait-e242" title="Permanent link">&para;</a></h3>
+<p>The image given to <code>CodeSandbox.docker</code> is not present locally, or lacks <code>sh</code>, <code>tar</code>, <code>timeout</code> or <code>python3</code>; it was
+not pulled, and no program ran (<code>KaitConfigurationException</code>, kait-tools-code, experimental).</p>
+<p><strong>What to do:</strong> Pull or build the image on the daemon's machine before the application starts, such as <code>docker pull
+python:3.13-slim</code>; add the command the message names to your own image (<a href="../guide/code-tools/#the-image">the image</a>).</p>
+<h3 id="kait-e243">KAIT-E243<a class="headerlink" href="#kait-e243" title="Permanent link">&para;</a></h3>
+<p>A container kait-tools-code created is not what it asked for, or <code>docker create</code> printed a warning; the container was
+removed without being started, and the run failed (<code>KaitConfigurationException</code>, kait-tools-code, experimental).</p>
+<p><strong>What to do:</strong> The message names the field or the warning. Something between Kait and the daemon changes containers
+or cannot apply a limit: look at the daemon's configuration, its version and any plugin or proxy in front of it. Kait
+has no setting that skips the check.</p>
+<h3 id="kait-e244">KAIT-E244<a class="headerlink" href="#kait-e244" title="Permanent link">&para;</a></h3>
+<p>The <code>results</code> directory of <code>CodeSandbox.docker</code> cannot be used, and no program ran: it cannot be created or written,
+belongs to another user, or can be written by other users (<code>KaitConfigurationException</code>, kait-tools-code,
+experimental).</p>
+<p><strong>What to do:</strong> Pass a <code>results</code> directory that belongs to the user of this process and that nobody else can write, or
+let Kait create it.</p>
+<h3 id="kait-e245">KAIT-E245<a class="headerlink" href="#kait-e245" title="Permanent link">&para;</a></h3>
+<p>An execution store that does not list its runs by status or idempotency key (the default <code>listRuns</code>); no run was looked
+for (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Use a store that implements <code>listRuns</code>, such as <code>InMemoryExecutionStore</code> or <code>JdbcExecutionStore</code>. For
+your own store, keep the idempotency key of each step's intent where a query finds it, implement <code>listRuns</code>, and run
+<code>ExecutionStoreContract</code> over it.</p>
+<h3 id="kait-e246">KAIT-E246<a class="headerlink" href="#kait-e246" title="Permanent link">&para;</a></h3>
+<p>An execution store that does not keep the configurations its runs used (the default <code>RunRecords.runConfigurations</code>);
+nothing was read (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Use <code>InMemoryExecutionStore</code> or <code>JdbcExecutionStore</code>. For your own store, keep the document that
+<code>appendRunEvent</code> gets in <code>refs.config</code> with the event, and return the documents in the order the run used them; a store
+that wraps another forwards the call.</p>
+<h3 id="kait-e247">KAIT-E247<a class="headerlink" href="#kait-e247" title="Permanent link">&para;</a></h3>
+<p>An agent was to keep a file, its builder sets no <code>fileStore</code>, and its execution store is not a <code>FileStoreProvider</code>; the
+file was not kept (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Add <code>fileStore = ...</code> to the agent's builder: a <code>JdbcFileStore</code>, or a <code>FileStore</code> of your own. Without
+it an agent keeps files in the file store of its execution store, which <code>InMemoryExecutionStore</code> and
+<code>JdbcExecutionStore</code> have. A store that wraps one of them forwards it with
+<code>override val fileStore: FileStore get() = inner.fileStore</code>; see
+<a href="../stores/#which-file-store-an-agent-uses">which file store an agent uses</a>.</p>
+<h3 id="kait-e248">KAIT-E248<a class="headerlink" href="#kait-e248" title="Permanent link">&para;</a></h3>
+<p>A tool with a limit over every run (<code>limitTotal</code>) reached by a call that has no step to count it in: <code>invoke</code> or <code>stream</code>
+(before any tool of the step runs), a run scope's tool port, <code>ManagedTool.call</code> or an unmanaged port; the tool did not
+run; or such a tool given to kait-mcp's <code>kaitTools</code>, which then exports no tool (<code>KaitConfigurationException</code>,
+experimental).</p>
+<p><strong>What to do:</strong> Run the turn with <code>start</code> and continue it with <code>resume</code>. In a run scope, call the tool with
+<code>callAfterApproval</code>. See <a href="../production/#a-limit-over-every-run">a limit over every run</a>.</p>
+<h3 id="kait-e249">KAIT-E249<a class="headerlink" href="#kait-e249" title="Permanent link">&para;</a></h3>
+<p>An execution store that does not count toward a limit over every run (the default <code>limitTotal</code> and <code>addToLimitTotal</code>);
+nothing was counted, and the tool did not run or the model was not asked (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Use <code>InMemoryExecutionStore</code> or <code>JdbcExecutionStore</code>. A store that wraps one of them forwards both
+functions; one written as <code>ExecutionStore by inner</code> forwards them once it is compiled against this version. A store of
+your own holds the amounts as <a href="../stores/#totals-of-limits">Totals of limits</a> says; <code>ExecutionStoreContract</code> checks it.</p>
+<h3 id="kait-e250">KAIT-E250<a class="headerlink" href="#kait-e250" title="Permanent link">&para;</a></h3>
+<p>The <code>key</code> of a limit over every run returned a blank text, one over 512 characters or one with a NUL character, or two
+limits of one tool returned the same key for a call; the tool did not run or the model was not asked
+(<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Return a text that names the total alone: what is counted, for whom and in which period, such as
+<code>refund-cents/customer-7/2026-12-24</code>. Look for a context without the customer's id.</p>
+<h3 id="kait-e251">KAIT-E251<a class="headerlink" href="#kait-e251" title="Permanent link">&para;</a></h3>
+<p>An execution store that does not read the whole output of a cut tool result which the store it wraps keeps apart (the
+default <code>stepOutput</code>); nothing was returned (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Forward <code>stepOutput</code> to the wrapped store, beside the other calls (<a href="../stores/#wrapping-a-store">Wrapping a
+store</a>). A store that wraps with <code>ExecutionStore by inner</code> forwards it once it is compiled
+against this version. Until then a run goes on: after a <code>resume</code> the model reads that the rest of a cut output is gone,
+and Kait logs this code at WARN.</p>
+<h3 id="kait-e252">KAIT-E252<a class="headerlink" href="#kait-e252" title="Permanent link">&para;</a></h3>
+<p>An execution store that takes no requests to stop a run (it is no <code>RunStops</code>), given to <code>stopRun</code>, <code>runStop</code> or an agent's
+<code>requestStop</code>; the run was not asked to stop (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Use <code>InMemoryExecutionStore</code> or <code>JdbcExecutionStore</code>. A store that wraps one of them declares <code>RunStops</code>
+and forwards <code>requestStop</code> and <code>stopRequest</code> (<a href="../stores/#wrapping-a-store">Wrapping a store</a>). In a store of your own,
+implement both as <a href="../stores/#stop-requests">stop requests</a> says; <code>ExecutionStoreContract</code> checks it.</p>
+<h3 id="kait-e253">KAIT-E253<a class="headerlink" href="#kait-e253" title="Permanent link">&para;</a></h3>
+<p>An execution store that keeps no note with a decision (the default <code>decideApproval</code> with a <code>note</code>); the approval was not
+decided (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Decide without a note, or use <code>InMemoryExecutionStore</code> or <code>JdbcExecutionStore</code>. A store that wraps one of
+them forwards <code>decideApproval(runId, approvalId, approved, decidedBy, note, arguments)</code>; one written as <code>ExecutionStore by
+inner</code> forwards it once it is compiled against this version. In a store of your own, write the note in the change that
+records the decision.</p>
+<h3 id="kait-e254">KAIT-E254<a class="headerlink" href="#kait-e254" title="Permanent link">&para;</a></h3>
+<p><code>turnStep</code> called in the block of a <code>durableStep</code>; the turn did not run (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Call <code>turnStep</code> beside the durable step, in the same run scope: both are steps of the same run. The block
+of a durable step runs once, and a turn may wait for a person and go on in a later entry.</p>
+<h3 id="kait-e255">KAIT-E255<a class="headerlink" href="#kait-e255" title="Permanent link">&para;</a></h3>
+<p>The turn of a turn step was continued or ended without its step: <code>resume</code> or <code>streamResume</code> with the turn's run id, or
+<code>finishRun</code>, <code>reconcileCompleted</code> or <code>reconcileFailed</code> for a step whose turn the store still has; nothing ran and nothing
+was changed (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Record decisions with <code>decide</code> and the turn's run id, then open the run scope of the plan again: its
+<code>turnStep</code> goes on with the turn and records its answer (<a href="../guide/run-a-plan/">Run a plan</a>). To give the plan up, call
+<code>stopRun</code> with the plan's run id. To reconcile a write inside the turn, name the turn's run and the write's step, as the
+KAIT-E126 conflict does.</p>
+<h3 id="kait-e256">KAIT-E256<a class="headerlink" href="#kait-e256" title="Permanent link">&para;</a></h3>
+<p>The file given to <code>baseline</code> of <code>verifyWrites</code> is a baseline of a newer version than this kait-test reads, or is no
+baseline; it was not compared and not written over (<code>KaitConfigurationException</code>, kait-test, experimental).</p>
+<p><strong>What to do:</strong> For a newer version, use the <code>kait-test</code> that wrote the file or a newer one. To go back to this one,
+delete the file and write it again: run the test once with <code>KAIT_VERIFY_BASELINE=write</code>. For a file that is no baseline,
+pass the path of the baseline (<a href="../guide/verify/#keep-what-was-searched-as-a-file">Keep what was searched as a file</a>).</p>
+<h3 id="kait-e260">KAIT-E260<a class="headerlink" href="#kait-e260" title="Permanent link">&para;</a></h3>
+<p>The embedding store given to <code>LangChain4jDocumentIndex</code> refused a metadata filter or returned a segment outside it, so
+no passage was returned; or it cannot remove by such a filter or add under given ids, and the write stopped
+(<code>KaitConfigurationException</code>, kait-rag-langchain4j, experimental).</p>
+<p><strong>What to do:</strong> Use a store, or a configuration of it, that filters by metadata while it searches and compares values
+whole and case-sensitively. The message names the store, and the cause has the store's own refusal. After a failed
+<code>put</code>, call it again with a store that can do both (<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-rag-langchain4j/README.md#what-your-store-has-to-do">what the store has to
+do</a>).</p>
+<h3 id="kait-e261">KAIT-E261<a class="headerlink" href="#kait-e261" title="Permanent link">&para;</a></h3>
+<p>The embedding store given to <code>LangChain4jDocumentIndex</code> holds segments that its <code>put</code> did not store, and either none of
+its own or one among the hits whose metadata is missing or of another type; no passage was returned
+(<code>KaitConfigurationException</code>, kait-rag-langchain4j, experimental).</p>
+<p><strong>What to do:</strong> Store the documents with <code>put</code>, which writes the metadata a search by scope needs. For a store that
+something else fills, implement <code>PassageSearch</code> yourself (<a href="../guide/retrieval/#your-own-index">your own index</a>). Let
+nothing else write metadata that starts with <code>kait_</code>.</p>
+<h3 id="kait-e262">KAIT-E262<a class="headerlink" href="#kait-e262" title="Permanent link">&para;</a></h3>
+<p>A <code>ToolMatcher</code> given to <code>toolSearchMiddleware</code> returned a tool that is not one of those it was given, so the search
+failed and found nothing; the model read an error result, and this is its cause (<code>KaitConfigurationException</code>,
+experimental).</p>
+<p><strong>What to do:</strong> Return only tools from the list that <code>match</code> gets, the same objects, best first; do not keep tools of
+another agent or build new ones. The message names the tool. When nothing fits, return an empty list
+(<a href="../guide/tool-search/#match-by-meaning">Match by meaning</a>).</p>
+<h3 id="kait-e265">KAIT-E265<a class="headerlink" href="#kait-e265" title="Permanent link">&para;</a></h3>
+<p><code>toolFile</code> was called outside a tool handler of an agent's run, so there is no run to keep the file under; nothing was
+kept (<code>KaitConfigurationException</code>, experimental).</p>
+<p><strong>What to do:</strong> Call <code>toolFile</code> in the handler of a <code>readTool</code> or <code>writeTool</code> that the agent runs, on the handler's own
+coroutine or one started in it, and return the part with <code>ToolContent(text).withParts(listOf(part))</code>. Code that runs
+elsewhere, such as a thread pool of your own or a test that calls the handler's function directly, hands the bytes to
+the handler first; see <a href="../guide/files/">Files</a>.</p>
+<h3 id="kait-e280">KAIT-E280<a class="headerlink" href="#kait-e280" title="Permanent link">&para;</a></h3>
+<p><code>searchTools</code>, <code>searchToolsPrompt</code> or <code>searchToolsContract</code> was given an ability in <code>abilities</code> that the index does not
+have, so no tool was registered (<code>KaitConfigurationException</code>, kait-rag, experimental).</p>
+<p><strong>What to do:</strong> Pass a part of <code>search.abilities</code>, or leave <code>abilities</code> out for every tool the index has. The message
+names the ability and the index and lists what the index has
+(<a href="../guide/retrieval/#give-the-model-fewer-tools">Give the model fewer tools</a>).</p>
+<h2 id="the-model-provider-kait-e3xx">The model provider (KAIT-E3xx)<a class="headerlink" href="#the-model-provider-kait-e3xx" title="Permanent link">&para;</a></h2>
+<h3 id="kait-e301">KAIT-E301<a class="headerlink" href="#kait-e301" title="Permanent link">&para;</a></h3>
+<p>Provider failure (<code>ProviderException</code>).</p>
+<p><strong>What to do:</strong> Read <code>statusCode</code> and the message. 401 or 403: check the key and what it may call; a turn from <code>start</code>
+keeps its state, so <code>resume</code> it with the fixed key. 400: check the model name, the parameters, the length of the
+conversation and the schemas. 404: check <code>baseUrl</code>, the model name and <code>api</code>. 408, 409, 5xx and network failures are
+retried up to <code>maxRetries</code> before you see them: go on later; a reply in another format is not. The message and
+<code>requestId</code> (experimental) name the provider's request id when it sent one: quote it to the provider's support. A 429
+for an exhausted quota is not retried: add credit first. With <code>summarizationMiddleware</code>, a summary that is empty or
+was cut short (finish reason <code>Length</code> or <code>ContentFilter</code>) also fails the run with this code, and the stored history is
+unchanged: raise the summary model's output limit, lower <code>maxSummaryInputTokens</code>, or pass another model.</p>
+<h3 id="kait-e302">KAIT-E302<a class="headerlink" href="#kait-e302" title="Permanent link">&para;</a></h3>
+<p>Provider rate limit (<code>RateLimitException</code>).</p>
+<p><strong>What to do:</strong> Kait retries it with backoff up to <code>maxRetries</code>, waiting <code>retryAfter</code> when the provider gave one. If
+you still see it, send fewer requests or raise your provider limits.</p>
 
 
 
@@ -1820,6 +5375,9 @@ differ. How the Ktor routes answer each failure over HTTP: <a href="../ktor-erro
 
 
 
+
+  
+  
 
 
 
@@ -1831,6 +5389,8 @@ differ. How the Ktor routes answer each failure over HTTP: <a href="../ktor-erro
             </div>
           
           
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
 <script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
         </div>
         
@@ -1849,7 +5409,7 @@ differ. How the Ktor routes answer each failure over HTTP: <a href="../ktor-erro
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../guide/tracing/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Tracing with OpenTelemetry">
+          <a href="../recipes/answers-from-your-documents/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Answer from your own documents">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
@@ -1859,20 +5419,20 @@ differ. How the Ktor routes answer each failure over HTTP: <a href="../ktor-erro
                 Previous
               </span>
               <div class="md-ellipsis">
-                Tracing with OpenTelemetry
+                Answer from your own documents
               </div>
             </div>
           </a>
         
         
           
-          <a href="../ktor-errors/" class="md-footer__link md-footer__link--next" aria-label="Next: Ktor error mapping">
+          <a href="../api-by-name/" class="md-footer__link md-footer__link--next" aria-label="Next: API by name">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Ktor error mapping
+                API by name
               </div>
             </div>
             <div class="md-footer__button md-icon">
@@ -1889,7 +5449,7 @@ differ. How the Ktor routes answer each failure over HTTP: <a href="../ktor-erro
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.2.0-alpha.2, Apache License 2.0
+      Kait 0.3.0-alpha.1, Apache License 2.0
     </div>
   
   
@@ -1917,7 +5477,7 @@ differ. How the Ktor routes answer each failure over HTTP: <a href="../ktor-erro
       
         
         
-      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.code.copy","navigation.footer","navigation.sections","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.code.copy","content.tabs.link","navigation.footer","navigation.sections","navigation.tabs","navigation.tabs.sticky","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
     
     
   

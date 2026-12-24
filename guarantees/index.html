@@ -8,7 +8,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="AI agents in ordinary Kotlin.">
+        <meta name="description" content="Each guarantee about tool calls, approvals, stores and errors, where it is enforced, the tests that exercise it, its evidence level, and what it leaves out">
       
       
       
@@ -17,7 +17,7 @@
       
       
       
-        <link rel="prev" href="../guide/retrieval/">
+        <link rel="prev" href="../api/index.html">
       
       
         <link rel="next" href="../limitations/">
@@ -30,10 +30,10 @@
       <meta name="generator" content="zensical-0.1.7">
     
     
-      
-        <title>Guarantees - Kait</title>
-      
-    
+  
+    <title>Guarantees - Kait</title>
+  
+
     
       
         
@@ -57,12 +57,19 @@
       
     
     
+      <link rel="stylesheet" href="../assets/site.css">
+    
     <script>__md_scope=new URL("..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
     
       
 
     
     
+  
+  
+  <link rel="describedby" type="text/plain" href="../llms.txt">
+  <link rel="alternate" type="text/markdown" href="./index.md">
+
   </head>
   
   
@@ -89,16 +96,18 @@
     </div>
     
     
+  
+  
+  
       
 
   
 
-<header class="md-header md-header--shadow" data-md-component="header">
+<header class="md-header md-header--shadow md-header--lifted" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
     <a href="./.." title="Kait" class="md-header__button md-logo" aria-label="Kait" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+  <img src="../assets/logo.svg" alt="Kait">
 
     </a>
     <label class="md-header__button md-icon" for="__drawer">
@@ -124,7 +133,7 @@
     </div>
     
       
-        <form class="md-header__option" data-md-component="palette">
+        <a class="kait-release" href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/CHANGELOG.md" title="What changed in this release">0.3.0-alpha.1</a><form class="md-header__option" data-md-component="palette">
   
     
     
@@ -183,13 +192,164 @@
     </div>
   </nav>
   
+    
+      
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="./.." class="md-tabs__link">
+        
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../quickstart/" class="md-tabs__link">
+          
+  
+  Get started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../guide/tools/" class="md-tabs__link">
+          
+  
+  Guides
+
+        </a>
+      </li>
+    
+  
+
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../recipes/retry-a-tool-call/" class="md-tabs__link">
+          
+  
+  Recipes
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item">
+        <a href="../errors/" class="md-tabs__link">
+          
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+      
+    
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="././" class="md-tabs__link">
+          
+  
+  Guarantees
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+    
+  
 </header>
     
+
     <div class="md-container" data-md-component="container">
       
       
-        
-          
         
       
       <main class="md-main" data-md-component="main">
@@ -203,13 +363,14 @@
                     
 
 
+  
 
-<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
     <a href="./.." title="Kait" class="md-nav__button md-logo" aria-label="Kait" data-md-component="logo">
       
-  
-  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-book-open" viewBox="0 0 24 24"><path d="M12 5v16M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z"/></svg>
+  <img src="../assets/logo.svg" alt="Kait">
 
     </a>
     Kait
@@ -235,31 +396,57 @@
   
   
   
+    <li class="md-nav__item">
+      <a href="./.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
     
     
     
     
       
-        
+      
         
       
     
     
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_1" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
         
           
-          <label class="md-nav__link" for="__nav_1" id="__nav_1_label" tabindex="">
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
             
   
   
   <span class="md-ellipsis">
     
   
-  Start
+  Get started
 
     
   </span>
@@ -270,12 +457,12 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_1_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_1">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
               <span class="md-nav__icon md-icon"></span>
               
   
-  Start
+  Get started
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -287,14 +474,68 @@
   
   
     <li class="md-nav__item">
-      <a href="./.." class="md-nav__link">
+      <a href="../quickstart/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Your first agent
+  Quickstart
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/coding-agents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Use Kait with a coding agent
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mcp/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  MCP server
 
     
   </span>
@@ -334,6 +575,33 @@
 
                 
               
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../modules/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Modules and requirements
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
             </ul>
           </nav>
         
@@ -353,19 +621,19 @@
     
     
       
-        
+      
         
       
     
     
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+    <li class="md-nav__item md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
         
           
-          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
             
   
   
@@ -383,12 +651,63 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_2">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
               <span class="md-nav__icon md-icon"></span>
               
   
   Guides
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_1" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_1" id="__nav_3_1_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Build an agent
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_1_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_1">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Build an agent
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -408,6 +727,114 @@
     
   
   Tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tool-search/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Many tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/files/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Files
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tools-module/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  A tools module of your own
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/approval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval by a person
 
     
   </span>
@@ -461,7 +888,7 @@
   <span class="md-ellipsis">
     
   
-  Conversation memory and per-request context
+  Memory and per-request context
 
     
   </span>
@@ -489,60 +916,6 @@
     
   
   Streaming
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/ktor/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Ktor
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/testing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Testing
 
     
   </span>
@@ -616,6 +989,147 @@
   
   
     <li class="md-nav__item">
+      <a href="../guide/ask-several/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ask several, keep n
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/run-a-plan/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run a plan
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_2" id="__nav_3_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Connect data
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Connect data
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/retrieval/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answers from your documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../guide/sql-tools/" class="md-nav__link">
         
   
@@ -643,14 +1157,903 @@
   
   
     <li class="md-nav__item">
-      <a href="../guide/retrieval/" class="md-nav__link">
+      <a href="../guide/code-tools/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Answers from your documents
+  Code tools
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3_3" id="__nav_3_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test and run
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_3_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Test and run
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Testing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/verify/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search for a history that writes twice
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/search-moves/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Search the model's moves
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/ktor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/tracing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tracing with OpenTelemetry
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guide/production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Go to production
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Recipes
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Recipes
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/retry-a-tool-call/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Retry a tool call
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/approve-a-tool-call/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approve a tool call
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/data-class-from-text/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Get a data class from text
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/chat-endpoint-with-memory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  A chat endpoint with memory
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/local-model-with-ollama/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Run on a local model with Ollama
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/test-without-a-network/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Test without a network
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/cap-the-cost-of-a-run/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Cap the cost of a run
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../recipes/answers-from-your-documents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Answer from your own documents
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_5">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Errors
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api-by-name/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API by name
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ktor-errors/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Ktor error mapping
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../completed-tool-calls/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Completed tool calls
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../production/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Limits, retries and middleware
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../approval-in-the-loop/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Approval turns
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../durable-steps/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Durable steps
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../stores/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Conversation and execution stores
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../events/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Streamed events
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tool-operation-states/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Tool call states
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../compatibility/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Compatibility
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../api/index.html" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API reference
 
     
   </span>
@@ -687,23 +2090,26 @@
         
         
       
+      
+        
+      
     
     
     <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
       
         
         
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
         
           
-          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
             
   
   
   <span class="md-ellipsis">
     
   
-  Guarantees and limits
+  Guarantees
 
     
   </span>
@@ -714,12 +2120,12 @@
           </label>
         
         
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
-            <label class="md-nav__title" for="__nav_3">
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_6">
               <span class="md-nav__icon md-icon"></span>
               
   
-  Guarantees and limits
+  Guarantees
 
             </label>
             <ul class="md-nav__list" data-md-scrollfix>
@@ -839,6 +2245,39 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         Whether a call needs a person is asked once and kept
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-limit-over-a-turns-calls-counts-every-call-that-may-have-taken-effect" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A limit over a turn's calls counts every call that may have taken effect
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-limits-of-a-turn-go-on-after-a-pause-or-a-restart" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The limits of a turn go on after a pause or a restart
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-limit-over-every-run-counts-a-call-before-it-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A limit over every run counts a call before it runs
       </span>
     </span>
   </a>
@@ -971,6 +2410,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         The lease is the handler's deadline
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nothing-new-starts-once-a-run-is-cancelled" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Nothing new starts once a run is cancelled
       </span>
     </span>
   </a>
@@ -1274,14 +2724,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../compatibility/" class="md-nav__link">
+      <a href="../architecture/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-  Compatibility
+  Architecture
 
     
   </span>
@@ -1354,6 +2804,60 @@
   
   
   
+    
+    
+    
+    
+      
+      
+        
+          
+          
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6_6" id="__nav_6_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Evidence
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_6_6_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_6_6">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Evidence
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
     <li class="md-nav__item">
       <a href="../coverage-ledger/" class="md-nav__link">
         
@@ -1406,498 +2910,6 @@
           </nav>
         
       
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
-        
-          
-          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_4">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Production
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/production/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../production/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Production controls
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../guide/tracing/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Tracing with OpenTelemetry
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-            </ul>
-          </nav>
-        
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
-        
-          
-          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Errors
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_5">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Errors
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../errors/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Errors
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../ktor-errors/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Ktor error mapping
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-            </ul>
-          </nav>
-        
-      
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
-    
-    
-    
-    
-      
-        
-        
-      
-    
-    
-    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
-      
-        
-        
-        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" >
-        
-          
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
-            
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Reference
-
-    
-  </span>
-  
-  
-
-            <span class="md-nav__icon md-icon"></span>
-          </label>
-        
-        
-          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-            <label class="md-nav__title" for="__nav_6">
-              <span class="md-nav__icon md-icon"></span>
-              
-  
-  Reference
-
-            </label>
-            <ul class="md-nav__list" data-md-scrollfix>
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../approval-in-the-loop/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Approval in the agent loop
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../stores/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Conversation and execution stores
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../durable-steps/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Durable steps
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../events/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Streamed events
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../architecture/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Architecture
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../tool-operation-states/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  Tool call states
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-                
-              
-                
-                  
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../api/index.html" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-  API reference
-
-    
-  </span>
-  
-  
-
-      </a>
     </li>
   
 
@@ -2001,6 +3013,39 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         Whether a call needs a person is asked once and kept
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-limit-over-a-turns-calls-counts-every-call-that-may-have-taken-effect" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A limit over a turn's calls counts every call that may have taken effect
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-limits-of-a-turn-go-on-after-a-pause-or-a-restart" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        The limits of a turn go on after a pause or a restart
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-limit-over-every-run-counts-a-call-before-it-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        A limit over every run counts a call before it runs
       </span>
     </span>
   </a>
@@ -2133,6 +3178,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         The lease is the handler's deadline
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nothing-new-starts-once-a-run-is-cancelled" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Nothing new starts once a run is cancelled
       </span>
     </span>
   </a>
@@ -2411,9 +3467,49 @@
 
   
   
+  <nav class="kait-actions" aria-label="This page for a coding agent">
+    <button type="button" data-md-copy-url="./index.md">Copy as Markdown</button>
+    <a href="./index.md">View as Markdown</a>
+    <a href="https://claude.ai/new?q=Read%20https%3A//ryvn-dev.github.io/kait/guarantees/index.md%20so%20I%20can%20ask%20you%20about%20it." target="_blank" rel="noopener noreferrer">Open in Claude</a>
+    <a href="https://chatgpt.com/?q=Read%20https%3A//ryvn-dev.github.io/kait/guarantees/index.md%20so%20I%20can%20ask%20you%20about%20it." target="_blank" rel="noopener noreferrer">Open in ChatGPT</a>
+    <a href="../mcp/">Connect your agent</a>
+  </nav>
 
 
 <h1 id="guarantees">Guarantees<a class="headerlink" href="#guarantees" title="Permanent link">&para;</a></h1>
+<!-- first-screen:start -->
+<p>Kait's own runtime keeps these; each entry below has the exact terms.</p>
+<ul>
+<li>A handler runs only after the tool's <code>allow</code> and every <code>restrictTools</code>
+  rule let the call through.</li>
+<li>A tool with <code>requireApproval</code> never runs from <code>invoke</code> or <code>stream</code>.
+  An approval lets one call start, at most once, with the approved
+  arguments.</li>
+<li>With <code>because</code>, <code>onlyWhen</code> gets every earlier call of the tool in the
+  turn that completed, runs or has an unknown outcome, also on a
+  resume. If one cannot be told, a person is asked.</li>
+<li>Step, call and <code>budgetMiddleware</code> limits go on over a turn's resumes.</li>
+<li>No resume repeats a write recorded as ended by a turn,
+  <code>callAfterApproval</code> or <code>durableStep</code>, or one that is <code>Unknown</code>: it may
+  have taken effect (KAIT-E123).</li>
+<li>After a write ran in a request, <code>kaitAgent</code> and <code>kaitTurns</code> answer a
+  failure with <code>retryable: false</code>.</li>
+</ul>
+<p>Most rest on a store with a correct compare-and-set and clock, and on a
+principal and tenant your application authenticated.</p>
+<p>Kait does not:</p>
+<ul>
+<li>make an effect happen once. A new model call, client request or
+  declared retry can write again: the system you write to must drop a
+  repeated idempotency key.</li>
+<li>record the writes of <code>invoke</code> and <code>stream</code>, or the start of a
+  <code>readStep</code>: its block may run again, so write tools are refused there
+  (KAIT-E146).</li>
+<li>count over several turns or a day, except in a limit with a <code>key</code>.</li>
+<li>authenticate anyone, or stop what a tool started elsewhere.</li>
+</ul>
+<!-- first-screen:end -->
+
 <p>What Kait promises about tool calls, approvals, stores and errors, where
 each promise is enforced in the code, which tests exercise it, and what
 it leaves out. Most of it is experimental API (<code>@ExperimentalKaitApi</code>):
@@ -2479,18 +3575,18 @@ once per admission, from inside that call's <code>wrapToolCall</code> chain (a
 retry is admitted again and passes every restriction again first); a
 denied, hidden, truncated or malformed call never runs.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt"><code>ToolPipeline.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt"><code>ToolPipeline.kt</code></a>:
 <code>execute()</code> refuses a call the request did not offer or that came
 from a truncated reply, and a handler called before the gate, twice or
 after the call finished (KAIT-E120);
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt"><code>ToolGate.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt"><code>ToolGate.kt</code></a>:
 <code>enforcePolicyGate()</code> runs the tool's admission and then each
 restriction through <code>restrictionDenial()</code>, and a restriction that
 throws denies the call;
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt"><code>ToolAttempts.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt"><code>ToolAttempts.kt</code></a>:
 <code>executeWithRetry()</code> admits each retry again and asks every
 restriction again before it. <code>kait-api</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/Tools.kt"><code>Tools.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Tools.kt"><code>Tools.kt</code></a>:
 <code>admit()</code> answers <code>Denied</code>, <code>Admitted</code> or <code>NeedsApproval</code>, and
 <code>execute()</code> of an admission runs the handler once (KAIT-E134).</p>
 <p><strong>Verification boundary.</strong> <code>ToolGateTest</code>, <code>PolicyGateTest</code>,
@@ -2513,12 +3609,12 @@ declared with <code>requireApproval</code> (KAIT-E135), whatever its <code>onlyW
 says, and <code>invoke</code> and <code>stream</code> refuse the whole model step before any
 of its tools runs.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt"><code>ToolGate.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolGate.kt"><code>ToolGate.kt</code></a>:
 <code>approvalNeededError()</code> and <code>admitWith()</code>, which admits a
 <code>NeedsApproval</code> only with an approval the runtime loaded from its
 execution store, or for a call of a turn that keeps it as one
 <code>onlyWhen</code> needed no person for. <code>kait-api</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt"><code>Agent.kt</code></a>: the
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt"><code>Agent.kt</code></a>: the
 protected <code>admitApproved()</code> and <code>admitUnasked()</code> are the only ways to
 turn a <code>NeedsApproval</code> into a runnable admission.</p>
 <p><strong>Verification boundary.</strong> <code>TurnApprovalTest</code>, <code>ToolAdmissionTest</code>,
@@ -2535,18 +3631,19 @@ any approval is requested. Every resume, in any process, follows the
 saved answer: a call saved as needing no person runs without an
 approval, and every other call of the tool runs only under one. A
 condition that throws, and a turn saved without an answer, need a
-person.</p>
+person. A condition with <code>because</code> is asked again on a resume, as the
+next entry says, and only adds a person.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt"><code>TurnTools.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt"><code>TurnTools.kt</code></a>:
 <code>unasked()</code> asks the condition, and <code>execute()</code> reads only the kept
 answers;
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt"><code>Turns.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt"><code>Turns.kt</code></a>:
 the tools checkpoint keeps them in the turn's saved state, which
 <code>save()</code> writes with a compare-and-set on the run's version;
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt"><code>TurnChecks.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt"><code>TurnChecks.kt</code></a>:
 <code>requireSameTools()</code> refuses a call that needed no person under an
 agent whose tool has no condition (KAIT-E221). <code>kait-api</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt"><code>Agent.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt"><code>Agent.kt</code></a>:
 <code>admitUnasked()</code> refuses a tool without a condition.</p>
 <p><strong>Verification boundary.</strong> <code>ConditionalApprovalTest</code>.</p>
 <p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set.</p>
@@ -2555,6 +3652,89 @@ it. A model step that stopped before its calls were saved is asked for
 again, and its new calls are asked about anew. A call that needed no
 person runs on a later resume even when the condition would ask by
 then; <code>allow</code> runs again there and can refuse it.</p>
+<h3 id="a-limit-over-a-turns-calls-counts-every-call-that-may-have-taken-effect">A limit over a turn's calls counts every call that may have taken effect<a class="headerlink" href="#a-limit-over-a-turns-calls-counts-every-call-that-may-have-taken-effect" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> For a tool declared with <code>requireApproval(...,
+because = ..., onlyWhen = ...)</code>, the condition gets the inputs of every
+earlier call of that tool in the turn that completed, is running, has
+no known outcome, or was let through or waits for a person before it in
+the same reply, each with the arguments it runs with. So does every
+resume, in any process. When one of these calls cannot be told, the
+call needs a person. Until a write of the step was started, a resume
+asks the condition again for the calls it let through; its answer can
+add a person and never removes one.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/EarlierCalls.kt"><code>EarlierCalls.kt</code></a>:
+<code>before()</code> reads the calls from the turn's step records, approvals and
+messages;
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt"><code>TurnTools.kt</code></a>:
+<code>unasked()</code> asks the condition in call order before any tool of the
+step runs, and <code>stillUnasked()</code> asks it again on a resume. The save
+that enters the step and the start of each write are a compare-and-set
+on the run's version, so a process that counted from an older state
+starts no write.</p>
+<p><strong>Verification boundary.</strong> <code>CumulativeApprovalTest</code>,
+<code>CumulativeLimitCrashTest</code>, <code>VerifyWritesTest</code>,
+<code>EarlierVersionTurnTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set.</p>
+<p><strong>Outside the guarantee.</strong> What the condition adds up and compares: a
+negative amount that <code>allow</code> lets through makes room for others. Calls
+of another tool, a child agent, another turn, or a turn that runs at the
+same time. A write its handler reported as failed though it took effect.
+An approval given for a call stays valid when an approver raises an
+earlier one afterwards.</p>
+<h3 id="the-limits-of-a-turn-go-on-after-a-pause-or-a-restart">The limits of a turn go on after a pause or a restart<a class="headerlink" href="#the-limits-of-a-turn-go-on-after-a-pause-or-a-restart" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> The step limit, <code>maxReasks</code>, <code>maxProviderAttempts</code>,
+<code>modelCallLimitMiddleware</code>, <code>toolCallLimitMiddleware</code> over all tools or
+one, and <code>budgetMiddleware</code> count a turn from its start to its end. A
+resume, in any process, goes on from the turn's last save, and a write
+whose start was recorded after that save counts too. The save that
+enters a step holds each of its calls in the tool call limits that count
+it, before the first of them runs.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt"><code>Turns.kt</code></a>:
+<code>save()</code> writes the counts with the turn's state, with a
+compare-and-set on the run's version;
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnLimits.kt"><code>TurnLimits.kt</code></a>:
+<code>counts()</code> gives each save what is used and what the calls without a
+result hold, and <code>countReached()</code> adds the calls a crash left recorded;
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ModelCaller.kt"><code>ModelCaller.kt</code></a>:
+<code>callModel()</code> counts an attempt before it is sent, and <code>chargeFailed()</code>
+charges what a failed one is known to have used.</p>
+<p><strong>Verification boundary.</strong> <code>LimitScopesTest</code>, <code>TurnLimitsTest</code>,
+<code>ChildAgentLimitsTest</code>, <code>FailedAttemptBudgetTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set.</p>
+<p><strong>Outside the guarantee.</strong> <code>withBudget</code>, a run scope's budget and a
+middleware's own counters, which are in memory. The tokens of an answer
+that came while the process stopped. A read that ran before a crash and
+runs again counts once. A budget is checked between model calls, so the
+call that crosses it completes.</p>
+<h3 id="a-limit-over-every-run-counts-a-call-before-it-runs">A limit over every run counts a call before it runs<a class="headerlink" href="#a-limit-over-every-run-counts-a-call-before-it-runs" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> For a tool declared with <code>limits = listOf(limitTotal(max,
+key, amount))</code>, what the calls of every run with one key use and hold
+together never passes <code>max</code> by a call that no person let go over it, in
+any number of processes on one execution store. The amount is held in
+the change that records the start of the call's step, before the handler
+runs. The change that records its end moves the amount to used or gives
+it back, once, whoever records it. A call without a recorded end keeps
+its amount held.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-store-jdbc</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt"><code>JdbcExecutionStore.kt</code></a>:
+<code>hold()</code> adds the amount where it fits, in the transaction that inserts
+the started step, and <code>settle()</code> ends it in the transaction of the
+step's end; <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/StoredLimits.kt"><code>StoredLimits.kt</code></a>:
+<code>asIntent()</code> writes what the call counts into the step's intent, and
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt"><code>InMemoryExecutionStore.kt</code></a>
+holds and settles it under the store's lock.</p>
+<p><strong>Verification boundary.</strong> <code>StoredLimitTest</code>, <code>SqliteStoredLimitTest</code>,
+<code>PostgresStoredLimitTest</code>, <code>TwoVersionTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set.</p>
+<p><strong>Outside the guarantee.</strong> What <code>amount</code> returns and which <code>key</code> it
+counts under. A call a person approved over the limit. A write its
+handler reported as failed though it took effect. A process of
+0.2.0-alpha.2 on the same store: its agents do not count, and a step it
+ends stays held. Totals changed with SQL. Tokens: <code>budgetMiddleware</code> with
+a <code>key</code> counts after the model answered and holds nothing.</p>
 <h3 id="an-approval-authorises-one-operation-once-for-exact-arguments">An approval authorises one operation once, for exact arguments<a class="headerlink" href="#an-approval-authorises-one-operation-once-for-exact-arguments" title="Permanent link">&para;</a></h3>
 <p><strong>Guarantee.</strong> An approval lets one call run, at most once: the call
 of the run, step, tool and canonical arguments it was given for, with
@@ -2564,13 +3744,13 @@ the person who decided it. A tool declared with <code>requireApproval</code>
 always has a rule; <code>callAfterApproval</code> without one accepts any decider
 but the requesting principal.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
 <code>decide()</code> reads the approval and asks for a new one when the binding
 differs, <code>start()</code> checks the approval again at the store's time and
 the approver rule through <code>accepts()</code>, then records the step's start
 from the version it loaded, where the tool's handler is called, after
 every <code>wrapToolCall</code> middleware. <code>kait-api</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
 <code>permits()</code> compares the whole binding and the expiry, <code>decideApproval()</code>
 asks the approver rule before it decides, and <code>startStep()</code> is a
 compare-and-set on the run's version.</p>
@@ -2604,17 +3784,17 @@ only if they keep the principal, tenant and domain version the
 approval was requested for; and a resume after the changed call
 started runs neither it nor the model's call.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnApprovals.kt"><code>TurnApprovals.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnApprovals.kt"><code>TurnApprovals.kt</code></a>:
 <code>decide()</code> refuses a tool not declared editable and arguments that do
 not decode (<code>requireEditable()</code>);
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt"><code>TurnTools.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt"><code>TurnTools.kt</code></a>:
 <code>approvalCall()</code> runs the changed call;
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
 <code>decide()</code> refuses an edit for a tool no longer editable or one whose
 derived binding differs. <code>kait-api</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt"><code>Agent.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Agent.kt"><code>Agent.kt</code></a>:
 <code>Agent.inputError()</code> decodes the changed arguments;
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
 <code>ApprovalRecord.permits()</code> compares <code>approvedBinding</code>, the requested
 binding with the changed arguments' hash. The stores'
 <code>approveWithArguments()</code> record the arguments with the decision in one
@@ -2641,11 +3821,11 @@ the store's time; it finishes it at the version it read, so a turn a
 resume moved meanwhile is left, and each turn is finished once
 however many processes sweep. A finished turn never starts a write.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ExpiredTurns.kt"><code>ExpiredTurns.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ExpiredTurns.kt"><code>ExpiredTurns.kt</code></a>:
 <code>finishExpiredTurns()</code> and <code>finishIfExpired()</code>, which read candidates
 from the store's approval listing and save the run finished at the
 version they loaded. <code>kait-api</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
 <code>listApprovals()</code> and <code>saveRun()</code>, a compare-and-set on the run's
 version; the stores refuse every later step start, approval and
 decision on a finished run (<code>RunFinished</code>).</p>
@@ -2671,14 +3851,14 @@ and one whose turn belongs to another tenant answer the same 404
 before the approver rule is asked, and a decision posted with it
 decides only the approval it names.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt"><code>InMemoryExecutionStore.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt"><code>InMemoryExecutionStore.kt</code></a>:
 <code>newReference()</code>, <code>approvalReference()</code>, <code>approvalByReference()</code>.
 <code>kait-store-jdbc</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt"><code>JdbcExecutionStore.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt"><code>JdbcExecutionStore.kt</code></a>:
 <code>newReference()</code>, <code>requestApproval()</code> and <code>migrateSchema()</code>, which
 write it under a unique index, and <code>approvalByReference()</code>.
 <code>kait-ktor</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitTurnRoutes.kt"><code>KaitTurnRoutes.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitTurnRoutes.kt"><code>KaitTurnRoutes.kt</code></a>:
 <code>approvalOf()</code>, which resolves it and checks the tenant.</p>
 <p><strong>Verification boundary.</strong> <code>ExecutionStoreContract</code> (in-memory, SQLite
 and PostgreSQL), <code>TurnApprovalReferenceTest</code>,
@@ -2698,11 +3878,11 @@ the same operation id, and so never share the idempotency key a
 <code>WriteRepeat.NewWrite</code> write derives from it. Child scopes are the
 exception: they use the ids of the scope that opened them.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/OperationId.kt"><code>OperationId.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/OperationId.kt"><code>OperationId.kt</code></a>:
 <code>OperationId</code> joins fields with <code>:</code> and <code>@</code>, and <code>part()</code> writes <code>%</code>,
 <code>:</code> and <code>@</code> inside every run id, step id and call id as <code>%25</code>, <code>%3A</code>
 and <code>%40</code>.
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/OperationId.kt"><code>OperationId.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/OperationId.kt"><code>OperationId.kt</code></a>:
 <code>operationIdFor()</code> is the one place a loop call gets its id.</p>
 <p><strong>Verification boundary.</strong> <code>OperationIdEncodingTest</code>,
 <code>OperationIdentityTest</code>, <code>OperationIdCompatibilityTest</code>,
@@ -2720,25 +3900,34 @@ an id that contains <code>%</code>, <code>:</code> or <code>@</code> differs fro
 resumed run in any process on the same store reads that result back and
 never runs the write again.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
 <code>recordedWrite()</code> and <code>settle()</code> read a step's record before anything
 runs, and <code>replay()</code> returns it.
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt"><code>LoopRunScope.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt"><code>LoopRunScope.kt</code></a>:
 <code>durableStep()</code> does the same for a block, and <code>loadOrCreate()</code>
 answers a run that disappeared after this scope read it (finished and
 evicted, or deleted) with <code>RunNotFound</code> instead of creating it again
-without its step records. <code>kait-api</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
+without its step records.
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnSteps.kt"><code>TurnSteps.kt</code></a>:
+<code>TurnSteps.run()</code>, which <code>turnStep</code> calls, finds the run of its turn by
+an id made of the scope's run id, the step's id and its version, so a
+later entry goes on with that turn and its recorded writes. <code>kait-api</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
 <code>startStep()</code> refuses a step that already has a record.</p>
 <p><strong>Verification boundary.</strong> <code>TurnApprovalTest</code>, <code>DurableStepTest</code>,
 <code>ApprovalCallTest</code>, <code>EvictedRunResumeTest</code>, <code>SqliteTurnResumeTest</code>,
 <code>PostgresTurnResumeTest</code>, <code>JdbcApprovalResumeTest</code>,
 <code>SqliteTwoProcessTest</code>, <code>PostgresTwoProcessTest</code>,
-<code>ExecutionStoreContract</code>.</p>
+<code>InMemoryTurnStepTest</code>, <code>SqliteTurnStepTest</code>, <code>PostgresTurnStepTest</code>,
+<code>InMemoryPlanThatWritesTest</code>, <code>SqlitePlanThatWritesTest</code>,
+<code>PostgresPlanThatWritesTest</code>, <code>ExecutionStoreContract</code>.</p>
 <p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set. Two
-processes were tested for <code>durableStep</code>; turns and <code>callAfterApproval</code>
+processes were tested for <code>durableStep</code> and for one plan with
+<code>turnStep</code>; other turns and <code>callAfterApproval</code>
 were tested with fresh agents and stores in one process.</p>
-<p><strong>Outside the guarantee.</strong> <code>invoke</code> and <code>stream</code> keep no step
+<p><strong>Outside the guarantee.</strong> The block of a <code>readStep</code> runs again until its
+end is recorded; a write tool in it is refused with KAIT-E146
+(<a href="../durable-steps/#read-steps">read steps</a>). <code>invoke</code> and <code>stream</code> keep no step
 records, and neither does a plain write tool called in a run scope: a
 process that dies after such a write and runs again runs it again
 (<code>SqliteTwoProcessTest</code> pins this as current behaviour). A run whose rows were deleted
@@ -2755,7 +3944,10 @@ that landed before the handler failed. A write whose handler ended, but
 whose end the store did not take, is <code>Unknown</code> as well: its
 <code>ToolFinished</code> event and the listener say so, the message of a run
 <code>timeout</code> that expired names it, and the call fails instead of
-returning its result. A <code>durableStep</code> whose block
+returning its result. The end of a write with a step of its own is kept
+in that step: a store that takes the step and then refuses the run
+record's copy of it stops the run, and the write keeps its known
+outcome. A <code>durableStep</code> whose block
 failed without saying that nothing took effect, or that ran an inner
 durable step with no recorded end, stays started. Once the outcome is
 <code>Unknown</code>, Kait never runs that operation again on its own: no resume,
@@ -2763,30 +3955,33 @@ retry or second process runs it. A store failure while the start is
 recorded counts the same way: unless the store refused the start, the
 write is <code>Unknown</code>, although its handler never ran.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolOperation.kt"><code>ToolOperation.kt</code></a>:
-<code>thrownOutcome()</code> and <code>handlerThrewOutcome()</code> decide when a write's
-failure is unknown, and <code>transition()</code> has no move out of <code>Unknown</code>.
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/Settlement.kt"><code>Settlement.kt</code></a>:
+<code>settle()</code> and <code>handlerThrewOutcome()</code> decide when a write's failure is
+unknown.
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolOperation.kt"><code>ToolOperation.kt</code></a>:
+<code>transition()</code> has no move out of <code>Unknown</code>.
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
 <code>startedConflict()</code> answers a started step with no end.
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt"><code>ToolAttempts.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt"><code>ToolAttempts.kt</code></a>:
 <code>executeWithRetry()</code> stops at an unknown outcome the handler reports,
 and once a middleware left the handler running.
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt"><code>ToolPipeline.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt"><code>ToolPipeline.kt</code></a>:
 <code>leftRunning()</code> ends a call whose middleware left its handler running,
-and <code>dispatch()</code> records a call's end before anyone is told of it.
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/EffectWatch.kt"><code>EffectWatch.kt</code></a>:
+<code>store()</code> stores a call's end, in its step before the run's record, and
+<code>finish()</code> tells everyone only after that.
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/EffectWatch.kt"><code>EffectWatch.kt</code></a>:
 <code>EffectWatch</code> sees the writes and durable steps that run inside a
 handler or a block.
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt"><code>LoopRunScope.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt"><code>LoopRunScope.kt</code></a>:
 <code>blockFailed()</code> records a block's failure only when <code>definiteFailure()</code>
 finds an exception that says nothing took effect, and <code>leftStarted()</code>
 reads back an inner step whose start failed.
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/StoreRecording.kt"><code>StoreRecording.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/StoreRecording.kt"><code>StoreRecording.kt</code></a>:
 <code>recordOutcome()</code> repeats the record of an outcome, never the work,
 when the store throws <code>StoreConnectionException</code>, and says so when no
 try got through.
 <code>kait-api</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
 <code>startStep()</code> refuses a step that was already started.</p>
 <p><strong>Verification boundary.</strong> <code>UnknownWriteOutcomeTest</code>,
 <code>UnknownToolOutcomeTest</code>, <code>DurableStepUnknownWriteTest</code>,
@@ -2830,15 +4025,15 @@ where it was sent is not yet an answer
 The exception's <code>startedHere</code> is true then, and its <code>leaseUntil</code> is the
 end of that lease.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt"><code>Turns.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt"><code>Turns.kt</code></a>:
 <code>settledEnd()</code> reads the run's started steps before its history is saved
 or an <code>afterAgent</code> hook is told how it ended, and <code>finish()</code> is the only
 save that finishes a turn: a compare-and-set from the version this
 process last saw, refused once another process changed the run;
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt"><code>TurnChecks.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt"><code>TurnChecks.kt</code></a>:
 <code>requireEarlierStepsEnded()</code> reads the steps before a resume goes on,
 and <code>withRecordedEnds()</code> gives the model the recorded end of a write;
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/FinishRun.kt"><code>FinishRun.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/FinishRun.kt"><code>FinishRun.kt</code></a>:
 <code>finishRun()</code> refuses a run with a started step.</p>
 <p><strong>Verification boundary.</strong> <code>UnsettledTurnTest</code>, <code>TurnStoreFailureTest</code>,
 <code>ResumeOverOpenStepTest</code>, <code>ChildAgentFailureTest</code>, <code>FinishRunTest</code>,
@@ -2857,17 +4052,17 @@ can complete. A <code>runScope</code>, which never finishes its run itself.</p>
 find a call ready to run, at most one records its start and runs it;
 the other gets a conflict or the recorded result.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-api</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt"><code>ExecutionStore.kt</code></a>:
 <code>startStep()</code> succeeds only from the run's current version.
 <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt"><code>InMemoryExecutionStore.kt</code></a>
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt"><code>InMemoryExecutionStore.kt</code></a>
 and <code>kait-store-jdbc</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt"><code>JdbcExecutionStore.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt"><code>JdbcExecutionStore.kt</code></a>:
 <code>startStep()</code> implements that compare-and-set, and the in-memory
 <code>saveRun()</code> takes versions from one counter of the whole store, so a
 run created again under an evicted run's id never matches a version
 the evicted run had.
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
 <code>start()</code> and <code>recordedWrite()</code> record the start before the handler
 runs.</p>
 <p><strong>Verification boundary.</strong> <code>ApprovalCallTest</code>, <code>TurnApprovalTest</code>,
@@ -2889,14 +4084,14 @@ behaviour); delete runs only when no process holds them.</p>
 and no worker enters the block of a durable step that an earlier
 lease left started.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt"><code>InMemoryExecutionStore.kt</code></a>,
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryExecutionStore.kt"><code>InMemoryExecutionStore.kt</code></a>,
 and <code>kait-store-jdbc</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt"><code>JdbcExecutionStore.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcExecutionStore.kt"><code>JdbcExecutionStore.kt</code></a>:
 <code>withRunLease()</code> grants a lease only while no other is live and
 numbers it one higher, every change to a leased run checks the lease
 before anything else, a step records the number of the lease it was
 started under, and <code>startStep()</code> refuses a step that is already there.
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt"><code>LoopRunScope.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt"><code>LoopRunScope.kt</code></a>:
 <code>durableStep()</code> checks the lease after it records the start and before
 it enters the block or returns a recorded result, and <code>runStarted()</code>
 records no failure once the lease is lost.</p>
@@ -2905,7 +4100,7 @@ records no failure once the lease is lost.</p>
 <code>SqliteTwoProcessTest</code>, <code>PostgresTwoProcessTest</code>.</p>
 <p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set, store
 clock. The design is also checked with TLC within
-stated bounds (<a href="https://github.com/ryvn-dev/kait/blob/main/verification/README.md">Verification</a>).</p>
+stated bounds (<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/verification/README.md">Verification</a>).</p>
 <p><strong>Outside the guarantee.</strong> Runs created outside any lease, which keep
 the behaviour above. An effect a block sent before its lease ended may
 still land after another worker took over; the later lease reports the
@@ -2924,7 +4119,7 @@ for the lease: its own turn throws <code>StepOutcomeUnknown</code> at once when 
 would end over the call
 (<a href="#a-turn-does-not-end-while-a-write-of-it-has-no-known-outcome">above</a>).</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
 <code>start()</code> and <code>recordedWrite()</code> write <code>owner</code> and <code>leaseUntil</code> into
 the step's intent, <code>leaseFrom()</code> refuses to call the handler when the
 lease is already over, and <code>startedConflict()</code> tells <code>StepRunning</code>
@@ -2947,14 +4142,14 @@ the lease ends, and a handler still running at the lease end ends the
 call <code>Unknown</code> whatever it then returns or throws, never <code>Completed</code>,
 never <code>Failed</code> and never retried.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt"><code>ToolAttempts.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt"><code>ToolAttempts.kt</code></a>:
 <code>withinLease()</code> bounds the handler by the lease read when the call
 started and, after the handler returned or threw, answers unknown when
 the lease end has passed on this process's monotonic time or the
 lease's deadline cut the handler off;
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
 <code>leaseFrom()</code> marks that end before it reads the store's time; and
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
 <code>approvalLease()</code> gives the default lease (the run timeout plus 30
 seconds, 10 minutes and 30 seconds without one).</p>
 <p><strong>Verification boundary.</strong> <code>LeaseDeadlineTest</code>, <code>LeaseEndOutcomeTest</code>,
@@ -2968,6 +4163,49 @@ cancellation: such a handler runs on past the lease end, and its
 effect may land after another process reported the call unknown (see
 <a href="#trusted-boundaries">Trusted boundaries</a>). A <code>toolTimeoutMiddleware</code>
 shorter than the lease ends the call first, with its own outcome.</p>
+<h3 id="nothing-new-starts-once-a-run-is-cancelled">Nothing new starts once a run is cancelled<a class="headerlink" href="#nothing-new-starts-once-a-run-is-cancelled" title="Permanent link">&para;</a></h3>
+<p><strong>Guarantee.</strong> Once a run is cancelled, by its caller or by its
+<code>timeout</code>, it starts no other tool handler, handler retry, <code>onlyWhen</code>
+rule of an approval, block of a read step or repeat of one, model request
+or <code>before</code> or <code>after</code> model hook, also when the code that was running
+blocked its thread and returned only after the cancellation; a write that
+returned that way keeps its outcome, <code>Completed</code>, in the run's record and
+its step.</p>
+<p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt"><code>ToolPipeline.kt</code></a>:
+<code>execute()</code> checks for a cancellation before a call and again before
+its handler;
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolAttempts.kt"><code>ToolAttempts.kt</code></a>:
+<code>executeWithRetry()</code> before a retry;
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ModelCaller.kt"><code>ModelCaller.kt</code></a>:
+<code>callModel()</code> before each provider attempt;
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnTools.kt"><code>TurnTools.kt</code></a>:
+<code>unasked()</code> and <code>stillUnasked()</code> before each rule, and <code>explained()</code>
+before each <code>because</code>;
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/RunLoop.kt"><code>RunLoop.kt</code></a>:
+<code>runLoop()</code> before each step, each hook and the save of the answer;
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/RunScopes.kt"><code>RunScopes.kt</code></a>:
+<code>scopeRun()</code> and <code>scopeModelCall()</code> before each hook and the scope's
+block;
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ReadSteps.kt"><code>ReadSteps.kt</code></a>:
+<code>requireOpen()</code> before the block of a read step and each repeat.
+<code>kait-api</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Ports.kt"><code>Ports.kt</code></a>: the
+ports of <code>asUnmanagedPort</code> before a handler or a model request.</p>
+<p><strong>Verification boundary.</strong> <code>BlockingCancelTest</code>,
+<code>AgentLoopConformanceTest</code>, <code>PlanExecuteConformanceTest</code>,
+<code>ReflectionConformanceTest</code>, <code>RawPortStrategyConformanceTest</code>.</p>
+<p><strong>Evidence level.</strong> Tested; rests on: cancellation stops the effect.
+Only what was already running rests on it; nothing new starts either
+way.</p>
+<p><strong>Outside the guarantee.</strong> What was running when the cancellation came,
+calls that ran beside it included: a handler that blocks its thread
+runs to its end, and a second effect inside that same handler is its
+own to guard (<a href="../production/#tool-timeouts-output-limits-and-write-checks">how to make it stoppable</a>).
+<code>afterAgent</code> hooks, listeners and the store calls that record how the
+run ended still run. A write whose handler the cancellation stopped, or
+that returned only after its <code>toolCallTimeout</code>, its own <code>timeout</code> or its
+lease had ended, is recorded <code>Unknown</code>, not <code>Completed</code>.</p>
 <h3 id="a-recorded-result-is-replayed-only-under-its-own-binding">A recorded result is replayed only under its own binding<a class="headerlink" href="#a-recorded-result-is-replayed-only-under-its-own-binding" title="Permanent link">&para;</a></h3>
 <p><strong>Guarantee.</strong> <code>callAfterApproval</code> hands a step's recorded result back
 only to a call with the same binding as the approval that started it
@@ -2976,7 +4214,7 @@ one back only to the call it was recorded for, with the same tool and
 arguments. Any other call gets <code>ApprovalBindingMismatch</code>, no result,
 and the tool does not run.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt"><code>ApprovalCalls.kt</code></a>:
 <code>requireBinding()</code> runs before <code>replay()</code>, <code>recorded()</code> compares a
 turn's call with the binding kept at the pause, and <code>recordedWrite()</code>
 compares the tool and arguments hash of a turn's plain write.</p>
@@ -3003,14 +4241,14 @@ decision is recorded or any tool runs. The declaration and the binding
 are checked for the calls that have not started: a call with a result
 or a step record is read back as recorded.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnApprovals.kt"><code>TurnApprovals.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnApprovals.kt"><code>TurnApprovals.kt</code></a>:
 <code>ownedRun()</code> answers another owner as a missing run (<code>RunNotFound</code>);
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt"><code>TurnChecks.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnChecks.kt"><code>TurnChecks.kt</code></a>:
 <code>requireSameTools()</code> and <code>requireSameHistory()</code> refuse a changed setup
 (KAIT-E221) or a moved conversation (KAIT-E124), and
 <code>requireSettledBindings()</code> refuses a changed binding
 (<code>ApprovalBindingMismatch</code>);
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnCalls.kt"><code>TurnCalls.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnCalls.kt"><code>TurnCalls.kt</code></a>:
 <code>resumeTurn()</code> runs all of them first.</p>
 <p><strong>Verification boundary.</strong> <code>TurnOwnerTest</code>, <code>TurnChangedAgentTest</code>,
 <code>TurnConversationTest</code>, <code>TurnStepBindingsTest</code>, <code>TurnDecisionsTest</code>,
@@ -3028,7 +4266,7 @@ conversation kept by a checkpointer without
 compare-and-set cannot be checked for having moved on. A turn that
 stopped while it saved its conversation does resume when the
 conversation holds exactly the turn's messages: that is read as its own
-save, which had landed (<code>TurnRecoveryTest</code>). Other changes
+save, which had landed (<code>TurnRecoveryTest</code>, <code>FailedFinishTest</code>). Other changes
 to a tool's declaration are not detected: its description, approver
 rule, lease, <code>allow</code> check, <code>onlyWhen</code> condition, expiry or handler can
 change between pause and resume, and the resumed turn uses the new
@@ -3047,14 +4285,14 @@ rules would allow it by then. A process whose
 lease on any run above the child ended cannot settle the child, and an
 approval of the child is decided once, through the root run.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildRuns.kt"><code>ChildRuns.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildRuns.kt"><code>ChildRuns.kt</code></a>:
 <code>childRunId()</code> derives the child's id from the parent's run, step and
 call, and <code>hasUnstartedWork()</code> says whether the gate is asked again;
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildCalls.kt"><code>ChildCalls.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ChildCalls.kt"><code>ChildCalls.kt</code></a>:
 <code>ChildAncestry</code> checks the lease of every run above before the child
 saves its state, sends a model request or starts a tool's handler, and
 <code>giveUp()</code> and <code>finishBelow()</code> finish the runs a refused call leaves;
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt"><code>Turns.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/Turns.kt"><code>Turns.kt</code></a>:
 the parent's state keeps the link, and the child's finished state keeps
 its answer. Both states are saved with the store's compare-and-set,
 and a lease is live or ended by the store's time.</p>
@@ -3063,7 +4301,7 @@ and a lease is live or ended by the store's time.</p>
 <code>RevokedDelegationTest</code>, <code>EndedDelegationTest</code>,
 <code>ChildUnsettledWritesTest</code>, and over SQLite and
 PostgreSQL <code>JdbcChildAgentTest</code>. The design has a TLA+ model
-(<a href="https://github.com/ryvn-dev/kait/blob/main/verification/tla/ChildRun.tla">ChildRun.tla</a>) checked within
+(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/verification/tla/ChildRun.tla">ChildRun.tla</a>) checked within
 stated bounds; the model is not tied to this code.</p>
 <p><strong>Evidence level.</strong> Tested; rests on: store compare-and-set, store
 clock.</p>
@@ -3084,14 +4322,14 @@ a write tool's handler ran in that request, and the failure a
 its status, type and code, says a write already ran, and has
 <code>retryable: false</code>.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-api</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/Ports.kt"><code>Ports.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Ports.kt"><code>Ports.kt</code></a>:
 <code>WriteCallRecorder</code> is told each time a write's handler is about to
 run;
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/RunRegistry.kt"><code>RunRegistry.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/RunRegistry.kt"><code>RunRegistry.kt</code></a>:
 each registered run records its writes and tells them to the
 <code>WriteCallRecorder</code> of an observer before that observer gets the
 run's failure. <code>kait-ktor</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitRoutes.kt"><code>KaitRoutes.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitRoutes.kt"><code>KaitRoutes.kt</code></a>:
 <code>WritesInRequest</code> installs one per request and <code>kaitHttpError()</code> with
 <code>afterWrite</code> clears <code>retryable</code> and adds the note.</p>
 <p><strong>Verification boundary.</strong> <code>RetryableAfterWriteTest</code>,
@@ -3110,14 +4348,17 @@ and says a write ran. So does every failure of a start request, whose
 run then exists, and every failure that finished the turn; a failure
 that kept the turn says to resume it.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-ktor</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitTurnRoutes.kt"><code>KaitTurnRoutes.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-ktor/src/main/kotlin/dev/ryvn/kait/ktor/KaitTurnRoutes.kt"><code>KaitTurnRoutes.kt</code></a>:
 <code>turnHttpError()</code> with the <code>afterWrite</code> that a <code>WritesInRequest</code> of
-the request reports, the start route's <code>onStart</code>, and <code>keepsTurn()</code>.</p>
-<p><strong>Verification boundary.</strong> <code>TurnRoutesRetryableTest</code>, <code>TurnRoutesTest</code>.</p>
+the request reports, and the start route's <code>onStart</code>. <code>kait-api</code>,
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/FailureRules.kt"><code>FailureRules.kt</code></a>:
+<code>keepsTurn()</code>, the one rule that the runtime and the routes both ask.</p>
+<p><strong>Verification boundary.</strong> <code>TurnRoutesRetryableTest</code>, <code>TurnRoutesTest</code>,
+<code>FailurePolicyParityTest</code>.</p>
 <p><strong>Evidence level.</strong> Tested.</p>
 <p><strong>Outside the guarantee.</strong> The same as for the JSON and SSE routes.
-<code>keepsTurn()</code> mirrors which failures the agent runtime keeps a turn
-for; an agent of your own that decides otherwise is outside it.</p>
+An agent of your own that keeps a turn for other failures than
+<code>keepsTurn()</code> says is outside it.</p>
 <h3 id="a-timeout-is-reported-by-the-bound-that-owns-it">A timeout is reported by the bound that owns it<a class="headerlink" href="#a-timeout-is-reported-by-the-bound-that-owns-it" title="Permanent link">&para;</a></h3>
 <p><strong>Guarantee.</strong> KAIT-E103 is reported only by the timeout that
 expired: the run's own <code>timeout</code>, a run scope's deadline, or a
@@ -3129,10 +4370,10 @@ run's timeout. When the run's own <code>timeout</code> has expired as well by th
 time such a block ends, the caller gets KAIT-E103, whichever limit ended
 first.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/RunDeadline.kt"><code>RunDeadline.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/RunDeadline.kt"><code>RunDeadline.kt</code></a>:
 <code>RunTimeout</code> with <code>bound()</code> and <code>expired()</code>, and <code>RunDeadline</code> with
 <code>timedOut()</code> and <code>nestedRun()</code>. <code>kait-api</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/RunScope.kt"><code>RunScope.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/RunScope.kt"><code>RunScope.kt</code></a>:
 <code>withDeadline()</code> turns only its own expiry into KAIT-E103.</p>
 <p><strong>Verification boundary.</strong> <code>DeadlineOwnershipTest</code>, <code>RunDeadlineTest</code>,
 <code>CallbackTimeoutTest</code>, <code>WhoCancelledTest</code>, <code>ListenerTimeoutTest</code>,
@@ -3147,7 +4388,7 @@ never hand out a version twice, so a writer holding a version of a
 conversation that was evicted or cleared and then created again gets
 KAIT-E124 instead of overwriting it.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryHistory.kt"><code>InMemoryHistory.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/InMemoryHistory.kt"><code>InMemoryHistory.kt</code></a>:
 one counter per store in <code>put()</code>, used by <code>compareAndSet()</code>.</p>
 <p><strong>Verification boundary.</strong> <code>InMemoryConversationStoreTest</code>,
 <code>InMemoryCheckpointerEvictionTest</code>,
@@ -3168,7 +4409,7 @@ so a writer holding a version from before the delete gets KAIT-E124
 instead of overwriting the new conversation, and a save that fails or
 is cut before its commit leaves no version behind.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-store-jdbc</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcConversationStore.kt"><code>JdbcConversationStore.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-store-jdbc/src/main/kotlin/dev/ryvn/kait/store/jdbc/JdbcConversationStore.kt"><code>JdbcConversationStore.kt</code></a>:
 <code>allocate()</code> takes the conversation's row in the high-water table
 (<code>FOR UPDATE</code> on PostgreSQL, the write lock on SQLite), compares the
 stored version and raises the row in the transaction of <code>save()</code>;
@@ -3194,7 +4435,7 @@ conversation through <code>ConversationStoreCheckpointer</code>, outside a run,
 cannot both save: the second gets KAIT-E124, and a save from a
 coroutine that did not load expects no stored conversation.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/ConversationStoreCheckpointer.kt"><code>ConversationStoreCheckpointer.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/ConversationStoreCheckpointer.kt"><code>ConversationStoreCheckpointer.kt</code></a>:
 <code>load()</code> and <code>save()</code> remember the version per writer through
 <code>writerKey()</code> and <code>remember()</code>, and the store's compare-and-set refuses
 the second save.</p>
@@ -3209,7 +4450,7 @@ they were given in what the model is sent, before every message that
 came after them, even when a <code>beforeModel</code> hook returns copies of the
 messages.</p>
 <p><strong>Enforcement boundary.</strong> <code>kait-core</code>,
-<a href="https://github.com/ryvn-dev/kait/blob/main/kait-core/src/main/kotlin/dev/ryvn/kait/core/AfterModelTurn.kt"><code>AfterModelTurn.kt</code></a>:
+<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-core/src/main/kotlin/dev/ryvn/kait/core/AfterModelTurn.kt"><code>AfterModelTurn.kt</code></a>:
 <code>positionBefore()</code> and <code>visibleAfter()</code> find where the rejected turn
 goes back in the list the hook returned.</p>
 <p><strong>Verification boundary.</strong> <code>ReaskHistoryTest</code>, <code>ReaskTest</code>,
@@ -3360,6 +4601,9 @@ calling coroutine.</p>
 
 
 
+  
+  
+
 
 
 
@@ -3370,6 +4614,8 @@ calling coroutine.</p>
             </div>
           
           
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
 <script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
         </div>
         
@@ -3388,7 +4634,7 @@ calling coroutine.</p>
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../guide/retrieval/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Answers from your documents">
+          <a href="../api/index.html" class="md-footer__link md-footer__link--prev" aria-label="Previous: API reference">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
@@ -3398,7 +4644,7 @@ calling coroutine.</p>
                 Previous
               </span>
               <div class="md-ellipsis">
-                Answers from your documents
+                API reference
               </div>
             </div>
           </a>
@@ -3428,7 +4674,7 @@ calling coroutine.</p>
       <div class="md-copyright">
   
     <div class="md-copyright__highlight">
-      Kait 0.2.0-alpha.2, Apache License 2.0
+      Kait 0.3.0-alpha.1, Apache License 2.0
     </div>
   
   
@@ -3456,7 +4702,7 @@ calling coroutine.</p>
       
         
         
-      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.code.copy","navigation.footer","navigation.sections","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
+      <script id="__config" type="application/json">{"annotate":null,"base":"..","features":["content.code.copy","content.tabs.link","navigation.footer","navigation.sections","navigation.tabs","navigation.tabs.sticky","navigation.top","search.highlight","toc.follow"],"redirect":null,"search":"../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":null}</script>
     
     
   

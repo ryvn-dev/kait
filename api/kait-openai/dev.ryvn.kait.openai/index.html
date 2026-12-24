@@ -33,12 +33,12 @@
 <body>
 <div class="root">
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
-<a class="library-name--link" href="../../index.html" tabindex="1">
+<a class="docs--link" href="../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../index.html" tabindex="1">
                     Kait
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.2.0-alpha.2
+        <div class="library-version" id="library-version">0.3.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -139,7 +139,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-openai/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="-open-ai-chat-model/index.html">OpenAiChatModel</a> : <a href="../../kait-api/dev.ryvn.kait/-chat-model/index.html">ChatModel</a>, <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/AutoCloseable.html">AutoCloseable</a></div><div class="brief "><p class="paragraph">OpenAI <a href="../../kait-api/dev.ryvn.kait/-chat-model/index.html">ChatModel</a> that <a href="open-ai.html">openAi</a> returns, for OpenAI and OpenAI-compatible endpoints; Kotlin names spell the provider <code class="lang-kotlin">OpenAi</code>. <a href="-open-ai-chat-model/api.html">api</a> is which OpenAI HTTP API it speaks, and <a href="-open-ai-chat-model/provider-kind.html">providerKind</a> is always <code class="lang-kotlin">openai</code>. The other settings (key, model name, base URL, reasoning effort, strictness, extra body) are constructor arguments, not properties, so the API key can never be read back from the instance. As <a href="open-ai.html">openAi</a>, it refuses a missing key for <code class="lang-kotlin">api.openai.com</code> (KAIT-E225) and an API key over plain <code class="lang-kotlin">http</code> to another host (KAIT-E224). One instance may serve concurrent calls; call <a href="-open-ai-chat-model/close.html">close</a> once in-flight calls finish.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-openai/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="-open-ai-chat-model/index.html">OpenAiChatModel</a> : <a href="../../kait-api/dev.ryvn.kait/-chat-model/index.html">ChatModel</a>, <a href="https://docs.oracle.com/en/java/javase/11/docs/api/java.base/java/lang/AutoCloseable.html">AutoCloseable</a></div><div class="brief "><p class="paragraph">OpenAI <a href="../../kait-api/dev.ryvn.kait/-chat-model/index.html">ChatModel</a> that <a href="open-ai.html">openAi</a> returns, for OpenAI and OpenAI-compatible endpoints; Kotlin names spell the provider <code class="lang-kotlin">OpenAi</code>. <a href="-open-ai-chat-model/api.html">api</a> is which OpenAI HTTP API it speaks, and <a href="-open-ai-chat-model/provider-kind.html">providerKind</a> is always <code class="lang-kotlin">openai</code>. The other settings (key, base URL, reasoning effort, strictness, extra body) are constructor arguments, not properties, so the API key can never be read back from the instance. As <a href="open-ai.html">openAi</a>, it refuses a missing key for <code class="lang-kotlin">api.openai.com</code> (KAIT-E225) and an API key over plain <code class="lang-kotlin">http</code> to another host (KAIT-E224). One instance may serve concurrent calls; call <a href="-open-ai-chat-model/close.html">close</a> once in-flight calls finish.</p></div></div></div>
                 </div>
               </div>
             </div>

@@ -33,12 +33,12 @@
 <body>
 <div class="root">
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
-<a class="library-name--link" href="../../../index.html" tabindex="1">
+<a class="docs--link" href="../../../../index.html">&larr; Docs</a><a class="library-name--link" href="../../../index.html" tabindex="1">
                     Kait
             </a>        <button class="navigation-controls--btn navigation-controls--btn_toc ui-kit_mobile-only" id="toc-toggle" type="button">Toggle table of contents
         </button>
         <div class="navigation-controls--break ui-kit_mobile-only"></div>
-        <div class="library-version" id="library-version">0.2.0-alpha.2
+        <div class="library-version" id="library-version">0.3.0-alpha.1
         </div>
         <div class="navigation-controls">
         <ul class="filter-section filter-section_loading" id="filter-section" aria-label="Target filter">
@@ -93,7 +93,7 @@
   <div class="breadcrumbs"><a href="../../index.html">kait-api</a><span class="delimiter">/</span><a href="../index.html">dev.ryvn.kait</a><span class="delimiter">/</span><span class="current">ToolResult</span></div>
   <div class="cover ">
     <h1 class="cover"><span>Tool</span><wbr><span><span>Result</span></span></h1>
-    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">ToolResult</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/main/kait-api/src/main/kotlin/dev/ryvn/kait/Tools.kt#L78">source</a>)</span></span></div><p class="paragraph">What a tool call returned, as <code class="lang-kotlin">wrapToolCall</code> middleware sees and may rewrite it: text, error flag, and terminal <a href="outcome.html">outcome</a>. The agent stores it in history as a <a href="../-message/-tool-output/index.html">Message.ToolOutput</a>, which keeps the text and error flag but not the outcome. Changed copies come from the <code class="lang-kotlin">with</code> functions.</p></div></div>
+    <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">class </span><a href="index.html">ToolResult</a><span class="source-link-wrapper"><span class="source-link" data-element-type="source-link">(<a href="https://github.com/ryvn-dev/kait/blob/v0.3.0-alpha.1/kait-api/src/main/kotlin/dev/ryvn/kait/Tools.kt#L81">source</a>)</span></span></div><p class="paragraph">What a tool call returned, as <code class="lang-kotlin">wrapToolCall</code> middleware sees and may rewrite it: content, error flag, and terminal <a href="outcome.html">outcome</a>. The agent stores it in history as a <a href="../-message/-tool-output/index.html">Message.ToolOutput</a>, which keeps the text, the parts and the error flag but not the outcome. Changed copies come from the <code class="lang-kotlin">with</code> functions.</p></div></div>
   </div>
   <div class="tabbedcontent">
     <div class="tabs-section" tabs-section="tabs-section"><button class="section-tab" data-active="" data-togglable="CONSTRUCTOR,TYPE,PROPERTY,FUNCTION">Members</button></div>
@@ -119,7 +119,22 @@
       </div>
       <div data-togglable="PROPERTY">
         <h2 class="tableheader">Properties</h2>
-        <div class="table"><a data-name="654036737%2FProperties%2F1250888910" anchor-label="isError" id="654036737%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+        <div class="table"><a data-name="-1606243866%2FProperties%2F1250888910" anchor-label="content" id="-1606243866%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="content.html"><span><span>content</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="-1606243866%2FProperties%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">val </span><a href="content.html">content</a><span class="token operator">: </span><a href="../-tool-content/index.html">ToolContent</a></div><div class="brief "><p class="paragraph">Experimental: all the tool returned: the <a href="text.html">text</a>, the parts beside it, the artifacts only the application reads and where the rest is. For a handler that returns a string it holds the text alone.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+<a data-name="654036737%2FProperties%2F1250888910" anchor-label="isError" id="654036737%2FProperties%2F1250888910" data-filterable-set=":kait-api/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
             <div class="main-subrow keyValue ">
               <div class=""><span class="inline-flex">
@@ -159,7 +174,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="text.html">text</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></div><div class="brief "><p class="paragraph">Result text the model reads, or the error feedback when <a href="../../../kait-api/dev.ryvn.kait/-tool-result/-tool-result.html">isError</a>.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="text.html">text</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></div><div class="brief "><p class="paragraph">Result text the model reads, or the error feedback when <a href="is-error.html">isError</a>.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -228,6 +243,21 @@
               </div>
             </div>
           </div>
+<a data-name="731545484%2FFunctions%2F1250888910" anchor-label="withContent" id="731545484%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
+          <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
+            <div class="main-subrow keyValue ">
+              <div class=""><span class="inline-flex">
+                  <div><a href="with-content.html"><span>with</span><wbr><span><span>Content</span></span></a></div>
+<span class="anchor-wrapper"><span class="anchor-icon" pointing-to="731545484%2FFunctions%2F1250888910"></span>
+                    <div class="copy-popup-wrapper "><span class="copy-popup-icon"></span><span>Link copied to clipboard</span></div>
+                  </span></span></div>
+              <div>
+                <div class="title">
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><div class="block"><div class="block"><span class="token annotation builtin">@</span><a href="../-experimental-kait-api/index.html"><span class="token annotation builtin">ExperimentalKaitApi</span></a></div></div><span class="token keyword">fun </span><a href="with-content.html"><span class="token function">withContent</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">content<span class="token operator">: </span><a href="../-tool-content/index.html">ToolContent</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="index.html">ToolResult</a></div><div class="brief "><p class="paragraph">Experimental: returns a copy with <a href="with-content.html">content</a>, and so the <a href="text.html">text</a>, replaced.</p></div></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
 <a data-name="-333831700%2FFunctions%2F1250888910" anchor-label="withIsError" id="-333831700%2FFunctions%2F1250888910" data-filterable-set=":kait-api/main"></a>
           <div class="table-row table-row_content" data-filterable-current=":kait-api/main" data-filterable-set=":kait-api/main">
             <div class="main-subrow keyValue ">
@@ -268,7 +298,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">fun </span><a href="with-text.html"><span class="token function">withText</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">text<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="index.html">ToolResult</a></div><div class="brief "><p class="paragraph">Returns a copy with <a href="with-text.html">text</a> replaced.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":kait-api/main"><div class="symbol monospace"><span class="token keyword">fun </span><a href="with-text.html"><span class="token function">withText</span></a><span class="token punctuation">(</span><span class="parameters "><span class="parameter ">text<span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a></span></span><span class="token punctuation">)</span><span class="token operator">: </span><a href="index.html">ToolResult</a></div><div class="brief "><p class="paragraph">Returns a copy with <a href="with-text.html">text</a> replaced and the rest of the content kept.</p></div></div></div>
                 </div>
               </div>
             </div>
