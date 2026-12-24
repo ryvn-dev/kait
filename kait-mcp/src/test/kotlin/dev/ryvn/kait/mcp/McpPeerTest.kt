@@ -517,6 +517,33 @@ class McpPeerTest {
     }
 
     @Test
+    fun `a call after the connection is gone fails a read and leaves a write unknown, with the same words as any lost call`() = runTest {
+        val peer = ScriptedPeer()
+        val imported = mcpTools<Unit>(connected(peer), readOnly = setOf("search")) { _, _, _ -> ToolDecision.Allow }
+        peer.dropConnection()
+        suspend fun finished(toolName: String): Pair<ToolCallOutcome, String> {
+            val model = FakeModel.ofSteps(
+                FakeStep.toolCall(toolName, buildJsonObject { put("city", "Taipei") }),
+                FakeStep.reply("done"),
+            )
+            val agent = createAgent {
+                this.model = model
+                tools { addAll(imported) }
+            }
+            val outcome = agent.stream("go").toList().filterIsInstance<AgentEvent.ToolFinished>().single().outcome
+            return outcome to model.requests.last().messages.filterIsInstance<Message.ToolOutput>().joinToString("\n") { it.text }
+        }
+        val (readOutcome, readText) = finished("search")
+        assertEquals(ToolCallOutcome.Failed, readOutcome)
+        assertTrue("""KAIT-E104: MCP tool 'search' failed with MCP error -32000: "Not connected".""" in readText, readText)
+        val (writeOutcome, writeText) = finished("book")
+        assertEquals(ToolCallOutcome.Unknown, writeOutcome)
+        assertTrue("KAIT-E123" in writeText, writeText)
+        assertTrue("""The request ended with MCP error -32000: "Not connected".""" in writeText, writeText)
+        assertEquals(0, peer.sent.filterIsInstance<JSONRPCRequest>().count { it.method == "tools/call" })
+    }
+
+    @Test
     fun `concurrent calls keep their own results`() = runTest {
         val gate = CompletableDeferred<Unit>()
         val peer = ScriptedPeer().apply {

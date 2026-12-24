@@ -29,6 +29,7 @@ import io.modelcontextprotocol.kotlin.sdk.types.ListToolsRequest
 import io.modelcontextprotocol.kotlin.sdk.types.PaginatedRequestParams
 import io.modelcontextprotocol.kotlin.sdk.types.RequestMeta
 import io.modelcontextprotocol.kotlin.sdk.types.McpException
+import io.modelcontextprotocol.kotlin.sdk.types.RPCError
 import io.modelcontextprotocol.kotlin.sdk.types.ResourceLink
 import io.modelcontextprotocol.kotlin.sdk.types.ResultMeta
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
@@ -103,16 +104,24 @@ private class ClientToolCaller(private val client: Client, callTimeout: Duration
     }
 
     override suspend fun callTool(name: String, arguments: JsonObject, idempotencyKey: String?): CallToolResult =
-        client.callTool(
-            CallToolRequest(
-                CallToolRequestParams(
-                    name = name,
-                    arguments = JsonObject(arguments.mapValues { numbersAsWritten(it.value) }),
-                    meta = idempotencyKey?.let { key -> RequestMeta(buildJsonObject { put(IDEMPOTENCY_KEY_META, key) }) },
+        try {
+            client.callTool(
+                CallToolRequest(
+                    CallToolRequestParams(
+                        name = name,
+                        arguments = JsonObject(arguments.mapValues { numbersAsWritten(it.value) }),
+                        meta = idempotencyKey?.let { key -> RequestMeta(buildJsonObject { put(IDEMPOTENCY_KEY_META, key) }) },
+                    ),
                 ),
-            ),
-            callOptions,
-        )
+                callOptions,
+            )
+        } catch (e: IllegalStateException) {
+            // A client whose transport has closed refuses a request with a bare IllegalStateException, where a
+            // transport that is still open reports a lost server as an MCP error. One form for both, in the
+            // SDK's own code for a closed connection; any other IllegalStateException is not ours to rename.
+            if (client.transport != null) throw e
+            throw McpException(RPCError.ErrorCode.CONNECTION_CLOSED, e.message ?: "Not connected", cause = e)
+        }
 }
 
 /** [element] with each number as it was written, so the server gets the 19.90 a person approved and not 19.9. */
