@@ -84,7 +84,7 @@ public interface ExecutionStore {
      * not finished. The in-memory store reads every step. A key with a NUL character throws IllegalArgumentException,
      * because no store keeps such a key where it can be found.
      *
-     * The default throws KaitConfigurationException KAIT-E239 for a store that does not list its runs.
+     * The default throws KaitConfigurationException KAIT-E245 for a store that does not list its runs.
      */
     @ExperimentalKaitApi
     public suspend fun listRuns(
@@ -93,7 +93,7 @@ public interface ExecutionStore {
         status: RunStatus? = null,
         idempotencyKey: String? = null,
     ): List<RunSnapshot> = throw KaitConfigurationException(
-        "KAIT-E239",
+        "KAIT-E245",
         "This execution store does not list its runs by status or idempotency key, so no run was looked for. Use " +
             "InMemoryExecutionStore or JdbcExecutionStore, or implement listRuns in your store.",
     )

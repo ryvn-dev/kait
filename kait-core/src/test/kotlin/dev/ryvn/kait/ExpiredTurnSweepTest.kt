@@ -183,7 +183,7 @@ class DefaultRunListingTest {
 
         val refused = assertFailsWith<KaitConfigurationException> { reading.listRuns(limit = 10, idempotencyKey = "pay:1") }
 
-        assertEquals("KAIT-E239", refused.code)
+        assertEquals("KAIT-E245", refused.code)
     }
 }
 

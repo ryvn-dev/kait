@@ -76,7 +76,8 @@ in its handler. So it is false, and `toolCalls` says why, when
 - a write failed, was refused or has an unknown outcome, and no later write with its key completed;
 - a write was refused before it had a key, also when the model corrected it and the next one completed;
 - a `wrapToolCall` middleware answered a write without calling its tool;
-- a call went to a child agent, whose own writes are in the child's run (`childRunId`);
+- a call went to a child agent, even when every write of the child completed: they are in the child's own run
+  (`childRunId`);
 - the calls are not all known: 0.2.0-alpha.2 stored the turn after it had made calls. `allToolCallsRecorded` is then
   false, and `toolCalls` begins where this version went on.
 

@@ -291,8 +291,9 @@ public class AgentResult private constructor(
      * completed in the tool's handler. So a write that failed and then completed under the same key went through.
      *
      * False means "not established", never "nothing was written": there was no write, or one was refused, failed, was
-     * answered by a middleware or has an unknown outcome, or was handed to a child agent, whose own run says how its
-     * writes ended, or older calls are not recorded. [toolCalls] says which.
+     * answered by a middleware or has an unknown outcome, or older calls are not recorded. [toolCalls] says which. A call
+     * handed to a child agent makes it false too, even when every write of the child completed: read the child's own run
+     * ([RunToolCall.childRunId]).
      *
      * It speaks of the calls the model made, not of a write inside a handler, a durable step or a run scope. A write
      * completed when its handler returned: that is all it says for a run without an execution store.

@@ -844,7 +844,7 @@ public abstract class ExecutionStoreContract {
         try {
             store.listRuns(limit = 1)
         } catch (refused: KaitConfigurationException) {
-            assumeTrue(refused.code != "KAIT-E239", "This store does not implement listRuns.")
+            assumeTrue(refused.code != "KAIT-E245", "This store does not implement listRuns.")
             throw refused
         }
         suspend fun paid(runId: String, status: RunStatus, vararg keys: String): Long {
