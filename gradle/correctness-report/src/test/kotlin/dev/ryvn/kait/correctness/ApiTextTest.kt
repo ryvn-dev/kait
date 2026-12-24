@@ -94,6 +94,7 @@ class ApiTextTest {
             listOf(
                 "fun <C> toolCallLimitMiddleware(maxToolCalls: Int): AgentMiddleware<C>",
                 "[experimental] fun <C> toolCallLimitMiddleware(tool: String, maxToolCalls: Int): AgentMiddleware<C>",
+                "[experimental] fun <C> toolCallLimitMiddleware(tool: String, maxToolCalls: Int, because: String?): AgentMiddleware<C>",
             ),
             lines.filter { " toolCallLimitMiddleware(" in it.substringBefore("  // ") }.map { it.substringBefore("  // ") },
         )
