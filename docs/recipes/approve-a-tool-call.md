@@ -1,8 +1,8 @@
 # Approve a tool call before it runs
 
-Human approval: the model asks for a write, the run stops, and a person says yes or no before the tool runs. Give the
-write tool an `approval`, give the agent an `executionStore`, and call `start` and `resume` instead of `invoke`. This part of Kait is
-experimental.
+With human approval (experimental), the model asks for a write, the run stops, and a person says yes or no before the
+tool runs. Give the write tool an `approval`, give the agent an `executionStore`, and call `start` and `resume` instead
+of `invoke`.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/recipes/approval/ApproveToolCall.kt -->
 ```kotlin
@@ -91,4 +91,5 @@ suspend fun main() {
 
 Over HTTP, `kait-ktor` has [routes for all of this](../approval-in-the-loop.md#over-http-with-kait-ktor).
 
-The full page: [Approval by a person](../guide/approval.md). Every rule: [Approval turns](../approval-in-the-loop.md).
+The full page is [Approval by a person](../guide/approval.md). [Approval turns](../approval-in-the-loop.md) has every
+rule.
