@@ -39,6 +39,18 @@ class HelloAgentTest {
 }
 ```
 
+## At a glance
+
+| To | Remember |
+|---|---|
+| [Script a reply](#a-scripted-reply) | `FakeModel.scripted` answers with the text you give. |
+| [Script a tool call](#a-scripted-tool-call) | Arguments that are not a JSON object fail when the script is built. |
+| [Script a stream](#a-scripted-stream) | `FakeStep.replyChunks` streams exactly the chunks you give. |
+| [Script an error](#a-scripted-error-and-what-the-agent-sent) | `FakeStep.error` throws the exception you give it. |
+| [See what the agent sent](#a-scripted-error-and-what-the-agent-sent) | `requests` holds every request in order, the failed ones included. |
+| [Test tools that write](#tools-that-write) | `verifyWrites` (experimental) stops the application at every change it stores. |
+| [Test a store of your own](#a-store-of-your-own) | Run `ExecutionStoreContract` (experimental) against it. |
+
 ## A scripted tool call
 
 A script can also make the model call a tool. This first agent has one read tool. Put the test in a test source set:
@@ -74,9 +86,13 @@ class FirstAgentTest {
 The fake model asks for the `weather` tool and then answers. Between the two calls Kait decodes the arguments, runs the
 tool and sends its result back, as it does for a real model.
 
+### Check the script
+
 Arguments that are not a JSON object fail when the script is built. `model.remainingSteps` is the number of scripted
-steps no call has taken. To show that the run used the whole script, assert that it is 0. `0.1.0-alpha.1` has no
-`remainingSteps` and takes no JSON text: there, pass `buildJsonObject { put("name", "Oslo") }` as the arguments.
+steps no call has taken. To show that the run used the whole script, assert that it is 0.
+
+> **Note:** `0.1.0-alpha.1` has no `remainingSteps` and takes no JSON text: there, pass
+> `buildJsonObject { put("name", "Oslo") }` as the arguments.
 
 ## A scripted stream
 
@@ -112,8 +128,6 @@ class ScriptedStreamTest {
 ## A scripted error, and what the agent sent
 
 `FakeStep.error` throws the exception you give it, so a test can show what your agent does when the provider fails.
-`requests` on the fake model holds every request the agent sent, in order, with the messages and tools of each. It
-includes the requests that failed:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/testing/ScriptedErrorTest.kt -->
 ```kotlin
@@ -155,12 +169,19 @@ class ScriptedErrorTest {
 }
 ```
 
+`requests` on the fake model holds every request the agent sent, in order, with the messages and tools of each. It
+includes the requests that failed.
+
 Scripted steps go through the full agent loop, middleware included.
 [`examples/fake-model-testing`](../../examples/fake-model-testing) tests an agent offline: tool loop, tool error,
 provider failure, streaming events.
 
+## Tools that write
+
 For an application whose tools write, [search for a history that writes twice](verify.md). `verifyWrites` (experimental)
 stops the application at every change it stores, and loses or delays its outside calls.
+
+## A store of your own
 
 Authors of an execution store can run `ExecutionStoreContract` (experimental) from `kait-test` against their store
 ([stores](../stores.md)).
