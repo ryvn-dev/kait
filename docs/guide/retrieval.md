@@ -1,6 +1,7 @@
 # Answers from your documents
 
-`kait-rag` (experimental) gives a model two read tools, `search` and `read_passage`, over documents you index. Add
+`kait-rag` (experimental) gives a model read tools over documents you index: a ranked search, an exact search that counts,
+a list of the documents, and reads by id and by place. Add
 `implementation("io.github.ryvn-dev:kait-rag:$kaitVersion")`, at the version of your other Kait modules. It is on Maven
 Central after 0.2.0-alpha.2.
 
@@ -45,6 +46,7 @@ import dev.ryvn.kait.rag.InMemoryDocumentIndex
 import dev.ryvn.kait.rag.PassageSearch
 import dev.ryvn.kait.rag.SearchScope
 import dev.ryvn.kait.rag.searchTools
+import dev.ryvn.kait.rag.searchToolsPrompt
 import kotlinx.serialization.Serializable
 
 class User(val tenant: String)
@@ -63,7 +65,8 @@ fun indexPages(index: InMemoryDocumentIndex, tenant: String, contractId: String,
 fun contractAgent(model: ChatModel, index: PassageSearch, history: Checkpointer): Agent<User> = createAgent<User> {
     this.model = model
     checkpointer = history
-    systemPrompt = "Answer from the contracts only and cite every passage you use. Say so when they do not hold the answer."
+    systemPrompt = "Answer from the contracts only and cite every passage you use. Say so when they do not hold the answer.\n" +
+        searchToolsPrompt(index)
     tools {
         searchTools(index, about = "the user's contracts") { user -> SearchScope("tenant" to user.tenant) }
     }
@@ -82,7 +85,7 @@ suspend fun ask(agent: Agent<User>, history: Checkpointer, question: String, use
     val answer = agent.invokeStructured<Answer>(question, user, conversationId = chat)
     val sources = history.load(chat).sources(answer.runId)
     val invented = citationsWithoutSource(answer.value.citations, sources)
-    check(invented.isEmpty()) { "The answer cites passages that no search returned: $invented" }
+    check(invented.isEmpty()) { "The answer cites passages that no tool returned: $invented" }
     return answer.value
 }
 ```
@@ -95,11 +98,34 @@ suspend fun ask(agent: Agent<User>, history: Checkpointer, question: String, use
   `sources` leaves it out, and a citation of it is reported as having no source.
 - `Source.contentHash` is the hash of the text the model saw. Keep it with the answer to see later that the text changed.
 
+## Which tool for which question
+
+| The question | Tool | What it returns |
+|---|---|---|
+| A topic: "what happens when I pay late?" | `search` | The best passages for the words, 5 unless you set `limit`. It ranks and does not enumerate |
+| An exact wording, a count, every occurrence: "how many pages mention a penalty?" | `find_text` | How many passages contain one of up to 10 terms, then an excerpt of each in document order, page by page |
+| A place you know: "what is on page 12?" | `read_at` | The passages of that place in one document |
+| "What did I upload?" | `list_documents` | Id, name when the index has one, and number of passages of each document |
+| A passage that was cut, or a known passage id | `read_passage` | The text of one passage |
+
+`search` and `read_passage` are always there. The others are there when the index says that it can do it:
+`InMemoryDocumentIndex` has all three, a [LangChain4j store](#an-index-in-a-langchain4j-store) has `read_at`.
+`searchToolsPrompt(index)`, in the example above, tells the model which one to take. Give it the names you gave
+`searchTools`, if you changed them. To keep a tool from the model, wrap the index and return fewer `abilities`.
+
+`find_text` takes its terms literally and ignores case. A term also matches inside a longer word and over a line break.
+
+- It counts passages. A page can be several passages, which repeat a few lines of each other, so a model that counts
+  pages has to count the different locators, as the result tells it.
+- A phrase that runs over a page break is in no passage, so it is not found.
+- There is no search by regular expression over passage text, and no shell over the files.
+
 ## What the model gets
 
-Both tools answer with JSON of at most `maxChars` characters (8,000 unless you set it), with up to `limit` passages (5).
-A long passage is cut, never left out: it has `nextFrom`, and the model reads on with `read_passage`. When more passages
-match, the result has `next`, which the model passes back as `cursor`.
+Every tool answers with JSON of at most `maxChars` characters (8,000 unless you set it). A long passage is cut, never left
+out: it has `nextFrom`, and the model reads on with `read_passage`. When there is more, the result has `next`, which the
+model passes back as `cursor`. A result of `find_text` holds one passage for every 400 characters of `maxChars`, at most
+50. When a place has more text than fits, the result names the passages it left out.
 
 The model never sees the scope. A passage id of another tenant gets the same error as an id that never existed. If your
 index returns a passage outside the scope, the call fails, the model gets none of that page, and the log (or
@@ -184,9 +210,9 @@ class ServiceIndex(private val client: SearchClient) : PassageSearch {
 `catch` tells the model that the documents hold nothing.
 
 `PassageSearchContract` is a JUnit 5 test class that checks these rules on any index. Its cases are two tenants with the
-same text, a forged id, a cursor of another scope and a cache that forgets the scope. Add
-`testImplementation(testFixtures("io.github.ryvn-dev:kait-rag:$kaitVersion"))` and JUnit Jupiter, and run it against a
-real instance of your service:
+same text, a forged id, a cursor of another scope and a cache that forgets the scope, and more for the optional functions
+your index has. Add `testImplementation(testFixtures("io.github.ryvn-dev:kait-rag:$kaitVersion"))` and JUnit Jupiter, and
+run it against a real instance of your service:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/retrieval/ServiceIndexTest.kt#contract -->
 ```kotlin
@@ -201,10 +227,23 @@ class ServiceIndexTest : PassageSearchContract() {
 
 The contract cannot make your service fail, so add a test of your own that a failed search throws.
 
-`fetchAt` is optional: it returns what is stored at a locator in the scope, by a filter alone, without a query. An index
-that does not override it throws `UnsupportedOperationException`, which means "cannot look", never "nothing there", and
-the contract skips its cases. Override it when you index PDFs with [`kait-rag-pdf`](../../kait-rag-pdf/README.md), which
-uses it to find its report of the pages without text.
+`search` and `fetch` are all an index needs. Three more functions are optional. Override one, name it in `abilities`, and
+the model gets its tool:
+
+| Function | `PassageAbility` | Tool | What your service must do |
+|---|---|---|---|
+| `findText` | `FindText` | `find_text` | Find literal text in any case, count all matches or say `withTotalIsAtLeast`, and page through them in document order |
+| `listDocuments` | `ListDocuments` | `list_documents` | List the documents of a scope in a fixed order |
+| `fetchAt` | `FetchAt` | `read_at` | Return what is stored at a locator, by a filter alone, without a query |
+
+- The scope is part of the query in each, on every page. `PassageCursor` has a cursor for `findText`, bound to the terms,
+  and one for the list.
+- One you do not override throws `UnsupportedOperationException`, which means "cannot look", never "nothing there". The
+  contract skips its cases.
+- An index that wraps another one returns the other's `abilities` and passes the calls on. `searchTools` reads `abilities`
+  once, when the tools are registered.
+- Override `fetchAt` when you index PDFs with [`kait-rag-pdf`](../../kait-rag-pdf/README.md), which uses it to find its
+  report of the pages without text.
 
 ## Splitting, replacing and deleting
 
@@ -221,6 +260,7 @@ uses it to find its report of the pages without text.
 
 ## What it does not do
 
+- The tests use a scripted model. How often a real model picks the right tool is not measured.
 - Tokens of an embedding model that your index calls are not in the run's usage and do not count toward `withBudget`.
 - Who may read a document is your application's decision. The scope only carries it.
 - Sources are read from the messages. A result that a [summary](../production.md#long-conversations) replaced is gone,
@@ -228,4 +268,4 @@ uses it to find its report of the pages without text.
   child's run.
 - A limit below `maxChars` cuts the JSON. `sources` then throws and names the tool. If you raise `maxChars` over 80,000,
   set the agent's `maxToolOutputChars` above it. Give a `toolOutputLimitMiddleware` a `perTool` limit above `maxChars` for
-  the two tools.
+  these tools.

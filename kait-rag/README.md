@@ -2,8 +2,10 @@
 
 Experimental: any of it may change in a minor release, and it needs an opt-in to `ExperimentalKaitApi`.
 
-Two read tools, `search` and `read_passage`, over documents you index. Every search has a scope your code builds from the
-run context, and you can check a citation against what the tools returned. There are no embeddings, no vector store and no
+Read tools over documents you index: `search` ranks, `read_passage` reads a passage by its id, `find_text` finds and counts
+every passage with a word or phrase, `list_documents` shows what there is, and `read_at` reads a place such as page 12. The
+last three are there when the index can do it. Every call has a scope your code builds from the run context, and you can
+check a citation against what the tools returned. There are no embeddings, no vector store and no
 file reader: use the small keyword index in memory, an index in a LangChain4j store with
 [`kait-rag-langchain4j`](../kait-rag-langchain4j/README.md), or implement `PassageSearch` over an index of your own.
 
@@ -40,6 +42,7 @@ import dev.ryvn.kait.rag.InMemoryDocumentIndex
 import dev.ryvn.kait.rag.PassageSearch
 import dev.ryvn.kait.rag.SearchScope
 import dev.ryvn.kait.rag.searchTools
+import dev.ryvn.kait.rag.searchToolsPrompt
 import kotlinx.serialization.Serializable
 
 class User(val tenant: String)
@@ -58,12 +61,13 @@ fun indexPages(index: InMemoryDocumentIndex, tenant: String, contractId: String,
 fun contractAgent(model: ChatModel, index: PassageSearch, history: Checkpointer): Agent<User> = createAgent<User> {
     this.model = model
     checkpointer = history
-    systemPrompt = "Answer from the contracts only and cite every passage you use. Say so when they do not hold the answer."
+    systemPrompt = "Answer from the contracts only and cite every passage you use. Say so when they do not hold the answer.\n" +
+        searchToolsPrompt(index)
     tools {
         searchTools(index, about = "the user's contracts") { user -> SearchScope("tenant" to user.tenant) }
     }
 }
 ```
 
-Checking the citations, an index of your own, and deleting documents:
+Which tool is for which question, checking the citations, an index of your own, and deleting documents:
 [Answers from your documents](../docs/guide/retrieval.md).

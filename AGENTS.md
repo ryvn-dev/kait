@@ -101,7 +101,8 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   (`checkOpenTelemetryBudget`), never content in a span.
   Published after 0.2.0-alpha.2, not in the default artifact.
 - `kait-rag`: experimental retrieval: `searchTools` over a
-  `PassageSearch`, `InMemoryDocumentIndex`, `sources` and
+  `PassageSearch` (ranked and exact search, list, read by id and by
+  place), `searchToolsPrompt`, `InMemoryDocumentIndex`, `sources` and
   `citationsWithoutSource`; depends on `kait-api` only
   (`checkRagBudget`). Published after 0.2.0-alpha.2 with its test
   fixtures (`PassageSearchContract`), not in the default artifact.
