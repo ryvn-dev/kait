@@ -59,6 +59,13 @@ import java.time.Clock
  * [twoCallReplies], and says how many of how many it used; [seed] decides which of the mixed pairs. The same arguments
  * give the same search.
  *
+ * **Keeping a sequence.** A sequence the report prints comes with what to pass as [replay], such as
+ * `replay = listOf("refund(order=o1, amount=75) > refund(order=o1, amount=75)")`. With it the search plays those sequences
+ * and nothing else: it fails with the same steps while the rule is broken and passes once it holds, so the sequence stays
+ * as a test. The moves are spelled out, a call with its values, so that a sequence means the same after the tools or the
+ * seeds change; one that names a tool the application no longer offers, or values the seeds no longer give, fails and
+ * says which move does not fit.
+ *
  * Run it in `runTest`. It tries no move of the clock, no two requests at once and no failure of the store, which
  * [verifyWrites] tries.
  */
@@ -73,10 +80,11 @@ public suspend fun <A> searchMoves(
     valuesPerTool: Int = 6,
     twoCallReplies: Int = 12,
     seed: Long = 0,
+    replay: List<String> = emptyList(),
     scenario: MoveScenario<A>.() -> Unit,
 ) {
-    val report = searchMovesIn(createStore, app, seeds, depth, budget, paths, valuesPerTool, twoCallReplies, seed, scenario)
-    if (report.found.isNotEmpty()) throw AssertionError(report.text)
+    val report = searchMovesIn(createStore, app, seeds, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, scenario)
+    if (report.failed) throw AssertionError(report.text)
     println(report.text)
 }
 
@@ -92,6 +100,7 @@ internal suspend fun <A> searchMovesIn(
     valuesPerTool: Int = 6,
     twoCallReplies: Int = 12,
     seed: Long = 0,
+    replay: List<String> = emptyList(),
     scenario: MoveScenario<A>.() -> Unit,
 ): MoveReport {
     require(depth >= 1) { "depth is $depth. Pass how many moves a sequence has at most, such as 4." }
@@ -100,7 +109,7 @@ internal suspend fun <A> searchMovesIn(
     require(valuesPerTool >= 1) { "valuesPerTool is $valuesPerTool. Pass how many combinations of values to use for a tool at most." }
     require(twoCallReplies >= 0) { "twoCallReplies is $twoCallReplies. Pass how many replies with two calls to use at most; 0 uses none." }
     val plan = MoveScenario<A>().apply(scenario).plan(createStore, app, seeds)
-    return MoveSearch(plan, depth, budget, paths, valuesPerTool, twoCallReplies, seed).run()
+    return MoveSearch(plan, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay).run()
 }
 
 /** What [searchMoves] builds an application from; made anew for every sequence, and again after a restart. */
@@ -268,9 +277,9 @@ internal class MovePlan<A>(
 
 /**
  * One sequence that broke [rule]: its [moves] as the report names them, its [length] as the depth counts it, where a reply
- * with two calls is two, and [steps], what happened at each.
+ * with two calls is two, [steps], what happened at each, and [replay], what plays it alone.
  */
-internal class FoundPath(val rule: String, val moves: List<String>, val length: Int, val steps: List<String>)
+internal class FoundPath(val rule: String, val moves: List<String>, val length: Int, val steps: List<String>, val replay: String)
 
 /** What a search over moves came to: [text] is the report, [found] the sequences that broke a rule, shortest first. */
-internal class MoveReport(val text: String, val found: List<FoundPath>, val played: Int, val alphabet: Int)
+internal class MoveReport(val text: String, val found: List<FoundPath>, val played: Int, val alphabet: Int, val failed: Boolean)
