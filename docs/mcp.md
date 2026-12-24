@@ -215,7 +215,10 @@ For OpenCode, in `opencode.json`:
 
 ### Context7
 
-[Context7](https://context7.com) is a service with the documentation of many libraries. Kait is not listed there yet.
+[Context7](https://context7.com) is a service with the documentation of many libraries. Kait is listed there as
+`/ryvn-dev/kait`. If your agent already has the Context7 server, ask it for that library: "Use Context7, library
+`/ryvn-dev/kait`." It reads the `main` branch, which can be ahead of the release you use. Context7 runs it, not the Kait
+project, and sees what your agent asks.
 
 ### GitMCP
 
