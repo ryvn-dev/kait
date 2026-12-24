@@ -6,11 +6,11 @@ approval.
 - [`hello`](hello) — the README's first program: one agent, one question, one answer, in one file with no
   tests. It needs `OPENAI_API_KEY`: `./gradlew :examples:hello:run`.
 
-Twelve small apps under `examples/`, each one file of application code
+Thirteen small apps under `examples/`, each one file of application code
 plus tests that run on `FakeModel`. With `OPENAI_API_KEY` set they call
 a real model; without it they say so and fall back to a fake one,
-except `approval-ktor-postgres` and `child-agent`, whose models are
-always scripted.
+except `approval-ktor-postgres`, `child-agent` and `code-chart`, whose
+models are always scripted.
 
 - [`ktor-chat`](ktor-chat) — a Ktor chat endpoint with one
   tool behind Basic auth, so every user gets their own history.
@@ -49,6 +49,11 @@ always scripted.
   experimental turn routes and the JDBC execution store (SQLite or
   PostgreSQL), decided by a second person and resumed after a restart;
   two demo principals, no authentication of its own.
+- [`code-chart`](code-chart) — rows in a CSV file become a chart: the
+  scripted model writes a plotting program, it runs in a Docker container
+  with the experimental `kait-tools-code`, and the PNG comes back through
+  `onFile`. Needs a Docker daemon and the image built from the example's
+  Dockerfile.
 
 Run one from the repository root:
 
@@ -67,7 +72,7 @@ The examples depend on the modules in this repository, written `project(":kait-c
 coordinates instead: `implementation("io.github.ryvn-dev:kait:0.2.0-alpha.2")` brings `kait-core`,
 `kait-middleware` and `kait-openai`; add `io.github.ryvn-dev:kait-ktor` for the Ktor routes and
 `io.github.ryvn-dev:kait-test` for `FakeModel` in tests. The experimental JDBC stores are
-`io.github.ryvn-dev:kait-store-jdbc`; `kait-mcp`, `kait-otel`, `kait-tools-sql` and `kait-rag` are not published.
+`io.github.ryvn-dev:kait-store-jdbc`; `kait-mcp`, `kait-otel`, `kait-tools-sql`, `kait-tools-code` and `kait-rag` are not published.
 
 `ktor-chat` puts `kait-test` on its main class path on purpose: without `OPENAI_API_KEY` it answers from
 `FakeModel` so it runs offline. In your own application, keep `kait-test` in `testImplementation`.

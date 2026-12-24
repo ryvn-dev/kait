@@ -123,7 +123,7 @@ runtime (package `dev.ryvn.kait.core`) and brings `kait-api` in.
 Providers, middleware, stores, Ktor routes and the test kit depend
 on `kait-api` alone in their main code, so depending on `kait-api`
 alone is enough to write a provider, middleware, store or runtime.
-`kait-mcp`, `kait-otel`, `kait-tools-sql` and `kait-rag` are experimental and unpublished: they
+`kait-mcp`, `kait-otel`, `kait-tools-sql`, `kait-tools-code` and `kait-rag` are experimental and unpublished: they
 exist only as source in this repository, and everything in them may
 change or be removed. `kait-store-jdbc` is experimental and published with the
 other modules from 0.2.0-alpha.2; everything in it may change in a
@@ -186,7 +186,8 @@ exceptions); the Ktor helpers (`conversationIdFor`, `writeAgentSse`,
 `kaitHttpError`, `kaitRuns`, `runIdFor`, `kaitTurns`, `turnOwnerFor`, `turnRunIdFor`, `tenantOf`); the MCP adapter
 (`mcpTools`, `pinnedMcpTools`, `Server.kaitTools`);
 `openTelemetryListener` in kait-otel; `sqlTools`, `sqlToolsContract` and
-`ReadOnlyDatabase` in kait-tools-sql; and all of kait-rag.
+`ReadOnlyDatabase` in kait-tools-sql; `codeTools`, `codeToolsContract`,
+`CodeSandbox` and `CodeFile` in kait-tools-code; and all of kait-rag.
 Everything else is the stable surface; experimental APIs graduate by
 removing the annotation in a release note, never silently.
 
@@ -223,14 +224,15 @@ version stopped. What 0.2.0-alpha.2 does with what it does not have:
   (`<module>/api/<module>.api`). `checkKotlinAbi` runs in `preflight` and
   fails when the public API differs from the dump, so an API change
   cannot be released without an explicit dump update in its own commit
-  (see RELEASING.md). `kait-mcp`, `kait-otel`, `kait-tools-sql` and `kait-rag` have one too, checked
+  (see RELEASING.md). `kait-mcp`, `kait-otel`, `kait-tools-sql`, `kait-tools-code` and `kait-rag` have one too, checked
   by each module's own `check`.
 - `checkCoreBudget` (for `kait-api` and `kait-core`),
   `checkMiddlewareBudget`, `checkStoreJdbcBudget`, `checkToolsSqlBudget`,
-  `checkOpenTelemetryBudget` and `checkRagBudget` hold the size of
+  `checkToolsCodeBudget`, `checkOpenTelemetryBudget` and `checkRagBudget` hold the size of
   the `kait-api` and `kait-core` surfaces and the dependency budgets
   of `kait-api`, `kait-core`, `kait-middleware`, `kait-store-jdbc` and
   `kait-tools-sql` (which bring no JDBC driver: the application adds its own),
+  `kait-tools-code` (which starts the `docker` command and brings no client library),
   `kait-otel` (the OpenTelemetry API, no SDK or exporter) and `kait-rag`. `checkApiOnly` fails when the
   main code of a provider, middleware, store, Ktor or test-kit
   module depends on `kait-core` instead of `kait-api`, and
