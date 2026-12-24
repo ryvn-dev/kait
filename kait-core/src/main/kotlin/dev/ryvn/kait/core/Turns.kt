@@ -113,6 +113,8 @@ internal sealed interface TurnCheckpoint {
         val unasked: Set<Int> = emptySet(),
         /** The calls to a tool that writes, as declared when the step's calls became known; null before a turn kept them. */
         val writeCalls: Set<Int>? = null,
+        /** The calls that need a person because they go over limits of their tool, as decided when the step's calls became known. */
+        val overLimit: Map<Int, OverLimit> = emptyMap(),
     ) : Progressed {
         fun withLink(link: ParentLink?): Tools = with(link = link)
 
@@ -120,11 +122,14 @@ internal sealed interface TurnCheckpoint {
 
         fun withUnasked(unasked: Set<Int>): Tools = with(unasked = unasked)
 
+        fun withOverLimit(overLimit: Map<Int, OverLimit>): Tools = with(overLimit = overLimit)
+
         private fun with(
             progress: TurnProgress = this.progress,
             link: ParentLink? = this.link,
             unasked: Set<Int> = this.unasked,
-        ): Tools = Tools(progress, calls, visibleTools, results, declarations, bindings, link, unasked, writeCalls)
+            overLimit: Map<Int, OverLimit> = this.overLimit,
+        ): Tools = Tools(progress, calls, visibleTools, results, declarations, bindings, link, unasked, writeCalls, overLimit)
     }
 
     /**
@@ -212,6 +217,22 @@ internal sealed interface TurnCheckpoint {
                     put("link", checkpoint.link?.let(::encodeLink) ?: JsonNull)
                     put("unasked", buildJsonArray { checkpoint.unasked.sorted().forEach { add(JsonPrimitive(it)) } })
                     put("writeCalls", buildJsonArray { checkpoint.writeCalls.orEmpty().sorted().forEach { add(JsonPrimitive(it)) } })
+                    if (checkpoint.overLimit.isNotEmpty()) {
+                        put(
+                            "overLimit",
+                            buildJsonObject {
+                                for ((index, over) in checkpoint.overLimit.toSortedMap()) {
+                                    put(
+                                        index.toString(),
+                                        buildJsonObject {
+                                            put("limits", buildJsonArray { over.limits.sorted().forEach { add(JsonPrimitive(it)) } })
+                                            put("reason", over.reason)
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -354,6 +375,12 @@ internal sealed interface TurnCheckpoint {
                         },
                         unasked = if (format < UNASKED_FORMAT) emptySet() else callsIn("unasked"),
                         writeCalls = if (format < SETTLED_FORMAT) null else callsIn("writeCalls"),
+                        overLimit = fields["overLimit"]?.jsonObject.orEmpty().entries.associate { (key, value) ->
+                            val names = value.jsonObject.getValue("limits").jsonArray.map { name ->
+                                name.jsonPrimitive.also { require(it.isString) { "overLimit names a limit that is no text" } }.content
+                            }
+                            index(key) to OverLimit(names.toSet(), textIn(value.jsonObject, "reason"))
+                        },
                     )
                     if (format < SETTLED_FORMAT) at.withProgress(at.progress.withCallsFrom(at.firstSettledStep(), at.linkedChildren())) else at
                 }

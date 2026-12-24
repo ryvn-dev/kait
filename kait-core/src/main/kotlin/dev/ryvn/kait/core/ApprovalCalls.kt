@@ -11,6 +11,7 @@ import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.LimitClaim
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
@@ -42,13 +43,13 @@ import kotlin.time.toKotlinDuration
 /**
  * What an approval call decided after the gate: [event] moves the call, and a [result] ends it without running the
  * tool. [atHandler] runs where the handler is called, after every middleware, records that the call is executing and
- * returns the lease the handler runs under. [atEnd] records the end of a call whose handler completed, or said
- * nothing took effect.
+ * returns the lease the handler runs under, or null when the start was refused for a limit. [atEnd] records the end of a
+ * call whose handler completed, or said nothing took effect.
  */
 internal class ApprovalStep(
     val event: OperationEvent?,
     val result: ToolResult?,
-    val atHandler: (suspend (StepStart) -> LeaseDeadline)? = null,
+    val atHandler: (suspend (StepStart) -> LeaseDeadline?)? = null,
     val atEnd: (suspend (ToolEnd) -> Unit)? = null,
     val held: HeldApproval? = null,
     val notice: String? = null,
@@ -56,11 +57,20 @@ internal class ApprovalStep(
 
 /**
  * Whether a call's step may be recorded as started though its handler was never entered: the store took the start, or was
- * asked to record it and what came back was no refusal that says it recorded none.
+ * asked to record it and what came back was no refusal that says it recorded none. The start holds the [claims], what the
+ * call counts toward its tool's limits.
  */
-internal class StepStart(val call: String? = null) {
+internal class StepStart(val call: String? = null, val claims: List<LimitClaim> = emptyList()) {
     private var asked = false
     private var taken = false
+
+    /** The limit for which the store refused the start, once the call's step says so in [refusal]; null otherwise. */
+    var overLimit: LimitClaim? = null
+        private set
+
+    /** What the model reads for a call refused for [overLimit]. */
+    var refusal: String? = null
+        private set
 
     /** Marks that the store is asked next to record the start. */
     fun sent() {
@@ -70,6 +80,17 @@ internal class StepStart(val call: String? = null) {
     /** Marks that the store recorded the start, which nothing that fails later takes back. */
     fun taken() {
         taken = true
+    }
+
+    /** Marks that the store refused the start for a limit, so that none is recorded whatever fails next. */
+    fun notTaken() {
+        asked = false
+    }
+
+    /** Marks that the call's step says that it was refused for [limit], with [text]. */
+    fun refused(limit: LimitClaim, text: String) {
+        overLimit = limit
+        refusal = text
     }
 
     /** True when the start may be recorded though the call ended in [failure] before its handler. */
@@ -140,10 +161,12 @@ internal typealias ApproverRule = suspend (ApprovalRecord, String) -> Boolean
 
 /**
  * Runtime side of callAfterApproval; [gated] runs the call of a step through the tool pipeline and calls its hook after
- * the gate allowed it, and a hook result replaces the run.
+ * the gate allowed it, and a hook result replaces the run. An approved call is held to its tool's limits,
+ * except those named in [overLimit], which the person who approved it was told it goes over.
  */
 internal class ApprovalCalls(
     private val defaultLease: Duration,
+    private val overLimit: Set<String> = emptySet(),
     private val gated: suspend (ToolCall, StepKey, suspend (ToolCallRequest) -> ApprovalStep) -> ToolResult,
 ) {
     private sealed interface Decision {
@@ -257,8 +280,9 @@ internal class ApprovalCalls(
      * A write of a turn that needs no person, recorded as [step] so a resumed turn never runs it twice: a recorded
      * result is read back for [call]'s id, a start without an end is StepRunning while its owner's lease is live and
      * StepOutcomeUnknown after it. [run] runs the call and calls its hook where the handler is called, which records
-     * the start with this process as owner and [lease] as bound, and returns the lease the handler runs under. The other
-     * hook records the end of a call whose handler completed or said nothing took effect.
+     * the start with this process as owner and [lease] as bound, and returns the lease the handler runs under, or null when
+     * the start was refused for a limit. The other hook records the end of a call whose handler completed or said nothing
+     * took effect.
      */
     suspend fun recordedWrite(
         state: DurableRunState,
@@ -266,7 +290,7 @@ internal class ApprovalCalls(
         step: StepKey,
         lease: Duration?,
         run: suspend (
-            atHandler: suspend (ToolCallRequest, StepStart) -> LeaseDeadline,
+            atHandler: suspend (ToolCallRequest, StepStart) -> LeaseDeadline?,
             atEnd: suspend (ToolEnd) -> Unit,
         ) -> ToolResult,
     ): ToolResult {
@@ -287,26 +311,22 @@ internal class ApprovalCalls(
             }
         }
         var started: RunningWrite? = null
-        val start: suspend (ToolCallRequest, StepStart) -> LeaseDeadline = { request, asked ->
+        val start: suspend (ToolCallRequest, StepStart) -> LeaseDeadline? = { request, asked ->
             state.mutex.withLock {
                 state.recorder?.useConfiguration()
                 val leaseUntil = state.store.now().plusMillis((lease ?: defaultLease).inWholeMilliseconds)
-                asked.sent()
-                state.startStep(
-                    step,
-                    buildJsonObject {
-                        put("v", 1)
-                        put("tool", call.name)
-                        put("argumentsHash", argumentsHash)
-                        asked.call?.let { put("call", it) }
-                        put("idempotencyKey", request.idempotencyKey)
-                        put("owner", state.owner)
-                        put("leaseUntil", leaseUntil.toString())
-                    },
-                )
-                asked.taken()
-                leaseFrom(state, step, leaseUntil)
-            }.also { started = RunningWrite(call.name, request.idempotencyKey, state.runId, step) }
+                val intent = buildJsonObject {
+                    put("v", 1)
+                    put("tool", call.name)
+                    put("argumentsHash", argumentsHash)
+                    asked.call?.let { put("call", it) }
+                    put("idempotencyKey", request.idempotencyKey)
+                    asked.claims.asIntent()?.let { put("limits", it) }
+                    put("owner", state.owner)
+                    put("leaseUntil", leaseUntil.toString())
+                }
+                if (startCounted(state, step, call.name, intent, asked)) leaseFrom(state, step, leaseUntil) else null
+            }?.also { started = RunningWrite(call.name, request.idempotencyKey, state.runId, step) }
         }
         return run(start) { ended -> started?.let { recordEnd(state, step, it, ended) } }
     }
@@ -357,7 +377,7 @@ internal class ApprovalCalls(
                         atHandler = { asked ->
                             state.mutex.withLock {
                                 start(state, step, binding, request, decided.approval, approvers, lease ?: defaultLease, asked)
-                            }.also { started = RunningWrite(call.name, request.idempotencyKey, state.runId, step) }
+                            }?.also { started = RunningWrite(call.name, request.idempotencyKey, state.runId, step) }
                         },
                         atEnd = { ended -> started?.let { recordEnd(state, step, it, ended) } },
                         held = HeldApproval(decided.approval) { state.store.now() },
@@ -463,10 +483,44 @@ internal class ApprovalCalls(
     }
 
     /**
+     * Records the start of [step] with [intent], which holds what a call of [tool] counts toward its limits. False when the
+     * store refused it because the total would go over one: nothing was started, and the step says why with the text the
+     * model reads, after [notice], so that a resumed turn reads the same refusal. The caller holds the state's mutex.
+     */
+    private suspend fun startCounted(
+        state: DurableRunState,
+        step: StepKey,
+        tool: String,
+        intent: JsonObject,
+        asked: StepStart,
+        stored: StoredRun? = null,
+        notice: String = "",
+    ): Boolean {
+        asked.claims.firstOrNull()?.let { state.requireTotals(it.key) }
+        asked.sent()
+        try {
+            state.startStep(step, intent)
+        } catch (e: ExecutionConflictException) {
+            if (e.reason != ExecutionConflictReason.LimitReached) throw e
+            asked.notTaken()
+            // Another call may have ended since, and then no limit is over any more: the call was refused all the same.
+            val enforced = asked.claims.filter { it.name !in overLimit }.ifEmpty { throw e }
+            val limit = enforced.firstOrNull { goesOver(it, state.store.limitTotal(it.key)) } ?: enforced.first()
+            val text = notice + limitReachedText(limit)
+            stored?.let { withStatus(state, it, RunStatus.Running) }
+            state.failStep(step, refusedStepPayload(tool, text))
+            asked.refused(limit, text)
+            return false
+        }
+        asked.taken()
+        return true
+    }
+
+    /**
      * Records that the call is executing, at the point its handler is called, and returns the lease its handler runs
-     * under. Starting the step from the version this scope loaded is the one write that uses the approval: of two
-     * processes that both found it valid, only one start succeeds. The approval is checked again here, at the store's
-     * time, since time passed while the middleware ran.
+     * under, or null when the start was refused for a limit. Starting the step from the version this scope loaded is the
+     * one write that uses the approval: of two processes that both found it valid, only one start succeeds. The approval
+     * is checked again here, at the store's time, since time passed while the middleware ran.
      */
     private suspend fun start(
         state: DurableRunState,
@@ -477,7 +531,7 @@ internal class ApprovalCalls(
         approvers: ApproverRule?,
         lease: Duration,
         asked: StepStart,
-    ): LeaseDeadline {
+    ): LeaseDeadline? {
         val stored = state.loadOrCreate()
         state.recorder?.useConfiguration()
         val now = state.store.now()
@@ -492,21 +546,19 @@ internal class ApprovalCalls(
             )
         }
         val leaseUntil = now.plusMillis(lease.inWholeMilliseconds)
-        asked.sent()
-        state.startStep(
-            step,
-            buildJsonObject {
-                put("v", 1)
-                put("tool", binding.toolName)
-                put("argumentsHash", binding.argumentsHash)
-                asked.call?.let { put("call", it) }
-                put("approvalId", approval.approvalId)
-                put("idempotencyKey", request.idempotencyKey)
-                put("owner", state.owner)
-                put("leaseUntil", leaseUntil.toString())
-            },
-        )
-        asked.taken()
+        val intent = buildJsonObject {
+            put("v", 1)
+            put("tool", binding.toolName)
+            put("argumentsHash", binding.argumentsHash)
+            asked.call?.let { put("call", it) }
+            put("approvalId", approval.approvalId)
+            put("idempotencyKey", request.idempotencyKey)
+            asked.claims.asIntent(lifted = overLimit)?.let { put("limits", it) }
+            put("owner", state.owner)
+            put("leaseUntil", leaseUntil.toString())
+        }
+        val notice = if (approval.editedArguments != null) editRefusedNotice(approval) else ""
+        if (!startCounted(state, step, binding.toolName, intent, asked, stored, notice)) return null
         withStatus(state, stored, RunStatus.Running)
         return leaseFrom(state, step, leaseUntil)
     }

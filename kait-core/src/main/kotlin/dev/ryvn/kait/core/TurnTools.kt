@@ -52,20 +52,28 @@ internal class TurnTools<C>(
      * The calls of a new step of [turn], entered as [at], that need no person though their tool has an approval: those its
      * `allow` lets through and its `onlyWhen` is false for. Asked in call order before the turn keeps the step, each call
      * after the ones before it, which count though none has run. A condition that throws needs a person, and so does a
-     * call `allow` denies, which the step refuses without asking one.
+     * call `allow` denies, which the step refuses without asking one, and a call that goes over a limit of its tool by what
+     * [room] says is left.
      */
-    suspend fun unasked(turn: TurnSession, at: TurnCheckpoint.Tools, context: C): Set<Int> {
+    suspend fun unasked(turn: TurnSession, at: TurnCheckpoint.Tools, context: C, room: LimitRoom): Set<Int> {
         if (childCalls != null && at.calls.any { childCalls.delegates(it.name) }) return emptySet()
         val refused = mutableSetOf<Int>()
         val earlier = if (at.calls.any(::counts)) earlierCalls(turn, at, refused) else null
+        // What a call leaves of a limit matters only where a person can let one go over it: any other start is refused.
+        val asksOver = at.calls.any { call -> toolsByName[call.name]?.let { it.approval != null && it.limits.isNotEmpty() } == true }
         return at.calls.indices.filterTo(mutableSetOf()) { index ->
             currentCoroutineContext().ensureActive()
             val call = at.calls[index]
-            val tool = toolsByName[call.name]?.takeIf { call.argumentsError == null && it.approval?.conditional == true }
-                ?: return@filterTo false
-            val admission = tool.admit(call.arguments, context) as? ToolAdmission.NeedsApproval
+            val tool = toolsByName[call.name]?.takeIf { call.argumentsError == null } ?: return@filterTo false
+            val conditional = tool.approval?.conditional == true
+            val counted = asksOver && tool.limits.isNotEmpty()
+            if (!conditional && !counted) return@filterTo false
+            val admitted = tool.admit(call.arguments, context)
+            val over = counted && room.goesOver(index, pipeline.claims(admitted), canAsk = tool.approval != null)
+            if (!conditional) return@filterTo false
+            val admission = admitted as? ToolAdmission.NeedsApproval
             if (admission == null) refused += index
-            admission != null && !ruleAsks(turn, tool, admission, index, earlier)
+            admission != null && !over && !ruleAsks(turn, tool, admission, index, earlier)
         }
     }
 
@@ -127,7 +135,8 @@ internal class TurnTools<C>(
      * step whose step has a record is read back from it before anything is asked about it, and one that started without an
      * end stops the turn before any other call runs. A call needs a
      * person when its tool has an approval and it is not one of the [kept] ones, which the turn needed none for; a resume
-     * may find that one needs a person after all ([stillUnasked]), and saves that with the pause. When a call
+     * may find that one needs a person after all ([stillUnasked]), and saves that with the pause. An approval of one of the
+     * [overLimit] calls lets it go over the limits named there; every other call is held to its tool's limits. When a call
      * needs a person, the step is settled first: its reads and unknown calls run in call order, and every call that needs
      * a person is checked against the approvals of the run, each binding compared with the one [settled] at the pause
      * (a difference refuses the step before any write); an approval is requested for each one without. While one is
@@ -149,11 +158,15 @@ internal class TurnTools<C>(
         settled: Map<Int, ApprovalBinding>,
         link: ParentLink?,
         kept: Set<Int>,
+        overLimit: Map<Int, OverLimit>,
         checkpoint: (Map<Int, ToolResult>, Map<Int, ApprovalBinding>) -> TurnCheckpoint.Tools,
     ): List<ToolResult>? {
         if (childCalls != null && calls.any { childCalls.delegates(it.name) }) {
             return childCalls.execute(turn, calls, context, emit, visible, step, known, link, checkpoint)
         }
+        // A store that keeps no totals is refused before any call of the step runs.
+        calls.firstNotNullOfOrNull { call -> toolsByName[call.name]?.limits?.takeIf { it.isNotEmpty() }?.let { call.name } }
+            ?.let { turn.durable.requireTotals("total:$it") }
         val results = known.mapValues { (index, result) -> result.withToolCallId(calls[index].id) }.toMutableMap()
         val bindings = settled.toMutableMap()
         val unannounced = mutableSetOf<Int>()
@@ -189,7 +202,9 @@ internal class TurnTools<C>(
                         results[index] = runPlain(turn.durable, call, context, step, index, visible, emit)
                     }
                     asksPerson(index) -> when (
-                        val probed = approvalCall(turn, tool, call, context, visible, step, index, null, bindings[index], settling = true)
+                        val probed = approvalCall(
+                            turn, tool, call, context, visible, step, index, null, bindings[index], settling = true, overLimit[index],
+                        )
                     ) {
                         is LoopApproval.Waiting -> {
                             bindings[index] = probed.approval.binding
@@ -232,7 +247,9 @@ internal class TurnTools<C>(
             ordered += when {
                 runsPlain(call) -> runPlain(turn.durable, call, context, step, index, visible, emit)
                 asksPerson(index) -> when (
-                    val done = approvalCall(turn, tool!!, call, context, visible, step, index, emit, bindings[index], settling = false)
+                    val done = approvalCall(
+                        turn, tool!!, call, context, visible, step, index, emit, bindings[index], settling = false, overLimit[index],
+                    )
                 ) {
                     is LoopApproval.Done -> done.result.withToolCallId(call.id).also { noteRefused(call, CallPosition(step, index), done) }
                     is LoopApproval.Waiting, is LoopApproval.Ready ->
@@ -289,7 +306,7 @@ internal class TurnTools<C>(
 
     /** The [pending] approvals of the step paused as [at], in call order, each with the reason its tool's rule gives. */
     private suspend fun explained(turn: TurnSession, at: TurnCheckpoint.Tools, pending: Map<Int, PendingApproval>): List<PendingApproval> {
-        if (pending.keys.none { counts(at.calls[it]) }) return pending.values.toList()
+        if (pending.keys.none { counts(at.calls[it]) || it in at.overLimit }) return pending.values.toList()
         val earlier = earlierCalls(turn, at)
         return pending.map { (index, approval) ->
             currentCoroutineContext().ensureActive()
@@ -338,7 +355,8 @@ internal class TurnTools<C>(
      * told by it, whatever the tool's own check or binding would say now. While [settling] the step, it runs nothing: an
      * approval that permits the call leaves it ready, and a binding that differs from the [settled] one refuses the
      * step. Once the step's writes run, it never asks for an approval: a call without one that permits it now, its
-     * binding changed since it was settled included, gets a refusal as its result.
+     * binding changed since it was settled included, gets a refusal as its result. An approval of a call that is
+     * [overLimit] lets it go over those limits, which the person who gave it was told of.
      */
     private suspend fun approvalCall(
         turn: TurnSession,
@@ -351,6 +369,7 @@ internal class TurnTools<C>(
         emit: (suspend (AgentEvent) -> Unit)?,
         settled: ApprovalBinding?,
         settling: Boolean,
+        overLimit: OverLimit?,
     ): LoopApproval {
         val runId = turn.durable.runId
         val operationId = operationIdFor(runId, step, index)
@@ -370,7 +389,7 @@ internal class TurnTools<C>(
             bindingOf(runId, tool, runs, context, step, index)
                 ?: return LoopApproval.Done(runPlain(turn.durable, runs, context, step, index, visible, emit, edit))
         }
-        val calls = ApprovalCalls(declared.lease ?: approvalLease(runTimeout)) { gatedCall, gatedStep, beforeRun ->
+        val calls = ApprovalCalls(declared.lease ?: approvalLease(runTimeout), overLimit?.limits.orEmpty()) { gatedCall, gatedStep, beforeRun ->
             pipeline.execute(
                 ToolInvocation.loop(
                     gatedCall, context, operationId, CallPosition(step, index), failures, visible, emit, ToolDispatch.Approval(beforeRun),

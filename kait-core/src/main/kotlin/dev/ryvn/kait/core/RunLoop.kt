@@ -285,10 +285,11 @@ internal class RunLoop<C>(
             results: Map<Int, ToolResult>,
             bindings: Map<Int, ApprovalBinding>,
             unasked: Set<Int>,
+            overLimit: Map<Int, OverLimit>,
             writeCalls: Set<Int> = calls.indices.filterTo(mutableSetOf()) { toolsByName[calls[it].name]?.writes == true },
         ): TurnCheckpoint.Tools = TurnCheckpoint.Tools(
             progress(), calls, visible, results, calls.map { declarationOf(toolsByName[it.name]) }, bindings, unasked = unasked,
-            writeCalls = writeCalls,
+            writeCalls = writeCalls, overLimit = overLimit,
         )
 
         /**
@@ -388,10 +389,11 @@ internal class RunLoop<C>(
                 val visible = resumed.visibleTools?.let { (toolsByName.keys + listOfNotNull(toolPipeline.readingTool?.name)) intersect it }
                 val toolResults = turnTools.execute(
                     session, resumed.calls, context, emit, visible, step, resumed.results, resumed.bindings, resumed.link,
-                    resumed.unasked,
+                    resumed.unasked, resumed.overLimit,
                 ) { results, bindings ->
                     toolsCheckpoint(
-                        resumed.calls, resumed.visibleTools, results, bindings, resumed.unasked, resumed.writeCallsIn(stored, toolsByName),
+                        resumed.calls, resumed.visibleTools, results, bindings, resumed.unasked, resumed.overLimit,
+                        resumed.writeCallsIn(stored, toolsByName),
                     )
                 }
                 if (toolResults == null) {
@@ -625,17 +627,24 @@ internal class RunLoop<C>(
                     }
                 } else if (session != null) {
                     val visible = visibleTools.get()
-                    val asked = toolsCheckpoint(toolCalls, visible, emptyMap(), emptyMap(), unasked = emptySet())
-                    val unasked = turnTools.unasked(session, asked, context)
-                    val entered = asked.withUnasked(unasked)
+                    val asked = toolsCheckpoint(toolCalls, visible, emptyMap(), emptyMap(), unasked = emptySet(), overLimit = emptyMap())
+                    val room = LimitRoom(session.durable.store::limitTotal)
+                    val unasked = turnTools.unasked(session, asked, context, room)
+                    val entered = asked.withUnasked(unasked).withOverLimit(room.over)
                     session.save(entered, RunStatus.Running)
-                    turnTools.execute(session, toolCalls, context, emit, visible, step, emptyMap(), emptyMap(), null, unasked) { results, bindings ->
-                        toolsCheckpoint(toolCalls, visible, results, bindings, unasked)
+                    turnTools.execute(
+                        session, toolCalls, context, emit, visible, step, emptyMap(), emptyMap(), null, unasked, room.over,
+                    ) { results, bindings ->
+                        toolsCheckpoint(toolCalls, visible, results, bindings, unasked, room.over)
                     }.also { results -> unsettled = unsettledIn(entered, results) }
                 } else {
                     // Nothing of a step runs when one of its calls needs a person and this run cannot pause for one.
                     toolCalls.firstOrNull { toolsByName[it.name]?.approval != null }?.let {
                         throw approvalNeededError(it.name, "invoke and stream")
+                    }
+                    // Nor when one counts toward a limit over every run, which only a step can hold.
+                    toolCalls.firstOrNull { toolsByName[it.name]?.limits?.isNotEmpty() == true }?.let {
+                        throw limitNeedsStepError(it.name, "invoke and stream")
                     }
                     // Nor when one hands work to a child agent, whose run only a turn keeps.
                     toolCalls.firstOrNull { it.name in childNames }?.let { throw outsideTurn(it.name) }

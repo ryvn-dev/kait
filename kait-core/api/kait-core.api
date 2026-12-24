@@ -74,6 +74,7 @@ public final class dev/ryvn/kait/core/InMemoryExecutionStore : dev/ryvn/kait/Fil
 	public final fun getMaxApprovalsPerRun ()I
 	public final fun getMaxRuns ()I
 	public final fun getMaxStepsPerRun ()I
+	public fun limitTotal (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun listApprovals (ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun listResumableRuns (ILjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun listRuns (ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

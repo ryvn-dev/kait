@@ -8,6 +8,7 @@ import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.LimitClaim
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolAdmission
 import dev.ryvn.kait.ToolCallRequest
@@ -59,10 +60,12 @@ internal fun approvalNeededError(toolName: String, path: String): KaitConfigurat
 /**
  * How a `NeedsApproval` becomes runnable, and there is no other way: [withApproval], with an approval the runtime loaded
  * from its execution store, or [unasked], for a call its turn keeps as one the tool's `onlyWhen` needed no person for.
+ * [claims] is what an admitted call counts toward its tool's limits, which whoever asks for it has to hold.
  */
 internal class ApprovalAdmission(
     val withApproval: suspend (ToolAdmission.NeedsApproval, ApprovalRecord, Instant) -> ToolAdmission,
     val unasked: (ToolAdmission.NeedsApproval) -> ToolAdmission,
+    val claims: (ToolAdmission) -> List<LimitClaim>,
 )
 
 /** The policy gate of one agent: a tool's own admission, then each of [restrictions] in order, and [approvals]. */
@@ -100,6 +103,9 @@ internal class ToolGate<C>(
         }
         return null
     }
+
+    /** What the call of [admission] counts toward its tool's limits; the caller holds it in the call's step. */
+    fun claims(admission: ToolAdmission): List<LimitClaim> = approvals.claims(admission)
 
     /**
      * [admission], or for a tool that needs a person what the approval [held] admits at the store's time, or what an

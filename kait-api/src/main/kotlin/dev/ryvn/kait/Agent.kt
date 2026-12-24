@@ -256,6 +256,14 @@ public class AgentBuilder<C> internal constructor() {
                     "a JdbcExecutionStore to resume in another.",
             )
         }
+        val limited = tools.filter { it.limits.isNotEmpty() }.map { it.name }
+        if (limited.isNotEmpty() && executionStore == null) {
+            invalidSetting(
+                "tool ${limited.joinToString { "'$it'" }} has a limit over every run but no executionStore is set, so its " +
+                    "total could not be kept. Set executionStore = InMemoryExecutionStore() for one process, or a " +
+                    "JdbcExecutionStore to count over several.",
+            )
+        }
         return AgentSpec(
             model = model,
             systemPrompt = systemPrompt,
@@ -547,6 +555,19 @@ public abstract class Agent<C> {
      */
     @ExperimentalKaitApi
     protected fun admitUnasked(admission: ToolAdmission.NeedsApproval): ToolAdmission = admission.admitUnasked()
+
+    /**
+     * Experimental, for a runtime only: what the call of [admission] counts toward its tool's limits (`limitTotal`); empty for
+     * a call that counts nothing. A runtime that asks it of an admitted call takes over to hold every claim in the start of
+     * the call's step, the field `limits` of its intent. The handler of a limited tool whose claims were not asked for never
+     * runs (KAIT-E248).
+     */
+    @ExperimentalKaitApi
+    protected fun limitClaims(admission: ToolAdmission): List<LimitClaim> = when (admission) {
+        is ToolAdmission.Denied -> emptyList()
+        is ToolAdmission.NeedsApproval -> admission.claims
+        is ToolAdmission.Admitted -> admission.claimLimits()
+    }
 
     /** Experimental, for a runtime only: the turn that ended with [result]; see [Turn.Completed]. */
     @ExperimentalKaitApi

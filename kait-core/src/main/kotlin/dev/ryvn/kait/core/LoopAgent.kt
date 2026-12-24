@@ -67,7 +67,8 @@ internal class LoopAgent<C>(
     }
 
     private val toolPipeline = ToolPipeline(
-        spec, middleware, ApprovalAdmission({ admission, approval, now -> admitApproved(admission, approval, now) }, ::admitUnasked),
+        spec, middleware,
+        ApprovalAdmission({ admission, approval, now -> admitApproved(admission, approval, now) }, ::admitUnasked, ::limitClaims),
     )
     private val toolBatch = ToolBatch(toolPipeline, toolsByName, maxParallelTools, toolFailures)
     private val childCalls: ChildCalls<C>? =

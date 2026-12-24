@@ -190,6 +190,8 @@ public class Tool internal constructor(
     private val declaredApproval: Any? = null,
     internal val decodes: ((JsonObject) -> Unit)? = null,
     private val declaredOrigin: Any? = null,
+    private val declaredLimits: List<Any> = emptyList(),
+    private val claims: ((JsonObject, Any?) -> List<Any>)? = null,
     internal val execute: suspend (JsonObject, Any?, String) -> ToolContent,
 ) {
     /** Model-facing spec derived from name, description, and parameters. */
@@ -198,6 +200,10 @@ public class Tool internal constructor(
     /** Experimental: the person's approval every call of this tool needs before it runs, or null for a tool that needs none. */
     @ExperimentalKaitApi
     public val approval: ToolApproval<*, *>? get() = declaredApproval as ToolApproval<*, *>?
+
+    /** Experimental: the limits on what this tool's calls come to over every run, in the order declared; empty for a tool with none. */
+    @ExperimentalKaitApi
+    public val limits: List<ToolLimit<*, *>> get() = declaredLimits.map { it as ToolLimit<*, *> }
 
     /** Experimental: the bound on each run of this tool's handler, or null to use the agent's `toolCallTimeout`. */
     @ExperimentalKaitApi
@@ -214,7 +220,7 @@ public class Tool internal constructor(
     @ExperimentalKaitApi
     public fun withOrigin(origin: ToolOrigin): Tool = Tool(
         name, description, parameters, writes, hasAllow, hasIdempotencyKey, retry, parallel, declaredTimeout, guard,
-        idempotencyKeyOf, approvalInputs, approvalReason, declaredApproval, decodes, origin, execute,
+        idempotencyKeyOf, approvalInputs, approvalReason, declaredApproval, decodes, origin, declaredLimits, claims, execute,
     )
 
     /**
@@ -222,7 +228,8 @@ public class Tool internal constructor(
      * [ToolAdmission.Admitted] can run the handler. The agent's restrictTools rules are not part of it, and a key
      * the tool does not declare is left to the caller. A tool declared with an [approval] is never admitted here:
      * once its checks pass it returns [ToolAdmission.NeedsApproval], which runs nothing until it is given an approval
-     * that permits exactly this call. Arguments over 1048576 characters or 64 levels of nesting are denied (KAIT-E142).
+     * that permits exactly this call. A call whose [limits] get a key no store keeps is denied (KAIT-E250).
+     * Arguments over 1048576 characters or 64 levels of nesting are denied (KAIT-E142).
      * In the block of a [KaitRunScope.readStep] a write is denied before its allow check is asked (KAIT-E146).
      */
     @ExperimentalKaitApi
@@ -258,7 +265,19 @@ public class Tool internal constructor(
                 ),
             )
         }
-        val inputsOf = approvalInputs ?: return ToolAdmission.Admitted(arguments, declaredKey, this) { key -> execute(arguments, context, key) }
+        val counted = try {
+            claims?.invoke(arguments, context).orEmpty().map { it as LimitClaim }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: ToolException) {
+            return ToolAdmission.Denied(e)
+        } catch (e: KaitConfigurationException) {
+            return ToolAdmission.Denied(e)
+        } catch (e: Exception) {
+            return ToolAdmission.Denied(ToolException(name, withheldToolFailure(name, "could not derive what this call counts toward its limits"), e))
+        }
+        val inputsOf = approvalInputs
+            ?: return ToolAdmission.Admitted(arguments, declaredKey, this, counted) { key -> execute(arguments, context, key) }
         val inputs = try {
             inputsOf(arguments, context)
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -268,7 +287,7 @@ public class Tool internal constructor(
         } catch (e: Exception) {
             return ToolAdmission.Denied(ToolException(name, withheldToolFailure(name, "could not derive the approval binding of this call"), e))
         }
-        return ToolAdmission.NeedsApproval(this, context, arguments, declaredKey, inputs)
+        return ToolAdmission.NeedsApproval(this, context, arguments, declaredKey, inputs, counted)
     }
 }
 
@@ -396,16 +415,24 @@ public sealed interface ToolAdmission {
         /** Idempotency key derived by the tool's key function, or null under [WriteRepeat.NewWrite] or a read with none. */
         public val declaredIdempotencyKey: String?,
         private val tool: Tool,
+        private val claims: List<LimitClaim>,
         private val run: suspend (String) -> ToolContent,
     ) : ToolAdmission {
         private val used = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        @Volatile
+        private var claimed = false
+
+        /** What the call counts toward its tool's limits, for a runtime that holds it in the call's step; without asking, the call never runs. */
+        internal fun claimLimits(): List<LimitClaim> = claims.also { claimed = true }
 
         /**
          * Runs the handler with [idempotencyKey], once: a second call throws [KaitConfigurationException] KAIT-E134
          * and does not run it, so authority admitted once cannot run again after it was revoked. To retry, call
          * [Tool.admit] again, which runs the allow check again, and execute the new admission with the same key; the
          * agent runtime also runs its tool restrictions again before each retry. In the block of a
-         * [KaitRunScope.readStep] a write admitted outside it throws KAIT-E146 and stays unused. It returns the text of
+         * [KaitRunScope.readStep] a write admitted outside it throws KAIT-E146 and stays unused. A call of a tool with
+         * [Tool.limits] throws KAIT-E248 and stays unused unless a runtime holds what it counts. It returns the text of
          * what the handler returned; [executeForContent] returns all of it.
          */
         public suspend fun execute(idempotencyKey: String): String = executeForContent(idempotencyKey).text
@@ -417,6 +444,7 @@ public sealed interface ToolAdmission {
                     "declaredIdempotencyKey when present, otherwise a stable id for this call."
             }
             writeRefusal(tool)?.let { throw it }
+            if (tool.limits.isNotEmpty() && !claimed) throw limitNeedsStep(tool.name, "this call")
             if (!used.compareAndSet(false, true)) {
                 throw KaitConfigurationException(
                     "KAIT-E134",
@@ -443,6 +471,8 @@ public sealed interface ToolAdmission {
         /** Idempotency key derived by the tool's key function, or null under [WriteRepeat.NewWrite]. */
         public val declaredIdempotencyKey: String?,
         private val inputs: ApprovalInputs,
+        /** What the call counts toward its tool's limits. */
+        internal val claims: List<LimitClaim>,
     ) : ToolAdmission {
         /** Principal the call acts for, from the tool's approval declaration. */
         public val principal: String get() = inputs.principal
@@ -494,7 +524,7 @@ public sealed interface ToolAdmission {
         }
 
         private fun admitted(): Admitted =
-            Admitted(arguments, declaredIdempotencyKey, tool) { key -> tool.execute(arguments, context, key) }
+            Admitted(arguments, declaredIdempotencyKey, tool, claims) { key -> tool.execute(arguments, context, key) }
     }
 }
 
@@ -539,6 +569,7 @@ public class ManagedTool<C> internal constructor(
             is ToolAdmission.Denied -> throw admission.error
             is ToolAdmission.NeedsApproval -> throw approvalNeeded(tool.name, "a ManagedTool call")
             is ToolAdmission.Admitted -> {
+                if (tool.limits.isNotEmpty()) throw limitNeedsStep(tool.name, "a ManagedTool call")
                 currentCoroutineContext().ensureActive()
                 admission.executeForContent(
                     admission.declaredIdempotencyKey ?: "external:${tool.name}:${java.util.UUID.randomUUID()}",
@@ -904,9 +935,87 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     /**
+     * Experimental: the [writeTool] whose calls count toward [limits] over every run, each from [limitTotal]: a call that
+     * would go over one is refused with its text and the handler never runs. With an [approval], a person is asked for a
+     * call that would go over, whatever its `onlyWhen` says, and may let it through. An agent with such a tool needs an
+     * execution store, and only `start`, `resume` and `streamTurn` run it, and `callAfterApproval` in a run scope:
+     * anywhere else it fails with KAIT-E248 before the handler.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    @ExperimentalKaitApi
+    public inline fun <reified Input> writeTool(
+        name: String,
+        description: String,
+        noinline allow: suspend (Input, C) -> ToolDecision,
+        noinline idempotencyKey: (Input, C) -> String,
+        approval: ToolApproval<Input, C>? = null,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
+        timeout: Duration? = null,
+        limits: List<ToolLimit<Input, C>>,
+        noinline handler: suspend (Input, C, String) -> String,
+    ) {
+        registerContentWriteTool(
+            name, description, serializer<Input>(), allow, idempotencyKey, approval, retry, parallel, timeout, limits,
+        ) { input, context, key -> ToolContent(handler(input, context, key)) }
+    }
+
+    /** Experimental: the [writeTool] with [limits] for a write that takes [repeat] in place of an idempotency key function. */
+    @OptIn(ExperimentalSerializationApi::class)
+    @ExperimentalKaitApi
+    public inline fun <reified Input> writeTool(
+        name: String,
+        description: String,
+        noinline allow: suspend (Input, C) -> ToolDecision,
+        @Suppress("UNUSED_PARAMETER") repeat: WriteRepeat,
+        approval: ToolApproval<Input, C>? = null,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+        parallel: Boolean = false,
+        timeout: Duration? = null,
+        limits: List<ToolLimit<Input, C>>,
+        noinline handler: suspend (Input, C, String) -> String,
+    ) {
+        registerContentWriteTool(
+            name, description, serializer<Input>(), allow, null, approval, retry, parallel, timeout, limits,
+        ) { input, context, key -> ToolContent(handler(input, context, key)) }
+    }
+
+    /**
+     * Experimental: a limit on what a tool's calls come to over every run, in every process on one execution store, for
+     * `writeTool(..., limits = ...)`. At most 100.00 refunded for a customer in a day:
+     *
+     * ```
+     * limits = listOf(
+     *     limitTotal(max = 100_00, key = { _, user -> "refund-cents/${user.id}/${LocalDate.now()}" }, amount = { refund, _ -> refund.cents }),
+     * )
+     * ```
+     *
+     * [key] names the total a call counts toward: what is counted, for whom and in which period, each part of it in the
+     * text. It is used as it is, so tools that return the same key share one total, and one that leaves out the customer
+     * or the tenant counts all of them together. Nothing resets a total: a new period is a new key. [amount] is what the
+     * call counts, a whole number from 0 to 2^53 in a unit you choose, such as cents; [max], in the same unit, is the most
+     * the total may come to. Both functions run after `allow` let the call through and must not suspend.
+     *
+     * The amount is held when the call starts, in the same store transaction, so of two calls that together go over the
+     * limit one is refused, in one reply or in two processes. A call that completed keeps its amount in the total; one
+     * that failed or was refused gives it back; one whose outcome is unknown holds it until the write is reconciled. An
+     * approver's changed arguments are counted, not the model's. The model reads [because] when a call is refused for this
+     * limit, and an approver when a call would go over it; null is a text that names the amount and [max]. No text holds
+     * the key. A [max] out of range is KAIT-E216; a key that is blank, over 512 characters or the same for two limits of
+     * one call refuses the call (KAIT-E250).
+     */
+    @ExperimentalKaitApi
+    public fun <Input> limitTotal(
+        max: Long,
+        key: (input: Input, context: C) -> String,
+        amount: (input: Input, context: C) -> Long,
+        because: String? = null,
+    ): ToolLimit<Input, C> = ToolLimit(requireLimitMax(max), because?.takeUnless { it.isBlank() }, key, amount)
+
+    /**
      * Experimental: [writeTool] whose handler returns a value: a `String` or a [ToolContent] as it is, any other [Output]
-     * as its JSON, so it must be `@Serializable`. Name both types, `writeTool<In, Out>(...)`. [approval] is that of the
-     * [writeTool] that takes one, and null asks no one.
+     * as its JSON, so it must be `@Serializable`. Name both types, `writeTool<In, Out>(...)`. [approval] and [limits] are
+     * those of the [writeTool]s that take them; null asks no one and an empty list counts nothing.
      */
     @OptIn(ExperimentalSerializationApi::class)
     @ExperimentalKaitApi
@@ -920,11 +1029,12 @@ public class ToolsBuilder<C> public constructor() {
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
         parallel: Boolean = false,
         timeout: Duration? = null,
+        limits: List<ToolLimit<Input, C>> = emptyList(),
         noinline handler: suspend (Input, C, String) -> Output,
     ) {
         val output = toolOutputSerializer<Output>()
         registerContentWriteTool(
-            name, description, serializer<Input>(), allow, idempotencyKey, approval, retry, parallel, timeout,
+            name, description, serializer<Input>(), allow, idempotencyKey, approval, retry, parallel, timeout, limits,
         ) { input, context, key -> toolContentOf(output, handler(input, context, key)) }
     }
 
@@ -941,11 +1051,12 @@ public class ToolsBuilder<C> public constructor() {
         retry: ToolRetryPolicy = ToolRetryPolicy.Never,
         parallel: Boolean = false,
         timeout: Duration? = null,
+        limits: List<ToolLimit<Input, C>> = emptyList(),
         noinline handler: suspend (Input, C, String) -> Output,
     ) {
         val output = toolOutputSerializer<Output>()
         registerContentWriteTool(
-            name, description, serializer<Input>(), allow, null, approval, retry, parallel, timeout,
+            name, description, serializer<Input>(), allow, null, approval, retry, parallel, timeout, limits,
         ) { input, context, key -> toolContentOf(output, handler(input, context, key)) }
     }
 
@@ -1282,12 +1393,17 @@ public class ToolsBuilder<C> public constructor() {
         timeout: Duration?,
         handler: suspend (Input, C, String) -> String,
     ) {
-        registerContentWriteTool(name, description, serializer, allow, idempotencyKey, approval, retry, parallel, timeout) { input, context, key ->
+        registerContentWriteTool(
+            name, description, serializer, allow, idempotencyKey, approval, retry, parallel, timeout, emptyList(),
+        ) { input, context, key ->
             ToolContent(handler(input, context, key))
         }
     }
 
-    /** Not for direct use: the value-returning inline [writeTool] overloads call it, so it stays in the binary interface. */
+    /**
+     * Not for direct use: the inline [writeTool] overloads that return a value or take `limits` call it, so it stays in the
+     * binary interface.
+     */
     @PublishedApi
     @ExperimentalKaitApi
     internal fun <Input> registerContentWriteTool(
@@ -1300,6 +1416,7 @@ public class ToolsBuilder<C> public constructor() {
         retry: ToolRetryPolicy,
         parallel: Boolean,
         timeout: Duration?,
+        limits: List<ToolLimit<Input, C>>,
         handler: suspend (Input, C, String) -> ToolContent,
     ) {
         checkToolName(name)
@@ -1348,6 +1465,13 @@ public class ToolsBuilder<C> public constructor() {
                 approvalReason = approval?.reasonOf { decodeToolInput(name, serializer, it) },
                 declaredApproval = approval,
                 decodes = { arguments -> decodeToolInput(name, serializer, arguments) },
+                declaredLimits = limits.toList(),
+                claims = limits.toList().takeIf { it.isNotEmpty() }?.let { declared ->
+                    { arguments, context ->
+                        @Suppress("UNCHECKED_CAST")
+                        claimsOf(name, declared, decodeToolInput(name, serializer, arguments), context as C)
+                    }
+                },
             ) { arguments, context, key ->
                 @Suppress("UNCHECKED_CAST")
                 handler(decodeToolInput(name, serializer, arguments), context as C, key)

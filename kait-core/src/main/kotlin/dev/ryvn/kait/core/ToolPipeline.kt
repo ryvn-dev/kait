@@ -12,6 +12,7 @@ import dev.ryvn.kait.InterruptedWriteRecorder
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.KaitRun
+import dev.ryvn.kait.LimitClaim
 import dev.ryvn.kait.LimitExceededException
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolAdmission
@@ -69,7 +70,7 @@ internal class ToolPipeline<C>(
     private class CallFrame<C>(val input: ToolInvocation<C>, val tool: Tool, val trace: ToolTrace?, val context: CallContext) {
         val operation = ToolOperation()
         var approved: GateApproval? = null
-        var atHandler: (suspend (StepStart) -> LeaseDeadline)? = null
+        var atHandler: (suspend (StepStart) -> LeaseDeadline?)? = null
         var held: HeldApproval? = null
         var notice: String? = null
         val handlerEntered = AtomicBoolean(false)
@@ -77,6 +78,13 @@ internal class ToolPipeline<C>(
         /** Set once the store said, before the handler was called, that another worker moved the run on. */
         @Volatile
         var movedOn: Boolean = false
+
+        /** Set once the call's step says that a limit refused its start, before the handler was called. */
+        @Volatile
+        var overLimit: Boolean = false
+
+        /** Whether a step of the call's own records its start, which can hold what it counts toward its tool's limits. */
+        val startsStep: Boolean get() = atHandler != null || input.onHandler != null
 
         /** Decided once: true where the handler starts, false where the middleware that called it ended first, so it never does. */
         val starts = AtomicReference<Boolean?>(null)
@@ -133,6 +141,9 @@ internal class ToolPipeline<C>(
         val hook = onToolError
         if (hook != null) hook(tool, error) else if (!logged) logToolFailure(runId, tool, error)
     }
+
+    /** What the call of [admission] counts toward its tool's limits. */
+    fun claims(admission: ToolAdmission): List<LimitClaim> = toolGate.claims(admission)
 
     /** The tool the model calls by [name] in the agent's own loop: one of the agent's, or the [readingTool]. */
     fun toolNamed(name: String): Tool? = toolsByName[name] ?: readingTool?.takeIf { it.name == name }
@@ -328,13 +339,21 @@ internal class ToolPipeline<C>(
             }
         }
         if (admitted == null) throw IllegalStateException("Only a call to a child agent goes on without an admission.")
-        val start = StepStart(frame.trace?.recordedCall)
+        // Without a step to hold what the call counts nobody asks for it, and the admission itself refuses to run (KAIT-E248).
+        val start = StepStart(frame.trace?.recordedCall, if (frame.startsStep) toolGate.claims(admitted) else emptyList())
         val lease = try {
             askingStore(frame) { frame.atHandler?.invoke(start) ?: input.onHandler?.invoke(gate, start) }
         } catch (e: Throwable) {
             // The tool did not run, but its step may be stored as started: until that is read, no end is claimed for it.
             if (start.mayStand(e)) frame.executed.compareAndSet(null, ToolCallOutcome.Unknown)
             throw e
+        }
+        start.overLimit?.let { limit ->
+            frame.overLimit = true
+            frame.trace?.refusal = "limit"
+            if (frame.operation.state == OperationState.Authorized) frame.operation.on(OperationEvent.EndedRejected)
+            if (throwErrors) throw ToolDeniedException(call.name, limitReachedReason(limit))
+            return ToolResult(call.id, start.refusal.orEmpty(), isError = true).withOutcome(ToolCallOutcome.Rejected)
         }
         if (!frame.starts.compareAndSet(null, true)) {
             // Its middleware ended while the start was recorded: the handler never runs, so the step ends as failed.
@@ -370,9 +389,9 @@ internal class ToolPipeline<C>(
                         executeWithRetry(
                             gate, admitted,
                             readmit = {
-                                toolGate.admitWith(
-                                    tool.admit(admitted.arguments, context), heldAt, input.unasked, call.name,
-                                )
+                                // The start holds what the call counts, whatever the function says now.
+                                toolGate.admitWith(tool.admit(admitted.arguments, context), heldAt, input.unasked, call.name)
+                                    .also { if (frame.startsStep) toolGate.claims(it) }
                             },
                             restrict = { toolGate.restrictionDenial(gate, context) },
                             exhausted = { retriesLogged = true },
@@ -472,7 +491,7 @@ internal class ToolPipeline<C>(
     /**
      * The policy gate, then for a call that has one the approval runtime: how the call ended when either ended it, or
      * that it waits; null for a call that goes on to its middleware as [CallFrame.approved]. Throws KAIT-E135 for a call
-     * that needs a person on a path that cannot pause, KAIT-E218 for a port write whose key would be its operation id, and
+     * that needs a person on a path that cannot pause, KAIT-E248 for one that counts toward a limit and has no step, KAIT-E218 for a port write whose key would be its operation id, and
      * KAIT-E146, before any check is asked, for a write in the block of a read step.
      */
     private suspend fun gate(frame: CallFrame<C>, request: ToolCallRequest): CallEnd? {
@@ -497,6 +516,9 @@ internal class ToolPipeline<C>(
         }
         if (approval.admission is ToolAdmission.NeedsApproval && beforeRun == null && !input.unasked) {
             throw approvalNeededError(call.name, "a call that cannot pause, such as a run scope's tool port,")
+        }
+        if (tool.limits.isNotEmpty() && beforeRun == null && input.onHandler == null) {
+            throw limitNeedsStepError(call.name, "a call without a step of its own, such as a run scope's tool port,")
         }
         frame.operation.on(if (beforeRun == null) OperationEvent.GateAllowed else OperationEvent.ApprovalNeeded)
         if (input.refusesUndeclaredWrite && tool.writes && approval.request.declaredIdempotencyKey == null) {
@@ -601,7 +623,7 @@ internal class ToolPipeline<C>(
         val sent = frame.approved?.request
         val answered = when {
             settled.handler.answers -> AnsweredBy.Handler
-            settled.failure != null || end.refusal != null -> AnsweredBy.Nobody
+            settled.failure != null || end.refusal != null || frame.overLimit -> AnsweredBy.Nobody
             sent != null -> AnsweredBy.Middleware
             else -> return
         }
@@ -644,7 +666,7 @@ internal class ToolPipeline<C>(
         return CallFacts(
             frame.input.operationId, frame.tool.writes, hasStep = frame.stepStarted, reachedMiddleware = frame.approved != null,
             handlerEnd(frame, failure), end.answer, failure,
-            refused = end.refusal != null,
+            refused = end.refusal != null || frame.overLimit,
             expired = (state == OperationState.AwaitingApproval || state == OperationState.Authorized) &&
                 failure is ExecutionConflictException && failure.reason == ExecutionConflictReason.ApprovalExpired,
         )
