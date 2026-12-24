@@ -642,6 +642,46 @@ public final class dev/ryvn/kait/FailureRules {
 	public final fun transient (Ljava/lang/Throwable;)Z
 }
 
+public final class dev/ryvn/kait/FileContentPart {
+	public static final field Companion Ldev/ryvn/kait/FileContentPart$Companion;
+	public static final field TYPE Ljava/lang/String;
+	public fun <init> (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()J
+	public final fun getId ()Ljava/lang/String;
+	public final fun getMediaType ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getRun ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun payload ()Lkotlinx/serialization/json/JsonObject;
+	public fun toString ()Ljava/lang/String;
+	public final fun withBytes (J)Ldev/ryvn/kait/FileContentPart;
+	public final fun withId (Ljava/lang/String;)Ldev/ryvn/kait/FileContentPart;
+	public final fun withMediaType (Ljava/lang/String;)Ldev/ryvn/kait/FileContentPart;
+	public final fun withName (Ljava/lang/String;)Ldev/ryvn/kait/FileContentPart;
+	public final fun withRun (Ljava/lang/String;)Ldev/ryvn/kait/FileContentPart;
+}
+
+public final class dev/ryvn/kait/FileContentPart$Companion {
+	public final fun fromPayload (Lkotlinx/serialization/json/JsonObject;)Ldev/ryvn/kait/FileContentPart;
+}
+
+public abstract interface class dev/ryvn/kait/FileStore {
+	public abstract fun delete (Ljava/lang/String;Ljava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun delete$default (Ldev/ryvn/kait/FileStore;Ljava/lang/String;Ljava/util/Set;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun open (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun save (Ljava/lang/String;Ldev/ryvn/kait/FileContentPart;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun saved (Ljava/time/Instant;Ldev/ryvn/kait/SavedFile;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun saved$default (Ldev/ryvn/kait/FileStore;Ljava/time/Instant;Ldev/ryvn/kait/SavedFile;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/FileStore$DefaultImpls {
+	public static synthetic fun delete$default (Ldev/ryvn/kait/FileStore;Ljava/lang/String;Ljava/util/Set;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun saved$default (Ldev/ryvn/kait/FileStore;Ljava/time/Instant;Ldev/ryvn/kait/SavedFile;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public final class dev/ryvn/kait/FinishReason : java/lang/Enum {
 	public static final field ContentFilter Ldev/ryvn/kait/FinishReason;
 	public static final field Length Ldev/ryvn/kait/FinishReason;
@@ -1193,6 +1233,19 @@ public final class dev/ryvn/kait/RunStatus : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/RunStatus;
 	public static fun values ()[Ldev/ryvn/kait/RunStatus;
+}
+
+public final class dev/ryvn/kait/SavedFile {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun getSavedAt ()Ljava/time/Instant;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun withId (Ljava/lang/String;)Ldev/ryvn/kait/SavedFile;
+	public final fun withRunId (Ljava/lang/String;)Ldev/ryvn/kait/SavedFile;
+	public final fun withSavedAt (Ljava/time/Instant;)Ldev/ryvn/kait/SavedFile;
 }
 
 public final class dev/ryvn/kait/SimpleAgent : dev/ryvn/kait/Agent {
