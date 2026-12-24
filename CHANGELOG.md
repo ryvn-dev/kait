@@ -37,6 +37,16 @@ pre-release: the API may change in any 0.x version.
   a timeout names the branches still running (KAIT-E103). At most 16
   branches; a cancelled branch is waited for 10 seconds.
   [Ask several, keep n](docs/guide/ask-several.md) has the recipe.
+- `kait-tools-code`, a new optional, unpublished module (experimental):
+  `tools { codeTools(CodeSandbox.docker()) }` gives the model one read
+  tool, `run_python`, which runs a Python program in a new Docker
+  container with no network, no path of the machine and fixed limits.
+  Files go in from the run's context and come back through `onFile`. A
+  daemon, an image, a container or a results directory that does not fit
+  is refused (KAIT-E240 to KAIT-E244). The kernel is shared with the
+  machine, and the tests that start containers need Docker and are
+  skipped without it. [docs/guide/code-tools.md](docs/guide/code-tools.md)
+  says what it isolates and what it does not.
 - `readStep` on a run scope (experimental) is a step for work without an
   outside effect, such as a model call. It records only how its block
   ended, so nothing stays started after a crash and the block runs again

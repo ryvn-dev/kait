@@ -116,6 +116,13 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   `readStep`; depends on `kait-api` only (`checkStrategiesBudget`).
   Experimental and unpublished for the alpha, not in the default
   artifact.
+- `kait-tools-code`: experimental read tool `run_python` (`codeTools`,
+  `CodeSandbox`), Python in a Docker container through the `docker`
+  command; no mount, network or free Docker flag, and every created
+  container is checked before it starts; depends on `kait-api` only
+  (`checkToolsCodeBudget`). Tests that start containers are skipped
+  without Docker: `kait-tools-code/docker-tests.sh`. Experimental and
+  unpublished for the alpha, not in the default artifact.
 - `kait-tools-sheets`: experimental tools over an uploaded workbook or
   CSV file (`sheetTools`, `SheetFile`) and its import into SQLite; the
   JDK reads the formats, the driver is compile-only

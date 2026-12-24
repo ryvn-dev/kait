@@ -225,6 +225,16 @@ project(":kait-tools-sql") {
     )
 }
 
+// The code tool starts the docker command as a process, so it needs no client library.
+project(":kait-tools-code") {
+    runtimeDependencyBudget(
+        "checkToolsCodeBudget",
+        coreDependencyBudget + "project :kait-api",
+        "kait-tools-code may depend only on kait-api and the core dependency budget; it reaches Docker through the docker command.",
+        "Use ProcessBuilder and the JSON library kait-api brings, or move the code that needs these artifacts into its own module.",
+    )
+}
+
 // Instrumentation depends on the OpenTelemetry API alone; the SDK, the exporter and their setup are the application's.
 project(":kait-otel") {
     runtimeDependencyBudget(

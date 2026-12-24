@@ -232,6 +232,14 @@ These tests depend on where they run:
   has no `mkfifo`.
 - One test of `ImportTest` (`kait-tools-sheets`), on an upload that is gone or may not be read, stops before its last
   check and counts as skipped where files have no POSIX permissions or the superuser runs it.
+- Tests whose class name starts with `Docker`, 23 in `kait-tools-code` and one in `examples/code-chart`, run only where
+  a Docker daemon can start a container, and no gate runs them: `kait-tools-code/docker-tests.sh` does. Two of them
+  need more, a `runsc` runtime and a rootless or user-namespace daemon, and one is skipped where a program in a
+  container cannot open the stream that leads out of it.
+- The other tests of `kait-tools-code` put a script in the place of the `docker` command and are skipped where there is
+  no POSIX `/bin/sh`. `WrapperTest` is skipped where `sh`, `tar`, `timeout` or `python3` is missing, one of its tests where
+  there is no `/dev/full`, and one test of `StartCheckTest`, on a results directory of another user, where the user that
+  runs it cannot give a directory away.
 
 ## Not yet covered here
 

@@ -1,0 +1,30 @@
+public final class dev/ryvn/kait/tools/code/CodeFile {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getMediaType ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPath ()Ljava/nio/file/Path;
+	public final fun getSha256 ()Ljava/lang/String;
+	public final fun getSize ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class dev/ryvn/kait/tools/code/CodeSandbox : java/lang/AutoCloseable {
+	public static final field Companion Ldev/ryvn/kait/tools/code/CodeSandbox$Companion;
+	public abstract fun close ()V
+	public abstract fun file (Ljava/lang/String;)Ljava/nio/file/Path;
+}
+
+public final class dev/ryvn/kait/tools/code/CodeSandbox$Companion {
+	public final fun docker-YFVQwU0 (Ljava/lang/String;JJDIJILjava/nio/file/Path;JLjava/lang/String;Z)Ldev/ryvn/kait/tools/code/CodeSandbox;
+	public static synthetic fun docker-YFVQwU0$default (Ldev/ryvn/kait/tools/code/CodeSandbox$Companion;Ljava/lang/String;JJDIJILjava/nio/file/Path;JLjava/lang/String;ZILjava/lang/Object;)Ldev/ryvn/kait/tools/code/CodeSandbox;
+}
+
+public final class dev/ryvn/kait/tools/code/CodeToolsKt {
+	public static final fun codeTools (Ldev/ryvn/kait/ToolsBuilder;Ldev/ryvn/kait/tools/code/CodeSandbox;ILjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;)V
+	public static synthetic fun codeTools$default (Ldev/ryvn/kait/ToolsBuilder;Ldev/ryvn/kait/tools/code/CodeSandbox;ILjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public static final fun codeToolsContract (Ljava/lang/String;)Ldev/ryvn/kait/ToolContract;
+	public static synthetic fun codeToolsContract$default (Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/ToolContract;
+}
+

@@ -177,7 +177,7 @@ OpenTelemetry SDK or exporter. `kait-store-jdbc` holds
 `JdbcConversationStore` behind the versioned `ConversationStore` port and `JdbcExecutionStore` for runs, durable
 steps and approvals, so a paused turn resumes after a restart.
 
-`kait-rag-pdf`, `kait-strategies` and `kait-tools-sheets` are experimental and unpublished: they
+`kait-rag-pdf`, `kait-strategies`, `kait-tools-code` and `kait-tools-sheets` are experimental and unpublished: they
 exist only as source in this repository, and everything in them may
 change or be removed.
 
@@ -243,7 +243,8 @@ exceptions); the Ktor helpers (`conversationIdFor`, `writeAgentSse`,
 `kaitHttpError`, `kaitRuns`, `runIdFor`, `kaitTurns`, `turnOwnerFor`, `turnRunIdFor`, `tenantOf`); the MCP adapter
 (`mcpTools`, `pinnedMcpTools`, `Server.kaitTools`);
 `openTelemetryListener` in kait-otel; `sqlTools`, `sqlToolsContract` and
-`ReadOnlyDatabase` in kait-tools-sql; `readChildren` and `Keep` in kait-strategies; and all of kait-rag,
+`ReadOnlyDatabase` in kait-tools-sql; `readChildren` and `Keep` in kait-strategies; `codeTools`, `codeToolsContract`,
+`CodeSandbox` and `CodeFile` in kait-tools-code; and all of kait-rag,
 kait-rag-pdf and kait-tools-sheets.
 Everything else is the stable surface; experimental APIs graduate by
 removing the annotation in a release note, never silently.
@@ -296,17 +297,18 @@ version stopped. This version stores a turn in format 6, which
   cannot be released without an explicit dump update in its own commit
   (see RELEASING.md). The test fixtures of `kait-rag`, which hold
   `PassageSearchContract`, are the one published jar without a dump.
-  `kait-rag-pdf`, `kait-strategies` and `kait-tools-sheets` have a dump too, checked
+  `kait-rag-pdf`, `kait-strategies`, `kait-tools-code` and `kait-tools-sheets` have a dump too, checked
   by each module's own `check`.
 - `checkCoreBudget` (for `kait-api` and `kait-core`),
   `checkMiddlewareBudget`, `checkStoreJdbcBudget`, `checkToolsSqlBudget`,
   `checkOpenTelemetryBudget`, `checkRagBudget`, `checkRagPdfBudget`,
-  `checkStrategiesBudget` and `checkToolsSheetsBudget` hold the size of
+  `checkStrategiesBudget`, `checkToolsCodeBudget` and `checkToolsSheetsBudget` hold the size of
   the `kait-api` and `kait-core` surfaces and the dependency budgets
   of `kait-api`, `kait-core`, `kait-middleware`, `kait-store-jdbc` and
   `kait-tools-sql` (which bring no JDBC driver: the application adds its own),
   `kait-otel` (the OpenTelemetry API, no SDK or exporter), `kait-rag`,
-  `kait-rag-pdf`, `kait-strategies` and `kait-tools-sheets`. `checkApiOnly` fails when the
+  `kait-rag-pdf`, `kait-strategies`, `kait-tools-code` (which starts the `docker` command and brings no client
+  library) and `kait-tools-sheets`. `checkApiOnly` fails when the
   main code of a provider, middleware, store, Ktor or test-kit
   module depends on `kait-core` instead of `kait-api`, and
   `preflight/api-consumer` builds a toy runtime against the
