@@ -135,11 +135,11 @@ the process was killed. Not shown: a machine that loses power, and what a real m
 
 On a file of 400 pages the 30th answer names its page, and a citation of a page whose search result has left the
 conversation is refused. The example keeps the last 20 messages of a conversation, `InMemoryCheckpointer(maxMessages =
-20)`, so a request carries the search results of five earlier turns, each about 5,700 characters: the model request has
-8,121 characters in turn 1 and about 36,500 from turn 6 to turn 30. The cost is that the model reads nothing of an older
-turn, its question and answer included. Without that setting the request has 150,016 characters in turn 30. Nothing
-drops a search result because it is old or large, and a store that keeps every message sets no end. Not shown: what a
-real model answers, and a real embedding index.
+20)`, so a request carries the search results of five earlier turns, each about 5,700 characters, and stops growing at
+turn 6. The model request has 8,121 characters in turn 1. The cost is that the model reads nothing of an older turn, its
+question and answer included. Without that setting the request has 150,016 characters in turn 30. Nothing drops a search
+result because it is old or large, and a store that keeps every message sets no end. Not shown: what a real model
+answers, and a real embedding index.
 
 ## Run the tests
 

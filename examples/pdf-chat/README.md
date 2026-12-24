@@ -18,12 +18,8 @@ about a file of yours, set `OPENAI_API_KEY`:
 each about another page. Every answer names its page.
 
 Each turn's search result stays in the conversation, so every later request carries it again. The example bounds that
-with `InMemoryCheckpointer(maxMessages = 20)`: a request carries the search results of the five turns before it.
-
-| Turn | Characters in the model request |
-|---|---|
-| 1 | 8,121 |
-| 6 to 30 | about 36,500 |
+with `InMemoryCheckpointer(maxMessages = 20)`: a request carries the search results of the five turns before it, each at
+most 8,000 characters, and stops growing at turn 6. The request of turn 1 has 8,121 characters.
 
 > **Warning:** The cost is that the model reads nothing of a turn older than those five, its question and its answer
 > included, and the stored conversation no longer holds it. An answer that cites a page from a search result that has
