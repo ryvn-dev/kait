@@ -21,7 +21,7 @@ public final class dev/ryvn/kait/store/jdbc/JdbcDialect : java/lang/Enum {
 	public static fun values ()[Ldev/ryvn/kait/store/jdbc/JdbcDialect;
 }
 
-public final class dev/ryvn/kait/store/jdbc/JdbcExecutionStore : dev/ryvn/kait/RunLeases, dev/ryvn/kait/RunRecords {
+public final class dev/ryvn/kait/store/jdbc/JdbcExecutionStore : dev/ryvn/kait/FileStoreProvider, dev/ryvn/kait/RunLeases, dev/ryvn/kait/RunRecords {
 	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;)V
 	public synthetic fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun appendRunEvent (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -36,6 +36,7 @@ public final class dev/ryvn/kait/store/jdbc/JdbcExecutionStore : dev/ryvn/kait/R
 	public final fun deleteFinishedRuns (Ljava/time/Instant;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun failStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getDialect ()Ldev/ryvn/kait/store/jdbc/JdbcDialect;
+	public fun getFileStore ()Ldev/ryvn/kait/FileStore;
 	public final fun getSchema ()Ljava/util/List;
 	public final fun getTablePrefix ()Ljava/lang/String;
 	public fun listApprovals (ILdev/ryvn/kait/ApprovalRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/time/Instant;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

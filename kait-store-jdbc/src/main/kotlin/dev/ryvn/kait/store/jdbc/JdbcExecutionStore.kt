@@ -7,6 +7,8 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FileStore
+import dev.ryvn.kait.FileStoreProvider
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunRecords
@@ -87,7 +89,7 @@ public class JdbcExecutionStore(
     public val tablePrefix: String = "kait_",
     private val clock: Clock? = null,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
-) : RunLeases, RunRecords {
+) : RunLeases, RunRecords, FileStoreProvider {
 
     init {
         require(prefixPattern.matches(tablePrefix)) {
@@ -138,6 +140,9 @@ public class JdbcExecutionStore(
     private val totals = "${tablePrefix}limit_totals"
     private val transactions = JdbcTransactions(dataSource, dialect)
     private val fileTables = FileTables(tablePrefix, dialect, transactions)
+
+    /** The [JdbcFileStore] over this store's data source, dialect and prefix, whose tables [createSchema] makes. */
+    override val fileStore: FileStore by lazy { JdbcFileStore(dataSource, dialect, tablePrefix, dispatcher = dispatcher) }
     private val records = RunRecordTables(tablePrefix, dialect, if (dialect == JdbcDialect.Sqlite) "INTEGER" else "BIGINT")
     private val fillStepSql = "UPDATE $steps SET tool = ?, idempotency_key = ?, outcome = ? WHERE run_id = ? AND step_id = ? AND step_version = ?"
     private val columns = records.columns + mapOf(

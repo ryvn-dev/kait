@@ -23,8 +23,10 @@ import javax.sql.DataSource
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -178,6 +180,18 @@ abstract class JdbcFileStoreTest {
         executions().createSchema()
         files().createSchema()
         assertContentEquals(bytesOf(3, 2 * mebibyte + 1), files().read("run-1", part.id), "after a second createSchema of each store")
+    }
+
+    @Test
+    fun `the execution store offers the file store over its own tables`() = runBlocking<Unit> {
+        val execution = executions().also { it.createSchema() }
+
+        val offered = execution.fileStore
+        val part = offered.put("run-1", bytesOf(6, 70_000))
+
+        assertSame(offered, execution.fileStore, "the same store on every call")
+        assertEquals(tablePrefix, assertIs<JdbcFileStore>(offered).tablePrefix)
+        assertContentEquals(bytesOf(6, 70_000), files().read("run-1", part.id), "read by a file store made by hand on the same tables")
     }
 
     @Test
