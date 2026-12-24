@@ -231,7 +231,8 @@ conversation and execution stores and their record, conflict, and
 hash types, the in-memory and JDBC store implementations,
 `ConversationStoreCheckpointer`, and `ExecutionStoreContract`; the
 file stores (`FileContentPart`, `FileStore`, `SavedFile`,
-`InMemoryFileStore`, `JdbcFileStore`, `FileStoreContract`); the
+`InMemoryFileStore`, `JdbcFileStore`, `FileStoreContract`,
+`FileStoreProvider`, the builder's `fileStore`); the
 crash tests of `kait-test` (`FakeStep.toolCalls`, `FakeModel.byRound`,
 `FakeModel.byPrompt`, `CountingSystem`, `FaultyStore`, `StorePoint`,
 `ProcessStopped`, `CrashTest`, `WriteRequest`, `assertSameWriteKey`,

@@ -1380,9 +1380,9 @@ keep the lease in their intent.
 
 ### Wrapping a store
 
-`RunLeases` and `RunRecords` are optional: the runtime looks at the
-store object it was given and uses each one only if that object
-implements it. A class written as `ExecutionStore by inner` implements
+`RunLeases`, `RunRecords` and `FileStoreProvider` are optional: the
+runtime looks at the store object it was given and uses each one only if
+that object implements it. A class written as `ExecutionStore by inner` implements
 `ExecutionStore` and nothing else, whatever `inner` can do, and nothing
 fails when you pass it. It loses, silently:
 
@@ -1397,6 +1397,11 @@ fails when you pass it. It loses, silently:
   its record holds what happens from then on, and leaves out a
   delegation that began before.
 
+Without `FileStoreProvider` it loses the file store of the store it
+wraps, and that is not silent: an agent with no `fileStore` of its own
+refuses its first file with KAIT-E247
+([Which file store an agent uses](#which-file-store-an-agent-uses)).
+
 Only an agent with [child agents](guide/delegation.md) needs leases to
 be built at all, so it alone is refused, with KAIT-E216. So a wrapper
 implements every optional interface of the store it wraps and forwards
@@ -1404,11 +1409,11 @@ it:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/wrapper/NotifyingStore.kt#wrapped-store -->
 ```kotlin
-/** Tells [onFinished] of each run saved as finished and forwards every call, leases and run records included. */
+/** Tells [onFinished] of each run saved as finished and forwards every call: leases, run records and the file store included. */
 class NotifyingStore(
     private val inner: JdbcExecutionStore,
     private val onFinished: (runId: String) -> Unit,
-) : RunRecords by inner, RunLeases {
+) : RunRecords by inner, RunLeases, FileStoreProvider {
     override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long =
         inner.saveRun(runId, status, state, expectedVersion)
             .also { if (status == RunStatus.Finished) onFinished(runId) }
@@ -1416,12 +1421,15 @@ class NotifyingStore(
     override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T = inner.withRunLease(runId, block)
 
     override suspend fun checkRunLease(runId: String) = inner.checkRunLease(runId)
+
+    override val fileStore: FileStore get() = inner.fileStore
 }
 ```
 
 Kotlin cannot delegate both interfaces with `by`, because they share
 the members of `ExecutionStore`, so the two functions of `RunLeases`
-are written out. A store you write yourself is the same: implement the
+are written out. The file store is one line:
+`override val fileStore: FileStore get() = inner.fileStore`. A store you write yourself is the same: implement the
 optional interfaces it can keep, and say in its documentation which it
 does not.
 
@@ -1483,9 +1491,9 @@ evicts the run. Tested in `RunRecordsContract`
 
 ## File store
 
-Experimental, and half built: this release has the storage only. No
-tool can hand a file over yet and an agent takes no file store; that
-comes with tool content.
+Experimental, and half built: this release has the storage and the
+agent's choice of a store. No tool can hand a file over yet; that comes
+with tool content.
 
 A file store keeps the bytes of files a run produced, outside the
 messages and the step records. A file is named by a `FileContentPart`:
@@ -1499,6 +1507,29 @@ file store under the pair (run id, id).
 | Tests, examples, one process that may lose files on restart | `InMemoryFileStore(maxBytes)` in kait-core: 256 MiB by default (a number chosen, not measured). Over it, the files of finished runs go, the longest finished first; with only unfinished runs the save is refused and nothing is forgotten |
 | One machine, or several instances on one database | `JdbcFileStore(dataSource, dialect, tablePrefix)` in kait-store-jdbc |
 | Object storage | a `FileStore` of your own; see [Writing a file store](#writing-a-file-store) |
+
+### Which file store an agent uses
+
+The builder's `fileStore` says where an agent keeps its files. Without
+it the agent follows its execution store, so an application that has
+one decides nothing:
+
+| The builder has | Files are kept in |
+|---|---|
+| `fileStore = ...` | that store, whatever the execution store |
+| no `executionStore` | an `InMemoryFileStore` of the agent's own |
+| an `executionStore` that is a `FileStoreProvider` | that store's `fileStore`: for `JdbcExecutionStore` a `JdbcFileStore` over the same data source, dialect and prefix, whose tables `createSchema()` made; for `InMemoryExecutionStore` an `InMemoryFileStore` of its own |
+| any other `executionStore` | nowhere: the first file is refused with KAIT-E247, which names the line to add |
+
+The store is chosen at the first file, not when the agent is built, so
+building an agent opens no connection. `InMemoryExecutionStore` tells
+its file store when a run is finished, so that run's files are the
+first to go when room is needed, and deletes a run's files when it
+evicts the run. An execution store compiled against 0.2.0-alpha.2 is
+"any other": it loads and runs turns as before, and needs `fileStore`
+set beside it (`CompiledConsumerTest`). A store that wraps another
+forwards the file store with one line, see
+[Wrapping a store](#wrapping-a-store). Tested in `AgentFileStoreTest`.
 
 ### The nine rules
 
