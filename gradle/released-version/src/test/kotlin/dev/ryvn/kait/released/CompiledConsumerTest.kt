@@ -49,6 +49,8 @@ import java.io.File
 import java.lang.reflect.InvocationTargetException
 import java.nio.file.Files
 import java.time.Clock
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -137,6 +139,18 @@ class CompiledConsumerTest {
         assertEquals("KAIT-E247", assertIs<KaitException>(refused).code)
         assertTrue("fileStore = " in refused.message.orEmpty() && "OwnStore" in refused.message.orEmpty(), refused.message)
         assertTrue(fileStoreOf.invoke(null, inMemory) != null, "the in-memory store made with the released constructor has a file store")
+    }
+
+    @Test
+    fun `a store compiled against the released version says that it does not count toward limits with the line to add`() {
+        // What this build asks a store before a call of a tool with a limit starts. The released version has no such function.
+        val limitTotal = ExecutionStore::class.java.getMethod("limitTotal", String::class.java, Continuation::class.java)
+        val nobody = Continuation<Any?>(EmptyCoroutineContext) { }
+
+        val refused = assertFailsWith<InvocationTargetException> { limitTotal.invoke(OwnStore(InMemoryExecutionStore()), "refunds", nobody) }.targetException
+
+        assertEquals("KAIT-E249", assertIs<KaitException>(refused).code)
+        assertTrue("limitTotal(key: String) = inner.limitTotal(key)" in refused.message.orEmpty(), refused.message)
     }
 }
 
