@@ -288,11 +288,16 @@ class DurableApprovalTest {
         verifyWrites(
             createStore = { clock -> InMemoryExecutionStore(clock = clock) },
             app = { payoutsWithoutService() },
-            replay = listOf("lost@act#1"), // the invoice is paid, and execute answers Refused
+            replay = listOf("lost@act#1"), // the invoice is paid, and execute once answered Refused
         ) {
             call("propose") { it.propose("run-1", invoice, principal = "alice", tenant = "acme") }
             call("approve") { it.decide("run-1", approved = true, decidedBy = "bob") }
-            call("execute") { it.execute("run-1", invoice, principal = "alice", tenant = "acme") }
+            call("execute") {
+                val outcome = it.execute("run-1", invoice, principal = "alice", tenant = "acme")
+                // To the search any returned value says "done"; only a throw reports a payment that is still open.
+                check(outcome !is PayoutOutcome.OutcomeUnknown) { "$outcome" }
+                outcome
+            }
             invariant("an invoice is paid at most once, and only when approved") {
                 assertTrue(system.effects.size <= 1, "paid ${system.effects.size} times")
                 if (system.effects.isNotEmpty()) assertEquals(ApprovalState.Approved, it.approval("run-1")?.state)

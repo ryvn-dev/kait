@@ -61,6 +61,17 @@ that `runId` — use a new one for a corrected proposal), a payment whose reply
 is lost answered as unknown, a payment the service declines answered as refused,
 and a pay step left `Started` by a crash refusing to pay again.
 
+One more test searches with `verifyWrites` (stops, lost and late replies,
+expired approvals, repeated calls) for a history where an invoice is paid
+twice or without approval, or where an open payment is not reported. It runs
+on an in-memory store with a counting stand-in for the payment service. This
+search found a fault in this example itself: `execute` answered `Refused` for a
+payment whose reply was lost. To run it alone and read what it searched:
+
+```bash
+./gradlew :examples:durable-approval:test --rerun --tests '*DurableApprovalTest.no stop*'
+```
+
 Decision notes: `runId` is the identity of the whole payout — reuse it to
 resume, never for a different payout. The payment service receives
 `payout:<invoiceId>` as its idempotency key, derived from the approved draft, so
