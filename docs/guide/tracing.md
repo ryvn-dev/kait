@@ -1,10 +1,8 @@
 # Tracing with OpenTelemetry
 
-`kait-otel` (experimental) reports each run to an OpenTelemetry
-`Tracer` as spans that carry no content. It is not published: use it
-from this repository with `implementation(project(":kait-otel"))`. It
-brings the OpenTelemetry API only; your application sets up the SDK
-and the exporter.
+`kait-otel` (experimental) reports each run to an OpenTelemetry `Tracer` as spans that carry no content. It is not
+published: use it from this repository with `implementation(project(":kait-otel"))`. It brings the OpenTelemetry API
+only. Your application sets up the SDK and the exporter.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tracing/Tracing.kt#traced-agent -->
 ```kotlin
@@ -35,11 +33,9 @@ fun tracedAgent(model: ChatModel, openTelemetry: OpenTelemetry): Agent<Unit> = c
 }
 ```
 
-`provider` and `agentName` name spans, so they are fixed names of 1 to
-128 ASCII letters, digits, `_`, `.` or `-`, never a user's text or an
-id. `model` is optional: the id your chat model is built with, at most
-200 characters and no control characters. Kait does not read it from
-the model, so without it the spans name no model.
+`provider` and `agentName` name spans, so they are fixed names of 1 to 128 ASCII letters, digits, `_`, `.` or `-`,
+never a user's text or an id. `model` is optional. It is the id your chat model is built with, at most 200 characters
+and no control characters. Kait does not read it from the model, so without it the spans name no model.
 
 ## What you see
 
@@ -49,24 +45,21 @@ the model, so without it the spans name no model.
 | `chat gpt-6-luna`, or `chat` without a `model` | CLIENT | model call, its retries inside it | `gen_ai.operation.name`, `gen_ai.provider.name`, `gen_ai.request.model` when you pass `model`, `gen_ai.response.finish_reasons` (`stop`, `tool_calls`, `length` or `content_filter`) unless Kait does not know the reason, `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` when the provider reports usage, `kait.provider.attempts` |
 | `execute_tool search_hotels` | INTERNAL | tool call that passed its check | `gen_ai.operation.name`, `gen_ai.agent.name`, `gen_ai.tool.name`, `kait.tool.outcome` |
 
-`chat` and `execute_tool` are children of the run's span. A failure
-sets the span's status to ERROR and `error.type` to the
-[KAIT code](../errors.md), the exception's class name, or the outcome
-of a tool call that returned an error result. A cancelled run, and a
-tool call its caller cancelled, keep the status unset; for a write
-that was cut off, `kait.tool.outcome` still says `Unknown`. The `gen_ai` names follow the OpenTelemetry semantic
-conventions for generative AI, which are still in development, so they
-may change.
+`chat` and `execute_tool` are children of the run's span. A failure sets the span's status to ERROR. It sets
+`error.type` to the [KAIT code](../errors.md), the exception's class name, or the outcome of a tool call that returned
+an error result. A cancelled run, and a tool call its caller cancelled, keep the status unset. For a write that was cut
+off, `kait.tool.outcome` still says `Unknown`.
+
+The `gen_ai` names follow the OpenTelemetry semantic conventions for generative AI. The conventions are still in
+development, so the names may change.
 
 ## What is never exported
 
-Prompts, replies, tool arguments and results, error messages, and run,
-conversation and tool call ids. The conventions list
-`gen_ai.conversation.id` and `gen_ai.tool.call.id`; Kait leaves them
-out on purpose. Tool names are exported, so if you
-[import tools](tools.md#mcp-tools-experimental) from an MCP server you
-do not control, wrap the listener and skip `onToolCall` for names you
-did not choose.
+Kait never exports prompts, replies, tool arguments or results, error messages, or the ids of runs, conversations and
+tool calls. The conventions list `gen_ai.conversation.id` and `gen_ai.tool.call.id`. Kait leaves them out on purpose.
+
+Tool names are exported. If you [import tools](tools.md#mcp-tools-experimental) from an MCP server you do not control,
+wrap the listener and skip `onToolCall` for names you did not choose.
 
 ## What to expect
 
@@ -78,13 +71,10 @@ did not choose.
   do not parse, a denied `allow` check) has no span.
 - Child spans are written when the call ends, from its measured
   duration, so their times are approximate.
-- A run that [pauses for approval](../approval-in-the-loop.md) ends
-  its span at the pause with `kait.segment.incomplete = true`. The
-  resumed part has no run span; its calls are reported under the
-  context current then. A [delegation](delegation.md) that pauses has no
-  span at the pause but one `execute_tool` span when it ends, for the
-  time it took in the last resume.
-- The listener only observes. A tracer that throws does not change the
-  run (see [run observability](../production.md#run-observability)),
-  and spans an exporter loses are lost: do not use them as an audit
+- A run that [pauses for approval](../approval-in-the-loop.md) ends its span at the pause with
+  `kait.segment.incomplete = true`. The resumed part has no run span. Its calls are reported under the context current
+  then. A [delegation](delegation.md) that pauses has no span at the pause. It has one `execute_tool` span when it ends,
+  for the time it took in the last resume.
+- The listener only observes. A tracer that throws does not change the run (see [run
+  observability](../production.md#run-observability)). Spans an exporter loses are lost: do not use them as an audit
   record.
