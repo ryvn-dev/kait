@@ -125,9 +125,10 @@ public class WriteScenario<A> internal constructor() {
 
     /**
      * One thing a caller, or an approver, asks of the application, such as an HTTP request. Calls are made in order. One
-     * that throws tells its caller "not done, or not known", and one that returns tells it "done": let [block] throw, or
-     * return something else than usual, when the application knows of an open write. A caller whose call was cut by a stop
-     * makes it again, and one that got an exception tries again later, so pass the same business id each time.
+     * that throws tells its caller "not done, or not known", and one that returns tells it "done". Only a throw, here or in
+     * [recover], reports an open write. When the application says so in a value it returns, let [block] throw on that value.
+     * A caller whose call was cut by a stop makes it again, and one that got an exception tries again later, so pass the
+     * same business id each time.
      *
      * Put one request into each call: the search goes on with the next call when this one throws. [name] stands in the
      * report and in a history; it is made of letters, digits, spaces, `-` and `_`, and is used once.
