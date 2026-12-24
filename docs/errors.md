@@ -896,8 +896,7 @@ the handler first; see [Files](guide/files.md).
 ### KAIT-E280
 
 `searchTools`, `searchToolsPrompt` or `searchToolsContract` was given an ability in `abilities` that the index does not
-have, so no tool was registered: a tool for it would fail in the model's turn (`KaitConfigurationException`, kait-rag,
-experimental).
+have, so no tool was registered (`KaitConfigurationException`, kait-rag, experimental).
 
 **What to do:** Pass a part of `search.abilities`, or leave `abilities` out for every tool the index has. The message
 names the ability and the index and lists what the index has
