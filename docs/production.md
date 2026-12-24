@@ -288,8 +288,9 @@ pauses and restarts.
 | failed, or was refused | is given back |
 | has no known outcome | stays held until you [reconcile the call](durable-steps.md#reconciling-a-started-step) |
 
-- A call over the limit does not end the turn. The model reads that the call did not run, with its amount and the maximum,
-  and that it must not split the amount; then your `because`, as "The limit says: ...". It goes on from there.
+- A call over the limit does not end the turn. The model reads first that the call did not run and nothing was done, then its
+  amount and the maximum, that it should tell the user, and that it must not call again with a smaller amount or several
+  smaller ones; then your `because`, as "The limit says: ...". It goes on from there.
 - `because` is one text for every call that is refused, also for a customer who has some of the limit left. Write the rule
   and what to do instead, not what the customer had.
 - When the tool has a `requireApproval`, a call over the limit waits for a person, also where `onlyWhen` is false. The

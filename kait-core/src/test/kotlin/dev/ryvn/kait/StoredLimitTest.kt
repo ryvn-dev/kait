@@ -103,8 +103,9 @@ class StoredLimitTest {
 
     private suspend fun total(): LimitTotal = store.limitTotal("refunds/alice")
 
-    private val refusal = "Error: tool call denied: this call counts 60 toward a limit of 100 over every run, and less than that is left, " +
-        "so it did not run. Every call counts toward the limit: do not split the amount over several calls."
+    private val refusal = "Error: tool call denied: the call did not run and nothing was done. It counts 60 toward a limit of 100 over " +
+        "every run, and less than 60 of the limit is left. Tell the user that it was not done. Do not call again with a smaller " +
+        "amount or with several smaller ones: every call counts toward the same limit."
 
     @Test
     fun `of two calls of 60 under a limit of 100 in one reply one runs and one is refused with the text`() = runBlocking {
@@ -125,7 +126,7 @@ class StoredLimitTest {
         val turn = start(TurnScript(calls(refund("a", 160))))
 
         assertEquals(
-            refusal.replace("counts 60", "counts 160") + " The limit says: At most 100 goes back to a customer in a day. Offer a voucher.",
+            refusal.replace("60", "160") + " The limit says: At most 100 goes back to a customer in a day. Offer a voucher.",
             outputs(turn).single().text,
         )
         assertEquals(emptyList(), ran)
@@ -353,7 +354,7 @@ class StoredLimitTest {
 
         val done = agent(script, asks = { true }).resume("r1", alice, aliceOwner, approve(asked, amount = 120))
 
-        assertContains(outputs(done).single().text, "this call counts 120 toward a limit of 100")
+        assertContains(outputs(done).single().text, "It counts 120 toward a limit of 100")
         assertEquals(emptyList(), ran)
         assertEquals(LimitTotal(0, 0), total())
     }

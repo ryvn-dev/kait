@@ -4,6 +4,16 @@ All notable changes to Kait are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Kait is
 pre-release: the API may change in any 0.x version.
 
+## [Unreleased]
+
+### Changed
+
+- The refusal a model reads for a call over a limit over every run
+  (`limitTotal`) says first that the call did not run and nothing was
+  done, then the amount and the limit, and then to tell the user and
+  not to call again with a smaller amount; it used to begin with the
+  amount and say that the call did not run at the end of the sentence.
+
 ## [0.3.0-alpha.1] - 2026-12-25
 
 Nine experimental modules and `kait-bom` are on Maven Central for the
