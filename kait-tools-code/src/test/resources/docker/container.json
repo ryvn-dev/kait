@@ -25,5 +25,5 @@
     "Init": true
   },
   "Mounts": [],
-  "Config": {"User": "65534:65534", "Env": ["HOME=/work", "HTTP_PROXY=", "HTTPS_PROXY=", "FTP_PROXY=", "NO_PROXY=", "ALL_PROXY=", "http_proxy=", "https_proxy=", "ftp_proxy=", "no_proxy=", "all_proxy=", "PATH=/usr/local/bin:/usr/bin:/bin"], "WorkingDir": "/work"}
+  "Config": {"User": "65534:65534", "Env": ["HTTP_PROXY=", "FTP_PROXY=", "NO_PROXY=", "ALL_PROXY=", "all_proxy=", "HOME=/work", "HTTPS_PROXY=", "http_proxy=", "https_proxy=", "ftp_proxy=", "no_proxy=", "PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "GPG_KEY=0", "PYTHON_VERSION=3.13.0", "PYTHON_SHA256=0"], "WorkingDir": "/work"}
 }

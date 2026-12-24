@@ -3,5 +3,5 @@
   "RepoTags": ["python:3.13-slim"],
   "Os": "linux",
   "Architecture": "amd64",
-  "Config": {"Env": ["PATH=/usr/local/bin:/usr/bin:/bin"], "Cmd": ["python3"], "WorkingDir": "/"}
+  "Config": {"Env": ["PATH=/usr/local/bin:/usr/bin:/bin", "LANG=C.UTF-8", "GPG_KEY=0", "PYTHON_VERSION=3.13.0", "PYTHON_SHA256=0"], "Cmd": ["python3"], "WorkingDir": "/"}
 }
