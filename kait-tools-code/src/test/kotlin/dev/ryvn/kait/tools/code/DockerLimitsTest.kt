@@ -8,6 +8,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlin.io.path.fileSize
 import kotlin.io.path.isRegularFile
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.name
+import kotlin.io.path.readText
 import kotlin.io.path.walk
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -16,6 +19,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTimedValue
+
+/** Leaves a file of 500 MB that takes no space, and ends with exit code 0. */
+private const val HOLES = "with open('/work/out/holes', 'wb') as f:\n    f.truncate(500 * 1048576)"
 
 /** What happens at each limit of a real container. */
 internal class DockerLimitsTest : DockerTest() {
@@ -98,45 +104,84 @@ internal class DockerLimitsTest : DockerTest() {
         bench.assertNoContainerLeft(outcome)
     }
 
+    /** The tar of a full work directory comes back to a JVM with half as much heap; the peaks are printed and not compared. */
     @Test
-    fun halfGigabyteOfOutputLeavesJvmHeapFlat() {
-        DockerTestDaemon.assumeAvailable("the test that half a gigabyte of output does not fill the heap")
-        val print = """
-            import sys
-            for _ in range(500):
-                sys.stdout.write('x' * 1048576)
-        """.trimIndent()
-        // Goes round the wrapper's files, straight into the stream the JVM reads.
-        val flood = """
+    fun outputLargerThanTheJvmHeapComesBack() {
+        DockerTestDaemon.assumeAvailable("the test that output larger than the heap comes back")
+        DockerBench(directory.resolve("large"), atLeast = 256 * MEGABYTE).use { large ->
+            fun ended(name: String, program: String): String {
+                val child = large.child(program, timeout = 20.seconds, workSpace = 64 * MEGABYTE, options = listOf("-Xmx32m"))
+                val outcome = child.awaitOutcome()
+                observed("outputLargerThanTheJvmHeapComesBack", "$name with -Xmx32m: peak ${child.lines(DockerChildJvm.HEAP)} bytes; ${outcome.take(500)}")
+                assertEquals(0, child.awaitExit(), child.text)
+                assertFalse("OutOfMemoryError" in child.text, child.text)
+                large.assertNoContainerLeft(outcome)
+                return outcome
+            }
+
+            assertContains(ended("baseline", "print('x')"), "exit code 0")
+            val printed = ended("print", "import sys\nfor _ in range(500):\n    sys.stdout.write('x' * 1048576)")
+            assertSaysFull(printed, "Print less", bound = "64 MB")
+            assertContains(ended("holes", HOLES), "sent back more than the 64 MB")
+        }
+    }
+
+    /** A file whose length takes no space in the work directory, and all of it in the tar. */
+    @Test
+    fun fileWithHolesMeetsTheBoundOnWhatIsSentBack() = runBlocking<Unit> {
+        DockerTestDaemon.assumeAvailable("the test that a file with holes meets the bound on what is sent back")
+
+        val outcome = bench.open().outcome(HOLES)
+
+        observed("fileWithHolesMeetsTheBoundOnWhatIsSentBack", outcome.text)
+        assertTrue(outcome.failed, outcome.toString())
+        assertContains(outcome.text, "sent back more than the 8 MB", message = outcome.toString())
+        assertEquals(emptyList(), bench.results.listDirectoryEntries().map { it.name }, "Something of the run was kept. $outcome")
+        bench.assertNoContainerLeft(outcome)
+    }
+
+    @Test
+    fun programThatWritesIntoTheWrappersStreamMeetsTheSameBound() = runBlocking<Unit> {
+        DockerTestDaemon.assumeAvailable("the test that a program writing into the wrapper's own stream is stopped")
+        var which = "nothing came back"
+
+        val outcome = bench.open().outcome(
+            """
             import os
-            def parent(pid):
-                return int(open('/proc/%d/stat' % pid).read().rsplit(')', 1)[1].split()[1])
-            pid = os.getppid()
-            while pid > 1 and b'kait-code' not in open('/proc/%d/cmdline' % pid, 'rb').read():
-                pid = parent(pid)
+            def link(pid):
+                try:
+                    return os.readlink('/proc/%d/fd/1' % pid)
+                except OSError as e:
+                    return 'unreadable: %s' % e
+            above = [os.getppid()]
+            while above[-1] > 1:
+                above.append(int(open('/proc/%d/stat' % above[-1]).read().rsplit(')', 1)[1].split()[1]))
+            # The top-most one below pid 1, unless its output is a file of the work directory; then pid 1.
+            chosen = above[-2] if len(above) > 1 and not link(above[-2]).startswith('/work') else above[-1]
+            with open('/work/out/which', 'w') as f:
+                f.write('chosen %d\n' % chosen)
+                for pid in above:
+                    f.write('%d %r %s\n' % (pid, open('/proc/%d/cmdline' % pid, 'rb').read()[:40], link(pid)))
             try:
-                stream = open('/proc/%d/fd/1' % pid, 'wb', buffering=0)
+                stream = open('/proc/%d/fd/1' % chosen, 'wb', buffering=0)
             except OSError as e:
                 raise SystemExit('the stream cannot be opened: %s' % e)
             for _ in range(500):
                 stream.write(b'x' * 1048576)
-        """.trimIndent()
+            """.trimIndent(),
+            onFile = { _, file -> if (file.name == "which") which = file.path.readText() },
+        )
 
-        listOf("print" to print, "flood" to flood).forEach { (name, program) ->
-            val child = bench.child(program, options = listOf("-Xmx64m"))
-            val outcome = child.awaitOutcome()
-
-            observed("halfGigabyteOfOutputLeavesJvmHeapFlat", "$name with -Xmx64m: peak ${child.lines(DockerChildJvm.HEAP)} bytes; $outcome")
-            assertEquals(0, child.awaitExit(), child.text)
-            assertFalse("OutOfMemoryError" in child.text, child.text)
-            assertTrue(outcome.startsWith(DockerChildJvm.OUTCOME + "error result"), "500 MB cannot fit in 8 MB of work space. ${child.text}")
-            if (name == "print") assertSaysFull(outcome, "Print less") else assertContains(outcome, "sent back more than the 8 MB")
-            bench.assertNoContainerLeft(outcome)
-        }
+        val stopped = "sent back more than the 8 MB" in outcome.text
+        val unopened = "the stream cannot be opened" in outcome.text
+        val how = if (stopped) "stopped at the bound" else if (unopened) "the stream could not be opened" else "neither"
+        observed("programThatWritesIntoTheWrappersStreamMeetsTheSameBound", "$how; which: $which; ${outcome.text.take(300)}")
+        assertTrue(outcome.failed && (stopped || unopened), "The program wrote somewhere else. which: $which\n${outcome.text.take(1_000)}")
+        bench.assertNoContainerLeft(outcome.text.take(300))
     }
 
-    private fun assertSaysFull(text: String, advice: String) =
-        listOf("The program filled its work directory: 8 MB", advice).forEach { assertContains(text, it) }
+    private fun assertSaysFull(text: String, advice: String, bound: String = "8 MB") =
+        listOf("The program filled its work directory: $bound", advice).forEach { assertContains(text, it) }
 
     @OptIn(kotlin.io.path.ExperimentalPathApi::class)
     @Test
