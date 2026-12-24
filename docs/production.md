@@ -207,7 +207,9 @@ Every limit counts over one of five scopes:
 - A `turn` runs from `start` to its end, over every pause and restart. For `invoke` and `stream` it is the invocation.
 - A `storedKey` is every run, in every process on one execution store, for which your function returns the same key.
 
-`agent.manifest()` (experimental) lists the limits that are set in `limits.declared`, each with its `scope` and `max`. In
+`agent.manifest()` (experimental) lists the limits that are set in `limits.declared`, each with its `scope` and `max`, and
+with `because`, the reason you gave it. `limitTotal`, `toolCallLimitMiddleware(tool, maxToolCalls, because)` and
+`budgetMiddleware(..., because = ...)` take one, and it also stands in the error of the call that the limit stopped. In
 `tools[].approval` it says for each tool whether a person is needed and whether the rule counts over the `call` or the
 `turn`. The limit of a middleware has a number after its name, from 1 in the order they were added: the second cap on
 `search` is `toolCalls:search#2`.
@@ -399,6 +401,7 @@ run, never on the instance.
 | `toolTimeoutMiddleware(timeout, perTool)` | `kait-middleware` | `onTimeout = ErrorResult` | error result the model sees, or `ToolTimeoutException` |
 | `toolOutputLimitMiddleware(maxChars, perTool)` | `kait-middleware` | `onOverflow = Truncate` | truncated text with a notice, or an error result; a completed write stays successful |
 | `listenerMiddleware(listener)` | `kait-middleware` | none | observes only |
+| `toolSearchMiddleware { addAll(tools) }` (experimental) | `kait-middleware` | `maxResults = 5`, `ToolMatcher.Keywords` | a call to a tool that no search found does not run; [Many tools](guide/tool-search.md) |
 | `summarizationMiddleware(model, triggerTokens)` | `kait-middleware` | `keepMessages = 20`; at most `triggerTokens` of history in the summary request; the run's `maxRetries` and `modelCallTimeout` | older history replaced by one summary |
 
 ### Cost and content guardrails

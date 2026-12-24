@@ -10,7 +10,7 @@ for the experimental parts.
 | `kait` | Default dependency: `kait-core`, `kait-middleware`, and `kait-openai` in one artifact, no code of its own |  |
 | `kait-api` | Contracts: agent, model, tool, middleware, store and error types. | [more](#kait-api) |
 | `kait-core` | `createAgent`, middleware hooks, tools, state, checkpointer interface, retry, call limits, budget, write checks, in-memory stores. | [more](#kait-core) |
-| `kait-middleware` | Optional middleware: guardrails, tool timeouts and output limits, run listeners, summarization |  |
+| `kait-middleware` | Optional middleware: guardrails, tool timeouts and output limits, tool search, run listeners, summarization |  |
 | `kait-openai` | OpenAI provider: Chat Completions (OpenAI-compatible servers) and Responses API modes |  |
 | `kait-ktor` | Ktor plugin: JSON + SSE chat routes, auth-namespaced history. | [more](#kait-ktor) |
 | `kait-mcp` | MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. | experimental, [more](#kait-mcp) |

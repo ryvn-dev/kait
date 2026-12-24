@@ -63,7 +63,7 @@ flowchart TD
   stores, errors. A library that offers tools needs only this one.
 - `kait-core` is the runtime behind `createAgent`: the loop, the gate,
   retries, budgets, call limits, durable steps and the in-memory stores.
-- `kait-middleware` adds guardrails, listeners, summaries, tool timeouts and output limits.
+- `kait-middleware` adds guardrails, listeners, summaries, tool search, tool timeouts and output limits.
 - `kait-openai` is the model client.
 - `kait-ktor` has the HTTP routes.
 - `kait-store-jdbc` has the SQLite and PostgreSQL stores.

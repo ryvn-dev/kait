@@ -301,6 +301,9 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   fires after tokens were delivered), `toolTimeoutMiddleware`,
   `toolOutputLimitMiddleware` (both act at the tool boundary; an agent
   cuts at `maxToolOutputChars`, 80,000 by default, without it),
+  the experimental `toolSearchMiddleware { addAll(tools) }` (the model
+  finds those tools with `search_tools` instead of reading all of them
+  in every call; docs/guide/tool-search.md),
   `listenerMiddleware(AgentListener)` (observes only), and
   `summarizationMiddleware(model, triggerTokens)` (explicit model;
   no second compaction in a run while still over the trigger; its

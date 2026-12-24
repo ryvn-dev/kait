@@ -19,6 +19,8 @@ This index lists every page, by kind. If you are new here, start with the [quick
 ### Build an agent
 
 - [Tools](guide/tools.md): read tools, write tools with a check, what the model reads when a tool fails, MCP tools
+- [Many tools](guide/tool-search.md): the model finds tools with a search instead of reading all of them in every call
+  (experimental)
 - [Files](guide/files.md): a tool hands a file over, the model reads one line, the application reads the bytes (experimental)
 - [A tools module of your own](guide/tools-module.md): tools other people can add to their agents, from a template that
   states and tests what they do (experimental)
