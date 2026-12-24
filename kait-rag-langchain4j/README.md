@@ -57,8 +57,33 @@ Pass the index to `searchTools` as you would the in-memory one ([Chat with a PDF
   refused with KAIT-E260 before anything changes.
 - **Compare values whole and case-sensitively.** Another comparison shows as a hit outside the filter: KAIT-E260.
 
-The tests run `PassageSearchContract` on LangChain4j's in-memory store. No other store has been tested. Run the contract
-on yours, as in [Your own index](../docs/guide/retrieval.md#your-own-index).
+The tests run `PassageSearchContract` on LangChain4j's in-memory store. No other store is tested in the normal build.
+Run the contract on yours, as in [Your own index](../docs/guide/retrieval.md#your-own-index).
+
+### PostgreSQL with pgvector
+
+`PgVectorEmbeddingStore` of `langchain4j-pgvector` 1.25.0-beta35 filters after the vector index has ranked. On
+pgvector 1.0.0 and PostgreSQL 17, beside a tenant of 5,000 passages:
+
+- **A table without a vector index holds the contract**, in each of the store's metadata forms (`COMBINED_JSON`,
+  `COMBINED_JSONB`, `COLUMN_PER_KEY`). The search is exact. Keep `useIndex(false)`, the store's default, and create no
+  vector index yourself.
+- **With an HNSW index that PostgreSQL uses**, `fetch` returned null for 5 of 200 passages that exist. With
+  `hnsw.iterative_scan = off`, or with a tenant larger than `hnsw.max_scan_tuples`, a scope with few passages gets an
+  empty page from a search, null from `fetch` and nothing from `fetchAt`.
+- **With an IVFFlat index** (`useIndex(true)`), the same happens whenever PostgreSQL uses the index, and a table that
+  something else filled can read as empty instead of failing with KAIT-E261. The store makes that index when it makes
+  the table, before any row is in it. Only `ivfflat.probes` equal to the number of lists, or
+  `ivfflat.iterative_scan = relaxed_order`, passed every test.
+- None of this raises an error. Kait sees an empty answer, not a broken filter, so KAIT-E260 does not catch it.
+- PostgreSQL decides for each query whether it uses the index. A table that passes today can fail when it grows.
+- In `COLUMN_PER_KEY`, declare `kait_format`, `kait_id`, `kait_document`, `kait_locator`, `kait_scope` and one
+  `kait_scope_<key>` column for each scope key. The store drops a key without a column when it writes.
+
+To repeat the run, set `KAIT_TEST_PGVECTOR_URL` to the JDBC URL of a database that has the `vector` extension, and run
+the tests of this module. `KAIT_TEST_PGVECTOR_INDEX` is `none`, `hnsw` or `ivfflat`, `KAIT_TEST_PGVECTOR_SETTINGS` is a
+list of PostgreSQL settings such as `enable_seqscan=off,hnsw.iterative_scan=off`, and `KAIT_TEST_PGVECTOR_BULK` is the
+size of the large tenant. Without the URL these tests are skipped.
 
 ## Limits
 
