@@ -5,8 +5,6 @@ package dev.ryvn.kait.tools.code
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
 import kotlin.io.path.writeText
@@ -30,11 +28,15 @@ class CreateCommandTest {
         tar -cf - .kait/exit .kait/stdout .kait/stderr out
     """.trimIndent()
 
+    private val blanked = listOf("HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "NO_PROXY", "ALL_PROXY")
+        .let { names -> names + names.map { it.lowercase() } }
+        .map { "$it=" }
+
     private fun documented(name: String, key: String, runtime: List<String> = emptyList()) = listOf(
         "create",
         "--name", name,
         "--label", "dev.ryvn.kait.code=1",
-        "--label", "dev.ryvn.kait.code.deadline=${fixture.clock.instant().epochSecond + 30 + 60}",
+        "--label", "dev.ryvn.kait.code.deadline=${fixture.clock.instant().epochSecond + 30 + 5 + 60}",
         "--label", "dev.ryvn.kait.code.key=$key",
         "--pull", "never",
         "--network", "none",
@@ -43,6 +45,7 @@ class CreateCommandTest {
         "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=16m",
         "--workdir", "/work",
         "--env", "HOME=/work",
+        *blanked.flatMap { listOf("--env", it) }.toTypedArray(),
         "--user", "65534:65534",
         "--cap-drop", "ALL",
         "--security-opt", "no-new-privileges",
@@ -74,10 +77,6 @@ class CreateCommandTest {
 
         val runsc = settings(directory.resolve("runsc-results"), runtime = "runsc")
         fixture.ready(runsc)
-        fixture.docker.answer(
-            "info",
-            recorded("info").with("Runtimes.runsc", buildJsonObject { put("path", "runsc") }).toString(),
-        )
         val sandbox = fixture.open(runsc)
         fixture.docker.forget()
         sandbox.kit().run("print(1)")
@@ -107,10 +106,10 @@ class CreateCommandTest {
 
         val create = fixture.docker.calls("create").single().arguments
         val passed = create.indices.filter { create[it] in setOf("--env", "-e", "--env-file") }.map { create[it] to create[it + 1] }
-        assertEquals(listOf("--env" to "HOME=/work"), passed)
+        assertEquals((listOf("HOME=/work") + blanked).map { "--env" to it }, passed)
         val names = System.getenv().keys
         assertTrue(names.isNotEmpty())
-        assertEquals(emptyList(), create.filter { it != "HOME=/work" && ('=' in it) && it.substringBefore('=') in names })
+        assertEquals(emptyList(), create.filter { it != "HOME=/work" && it !in blanked && ('=' in it) && it.substringBefore('=') in names })
     }
 
     @Test

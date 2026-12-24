@@ -9,8 +9,12 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.PosixFilePermissions
+import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.writeText
 import kotlin.test.Test
@@ -75,15 +79,16 @@ class StartCheckTest {
     }
 
     @Test
-    fun startRefusesWithoutBuiltinSeccomp() {
+    fun startRefusesWithoutSeccomp() {
         securityOptions("name=apparmor,profile=default", "name=cgroupns")
         assertContains(refused("KAIT-E241"), "seccomp")
+        nothingWasCreated()
 
         listOf("unconfined", "/etc/docker/own.json").forEach { profile ->
+            fixture.docker.answerOnce("start", "ready\n")
             securityOptions("name=seccomp,profile=$profile", "name=cgroupns")
-            assertContains(refused("KAIT-E241"), "seccomp")
+            fixture.open().close()
         }
-        nothingWasCreated()
     }
 
     @Test
@@ -170,6 +175,30 @@ class StartCheckTest {
         refused("KAIT-E244", settings(file))
         refused("KAIT-E244", settings(file.resolve("below")))
         assertTrue(file.exists())
+        nothingWasCreated()
+    }
+
+    @Test
+    fun resultsDirectoryIsForItsOwnerOnly() {
+        assumeTrue("posix" in directory.fileSystem.supportedFileAttributeViews(), "The file system has no POSIX permissions.")
+        fixture.open().close()
+        assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(fixture.results)))
+
+        listOf("rwxrwx---", "rwx---rwx", "rwxrwxrwx").forEach { permissions ->
+            Files.setPosixFilePermissions(fixture.results, PosixFilePermissions.fromString(permissions))
+            fixture.docker.forget()
+            assertFalse(directory.toString() in refused("KAIT-E244"))
+            nothingWasCreated()
+        }
+    }
+
+    @Test
+    fun startRefusesResultsDirectoryOfAnotherUser() {
+        val results = directory.resolve("foreign").createDirectories()
+        val given = runCatching { Files.setAttribute(results, "unix:uid", 12_345) }
+        assumeTrue(given.isSuccess, "This user cannot give a directory to another one, so the check of its owner was not run.")
+
+        refused("KAIT-E244", settings(results))
         nothingWasCreated()
     }
 }

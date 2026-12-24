@@ -24,5 +24,5 @@
     "Init": true
   },
   "Mounts": [],
-  "Config": {"User": "65534:65534", "Env": ["HOME=/work", "PATH=/usr/local/bin:/usr/bin:/bin"], "WorkingDir": "/work"}
+  "Config": {"User": "65534:65534", "Env": ["HOME=/work", "HTTP_PROXY=", "HTTPS_PROXY=", "FTP_PROXY=", "NO_PROXY=", "ALL_PROXY=", "http_proxy=", "https_proxy=", "ftp_proxy=", "no_proxy=", "all_proxy=", "PATH=/usr/local/bin:/usr/bin:/bin"], "WorkingDir": "/work"}
 }

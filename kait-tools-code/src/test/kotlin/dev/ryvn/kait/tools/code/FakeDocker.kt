@@ -9,6 +9,7 @@ import kotlin.io.path.exists
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
 import kotlin.io.path.readBytes
+import kotlin.io.path.readText
 import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 
@@ -42,6 +43,15 @@ internal class FakeDocker(directory: Path) {
 
     fun answer(name: String, stdout: String = "", stderr: String = "", exit: Int = 0, hang: Boolean = false) =
         answer(name, stdout.toByteArray(), stderr, exit, hang)
+
+    /** Answers `start` with [megabytes] MB of zeros, as long as they are read and the container was not killed. */
+    fun flood(megabytes: Int) {
+        answer("start")
+        answers.resolve("start/flood").writeText(megabytes.toString())
+    }
+
+    /** How many whole megabytes of a [flood] were taken from the fake docker. */
+    val flooded: Int get() = root.resolve("flooded").let { if (it.exists()) it.readText().trim().toInt() else 0 }
 
     /** Answers the next call of [name] alone, before what [answer] says. */
     fun answerOnce(name: String, stdout: String = "", stderr: String = "", exit: Int = 0) =
@@ -107,6 +117,14 @@ internal class FakeDocker(directory: Path) {
         case "${'$'}name" in kill | rm) : >"${'$'}root/released" ;; esac
         if [ -e "${'$'}answer/hang" ]; then
             while [ -d "${'$'}root/calls" ] && [ ! -e "${'$'}root/released" ]; do sleep 0.05; done
+        fi
+        if [ -e "${'$'}answer/flood" ]; then
+            sent=0
+            while [ "${'$'}sent" -lt "${'$'}(cat "${'$'}answer/flood")" ] && [ ! -e "${'$'}root/released" ]; do
+                head -c 1048576 /dev/zero || break
+                sent=${'$'}((sent + 1))
+                echo "${'$'}sent" >"${'$'}root/flooded"
+            done
         fi
         cat "${'$'}answer/stderr" >&2
         cat "${'$'}answer/stdout"

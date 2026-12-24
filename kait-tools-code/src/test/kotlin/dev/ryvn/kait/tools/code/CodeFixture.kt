@@ -76,7 +76,7 @@ internal class CodeFixture(directory: Path) {
     /** Prepares every answer of a start that succeeds and of runs whose program prints [stdout]. */
     fun ready(settings: DockerSettings = settings(results), stdout: String = "done\n") {
         docker.answer("version", recorded("version").toString())
-        docker.answer("info", recorded("info").toString())
+        docker.answer("info", recorded("info").with("Runtimes.${settings.runtime ?: "runc"}", buildJsonObject { put("path", "x") }).toString())
         docker.answer("image-inspect", recorded("image").toString())
         docker.answer("ps")
         docker.answer("create", "9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3c2d1e0f9a8b\n")

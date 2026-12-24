@@ -7,6 +7,7 @@ import dev.ryvn.kait.KaitConfigurationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.DynamicTest.dynamicTest
 import org.junit.jupiter.api.TestFactory
@@ -16,6 +17,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 
 class RefusedRunTest {
     @TempDir
@@ -54,10 +56,18 @@ class RefusedRunTest {
         Triple("HostConfig.NetworkMode", "\"bridge\"", "NetworkMode"),
         Triple("HostConfig.ReadonlyRootfs", "false", "ReadonlyRootfs"),
         Triple("Mounts", """[{"Type":"volume","Name":"v","Destination":"/data","RW":true}]""", "Mounts"),
+        Triple("HostConfig.Tmpfs", """{"/tmp":"rw,noexec,nosuid,nodev,size=16m"}""", "Tmpfs"),
+        Triple("HostConfig.CapAdd", "[\"NET_RAW\"]", "CapAdd"),
         Triple("HostConfig.CapDrop", "[]", "CapDrop"),
         Triple("HostConfig.SecurityOpt", "[\"no-new-privileges\"]", "SecurityOpt"),
         Triple("HostConfig.Memory", "0", "Memory"),
         Triple("HostConfig.MemorySwap", "1073741824", "MemorySwap"),
+        Triple("HostConfig.NanoCpus", "0", "NanoCpus"),
+        Triple("HostConfig.IpcMode", "\"private\"", "IpcMode"),
+        Triple("HostConfig.LogConfig.Type", "\"json-file\"", "LogConfig"),
+        Triple("HostConfig.Runtime", "\"runc\"", "Runtime"),
+        Triple("Image", "\"sha256:${"0".repeat(64)}\"", "Image"),
+        Triple("Config.Env", """["HOME=/work","https_proxy=http://user:pass-word@proxy:3128"]""", "https_proxy"),
         Triple("HostConfig.PidsLimit", "null", "PidsLimit"),
         Triple("Config.User", "\"\"", "User"),
         Triple("HostConfig.Privileged", "true", "Privileged"),
@@ -67,13 +77,29 @@ class RefusedRunTest {
     fun runRefusedWhenInspectDiffers(): List<DynamicTest> = differences.map { (field, value, word) ->
         dynamicTest(field) {
             val fixture = CodeFixture(directory.resolve(field))
-            val sandbox = fixture.started()
+            val settings = settings(fixture.results, runtime = "runsc")
+            val sandbox = fixture.started(settings)
             val changed: JsonElement = Json.parseToJsonElement(value)
-            fixture.docker.answer("inspect", fixture.container().with(field, changed).toString())
+            fixture.docker.answer("inspect", fixture.container(settings).with(field, changed).toString())
 
-            assertContains(sandbox.refusal(), word)
+            val refusal = sandbox.refusal()
+            assertContains(refusal, word)
+            assertFalse("pass-word" in refusal, refusal)
             fixture.assertRemovedUnstarted()
         }
+    }
+
+    @Test
+    fun runRefusedWhenWorkDirectoryLosesAnOption() {
+        val fixture = CodeFixture(directory)
+        val sandbox = fixture.started()
+        fixture.docker.answer(
+            "inspect",
+            fixture.container().with("HostConfig.Tmpfs./work", JsonPrimitive("rw,nosuid,nodev,size=67108864,uid=65534,gid=65534,mode=0700")).toString(),
+        )
+
+        assertContains(sandbox.refusal(), "Tmpfs")
+        fixture.assertRemovedUnstarted()
     }
 
     @Test
