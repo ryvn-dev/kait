@@ -125,6 +125,8 @@ public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
 	public final fun the store's time is its clock's instant on every instance over the storage ()V
 	public final fun the whole text a tool returned is read by its step, and the same end recorded again changes nothing ()V
 	public final fun tool call arguments in a run's state and in a step's intent come back with every number spelled as written ()V
+	public final fun what eight writers add to one total from two store instances is all in it ()V
+	public final fun what was spent is added to a total beside what steps hold, and 0 only reads it ()V
 }
 
 public final class dev/ryvn/kait/test/FakeModel : dev/ryvn/kait/ChatModel {
@@ -210,6 +212,7 @@ public final class dev/ryvn/kait/test/FakeStep$ToolCallStep : dev/ryvn/kait/test
 }
 
 public abstract class dev/ryvn/kait/test/FaultyStore : dev/ryvn/kait/ExecutionStore {
+	public fun addToLimitTotal (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approvalByReference (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approvalReference (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approveWithArguments (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

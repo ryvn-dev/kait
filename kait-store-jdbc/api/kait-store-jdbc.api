@@ -24,6 +24,7 @@ public final class dev/ryvn/kait/store/jdbc/JdbcDialect : java/lang/Enum {
 public final class dev/ryvn/kait/store/jdbc/JdbcExecutionStore : dev/ryvn/kait/FileStoreProvider, dev/ryvn/kait/RunLeases, dev/ryvn/kait/RunRecords {
 	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;)V
 	public synthetic fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun addToLimitTotal (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun appendRunEvent (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approvalByReference (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approvalReference (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

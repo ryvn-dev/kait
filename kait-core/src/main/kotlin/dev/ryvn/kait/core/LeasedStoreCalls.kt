@@ -79,6 +79,8 @@ internal open class StoreCalls(private val store: ExecutionStore, private val fa
 
     override suspend fun limitTotal(key: String): LimitTotal = made { store.limitTotal(key) }
 
+    override suspend fun addToLimitTotal(key: String, amount: Long): LimitTotal = made { store.addToLimitTotal(key, amount) }
+
     override suspend fun requestApproval(
         runId: String,
         approvalId: String,

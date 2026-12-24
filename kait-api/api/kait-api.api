@@ -615,6 +615,7 @@ public final class dev/ryvn/kait/ExecutionGuarantees$Companion {
 }
 
 public abstract interface class dev/ryvn/kait/ExecutionStore {
+	public fun addToLimitTotal (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approvalByReference (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approvalReference (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approveWithArguments (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -639,6 +640,7 @@ public abstract interface class dev/ryvn/kait/ExecutionStore {
 }
 
 public final class dev/ryvn/kait/ExecutionStore$DefaultImpls {
+	public static fun addToLimitTotal (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approvalByReference (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approvalReference (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approveWithArguments (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1213,6 +1215,7 @@ public abstract interface class dev/ryvn/kait/RunLeases : dev/ryvn/kait/Executio
 }
 
 public final class dev/ryvn/kait/RunLeases$DefaultImpls {
+	public static fun addToLimitTotal (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approvalByReference (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approvalReference (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approveWithArguments (Ldev/ryvn/kait/RunLeases;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1246,6 +1249,7 @@ public abstract interface class dev/ryvn/kait/RunRecords : dev/ryvn/kait/Executi
 }
 
 public final class dev/ryvn/kait/RunRecords$DefaultImpls {
+	public static fun addToLimitTotal (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approvalByReference (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approvalReference (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun approveWithArguments (Ldev/ryvn/kait/RunRecords;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

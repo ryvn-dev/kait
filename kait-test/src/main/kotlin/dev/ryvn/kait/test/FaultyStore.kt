@@ -265,6 +265,8 @@ public sealed class FaultyStore : ExecutionStore {
 
     override suspend fun limitTotal(key: String): LimitTotal = reading { store.limitTotal(key) }
 
+    override suspend fun addToLimitTotal(key: String, amount: Long): LimitTotal = reading { store.addToLimitTotal(key, amount) }
+
     override suspend fun listResumableRuns(limit: Int, afterRunId: String?): List<RunSnapshot> =
         reading { store.listResumableRuns(limit, afterRunId) }
 

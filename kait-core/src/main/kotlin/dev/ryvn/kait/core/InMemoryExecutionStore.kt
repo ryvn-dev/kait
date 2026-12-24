@@ -209,6 +209,14 @@ public class InMemoryExecutionStore(
 
     override suspend fun limitTotal(key: String): LimitTotal = synchronized(runs) { totalOf(key) }
 
+    override suspend fun addToLimitTotal(key: String, amount: Long): LimitTotal {
+        requireCountable(key, amount)
+        return synchronized(runs) {
+            val total = totalOf(key)
+            if (amount == 0L) total else LimitTotal(minOf(total.used + amount, LARGEST_TOTAL), total.held).also { totals[key] = it }
+        }
+    }
+
     private fun totalOf(key: String): LimitTotal = totals[key] ?: LimitTotal(0, 0)
 
     /** Checks that every one of [holds] fits, and holds nothing. */

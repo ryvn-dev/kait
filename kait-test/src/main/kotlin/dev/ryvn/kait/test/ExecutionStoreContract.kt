@@ -56,7 +56,8 @@ import java.util.Base64
  * case, including failures, and a hook exception fails the case. A store that does not implement `listRuns` passes the case
  * about it when every such call throws KAIT-E245, as the default does. One that wraps another store and does not forward
  * `stepOutput` passes when reading a kept output throws KAIT-E251, as the default does. The cases about the limits of a tool
- * pass for a store whose `limitTotal` throws KAIT-E249, as the default does: the runtime then runs no call that counts.
+ * pass for a store whose `limitTotal` or `addToLimitTotal` throws KAIT-E249, as the default does: the runtime then runs
+ * nothing that counts.
  */
 @ExperimentalKaitApi
 public abstract class ExecutionStoreContract {
@@ -1039,6 +1040,36 @@ public abstract class ExecutionStoreContract {
     }
 
     @Test
+    public fun `what was spent is added to a total beside what steps hold, and 0 only reads it`(): Unit = runBlocking {
+        if (!adds()) return@runBlocking
+        assertEquals(LimitTotal(0, 0), store.addToLimitTotal("tokens", 0))
+        assertEquals(LimitTotal(700, 0), store.addToLimitTotal("tokens", 700))
+        assertEquals(LimitTotal(1_000, 0), openSameStorage(clock).addToLimitTotal("tokens", 300))
+        assertEquals(LimitTotal(0, 0), store.addToLimitTotal("tokens/other", 0))
+
+        store.addToLimitTotal("tokens", (1L shl 53) - 1)
+        assertEquals(LimitTotal(1L shl 53, 0), store.addToLimitTotal("tokens", 0))
+
+        rejects { store.addToLimitTotal("tokens/other", -1) }
+        rejects { store.addToLimitTotal("tokens/other", (1L shl 53) + 1) }
+        rejects { store.addToLimitTotal(" ", 1) }
+        rejects { store.addToLimitTotal("k".repeat(513), 0) }
+        rejects { store.addToLimitTotal("tokens\u0000", 1) }
+        assertEquals(LimitTotal(0, 0), store.addToLimitTotal("tokens/other", 0))
+        if (!counts()) return@runBlocking
+        store.startStep(RUN, book, counting(100, "tokens/other" to 60), newRun())
+        assertEquals(LimitTotal(5, 60), store.addToLimitTotal("tokens/other", 5))
+        assertEquals(LimitTotal(5, 60), store.limitTotal("tokens/other"))
+    }
+
+    @Test
+    public fun `what eight writers add to one total from two store instances is all in it`(): Unit = runBlocking {
+        if (!adds()) return@runBlocking
+        race { _, store -> repeat(5) { store.addToLimitTotal("tokens", 7) } }.forEach { it.second.getOrThrow() }
+        assertEquals(LimitTotal(WRITERS * 5 * 7L, 0), store.addToLimitTotal("tokens", 0))
+    }
+
+    @Test
     public fun `a run removed with a step that has no end leaves what the step held as used`(): Unit = runBlocking {
         if (!counts()) return@runBlocking
         val completed = store.completeStep(RUN, book, result, store.startStep(RUN, book, counting(100, "refunds" to 10), newRun()))
@@ -1166,6 +1197,13 @@ public abstract class ExecutionStoreContract {
     private suspend fun counts(): Boolean {
         if (codeOf { store.limitTotal("refunds") } != "KAIT-E249") return true
         assertEquals("KAIT-E249", codeOf { store.limitTotal("tickets") })
+        return false
+    }
+
+    /** Whether the store counts what was spent; one that does not refuses to add as it refuses to read. */
+    private suspend fun adds(): Boolean {
+        if (codeOf { store.addToLimitTotal("tokens", 0) } != "KAIT-E249") return true
+        assertEquals("KAIT-E249", codeOf { store.addToLimitTotal("tokens", 1) })
         return false
     }
 

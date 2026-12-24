@@ -397,6 +397,7 @@ public class JdbcExecutionStore(
     private val insertTotalSql = "INSERT INTO $totals (limit_key, used, held) VALUES (?, 0, 0) ON CONFLICT (limit_key) DO NOTHING"
     private val holdTotalSql = "UPDATE $totals SET held = held + ? WHERE limit_key = ? AND used + held + ? <= ?"
     private val settleTotalSql = "UPDATE $totals SET used = used + ?, held = CASE WHEN held >= ? THEN held - ? ELSE 0 END WHERE limit_key = ?"
+    private val addTotalSql = "UPDATE $totals SET used = CASE WHEN used > ? THEN $LARGEST_TOTAL ELSE used + ? END WHERE limit_key = ?"
     private val selectStartedPayloadsSql = "SELECT payload FROM $steps WHERE run_id = ? AND state = '$STEP_STARTED'"
     private val selectApprovalsSql =
         "SELECT approval_id, state, payload, decided_by, decided_at, edited_arguments FROM $approvals WHERE run_id = ? " +
@@ -814,10 +815,23 @@ public class JdbcExecutionStore(
     }
 
     override suspend fun limitTotal(key: String): LimitTotal = withContext(dispatcher) {
-        transactions.run(consistentRead = true) { connection ->
-            connection.query(selectTotalSql, key) { LimitTotal(used = it.getLong(1), held = it.getLong(2)) }.singleOrNull() ?: LimitTotal(0, 0)
+        transactions.run(consistentRead = true) { connection -> total(connection, key) }
+    }
+
+    override suspend fun addToLimitTotal(key: String, amount: Long): LimitTotal {
+        requireCountable(key, amount)
+        if (amount == 0L) return limitTotal(key)
+        return withContext(dispatcher) {
+            transactions.run { connection ->
+                connection.update(insertTotalSql, key)
+                connection.update(addTotalSql, LARGEST_TOTAL - amount, amount, key)
+                total(connection, key)
+            }
         }
     }
+
+    private fun total(connection: Connection, key: String): LimitTotal =
+        connection.query(selectTotalSql, key) { LimitTotal(used = it.getLong(1), held = it.getLong(2)) }.singleOrNull() ?: LimitTotal(0, 0)
 
     /** Holds each of [holds] while its total stays within its limit; throws, so that the transaction rolls back, when one does not. */
     private fun hold(connection: Connection, runId: String, step: StepKey, holds: List<LimitHold>) {

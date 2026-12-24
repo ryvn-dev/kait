@@ -176,6 +176,28 @@ public interface ExecutionStore {
     )
 
     /**
+     * Experimental: adds [amount] to what is used of the stored total [key], in one change of its own, and returns the total
+     * after it. No limit is checked here and nothing is held: it counts what was already spent, as the tokens of a model
+     * call are once the call ended. An [amount] of 0 changes nothing and reads the total.
+     *
+     * The amount is a whole number from 0 to 2^53, and [LimitTotal.used] stops at 2^53. The key has 1 to 512 characters, is not
+     * blank and has no NUL character. Anything else is an IllegalArgumentException. A change whose answer was lost may be in the
+     * total or not, and the runtime does not add it again.
+     *
+     * The runtime asks it with 0 before each model call that a token limit over every run counts
+     * (`budgetMiddleware(maxTokens, key)`), and with what the call used after it. The default throws KaitConfigurationException
+     * KAIT-E249 for a store that does not count, so that the model is not asked uncounted.
+     */
+    @ExperimentalKaitApi
+    public suspend fun addToLimitTotal(key: String, amount: Long): LimitTotal = throw KaitConfigurationException(
+        "KAIT-E249",
+        "This execution store does not count toward a token limit over every run, so nothing was counted and the model was not " +
+            "asked. Use InMemoryExecutionStore or JdbcExecutionStore. In a store that wraps one of them, add override suspend fun " +
+            "addToLimitTotal(key: String, amount: Long) = inner.addToLimitTotal(key, amount), or compile it again when it " +
+            "delegates with 'by'; in a store of your own, add the amount as ExecutionStore.addToLimitTotal says.",
+    )
+
+    /**
      * Records a pending approval [approvalId] on run [runId] for [binding] that expires at [expiresAt] and returns the
      * new run version; a [binding] for another run throws IllegalArgumentException.
      */
