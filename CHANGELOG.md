@@ -95,6 +95,12 @@ pre-release: the API may change in any 0.x version.
   (KAIT-E104); an imported write now ends as unknown (KAIT-E123),
   because Kait takes every answer other than a tool result as one that
   may have taken effect.
+- `kait-mcp`'s main code is compiled with language and API version 2.3,
+  the lowest the MCP Kotlin SDK 0.17.0 accepts in a build that uses it,
+  so a build on Kotlin 2.3.21 can compile against `kait-mcp`. Before, it
+  took Kotlin 2.4 or newer. Kotlin 2.2.0 cannot read the SDK's
+  kotlin-stdlib 2.4.21 and kotlinx-serialization 1.12.0, so the oldest
+  consumer Kotlin of the other modules does not hold for this one.
 - `onlyWhen` of `requireApproval` (experimental) is a `suspend` function,
   so it can read a limit from a database or a service. Source stays the
   same; code compiled against 0.2.0-alpha.2 or earlier that calls
