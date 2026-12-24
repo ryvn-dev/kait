@@ -220,11 +220,12 @@ class ReadPdfTest {
         refused("KAIT-E236", file.onePage(stream("", obj(shown("The rent is 900.") + "/X1 Do")), "/XObject << /X1 6 0 R >>", form))
     }
 
+    private fun inHex(data: ByteArray) = (data.joinToString("") { "%02x".format(it) } + ">").toByteArray()
+
     @Test
     fun `compressed data that ends too early is damage, and data that only lacks its end mark is read`() {
         val text = (1..200).joinToString("") { "BT /F1 9 Tf 50 ${780 - 3 * it} Td (Clause $it: ${it * 7919} euros) Tj ET\n" }.toByteArray()
         val packed = deflated { it(text) }
-        val inHex = { data: ByteArray -> (data.joinToString("") { "%02x".format(it) } + ">").toByteArray() }
         fun read(filter: String, data: ByteArray) = runBlocking { readPdf("lease.pdf", file.onePage(stream("/Filter $filter", data))) }.parts.single().text
         val whole = read("/FlateDecode", packed)
         assertContains(whole, "Clause 200")
@@ -316,6 +317,23 @@ class ReadPdfTest {
 
         assertEquals("lease.pdf", pdf.documentId)
         assertFalse("globex" in pdf.toString() + pdf.parts)
+    }
+
+    @Test
+    fun `a page that is packed twice is read or refused, and never has no text`() {
+        val plain = shown("The rent is 900.").toByteArray()
+        val once = deflated { it(plain) }
+        val twice = deflated { it(once) }
+        fun page(filters: String, data: ByteArray) = file.onePage(stream("/Filter [$filters]", data))
+        fun text(filters: String, data: ByteArray) = runBlocking { readPdf("lease", page(filters, data)) }.parts.single().text
+
+        assertEquals("The rent is 900.", text("/FlateDecode /FlateDecode", twice))
+        assertEquals("The rent is 900.", text("/FlateDecode /FlateDecode /FlateDecode", deflated { it(twice) }))
+        assertEquals("The rent is 900.", text("/ASCIIHexDecode /FlateDecode /FlateDecode", inHex(twice)))
+        assertEquals("The rent is 900.", text("/FlateDecode /FlateDecode", once), "named twice by mistake")
+        refused("KAIT-E236", page("/FlateDecode /FlateDecode", deflated { it(once.copyOf(once.size / 2)) }))
+        refused("KAIT-E236", page("/ASCIIHexDecode /ASCIIHexDecode", inHex(inHex(plain))))
+        refused("KAIT-E237", page("/FlateDecode /FlateDecode", deflated { it(deflatedSpaces(70)) }))
     }
 
     @Test

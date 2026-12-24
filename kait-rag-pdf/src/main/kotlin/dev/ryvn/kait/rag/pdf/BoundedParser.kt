@@ -116,10 +116,17 @@ internal class BoundedStream(
         // An image is never unpacked for its text, so one that is asked for here poses as something else.
         if (names.any { it in IMAGE_FILTERS }) throw IOException("A stream that is not an image is packed as one.")
         requireRowsWithinLimit()
-        val chain = names.map { FilterFactory.INSTANCE.getFilter(it) }.distinct()
+        val chain = names.map { FilterFactory.INSTANCE.getFilter(it) }
+        val repeats = chain.toSet().size < chain.size
+        var packedAgain = false
         var packed: InputStream = super.createRawInputStream()
         chain.forEachIndexed { index, filter ->
-            val unpacked = Unpacked(guard, keep = index < chain.lastIndex)
+            if (filter in chain.take(index)) {
+                if (filter != FLATE || parameters().any { it.getInt(COSName.PREDICTOR) > 1 }) throw IOException("A filter is named twice.")
+                if (!packed.startsDeflated()) return@forEachIndexed
+                packedAgain = true
+            }
+            val unpacked = Unpacked(guard, keep = repeats || index < chain.lastIndex)
             packed.use {
                 if (filter == FLATE) inflate(it, unpacked)
                 else filter.decode(it, unpacked, this, index)
@@ -127,23 +134,38 @@ internal class BoundedStream(
             guard.unpacked(unpacked.size)
             packed = unpacked.content()
         }
+        // The parser uses a filter once, however often it is named.
+        if (packedAgain) {
+            createRawOutputStream().use(packed::copyTo)
+            listOf(COSName.FILTER, COSName.F).forEach(::removeItem)
+        }
         packed.close()
     }
 
     /** A filter with a predictor makes room for whole rows, of the length the file states, before it reads any data. */
     private fun requireRowsWithinLimit() {
-        val parameters = listOf(COSName.DP, COSName.DECODE_PARMS).flatMap { name ->
-            when (val stated = getDictionaryObject(name)) {
-                is COSArray -> (0 until stated.size()).map(stated::getObject)
-                else -> listOf(stated)
-            }
-        }
-        parameters.filterIsInstance<COSDictionary>().filter { it.getInt(COSName.PREDICTOR) > 1 }.forEach {
+        parameters().filter { it.getInt(COSName.PREDICTOR) > 1 }.forEach {
             // Not in whole numbers, which wrap around to a short row.
             val bits = abs(it.getInt(COSName.COLUMNS, 1).toDouble() * it.getInt(COSName.COLORS, 1) * it.getInt(COSName.BITS_PER_COMPONENT, 8))
             if (bits / 8 > guard.streamAllowance) guard.unpacksTooMuch()
         }
     }
+
+    private fun parameters(): List<COSDictionary> = listOf(COSName.DP, COSName.DECODE_PARMS).flatMap { name ->
+        when (val stated = getDictionaryObject(name)) {
+            is COSArray -> (0 until stated.size()).map(stated::getObject)
+            else -> listOf(stated)
+        }
+    }.filterIsInstance<COSDictionary>()
+}
+
+/** Whether this begins with the two bytes that deflated data begins with, and that no page or list of objects does. */
+private fun InputStream.startsDeflated(): Boolean {
+    mark(2)
+    val first = read()
+    val second = read()
+    reset()
+    return first and 0x0F == 8 && (first * 256 + second) % 31 == 0 && (first == 'x'.code || second !in ' '.code..'~'.code)
 }
 
 /**
