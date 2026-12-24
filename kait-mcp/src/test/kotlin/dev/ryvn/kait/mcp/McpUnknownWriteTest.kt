@@ -260,4 +260,30 @@ class McpUnknownWriteTest {
         val server = server { readTool<Booking>("search", "Search rooms") { _ -> throw IllegalStateException("backend down") } }
         assertFailsWith<ToolException> { imported(server, readOnly = setOf("search")).single().run("trip-1:0:0") }
     }
+
+    @Test
+    fun `a call the server refuses as unknown leaves a write unknown and a read failed`() = runBlocking<Unit> {
+        suspend fun outcome(readOnly: Set<String>): Pair<ToolCallOutcome, String> {
+            val server = server { book { "booked" } }
+            val book = imported(server, readOnly).single()
+            server.removeTool("book")
+            val replies = FakeModel.ofSteps(FakeStep.toolCall("book"), FakeStep.reply("done"))
+            val agent = createAgent<Unit> {
+                model = replies
+                maxRetries = 0
+                tools { add(book) }
+            }
+            val finished = agent.stream("book", Unit).toList().filterIsInstance<AgentEvent.ToolFinished>().single()
+            return finished.outcome to replies.requests.last().messages.filterIsInstance<Message.ToolOutput>().single().text
+        }
+
+        val (write, toldOfWrite) = outcome(readOnly = emptySet())
+        assertEquals(ToolCallOutcome.Unknown, write)
+        assertTrue("KAIT-E123" in toldOfWrite && "not found" !in toldOfWrite, toldOfWrite)
+
+        val (read, toldOfRead) = outcome(readOnly = setOf("book"))
+        assertEquals(ToolCallOutcome.Failed, read)
+        assertTrue("KAIT-E104" in toldOfRead && "not found" !in toldOfRead, toldOfRead)
+        assertEquals(emptyList(), keys.toList())
+    }
 }

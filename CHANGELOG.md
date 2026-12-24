@@ -85,6 +85,16 @@ pre-release: the API may change in any 0.x version.
 
 ### Changed
 
+- `kait-mcp`, which stays unpublished, is built on the MCP Kotlin SDK
+  0.17.0 (was 0.16.0). Its own functions keep their signatures. The SDK
+  changed its result types, so an application built against 0.16.0 has
+  to be compiled again with `kait-mcp`: a mix of the two fails with
+  `NoSuchMethodError` at the first call. A server on SDK 0.17.0 answers
+  a call to a tool it does not have with a protocol error, where 0.16.0
+  answered with a failed result. An imported read still ends as failed
+  (KAIT-E104); an imported write now ends as unknown (KAIT-E123),
+  because Kait takes every answer other than a tool result as one that
+  may have taken effect.
 - `onlyWhen` of `requireApproval` (experimental) is a `suspend` function,
   so it can read a limit from a database or a service. Source stays the
   same; code compiled against 0.2.0-alpha.2 or earlier that calls

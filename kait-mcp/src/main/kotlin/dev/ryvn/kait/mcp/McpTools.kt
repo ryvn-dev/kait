@@ -28,6 +28,7 @@ import io.modelcontextprotocol.kotlin.sdk.types.ListToolsRequest
 import io.modelcontextprotocol.kotlin.sdk.types.PaginatedRequestParams
 import io.modelcontextprotocol.kotlin.sdk.types.RequestMeta
 import io.modelcontextprotocol.kotlin.sdk.types.ResourceLink
+import io.modelcontextprotocol.kotlin.sdk.types.ResultMeta
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.ToolAnnotations
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
@@ -444,7 +445,7 @@ public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
                 CallToolResult(
                     content = listOf(TextContent(text ?: "Tool '${tool.name}' failed.")),
                     isError = true,
-                    meta = if (unknown) buildJsonObject { put(OUTCOME_META, UNKNOWN_OUTCOME) } else null,
+                    meta = if (unknown) ResultMeta(buildJsonObject { put(OUTCOME_META, UNKNOWN_OUTCOME) }) else null,
                 )
             }
         }
