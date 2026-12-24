@@ -186,7 +186,7 @@ class ReadToolOutputTest {
         agent(script.model(), settings = { throwOnToolError = true }).invoke("Dump", alice)
 
         val (_, unknown, beyond, before) = outputs(script.requests.last())
-        assertEquals("There is no cut output 'tool-call:7:7' in this turn. Pass one of: tool-call:0:0.", unknown)
+        assertEquals("Nothing was read: this turn has no cut output 'tool-call:7:7'. Call read_tool_output again with output set to one of: tool-call:0:0.", unknown)
         assertEquals("Output 'tool-call:0:0' has ${lines.length} characters, so there is nothing at 99999. Pass a from between 0 and ${lines.length - 1}.", beyond)
         assertEquals("Output 'tool-call:0:0' has ${lines.length} characters, so there is nothing at -1. Pass a from between 0 and ${lines.length - 1}.", before)
     }

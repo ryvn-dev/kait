@@ -13,6 +13,10 @@ pre-release: the API may change in any 0.x version.
   done, then the amount and the limit, and then to tell the user and
   not to call again with a smaller amount; it used to begin with the
   amount and say that the call did not run at the end of the sentence.
+- `read_tool_output` answers an output name that this turn does not
+  have with "Nothing was read" first and then the call to make with
+  one of the names it has; it used to say only that there is no such
+  output and which names to pass.
 
 ## [0.3.0-alpha.1] - 2026-12-25
 
