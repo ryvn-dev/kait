@@ -38,6 +38,31 @@ class SheetToolsTest {
     private suspend fun failure(call: suspend () -> Unit): String = assertFailsWith<ToolException> { call() }.message.orEmpty()
 
     @Test
+    fun `sheets with one name are told apart and each can be read`() = runBlocking {
+        val names = listOf("S", "S", "s_2", "S", "s")
+        val given = listOf("S", "S_3", "s_2", "S_4", "s")
+        val plain = parts("", names.withIndex().joinToString("", "<sheets>", "</sheets>") { (at, name) -> "<sheet name=\"$name\" sheetId=\"$at\" r:id=\"s$at\"/>" })
+        val relations = "xl/_rels/workbook.xml.rels"
+        val file = directory.zip(
+            "twins.xlsx",
+            plain + (relations to plain.getValue(relations).replace("</Relationships>", names.indices.joinToString("", postfix = "</Relationships>") {
+                "<Relationship Id=\"s$it\" Type=\"x/worksheet\" Target=\"worksheets/s$it.xml\"/>"
+            })) + names.indices.associate {
+                "xl/worksheets/s$it.xml" to parts("<row><c t=\"str\"><v>header $it</v></c></row>").getValue("xl/worksheets/sheet1.xml")
+            },
+        )
+        val kit = kit(file)
+
+        val notes = given.map { if (it in names) "" else "another sheet has this name in the file" }
+        assertEquals(
+            "5 sheets, all there are." + given.zip(notes).joinToString("") { (name, note) -> "\n[\"$name\",null,null,\"$note\"]" },
+            kit.call("sheet_list"),
+        )
+        given.forEachIndexed { at, name -> assertContains(kit.read(name), "header $at") }
+        assertEquals(given, SheetFile.open(file).importTo(directory.resolve("twins.db")).map { it.sheet })
+    }
+
+    @Test
     fun `the model lists the sheets, describes one and reads it`() = runBlocking {
         val kit = kit(directory.salesWorkbook())
 

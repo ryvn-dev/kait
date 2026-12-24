@@ -167,7 +167,8 @@ private class SheetReader(private val source: SheetSource, private val maxRows: 
         val page = pageOf(
             source.sheets.map { sheet ->
                 val extent = source.extent(sheet)
-                encoded(listOf(sheet.name, extent?.first, extent?.second, if (sheet.hidden) "hidden" else ""))
+                val notes = listOfNotNull("hidden".takeIf { sheet.hidden }, "another sheet has this name in the file".takeIf { sheet.renamed })
+                encoded(listOf(sheet.name, extent?.first, extent?.second, notes.joinToString("; ")))
             },
             from, maxRows, maxCharacters,
         )

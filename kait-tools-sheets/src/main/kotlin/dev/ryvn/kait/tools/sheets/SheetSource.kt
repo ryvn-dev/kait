@@ -7,7 +7,8 @@ import java.io.Closeable
 import java.nio.file.Files
 import java.nio.file.Path
 
-internal class Sheet(val name: String, val hidden: Boolean, val part: String)
+/** [renamed] says that the file gives this [name], without the number behind it, to an earlier sheet too. */
+internal class Sheet(val name: String, val hidden: Boolean, val part: String, val renamed: Boolean = false)
 
 /** One open file: its sheets and, for each, the rows that hold a value. */
 internal interface SheetSource : Closeable {

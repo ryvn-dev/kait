@@ -132,7 +132,7 @@ public class SheetFile private constructor(private val file: Path, private val l
 /** Experimental: one table that [SheetFile.importTo] wrote. */
 @ExperimentalKaitApi
 public class SheetImport internal constructor(
-    /** The sheet's name in the workbook; `data` for a CSV file. */
+    /** The sheet's name in the workbook, with a number behind it if an earlier sheet has the same; `data` for a CSV file. */
     public val sheet: String,
     /** The table's name in the database. */
     public val table: String,

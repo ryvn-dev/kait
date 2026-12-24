@@ -72,6 +72,10 @@ characters. A second use of a name, whatever its case, gets `_2`. A column
 without a header is `column_` and its position. Names are quoted as well,
 so no header can become SQL. The table of a CSV file is `data`.
 
+Two sheets with exactly one name, which a workbook written by a program
+can have, are told apart before that: the second is `Sales_2` everywhere,
+and `sheet_list` says so in its notes.
+
 ### Types
 
 A column's type comes from all of its rows:

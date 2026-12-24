@@ -141,7 +141,14 @@ internal class Workbook(file: Path, private val budget: Budget) : SheetSource {
             true
         }
         if (!isWorkbook) throw notAWorkbook()
-        found
+        toldApart(found)
+    }
+
+    /** [sheets], where a name that an earlier one has gets the first number behind it that makes it a new one. */
+    private fun toldApart(sheets: List<Sheet>): List<Sheet> {
+        val used = sheets.mapTo(mutableSetOf()) { it.name.lowercase() }
+        val seen = mutableSetOf<String>()
+        return sheets.map { if (seen.add(it.name)) it else Sheet(unusedName(it.name, used), it.hidden, it.part, renamed = true) }
     }
 
     private class Relation(val type: String, val part: String)
