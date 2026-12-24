@@ -73,7 +73,7 @@ private class NewestDesk(store: RunLeases, conversations: ConversationStore, out
 
     companion object {
         /** More than an agent sends its model by default. */
-        const val NOTE_CHARS = 30_000
+        const val NOTE_CHARS = 100_000
     }
 
     /** Two branches under the id of that durable step: their rows are `reserve/x@1` and `reserve/y@1`, the kept keys `reserve@1`. */

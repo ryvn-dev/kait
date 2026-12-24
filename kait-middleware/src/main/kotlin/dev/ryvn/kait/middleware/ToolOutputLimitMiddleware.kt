@@ -19,7 +19,7 @@ public enum class ToolOutputOverflow { Truncate, ErrorResult }
  * call completed stays successful in both modes: its text is truncated (`Truncate`) or replaced (`ErrorResult`) by a
  * notice that the write completed and its output was too large, never an invitation to call it again.
  *
- * An agent cuts at `maxToolOutputChars` without this, 20,000 by default, and its model can read on in what was cut. Add
+ * An agent cuts at `maxToolOutputChars` without this, 80,000 by default, and its model can read on in what was cut. Add
  * this for a smaller limit, one per tool, or an error result; the model cannot read on in what this one cut.
  */
 public fun <C> toolOutputLimitMiddleware(

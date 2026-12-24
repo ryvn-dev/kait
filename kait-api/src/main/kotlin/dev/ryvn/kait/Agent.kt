@@ -61,7 +61,7 @@ public class AgentBuilder<C> internal constructor() {
     public var maxParallelTools: Int = 8
 
     /**
-     * Experimental: the most characters of one tool's output this agent sends its model; default 20,000, null for no limit.
+     * Experimental: the most characters of one tool's output this agent sends its model; default 80,000, null for no limit.
      * Of a longer output the model gets the head, and a sentence that says how long it was and how to read on: with the
      * read tool `read_tool_output`, which the agent offers from then on and which reads the outputs of its own run only. An
      * agent with a tool of that name keeps its own and offers none. Your code gets the first 1,048,576 characters, in
@@ -69,7 +69,7 @@ public class AgentBuilder<C> internal constructor() {
      * the default is not measured: set it to what your model's context leaves for one output.
      */
     @ExperimentalKaitApi
-    public var maxToolOutputChars: Int? = 20_000
+    public var maxToolOutputChars: Int? = 80_000
 
     /**
      * Bound on one whole run; default 120 seconds, null disables it. [Agent.start] and each [Agent.resume] of a turn have

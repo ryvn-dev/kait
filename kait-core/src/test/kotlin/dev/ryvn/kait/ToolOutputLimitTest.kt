@@ -25,7 +25,7 @@ private data class Export(val of: String)
 /** What the model gets of an output that is longer than the agent's limit, and where the rest is. */
 class ToolOutputLimitTest {
     private val alice = Customer("alice")
-    private val lines = (1..5_000).joinToString("\n") { "line $it" }
+    private val lines = (1..20_000).joinToString("\n") { "line $it" }
 
     private fun export(id: String, of: String = "orders"): ToolCall = ToolCall(id, "export_rows", buildJsonObject { put("of", of) })
 
@@ -42,16 +42,16 @@ class ToolOutputLimitTest {
     private fun sent(request: ModelRequest): String = request.messages.filterIsInstance<Message.ToolOutput>().single().text
 
     @Test
-    fun `an agent that sets nothing sends its model the first 20000 characters and says so`() = runBlocking {
-        assertTrue(lines.length > 40_000)
+    fun `an agent that sets nothing sends its model the first 80000 characters and says so`() = runBlocking {
+        assertTrue(lines.length > 160_000)
         val script = TurnScript(calls(export("c1")))
 
         val result = agent(script).invoke("Export", alice)
 
         val text = sent(script.requests.last())
-        assertEquals(lines.take(20_000), text.take(20_000))
-        val sentence = "\n\n[Cut: the tool returned ${lines.length} characters and only the first 20000 are shown."
-        assertTrue(text.drop(20_000).startsWith(sentence), text.drop(20_000))
+        assertEquals(lines.take(80_000), text.take(80_000))
+        val sentence = "\n\n[Cut: the tool returned ${lines.length} characters and only the first 80000 are shown."
+        assertTrue(text.drop(80_000).startsWith(sentence), text.drop(80_000))
         val call = result.toolCalls.single()
         assertEquals(text, call.content?.text)
         assertEquals(lines.length, call.fullLength)
@@ -62,7 +62,7 @@ class ToolOutputLimitTest {
     @Test
     fun `an output as long as the limit is sent as it is`() = runBlocking {
         val script = TurnScript(calls(export("c1")))
-        val output = "x".repeat(20_000)
+        val output = "x".repeat(80_000)
 
         val call = agent(script, output).invoke("Export", alice).toolCalls.single()
 
@@ -149,7 +149,7 @@ class ToolOutputLimitTest {
     fun `the manifest says the limit, and says it when there is none`() {
         fun limits(limit: Int?) = agent(TurnScript(), settings = { maxToolOutputChars = limit }).manifest().getValue("limits").jsonObject
 
-        assertEquals("20000", agent(TurnScript()).manifest().getValue("limits").jsonObject["maxToolOutputChars"].toString())
+        assertEquals("80000", agent(TurnScript()).manifest().getValue("limits").jsonObject["maxToolOutputChars"].toString())
         assertEquals("500", limits(500)["maxToolOutputChars"].toString())
         assertEquals("null", limits(null)["maxToolOutputChars"].toString())
         assertTrue("""{"name":"maxToolOutputChars","scope":"call","max":500}""" in limits(500)["declared"].toString())

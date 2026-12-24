@@ -247,7 +247,7 @@ class ManifestTest {
                     "retries": 0,
                     "modelCallTimeoutSeconds": null,
                     "toolCallTimeoutSeconds": null,
-                    "maxToolOutputChars": 20000,
+                    "maxToolOutputChars": 80000,
                     "declared": [
                         {"name": "maxSteps", "scope": "turn", "max": 8},
                         {"name": "maxParallelTools", "scope": "reply", "max": 8},
@@ -256,7 +256,7 @@ class ManifestTest {
                         {"name": "maxReasks", "scope": "turn", "max": 2},
                         {"name": "cleanupTimeoutSeconds", "scope": "invocation", "max": 10},
                         {"name": "retries", "scope": "call", "max": 0},
-                        {"name": "maxToolOutputChars", "scope": "call", "max": 20000}
+                        {"name": "maxToolOutputChars", "scope": "call", "max": 80000}
                     ]
                 },
                 "stores": {

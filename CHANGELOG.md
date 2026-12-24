@@ -209,7 +209,7 @@ pre-release: the API may change in any 0.x version.
 
 ### Changed
 
-- An agent sends its model at most 20,000 characters of one tool's
+- An agent sends its model at most 80,000 characters of one tool's
   output, where it sent all of it. The model gets the head of a longer
   one and a sentence that says how long it was and how to read on: with
   `read_tool_output`, a read tool the agent offers once it cut an output.
