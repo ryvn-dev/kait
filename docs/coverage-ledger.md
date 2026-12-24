@@ -23,7 +23,7 @@ test file, so the ledger never claims coverage the tree does not have.
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 51 |
 | M | SQL tools: a connection that cannot write, limits on rows, characters and time, paging, tool descriptions, the tools' contract | `kait-tools-sql/src/test` | 38 |
-| N | Code tool: the exact `docker` commands, what a start and a run refuse, the returned tar, stored results, the sweep of leftovers, the tool's contract; against a fake `docker` command | `kait-tools-code/src/test` | 73 |
+| N | Code tool: the exact `docker` commands, what a start and a run refuse, the returned tar, stored results, the sweep of leftovers, the tool's contract, against a fake `docker` command; what a program reaches in a real container, skipped without a daemon | `kait-tools-code/src/test` | 79 |
 
 Sections B, C and D share `kait-core/src/test` (1575 tests)
 and are split by file name rather than by module; `kait-store-jdbc`
@@ -33,7 +33,7 @@ adds 171 tests, of which the PostgreSQL ones only run when
 `gradle/run-records-contract` (43 tests: 12 on the store and 31 on
 the agent's own events), run in both modules, and the
 correctness report tool, `gradle/correctness-report`, has 42 tests of
-its own, 12 of them on the documentation checks and 12 on the API text. The whole tree outside `proofs/` holds 3265 `@Test`
+its own, 12 of them on the documentation checks and 12 on the API text. The whole tree outside `proofs/` holds 3271 `@Test`
 annotations. After each test of the modules that open a store,
 `gradle/run-records-replay` reads back the record of every run the
 test recorded and fails the test when one does not replay
@@ -738,11 +738,23 @@ becomes a fix; the test flips when the behaviour changes.
 - No test in any gate talks to a real provider, a real MCP server or a
   real executor of another framework: they use `FakeModel`, Ktor's test host and mock
   engine, scripted transports and a scripted executor.
-- Containers: no test of `kait-tools-code` that ran for this page started
-  one. Those against the fake `docker` command show what the module asks
-  for and refuses, not what a daemon does with it. The ones that start
-  containers are assumption-skipped where no container can start;
-  `kait-tools-code/docker-tests.sh` runs them on a machine with Docker.
+- Containers: the tests of `kait-tools-code` against the fake `docker`
+  command show what the module asks for and refuses, not what a daemon
+  does with it. The ones that start containers are assumption-skipped
+  where no container can start, and no gate runs them;
+  `kait-tools-code/docker-tests.sh` does, on a machine with Docker. It
+  ran once, on commit 94edcbfd, on Linux (WSL2 kernel 6.18), Docker
+  Engine 29.1.3, systemd cgroup driver, cgroup v2, built-in seccomp
+  profile, not rootless: 19 of the 21 tests that start containers ran
+  and passed. The one for the `runsc` runtime and the one for a rootless
+  or user-namespace daemon did not run, because that daemon had neither.
+  Not run: rootless, user namespaces, `runsc`, Docker Desktop on macOS
+  and Windows, cgroup v1, other container engines. Since that run the
+  script inside the container has changed, `tmpStopsAtSixteenMegabytes`
+  is new, and `programCannotWriteOutsideWork`,
+  `fullWorkSpaceIsAnErrorInsideOnly` and
+  `halfGigabyteOfOutputLeavesJvmHeapFlat` assert more; none of this has
+  run on a daemon yet.
 - PostgreSQL store contracts are assumption-skipped without
   `KAIT_TEST_POSTGRES_URL`, in `preflight` and in the Docker gates of
   RELEASING.md step 3, so a green local run says nothing about them;
