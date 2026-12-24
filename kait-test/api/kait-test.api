@@ -297,6 +297,7 @@ public final class dev/ryvn/kait/test/MoveEvent : java/lang/Enum {
 	public static final field Reject Ldev/ryvn/kait/test/MoveEvent;
 	public static final field Restart Ldev/ryvn/kait/test/MoveEvent;
 	public static final field Stop Ldev/ryvn/kait/test/MoveEvent;
+	public static final field TimePasses Ldev/ryvn/kait/test/MoveEvent;
 	public static final field Unsent Ldev/ryvn/kait/test/MoveEvent;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/test/MoveEvent;
@@ -342,8 +343,8 @@ public final class dev/ryvn/kait/test/ProcessStopped : java/lang/VirtualMachineE
 }
 
 public final class dev/ryvn/kait/test/SearchMovesKt {
-	public static final fun searchMoves (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Ljava/util/Map;IIIIIJLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun searchMoves$default (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Ljava/util/Map;IIIIIJLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun searchMoves-M8JNa8w (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Ljava/util/Map;IIIIIJLjava/util/List;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun searchMoves-M8JNa8w$default (Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Ljava/util/Map;IIIIIJLjava/util/List;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/test/StorePoint : java/lang/Enum {
