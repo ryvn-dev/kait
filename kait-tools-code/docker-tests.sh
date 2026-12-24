@@ -155,10 +155,24 @@ naive_container() {
     return 1
 }
 
+# The JSON docker prints, on one line, is cut with sed and grep: a Go template names Go fields, which are not always the keys.
+json_value() { grep -oE "\"$1\":(\"[^\"]*\"|\\[[^]]*\\]|[^][{},\"]+)" | head -n 1 | sed 's/^"[^"]*"://'; }
+
+# The names under Runtimes, whose values are objects that can hold JSON as text.
+runtime_names() {
+    sed -e 's/\\.//g' -e 's/^.*"Runtimes":{//' -e ':a' -e 's/{[^{}]*}/0/g' -e 'ta' -e 's/}.*$//' | grep -oE '"[^"]*":' | tr -d '":' | one_line
+}
+
 a0() {
-    observed "A0 daemon" "$(docker info --format '{{json .SecurityOptions}} {{.CgroupDriver}} {{.CgroupVersion}} {{.MemoryLimit}} {{.SwapLimit}} {{.PidsLimit}} {{.CpuCfsQuota}} {{.OSType}}' 2>&1 | one_line)"
+    local key info seen=""
+    info=$(docker info --format '{{json .}}' 2>"$WORK/a0.err" | tr -d '\r\n')
+    for key in SecurityOptions CgroupDriver CgroupVersion MemoryLimit SwapLimit PidsLimit CpuCfsQuota OSType Driver DefaultRuntime; do
+        seen="$seen$key=$(printf '%s' "$info" | json_value "$key") "
+    done
+    observed "A0 daemon" "${seen}Runtimes=$(printf '%s' "$info" | runtime_names)"
     echo "versions (client, server): $(docker version --format '{{.Client.Version}} {{.Server.Version}}' 2>&1 | one_line)" | detail
-    echo "host: $(uname -srm); fields above: SecurityOptions CgroupDriver CgroupVersion MemoryLimit SwapLimit PidsLimit CpuCfsQuota OSType" | detail
+    echo "host: $(uname -srm)" | detail
+    detail <"$WORK/a0.err"
 }
 
 a1() {
@@ -336,11 +350,11 @@ a11() {
     docker rm --force --volumes "$name" >/dev/null 2>&1
 }
 
-a12() {
-    local name image status field
-    name="kait-code-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
-    image=$(docker image inspect --format '{{.Id}}' "$IMAGE")
-    NAMED="$NAMED $name"
+# hardened_create <name> <bytes of memory> <script> [flags]: the module's own `docker create` line. Of a flag given twice
+# docker takes the last.
+hardened_create() {
+    local name=$1 memory=$2 script=$3
+    shift 3
     docker create \
         --name "$name" \
         --label dev.ryvn.kait.code=1 \
@@ -367,8 +381,8 @@ a12() {
         --cap-drop ALL \
         --security-opt no-new-privileges \
         --security-opt seccomp=builtin \
-        --memory 536870912 \
-        --memory-swap 536870912 \
+        --memory "$memory" \
+        --memory-swap "$memory" \
         --pids-limit 64 \
         --cpus 1 \
         --ulimit nofile=256:256 \
@@ -379,7 +393,15 @@ a12() {
         --log-driver none \
         --interactive \
         --entrypoint /bin/sh \
-        "$image" -c true kait-code 30 >"$WORK/a12.out" 2>"$WORK/a12.err"
+        "$@" \
+        "$(docker image inspect --format '{{.Id}}' "$IMAGE")" -c "$script" kait-code 30
+}
+
+a12() {
+    local name status field
+    name="kait-code-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+    NAMED="$NAMED $name"
+    hardened_create "$name" 536870912 true >"$WORK/a12.out" 2>"$WORK/a12.err"
     status=$?
     observed "A12 hardenedCreateLineIsAccepted" "docker create exit $status, stdout: $(one_line <"$WORK/a12.out"), stderr: $(if [ -s "$WORK/a12.err" ]; then one_line <"$WORK/a12.err"; else echo empty; fi)"
     if [ "$status" -eq 0 ]; then
