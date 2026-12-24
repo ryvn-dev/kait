@@ -96,9 +96,10 @@ class VerifyWritesTest {
         val report = search({ Payouts(store, system) }, scenario = payouts)
 
         assertFalse(report.failed, report.text)
-        assertTrue(report.text.startsWith("verifyWrites: no counterexample found in "), report.text)
+        assertContains(report.text, "\nverifyWrites: no counterexample found in ")
         for (kind in FaultKind.entries - FaultKind.KeyOver) assertContains(report.text, " x ${kind.id}: ")
-        assertContains(report.text.take(1500), "with two faults, seed 0")
+        // The rows of what is not established come first; the counts stand on the first screen after them.
+        assertContains(report.text.substringAfter("\nverifyWrites: ").take(1500), "with two faults, seed 0")
         // The payout is not made where the approval expired or the call never arrived, and nowhere else.
         assertContains(
             report.text,
@@ -203,7 +204,8 @@ class VerifyWritesTest {
         val kept = search({ PayoutsPayingAgain(store, system) }, keyLifetime = Duration.INFINITE, scenario = payouts)
 
         assertFalse(kept.failed, kept.text)
-        assertFalse("key-over" in kept.text, kept.text)
+        // No history lets the clock pass the lifetime; the row about a lifetime the configuration does not declare still names the fault.
+        assertFalse(" x key-over" in kept.text || "key-over@" in kept.text, kept.text)
         val again = search({ PayoutsPayingAgain(store, system) }, keyLifetime = Duration.INFINITE, replay = listOf("again-later@approve#1"), budget = 0, scenario = payouts)
         assertFalse(again.failed, again.text)
         assertContains(again.text, "1d pass, and the caller who got the answer asks once more")

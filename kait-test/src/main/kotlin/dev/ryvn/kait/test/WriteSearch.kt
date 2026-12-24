@@ -11,7 +11,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /** What a search came to: [text] is for the screen, and [failed] says whether it holds a counterexample or a usage error. */
-internal class SearchReport(val failed: Boolean, val text: String, val histories: Int)
+/** [searched] is what a search without a counterexample covered, for the baseline. */
+internal class SearchReport(val failed: Boolean, val text: String, val histories: Int, val searched: Searched? = null)
 
 /**
  * Searches the histories of [plan] breadth first: [replay], the one without a fault, every one with one fault, then those
@@ -37,6 +38,7 @@ internal class WriteSearch<A>(
     private var more: HistoryResult? = null
     private val replayed = mutableListOf<HistoryResult>()
     private val notReached = mutableListOf<String>()
+    private var cleanConfigurations: Configurations? = null
 
     suspend fun run(): SearchReport {
         val planned = replay.map { PlannedFault.parseAll(it) }
@@ -44,6 +46,7 @@ internal class WriteSearch<A>(
         virtualTime = delaysAreSkipped()
 
         val clean = history(emptyList(), null)
+        cleanConfigurations = clean.configurations
         clean.misuse?.let { return unusable(it) }
         clean.broken?.let { return counterexample(listOf(clean), "The search ended at this history.") }
         unusableScenario(clean)?.let { return unusable(it) }
@@ -192,14 +195,16 @@ internal class WriteSearch<A>(
                 appendLine("Also broken, each with its shortest history:")
                 others.forEach { appendLine("  - ${it.broken!!.rule}: ${id(it)}") }
             }
+            established(found.first()).forEach { appendLine(it) }
             appendLine(searched)
-            append(notSearched(null))
+            append(notSearchedText(null))
         }
         return SearchReport(true, text, histories)
     }
 
     private fun passed(clean: HistoryResult, singles: Int, allSingles: Int, pairs: Int, allPairs: Int): SearchReport {
         val text = buildString {
+            established(clean).forEach { appendLine(it) }
             if (budget == 0) {
                 appendLine("verifyWrites: no counterexample in the ${replay.size} replayed ${if (replay.size == 1) "history" else "histories"}. Nothing was searched (budget = 0).")
                 for (history in replayed) appendHistory(history, history.steps)
@@ -228,9 +233,14 @@ internal class WriteSearch<A>(
             if (clean.effectsOutsideWrites > 0) {
                 appendLine("${clean.effectsOutsideWrites} effects came from outside any stored write; only their number and their keys were checked.")
             }
-            append(notSearched((allSingles - singles) to (allPairs - pairs)))
+            append(notSearchedText((allSingles - singles) to (allPairs - pairs)))
         }
-        return SearchReport(false, text, histories)
+        val rules = if (budget == 0) emptyList() else WriteRules.all.filter { it != WriteRules.EVERY_CALL_ENDS || FaultKind.Hang in kinds } + plan.invariants.map { it.rule }
+        val covered = Searched(
+            clean.configurations?.documents, clean.configurations?.unread, rules.distinct(), kinds.keys.sorted().map { it.id },
+            1 + replay.size + singles + pairs, seed, notSearched((allSingles - singles) to (allPairs - pairs)),
+        )
+        return SearchReport(false, text, histories, covered)
     }
 
     private fun StringBuilder.appendHistory(result: HistoryResult, steps: List<String>) {
@@ -240,21 +250,30 @@ internal class WriteSearch<A>(
 
     private fun id(result: HistoryResult): String = if (result.faults.isEmpty()) "no fault" else result.faults.joinToString(" + ")
 
-    private fun notSearched(left: Pair<Int, Int>?): String = buildString {
-        appendLine("Not searched:")
-        if (left != null && left.first > 0 && budget > 0) appendLine("  - ${left.first} histories with one fault, beyond budget = $budget")
+    /** The first lines of a report: what the application's configuration leaves open, read from the history without a fault. */
+    private fun established(from: HistoryResult): List<String> {
+        val read = from.configurations ?: cleanConfigurations ?: return emptyList()
+        return notEstablishedLines(read.documents, read.unread)
+    }
+
+    private fun notSearchedText(left: Pair<Int, Int>?): String =
+        "Not searched:\n" + notSearched(left).joinToString("\n") { "  - $it" }
+
+    private fun notSearched(left: Pair<Int, Int>?): List<String> = buildList {
+        if (left != null && left.first > 0 && budget > 0) add("${left.first} histories with one fault, beyond budget = $budget")
         if (left != null && left.second > 0) {
-            appendLine(
-                "  - ${left.second} histories with two faults, " +
+            add(
+                "${left.second} histories with two faults, " +
                     if (endedEarly) "as $realTimeLimit were over: delays really wait in runBlocking; run the test in runTest" else "beyond budget = $budget",
             )
         }
-        appendLine("  - three faults or more in one history")
-        if (!virtualTime) appendLine("  - an outside call that is never answered; run the test in runTest for that")
-        appendLine("  - a real kill of the process: here finally blocks still run")
-        appendLine("  - two processes, or two calls, at the same time")
-        appendLine("  - an outside call that takes effect later than 60 seconds, or after the lease of its write")
-        append("  - faults of other systems than the store and `system`, such as the application's own database")
+        add("three faults or more in one history")
+        if (!virtualTime) add("an outside call that is never answered; run the test in runTest for that")
+        add("a real kill of the process: here finally blocks still run")
+        add("two processes, or two calls, at the same time")
+        add("an outside call that takes effect later than 60 seconds, or after the lease of its write")
+        add("faults of other systems than the store and `system`, such as the application's own database")
+        add(LAMBDAS_NOT_EXAMINED)
     }
 
     private companion object {

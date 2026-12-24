@@ -163,6 +163,18 @@ pre-release: the API may change in any 0.x version.
   the broken rule, the history as numbered steps and an id to replay it;
   both a failure and a pass list what was not searched.
   [docs/guide/verify.md](docs/guide/verify.md) has the test to copy.
+- The report of `verifyWrites` begins with what the application's
+  configuration leaves open, the rows of `notEstablished` that its runs
+  recorded, before what was searched. `baseline(Path.of("kait-verify.json"))`
+  in the scenario keeps what a search covered in a file: it is written
+  when `KAIT_VERIFY_BASELINE` is `write`, and compared otherwise. The test
+  then fails when a rule or a fault is no longer searched or the
+  configuration changed, and names each change by its kind (capability
+  boundary, execution policy, execution model, state ownership,
+  configuration) and its place. A missing file fails only with
+  `KAIT_VERIFY_BASELINE=require`; one of a newer version is refused
+  (KAIT-E256). Code inside lambdas is not in the file.
+  [Keep what was searched as a file](docs/guide/verify.md#keep-what-was-searched-as-a-file).
 - `kait-test` can stop a turn that writes and restart it (all
   experimental). `CrashTest.atEveryPoint` runs a scenario once for each
   change its run stores, stops the process before or after that change or

@@ -10,6 +10,7 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import dev.ryvn.kait.test.verifyWrites
 import kotlinx.coroutines.test.runTest
+import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertTrue
 
@@ -47,6 +48,18 @@ class PayoutsTest {
             call("approve") { it.approve("p1", by = "ann") }
             recover { it.recover() }
             invariant("at most one payout is made") { assertTrue(system.effects.size <= 1) }
+        }
+        // endregion
+    }
+
+    @Test
+    fun `what the search covers is kept as a file`() = runTest {
+        // region baseline
+        verifyWrites(createStore = { clock -> InMemoryExecutionStore(clock = clock) }, app = { payouts() }) {
+            call("request") { it.request("p1") }
+            call("approve") { it.approve("p1", by = "ann") }
+            recover { it.recover() }
+            baseline(Path.of("kait-verify.json")) // compared when the file is there; written on request
         }
         // endregion
     }

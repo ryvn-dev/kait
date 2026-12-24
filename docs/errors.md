@@ -825,6 +825,15 @@ them forwards `decideApproval(runId, approvalId, approved, decidedBy, note, argu
 inner` forwards it once it is compiled against this version. In a store of your own, write the note in the change that
 records the decision.
 
+### KAIT-E256
+
+The file given to `baseline` of `verifyWrites` is a baseline of a newer version than this kait-test reads, or is no
+baseline; it was not compared and not written over (`KaitConfigurationException`, kait-test, experimental).
+
+**What to do:** For a newer version, use the `kait-test` that wrote the file or a newer one. To go back to this one,
+delete the file and write it again: run the test once with `KAIT_VERIFY_BASELINE=write`. For a file that is no baseline,
+pass the path of the baseline ([Keep what was searched as a file](guide/verify.md#keep-what-was-searched-as-a-file)).
+
 ### KAIT-E260
 
 The embedding store given to `LangChain4jDocumentIndex` refused a metadata filter or returned a segment outside it, so

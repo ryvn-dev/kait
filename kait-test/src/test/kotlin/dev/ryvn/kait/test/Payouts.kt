@@ -2,6 +2,7 @@
 
 package dev.ryvn.kait.test
 
+import dev.ryvn.kait.AgentBuilder
 import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
@@ -33,16 +34,24 @@ internal class Payout(val id: String)
  * lease is over; only then it asks the outside system, which has nothing in flight any more by then. The subclasses below
  * each hold one fault.
  */
-internal open class Payouts(protected val store: ExecutionStore, protected val system: CountingSystem) {
+internal open class Payouts(
+    protected val store: ExecutionStore,
+    protected val system: CountingSystem,
+    /** The description of the tool, and what else the agent is set up with before and after its own tool. */
+    private val description: String = "Pays a payout",
+    private val first: AgentBuilder<Unit>.() -> Unit = {},
+    private val last: AgentBuilder<Unit>.() -> Unit = {},
+) {
     private val owner = TurnOwner(principal = "shop", tenant = "acme")
 
     val agent: SimpleAgent = createAgent {
         model = FakeModel.byRound(FakeStep.toolCall("pay", """{"id":"p1"}"""), FakeStep.reply("Done."))
         executionStore = store
+        first()
         tools {
             writeTool<Payout>(
                 "pay",
-                "Pays a payout",
+                description,
                 allow = { _, _ -> ToolDecision.Allow },
                 idempotencyKey = { payout, _ -> "pay-${payout.id}" },
                 approval = requireApproval(
@@ -54,6 +63,7 @@ internal open class Payouts(protected val store: ExecutionStore, protected val s
                 ),
             ) { _, _, key -> pay(key) }
         }
+        last()
     }
 
     protected open suspend fun pay(key: String): String = system.act(key, "paid")

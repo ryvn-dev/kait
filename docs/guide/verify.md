@@ -106,6 +106,84 @@ A history names its faults by the event they come at: `late@act#1` is the first 
 second start of a write, `again@approve#1` the first `approve`. It stays valid until the scenario no longer has that
 event. Then the test fails and says so.
 
+## What the report begins with
+
+A report begins with what the configuration of your application leaves open, before it says what was searched. Nothing is
+passed for this: the search reads the configuration that the runs of the scenario recorded in the store. These are the
+rows of `notEstablished` in the [agent manifest](tools.md#error-codes-and-the-agent-manifest), a line each:
+
+```text
+Not established for this application, by its configuration; the list sees names and settings, never code:
+  - write-end-needs-a-person (cannotBeVerified), pay: When one of these writes is cut off, nothing here can tell
+    whether it took effect. [...] A history with lost, late or stop-in-flight can show it.
+  - key-lifetime (cannotBeVerified), pay: A repeat of these writes has no second effect only while the outside system
+    remembers the idempotency key. [...] A history with key-over or again-later can show it.
+  - recorded-results-are-readable (takenOver), pay: The results of approved calls stay in the execution store. [...]
+  - outside-the-agent (lost): A call that goes around the agent has none of its restrictions, middleware, limits,
+    steps, records and approvals, and no manifest shows it: [...]
+verifyWrites: no counterexample found in 848 histories of these kinds:
+```
+
+A row has its id, the word of its class (`takenOver`, `weaker`, `cannotBeVerified` or `lost`), the tools, middleware or
+store it is about, a sentence, and the faults of the search that can show it, when there are any. A pass says nothing
+about a row. With a counterexample the rows come after its history. A store that keeps no run records has no
+configuration to read, and the first line says so.
+
+## Keep what was searched as a file
+
+A search covers the rules it checked, with the faults it tried, for one configuration. Later somebody takes an
+`invariant` out, or removes an approval from a tool, and the test still passes. One line in the scenario keeps what the
+search covered in a file, and the test fails when that no longer matches:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#baseline -->
+```kotlin
+verifyWrites(createStore = { clock -> InMemoryExecutionStore(clock = clock) }, app = { payouts() }) {
+    call("request") { it.request("p1") }
+    call("approve") { it.approve("p1", by = "ann") }
+    recover { it.recover() }
+    baseline(Path.of("kait-verify.json")) // compared when the file is there; written on request
+}
+```
+
+**Write it.** Run the test once with the environment variable `KAIT_VERIFY_BASELINE=write`, and commit the file. It is
+written at no other time. A relative path is taken from the directory the test runs in, with Gradle the project's.
+
+**In CI.** Nothing more is needed: with the file there, a search without a counterexample compares with it. A file that
+is not there is no failure, and the report says how to write one. Set `KAIT_VERIFY_BASELINE=require` in CI to fail then
+too.
+
+The test fails when a rule, or a fault of a rule, is no longer searched, and when the configuration changed. Each
+change is named by its kind and its place in the file:
+
+```text
+verifyWrites: the baseline at kait-verify.json no longer matches, in 2 places:
+  execution policy: tools[pay].approval was removed; it was {"conditional":false,"counts":"call","editable":false,[...]
+  no longer searched: searched["at most one payout is made"]
+What to do: if a change is meant, accept it: run this test once with KAIT_VERIFY_BASELINE=write and commit
+kait-verify.json. If it is not, undo it.
+```
+
+| Kind | What changed |
+|---|---|
+| capability boundary | a tool was added or removed, or its `writes` or `parameters` |
+| execution policy | a tool's `approval`, `allow`, `idempotencyKey`, `keyLifetimeSeconds` or `retryMaxAttempts`, the `restrictions`, or a limit under `limits.declared` |
+| execution model | a tool's `origin`, `delegatesTo` or `parallel`, or the `middleware` and its order |
+| state ownership | anything under `stores` |
+| configuration | anything else: the other `limits`, time limits, descriptions, the `model` |
+| no longer searched | a rule that left the search, or a fault that is no longer tried for it |
+
+What is no change: another order of the tools, another version of Kait, another number of histories, and a rule or a
+fault that the search has in addition. The report says when the file lacks something that is searched now.
+
+The file is JSON with a version of its own, `"kaitBaseline": 1`: the `configuration`, which is the agent's manifest as
+the first run recorded it; `searched`, with `rule`, `faults`, `histories` and `seed` for each rule; and `notSearched`.
+An application with several agents has the others under `otherConfigurations`. A file of a newer version than your
+`kait-test` reads, or one that is no baseline, is refused with [KAIT-E256](../errors.md#kait-e256) and left as it is.
+
+The file holds names and settings. The code inside a handler, an `allow` rule or a key function is not in it, so a
+change there passes; the list "Not searched" says so each time. With `budget = 0` nothing is searched, and the file is
+neither compared nor written.
+
 ## A recovery that passes
 
 The hard part is the write whose outcome is unknown. The outside system may still be working on it, so its "not found" is

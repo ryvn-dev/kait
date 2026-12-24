@@ -2,6 +2,7 @@ package dev.ryvn.kait.test
 
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import java.nio.file.Path
 import java.time.Clock
 import kotlin.time.Duration
 
@@ -75,6 +76,22 @@ public suspend fun <A> verifyWrites(
     seed: Long = 0,
     scenario: WriteScenario<A>.() -> Unit,
 ) {
+    verifyWritesIn(null, createStore, app, keyLifetime, replay, budget, seed, ::println, scenario)
+}
+
+/** [verifyWrites] with [mode] in place of what its environment variable says, when given, and [print] in place of the standard output. */
+@OptIn(ExperimentalKaitApi::class)
+internal suspend fun <A> verifyWritesIn(
+    mode: BaselineMode?,
+    createStore: suspend (clock: Clock) -> ExecutionStore,
+    app: suspend CrashTest.Process.() -> A,
+    keyLifetime: Duration? = null,
+    replay: List<String> = emptyList(),
+    budget: Int = 1000,
+    seed: Long = 0,
+    print: (String) -> Unit = ::println,
+    scenario: WriteScenario<A>.() -> Unit,
+) {
     require(keyLifetime == null || keyLifetime.isPositive()) {
         "keyLifetime is $keyLifetime. Pass how long the outside system drops a repeated key, such as 24.hours, " +
             "Duration.INFINITE when it keeps a key for ever, or leave it out."
@@ -83,7 +100,8 @@ public suspend fun <A> verifyWrites(
     val plan = WriteScenario<A>().apply(scenario).plan(createStore, app, keyLifetime)
     val report = WriteSearch(plan, replay, budget, seed).run()
     if (report.failed) throw AssertionError(report.text)
-    println(report.text)
+    print(report.text)
+    plan.baseline?.let { print(checkBaseline(it, mode ?: baselineMode(System.getenv(BASELINE_VARIABLE)), report.searched!!)) }
 }
 
 /** The scenario of [verifyWrites]: what callers do, what the application does when it comes up, and rules of your own. */
@@ -93,6 +111,7 @@ public class WriteScenario<A> internal constructor() {
     private val invariants = mutableListOf<WritePlan.Invariant<A>>()
     private var recover: WritePlan.Call<A>? = null
     private val repeatable = mutableSetOf<String>()
+    private var baseline: Path? = null
 
     /**
      * One thing a caller, or an approver, asks of the application, such as an HTTP request. Calls are made in order. One
@@ -145,6 +164,26 @@ public class WriteScenario<A> internal constructor() {
         repeatable += name
     }
 
+    /**
+     * Keeps what this search covers in the file [file], such as `Path.of("kait-verify.json")`, for a later run to compare
+     * with: the configuration that the runs of the scenario recorded, the rules that were searched with their faults, and
+     * what was not searched. Commit the file. A relative path is taken from the directory the test runs in.
+     *
+     * The file is written only when the environment variable `KAIT_VERIFY_BASELINE` is `write`. Otherwise a search
+     * without a counterexample compares with it and throws AssertionError when a rule or a fault of a rule is no longer
+     * searched, or the configuration changed: each change is named by its kind and its place, such as
+     * `execution policy: tools[pay].approval`, with what to do. A file that is not there is no failure, unless the
+     * variable is `require`. Another order of the tools is no change, and neither is another version of Kait.
+     *
+     * It compares what the configuration says: names and settings. The code of a handler, a rule or a key function is
+     * not in it, so a change there passes. A file of a newer version than this library reads, or one that is no baseline,
+     * throws KaitConfigurationException KAIT-E256 and is left as it is.
+     */
+    public fun baseline(file: Path) {
+        require(baseline == null) { "baseline(...) is there twice. Keep one file for one verifyWrites call." }
+        baseline = file
+    }
+
     internal fun plan(
         createStore: suspend (Clock) -> ExecutionStore,
         app: suspend CrashTest.Process.() -> A,
@@ -153,7 +192,7 @@ public class WriteScenario<A> internal constructor() {
         require(calls.isNotEmpty()) {
             "verifyWrites got no call. Say what a caller does: verifyWrites(...) { call(\"request\") { it.request(\"p1\") } }."
         }
-        return WritePlan(createStore, app, keyLifetime, calls.toList(), recover, invariants.toList(), repeatable.toSet())
+        return WritePlan(createStore, app, keyLifetime, calls.toList(), recover, invariants.toList(), repeatable.toSet(), baseline)
     }
 
     private companion object {
