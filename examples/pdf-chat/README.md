@@ -26,22 +26,19 @@ these three about a file of 400 pages, and each answer cites its pages:
 ## A long conversation
 
 `LongPdfChatTest` builds a file of 400 pages, each with one fact of its own, and asks 30 questions in one conversation,
-each about another page. Every answer names its page, and a page that an earlier turn's search returned is still caught
-when no search of the current turn returned it.
+each about another page. Every answer names its page.
 
-| Turn | Characters in the model request |
-|---|---|
-| 1 | 11,003 |
-| 10 | 62,089 |
-| 20 | 118,847 |
-| 26 to 30 | 152,898 to 152,902 |
+Each turn's search result stays in the conversation, so every later request carries it again. The example bounds that
+with `InMemoryCheckpointer(maxMessages = 20)`: a request carries the search results of the five turns before it, each at
+most 8,000 characters, and stops growing at turn 6.
 
-> **Warning:** Each turn's search result stays in the conversation, so every later request carries it again. The request
-> stops growing at turn 26 only because `InMemoryCheckpointer` keeps the last 100 messages. A store that keeps every
-> message, as `JdbcConversationStore` does by default, sets no such end.
+> **Warning:** The cost is that the model reads nothing of a turn older than those five, its question and its answer
+> included, and the stored conversation no longer holds it. An answer that cites a page from a search result that has
+> left the conversation is refused, as any page is that no search of the current turn returned.
 
-For a long chat, set the store's `maxMessages`, or add `summarizationMiddleware`
-([Long conversations](../../docs/production.md#long-conversations)).
+A store that keeps every message, as `JdbcConversationStore` does by default, sets no such bound: pass its
+`maxMessages`. To keep a summary of the older turns instead, at the price of a model call, add
+`summarizationMiddleware` ([Long conversations](../../docs/production.md#long-conversations)).
 
 The rules, the limits and what the text of a PDF can look like: [`kait-rag-pdf`](../../kait-rag-pdf/README.md). It and
 `kait-rag` are experimental, and on Maven Central after 0.2.0-alpha.2.

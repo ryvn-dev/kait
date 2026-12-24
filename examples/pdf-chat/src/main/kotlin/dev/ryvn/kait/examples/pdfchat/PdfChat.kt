@@ -33,7 +33,8 @@ class CheckedAnswer(val text: String, val sources: List<Source>)
 class PdfChat(model: ChatModel) {
     private val index = InMemoryDocumentIndex()
     private val search = index.withPagesWithoutText()
-    private val history = InMemoryCheckpointer()
+    // Every request carries the search results of the turns before it, so the conversation keeps its last 20 messages.
+    private val history = InMemoryCheckpointer(maxMessages = 20)
     private val agent = createAgent<User> {
         this.model = model
         checkpointer = history

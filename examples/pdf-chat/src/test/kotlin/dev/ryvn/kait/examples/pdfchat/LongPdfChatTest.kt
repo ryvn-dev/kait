@@ -120,23 +120,28 @@ class LongPdfChatTest {
         assertEquals(30, closing.size)
         val sizes = closing.map { it.characters() }
         println("B LongPdfChatTest: OBSERVED indexing $PAGES pages took $indexing, 30 turns took $asking; request characters " +
-            listOf(1, 10, 20, 26, 27, 30).joinToString { "turn $it: ${sizes[it - 1]}" } + "; tool outputs in request 30: " +
+            listOf(1, 5, 6, 10, 20, 30).joinToString { "turn $it: ${sizes[it - 1]}" } + "; tool outputs in request 30: " +
             closing.last().messages.filterIsInstance<Message.ToolOutput>().size)
         answers.forEachIndexed { at, answer ->
             assertEquals(listOf("manual.pdf, page ${pages[at]}"), answer.sources.map { "${it.documentId}, ${it.locator}" }, "question ${at + 1}")
         }
 
-        // A page the first turn's search returned is in the conversation, but no tool returned it in this run.
+        // What bounds the request: the example's checkpointer keeps the last 20 messages, which is five earlier turns of four
+        // messages, so a request holds at most 6 search results of at most 8,000 characters (searchTools' maxChars).
+        // The bound is those plus 12,000 for the prompt, the tools, the schema, the questions and the answers.
+        assertEquals(6, closing.last().messages.filterIsInstance<Message.ToolOutput>().size)
+        assertTrue(sizes.max() < REQUEST_BOUND, "the largest request has ${sizes.max()} characters")
+        assertTrue(sizes[29] - sizes[5] < 2_000, "requests 6 to 30 grew: ${sizes.subList(5, 30)}")
+
+        // The first turn's search result has left the conversation, and no tool returned its page in this run.
+        val firstResult = closing.first().messages.filterIsInstance<Message.ToolOutput>().single().text
         firstCitation = """{"passageId":"${answers.first().sources.single().passageId}","locator":"page ${pages.first()}"}"""
         val refused = assertFailsWith<IllegalStateException> { chat.ask("Again: what is the service code of ${unit(pages.first())}?", ann, "chat-1") }
         assertContains(refused.message!!, "page ${pages.first()}")
-
-        // What bounds the request: the example's InMemoryCheckpointer keeps the last 100 messages, which is 25 earlier turns
-        // of four messages, so a request holds at most 26 search results of at most 8,000 characters (searchTools' maxChars).
-        // The bound is those plus 12,000 for the prompt, the tools, the schema, the questions and the answers.
-        assertEquals(26, closing.last().messages.filterIsInstance<Message.ToolOutput>().size)
-        assertTrue(sizes.last() < REQUEST_BOUND, "request 30 has ${sizes.last()} characters")
-        assertTrue(sizes[29] - sizes[26] < 2_000, "requests 27 to 30 grew: ${sizes.subList(26, 30)}")
+        val again = model.requests.last()
+        assertContains(again.question(), "Again")
+        assertEquals(5, again.messages.filterIsInstance<Message.ToolOutput>().size)
+        assertTrue(again.messages.none { it is Message.ToolOutput && it.text == firstResult }, "the first search result is still sent")
     }
 
     private fun Message.ToolOutput.json() = Json.parseToJsonElement(text).jsonObject
@@ -233,7 +238,7 @@ class LongPdfChatTest {
 
     private companion object {
         const val PAGES = 400
-        const val REQUEST_BOUND = 26 * 8_000 + 12_000
+        const val REQUEST_BOUND = 6 * 8_000 + 12_000
         const val FILLER = "This line is the same on every page of the manual and says nothing about any single unit at all."
     }
 }

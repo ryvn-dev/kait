@@ -121,7 +121,7 @@ shows today; a test with a fake stands in where a gate has no daemon or no model
 | | Scenario | Tests | State today |
 |---|---|---|---|
 | A | A user uploads a workbook; it is stored; the assistant answers questions with read-only SQL it writes, and returns a chart drawn by code it writes. A restart loses nothing that was reported done. | `SheetChatTest`, `SheetChatRestartTest` (`examples/sheet-chat`), `SheetChartTest` (kait-tools-code) | Passes with a scripted model. The chart step runs against a fake `docker` command; `DockerSheetChartTest` draws a real chart and no gate runs it. |
-| B | A user uploads a PDF of 400 pages and asks 30 questions in one conversation; every answer names the page it came from. | `PdfChatTest`, `LongPdfChatTest` (`examples/pdf-chat`) | Passes with a scripted model. The model request grows with every turn until the history store's limit on messages ends it. |
+| B | A user uploads a PDF of 400 pages and asks 30 questions in one conversation; every answer names the page it came from. | `PdfChatTest`, `LongPdfChatTest` (`examples/pdf-chat`) | Passes with a scripted model. The example keeps the last 20 messages of a conversation, so the model request stops growing at turn 6. |
 
 ### Scenario A
 
@@ -133,11 +133,13 @@ the process was killed. Not shown: a machine that loses power, and what a real m
 
 ### Scenario B
 
-On a file of 400 pages the 30th answer names its page, and a citation of a page that only an earlier turn's search
-returned is refused. The model request has 8,121 characters in turn 1 and 150,016 in turn 30. Each turn adds about
-5,700, the search result it read, until turn 26: the example's `InMemoryCheckpointer` keeps 100 messages, so a request
-carries the results of 25 earlier turns. Nothing drops a search result because it is old or large, and a store that
-keeps every message sets no end. Not shown: what a real model answers, and a real embedding index.
+On a file of 400 pages the 30th answer names its page, and a citation of a page whose search result has left the
+conversation is refused. The example keeps the last 20 messages of a conversation, `InMemoryCheckpointer(maxMessages =
+20)`, so a request carries the search results of five earlier turns, each about 5,700 characters, and stops growing at
+turn 6. The cost is that the model reads nothing of an older turn, its
+question and answer included. Without that setting the request grows with every turn. Nothing drops a search
+result because it is old or large, and a store that keeps every message sets no end. Not shown: what a real model
+answers, and a real embedding index.
 
 ## Run the tests
 
