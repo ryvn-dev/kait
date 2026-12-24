@@ -111,6 +111,12 @@ pre-release: the API may change in any 0.x version.
   took Kotlin 2.4 or newer. Kotlin 2.2.0 cannot read the SDK's
   kotlin-stdlib 2.4.21 and kotlinx-serialization 1.12.0, so the oldest
   consumer Kotlin of the other modules does not hold for this one.
+- A call of an imported MCP tool after the client's connection has
+  closed ends as any lost call does: a read fails with KAIT-E104 and
+  `MCP error -32000: "Not connected"`, a write ends as an unknown
+  outcome (KAIT-E123) with the same words. Before, the MCP SDK's
+  `IllegalStateException` came through as it was, and the model read
+  only that the tool failed.
 - `mcpTools` and `pinnedMcpTools` ask for the first page of a server's
   tools with empty `params`, where they sent none. A server on MCP
   Kotlin SDK 0.2.0 or 0.3.0 answers a `tools/list` without `params` with

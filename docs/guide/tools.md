@@ -668,6 +668,18 @@ another limit on each call; the agent's `timeout` still bounds the
 whole run. A write that runs over ends as an unknown outcome
 (KAIT-E123), since the server may still carry it out.
 
+Set `callTimeout` on an import over streamable HTTP. A server that
+dies in the middle of a call is not always noticed at once there: in a
+trial on one machine, a server built on the Python MCP SDK and killed
+mid-call was noticed only when the SDK's 60 seconds ran out, where over
+stdio the call ended within a second.
+
+A call made after the connection is gone ends like a call that was
+lost on the way: a read fails with the MCP error (KAIT-E104), a write
+ends as an unknown outcome (KAIT-E123). Over stdio the error is
+`-32000: "Not connected"`; over HTTP it is the transport's own, such as
+`-32603` with "Connection refused".
+
 Export works the other way:
 `server.kaitTools(context) { readTool(...); writeTool(...) }`
 registers the same gated tools on an MCP `Server`, and a denied
