@@ -369,7 +369,8 @@ touches real writes must pass the core safety contracts first.
 On the roadmap, not shipped (do not generate code using them yet):
 
 - ready-made strategies (plan-and-execute, reflection, supervisor) beyond the built-in loop and `readChildren`, which is
-  experimental ([Ask several, keep n](ask-several.md))
+  experimental ([Ask several, keep n](ask-several.md)); a plan is a loop of your own over the experimental `turnStep`
+  ([Run a plan](run-a-plan.md))
 - memory components
 - retrieval beyond the experimental `kait-rag`
 - a recipe registry

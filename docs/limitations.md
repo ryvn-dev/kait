@@ -52,9 +52,11 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   [child agent](guide/delegation.md) at a time and the experimental
   `readChildren` of `kait-strategies`, whose branches only
   read ([Ask several, keep n](guide/ask-several.md)). A plan of several
-  turns that you write by hand in a run scope does not keep its
-  position: an approval between two entries ends it
-  (`HandWrittenPlanTest`, with the disabled test of the intended form).
+  turns is a loop you write in a run scope, with the experimental
+  `turnStep` for each turn ([Run a plan](guide/run-a-plan.md)): there is
+  no planner and no plan type, its steps run one after another, and its
+  turns' events reach no stream. A plan written with `start` and
+  `resume` instead does not keep its position (`HandWrittenPlanTest`).
 - In `invoke` and `stream`, tool approval is a synchronous decision
   inside the run: they cannot pause for a human, and refuse a step
   that calls a tool declared with `requireApproval` (KAIT-E135). The

@@ -30,5 +30,8 @@ The page to read is [Ask several, keep n](../docs/guide/ask-several.md): the rec
 rules. The cases are in `src/test`: `ReadChildrenCases` runs on the in-memory store, on SQLite and, when
 `KAIT_TEST_POSTGRES_URL` is set, on PostgreSQL.
 
+A plan whose steps write or wait for a person is a loop over `turnStep`, which is on the run scope and not in this
+module: [Run a plan](../docs/guide/run-a-plan.md). Its cases are here too, in `TurnStepCases`, on the same stores.
+
 Fixed numbers, neither measured: at most 16 branches in one call, and 10 seconds of waiting for a cancelled branch
 to end.

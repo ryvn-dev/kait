@@ -781,7 +781,10 @@ run is old enough. A child agent's run is a run of its own, whose id
 starts with `kait:child:` and whose state names the run above it as
 `child.parentId`: a finished one goes the same way once the run above it
 is finished, and one still waiting has to be finished first, or its
-history stays.
+history stays. The turn of a `turnStep` is such a run too: decide on it
+with `decide` and the run id of the returned turn, and go on by opening
+the scope again. A `resume` with its run id throws KAIT-E255
+([Run a plan](guide/run-a-plan.md)).
 
 Content parts of your own `ContentPart` types do not survive a pause:
 the history is stored as JSON, and a resumed turn reads such a part
