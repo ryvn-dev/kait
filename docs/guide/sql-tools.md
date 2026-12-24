@@ -3,20 +3,11 @@
 `kait-tools-sql` (experimental) lets the model read a SQLite database
 through three tools: list the tables, describe one, run a SELECT.
 
-- It cannot write. The connection is opened read-only, and Kait tries a write on it before every use. The text of a
-  query is never searched for forbidden words.
-- Your application picks the database from the run's context, on every call. The model cannot name one.
-- The model can read every row of that database. Which rows a user may see is your rule: give each tenant a file of its
-  own.
-- Every call has limits: 100 rows, 20,000 characters, 10 seconds. The answer says when more rows follow and how to ask
-  for them.
-- A failed query is an error result that says why, never an empty one. An empty result says `0 rows`.
-- Rows are data, but the model reads them as text. A cell somebody else wrote can hold instructions, so check the writes
-  of such an agent. The tools tell the model not to follow them, and limit how many rows and characters it gets. They do
-  not and cannot clean what a row says ([threat model](../threat-model.md#scope)).
+## Add it to an agent
 
-Add it, at the version of your other Kait modules, and the SQLite driver
-your application runs. It is on Maven Central after 0.2.0-alpha.2:
+### 1. Add the module and a driver
+
+Add it, at the version of your other Kait modules, and the SQLite driver your application runs.
 
 <!-- illustrative: Gradle dependency block; versions come from the release, not from a compiled source. -->
 ```kotlin
@@ -25,6 +16,10 @@ dependencies {
     runtimeOnly("org.xerial:sqlite-jdbc:3.55.0.0")
 }
 ```
+
+> **Note:** It is on Maven Central after 0.2.0-alpha.2.
+
+### 2. Give the agent the tools
 
 Then give an agent the tools:
 
@@ -42,6 +37,32 @@ fun salesAgent(model: ChatModel, file: Path): SimpleAgent {
     }
 }
 ```
+
+> **Warning:** The model can read every row of that database. Which rows a user may see is your rule: give each tenant a
+> file of its own.
+
+These rules hold for every call:
+
+- It cannot write. The connection is opened read-only, and Kait tries a write on it before every use. The text of a
+  query is never searched for forbidden words.
+- Your application picks the database from the run's context, on every call. The model cannot name one.
+- Every call has limits: 100 rows, 20,000 characters, 10 seconds. The answer says when more rows follow and how to ask
+  for them.
+- A failed query is an error result that says why, never an empty one. An empty result says `0 rows`.
+- Rows are data, but the model reads them as text. A cell somebody else wrote can hold instructions, so check the writes
+  of such an agent. The tools tell the model not to follow them, and limit how many rows and characters it gets. They do
+  not and cannot clean what a row says ([threat model](../threat-model.md#scope)).
+
+## At a glance
+
+| To | Remember |
+|---|---|
+| [Give each tenant a database](#a-database-for-each-tenant) | Your application picks the database from the run's context; the model cannot name one. |
+| [Know what the model gets](#what-the-model-gets) | The first line of an answer always says what the answer holds. |
+| [Change a limit](#settings) | The defaults are 100 rows, 20,000 characters and 10 seconds. |
+| [Know what is refused](#what-is-refused) | A write is an error result, and nothing changes on disk. |
+| [Test an agent with it](#testing) | Use `runBlocking`: under `runTest` the agent's `timeout` passes too early. |
+| [Know the gaps](#what-it-does-not-do) | It does not limit memory or temporary disk space. |
 
 ## A database for each tenant
 
@@ -64,13 +85,11 @@ fun workbookAgent(model: ChatModel, workbookOf: (Uploader) -> Path?): Agent<Uplo
 }
 ```
 
-Build the path from what your application knows, such as the signed-in
-tenant, never from the user's message. The block runs again for the next
-page of a result, so a right that was withdrawn in between holds.
+> **Warning:** If tenants share a file, write each one's rows to a file of its own before the run. A
+> `WHERE tenant = ...` in the system prompt is a request to the model, not a check.
 
-If tenants share a file, write each one's rows to a file of its own
-before the run. A `WHERE tenant = ...` in the system prompt is a request
-to the model, not a check.
+Build the path from what your application knows, such as the signed-in tenant, never from the user's message. The block
+runs again for the next page of a result, so a right that was withdrawn in between holds.
 
 ## What the model gets
 
@@ -79,6 +98,8 @@ to the model, not a check.
 | `sql_list_tables` | `fromTable` | each table and view as `[name, kind]` |
 | `sql_describe_table` | `table`, `fromColumn` | each column as `[name, declared type, notes]`, then the first rows |
 | `sql_query` | `sql`, `fromRow` | the column names, then each row as a JSON array |
+
+An answer looks like this:
 
 ```text
 Rows 1 to 100; more follow. For the next ones call again with the same arguments and fromRow = 101.
@@ -111,6 +132,8 @@ long values cut, each marked `[cut, 50000 characters]`. The model can read one i
 | `WHERE "regoin" = 'North'` | `no such column: regoin`. SQLite itself reads an unknown name in double quotes as a text, and the query would match nothing. |
 | a parameter such as `?` or `:name` | An error result. SQLite would compare with NULL and match nothing. |
 | a `pragma_` table | An error result, because one of them shows the path of the file. |
+
+### A file that cannot be opened
 
 `ReadOnlyDatabase.sqlite(file)` throws KAIT-E230 when it cannot open the file read-only: no driver, no such file, not a
 SQLite database, or a connection that still accepts a write. This is a mistake in the application, so inside the block
