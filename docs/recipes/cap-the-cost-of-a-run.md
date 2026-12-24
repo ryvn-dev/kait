@@ -41,11 +41,11 @@ suspend fun main() {
 }
 ```
 
-- Kait knows no prices. The two numbers above are examples: put in those of your model.
+- Kait knows no prices. The two in the program are examples: put in those of your model.
 - The cap is soft. Kait looks at it before each call to the model and before tools run, so a call that has started is
   finished and paid for. A final answer that crosses the cap is still returned.
 - The cap counts one run. To count several together, wrap them in `withBudget(...) { }`. Neither keeps a sum per user or
   per day.
 - `maxTokens = ...` caps tokens instead, with no prices.
 
-Every rule: [Cost and content guardrails](../production.md#cost-and-content-guardrails).
+[Cost and content guardrails](../production.md#cost-and-content-guardrails) has every rule.
