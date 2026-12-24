@@ -235,7 +235,7 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   perTool name that matches no tool only logs one WARN),
   `toolOutputLimitMiddleware(maxChars)`
   (a completed write's over-limit output stays successful, never an error;
-  without it an agent sends at most `maxToolOutputChars`, 20,000, of one
+  without it an agent sends at most `maxToolOutputChars`, 80,000, of one
   output and offers `read_tool_output` to read on),
   `listenerMiddleware(AgentListener)`,
   `summarizationMiddleware(model, triggerTokens)` (explicit model; no

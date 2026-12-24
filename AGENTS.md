@@ -280,7 +280,7 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   `outputGuardrailMiddleware` (under `stream()` the output check
   fires after tokens were delivered), `toolTimeoutMiddleware`,
   `toolOutputLimitMiddleware` (both act at the tool boundary; an agent
-  cuts at `maxToolOutputChars`, 20,000 by default, without it),
+  cuts at `maxToolOutputChars`, 80,000 by default, without it),
   `listenerMiddleware(AgentListener)` (observes only), and
   `summarizationMiddleware(model, triggerTokens)` (explicit model;
   no second compaction in a run while still over the trigger; its

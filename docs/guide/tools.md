@@ -151,7 +151,7 @@ val sources = result.toolCalls.flatMap { it.content?.artifact<List<NoteSource>>(
 
 ## A long output
 
-An agent sends its model at most 20,000 characters of one tool's output. The number is not measured. Of a longer output
+An agent sends its model at most 80,000 characters of one tool's output. The number is not measured. Of a longer output
 the model gets the head and a sentence that says how long it was and how to read on: with `read_tool_output`, a read tool
 the agent offers from then on. It reads the outputs of the same run and no others. `wrapToolCall` middleware sees the
 output uncut, and your code gets it in `RunToolCall.fullText`. Of an output of more than 1,048,576 characters, only the
