@@ -1,0 +1,203 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.tools.code
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlin.io.path.fileSize
+import kotlin.io.path.isRegularFile
+import kotlin.io.path.walk
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTimedValue
+
+/** What happens at each limit of a real container. */
+internal class DockerLimitsTest : DockerTest() {
+    @Test
+    fun endlessProgramIsKilledAtTheLimitAndContainerIsGone() = runBlocking<Unit> {
+        DockerTestDaemon.assumeAvailable("the test that an endless program is killed at its time limit")
+        val sandbox = bench.open(timeout = 2.seconds)
+
+        val (outcome, took) = measureTimedValue {
+            sandbox.outcome("print('printed before the loop', flush=True)\nwhile True:\n    pass")
+        }
+
+        observed(
+            "endlessProgramIsKilledAtTheLimitAndContainerIsGone",
+            "ended after $took; what it had printed came back: ${"printed before the loop" in outcome.text}",
+        )
+        assertTrue(outcome.failed, outcome.toString())
+        assertContains(outcome.text, "stopped after 2 s", message = outcome.toString())
+        assertTrue(took >= 2.seconds && took < 20.seconds, "The call took $took. $outcome")
+        bench.assertNoContainerLeft(outcome)
+    }
+
+    @Test
+    fun memoryHogIsKilledAndReportedAsMemory() = runBlocking<Unit> {
+        DockerTestDaemon.assumeAvailable("the test that a program over its memory limit is killed")
+
+        val outcome = bench.open().outcome(
+            """
+            block = bytearray(200 * 1024 * 1024)
+            for i in range(0, len(block), 4096):
+                block[i] = 1
+            print('touched 200 MB')
+            """.trimIndent(),
+        )
+
+        assertTrue(outcome.failed, outcome.toString())
+        assertFalse("touched 200 MB" in outcome.text, outcome.toString())
+        assertContains(outcome.text, Regex("over [0-9,]+ (MB|bytes) of memory"), "The memory limit is not named. $outcome")
+        bench.assertNoContainerLeft(outcome)
+    }
+
+    @Test
+    fun forkBombEndsAtThePidsLimit() = runBlocking<Unit> {
+        DockerTestDaemon.assumeAvailable("the test that a fork bomb ends at the limit on processes")
+        val sandbox = bench.open(timeout = 3.seconds)
+
+        val counted = sandbox.outcome(
+            """
+            import os, time
+            children, error = 0, 0
+            while children < 200:
+                try:
+                    if os.fork() == 0:
+                        time.sleep(1)
+                        os._exit(0)
+                    children += 1
+                except OSError as e:
+                    error = e.errno
+                    break
+            for _ in range(children):
+                os.wait()
+            print('children=%d errno=%d' % (children, error))
+            """.trimIndent(),
+        )
+        assertFalse(counted.failed, counted.toString())
+        val (children, error) = checkNotNull(Regex("children=(\\d+) errno=(\\d+)").find(counted.text)) { "No count came back. $counted" }.destructured
+        assertTrue(children.toInt() in 1 until DockerBench.PROCESSES, "The limit is ${DockerBench.PROCESSES} processes. $counted")
+        assertEquals("11", error, "EAGAIN was expected. $counted")
+
+        val bomb = async(Dispatchers.IO) {
+            sandbox.outcome("import os\nwhile True:\n    try:\n        os.fork()\n    except OSError:\n        pass")
+        }
+        val container = bench.awaitProgram { if (bomb.isCompleted) "The call ended early." else "" }
+        val top = DockerTestDaemon.docker("top", container.name)
+        val outcome = bomb.await()
+
+        observed("forkBombEndsAtThePidsLimit", "$children children, then errno $error; the endless one ended with: $outcome")
+        assertTrue(top.stdout.trim().lines().size - 1 <= DockerBench.PROCESSES, "More processes than the limit ran: $top")
+        assertTrue(outcome.failed, outcome.toString())
+        bench.assertNoContainerLeft(outcome)
+    }
+
+    @Test
+    fun halfGigabyteOfOutputLeavesJvmHeapFlat() {
+        DockerTestDaemon.assumeAvailable("the test that half a gigabyte of output does not fill the heap")
+        val print = """
+            import sys
+            for _ in range(500):
+                sys.stdout.write('x' * 1048576)
+        """.trimIndent()
+        // Goes round the wrapper's files, straight into the stream the JVM reads.
+        val flood = """
+            import os
+            def parent(pid):
+                return int(open('/proc/%d/stat' % pid).read().rsplit(')', 1)[1].split()[1])
+            pid = os.getppid()
+            while pid > 1 and b'kait-code' not in open('/proc/%d/cmdline' % pid, 'rb').read():
+                pid = parent(pid)
+            try:
+                stream = open('/proc/%d/fd/1' % pid, 'wb', buffering=0)
+            except OSError as e:
+                raise SystemExit('the stream cannot be opened: %s' % e)
+            for _ in range(500):
+                stream.write(b'x' * 1048576)
+        """.trimIndent()
+
+        listOf("print" to print, "flood" to flood).forEach { (name, program) ->
+            val child = bench.child(program, options = listOf("-Xmx64m"))
+            val outcome = child.awaitOutcome()
+
+            observed("halfGigabyteOfOutputLeavesJvmHeapFlat", "$name with -Xmx64m: peak ${child.lines(DockerChildJvm.HEAP)} bytes; $outcome")
+            assertEquals(0, child.awaitExit(), child.text)
+            assertFalse("OutOfMemoryError" in child.text, child.text)
+            assertTrue(outcome.startsWith(DockerChildJvm.OUTCOME + "error result"), "500 MB cannot fit in 8 MB of work space. ${child.text}")
+            bench.assertNoContainerLeft(outcome)
+        }
+    }
+
+    @OptIn(kotlin.io.path.ExperimentalPathApi::class)
+    @Test
+    fun fullWorkSpaceIsAnErrorInsideOnly() = runBlocking<Unit> {
+        DockerTestDaemon.assumeAvailable("the test that a full work directory is an error inside the container only")
+        val sandbox = bench.open()
+
+        val caught = sandbox.outcome(
+            """
+            import os
+            written, error = 0, 0
+            f = open('/work/out/fill', 'wb', buffering=0)
+            while error == 0 and written < 64 * 1048576:
+                try:
+                    written += f.write(b'x' * 65536)
+                except OSError as e:
+                    error = e.errno
+            f.close()
+            os.remove('/work/out/fill')
+            print('written=%d errno=%d' % (written, error))
+            """.trimIndent(),
+        )
+        assertFalse(caught.failed, caught.toString())
+        val (written, error) = checkNotNull(Regex("written=(\\d+) errno=(\\d+)").find(caught.text)) { "No count came back. $caught" }.destructured
+        assertEquals("28", error, "ENOSPC was expected. $caught")
+        assertTrue(written.toLong() in 1..8 * MEGABYTE, "The work space is 8 MB. $caught")
+
+        val left = sandbox.outcome("f = open('/work/out/fill', 'wb', buffering=0)\nwhile True:\n    f.write(b'x' * 65536)")
+        observed("fullWorkSpaceIsAnErrorInsideOnly", "$written bytes, then errno $error; a program that leaves it full ended with: $left")
+        assertTrue(left.failed, left.toString())
+
+        val kept = bench.results.walk().filter { it.isRegularFile() }.sumOf { it.fileSize() }
+        assertTrue(kept <= 16 * MEGABYTE, "$kept bytes are kept on this machine for runs of 8 MB each.")
+        val next = sandbox.outcome("print('the next one works')")
+        assertFalse(next.failed, next.toString())
+        assertContains(next.text, "the next one works", message = next.toString())
+        bench.assertNoContainerLeft(next)
+    }
+
+    /** Records which it is; both are within what the module promises. */
+    @Test
+    fun tmpfsIsChargedToTheMemoryLimitOrNot() = runBlocking<Unit> {
+        DockerTestDaemon.assumeAvailable("the observation whether the work directory counts as memory")
+
+        val outcome = bench.open(workSpace = 128 * MEGABYTE).outcome(
+            """
+            import os
+            written = 0
+            try:
+                with open('/work/fill', 'wb', buffering=0) as f:
+                    while written < 100 * 1048576:
+                        written += f.write(b'x' * 1048576)
+            except OSError as e:
+                print('stopped by errno=%d' % e.errno)
+            os.remove('/work/fill')
+            print('written=%d' % written)
+            """.trimIndent(),
+        )
+
+        val charged = if ("written=${100 * MEGABYTE}" in outcome.text) "all of it was written, so not charged" else "not all of it was written, so charged unless the text says otherwise"
+        observed("tmpfsIsChargedToTheMemoryLimitOrNot", "100 MB into a 128 MB work directory under a 64 MB memory limit: $charged; $outcome")
+        bench.assertNoContainerLeft(outcome)
+        val daemon = DockerTestDaemon.docker("info", "--format", "{{.ServerVersion}}")
+        assertEquals(0, daemon.exit, "The daemon does not answer after the run. $daemon")
+        val next = bench.open().outcome("print('the next one works')")
+        assertFalse(next.failed, next.toString())
+    }
+}
