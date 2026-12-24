@@ -59,7 +59,7 @@ abstract class JdbcStepColumnsTest : StepColumnsContract() {
         store().migrateSchema()
 
         store().createSchema()
-        assertEquals(listOf(listOf("execution", "7"), listOf("execution_reads", "7")), markers())
+        assertEquals(listOf(listOf("execution", "7"), listOf("execution_reads", "7"), listOf("files", "1")), markers())
         assertEquals(before, stepColumns("many"))
         assertEquals(listOf(listOf("1", "1")), rows("SELECT format, move_table FROM ${tablePrefix}run_record_heads"))
         store().migrateSchema()

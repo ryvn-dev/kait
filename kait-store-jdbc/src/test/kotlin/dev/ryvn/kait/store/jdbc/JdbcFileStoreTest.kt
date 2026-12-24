@@ -201,7 +201,7 @@ abstract class JdbcFileStoreTest {
         assertContentEquals(bytesOf(5, 2 * mebibyte), files().read("run-1", part.id))
         assertEquals(RunStatus.Running, executions().loadRun("run-1")!!.run.status)
         assertEquals(1, count("SELECT version FROM ${tablePrefix}schema WHERE name = 'files'"))
-        assertEquals(2, count("SELECT COUNT(*) FROM ${tablePrefix}schema"))
+        assertEquals(3, count("SELECT COUNT(*) FROM ${tablePrefix}schema"), "the rows execution, execution_reads and files")
     }
 
     @Test

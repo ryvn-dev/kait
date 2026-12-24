@@ -508,8 +508,8 @@ public class JdbcExecutionStore(
      * and leave the new columns of the steps they write empty. Call it again when the last of them has ended: at version
      * 7 it fills the columns that are empty and changes nothing else. Tables a later version made are checked, not
      * changed. Tables of any other version, or without a schema marker, throw [KaitConfigurationException] KAIT-E217 and
-     * nothing is changed. Other failures throw the driver's [SQLException], and nothing is changed either. Last, at any version, it makes the
-     * two tables of a [JdbcFileStore] under this prefix when they are missing.
+     * nothing is changed. Other failures throw the driver's [SQLException], and nothing is changed either. Last, unless a later version
+     * made the tables, it makes the two tables of a [JdbcFileStore] under this prefix when they are missing.
      */
     public suspend fun migrateSchema() {
         withContext(dispatcher) {
@@ -535,7 +535,8 @@ public class JdbcExecutionStore(
                         if (recorded == EXECUTION_SCHEMA_VERSION.toLong()) fillSteps(connection)
                     }
                 }
-                fileTables.create(connection)
+                // Tables a later version made are checked, not changed: their file tables are that version's to make.
+                if (recorded <= EXECUTION_SCHEMA_VERSION) fileTables.create(connection)
             }
         }
     }
