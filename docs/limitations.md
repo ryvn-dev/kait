@@ -37,9 +37,14 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
 - Retrieval is the experimental `kait-rag`: a search tool
   with a scope for each caller, over an index of your own or a small
   in-memory one that matches words ([guide](guide/retrieval.md)). Kait
-  has no embeddings, no vector store of its own and no file reader, and
-  the tokens of an embedding model your index calls are not counted in
-  usage or `withBudget`.
+  has no embeddings and no vector store of its own, and the tokens of an
+  embedding model your index calls are not counted in usage or
+  `withBudget`. The modules that read an uploaded file are experimental
+  and not published, so you can use them only from this repository:
+  [`kait-rag-pdf`](../kait-rag-pdf/README.md) reads the text of a PDF
+  page by page, without text recognition for scans, and
+  [`kait-tools-sheets`](../kait-tools-sheets/README.md) reads workbooks
+  and CSV files.
 - There is no multi-agent coordination beyond a model calling one
   [child agent](guide/delegation.md) at a time and the experimental,
   unpublished `readChildren` of `kait-strategies`, whose branches only

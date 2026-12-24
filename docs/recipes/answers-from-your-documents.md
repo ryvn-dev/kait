@@ -56,6 +56,8 @@ suspend fun main() {
   and to check them, see [Chat with a PDF](../guide/retrieval.md#chat-with-a-pdf).
 - `InMemoryDocumentIndex` matches words, for tests and small data. For more, implement
   [`PassageSearch`](../guide/retrieval.md#your-own-index) over your own search service.
-- Kait reads no PDF: extract the text yourself, page by page.
+- You extract the text of your files yourself, page by page. [`kait-rag-pdf`](../../kait-rag-pdf/README.md) does it for
+  a PDF that holds text, not for a scan. It is experimental and not published, so you can use it only from this
+  repository.
 
 The full page is [Answers from your documents](../guide/retrieval.md).
