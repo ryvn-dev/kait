@@ -62,4 +62,4 @@ curl -s http://localhost:8080/chat -H 'Authorization: Bearer token-of-ada' \
 - `InMemoryCheckpointer` keeps the last 100 messages of a conversation and loses them all when the process ends. To keep
   them, use [a store over JDBC](../stores.md#use-it-with-an-agent) (experimental).
 
-The full pages: [Ktor](../guide/ktor.md) and [Memory](../guide/memory.md).
+The full pages are [Ktor](../guide/ktor.md) and [Memory](../guide/memory.md).
