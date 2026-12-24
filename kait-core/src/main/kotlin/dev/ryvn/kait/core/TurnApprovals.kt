@@ -86,7 +86,8 @@ internal class TurnApprovals(
 
     /**
      * [approval] as its root run shows it: itself, or, for a child run's, under the root's run id and the alias the
-     * root shows, the only names a caller can decide it by. Null once the root went on past the child.
+     * root shows, the only names a caller can decide it by. Null once the root went on past the child. The turn of a run
+     * scope's step is a root here.
      */
     private suspend fun inRoot(store: ExecutionStore, approval: ApprovalRecord): ApprovalRecord? {
         val childId = approval.binding.runId
@@ -205,7 +206,7 @@ internal class TurnApprovals(
      * the pause and no result, its latest approval when it is pending, of that binding and not expired at the store's
      * time.
      */
-    private suspend fun stillPending(runId: String, store: ExecutionStore, stored: StoredRun): List<PendingApproval> {
+    suspend fun stillPending(runId: String, store: ExecutionStore, stored: StoredRun): List<PendingApproval> {
         val checkpoint = TurnCheckpoint.decode(runId, stored.run.state) as? TurnCheckpoint.Tools ?: return emptyList()
         val now = store.now()
         val earlier = EarlierCalls(stored, checkpoint, now)
@@ -470,10 +471,12 @@ internal class TurnApprovals(
 private const val NO_SUCH_APPROVAL: String = "KAIT-E139"
 
 /**
- * True when run [runId] is reachable only through its root run: a child run's id, unless it names a format 2 turn,
- * which an earlier version may have started under such an id.
+ * True when run [runId] is reachable only through its root run: a child run's id, unless it names a format 2 turn, which an
+ * earlier version may have started under such an id, or the turn of a run scope's step, whose approvals are its own: the
+ * scope's run is no turn that could show them.
  */
-internal fun childOnly(runId: String, stored: StoredRun): Boolean = isChildRunId(runId) && !TurnCheckpoint.isLegacy(stored.run.state)
+internal fun childOnly(runId: String, stored: StoredRun): Boolean =
+    isChildRunId(runId) && !TurnCheckpoint.isLegacy(stored.run.state) && TurnCheckpoint.scopeStepOf(stored.run.state) == null
 
 /** This decision for approval [approvalId] instead: the same verdict, decider, message, arguments and note. */
 private fun ApprovalDecision.forApproval(approvalId: String): ApprovalDecision {

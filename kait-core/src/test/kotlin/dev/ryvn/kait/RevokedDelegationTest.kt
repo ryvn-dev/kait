@@ -71,6 +71,14 @@ class RevokedDelegationTest {
         return finished.outcome to read.text
     }
 
+    /** How a delegation ended whose end the resume of [events] found in the parent's record: its model reads it, and no event tells of it again. */
+    private suspend fun readBack(events: List<TurnEvent>): Pair<String?, String> {
+        assertTrue(events.none { ((it as? TurnEvent.Progress)?.event as? AgentEvent.ToolFinished)?.name == "stock" }, "$events")
+        val read = assertIs<Turn.Completed>(events.last()).result.messages.filterIsInstance<Message.ToolOutput>().last()
+        assertTrue(read.isError, read.text)
+        return recordedEnd("r1") to read.text
+    }
+
     /** The outcome run [runId]'s record gives the last call that moved, or null while it has not ended. */
     private suspend fun recordedEnd(runId: String): String? = store.runRecord(runId)["events"]!!.jsonArray.map { it.jsonObject }
         .last { it["kind"]!!.jsonPrimitive.content == "tool.moved" }["outcome"]?.jsonPrimitive?.content
@@ -398,9 +406,9 @@ class RevokedDelegationTest {
                 assertEquals(listOf(RunStatus.Waiting, RunStatus.Finished), listOf("r1", child).map { store.loadRun(it)!!.run.status }, case)
                 assertEquals(ended.name, recordedEnd("r1"), case)
 
-                val (outcome, text) = told(allowing(shop.child(store, approval = true)).streamResume("r1", alice, aliceOwner).toList())
+                val (outcome, text) = readBack(allowing(shop.child(store, approval = true)).streamResume("r1", alice, aliceOwner).toList())
 
-                assertEquals(ended, outcome, case)
+                assertEquals(ended.name, outcome, case)
                 assertTrue("nothing more of it will run" in text, "$case: $text")
                 assertEquals(emptyList(), shop.reserved, case)
                 assertGivenUp(case, "r1", child)
@@ -447,7 +455,7 @@ class RevokedDelegationTest {
         val again = shop.parent(store, shop.child(store, approval = true)) { throwOnToolError = true }
         val (_, told) = thrownBy<ToolDeniedException>(again)
 
-        assertEquals(listOf(ToolCallOutcome.Rejected) to "Rejected", told to recordedEnd("r1"))
+        assertEquals(emptyList<ToolCallOutcome>() to "Rejected", told to recordedEnd("r1"), "the resume that recorded the end told of it")
         assertEquals(emptyList(), shop.reserved)
         assertGivenUp("ended again", "r1", child)
     }
@@ -490,9 +498,9 @@ class RevokedDelegationTest {
         assertFailsWith<ToolDeniedException> { refused.resume("r1", alice, aliceOwner) }
         assertEquals("Rejected", recordedEnd("r1"))
 
-        val (outcome, _) = told(allowing(shop.child(store)).streamResume("r1", alice, aliceOwner).toList())
+        val (outcome, _) = readBack(allowing(shop.child(store)).streamResume("r1", alice, aliceOwner).toList())
 
-        assertEquals(ToolCallOutcome.Rejected, outcome)
+        assertEquals(ToolCallOutcome.Rejected.name, outcome)
         assertNull(store.loadRun(child))
         assertEquals(0 to emptyList<String>(), shop.childRequests.get() to shop.reserved)
         assertGivenUp("never created", "r1")
@@ -510,7 +518,7 @@ class RevokedDelegationTest {
         val later = shop.parent(store, shop.child(store)) { throwing { ToolDeniedException("stock", "closed") } }
         val events = later.streamResume("r1", alice, aliceOwner).toList()
 
-        assertEquals(ToolCallOutcome.Failed, told(events).first)
+        assertEquals(ToolCallOutcome.Failed.name, readBack(events).first)
         assertEquals(3, assertIs<Turn.Completed>(events.last()).result.providerAttempts, "the child's one attempt is counted once")
         assertEquals(spent, store.loadRun(child)!!.run.version)
         assertGivenUp("failed", "r1", child)

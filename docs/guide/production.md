@@ -33,6 +33,7 @@ These defaults are on, and you can override each one in one line in the builder:
 | Messages kept per conversation, in-memory stores / `JdbcConversationStore` (experimental) | 100 / all | `maxMessages` |
 | Branches of one `readChildren` call (experimental, `kait-strategies`) | 16, then KAIT-E239; not measured | fixed |
 | `readChildren` wait for a cancelled branch to end (experimental) | 10 seconds, then KAIT-E103; not measured | fixed |
+| Turn steps (`turnStep`) of one run (experimental) | 64, then KAIT-E126 (`LimitReached`); not measured | fixed |
 | `summarizationMiddleware` history in one summary request | `triggerTokens` | `maxSummaryInputTokens` (experimental) |
 
 ## Time limits and retries

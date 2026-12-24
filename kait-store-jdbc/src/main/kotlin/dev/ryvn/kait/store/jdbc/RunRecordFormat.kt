@@ -629,7 +629,13 @@ private class CallTrack(val target: String) {
 private class OpTrack(val firstStart: Long) {
     var stepped = false
     var stepOpen = false
+
+    /** True once the operation was handed to a child run: a call to a child agent, or a step of a run scope that is a turn. */
+    var linked = false
     val childWrites = HashSet<String>()
+
+    /** Whether the step may have done something nobody recorded. What a turn writes are steps of its own run, told here. */
+    val stepUncertain: Boolean get() = stepOpen && (!linked || childWrites.isNotEmpty())
 }
 
 /**
@@ -639,8 +645,8 @@ private class OpTrack(val firstStart: Long) {
  * most once. Attempts with an id may run side by side, and may end after their call, or have no end; those without one,
  * as format 1 has them, are numbered from 1 and open one at a time. A write call that reached its handler is uncertain
  * until it ends with an outcome other than Unknown, a call with the same idempotency key completes, or the durable step
- * it ran within ends; a repeat that failed or was refused says nothing about it. Returns what the summary needs, or
- * throws KAIT-E228 naming the first event that fails.
+ * it ran within ends; a repeat that failed or was refused says nothing about it. A started step is uncertain until it
+ * ends, a turn step only while a write of its turn is. Returns what the summary needs, or throws KAIT-E228 naming the first event that fails.
  */
 internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay {
     fun unreadable(what: String): Nothing = throw recordUnreadable(runId, what)
@@ -817,6 +823,7 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
                 }
                 openWrites.removeIf { it.within == op }
             }
+            "child.linked" -> ops.getOrPut(field("op")!!) { OpTrack(seq) }.linked = true
             "child.write" -> {
                 // The last event of a write tells: Unknown while it may have landed, then what it was reconciled to.
                 val write = field("childRun") + " " + field("childStep")
@@ -844,7 +851,7 @@ internal fun replayRunRecord(runId: String, record: JsonObject): RunRecordReplay
     if (through != events.size - 1L) unreadable("through is ${record["through"]}, not the last of its ${events.size} sequences")
     val openCalls = openWrites.mapTo(HashSet()) { it.op }
     val uncertain = ops.entries
-        .filter { (alias, op) -> if (op.stepped) op.stepOpen else alias in openCalls || op.childWrites.isNotEmpty() }
+        .filter { (alias, op) -> if (op.stepped) op.stepUncertain else alias in openCalls || op.childWrites.isNotEmpty() }
         .sortedBy { it.value.firstStart }
         .map { it.key }
     return RunRecordReplay(

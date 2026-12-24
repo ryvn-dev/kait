@@ -87,7 +87,8 @@ Not in the default `kait` artifact. Bring your own JDBC driver. On Maven Central
 
 `readChildren` asks several read-only branches at once and stores which answers were kept, so a restart goes on with the
 same ones. Experimental. On Maven Central after 0.2.0-alpha.2, not in the default `kait` artifact
-([Ask several, keep n](guide/ask-several.md)).
+([Ask several, keep n](guide/ask-several.md)). A plan whose steps write needs `turnStep`, which is on the run scope itself
+and needs no extra module ([Run a plan](guide/run-a-plan.md)).
 
 ### `kait-tools-code`
 

@@ -33,6 +33,7 @@ This index lists every page, by kind. If you are new here, start with the [quick
 - [Models](guide/models.md): OpenAI, the Responses API, Ollama and other compatible servers
 - [Delegating to another agent](guide/delegation.md): one agent hands a task to another, and a stopped turn resumes
 - [Ask several, keep n](guide/ask-several.md): ask several agents at once, in memory or with the kept answers stored (experimental)
+- [Run a plan](guide/run-a-plan.md): one turn for each step, which may write and wait for a person, and goes on after a restart (experimental)
 
 ### Connect data
 
@@ -95,4 +96,4 @@ This index lists every page, by kind. If you are new here, start with the [quick
 ### Evidence
 
 - [Coverage ledger](coverage-ledger.md): what the tests check, section by section, and the known gaps
-- [Acceptance scenarios](acceptance-scenarios.md): the twelve scenarios the runtime work aims at
+- [Acceptance scenarios](acceptance-scenarios.md): the thirteen scenarios the runtime work aims at

@@ -309,7 +309,7 @@ before 1.0): the runtime seam (AgentSpec/AgentRuntime/KaitRuntime/
 AgentCalls, subclassing Agent), maxReasks/streamOnlyAcceptedText/clock, reask,
 subclassing KaitRun, KaitRun.attributes/callModel, manifest,
 invokeStructuredOutput, stream(..., runId), runScope/KaitRunScope
-(childScope/durableStep/readStep/callAfterApproval/withDeadline/ApprovalCall),
+(childScope/durableStep/readStep/turnStep/callAfterApproval/withDeadline/ApprovalCall),
 StructuredOutput/StructuredCheck/RunBudget, the content part JSON
 helpers (ContentPart.toJson/contentPartFromJson) and event envelopes,
 ports and gated tools (ModelPort/ToolPort/
@@ -994,6 +994,27 @@ Without a run lease a run has no owner, so two processes may both run the
 block: the end stored first stays and the other gets KAIT-E147. Under
 withRunLease the lease is checked before the block and each repeat, and
 guards the save.
+
+### Turn steps (experimental)
+
+agent.runScope(store, planId) { val turn = turnStep("step-1", 1,
+message, owner) } runs one turn of the agent as a step. The turn may
+write and wait for a person. Each later entry calls the same turnStep: it
+starts the turn, goes on with it, or returns its recorded answer without
+a model call (Turn.Completed with the text and the run id alone). Hand
+any other Turn back to the caller, and open the scope again after
+agent.decide(turn.runId, owner, ...). resume(turn.runId) is refused with
+KAIT-E255. Another agent runs the turn with turnStep(id, version, agent,
+message, owner); it needs the scope's store as its executionStore.
+A step is bound to its message and owner (KAIT-E133), so keep a plan a
+model wrote in a readStep. A turn that failed for good throws once and
+then KAIT-E127, which names the writes that took effect; raise the
+version for a new try. A write without a known outcome throws KAIT-E126
+StepOutcomeUnknown with the run id of the turn: ask the other system by
+the key, and record the answer with reconcileCompleted or reconcileFailed
+inside (store as RunLeases).withRunLease(e.runId). A second worker gets
+StepRunning. Refused inside readStep (KAIT-E146) and durableStep
+(KAIT-E254); one run has at most 64 (LimitReached).
 
 ### Time limits and retries
 

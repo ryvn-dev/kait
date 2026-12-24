@@ -1,0 +1,153 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.store.jdbc
+
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.released.Database
+import dev.ryvn.kait.test.CountingSystem
+import dev.ryvn.kait.test.CrashTest
+import dev.ryvn.kait.test.StorePoint
+import dev.ryvn.kait.test.verifyWrites
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
+import org.sqlite.SQLiteDataSource
+import java.io.File
+import java.nio.file.Files
+import java.time.Clock
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Acceptance scenario 13, a plan that writes: [PlanThatWrites] on each store, its process stopped at every change it
+ * stores. A real killed JVM is in [TwoProcessTest].
+ */
+@Timeout(value = 300, unit = TimeUnit.SECONDS)
+abstract class PlanThatWritesTest {
+    protected open fun prepareStorage() {}
+
+    /** A store over new, empty storage. */
+    protected abstract suspend fun newStore(clock: Clock): ExecutionStore
+
+    @BeforeEach
+    fun prepare() = prepareStorage()
+
+    internal fun CrashTest.Process.plan(): PlanThatWrites = PlanThatWrites(store, system.asShop(), catalogue = oneByOne(store))
+
+    internal fun CountingSystem.asShop(): Shop = object : Shop {
+        override suspend fun write(key: String): String = act(key, "done")
+
+        override suspend fun find(key: String): String? = this@asShop.find(key)
+    }
+
+    /**
+     * A catalogue that answers a researcher once the answers of those before it are stored. All of them are asked side by
+     * side, and their answers are stored in one order, so that a change has the same number in every round.
+     */
+    private fun oneByOne(store: ExecutionStore): suspend (String) -> String = { topic ->
+        val before = PlanThatWrites.topics.takeWhile { it != topic }.map { "research/$it" }
+        while (store.loadRun("office")?.steps.orEmpty().map { it.step.id }.containsAll(before).not()) delay(1)
+        "$topic: fine"
+    }
+
+    @Test
+    fun `a plan with parallel researchers and an approval that is stopped at any change goes on, writes once and ends`() = runBlocking<Unit> {
+        lateinit var storage: ExecutionStore
+        val points = CrashTest.atEveryPoint(
+            createStore = { clock -> newStore(clock).also { storage = it } },
+            run = { plan().approveAndFinish() },
+            restart = { plan().approveAndFinish() },
+        ) { crash ->
+            crash.returnedAfterRestart.getOrThrow()
+            assertEquals(PlanThatWrites.writes, crash.system.effects, "each write once, in the order of the plan")
+            val runs = storage.listRuns(100, null, null, null).map { checkNotNull(storage.loadRun(it.runId)) }
+            assertEquals(3, runs.size, "the plan and one run for each of its two turns: ${runs.map { it.run.runId }}")
+            assertTrue(runs.all { it.run.status == RunStatus.Finished }, "${runs.map { it.run.runId to it.run.status }}")
+            assertTrue(runs.flatMap { it.steps }.none { it is StepRecord.Started }, "${runs.flatMap { it.steps }}")
+            assertTrue(crash.storedAfterRestart!!.steps.all { it is StepRecord.Completed }, "${crash.storedAfterRestart!!.steps}")
+        }
+        println("${this@PlanThatWritesTest::class.simpleName}: ${points.size} points: ${points.filter { it.kind == CrashTest.Kind.StopBefore }.map { "${it.number} ${it.change} ${it.step?.id ?: "-"}" }}")
+        val changes = points.map { it.change }.toSet()
+        val expected = setOf(
+            StorePoint.RunSave, StorePoint.RunFinish, StorePoint.StepStart, StorePoint.StepEnd, StorePoint.ApprovalRequest, StorePoint.ApprovalDecision,
+        )
+        assertEquals(emptySet(), expected - changes, "every kind of change was a point")
+    }
+}
+
+class InMemoryPlanThatWritesTest : PlanThatWritesTest() {
+    override suspend fun newStore(clock: Clock): ExecutionStore = InMemoryExecutionStore(clock = clock)
+
+    @Test
+    fun `no history of a plan with an approval writes twice or drops a write unsaid`() = runTest {
+        verifyWrites(createStore = { newStore(it) }, app = { plan() }) {
+            call("start") { it.goOn() }
+            call("approve") { it.approveAndFinish() }
+            recover { if (store.loadRun("office") != null) it.goOn() }
+            invariant("the shop gets each write of the plan at most once") {
+                assertEquals(system.effects.distinct(), system.effects)
+            }
+        }
+    }
+
+    @Test
+    fun `the researchers of a plan with an approval read side by side`() = runBlocking<Unit> {
+        val asked = AtomicInteger()
+        val all = CompletableDeferred<Unit>()
+        val system = CountingSystem()
+        val plan = PlanThatWrites(InMemoryExecutionStore(), system.asShop(), catalogue = { topic ->
+            if (asked.incrementAndGet() == PlanThatWrites.topics.size) all.complete(Unit)
+            all.await()
+            "$topic: fine"
+        })
+
+        withTimeout(20.seconds) { plan.approveAndFinish() }
+
+        assertEquals(PlanThatWrites.writes, system.effects)
+    }
+}
+
+class SqlitePlanThatWritesTest : PlanThatWritesTest() {
+    private val directory: File = Files.createTempDirectory("kait-plan-that-writes").toFile()
+    private var stores = 0
+
+    override suspend fun newStore(clock: Clock): ExecutionStore {
+        val source = SQLiteDataSource().apply { url = "jdbc:sqlite:${File(directory, "${++stores}.db").path}" }
+        return JdbcExecutionStore(source, JdbcDialect.Sqlite, "kait_", clock).also { it.createSchema() }
+    }
+
+    @AfterEach
+    fun deleteFiles() {
+        directory.deleteRecursively()
+    }
+}
+
+class PostgresPlanThatWritesTest : PlanThatWritesTest() {
+    private val prefixes = mutableListOf<String>()
+
+    override fun prepareStorage() = PostgresTestDatabase.assumeAvailable("the plan that writes on PostgreSQL")
+
+    override suspend fun newStore(clock: Clock): ExecutionStore {
+        val prefix = PostgresTestDatabase.uniqueName("kait_w") + "_"
+        prefixes += prefix
+        return JdbcExecutionStore(PostgresTestDatabase.dataSource(), JdbcDialect.PostgreSql, prefix, clock).also { it.createSchema() }
+    }
+
+    @AfterEach
+    fun dropTables() = prefixes.forEach { prefix ->
+        PostgresTestDatabase.dropTables(*Database.storeTables.map { prefix + it }.toTypedArray())
+    }
+}

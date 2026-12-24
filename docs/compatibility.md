@@ -223,7 +223,7 @@ and event envelopes (`ContentPart.toJson`, `contentPartFromJson`,
 (`ExecutionGuarantees`, `ModelPort`, `ToolPort`, `asUnmanagedPort`,
 `ToolRestriction`, `Tool.admit`, `ToolAdmission`, `ManagedTool`,
 `buildManaged`, `externalTool`, `addAll`, `ToolContract`); the run scope
-(`KaitRunScope`, `childScope`, `durableStep`, `readStep`, `callAfterApproval`,
+(`KaitRunScope`, `childScope`, `durableStep`, `readStep`, `turnStep`, `callAfterApproval`,
 `withDeadline`, `ApprovalCall`, `DurableStepFailedException`,
 `ReadStepNotStoredException`, `ReadStepFailedException`, `ReadStepFailure`);
 the limit on one tool (`toolCallLimitMiddleware(tool, maxToolCalls)`)
@@ -304,6 +304,11 @@ version stopped. This version stores a turn in format 6, which
   with KAIT-E133 and its block does not run, as in this version.
   The rows of `readChildren` (kait-strategies) are read steps, one for
   each branch and one for the kept keys, and the same holds for them.
+- **A turn step** (`turnStep`): 0.2.0-alpha.2 takes the turn's run for a
+  child agent's and neither shows, answers nor resumes it (KAIT-E126,
+  `RunNotFound`). To it the plan's run has a started step whose outcome
+  is unknown, so it does not finish that run (KAIT-E126). Go on with a
+  plan in a process of this version.
 - **A limit over every run** (`limitTotal`): an agent of 0.2.0-alpha.2
   has none, so the calls of a turn it runs are not counted. When it
   records the end of a step this version started, or deletes such a run,

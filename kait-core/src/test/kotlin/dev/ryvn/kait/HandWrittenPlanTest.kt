@@ -11,16 +11,18 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
 /**
- * What a plan written by hand does today when each of its steps is a turn that may write and wait for a person: the
+ * What a plan written by hand does when each of its steps is a turn of its own that may write and wait for a person: the
  * plan's position is stored nowhere, so the second entry cannot pass a finished step, or repeats its write, or runs a
- * stored turn under another step's name.
+ * stored turn under another step's name. The last test is the same plan with `turnStep`, which keeps the position.
  */
 class HandWrittenPlanTest {
     @Serializable
@@ -30,12 +32,14 @@ class HandWrittenPlanTest {
     private val store = InMemoryExecutionStore()
     private val effects = mutableListOf<String>()
 
+    private val model = FakeModel.byPrompt(
+        "Charge order 7" to listOf(FakeStep.toolCall("charge", buildJsonObject { put("order", "7") }), FakeStep.reply("charged 7")),
+        "Refund order 3" to listOf(FakeStep.toolCall("refund", buildJsonObject { put("order", "3") }), FakeStep.reply("refunded 3")),
+        "Email the customer" to listOf(FakeStep.reply("emailed")),
+    )
+
     private val executor: SimpleAgent = createAgent {
-        model = FakeModel.byPrompt(
-            "Charge order 7" to listOf(FakeStep.toolCall("charge", buildJsonObject { put("order", "7") }), FakeStep.reply("charged 7")),
-            "Refund order 3" to listOf(FakeStep.toolCall("refund", buildJsonObject { put("order", "3") }), FakeStep.reply("refunded 3")),
-            "Email the customer" to listOf(FakeStep.reply("emailed")),
-        )
+        model = this@HandWrittenPlanTest.model
         executionStore = store
         tools {
             writeTool<OrderRef>("charge", "Charges an order.", allow = { _, _ -> ToolDecision.Allow }, repeat = WriteRepeat.NewWrite) { order, _, key ->
@@ -127,16 +131,27 @@ class HandWrittenPlanTest {
     }
 
     @Test
-    @Ignore("A run scope has no step that holds a turn yet: a turn that writes is refused in a read step and a durable step is never entered again.")
     fun `a plan of two steps with an approval between its entries makes each write once`() = runBlocking {
-        // Given a plan kept in a read step, ["Charge order 7", "Refund order 3"], and an agent whose refund needs a manager.
-        // When the plan's scope is entered, the manager approves the refund, and the scope is entered again:
-        //   each entry calls turnStep("step-<index>", 1, <the step's sentence>, owner) for every step in order
-        //   and returns at the first turn that is not completed.
-        // Then the first entry returns the turn that waits for the approval, with the charge made once,
-        //   the second entry reads step 0 from its record without a model call and without a second charge,
-        //   runs the approved refund once under the approval the first entry asked for,
-        //   and returns that every step is done.
-        missingRuntime("KaitRunScope.turnStep(id, version, message, owner)")
+        val planner = FakeModel.scripted(plan.joinToString("\n"))
+        suspend fun enter(): Turn? = executor.runScope(store, "plan-1") {
+            val steps = readStep<List<String>>("plan", 1, boundTo = "Settle the complaint") { createAgent { model = planner }.invoke("Settle the complaint").text.lines() }
+            for ((index, step) in steps.withIndex()) {
+                val turn = turnStep("step-$index", 1, step, owner)
+                if (turn !is Turn.Completed) return@runScope turn
+            }
+            null
+        }
+
+        val waiting = assertIs<Turn.AwaitingApproval>(enter())
+        assertEquals(1, effects.size, "$effects")
+        val askedBefore = model.requests.size
+        executor.decide(waiting.runId, owner, ApprovalDecision.approve(waiting.approvals.single().approvalId, by = "manager"))
+
+        assertNull(enter(), "every step is done")
+
+        assertEquals(listOf("charge 7", "refund 3"), effects.map { it.substringBeforeLast(" ") })
+        assertTrue(model.requests.drop(askedBefore).none { "Charge order 7" in it.messages.toString() }, "the first step is read back")
+        assertEquals(waiting.approvals.single().approvalId, store.loadRun(waiting.runId)!!.approvals.single().approvalId)
+        assertEquals(1, planner.requests.size)
     }
 }

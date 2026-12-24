@@ -502,7 +502,11 @@ runs, and `replay()` returns it.
 `durableStep()` does the same for a block, and `loadOrCreate()`
 answers a run that disappeared after this scope read it (finished and
 evicted, or deleted) with `RunNotFound` instead of creating it again
-without its step records. `kait-api`,
+without its step records.
+[`TurnSteps.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/TurnSteps.kt):
+`TurnSteps.run()`, which `turnStep` calls, finds the run of its turn by
+an id made of the scope's run id, the step's id and its version, so a
+later entry goes on with that turn and its recorded writes. `kait-api`,
 [`ExecutionStore.kt`](../kait-api/src/main/kotlin/dev/ryvn/kait/ExecutionStore.kt):
 `startStep()` refuses a step that already has a record.
 
@@ -510,10 +514,13 @@ without its step records. `kait-api`,
 `ApprovalCallTest`, `EvictedRunResumeTest`, `SqliteTurnResumeTest`,
 `PostgresTurnResumeTest`, `JdbcApprovalResumeTest`,
 `SqliteTwoProcessTest`, `PostgresTwoProcessTest`,
-`ExecutionStoreContract`.
+`InMemoryTurnStepTest`, `SqliteTurnStepTest`, `PostgresTurnStepTest`,
+`InMemoryPlanThatWritesTest`, `SqlitePlanThatWritesTest`,
+`PostgresPlanThatWritesTest`, `ExecutionStoreContract`.
 
 **Evidence level.** Tested; rests on: store compare-and-set. Two
-processes were tested for `durableStep`; turns and `callAfterApproval`
+processes were tested for `durableStep` and for one plan with
+`turnStep`; other turns and `callAfterApproval`
 were tested with fresh agents and stores in one process.
 
 **Outside the guarantee.** The block of a `readStep` runs again until its

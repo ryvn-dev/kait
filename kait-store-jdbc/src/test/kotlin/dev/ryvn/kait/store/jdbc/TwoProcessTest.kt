@@ -108,6 +108,21 @@ abstract class TwoProcessTest {
     }
 
     @Test
+    fun `a process killed in the approved write of a plan leaves a plan that another process ends without that write again`() = runBlocking<Unit> {
+        val runId = killAfterEffect(TwoProcessMode.HangPlan)
+        assertEquals(PlanThatWrites.writes.take(1), tables.effects(runId))
+        // It worked half an hour ago by its own clock, so the lease of its write is over; the leases of its runs are ended here.
+        val url = if (dialect == JdbcDialect.Sqlite) "jdbc:sqlite:$sqliteFile" else PostgresTestDatabase.databaseUrl!!
+        Database(dialect, url, prefix).endLeases()
+        val store = newStore()
+
+        PlanThatWrites(store, tables.shop(runId, "resumer"), runId).approveAndFinish()
+
+        assertEquals(PlanThatWrites.writes, tables.effects(runId))
+        assertEquals(RunStatus.Finished, store.loadRun(runId)!!.run.status)
+    }
+
+    @Test
     fun `current behaviour - a process killed after a plain keyed write tool call leaves no record and a resuming process runs the tool again`() {
         val runId = killAfterEffect(TwoProcessMode.HangKeyedTool)
 

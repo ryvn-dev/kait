@@ -8,6 +8,15 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- A turn as a step of a run scope (experimental): `turnStep(id, version,
+  message, owner)`, and one that names another agent. A plan is then a
+  loop you write. A step's turn may write and wait for a person, and the
+  same function called again, in this process or another, goes on where
+  the plan stopped without making a recorded write twice. A step inside a
+  `durableStep` is refused with KAIT-E254, and `resume` with the run id
+  of a step's turn with KAIT-E255: `decide` takes that id, and the scope
+  goes on. One run has at most 64 turn steps.
+  [Run a plan](docs/guide/run-a-plan.md) has the example and the rules.
 - Stopping a run (experimental). `store.stopRun(runId, by, reason)` asks
   a stored run to stop, from any process, and says which writes
   completed, which may have landed and which calls never ran. Once the
@@ -541,6 +550,10 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
+- A call to a child agent whose end was recorded, in a turn whose last
+  save failed, was streamed a second time by the `resume`: another
+  `ToolStarted` and `ToolFinished` for one call. The resume now reads it
+  from the record and streams nothing, as for a plain tool.
 - `readChildren` on a run that another worker moved on could wait for a
   branch that never answers until the run's timeout: a branch refused
   with KAIT-E126 (`StaleVersion`) was passed over like any failure

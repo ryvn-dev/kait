@@ -18,11 +18,13 @@ private const val LONGEST_TOTAL_KEY = 512
 
 /**
  * What the start of a step with [intent] holds, in the order of the keys, so that two starts take the totals in one order:
- * the field `limits` of the intent of a tool call as the runtime writes it, and nothing for any other payload. Throws
- * [IllegalArgumentException] for a list that cannot be counted.
+ * the field `limits` of the intent of a tool call or a turn step as the runtime writes it, and nothing for any other
+ * payload. Throws [IllegalArgumentException] for a list that cannot be counted.
  */
 internal fun limitHolds(intent: JsonElement?): List<LimitHold> {
-    val call = (intent as? JsonObject)?.takeIf { it["v"] == JsonPrimitive(1) && textOf(it["tool"]) != null } ?: return emptyList()
+    val call = (intent as? JsonObject)?.takeIf {
+        it["v"] == JsonPrimitive(1) && textOf(it["tool"]) != null || textOf(it["step"]) != null && textOf(it["turn"]) != null
+    } ?: return emptyList()
     val limits = call["limits"] as? JsonArray ?: return emptyList()
     val holds = limits.map { entry ->
         val limit = requireNotNull(entry as? JsonObject) { malformedLimits("an entry is not an object") }

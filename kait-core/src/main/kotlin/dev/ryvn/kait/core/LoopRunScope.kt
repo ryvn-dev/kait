@@ -2,6 +2,7 @@
 
 package dev.ryvn.kait.core
 
+import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ApprovalCall
 import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.DurableStepFailedException
@@ -35,6 +36,8 @@ import dev.ryvn.kait.ToolPort
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.ToolRetryPolicy
 import dev.ryvn.kait.ToolSpec
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.Usage
 import dev.ryvn.kait.canonicalArgumentsHash
@@ -88,13 +91,14 @@ internal class LoopRunScope<C>(
     private val durable: DurableRunState?,
     private val approvalCalls: ApprovalCalls,
     private val hooks: ScopeHooks,
+    private val turnSteps: TurnSteps<C>,
 ) : KaitRunScope<C>() {
     override val usage: Usage get() = usageOf()
 
     @ExperimentalKaitApi
     override suspend fun <T> childScope(block: suspend KaitRunScope<C>.() -> T): T {
         val child = LoopRunScope<C>(
-            java.util.UUID.randomUUID().toString(), model, tools, usageOf, modelCalls, durable, approvalCalls, hooks,
+            java.util.UUID.randomUUID().toString(), model, tools, usageOf, modelCalls, durable, approvalCalls, hooks, turnSteps,
         )
         val parent = currentCoroutineContext()[KaitRun] as? LoopRun
         return withContext(
@@ -200,6 +204,14 @@ internal class LoopRunScope<C>(
             }
         }
     }
+
+    @ExperimentalKaitApi
+    override suspend fun turnStep(id: String, version: Int, message: String, owner: TurnOwner): Turn =
+        turnSteps.run(durable, StepKey(id, version), null, message, owner)
+
+    @ExperimentalKaitApi
+    override suspend fun turnStep(id: String, version: Int, agent: Agent<C>, message: String, owner: TurnOwner): Turn =
+        turnSteps.run(durable, StepKey(id, version), agent, message, owner)
 
     /** Runs the block of step [key], which this scope just started, and records what it ended with when that is known. */
     private suspend fun <T> runStarted(
@@ -689,12 +701,13 @@ internal class DurableRunState(
 
     /**
      * Records the start of [step] with [intent]; the caller holds [mutex]. A read step whose block runs in this process
-     * has no record yet, so nothing starts under its id: its result would end that other work.
+     * has no record yet, so nothing starts under its id: its result would end that other work. A caller that [entered]
+     * the step itself is the one that runs it.
      */
-    suspend fun startStep(step: StepKey, intent: JsonElement) {
-        if (inFlight(step)) throw stepConflict(runId, ExecutionConflictReason.StepRunning, step, startedHere = false, leaseUntil = null)
+    suspend fun startStep(step: StepKey, intent: JsonElement, entered: Boolean = false) {
+        if (!entered && inFlight(step)) throw stepConflict(runId, ExecutionConflictReason.StepRunning, step, startedHere = false, leaseUntil = null)
         if (stopping != null) throw stopRefusal(step)
-        working(resting?.takeIf { it.version == version })
+        wake()
         version = try {
             store.startStep(runId, step, intent, version)
         } catch (e: ExecutionConflictException) {
@@ -733,7 +746,10 @@ internal class DurableRunState(
         if (stopAsked() != null) throw stopRefusal(step)
     }
 
-    /** True when a step or read of a scope found the run at rest and saved it Running, and no approval moved it since. */
+    /**
+     * True when a step or read of a scope found the run at rest and saved it Running, and no approval moved it since, or when
+     * a turn step of this scope came to rest, so that the run is one that waits.
+     */
     @Volatile
     var woken: Boolean = false
 
@@ -747,9 +763,18 @@ internal class DurableRunState(
         woken = true
     }
 
+    /** [working] for work that starts no step here, as the turn of a step that was started before; the caller holds [mutex]. */
+    suspend fun wake() = working(resting?.takeIf { it.version == version })
+
+    /** True when [other] is the store this run is in, the same instance. */
+    fun isIn(other: ExecutionStore?): Boolean = other === underlying
+
+    /** The request to stop run [run] that is in force or was the last one; null when there is none or the store takes none. */
+    suspend fun stopRequestOf(run: String): StopRequest? = stops?.let { stops -> storeFailures.noting { stops.stopRequest(run) } }
+
     /**
      * Brings the run to rest at the end of a scope, its state as it is: when it came to a request to stop from which it can
-     * go on, and when the scope found it at rest and only made steps in it.
+     * go on, when the scope found it at rest and only made steps in it, and when a turn step of it waits or was stopped.
      */
     suspend fun restAfterScope() {
         val asked = stopping?.resumable == true

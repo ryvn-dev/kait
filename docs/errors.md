@@ -825,6 +825,24 @@ them forwards `decideApproval(runId, approvalId, approved, decidedBy, note, argu
 inner` forwards it once it is compiled against this version. In a store of your own, write the note in the change that
 records the decision.
 
+### KAIT-E254
+
+`turnStep` called in the block of a `durableStep`; the turn did not run (`KaitConfigurationException`, experimental).
+
+**What to do:** Call `turnStep` beside the durable step, in the same run scope: both are steps of the same run. The block
+of a durable step runs once, and a turn may wait for a person and go on in a later entry.
+
+### KAIT-E255
+
+The turn of a turn step was continued or ended without its step: `resume` or `streamResume` with the turn's run id, or
+`finishRun`, `reconcileCompleted` or `reconcileFailed` for a step whose turn the store still has; nothing ran and nothing
+was changed (`KaitConfigurationException`, experimental).
+
+**What to do:** Record decisions with `decide` and the turn's run id, then open the run scope of the plan again: its
+`turnStep` goes on with the turn and records its answer ([Run a plan](guide/run-a-plan.md)). To give the plan up, call
+`stopRun` with the plan's run id. To reconcile a write inside the turn, name the turn's run and the write's step, as the
+KAIT-E126 conflict does.
+
 ### KAIT-E256
 
 The file given to `baseline` of `verifyWrites` is a baseline of a newer version than this kait-test reads, or is no

@@ -519,12 +519,20 @@ internal sealed interface TurnCheckpoint {
             put("name", child.name)
             put("binding", child.binding)
             put("depth", child.depth)
+            child.scopeStep?.let { step ->
+                put("stepId", step.id)
+                put("version", step.version)
+            }
         }
 
         private fun decodeChild(fields: JsonObject): ChildLink {
             val depth = countIn(fields, "depth")
             require(depth in 1..MAX_CHILD_DEPTH) { "the child depth $depth is not from 1 to $MAX_CHILD_DEPTH" }
-            return ChildLink(textIn(fields, "parentId"), countIn(fields, "step"), countIn(fields, "index"), textIn(fields, "name"), textIn(fields, "binding"), depth)
+            val scopeStep = if (fields["stepId"].let { it == null || it is JsonNull }) null else StepKey(textIn(fields, "stepId"), countIn(fields, "version"))
+            return ChildLink(
+                textIn(fields, "parentId"), countIn(fields, "step"), countIn(fields, "index"), textIn(fields, "name"),
+                textIn(fields, "binding"), depth, scopeStep,
+            )
         }
 
         private fun encodeLink(link: ParentLink): JsonObject = buildJsonObject {
@@ -630,6 +638,13 @@ internal sealed interface TurnCheckpoint {
 
         /** The run that delegated to the child run [state] is of; null when it is no child run's; read leniently. */
         fun parentOf(state: JsonElement): String? = textAt(state, "child", "parentId")
+
+        /** The step of a run scope whose turn [state] is; null for any other run's; read leniently. */
+        fun scopeStepOf(state: JsonElement): StepKey? {
+            val child = (state as? JsonObject)?.get("child") as? JsonObject
+            val id = child.textField("stepId")?.takeIf { it.isNotBlank() } ?: return null
+            return child.numberField("version")?.takeIf { it >= 0 }?.let { StepKey(id, it) }
+        }
 
         /** The child run the turn [state] is of waits for; null when it delegated nothing; read leniently. */
         fun childOf(state: JsonElement): String? = textAt(state, "link", "childId")

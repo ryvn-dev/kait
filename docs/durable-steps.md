@@ -599,6 +599,27 @@ a `RunRegistry`.
   0.2.0-alpha.2 does with such a run is in
   [compatibility](compatibility.md#two-versions-on-one-store).
 
+## Turn steps
+
+Experimental. `turnStep` runs one turn of an agent as a step of the run
+scope. The turn may write and wait for a person, and each later entry of
+the scope calls the same `turnStep` again:
+
+| What the store has of the turn | What the call does |
+|---|---|
+| nothing | starts it |
+| an answer | returns `Turn.Completed` with the answer and the run id, no model call |
+| approvals that wait | returns `Turn.AwaitingApproval` with the same approvals |
+| approvals that are decided | goes on with the turn |
+| a turn cut off on the way | goes on from what it recorded; no recorded write runs again |
+| a write without a known outcome | throws KAIT-E126 `StepOutcomeUnknown` with the turn's run id and the write's step |
+| a failure that ended it | throws KAIT-E127, which names the writes that took effect |
+| a request to stop | returns `Turn.Stopped` |
+
+[Run a plan](guide/run-a-plan.md) has the whole example, the rules and
+how to reconcile a write. Tested in `TurnStepCases` (kait-strategies) on
+the in-memory store, SQLite and PostgreSQL.
+
 ## Run leases
 
 Experimental. An execution store that implements `RunLeases`, as
@@ -684,7 +705,8 @@ it first, or pass `evenWithStartedSteps = true` to give up on ever
 recording it. `reconcileCompleted` and `reconcileFailed` then throw
 KAIT-E126 `RunFinished`, which names the step. Finish a leased run
 inside `withRunLease`; outside one it is refused at once. Tested in
-`FinishRunTest`.
+`FinishRunTest`. A run with a [turn step](#turn-steps) whose turn is
+still open is refused with KAIT-E255, which names that turn's run.
 
 ## Stopping a run
 
@@ -750,6 +772,8 @@ Rules:
   child's own run stops that run: after a request to finish, the
   parent goes on and reads the call as failed; a resumable one rests
   the parent with it.
+- **A turn step's turn** gets the request of the plan's run too, and
+  `turnStep` returns `Turn.Stopped`.
 - **In a run scope** the next step, read or tool call that would start
   throws `ExecutionConflictException` with `StopRequested`. The scope
   decides what to do then, and starts no further step; undo earlier
@@ -902,7 +926,8 @@ conversation or approval id. It holds a run id, a tool name and a step
 id in one place only: a `child.write` event, and the `childWrites` of
 the summary built from it, name a child agent's write by the child's
 run id, the tool's name and the step id, because that is what you need
-to reconcile it, and never by its arguments or its result. The child's
+to reconcile it, and never by its arguments or its result. The turn of
+a [turn step](#turn-steps) is told of as a child agent's run is. The child's
 run id is a hash (`kait:child:v1:` and 64 hex digits) and the step id
 counts the model step and the call (`tool-call:0:1`). `offered` of a
 `model.started` event names tools too. So names of tools are the only
@@ -994,6 +1019,14 @@ explicitly. `durableStep` records:
 |---|---|
 | result (`completeStep`) | `{"v":1,"kind":"read","version":<version>,"boundTo":"sha256:<hex>","result":<the encoded result>}` |
 | failure (`failStep`) | `{"v":1,"kind":"read","version":<version>,"boundTo":"sha256:<hex>","end":<`Permanent`, `RetriesUsedUp` or `ResultNotEncodable`>,"type":<exception class>,"code":<its KAIT-E code>,"message":<its message, not for `RetriesUsedUp`>,"attempts":<runs of the block>}` |
+
+`turnStep` records the run of its turn, so that a later entry finds it:
+
+| Record | Payload |
+|---|---|
+| intent (`startStep`) | `{"step":<id>,"version":<version>,"boundTo":"sha256:<hex>","turn":<run id of the turn>,"limits":[<its count toward the 64 of one run>]}` |
+| result (`completeStep`) | `{"v":1,"outcome":"completed","text":<the answer>}` |
+| failure (`failStep`) | `{"v":1,"type":"Turn" or "Stopped","code":<the KAIT-E code that ended the turn>,"message":<what took effect in it>}` |
 
 `reconcileCompleted` records the same result, and `reconcileFailed` the
 same failure with the type `Reconciled` and no code.

@@ -81,6 +81,8 @@ on Maven Central after 0.2.0-alpha.2. The scope needs an execution store.
   key with a `/`, the same key twice, an n outside 1 to the number of branches, or an answer type that cannot be
   stored.
 
+To go on with steps that write or wait for a person, see [Run a plan](run-a-plan.md).
+
 Without a run lease, two workers on one run can each ask the reviewers. One stores its kept keys; the other returns
 those same keys or fails with KAIT-E147 or KAIT-E126, and never returns other keys. A worker whose branch is told
 that the other moved the run on (KAIT-E126, `StaleVersion`) fails with that error at once: it cancels its other

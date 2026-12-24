@@ -84,7 +84,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.test.AfterTest
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -1182,7 +1181,6 @@ class SettlementProductTest {
     }
 
     @Test
-    @Ignore("A resume streams a call to a child agent again that threw, when the turn it ended was not finished.")
     fun `a call to a child agent that threw is told once although its turn could not be finished`() = runTest {
         var around: suspend (ToolCallRequest, suspend () -> ToolResult) -> ToolResult = { _, handler -> handler() }
         val watched = delegating(Case(around = { request, handler -> around(request, handler) }), Person.Approves)

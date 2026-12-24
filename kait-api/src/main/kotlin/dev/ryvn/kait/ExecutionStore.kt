@@ -872,7 +872,8 @@ public enum class ExecutionConflictReason {
 
     /**
      * The execution store has no such run for this owner: none under this id, or one another owner started. The two
-     * are told apart by nothing, so a caller learns nothing about a run that is not theirs.
+     * are told apart by nothing, so a caller learns nothing about a run that is not theirs. With a step: the run that held
+     * the turn of that [KaitRunScope.turnStep] is gone.
      */
     RunNotFound,
 
@@ -1072,14 +1073,21 @@ private fun conflictMessage(
                 "Resume the run after that call ended or the lease in the step's intent (leaseUntil) has passed: by " +
                 "then the step is recorded, or its outcome is unknown."
         }
-        ExecutionConflictReason.RunNotFound ->
+        ExecutionConflictReason.RunNotFound -> if (step != null) {
+            "Run '$runId', which holds the turn of step '${step.id}' version ${step.version}, is gone from the execution " +
+                "store with every write it recorded, so nothing ran and no second turn was started. Find out from the " +
+                "systems its tools write to what was done, then record the step in the run that has it with " +
+                "reconcileCompleted or reconcileFailed."
+        } else {
             "No run '$runId' for this owner in the execution store, so nothing was resumed or recorded. Resume with " +
                 "the run id start returned and the owner it was started for, taken from the authenticated session, " +
                 "through an agent built with the same execution store."
+        }
         ExecutionConflictReason.LimitReached ->
-            "$stepName was not started, because its call would take a stored total over the limit its tool declares, so " +
-                "nothing was held or recorded and the call did not run. Read the total with limitTotal; it goes down when a " +
-                "started step that holds some of it is recorded as failed, and a new period needs a new key."
+            "$stepName was not started, because it would take a stored total over its limit, so nothing was held or " +
+                "recorded and nothing ran. The limit of a call is the one its tool declares: read the total with " +
+                "limitTotal, which goes down when a started step that holds some of it is recorded as failed, and use a " +
+                "new key for a new period. One run holds at most 64 turn steps: put the others in a run of their own."
         ExecutionConflictReason.StopRequested ->
             "$stepName was not started, because someone asked for the run to stop, so nothing was recorded and the call did " +
                 "not run. runStop in kait-core says who asked, why and what the run did. After a resumable request, open or " +

@@ -407,6 +407,8 @@ every other artifact has its own subpackage
   | KAIT-E251 | An execution store that does not read the whole output of a cut tool result which the store it wraps keeps apart (the default `stepOutput`); nothing was returned (`KaitConfigurationException`, experimental) |
   | KAIT-E252 | An execution store that takes no requests to stop a run (it is no `RunStops`), given to `stopRun`, `runStop` or an agent's `requestStop`; the run was not asked to stop (`KaitConfigurationException`, experimental) |
   | KAIT-E253 | An execution store that keeps no note with a decision (the default `decideApproval` with a `note`); the approval was not decided (`KaitConfigurationException`, experimental) |
+  | KAIT-E254 | `turnStep` called in the block of a `durableStep`; the turn did not run (`KaitConfigurationException`, experimental) |
+  | KAIT-E255 | The turn of a turn step was continued or ended without its step: `resume` or `streamResume` with the turn's run id, or `finishRun`, `reconcileCompleted` or `reconcileFailed` for a step whose turn the store still has; nothing ran and nothing was changed (`KaitConfigurationException`, experimental) |
   | KAIT-E256 | The file given to `baseline` of `verifyWrites` is a baseline of a newer version than this kait-test reads, or is no baseline; it was not compared and not written over (`KaitConfigurationException`, kait-test, experimental) |
   | KAIT-E260 | The embedding store given to `LangChain4jDocumentIndex` refused a metadata filter or returned a segment outside it, so no passage was returned; or it cannot remove by such a filter or add under given ids, and the write stopped (`KaitConfigurationException`, kait-rag-langchain4j, experimental) |
   | KAIT-E261 | The embedding store given to `LangChain4jDocumentIndex` holds segments that its `put` did not store, and either none of its own or one among the hits whose metadata is missing or of another type; no passage was returned (`KaitConfigurationException`, kait-rag-langchain4j, experimental) |
@@ -481,7 +483,7 @@ every other artifact has its own subpackage
   `ToolPort`, both `asUnmanagedPort` overloads, `ToolRestriction`,
   `Tool.admit`, `ToolAdmission`, `ManagedTool`,
   `ToolsBuilder.buildManaged`/`externalTool`/`addAll`); the run scope
-  (`KaitRunScope` with `childScope`/`durableStep`/`readStep`/
+  (`KaitRunScope` with `childScope`/`durableStep`/`readStep`/`turnStep`/
   `callAfterApproval`/`withDeadline`, `ApprovalCall`,
   `DurableStepFailedException`, `ReadStepNotStoredException`,
   `ReadStepFailedException`, `ReadStepFailure`); the

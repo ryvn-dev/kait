@@ -97,7 +97,7 @@ internal class LoopAgent<C>(
         ::approvalReason, childCalls,
     )
     private val modelCaller = ModelCaller(spec, middleware)
-    private val runScopes = RunScopes(spec, middleware, toolSpecs, toolsByName, toolPipeline, modelCaller, ::configurationIn)
+    private val runScopes = RunScopes(spec, middleware, toolSpecs, toolsByName, toolPipeline, modelCaller, this, ::configurationIn)
     private val loop = RunLoop(spec, middleware, toolSpecs, toolsByName, toolPipeline, toolBatch, turnTools, modelCaller, ::failedRun, children.keys, files::runFinished)
     private val runStreams = RunStreams(loop, toolsByName)
     private val turnApprovals: TurnApprovals =
@@ -320,7 +320,18 @@ internal class LoopAgent<C>(
         return null
     }
 
-    private fun turnOf(turn: TurnSession, result: AgentResult): Turn =
-        turn.stopped?.let { stoppedTurn(turn.durable.runId, it) }
-            ?: turn.paused?.let { awaitingApproval(turn.durable.runId, it) } ?: completedTurn(result)
+    /** What [turn] came to, whose run returned [result]. */
+    internal fun turnOf(turn: TurnSession, result: AgentResult): Turn =
+        turn.stopped?.let { stoppedAt(turn.durable.runId, it) }
+            ?: turn.paused?.let { waitingAt(turn.durable.runId, it) } ?: completedWith(result)
+
+    internal fun stoppedAt(runId: String, request: StopRequest): Turn = stoppedTurn(runId, request)
+
+    internal fun waitingAt(runId: String, approvals: List<PendingApproval>): Turn = awaitingApproval(runId, approvals)
+
+    internal fun completedWith(result: AgentResult): Turn = completedTurn(result)
+
+    /** The approvals that open turn [stored] of this agent still waits for. */
+    internal suspend fun pendingIn(store: ExecutionStore, stored: StoredRun): List<PendingApproval> =
+        turnApprovals.stillPending(stored.run.runId, store, stored)
 }

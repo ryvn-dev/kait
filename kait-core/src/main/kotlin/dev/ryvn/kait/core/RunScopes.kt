@@ -40,7 +40,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.time.Duration
 
 /**
- * The agent's run scopes: [runScopeImpl] runs a block with the scope's managed model and tool ports, between the
+ * The run scopes of [agent]: [runScopeImpl] runs a block with the scope's managed model and tool ports, between the
  * beforeAgent and afterAgent hooks of [middleware], under the run timeout.
  */
 internal class RunScopes<C>(
@@ -50,6 +50,7 @@ internal class RunScopes<C>(
     private val toolsByName: Map<String, Tool>,
     private val toolPipeline: ToolPipeline<C>,
     private val modelCaller: ModelCaller<C>,
+    private val agent: LoopAgent<C>,
     private val configurationIn: (ExecutionStore) -> AgentConfiguration,
 ) {
     private val model: ChatModel = spec.model
@@ -121,6 +122,7 @@ internal class RunScopes<C>(
                 toolPipeline.execute(ToolInvocation.approvedPort(call, context, step, beforeRun))
             },
             hooks = hooks,
+            turnSteps = TurnSteps(agent, context),
         )
         val outcome = RunOutcome<T>()
         val body: suspend () -> T = {

@@ -832,6 +832,8 @@ public abstract class dev/ryvn/kait/KaitRunScope {
 	public fun readStep (Ljava/lang/String;ILkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/KSerializer;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun readStep$default (Ldev/ryvn/kait/KaitRunScope;Ljava/lang/String;ILkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/KSerializer;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	protected final fun refusingWrites (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun turnStep (Ljava/lang/String;ILdev/ryvn/kait/Agent;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun turnStep (Ljava/lang/String;ILjava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun withDeadline-KLykuaI (JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

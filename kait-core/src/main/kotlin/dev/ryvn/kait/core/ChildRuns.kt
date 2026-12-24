@@ -7,6 +7,7 @@ import dev.ryvn.kait.FileContentPart
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
@@ -32,6 +33,13 @@ internal fun isChildRunId(runId: String): Boolean = runId.startsWith(CHILD_RUN_P
  */
 internal fun childRunId(parentId: String, step: Int, index: Int): String =
     CHILD_RUN_PREFIX + "v1:" + sha256Hex(parentId, step.toString(), index.toString())
+
+/**
+ * The id of the run that holds the turn of turn step [step] of run scope [parentId]: derived from the step's place, as
+ * [childRunId] is from a call's, with one part more, so that the two never name one run.
+ */
+internal fun turnStepRunId(parentId: String, step: StepKey): String =
+    CHILD_RUN_PREFIX + "v1:" + sha256Hex(parentId, "turnStep", step.id, step.version.toString())
 
 /**
  * What the child of one call is bound to: the child agent's [name], the [message] it was given, its tools as declared
@@ -61,7 +69,8 @@ internal fun sha256Hex(vararg parts: String): String {
 
 /**
  * The child side of a delegation: call [index] of model step [step] of run [parentId] gave child agent [name] work
- * under [binding], at [depth] below the root. The child run keeps it, and its parent's link must name the same.
+ * under [binding], at [depth] below the root. The child run keeps it, and its parent's link must name the same. The run of
+ * a turn step names that step of run scope [parentId] in [scopeStep]; [step] and [index] are 0 then and say nothing.
  */
 internal class ChildLink(
     val parentId: String,
@@ -70,12 +79,11 @@ internal class ChildLink(
     val name: String,
     val binding: String,
     val depth: Int,
+    val scopeStep: StepKey? = null,
 ) {
-    val childId: String get() = childRunId(parentId, step, index)
-
     fun sameAs(other: ChildLink?): Boolean =
         other != null && other.parentId == parentId && other.step == step && other.index == index && other.name == name &&
-            other.binding == binding && other.depth == depth
+            other.binding == binding && other.depth == depth && other.scopeStep == scopeStep
 }
 
 /**
