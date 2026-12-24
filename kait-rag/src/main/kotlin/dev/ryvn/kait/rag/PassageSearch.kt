@@ -164,7 +164,7 @@ public class PassageMatches private constructor(
     public val total: Int,
     /** Cursor for the next page of the same terms in the same scope, or null when this is the last. */
     public val nextCursor: String?,
-    /** True when the index stopped counting at [total], so there are at least that many. */
+    /** True when the index stopped counting at [total], 1 or more, so there are at least that many. */
     public val totalIsAtLeast: Boolean,
 ) {
     /** A page of an exact [total]; [withTotalIsAtLeast] marks one where the index stopped counting. */
@@ -175,6 +175,9 @@ public class PassageMatches private constructor(
         require(passages.isNotEmpty() || (nextCursor == null && total == 0)) {
             "A page without passages has a next cursor or a total of $total. An empty page means that nothing matched: " +
                 "return it without a cursor and with a total of 0."
+        }
+        require(total > 0 || !totalIsAtLeast) {
+            "The index stopped counting before it found a match, which is not that nothing matched. Throw instead of returning a page."
         }
         val shown = passages.count { it.citable }
         require(total >= shown) { "The total is $total, but this page alone has $shown matches. Count the matches of all pages." }

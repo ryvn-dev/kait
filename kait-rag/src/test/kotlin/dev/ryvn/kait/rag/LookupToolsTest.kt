@@ -331,6 +331,7 @@ class PassageMatchesTest {
         assertFailsWith<IllegalArgumentException> { PassageMatches(emptyList(), 3) }
         assertFailsWith<IllegalArgumentException> { PassageMatches(emptyList(), 0, "next") }
         assertFailsWith<IllegalArgumentException> { PassageMatches(listOf(passage), 0) }
+        assertFailsWith<IllegalArgumentException> { PassageMatches(emptyList(), 0).withTotalIsAtLeast(true) }
         assertEquals(0, PassageMatches(listOf(passage.withCitable(false)), 0).total)
     }
 
