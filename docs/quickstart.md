@@ -1,8 +1,9 @@
 # Quickstart
 
-From an empty directory to an answer, then a first tool, a streamed answer, and a test that needs no key.
+This page goes from an empty directory to an answer, then to a first tool, a streamed answer, and a test that needs no
+key.
 
-These pages describe `0.2.0-alpha.2`, which is on Maven Central. The API may change before 1.0; the
+These pages describe `0.2.0-alpha.2`, which is on Maven Central. The API may change before 1.0. The
 [changelog](../CHANGELOG.md) lists what to change when you upgrade.
 
 ## Your first agent
@@ -23,7 +24,7 @@ suspend fun main() {
 }
 ```
 
-`build.gradle.kts`, the whole file:
+This is the whole `build.gradle.kts`:
 
 <!-- illustrative: Gradle build file; the version is the release on Maven Central. -->
 ```kotlin
@@ -45,26 +46,27 @@ application { mainClass.set("MainKt") }
 `settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`. With Maven, also
 [declare `kotlin-stdlib`](compatibility.md#with-maven).
 
-Set your OpenAI key and run it (`gradle run` does the same in a directory without the Gradle wrapper):
+Set your OpenAI key and run it. In a directory without the Gradle wrapper, `gradle run` does the same:
 
 ```bash
 export OPENAI_API_KEY=sk-...
 ./gradlew run
 ```
 
-It prints one answer from the model, for example (the wording changes from run to run; until your project adds an
-SLF4J logging backend, three `SLF4J(W)` warning lines come first):
+It prints one answer from the model. The wording changes from run to run. Until your project adds an SLF4J logging
+backend, three `SLF4J(W)` warning lines come first. An example:
 
 ```text
 Coroutines let a function pause while it waits, so asynchronous code reads like ordinary sequential code.
 ```
 
-[`createAgent`](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/create-agent.html) builds the agent; everything you can set inside
-its block is listed in [`AgentBuilder`](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-agent-builder/index.html).
+[`createAgent`](https://ryvn-dev.github.io/kait/api/kait-core/dev.ryvn.kait.core/create-agent.html) builds the agent.
+[`AgentBuilder`](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-agent-builder/index.html) lists everything
+you can set inside its block.
 
 ### If it stops with an error
 
-`openAi` reads the key from `OPENAI_API_KEY`, for OpenAI's own host only; a key from elsewhere is
+`openAi` reads the key from `OPENAI_API_KEY`, for OpenAI's own host only. To use a key from elsewhere, pass it:
 `openAi("gpt-6-luna", ApiKey(secret))`. If the variable is not set, nothing is sent and the program stops with
 [KAIT-E225](errors.md#kait-e225):
 
@@ -78,7 +80,7 @@ If the key is wrong, the first call fails with HTTP 401 and [KAIT-E301](errors.m
 Exception in thread "main" dev.ryvn.kait.ProviderException: KAIT-E301: Provider error (HTTP 401) from https://api.openai.com/v1/chat/completions: <message from OpenAI> The server refused the key: check OPENAI_API_KEY or the apiKey you passed.
 ```
 
-Every error code, and what to do about it, is in the [error reference](errors.md). A model on your own machine, such as
+The [error reference](errors.md) has every error code, and what to do about it. A model on your own machine, such as
 Ollama, takes `baseUrl = "http://localhost:11434/v1"` and no key: see [Models](guide/models.md).
 
 ## Give it a tool
@@ -107,10 +109,10 @@ suspend fun main() {
 }
 ```
 
-Kait sends the tool's name, description and argument schema to the model, runs your function when the model
-asks, and sends the result back until the model answers. `reasoningEffort = "none"` is there because `gpt-6-luna`
-calls tools on Chat Completions only with it. Tools that change things, such as placing an order, and what
-happens when a tool fails: [Tools](guide/tools.md).
+Kait sends the tool's name, description and argument schema to the model. It runs your function when the model asks, and
+sends the result back until the model answers. `reasoningEffort = "none"` is there because `gpt-6-luna` calls tools on
+Chat Completions only with it. For tools that change things, such as placing an order, and for what happens when a tool
+fails, see [Tools](guide/tools.md).
 
 ## Watch it answer
 
@@ -145,8 +147,8 @@ dependencies {
 tasks.test { useJUnitPlatform() }
 ```
 
-Then create `src/test/kotlin/FirstAgentTest.kt` and run it with `./gradlew test`. It has its own `City`, so in the same
-project as the program above leave that data class out:
+Then create `src/test/kotlin/FirstAgentTest.kt` and run it with `./gradlew test`. The test has its own `City`. In the
+same project as the program of [Give it a tool](#give-it-a-tool), leave that data class out:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/offline/FirstAgentTest.kt -->
 ```kotlin
