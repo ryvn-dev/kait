@@ -42,7 +42,7 @@ class PayoutsTest {
         verifyWrites(
             createStore = { clock -> InMemoryExecutionStore(clock = clock) },
             app = { payouts() },
-            replay = listOf("late@act#1"), // runs before the search; with budget = 0 it runs alone
+            replay = listOf("late@act#1"), // runs first, and the search goes on after it
         ) {
             call("request") { it.request("p1") }
             call("approve") { it.approve("p1", by = "ann") }

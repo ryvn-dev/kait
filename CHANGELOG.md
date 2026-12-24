@@ -170,7 +170,11 @@ pre-release: the API may change in any 0.x version.
   and repeats outside calls, moves the clock past leases and expiries,
   and tries pairs of these up to a budget. A counterexample comes with
   the broken rule, the history as numbered steps and an id to replay it;
-  both a failure and a pass list what was not searched.
+  both a failure and a pass list what was not searched. The id in
+  `replay` runs first and the search goes on after it. To run one history
+  alone, set `KAIT_VERIFY_REPLAY` for one run: nothing in the test has to
+  be taken out again, and the report begins with that nothing was
+  searched.
   [docs/guide/verify.md](docs/guide/verify.md) has the test to copy.
 - The report of `verifyWrites` begins with what the application's
   configuration leaves open, the rows of `notEstablished` that its runs
@@ -180,7 +184,8 @@ pre-release: the API may change in any 0.x version.
   then fails when a rule or a fault is no longer searched or the
   configuration changed, and names each change by its kind (capability
   boundary, execution policy, execution model, state ownership,
-  configuration) and its place. A missing file fails only with
+  configuration) and its place. A missing file, or a run that searched
+  nothing, as with `budget = 0`, fails only with
   `KAIT_VERIFY_BASELINE=require`; one of a newer version is refused
   (KAIT-E256). Code inside lambdas is not in the file. An agent that a
   tool hands work to, and any other agent of the scenario, has its own

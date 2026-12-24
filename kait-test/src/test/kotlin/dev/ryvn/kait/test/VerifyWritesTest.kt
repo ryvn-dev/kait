@@ -65,11 +65,13 @@ class VerifyWritesTest {
         val firstScreen = report.text.take(1500)
         assertContains(firstScreen, "Broken rule: $rule.")
         assertContains(firstScreen, "What to do: ")
-        assertContains(firstScreen, "Replay this history alone")
         assertContains(report.text, "Not searched:")
         assertNoClaim(report.text)
 
         val id = replayIn(report.text)
+        assertContains(firstScreen, "Add  replay = listOf(\"$id\")  to verifyWrites(...) and leave it there: it runs first, and the search goes on after it.")
+        assertContains(report.text, "\nTo run it alone, change no code: KAIT_VERIFY_REPLAY=\"$id\" ./gradlew test --rerun --tests ")
+        assertFalse("budget = 0" in report.text, "an instruction that has to be undone: ${report.text}")
         val replayed = search(app, keyLifetime, replay = listOf(id), budget = 0, scenario = payouts)
         assertEquals(historyIn(report.text), historyIn(replayed.text), "the replay of $id went another way")
         assertFalse(search({ Payouts(store, system) }, keyLifetime, listOf(id), budget = 0, scenario = payouts).failed, "the right one fails $id")
@@ -103,7 +105,7 @@ class VerifyWritesTest {
         // The payout is not made where the approval expired or the call never arrived, and nowhere else.
         assertContains(
             report.text,
-            "replay it with budget = 0: again-later@request#1, approval-over@approve#1, approval-over@ApprovalDecision#1, " +
+            "run it alone with KAIT_VERIFY_REPLAY: again-later@request#1, approval-over@approve#1, approval-over@ApprovalDecision#1, " +
                 "approval-over@StepStart#1, stop-after@StepStart#1, unsent@act#1.",
         )
         assertContains(report.text, "Not searched:")
@@ -271,7 +273,7 @@ class VerifyWritesTest {
         assertContains(report.text, "Broken rule: a payout that was asked for is paid.")
         assertContains(report.text, "Nothing took effect. Without a fault: \"pay-p1\".")
         assertContains(report.text, "or let the rule allow a write that is missing when the caller was told so.")
-        assertContains(report.text.take(1500), "Replay this history alone")
+        assertContains(report.text.take(1500), "Add  replay = listOf(")
         assertFalse(report.text.contains("The rule held until"), report.text)
     }
 
@@ -295,7 +297,7 @@ class VerifyWritesTest {
         )
         assertContains(firstScreen, "A check made for each call does not see the writes before it.")
         assertContains(firstScreen, "It needs no fault: every run of the scenario breaks this rule.")
-        assertFalse(split.text.contains("Replay this history alone"), split.text)
+        assertFalse(split.text.contains("replay = listOf("), split.text)
         assertEquals("  8. The write with key \"refund-o1-70\" takes effect.", historyIn(split.text).last(), "the history ends where the rule broke")
 
         val whole = search({ Refunds(store, system, 60, 30) }, scenario = limit)
@@ -464,6 +466,44 @@ class VerifyWritesTest {
         }
         assertContains(broken.message!!, "It was replayed; nothing else was searched.")
         verifyWrites(memory, { Payouts(store, system) }, replay = listOf("late@act#1"), budget = 0, scenario = payouts)
+    }
+
+    /** What `verifyWrites` prints or throws when KAIT_VERIFY_REPLAY is [variable]. */
+    private suspend fun alone(variable: String, app: suspend CrashTest.Process.() -> Payouts): Pair<Boolean, String> {
+        val printed = StringBuilder()
+        val thrown = runCatching {
+            verifyWritesIn(
+                BaselineMode.Compare, memory, app, replay = listOf("lost@act#1"), budget = 1000, print = { printed.append(it) },
+                replayVariable = variable, scenario = payouts,
+            )
+        }.exceptionOrNull()
+        return if (thrown == null) false to printed.toString() else true to (thrown as AssertionError).message!!
+    }
+
+    @Test
+    fun `histories named by the environment run alone and the first line says that nothing was searched`() = runTest {
+        val nothing = "KAIT_VERIFY_REPLAY is set, so nothing was searched. "
+
+        val (failed, found) = alone("late@act#1") { PayoutsAskingTooEarly(store, system) }
+        assertTrue(failed, found)
+        assertTrue(found.startsWith("${nothing}verifyWrites found a counterexample. Broken rule: A write stored as failed took no effect."), found)
+
+        val (broke, passed) = alone(" late@act#1, again@approve#1 + again-later@approve#1 ") { Payouts(store, system) }
+        assertFalse(broke, passed)
+        assertEquals(
+            "${nothing}Only these ran: late@act#1, again@approve#1 + again-later@approve#1. To search, run the test without it, in Gradle with --rerun.",
+            passed.lines().first(),
+        )
+        assertContains(passed, "no counterexample in the 2 replayed histories. Nothing was searched (KAIT_VERIFY_REPLAY is set).")
+        assertContains(passed, "The history, late@act#1:")
+        assertFalse("lost@act#1" in passed, "the replay of the test ran too: $passed")
+
+        val (refused, other) = alone("late@act#7") { Payouts(store, system) }
+        assertTrue(refused, other)
+        assertTrue(other.startsWith("${nothing}verifyWrites cannot search: KAIT_VERIFY_REPLAY names \"late@act#7\", and the scenario has no act#7. It has "), other)
+        assertContains(other, "If the report of another test named it, run only that test.")
+
+        assertContains(alone(" ") { Payouts(store, system) }.second, "verifyWrites: no counterexample found in ")
     }
 
     // ---- What it refuses ----

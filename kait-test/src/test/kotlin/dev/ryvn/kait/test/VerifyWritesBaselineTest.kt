@@ -77,11 +77,13 @@ class VerifyWritesBaselineTest {
         baseline: Path? = file,
         budget: Int = 12,
         rules: List<String> = listOf("at most one payout is made"),
+        replay: List<String> = emptyList(),
+        replayVariable: String? = null,
     ): String {
         val printed = StringBuilder()
         verifyWritesIn(
             mode, { clock -> InMemoryExecutionStore(clock = clock) }, { payouts(setup) },
-            budget = budget, print = { printed.appendLine(it) },
+            replay = replay, budget = budget, print = { printed.appendLine(it) }, replayVariable = replayVariable,
         ) {
             baseline?.let { baseline(it) }
             call("request") { it.request("p1") }
@@ -400,6 +402,24 @@ class VerifyWritesBaselineTest {
         val message = assertFailsWith<AssertionError> { search(mode = BaselineMode.Require) }.message.orEmpty()
 
         assertContains(message, "There is no baseline at")
+    }
+
+    @Test
+    fun `a run that searched nothing fails when the check was asked for`() = runTest {
+        search(mode = BaselineMode.Write)
+        val kept = file.readText()
+        val replayed = listOf("late@act#1")
+
+        val leftIn = assertFailsWith<AssertionError> { search(mode = BaselineMode.Require, replay = replayed, budget = 0) }.message.orEmpty()
+        assertContains(leftIn, "verifyWrites: nothing was searched (budget = 0), so nothing was compared with the baseline at")
+        assertContains(leftIn, "KAIT_VERIFY_BASELINE is require. Take budget = 0 out of the test")
+        val alone = assertFailsWith<AssertionError> { search(mode = BaselineMode.Require, replayVariable = "late@act#1") }.message.orEmpty()
+        assertContains(alone, "verifyWrites: nothing was searched (KAIT_VERIFY_REPLAY is set)")
+        assertContains(alone, "KAIT_VERIFY_BASELINE is require. Unset KAIT_VERIFY_REPLAY.")
+
+        assertContains(search(replay = replayed, budget = 0), "was not compared: nothing was searched (budget = 0).")
+        assertContains(search(mode = BaselineMode.Write, replay = replayed, budget = 0), "was not written: nothing was searched (budget = 0).")
+        assertEquals(kept, file.readText())
     }
 
     @Test

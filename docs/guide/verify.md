@@ -54,7 +54,9 @@ verifyWrites found a counterexample. Broken rule: A write stored as failed took 
 Found: step "tool-call:0:0" of run "p1" is stored as failed, and "pay-p1" took effect.
 What to do: The application took "not found" for "did not happen" while the first call was still in flight. Look
 at startedHere of the ExecutionConflictException: when it is true, this start or resume sent the call itself, [...]
-Replay this history alone: add  replay = listOf("late@act#1"), budget = 0  to verifyWrites(...).
+Add  replay = listOf("late@act#1")  to verifyWrites(...) and leave it there: it runs first, and the search goes on
+after it.
+To run it alone, change no code: KAIT_VERIFY_REPLAY="late@act#1" ./gradlew test --rerun --tests "<this test>"
 The history, late@act#1:
   1. The caller calls "request".
   2. Run "p1" stores a request for a person's approval of step "tool-call:0:0".
@@ -85,15 +87,14 @@ tasks.test {
 
 ## Keep a found history as a test
 
-Leave the history in `replay` once the application is corrected. It runs first, and the search goes on after it. With
-`budget = 0` only the replayed histories run, and their steps are printed even when they pass:
+Leave the history in `replay` once the application is corrected. It runs first, and the search goes on after it:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#replay -->
 ```kotlin
 verifyWrites(
     createStore = { clock -> InMemoryExecutionStore(clock = clock) },
     app = { payouts() },
-    replay = listOf("late@act#1"), // runs before the search; with budget = 0 it runs alone
+    replay = listOf("late@act#1"), // runs first, and the search goes on after it
 ) {
     call("request") { it.request("p1") }
     call("approve") { it.approve("p1", by = "ann") }
@@ -105,6 +106,21 @@ verifyWrites(
 A history names its faults by the event they come at: `late@act#1` is the first outside call, `stop-after@StepStart#2` the
 second start of a write, `again@approve#1` the first `approve`. It stays valid until the scenario no longer has that
 event. Then the test fails and says so.
+
+**To run one history alone**, change no code. Set the environment variable `KAIT_VERIFY_REPLAY` for one run of the test:
+
+```bash
+KAIT_VERIFY_REPLAY="late@act#1" ./gradlew test --rerun --tests "PayoutsTest"
+```
+
+Only that history runs then, whatever `replay` and `budget` say in the test, and its steps are printed even when it
+passes. Several go with commas between them. The report begins with "KAIT_VERIFY_REPLAY is set, so nothing was searched".
+Name the test with `--tests`, since other scenarios may not have the event. Gradle does not see that the variable changed:
+without `--rerun` it takes the result of the run before for this one, so pass `--rerun` also on the first run without the
+variable.
+
+`budget = 0` in the test does the same for the histories of `replay`. The test then searches nothing until somebody takes
+it out, and still passes, so do not leave it there.
 
 ## What the report begins with
 
@@ -154,7 +170,7 @@ written at no other time. A relative path is taken from the directory the test r
 
 **In CI.** Nothing more is needed: with the file there, a search without a counterexample compares with it. A file that
 is not there is no failure, and the report says how to write one. Set `KAIT_VERIFY_BASELINE=require` in CI to fail then
-too.
+too. A test that keeps a file then also fails when it searched nothing, as with a `budget = 0` that was left in it.
 
 The test fails when a rule, or a fault of a rule, is no longer searched, and when the configuration changed. Each
 change is named by its kind and its place in the file:
@@ -188,8 +204,8 @@ place, such as `otherConfigurations[0].tools[look_up].description`, and with the
 The file is for `verifyWrites`. [`searchMoves`](search-moves.md), which plays the model, keeps no file.
 
 The file holds names and settings. The code inside a handler, an `allow` rule or a key function is not in it, so a
-change there passes; the list "Not searched" says so each time. With `budget = 0` nothing is searched, and the file is
-neither compared nor written.
+change there passes; the list "Not searched" says so each time. With `budget = 0` or `KAIT_VERIFY_REPLAY` nothing is
+searched, and the file is neither compared nor written; with `KAIT_VERIFY_BASELINE=require` the test fails and says why.
 
 ## A recovery that passes
 
