@@ -290,6 +290,27 @@ class PagesWithoutTextTest {
     }
 
     @Test
+    fun `the report and the part it is made from reach the model and are no sources`() = runTest {
+        val passages = upload("lease", acme, "The rent is 900 euros.", SCAN)
+        val part = passages.last()
+        val model = FakeModel.ofSteps(
+            FakeStep.toolCall("search", """{"query":"rent, scans"}"""),
+            FakeStep.toolCall("read_passage", """{"id":"$REPORT"}"""),
+            FakeStep.toolCall("read_passage", """{"id":"${part.id}"}"""),
+            FakeStep.reply("Not found, but page 2 has no text."),
+        )
+
+        val result = agent(model).invoke("What is the deposit?", "acme")
+
+        assertEquals("pages without text", part.locator)
+        assertContains(result.outputs()[0].text, part.id)
+        result.outputs().forEach { assertContains(it.text, "Pages: 2.") }
+        assertEquals(listOf(passages[0].id), result.sources().map { it.passageId })
+        val notes = listOf(Citation(REPORT, part.locator), Citation(part.id, part.locator))
+        assertEquals(notes, citationsWithoutSource(notes + Citation(passages[0].id, "page 1"), result.sources()))
+    }
+
+    @Test
     fun `the card of the search tools holds for an agent over a PDF`() = runTest {
         upload("lease", acme, "The rent is 900.", SCAN)
         val agent = agent(FakeModel.ofSteps(FakeStep.toolCall("search", """{"query":"deposit"}"""), FakeStep.reply("Not found.")))

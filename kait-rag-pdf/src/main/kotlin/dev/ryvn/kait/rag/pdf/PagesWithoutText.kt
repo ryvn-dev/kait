@@ -20,7 +20,7 @@ import dev.ryvn.kait.rag.SearchScope
  * When the caller's scope holds documents of [readPdf] with pages without text, the first page of every search ends
  * with one more passage that names those documents and pages. So a scanned page is never "nothing found". The report
  * takes one of the places on the page; when there is only one place, a match goes first and the report comes only when
- * there is none. It has an id and a locator of its own, so it is no source for a claim about `page 3`.
+ * there is none. It is a note, not [Passage.citable]: `sources` leaves it out, and a citation of it has no source.
  *
  * It keeps nothing itself: for each first page it reads the last part of [PdfDocument.parts] by its locator, with
  * [PassageSearch.fetchAt] in the same scope, so no text of a document can hide it. It names up to 50 documents and says
@@ -36,8 +36,8 @@ public fun PassageSearch.withPagesWithoutText(): PassageSearch = PagesWithoutTex
 
 private class PagesWithoutTextSearch(private val index: PassageSearch) : PassageSearch {
     override suspend fun search(query: String, scope: SearchScope, limit: Int, cursor: String?): PassagePage {
-        val notices = (if (cursor == null) notices(scope) else null) ?: return index.search(query, scope, limit, cursor)
-        val found = index.search(query, scope, maxOf(1, limit - 1))
+        val notices = (if (cursor == null) notices(scope) else null) ?: return find(query, scope, limit, cursor)
+        val found = find(query, scope, maxOf(1, limit - 1))
         if (found.passages.size >= limit) return found
         val ofFound = if (notices.more && found.passages.isNotEmpty()) {
             read(scope, found.passages.map { it.documentId }.toSet()).orEmpty()
@@ -48,10 +48,16 @@ private class PagesWithoutTextSearch(private val index: PassageSearch) : Passage
     }
 
     override suspend fun fetch(id: String, scope: SearchScope): Passage? =
-        if (id == REPORT_ID) notices(scope)?.let { report(it.passages, it.more, scope) } else index.fetch(id, scope)
+        if (id == REPORT_ID) notices(scope)?.let { report(it.passages, it.more, scope) } else index.fetch(id, scope)?.marked()
 
     override suspend fun fetchAt(locator: String, scope: SearchScope, limit: Int, documentIds: Set<String>?): List<Passage> =
-        index.fetchAt(locator, scope, limit, documentIds)
+        index.fetchAt(locator, scope, limit, documentIds).map { it.marked() }
+
+    private suspend fun find(query: String, scope: SearchScope, limit: Int, cursor: String? = null): PassagePage =
+        index.search(query, scope, limit, cursor).let { page -> page.withPassages(page.passages.map { it.marked() }) }
+
+    /** The part behind the report can match a query itself, and is a note then too. */
+    private fun Passage.marked(): Passage = if (locator == NOTICE_LOCATOR) withCitable(false) else this
 
     /** The parts that name pages without text, in order of their documents; null when there are none. */
     private suspend fun notices(scope: SearchScope): Notices? {
@@ -109,7 +115,7 @@ private class PagesWithoutTextSearch(private val index: PassageSearch) : Passage
                 named.joinToString("") { "\n${it.documentId}: ${it.text}" } +
                 if (more) "\nDocuments may have such pages that are not named here." else "",
             scope = scope,
-        )
+        ).withCitable(false)
     }
 
     /** [more] is true when documents may have such pages that [passages] does not name. */

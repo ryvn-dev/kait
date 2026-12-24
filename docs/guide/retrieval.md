@@ -82,6 +82,8 @@ suspend fun ask(agent: Agent<User>, history: Checkpointer, question: String, use
 - `sources(answer.runId)` counts this run only. When a follow-up answer may rest on what an earlier turn found, pass
   `sources(runId = null)` for the whole conversation.
 - An answer without citations passes the check. Test `citations.isEmpty()` yourself where an answer must cite.
+- A passage that is not `citable`, such as the report of `kait-rag-pdf` on pages without text, is a note for the model.
+  `sources` leaves it out, and a citation of it is reported as having no source.
 - `Source.contentHash` is the hash of the text the model saw. Keep it with the answer to see later that the text changed.
 
 ## What the model gets
