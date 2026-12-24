@@ -1,7 +1,7 @@
 # Get a data class from text
 
-Ask for a `@Serializable` data class instead of text with `invoke<T>`. Kait sends its JSON schema to the model, checks the
-reply against it, and returns the object: structured output.
+To get a `@Serializable` data class instead of text, call `invoke<T>`. Kait sends its JSON schema to the model, checks
+the reply against it, and returns the object. This is structured output.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/recipes/typed/TypedAnswer.kt -->
 ```kotlin
@@ -29,7 +29,7 @@ suspend fun main() {
 - When the reply does not fit, Kait tells the model why and asks once more, then throws `StructuredOutputException`
   ([KAIT-E105](../errors.md#kait-e105)).
 - Your build needs the Kotlin serialization plugin, as in the [quickstart](../quickstart.md#your-first-agent)'s build file.
-- To say what a field means, add [`@Description`](../guide/structured-output.md#say-what-a-field-means); for a rule that
+- To say what a field means, add [`@Description`](../guide/structured-output.md#say-what-a-field-means). For a rule that
   must hold, add [a validator](../guide/structured-output.md#your-own-rules).
 
-The full page: [Structured output](../guide/structured-output.md).
+The full page is [Structured output](../guide/structured-output.md).
