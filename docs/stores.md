@@ -1431,13 +1431,15 @@ Experimental. `JdbcExecutionStore` and `InMemoryExecutionStore`
 implement `RunRecords`: `runRecord(runId)` returns what happened to a
 run in one JSON object
 ([durable steps](durable-steps.md#what-happened-to-this-run)). In the
-JDBC store a record lives in three tables:
+JDBC store a record lives in three tables, and the configurations that
+runs worked under in a fourth:
 
 | Table | Holds |
 |---|---|
 | `<prefix>run_record_heads` | one row per run: `record_id`, a random id; `next_seq`, the sequence the next event gets; `coverage`, `fromCreation` or, for a run migrated from version 5, `legacyPrefixMissing`; `sealed`, 1 once the run finished |
 | `<prefix>run_record_events` | one row per event: `seq` from 0 with no gap, `event_id` (random, or the id `appendRunEvent` was given), `at_ms` on the store's time and `payload`, the event's kind and fields as JSON |
 | `<prefix>run_record_aliases` | the private map from a step's id and version, an approval's id, a tool call's operation id, which holds the run id, or a hash of a tool and its idempotency key to the alias an event shows (`o1`, `a1`, `k1`); `runRecord` never returns it |
+| `<prefix>run_configs` | one row per configuration, for all runs: `config_id`, the SHA-256 a `config.used` event shows, and `payload`, the manifest that [`runConfigurations`](durable-steps.md#which-configuration-a-run-worked-under) returns |
 
 A change the store makes, from `saveRun` to a lease taken or given up,
 writes its events in its own transaction: each event is one `INSERT`
@@ -1450,15 +1452,18 @@ get sequences one after the other even with equal times. An event the
 runtime records through `appendRunEvent` is a transaction of its own
 with the same writes, after the lease check every change of a leased
 run makes. The agent records each event of its own that way, so a
-plain read tool call adds six such transactions and a model call
-four, besides the saves of the run itself. `runRecord` reads the head
+plain read tool call adds six such transactions, a model call four,
+and each `start`, `resume` or run scope that does something one, which
+writes the row of its configuration when no run had it yet. The saves
+of the run itself come on top. `runRecord` reads the head
 and the events below its `next_seq` in one repeatable read on
 PostgreSQL, so a reader sees a committed prefix and never an event of
 a change still running.
 
 The rows stay as long as the run's rows do, and
 [`deleteFinishedRuns`](#deleting-finished-runs) deletes them with the
-run. A run created again under the id of a run deleted with SQL replaces
+run; only a configuration stays, as other runs may have it too. A run
+created again under the id of a run deleted with SQL replaces
 the old record. A record is full at 100,000 events: a change that would
 record one more is refused with `IllegalStateException`, except the end
 of work already started. A started step can still be completed, failed or

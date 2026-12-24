@@ -155,7 +155,8 @@ runtime seam (`AgentSpec`, `AgentRuntime`,
 `runtime.createAgent { }`, `KaitRuntime`, `AgentCalls`,
 subclassing `Agent`); `maxReasks`, `streamOnlyAcceptedText`, `clock`,
 `ModelTurn.reask`, subclassing `KaitRun`, `KaitRun.attributes` and
-`KaitRun.callModel`; the manifest (`manifest()` / `manifestJson()`),
+`KaitRun.callModel`; the manifest (`manifest()` / `manifestJson()`,
+`ChatModel.modelName`, `Tool.origin`, `Tool.withOrigin`, `RunRecords.runConfigurations`),
 `invokeStructuredOutput`, `stream(..., runId)`, and `runScope`;
 `Description` and `Tool.timeout`; `AgentMiddleware.runsAfterAgent`;
 `StructuredOutput`, `StructuredCheck`, `RunBudget`, and `FailureRules`; content parts
