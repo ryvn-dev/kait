@@ -5,10 +5,14 @@ package dev.ryvn.kait.tools.code
 import dev.ryvn.kait.Description
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.ToolContent
 import dev.ryvn.kait.ToolContract
 import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.ToolFiles
 import dev.ryvn.kait.ToolsBuilder
+import dev.ryvn.kait.toolFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.nio.file.Path
@@ -30,7 +34,9 @@ import kotlin.time.Duration.Companion.seconds
  * are in `/work/in` under their own names; the model cannot name another. The program can return any byte of them, so hand
  * over only what this caller may see. [onFile] gets each file the program left in `/work/out`, also one of a program that
  * failed. It is called again with the same [CodeFile.id] when a stored result is returned, so it must take a repeat. What
- * it throws goes to your application, and the result stays stored.
+ * it throws goes to your application, and the result stays stored. Without [onFile], in an agent's run, each file of a
+ * program that succeeded is kept for the run with `toolFile` and named in the result (`AgentResult.files`); the agent's
+ * file limits then hold beside the sandbox's, and a file over one of them is an error result.
  *
  * **Read.** The tool is registered as a read, so a call may run again. The same program on the same files under the same
  * limits returns the stored result of its first run while [sandbox] keeps it. When this process ends before the result is
@@ -66,7 +72,7 @@ public fun <C> ToolsBuilder<C>.codeTools(
         )
     }
     val settings = sandbox.settings
-    readTool<RunPythonInput>(
+    readTool<RunPythonInput, ToolContent>(
         name,
         Texts.description(settings, maxCharacters),
         timeout = settings.timeout * 2 + 60.seconds,
@@ -79,7 +85,12 @@ public fun <C> ToolsBuilder<C>.codeTools(
         if (onFile != null) finished.files.forEach { onFile(context, it) }
         val text = Texts.result(finished.run, settings, maxCharacters)
         if (finished.run.exitCode != 0 || finished.run.outOfMemory || finished.run.timedOut) throw ToolException(name, text)
-        text
+        val kept = if (onFile == null && currentCoroutineContext()[ToolFiles] != null) {
+            finished.files.map { toolFile(it.path, it.name, it.mediaType) }
+        } else {
+            emptyList()
+        }
+        ToolContent(text).withParts(kept)
     }
 }
 

@@ -48,7 +48,9 @@ pre-release: the API may change in any 0.x version.
   name. `toolFile` outside a tool handler is refused with KAIT-E248. A
   read tool that returns a file is kept in a step of its turn, and the
   manifest names the kind of the file store. No file is sent to a model
-  as an image or a document. See [Files](docs/guide/files.md).
+  as an image or a document. `codeTools` of `kait-tools-code` without
+  `onFile` keeps each file of a program that succeeded this way. See
+  [Files](docs/guide/files.md).
 - The documentation can be read by a coding agent over MCP: the npm
   package `@ryvn-dev/kait` runs a server on your machine
   (`npx @ryvn-dev/kait@latest mcp`) with the pages of its release and
