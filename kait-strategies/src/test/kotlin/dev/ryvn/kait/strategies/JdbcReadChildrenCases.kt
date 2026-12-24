@@ -6,6 +6,7 @@ import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.store.jdbc.JdbcDialect
 import dev.ryvn.kait.store.jdbc.JdbcExecutionStore
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.postgresql.ds.PGSimpleDataSource
@@ -24,6 +25,9 @@ abstract class JdbcReadChildrenCases : ReadChildrenCases() {
     protected abstract fun newDataSource(): DataSource
 
     override fun openStore(): ExecutionStore = JdbcExecutionStore(newDataSource(), dialect, tablePrefix = tablePrefix)
+
+    override fun openStore(dispatcher: CoroutineDispatcher): ExecutionStore =
+        JdbcExecutionStore(newDataSource(), dialect, tablePrefix = tablePrefix, dispatcher = dispatcher)
 
     override fun prepareStorage(): Unit = runBlocking {
         JdbcExecutionStore(newDataSource(), dialect, tablePrefix = tablePrefix).createSchema()
