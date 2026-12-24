@@ -2,8 +2,9 @@
 
 This page lists what the test suite checks, section by section, and what it does not. Counts are `@Test` annotations in
 the tree. A disabled (`@Ignore`) or assumption-skipped test counts in its section. Every disabled one is named under
-[Disabled tests](#disabled-tests), and those that depend on where they run in the
-[threat model details](threat-model-details.md#tests-that-are-skipped). Update this page in the same commit that adds or
+[Disabled tests](#disabled-tests), those that depend on where they run in the
+[threat model details](threat-model-details.md#tests-that-are-skipped), and those skipped everywhere under
+[Skipped on every machine](#skipped-on-every-machine). Update this page in the same commit that adds or
 removes a test file, so that the ledger never claims coverage the tree does not have.
 
 ## Sections
@@ -631,3 +632,15 @@ fails when this list and the annotations in the tree differ.
 - `SettlementProductTest.kt`:
   `a call to a child agent that threw is told once although its turn could not be finished`.
   A resume streams a call to a child agent again that threw, when the turn it ended was not finished.
+
+### Skipped on every machine
+
+Tests that an assumption skips wherever they run. They are not disabled and do not depend on the machine, so neither the
+list above nor the [threat model details](threat-model-details.md#tests-that-are-skipped) names them.
+
+- `ServiceIndexTest.kt` (`examples/doc-snippets`), three cases it takes from `PassageSearchContract`:
+  `a read by locator keeps to the documents it names and to the scope`,
+  `a read by locator returns what the scope has at that place` and
+  `the limit of a read by locator counts matches only`.
+  The contract skips its cases of a read by locator for an index that has no `fetchAt`, and the guide's example index
+  has none. They run for `InMemoryDocumentIndex` (`InMemoryDocumentIndexContractTest`).
