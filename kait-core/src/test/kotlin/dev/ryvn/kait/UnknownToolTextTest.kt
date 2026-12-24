@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 @Serializable
 private class NoFields
 
-/** A call to a tool that does not exist answers with the tools the model was offered in that request, and no others. */
+/** A call to a tool that does not exist, or was not offered, answers with the tools the model was offered in that request, and no others. */
 class UnknownToolTextTest {
     private fun missing() = FakeStep.toolCall("missing", JsonObject(emptyMap()))
 
@@ -43,6 +43,23 @@ class UnknownToolTextTest {
             }
         }
         assertEquals("Error: Unknown tool 'missing'. Tools you can call: report, lookup, search.", agent.invoke("go").output())
+    }
+
+    @Test
+    fun `a call to a tool that was not offered is refused with the tools that were`() = runTest {
+        for ((shown, callable) in listOf(listOf("lookup", "search") to "Tools you can call: lookup, search", emptyList<String>() to "There is no tool you can call")) {
+            val agent = createAgent {
+                model = FakeModel.ofSteps(FakeStep.toolCall("delete_account", JsonObject(emptyMap())), FakeStep.reply("done"))
+                tools { named("search", "delete_account", "lookup") }
+                middleware {
+                    wrapModelCall { request, handler -> handler(request.withTools(shown.map { name -> request.tools.single { it.name == name } })) }
+                }
+            }
+            assertEquals(
+                "Error: tool call denied: tool 'delete_account' was not offered in the model request at this step. $callable",
+                agent.invoke("go").output(),
+            )
+        }
     }
 
     @Test

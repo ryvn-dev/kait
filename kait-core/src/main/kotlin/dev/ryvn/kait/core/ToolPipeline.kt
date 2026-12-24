@@ -155,7 +155,7 @@ internal class ToolPipeline<C>(
         currentCoroutineContext().ensureActive()
         val call = input.call
         val recorder = (currentCoroutineContext()[KaitRun] as? LoopRun)?.recorder
-        val offered = input.visible?.filter { toolNamed(it) != null }
+        val offered = offeredTo(input)
         val known = toolsByName[call.name]
             ?: readingTool?.takeIf { it.name == call.name && input.origin is ToolCallOrigin.Loop && offered?.contains(it.name) == true }
         if (call.argumentsError != null || known == null) {
@@ -196,6 +196,9 @@ internal class ToolPipeline<C>(
         return if (end.waits) end.answer!! else finish(frame, request, end)
     }
 
+    /** The tools that the model request behind [input] offered, in its order; null when no request offered any. */
+    private fun offeredTo(input: ToolInvocation<C>): List<String>? = input.visible?.filter { toolNamed(it) != null }
+
     /** Refuses a call from a truncated reply or to a tool its model request did not offer; null when it may go on. */
     private fun validate(frame: CallFrame<C>): CallEnd? {
         val input = frame.input
@@ -206,7 +209,7 @@ internal class ToolPipeline<C>(
                 "the model reply that made this call was truncated (finishReason=LENGTH), so its arguments may be " +
                     "incomplete; ask the model again"
             visibleTools != null && call.name !in visibleTools ->
-                "tool '${call.name}' was not offered in the model request at this step"
+                "tool '${call.name}' was not offered in the model request at this step. " + callableTools(offeredTo(input).orEmpty())
             else -> null
         } ?: return null
         frame.trace?.refusal = if (input.fromTruncatedReply) "arguments" else "notOffered"
@@ -903,17 +906,17 @@ internal class ToolPipeline<C>(
 }
 
 /**
- * What the model reads when it calls a tool that does not exist: the tools [offered] in that model request, in its
- * order, at most 50 by name; null when no request offered any. The same text as an unmanaged tool port's.
+ * What the model reads when it calls a tool that does not exist, with the tools [offered] in that model request; null when
+ * no request offered any. The same text as an unmanaged tool port's.
  */
-private fun unknownTool(name: String, offered: List<String>?): String {
-    val callable = when {
-        offered == null -> return "Unknown tool '$name'."
-        offered.isEmpty() -> "There is no tool you can call."
-        offered.size > 50 -> "Tools you can call: ${offered.take(50).joinToString()} and ${offered.size - 50} more."
-        else -> "Tools you can call: ${offered.joinToString()}."
-    }
-    return "Unknown tool '$name'. $callable"
+private fun unknownTool(name: String, offered: List<String>?): String =
+    if (offered == null) "Unknown tool '$name'." else "Unknown tool '$name'. ${callableTools(offered)}."
+
+/** The tools a model request [offered], in its order and at most 50 by name, for the model that called another one. */
+private fun callableTools(offered: List<String>): String = when {
+    offered.isEmpty() -> "There is no tool you can call"
+    offered.size > 50 -> "Tools you can call: ${offered.take(50).joinToString()} and ${offered.size - 50} more"
+    else -> "Tools you can call: ${offered.joinToString()}"
 }
 
 /** What [block] threw, a cancellation included; null when it returned. */
