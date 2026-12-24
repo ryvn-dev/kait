@@ -607,11 +607,13 @@ trial on one machine, a server built on the Python MCP SDK and killed
 mid-call was noticed only when the SDK's 60 seconds ran out, where over
 stdio the call ended within a second.
 
-A call made after the connection is gone ends like a call that was
-lost on the way: a read fails with the MCP error (KAIT-E104), a write
-ends as an unknown outcome (KAIT-E123). Over stdio the error is
-`-32000: "Not connected"`; over HTTP it is the transport's own, such as
-`-32603` with "Connection refused".
+One case of a write ends as failed (KAIT-E104) and not as an unknown outcome: the MCP client has no transport at the
+moment Kait is about to call the server, as after the stdio connection closed. Kait then makes no call, and the model
+reads that the tool was not called and nothing was sent. Calling the tool again is a new call with a new key, and nothing
+was sent under the first one, so there is nothing to reconcile. A read in that state fails with
+`MCP error -32000: "Not connected"`, words Kait sets with the SDK's code for a closed connection. Every other lost write
+stays unknown, also one the transport refused: over streamable HTTP the client keeps its transport after the server is
+gone, so a write that meets `-32603` with "Connection refused" ends as an unknown outcome (KAIT-E123).
 
 To export tools, call `server.kaitTools(context) { readTool(...); writeTool(...) }`. It registers the same gated tools on
 an MCP `Server`, and a denied write returns an MCP error result without executing. What the client reads when a tool

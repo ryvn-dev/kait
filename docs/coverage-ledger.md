@@ -17,7 +17,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, budget | `kait-middleware/src/test`, budget files in `kait-core` | 236 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 231 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 216 |
-| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 91 |
+| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions | `kait-mcp/src/test` | 97 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 173 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 176 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
@@ -515,6 +515,8 @@ scenario closure.
       and structured content beside such a block and no text is left out and named too (`McpDroppedContentTest`).
     - A call ends at `callTimeout`, or at the SDK's minute without one, and a write that runs over ends Unknown
       (`McpPeerTest`).
+    - A write on a client that has no transport is not sent and ends Failed, and a repeat is a new call with a new key;
+      a write the transport or the SDK refuses, or whose connection closes after the call, stays Unknown (`McpPeerTest`).
     - An exported tool carries `readOnlyHint`, and one that needs a person's approval is refused at setup with nothing
       exported (`McpImportExportEdgeTest`).
 - I:

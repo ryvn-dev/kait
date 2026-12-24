@@ -213,12 +213,18 @@ pre-release: the API may change in any 0.x version.
   where it read the JSON. A server may repeat the block there: a 2 MB
   image came to 2.8 million characters of base64 in one request. A
   result with only structured content reaches the model as before.
-- A call of an imported MCP tool after the client's connection has
-  closed ends as any lost call does: a read fails with KAIT-E104 and
-  `MCP error -32000: "Not connected"`, a write ends as an unknown
-  outcome (KAIT-E123) with the same words. Before, the MCP SDK's
-  `IllegalStateException` came through as it was, and the model read
-  only that the tool failed.
+- A call of an imported MCP tool on a client that has no transport, as
+  after the stdio connection closed, is not made. Kait looks before it
+  calls the MCP SDK. A read fails with KAIT-E104 and
+  `MCP error -32000: "Not connected"`, words Kait sets with the SDK's
+  code for a closed connection. A write ends as failed (KAIT-E104), not
+  as an unknown outcome: the model reads that the tool was not called
+  and nothing was sent, and calling it again is a new call with a new
+  key. This is the only lost write that ends as failed. One the
+  transport refused, such as "Connection refused" over HTTP, stays an
+  unknown outcome (KAIT-E123), and so does one the SDK itself refuses
+  after Kait looked. Before, the MCP SDK's `IllegalStateException` came
+  through as it was, and the model read only that the tool failed.
 - `mcpTools` and `pinnedMcpTools` ask for the first page of a server's
   tools with empty `params`, where they sent none. A server on MCP
   Kotlin SDK 0.2.0 or 0.3.0 answers a `tools/list` without `params` with
