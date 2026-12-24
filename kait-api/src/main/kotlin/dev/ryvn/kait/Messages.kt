@@ -257,38 +257,85 @@ public class AgentResult private constructor(
      * A listener's `ModelCallRecord.attempts` counts the attempts of one model call.
      */
     public val providerAttempts: Int,
+    /**
+     * Experimental: the tool calls of this run that are over, in the order the model made them, with how each ended. A
+     * resumed turn's list begins with the calls it made before it stopped. A call that was never started, as each of a
+     * reply that a middleware rejected, is not in it, and neither are the calls of a child run, which has its own
+     * ([RunToolCall.childRunId]). When [allToolCallsRecorded] is false the list may lack calls.
+     */
+    @property:ExperimentalKaitApi
+    public val toolCalls: List<RunToolCall>,
+    /**
+     * Experimental: whether [toolCalls] holds every call of this run that is over. False for a turn that began under a
+     * version of Kait that did not record how its calls ended, and for a result whose runtime never said so.
+     */
+    @property:ExperimentalKaitApi
+    public val allToolCallsRecorded: Boolean,
 ) {
-    /** Result with no run id and 0 provider attempts; runtimes set them with [withRunId] and [withProviderAttempts]. */
+    /**
+     * Result with no run id, 0 provider attempts and no recorded tool calls; runtimes set them with [withRunId],
+     * [withProviderAttempts], [withToolCalls] and [withAllToolCallsRecorded].
+     */
     public constructor(
         text: String,
         messages: List<Message>,
         usage: Usage,
         finishReason: FinishReason,
-    ) : this(text, messages, usage, finishReason, runId = "", providerAttempts = 0)
+    ) : this(
+        text, messages, usage, finishReason, runId = "", providerAttempts = 0, toolCalls = emptyList(), allToolCallsRecorded = false,
+    )
+
+    /**
+     * Experimental: whether this run made at least one write and every write the model asked for went through. It is true
+     * only when every call is recorded ([allToolCallsRecorded]) and, for each tool and idempotency key, the last call
+     * completed in the tool's handler. So a write that failed and then completed under the same key went through.
+     *
+     * False means "not established", never "nothing was written": there was no write, or one was refused, failed, was
+     * answered by a middleware or has an unknown outcome, or was handed to a child agent, whose own run says how its
+     * writes ended, or older calls are not recorded. [toolCalls] says which.
+     *
+     * It speaks of the calls the model made, not of a write inside a handler, a durable step or a run scope. A write
+     * completed when its handler returned: that is all it says for a run without an execution store.
+     */
+    @ExperimentalKaitApi
+    public val allWritesCompleted: Boolean get() = allToolCallsRecorded && toolCalls.everyWriteCompleted()
+
+    private fun with(
+        text: String = this.text,
+        messages: List<Message> = this.messages,
+        usage: Usage = this.usage,
+        finishReason: FinishReason = this.finishReason,
+        runId: String = this.runId,
+        providerAttempts: Int = this.providerAttempts,
+        toolCalls: List<RunToolCall> = this.toolCalls,
+        allToolCallsRecorded: Boolean = this.allToolCallsRecorded,
+    ): AgentResult = AgentResult(text, messages, usage, finishReason, runId, providerAttempts, toolCalls, allToolCallsRecorded)
 
     /** Returns a copy with [text] replaced. */
-    public fun withText(text: String): AgentResult =
-        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+    public fun withText(text: String): AgentResult = with(text = text)
 
     /** Returns a copy with [messages] replaced. */
-    public fun withMessages(messages: List<Message>): AgentResult =
-        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+    public fun withMessages(messages: List<Message>): AgentResult = with(messages = messages)
 
     /** Returns a copy with [usage] replaced. */
-    public fun withUsage(usage: Usage): AgentResult =
-        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+    public fun withUsage(usage: Usage): AgentResult = with(usage = usage)
 
     /** Returns a copy with [finishReason] replaced. */
-    public fun withFinishReason(finishReason: FinishReason): AgentResult =
-        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+    public fun withFinishReason(finishReason: FinishReason): AgentResult = with(finishReason = finishReason)
 
     /** Returns a copy with [runId] replaced. */
-    public fun withRunId(runId: String): AgentResult =
-        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+    public fun withRunId(runId: String): AgentResult = with(runId = runId)
 
     /** Returns a copy with [providerAttempts] replaced. */
-    public fun withProviderAttempts(providerAttempts: Int): AgentResult =
-        AgentResult(text, messages, usage, finishReason, runId, providerAttempts)
+    public fun withProviderAttempts(providerAttempts: Int): AgentResult = with(providerAttempts = providerAttempts)
+
+    /** Experimental, for a runtime and tests: returns a copy with [toolCalls] replaced. */
+    @ExperimentalKaitApi
+    public fun withToolCalls(toolCalls: List<RunToolCall>): AgentResult = with(toolCalls = toolCalls)
+
+    /** Experimental, for a runtime and tests: returns a copy with [allToolCallsRecorded] replaced. */
+    @ExperimentalKaitApi
+    public fun withAllToolCallsRecorded(allToolCallsRecorded: Boolean): AgentResult = with(allToolCallsRecorded = allToolCallsRecorded)
 
     override fun equals(other: Any?): Boolean =
         other is AgentResult &&
@@ -297,13 +344,16 @@ public class AgentResult private constructor(
             usage == other.usage &&
             finishReason == other.finishReason &&
             runId == other.runId &&
-            providerAttempts == other.providerAttempts
+            providerAttempts == other.providerAttempts &&
+            toolCalls == other.toolCalls &&
+            allToolCallsRecorded == other.allToolCallsRecorded
 
-    override fun hashCode(): Int = listOf(text, messages, usage, finishReason, runId, providerAttempts).hashCode()
+    override fun hashCode(): Int =
+        listOf(text, messages, usage, finishReason, runId, providerAttempts, toolCalls, allToolCallsRecorded).hashCode()
 
     override fun toString(): String =
         "AgentResult(text=$text, messages=$messages, usage=$usage, finishReason=$finishReason, " +
-            "runId=$runId, providerAttempts=$providerAttempts)"
+            "runId=$runId, providerAttempts=$providerAttempts, toolCalls=$toolCalls, allToolCallsRecorded=$allToolCallsRecorded)"
 }
 
 /** [value] is the validated model output; an `afterAgent` rewrite changes result text only, not saved history or [value]. */
@@ -343,7 +393,9 @@ public enum class ToolCallOutcome {
     Failed,
     /**
      * Tool call was denied at the gate or refused by a tool call limit, and never executed; or its handler started
-     * and refused it by throwing [ToolDeniedException].
+     * and refused it by throwing [ToolDeniedException]. One exception: a read whose handler was still running when a
+     * middleware around it refused the call has this outcome too, though the handler was called; a write in that place is
+     * [Unknown].
      */
     Rejected,
     /** Tool call was cancelled before completing. */

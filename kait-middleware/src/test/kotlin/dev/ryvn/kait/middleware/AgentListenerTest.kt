@@ -2,6 +2,7 @@ package dev.ryvn.kait.middleware
 
 import dev.ryvn.kait.AgentMiddleware
 import dev.ryvn.kait.AgentResult
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitTimeoutException
 import dev.ryvn.kait.LimitExceededException
@@ -45,7 +46,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, ExperimentalKaitApi::class)
 class AgentListenerTest {
 
     private val city = buildJsonObject { put("city", "A") }
@@ -363,7 +364,7 @@ class AgentListenerTest {
         when (event) {
             is RunSummary -> {
                 val end = event.end
-                RunSummary("", event.steps, event.usage, if (end is RunEnd.Completed) RunEnd.Completed(end.result.withRunId("")) else end)
+                RunSummary("", event.steps, event.usage, if (end is RunEnd.Completed) RunEnd.Completed(end.result.withoutRunId()) else end)
             }
             is ModelCallRecord -> ModelCallRecord(
                 "", event.step, event.duration, event.usage, event.finishReason, event.toolCallCount, event.error, event.attempts,
@@ -374,6 +375,8 @@ class AgentListenerTest {
             else -> event
         }
     }
+
+    private fun AgentResult.withoutRunId() = withRunId("").withToolCalls(toolCalls.map { it.withRunId("") })
 
     private val testSource = object : TimeSource {
         override fun markNow(): TimeMark = object : TimeMark {

@@ -56,7 +56,33 @@ public sealed class KaitException(
 ) : Exception(
     if (message.startsWith("$code: ")) message else "$code: $message",
     cause,
-)
+) {
+    /** What the run that failed with this said of its calls; one value, so a reader never sees half of it. */
+    @Volatile
+    @Transient
+    @ExperimentalKaitApi
+    internal var calls: FailedRunCalls? = null
+
+    /**
+     * Experimental: the tool calls that were over when the run failed with this exception, as [AgentResult.toolCalls]
+     * lists them for one that completed, and with the same rules: read it before you ask for the work again. Empty, with
+     * [allToolCallsRecorded] false, for an exception that no run of an agent ended with. A run that ended with an
+     * exception of another type, such as a cancellation, has no list anywhere but in its execution store.
+     */
+    @ExperimentalKaitApi
+    public val toolCalls: List<RunToolCall> get() = calls?.toolCalls.orEmpty()
+
+    /**
+     * Experimental: whether [toolCalls] holds every call of the failed run that was over. When it is false, read the
+     * stored run instead of taking a call that is not listed for one that was not made.
+     */
+    @ExperimentalKaitApi
+    public val allToolCallsRecorded: Boolean get() = calls?.allRecorded == true
+}
+
+/** The calls of a failed run, and whether they are [allRecorded]. */
+@ExperimentalKaitApi
+internal class FailedRunCalls(val toolCalls: List<RunToolCall>, val allRecorded: Boolean)
 
 /**
  * Provider call failed (KAIT-E301). Retried, and marked retryable by the Ktor routes, when [statusCode] is null, 408,

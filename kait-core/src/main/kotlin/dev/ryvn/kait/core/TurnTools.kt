@@ -202,6 +202,7 @@ internal class TurnTools<C>(
                         is LoopApproval.Done -> {
                             results[index] = probed.result.withToolCallId(call.id)
                             if (!probed.readBack) unannounced += index
+                            noteRefused(call, CallPosition(step, index), probed)
                         }
                     }
                     else -> Unit
@@ -233,7 +234,7 @@ internal class TurnTools<C>(
                 asksPerson(index) -> when (
                     val done = approvalCall(turn, tool!!, call, context, visible, step, index, emit, bindings[index], settling = false)
                 ) {
-                    is LoopApproval.Done -> done.result.withToolCallId(call.id)
+                    is LoopApproval.Done -> done.result.withToolCallId(call.id).also { noteRefused(call, CallPosition(step, index), done) }
                     is LoopApproval.Waiting, is LoopApproval.Ready ->
                         throw IllegalStateException("Once a step's writes run, an approval call neither waits nor stays ready.")
                 }
@@ -254,6 +255,20 @@ internal class TurnTools<C>(
         }
         keepRecordedEnds(turn, calls, step, calls.indices)
         return ordered
+    }
+
+    /**
+     * Notes that the approval runtime refused [call], as its step now says: the turn keeps that once the step is over, and a
+     * run that fails before then still tells it.
+     */
+    private suspend fun noteRefused(call: ToolCall, at: CallPosition, done: LoopApproval.Done) {
+        val calls = (currentCoroutineContext()[KaitRun] as? LoopRun)?.calls ?: return
+        if (done.readBack || calls[at] != null) return
+        calls.noted(
+            SettledCall(
+                at, call.id, call.name, writes = true, done.result.outcome, HandlerEnd.NotCalled, StoredEnd.Stored, AnsweredBy.Nobody,
+            ),
+        )
     }
 
     /**

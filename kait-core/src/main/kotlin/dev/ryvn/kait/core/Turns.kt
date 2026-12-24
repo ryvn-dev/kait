@@ -90,6 +90,8 @@ internal sealed interface TurnCheckpoint {
             AgentResult(text, progress.messages, TokenTotals(progress.inputTokens, progress.outputTokens).usage, finishReason)
                 .withRunId(runId)
                 .withProviderAttempts(progress.providerAttempts)
+                .withToolCalls(told(runId, progress.settled, progress.children))
+                .withAllToolCallsRecorded(progress.settledFrom == 0)
     }
 
     class Tools(

@@ -192,7 +192,7 @@ internal class ChildCalls<C>(
         // only once no child is open, so an open one spares reading the record.
         if (link != null && (stopped == null || stopped.run.status == RunStatus.Finished)) {
             turn.durable.recorder?.endOf(link.ids)?.let { ended ->
-                run.calls.settled(endOfCall(call, at, parentId, ended, handlerEnded(ended), AnsweredBy.Handler))
+                run.calls.settled(delegatedCall(call, at, parentId, ended, handlerEnded(ended), AnsweredBy.Handler))
                 return listOf(resultOfEnded(turn, step, call, link, stopped, ended, tally, emit, checkpoint))
             }
         }
@@ -217,7 +217,7 @@ internal class ChildCalls<C>(
                 return null
             }
             val to = linked.withCharged(tally.charged).withReturned()
-            val kept = endOfCall(call, at, parentId, settled.outcome, settled.handler, AnsweredBy.Handler)
+            val kept = delegatedCall(call, at, parentId, settled.outcome, settled.handler, AnsweredBy.Handler)
             run.calls.settled(kept)
             if (failure == null) save(settled.result(call.id), to)
             return recorded(settled) {
@@ -235,7 +235,7 @@ internal class ChildCalls<C>(
             // Every middleware is told of a call that writes, as each one to a child agent does.
             val answered = if (failure == null && Reader.Listener in settled.hears) AnsweredBy.Middleware else AnsweredBy.Nobody
             fun kept(outcome: ToolCallOutcome) =
-                endOfCall(call, at, parentId, outcome, HandlerEnd.StillRunning, answered).also(run.calls::settled)
+                delegatedCall(call, at, parentId, outcome, HandlerEnd.StillRunning, answered).also(run.calls::settled)
             try {
                 val wrote = writesBelow(turn, step, before)
                 if (failure == null) {
@@ -277,6 +277,9 @@ internal class ChildCalls<C>(
             ) { request ->
                 ended.set(running)
                 run.calls.handedOver(ChildCall(at, childRunId(parentId, step, 0)))
+                run.calls.noted(
+                    delegatedCall(call, at, parentId, ToolCallOutcome.Unknown, HandlerEnd.StillRunning, AnsweredBy.Handler),
+                )
                 val end = try {
                     delegate(turn, call, context, step, current, ids, tally, { current = it }, checkpoint)
                 } catch (e: Throwable) {
@@ -355,22 +358,6 @@ internal class ChildCalls<C>(
         emit?.invoke(AgentEvent.ToolFinished(call.id, call.name, result.text, result.isError, result.outcome))
         return result
     }
-
-    /**
-     * How [call], the call at [at] of run [parentId] that was handed to a child run, ended for its turn: the child's own
-     * state keeps the end the call's [handler] came to, and its key is the call's operation id.
-     */
-    private fun endOfCall(
-        call: ToolCall,
-        at: CallPosition,
-        parentId: String,
-        outcome: ToolCallOutcome,
-        handler: HandlerEnd,
-        answered: AnsweredBy,
-    ): SettledCall = SettledCall(
-        at, call.id, call.name, writes = true, outcome, handler, StoredEnd.Stored, answered,
-        operationIdFor(parentId, at.step, at.index), call.arguments,
-    )
 
     /** How the handler of a call ended whose record says that it ended with [outcome] once it was handed over. */
     private fun handlerEnded(outcome: ToolCallOutcome): HandlerEnd = when (outcome) {

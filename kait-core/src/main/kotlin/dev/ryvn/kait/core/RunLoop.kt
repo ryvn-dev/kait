@@ -26,6 +26,7 @@ import dev.ryvn.kait.ModelRefusalException
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.RunToolCall
 import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.StructuredCheck
@@ -64,6 +65,7 @@ internal class RunLoop<C>(
     private val toolBatch: ToolBatch<C>,
     private val turnTools: TurnTools<C>,
     private val modelCaller: ModelCaller<C>,
+    private val failedRun: (Throwable, List<RunToolCall>, Boolean) -> Throwable,
     private val childNames: Set<String> = emptySet(),
 ) {
     private val model: ChatModel = spec.model
@@ -171,7 +173,11 @@ internal class RunLoop<C>(
         }
         val bounded: suspend () -> AgentResult = { runTimeout?.bound(scoped) ?: scoped() }
         val deadline = currentCoroutineContext()[RunDeadline]
-        return outcome.under { if (deadline == null || !holdsDeadline) bounded() else deadline.nestedRun(bounded) }
+        return try {
+            outcome.under { if (deadline == null || !holdsDeadline) bounded() else deadline.nestedRun(bounded) }
+        } catch (e: Throwable) {
+            throw failedRun(e, run.calls.told(run.runId), run.calls.allKnown)
+        }
     }
 
     private suspend fun runLoop(
@@ -227,6 +233,7 @@ internal class RunLoop<C>(
         val loopRun = currentCoroutineContext()[KaitRun] as? LoopRun
         val ends = loopRun?.calls ?: RunCalls()
         val settledFrom = restored?.progress?.settledFrom ?: 0
+        if (restored == null) ends.allKnown = true
         // The model's last reply while its calls are not all answered: where the turn ends there, the rest never started.
         var reply = resumed?.let { OpenReply(it.progress.step, it.calls, it.results.keys) }
         val storeFailures = session?.durable?.storeFailures ?: StoreFailures()
@@ -257,6 +264,14 @@ internal class RunLoop<C>(
                 children = ends.children(),
             )
         }
+
+        /** This result of the run with all that it counted and what became of its calls. */
+        fun AgentResult.ofRun(): AgentResult = withMessages(messages.toList())
+            .withUsage(usage())
+            .withRunId(loopRun?.runId ?: "")
+            .withProviderAttempts(loopRun?.providerAttemptCount() ?: 0)
+            .withToolCalls(ends.told(loopRun?.runId ?: ""))
+            .withAllToolCallsRecorded(ends.allKnown)
 
         /** The turn's checkpoint at a step whose [calls] are known, with the [results] the calls already have. */
         fun toolsCheckpoint(
@@ -339,6 +354,8 @@ internal class RunLoop<C>(
                 // Limits count the whole turn: the counts before it stopped go on, whichever process resumes it.
                 loopRun?.providerAttempts?.set(progress.providerAttempts)
                 for ((limit, counter) in turnLimits) loopRun?.counter(counter)?.set(countedBefore(restoredLimits[limit.name]))
+                // Those of the step it stopped in are known once that step is read.
+                if (resumed == null) ends.allKnown = settledFrom == 0
                 loadedVersion = progress.conversationVersion
                 versionedStore = (checkpointer?.versioning as? CheckpointVersioning.CompareAndSet)?.store
             } else {
@@ -358,6 +375,8 @@ internal class RunLoop<C>(
             if (resumed != null) {
                 val stored = session!!.durable.let { durable -> durable.mutex.withLock { durable.loadOrCreate() } }
                 loopRun?.let { countRecorded(it, middleware, resumed, stored) }
+                resumed.standing(stored) { toolsByName[it.name]?.writes ?: true }.forEach(ends::noted)
+                ends.allKnown = settledFrom == 0
                 val visible = resumed.visibleTools?.let { toolsByName.keys intersect it }
                 val toolResults = turnTools.execute(
                     session, resumed.calls, context, emit, visible, step, resumed.results, resumed.bindings, resumed.link,
@@ -637,11 +656,7 @@ internal class RunLoop<C>(
         // A paused turn has not ended: no history is saved and no afterAgent runs until it completes or fails.
         if (paused && failure == null) {
             session?.durable?.let { it.recorder?.exit(it.version, null) }
-            return result!!
-                .withMessages(messages.toList())
-                .withUsage(usage())
-                .withRunId(run?.runId ?: "")
-                .withProviderAttempts(run?.providerAttemptCount() ?: 0)
+            return result!!.ofRun()
         }
         // Checked before the answer is saved and any hook runs, so an open turn has neither to repeat.
         if (session != null && (failure == null || !(keepsTurn(failure) || storeFailures.caused(failure) || session.childOpen))) {
@@ -656,11 +671,7 @@ internal class RunLoop<C>(
         var committedResult: AgentResult? = null
         var saved = false
         if (failure == null) {
-            committedResult = result!!
-                .withMessages(messages.toList())
-                .withUsage(usage())
-                .withRunId(run?.runId ?: "")
-                .withProviderAttempts(run?.providerAttemptCount() ?: 0)
+            committedResult = result!!.ofRun()
             if (conversationId != null && checkpointer != null) {
                 val answer = committedResult
                 fun committing(cleanup: Boolean) = TurnCheckpoint.Committing(progress(), answer.text, answer.finishReason, cleanup)
@@ -774,14 +785,7 @@ internal class RunLoop<C>(
         if (blanked != null) throw blanked
 
         countModelCalls()
-        return outcome.keep(
-            committedResult!!
-                .withText(finalText)
-                .withMessages(messages.toList())
-                .withUsage(usage())
-                .withRunId(run?.runId ?: "")
-                .withProviderAttempts(run?.providerAttemptCount() ?: 0),
-        )
+        return outcome.keep(committedResult!!.withText(finalText).ofRun())
     }
 }
 

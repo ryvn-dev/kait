@@ -4,6 +4,7 @@ package dev.ryvn.kait.core
 
 import dev.ryvn.kait.ApprovalState
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RunToolCall
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.ToolCall
@@ -45,6 +46,12 @@ internal class SettledCall(
     /** Whether the call is one the turn completed: it was not refused, and no middleware answered it before its handler. */
     val ran: Boolean
         get() = outcome != ToolCallOutcome.Rejected && !(answered == AnsweredBy.Middleware && handler == HandlerEnd.NotCalled)
+
+    /** This call of run [runId] for whoever reads the run's calls, with the [childRunId] it handed its work to. */
+    fun told(runId: String, childRunId: String?): RunToolCall = RunToolCall(
+        runId, turnStep(at.step, at.index), tool, writes, outcome,
+        handlerCalled = handler != HandlerEnd.NotCalled && handler != HandlerEnd.StartMayStand,
+    ).withToolCallId(callId).withIdempotencyKey(key).withChildRunId(childRunId)
 
     /** This call, a write whose outcome was unknown, once its step says that it ended with [outcome]. */
     fun endedAs(outcome: ToolCallOutcome): SettledCall =
@@ -137,11 +144,27 @@ internal class OpenReply(val step: Int, val calls: List<ToolCall>, val answered:
  */
 internal class RunCalls {
     private val settled = ConcurrentHashMap<CallPosition, SettledCall>()
+    private val noted = ConcurrentHashMap<CallPosition, SettledCall>()
     private val children = ConcurrentHashMap<CallPosition, ChildCall>()
+
+    /**
+     * Whether [told] names every call of the run that is over: not until a resumed turn's calls were read back, and never
+     * for a turn that made calls before turns kept how they ended.
+     */
+    @Volatile
+    var allKnown: Boolean = false
 
     /** Keeps [call], in place of what was known of the call at its place before. */
     fun settled(call: SettledCall) {
         settled[call.at] = call
+    }
+
+    /**
+     * Notes for [told] how [call] stands, which the turn itself reads from the call's step or its child run: a turn that
+     * goes on keeps its end then, in place of this.
+     */
+    fun noted(call: SettledCall) {
+        noted[call.at] = call
     }
 
     fun handedOver(call: ChildCall) {
@@ -154,11 +177,64 @@ internal class RunCalls {
     /** The calls that ended, in the order the model made them. */
     fun settled(): List<SettledCall> = settled.values.sortedWith(compareBy({ it.at.step }, { it.at.index }))
 
+    /** The calls of run [runId] that are over, in the order the model made them, for whoever reads its result or failure. */
+    fun told(runId: String): List<RunToolCall> =
+        (noted + settled).values.sortedWith(compareBy({ it.at.step }, { it.at.index })).let { told(runId, it, children.values) }
+
     /** Where the calls are that ended or handed their work over. */
     fun positions(): Set<CallPosition> = settled.keys + children.keys
 
     fun children(): List<ChildCall> = children.values.sortedWith(compareBy({ it.at.step }, { it.at.index }))
 }
+
+/** The [calls] of run [runId] for whoever reads them, each with the one of its [children] that it handed its work to. */
+internal fun told(runId: String, calls: List<SettledCall>, children: Collection<ChildCall>): List<RunToolCall> =
+    calls.map { call -> call.told(runId, children.firstOrNull { it.at == call.at }?.runId) }
+
+/**
+ * The call [call] at [at] of run [parentId] that was handed to a child run, as it ended for its turn or stands: the child's
+ * own state keeps the end the call's [handler] came to, and its key is the call's operation id.
+ */
+internal fun delegatedCall(
+    call: ToolCall,
+    at: CallPosition,
+    parentId: String,
+    outcome: ToolCallOutcome,
+    handler: HandlerEnd,
+    answered: AnsweredBy,
+): SettledCall = SettledCall(
+    at, call.id, call.name, writes = true, outcome, handler, StoredEnd.Stored, answered,
+    operationIdFor(parentId, at.step, at.index), call.arguments,
+)
+
+/**
+ * How the calls of this step that have no result in the turn stand in [stored], the run it was read from: ended as their
+ * steps say, or unknown for a write whose step was started and for work handed to a child agent. [writes] says whether a
+ * call is to a tool that writes.
+ */
+internal fun TurnCheckpoint.Tools.standing(stored: StoredRun, writes: (ToolCall) -> Boolean): List<SettledCall> =
+    calls.withIndex().filter { (index, _) -> index !in results }.mapNotNull { (index, call) ->
+        val at = CallPosition(progress.step, index)
+        val record = stored.startedToolRecord(turnStep(at.step, at.index))
+        when {
+            link?.index == index ->
+                delegatedCall(call, at, stored.run.runId, ToolCallOutcome.Unknown, HandlerEnd.StillRunning, AnsweredBy.Handler)
+            record == null -> null
+            record is StepRecord.Started -> SettledCall(
+                at, call.id, call.name, writes = true, ToolCallOutcome.Unknown, HandlerEnd.OutcomeUnknown, StoredEnd.NothingToStore,
+                AnsweredBy.Handler, record.intentText("idempotencyKey"),
+            )
+            else -> stored.settledCall(at, call, writes(call))
+        }
+    }
+
+/** How the tool call that this record is of ended; null while it is started. */
+internal val StepRecord.toolOutcome: ToolCallOutcome?
+    get() = when (this) {
+        is StepRecord.Started -> null
+        is StepRecord.Completed -> ToolCallOutcome.Completed
+        is StepRecord.Failed -> recordedResult("", error, completed = false).outcome
+    }
 
 /**
  * How [call], the call at [at] to a tool that [writes] or not, ended as its step holds it; null while the step holds no
@@ -167,11 +243,7 @@ internal class RunCalls {
 internal fun StoredRun.settledCall(at: CallPosition, call: ToolCall, writes: Boolean): SettledCall? {
     val step = turnStep(at.step, at.index)
     val record = toolRecord(step) ?: return null
-    val outcome = when (record) {
-        is StepRecord.Started -> return null
-        is StepRecord.Completed -> ToolCallOutcome.Completed
-        is StepRecord.Failed -> recordedResult(call.id, record.error, completed = false).outcome
-    }
+    val outcome = record.toolOutcome ?: return null
     val started = record.intent != null
     val handler = when {
         outcome == ToolCallOutcome.Completed -> HandlerEnd.Returned
