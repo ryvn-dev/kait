@@ -836,7 +836,7 @@ public class JdbcExecutionStore(
         requireCountable(key, amount)
         if (amount == 0L) return limitTotal(key)
         return withContext(dispatcher) {
-            transactions.run { connection ->
+            transactions.run(waitsForWriters = true) { connection ->
                 connection.update(insertTotalSql, key)
                 connection.update(addTotalSql, LARGEST_TOTAL - amount, amount, key)
                 total(connection, key)

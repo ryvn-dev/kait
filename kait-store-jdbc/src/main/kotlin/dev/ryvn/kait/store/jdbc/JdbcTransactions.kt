@@ -98,9 +98,17 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
      * the last abort into the store's own conflict. Any other failure of the database, a connection that was lost say,
      * is not tried again here: [failed] turns it into the store's own exception, as it does the last abort when there
      * is no [contended]. The driver's exception is thrown when there is no [failed] either.
+     *
+     * [waitsForWriters] is for a transaction whose one change computes a row from the row's own latest value, a
+     * counter added to. PostgreSQL under repeatable read or serializable aborts it when another transaction changed
+     * the row first (at the `INSERT ... ON CONFLICT DO NOTHING` already), and many writers of one row then abort
+     * each other past any number of tries; under read committed each statement waits for the other writer and works
+     * on the row it left. Such a transaction runs at read committed whatever the session's level is, and reads
+     * nothing it must see as of one moment.
      */
     suspend fun <T> run(
         consistentRead: Boolean = false,
+        waitsForWriters: Boolean = false,
         contended: ((SQLException) -> Nothing)? = null,
         failed: ((SQLException) -> Nothing)? = null,
         block: (Connection) -> T,
@@ -108,7 +116,7 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
         var attempt = 1
         while (true) {
             val wait = try {
-                return once(consistentRead, block)
+                return once(consistentRead, waitsForWriters, block)
             } catch (failure: SQLException) {
                 if (!isContention(failure)) {
                     if (failed != null) failed(failure)
@@ -255,13 +263,19 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
         )
     }
 
-    private fun <T> once(consistentRead: Boolean, block: (Connection) -> T): T =
+    private fun <T> once(consistentRead: Boolean, waitsForWriters: Boolean, block: (Connection) -> T): T =
         dataSource.connection.use { connection ->
+            require(!(consistentRead && waitsForWriters)) { "A transaction cannot ask for both levels." }
             val autoCommit = connection.autoCommit
             val isolation = connection.transactionIsolation
-            val raise = consistentRead && dialect == JdbcDialect.PostgreSql &&
-                isolation < Connection.TRANSACTION_REPEATABLE_READ
-            if (raise) connection.transactionIsolation = Connection.TRANSACTION_REPEATABLE_READ
+            val level = when {
+                dialect != JdbcDialect.PostgreSql -> isolation
+                consistentRead && isolation < Connection.TRANSACTION_REPEATABLE_READ -> Connection.TRANSACTION_REPEATABLE_READ
+                waitsForWriters && isolation > Connection.TRANSACTION_READ_COMMITTED -> Connection.TRANSACTION_READ_COMMITTED
+                else -> isolation
+            }
+            val moved = level != isolation
+            if (moved) connection.transactionIsolation = level
             connection.autoCommit = false
             val result = try {
                 block(connection).also { connection.commit() }
@@ -269,14 +283,14 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
                 try {
                     connection.rollback()
                     connection.autoCommit = autoCommit
-                    if (raise) connection.transactionIsolation = isolation
+                    if (moved) connection.transactionIsolation = isolation
                 } catch (cleanupFailure: SQLException) {
                     failure.addSuppressed(cleanupFailure)
                 }
                 throw failure
             }
             connection.autoCommit = autoCommit
-            if (raise) connection.transactionIsolation = isolation
+            if (moved) connection.transactionIsolation = isolation
             result
         }
 

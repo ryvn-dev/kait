@@ -1423,7 +1423,15 @@ has the cases, and passes a store that throws KAIT-E249 instead:
   would pass `max`. A null `max` beside an `approvalId` always fits.
 - `completeStep` moves the amounts to `used` and `failStep` drops them,
   once, in the change that records the end.
-- `addToLimitTotal(key, amount)` adds to `used` in one change.
+- `addToLimitTotal(key, amount)` adds to `used` in one change. On
+  PostgreSQL that change runs at read committed whatever level the
+  session has: under repeatable read or serializable the database
+  aborts a writer whose row another transaction changed first, and
+  the writers of one busy total then abort each other past the store's
+  five tries; at read committed each waits for the one before it. The
+  session's level is put back afterwards
+  (`PostgresRepeatableReadExecutionStoreContractTest`,
+  `PostgresSerializableExecutionStoreContractTest`).
 
 ### Run leases
 

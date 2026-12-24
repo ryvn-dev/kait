@@ -32,13 +32,13 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | S | Index in a LangChain4j store: the whole scope as a filter on every read, a store that drops or refuses the filter, two tenants, a store that something else filled, metadata of another type, the window of a cursor, replacing and deleting, failures and cancellation, a page read by its place in order; `PassageSearchContract` on the in-memory store of LangChain4j; the contract and 15 scope tests on a PostgreSQL table with pgvector beside a tenant of thousands of passages, in each of the store's three metadata forms, only when `KAIT_TEST_PGVECTOR_URL` is set | `kait-rag-langchain4j/src/test` | 43 |
 
 Sections B, C and D share `kait-core/src/test` (1702 tests) and are split by file name rather than by module.
-`kait-store-jdbc` adds 259 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set.
+`kait-store-jdbc` adds 260 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set.
 
 Two contracts run in both `kait-core` and `kait-store-jdbc`: the run lease contract, `gradle/run-leases-contract` (16
 tests), and the run record contract, `gradle/run-records-contract` (72 tests: 18 on the store, 47 on the agent's own
 events and 7 on what a store keeps beside a step's payload). The correctness report tool, `gradle/correctness-report`,
 has 49 tests of its own, 18 of them on the documentation checks and 13 on the API text. The whole tree outside `proofs/`
-holds 4208 `@Test` annotations.
+holds 4209 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
