@@ -321,3 +321,4 @@ class dev.ryvn.kait.middleware.MiddlewareManifestTest = matched only
 class dev.ryvn.kait.core.InMemoryFileStoreContractTest = matched only
 class dev.ryvn.kait.store.jdbc.SqliteFileStoreContractTest = matched only
 class dev.ryvn.kait.store.jdbc.PostgresFileStoreContractTest = matched only
+class dev.ryvn.kait.test.ContractNamesTest = matched only
