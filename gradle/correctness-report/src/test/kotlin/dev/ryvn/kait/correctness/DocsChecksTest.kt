@@ -163,8 +163,7 @@ class DocsChecksTest {
                 @Ignore @Test fun oneLine() = Unit
 
                 @kotlin.test.Ignore("a ) in the reason, and a fun name()")
-                @Suppress("unused")
-                @Test
+                @Suppress("unused") @Test
                 internal fun <T> `the run's name`() = Unit
 
                 @Ignored fun notDisabled() = Unit
