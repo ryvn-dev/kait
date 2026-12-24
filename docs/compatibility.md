@@ -158,6 +158,8 @@ subclassing `Agent`); `maxReasks`, `streamOnlyAcceptedText`, `clock`,
 `KaitRun.callModel`; the manifest (`manifest()` / `manifestJson()`),
 `invokeStructuredOutput`, `stream(..., runId)`, and `runScope`;
 `Description` and `Tool.timeout`; `AgentMiddleware.runsAfterAgent`;
+what a run says of its tool calls (`RunToolCall`, `toolCalls`,
+`allToolCallsRecorded`, `allWritesCompleted`, `StoredRun.toolWrites`);
 `StructuredOutput`, `StructuredCheck`, `RunBudget`, and `FailureRules`; content parts
 and event envelopes (`ContentPart.toJson`, `contentPartFromJson`,
 `AgentEvent.Custom`, `encodeAgentEvent` / `decodeAgentEvent`,

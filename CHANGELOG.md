@@ -81,6 +81,27 @@ pre-release: the API may change in any 0.x version.
 - `AgentMiddleware.runsAfterAgent` (experimental), `true` by default.
   Override it with `false` in a middleware class without an `afterAgent`
   hook, so that a turn whose finish was not stored can be resumed.
+- A result says which tool calls the run made and how each ended (all
+  experimental): `AgentResult.toolCalls`, a list of `RunToolCall`, also on
+  the exception of a run that failed (`KaitException.toolCalls`).
+  `AgentResult.allWritesCompleted` is true only when the run made a write
+  and the last one for each tool and idempotency key completed in its
+  handler. `allToolCallsRecorded` is false for a turn that
+  0.2.0-alpha.2 stored after it had made calls: those calls are not
+  known, so `allWritesCompleted` is false too. The calls count when
+  results are compared: the results of two runs that called a tool differ
+  in the run id of each call.
+  [Which calls a run made](docs/completed-tool-calls.md#which-calls-a-run-made-and-whether-every-write-went-through)
+- `StoredRun.toolWrites()` (experimental) lists the writes of a stored run
+  with their keys and outcomes, for a run whose process is gone.
+- `ExecutionStore.listRuns` (experimental) lists runs, finished ones too,
+  by status and by the idempotency key of a write. Your own store keeps
+  compiling and refuses the call with KAIT-E239 until it implements it;
+  `ExecutionStoreContract` has a test for it and skips it until then. A
+  write of 0.2.0-alpha.2 is found by its key once `migrateSchema()` has
+  filled the columns of its step.
+- `Agent.failedRun` (protected, experimental, for runtimes) puts the calls
+  of a run on the exception it fails with.
 
 ### Changed
 
@@ -176,6 +197,9 @@ pre-release: the API may change in any 0.x version.
   run. Message texts are not part of the
   [compatibility promise](docs/compatibility.md#not-covered): a program
   compares `code`.
+- `MaxStepsExceededException.completedToolCalls` no longer names a read
+  that a `wrapToolCall` middleware answered when the turn paused in that
+  step and was then resumed.
 - [docs/completed-tool-calls.md](docs/completed-tool-calls.md) says what
   `MaxStepsExceededException.completedToolCalls` names and what it does
   not: a failed call and a write with an unknown outcome are in it.
