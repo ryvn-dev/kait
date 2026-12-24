@@ -2,6 +2,8 @@
 
 package dev.ryvn.kait.strategies
 
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.KaitRunScope
@@ -68,7 +70,9 @@ internal val CANCELLED_BRANCH_WAIT: Duration = 10.seconds
  * only the others run, from their beginning, and a model they ask is paid again. A branch that threw `ToolException`
  * is stored as failed for good and fails later entries with KAIT-E148. Two workers on one run without a run lease may
  * both run branches: one stores its keys, and the other returns those keys or throws KAIT-E147 or KAIT-E126
- * (`StaleVersion`, or `StepRunning` in the same process); it never returns other keys.
+ * (`StaleVersion`, or `StepRunning` in the same process); it never returns other keys. A branch that is told the run
+ * moved on (`StaleVersion`) ends the call with that error at once, whatever [keep] says: the other branches are
+ * cancelled and none is waited for.
  *
  * The answers are of one type [T] that kotlinx.serialization can store, and what is returned is always what the store
  * holds, read back: a field that is not stored is not returned on the first entry either. Write the pairs in the call;
@@ -294,6 +298,8 @@ private class Join<T>(
 
     private fun verdict(): Verdict? {
         failed.firstOrNull { (it as? KaitConfigurationException)?.code == "KAIT-E146" }?.let { return Verdict.Failed(it) }
+        // Told that another worker moved the run on, this one stores no further answer: it does not wait for one.
+        failed.firstOrNull { (it as? ExecutionConflictException)?.reason == ExecutionConflictReason.StaleVersion }?.let { return Verdict.Failed(it) }
         val needed = when (keep) {
             Keep.All -> order.size
             is Keep.First -> keep.n

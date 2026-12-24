@@ -82,4 +82,6 @@ an execution store.
   stored.
 
 Without a run lease, two workers on one run can each ask the reviewers. One stores its kept keys; the other returns
-those same keys or fails with KAIT-E147 or KAIT-E126, and never returns other keys.
+those same keys or fails with KAIT-E147 or KAIT-E126, and never returns other keys. A worker whose branch is told
+that the other moved the run on (KAIT-E126, `StaleVersion`) fails with that error at once: it cancels its other
+branches and waits for none of them.

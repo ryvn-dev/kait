@@ -430,6 +430,13 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
+- `readChildren` on a run that another worker moved on could wait for a
+  branch that never answers until the run's timeout: a branch refused
+  with KAIT-E126 (`StaleVersion`) was passed over like any failure
+  while `Keep.first(n)` or `Keep.atLeast(n)` could still be met. Such a
+  refusal now ends the call with KAIT-E126 at once, and its other
+  branches are cancelled. Seen with two workers on one run over SQLite
+  and PostgreSQL without a run lease.
 - Two run scopes of one process that began the same `readStep` at the
   same moment could both run its block, where the second is to be told
   that the step is running (KAIT-E126, `StepRunning`). A scope's first
