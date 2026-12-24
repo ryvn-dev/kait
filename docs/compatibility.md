@@ -225,7 +225,10 @@ and event envelopes (`ContentPart.toJson`, `contentPartFromJson`,
 (`KaitRunScope`, `childScope`, `durableStep`, `readStep`, `callAfterApproval`,
 `withDeadline`, `ApprovalCall`, `DurableStepFailedException`,
 `ReadStepNotStoredException`, `ReadStepFailedException`, `ReadStepFailure`);
-the limit on one tool (`toolCallLimitMiddleware(tool, maxToolCalls)`);
+the limit on one tool (`toolCallLimitMiddleware(tool, maxToolCalls)`)
+and the reason of a limit (`because` of it and of `budgetMiddleware`,
+`BudgetExceededException.withReason`);
+tool search (`toolSearchMiddleware`, `ToolMatcher`);
 the limits over every run (`limitTotal`, `ToolLimit`, `LimitClaim`,
 `LimitTotal`, `Tool.limits`, the `writeTool` overloads with `limits`,
 `Agent.limitClaims`, `budgetMiddleware(maxTokens, key)`,
