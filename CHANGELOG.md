@@ -94,7 +94,9 @@ pre-release: the API may change in any 0.x version.
   run that has one). The builder's `maxFileBytes` (16 MiB),
   `maxFilesPerRun` (32), `maxFileBytesPerRun` (64 MiB) and
   `fileMediaTypes` bound what a run keeps; a file over one of them is an
-  error result for the model. A child agent without a file store keeps
+  error result for the model. The two limits of a run count the files
+  the run names, so a turn resumed in another process starts from what
+  its stored steps name. A child agent without a file store keeps
   its files in its parent's. `deleteUnnamedFiles` in `kait-core` removes
   the files of runs that are gone and the files a finished run does not
   name. `toolFile` outside a tool handler is refused with KAIT-E265. A

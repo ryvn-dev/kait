@@ -191,10 +191,14 @@ fileMediaTypes = setOf("image/png", "application/pdf")
 | `maxFileBytesPerRun` | 64 MiB | the bytes of all files of one run |
 | `fileMediaTypes` | any | a set here refuses every other type |
 
-The three numbers are chosen, not measured as a need.
-
-> **Warning:** The two limits of a run are counted in the process that runs it: a turn that is resumed in another
-> process, or after a restart, counts from zero again there.
+The three numbers are chosen, not measured as a need. The two limits of
+a run count every file the run names, also after a resume: a turn that
+is resumed, in another process or after a restart, starts from the files
+its stored steps and state name, read once at its first file. A file
+whose call failed after the save is named nowhere and is not counted
+after a resume. A run of `invoke` or `stream` has no stored steps and counts what
+its tools hand over in its one process. A child agent's files count in
+the child's run, not in its parent's.
 
 ## How long a file is kept
 
@@ -233,6 +237,14 @@ For each run that has files saved before the instant, it deletes every file when
 store, the files no stored step and no state of the run names when the run is finished, and nothing while the run is not
 finished, since a call may be about to name one. It needs no stop of the agents. A stop between the two loops leaves
 files of runs that are gone, which the next call removes.
+
+One case can cost a file that a result names. A run is deleted, a new
+run starts under the same run id while `deleteUnnamedFiles` is between
+its last look at the run and its delete, and a tool of the new run
+hands over the very bytes of an old file of the deleted run. The new
+run then names a file that is gone, once, and `openFile` returns null
+for it. Do not use a run id again, or choose `savedBefore` further back
+than a run id may be used again, and it cannot happen.
 
 ### Offer files for longer
 

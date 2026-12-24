@@ -73,10 +73,12 @@ class FileLifeTest {
         executionStore: ExecutionStore = store,
         fileStore: FileStore = files,
         made: (String) -> ByteArray = ::bytesOf,
+        settings: AgentBuilder<Customer>.() -> Unit = {},
     ): Agent<Customer> = createAgent<Customer> {
         model = script.model()
         this.executionStore = executionStore
         this.fileStore = fileStore
+        settings()
         tools {
             readTool<Sheet, ToolContent>("make_sheet", "Makes a sheet") { ToolContent("sheet of ${it.of}").withParts(listOf(toolFile(made(it.of), name = "${it.of}.txt"))) }
             writeTool<BookingRequest>(
@@ -89,6 +91,48 @@ class FileLifeTest {
                 ),
             ) { request, _, _ -> "booked ${request.hotel}" }
         }
+    }
+
+    /** The last tool output the model of [script] read. */
+    private fun lastOutput(script: TurnScript): String = script.requests.last().messages.filterIsInstance<Message.ToolOutput>().last().text
+
+    /** Runs a turn that keeps the sheets of may and june and then waits for a person, and returns that person's approval. */
+    private suspend fun pausedWithTwoSheets(runId: String, settings: AgentBuilder<Customer>.() -> Unit): ApprovalDecision {
+        val first = agent(TurnScript(calls(sheet("c1", "may")), calls(sheet("c2", "june")), calls(book("c3"))), settings = settings)
+        val paused = assertIs<Turn.AwaitingApproval>(first.start("Sheets and book", alice, runId, owner = aliceOwner))
+        return ApprovalDecision.approve(paused.approvals.single().approvalId, by = "bob")
+    }
+
+    @Test
+    fun `limits - a second agent resumes a run that has maxFilesPerRun files - the next file is refused and a fresh run starts at zero`() = runBlocking {
+        val limit: AgentBuilder<Customer>.() -> Unit = { maxFilesPerRun = 2 }
+        val approved = pausedWithTwoSheets("r1", limit)
+        val script = TurnScript(calls(sheet("c4", "may")), calls(sheet("c5", "july")))
+        val second = agent(script, settings = limit)
+
+        val done = assertIs<Turn.Completed>(second.resume("r1", alice, aliceOwner, approved)).result
+
+        val today = "The file was not kept: the run already has 2 files and maxFilesPerRun is 2. Hand over fewer or smaller files, or raise the limit in the agent's builder."
+        assertTrue(today in lastOutput(script), lastOutput(script))
+        assertEquals(listOf("may.txt", "june.txt"), done.files.map { it.name }, "the sheet of may again is the file the run has, and counts once")
+        assertNull(files.open("r1", sha(bytesOf("july"))), "the refused file was saved")
+        val fresh = assertIs<Turn.Completed>(agent(TurnScript(calls(sheet("c1", "july")), calls(sheet("c2", "august"))), settings = limit).start("Sheets", alice, "r2", owner = aliceOwner))
+        assertEquals(2, fresh.result.files.size, "a new run counts from zero")
+    }
+
+    @Test
+    fun `limits - a second agent resumes a run whose files fill maxFileBytesPerRun - the next file is refused`() = runBlocking {
+        val two = (bytesOf("may").size + bytesOf("june").size).toLong()
+        val limit: AgentBuilder<Customer>.() -> Unit = { maxFileBytesPerRun = two + 10 }
+        val approved = pausedWithTwoSheets("r1", limit)
+        val script = TurnScript(calls(sheet("c4", "july")))
+
+        val done = assertIs<Turn.Completed>(agent(script, settings = limit).resume("r1", alice, aliceOwner, approved)).result
+
+        val told = lastOutput(script)
+        assertTrue("it has ${bytesOf("july").size} bytes, the run's files have $two, and maxFileBytesPerRun is ${two + 10}" in told, told)
+        assertEquals(2, done.files.size)
+        assertEquals(2, files.ids().size)
     }
 
     @Test
@@ -295,7 +339,7 @@ class FileLifeTest {
     }
 
     @Test
-    fun `tool file - a worker that lost its lease finishes its save - unnamed, removed after the run finished`() = runBlocking {
+    fun `tool file - a step end the store refuses as stale after the save - the file is unnamed, removed after the run finished`() = runBlocking {
         val made = AtomicInteger()
         val faulty = FaultyStore(store).apply { refuse(StorePoint.StepEnd) }
 
@@ -313,7 +357,7 @@ class FileLifeTest {
     }
 
     @Test
-    fun `tool file - two calls of a reply save the same bytes at once - one file, named once in the result`() = runBlocking {
+    fun `tool file - three calls of one reply save the same bytes at once - one file, named once in the result`() = runBlocking {
         val made = AtomicInteger()
         val done = assertIs<Turn.Completed>(
             worker(store, files, made, listOf(sheet("c1", "may"), sheet("c2", "may"), sheet("c3", "may"))).start("Sheets", alice, "r1", owner = aliceOwner),

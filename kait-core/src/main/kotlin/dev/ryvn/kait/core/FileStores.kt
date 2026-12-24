@@ -124,6 +124,11 @@ internal fun namedFiles(stored: StoredRun): List<FileContentPart> {
  * keeps every file, named or not, since a call of it may be about to name one. It needs no stop of the agents: run it
  * on a schedule after `deleteFinishedRuns`, and again while it returns [limit]. Choose [savedBefore] further back than a
  * run without a stored turn, as one of `invoke` is, needs its files: such a run is not in the execution store.
+ *
+ * One case can cost a file that is named: a run is deleted, a new run starts under the same run id while this call is
+ * between its last look at the run and its delete, and that run's tool hands over the very bytes of an old file of the
+ * deleted run. The new run then names a file that is gone, once, and `openFile` returns null for it. A run id that is
+ * not used again, or `savedBefore` further back than a run id may be used again, rules it out.
  */
 @ExperimentalKaitApi
 public suspend fun deleteUnnamedFiles(executionStore: ExecutionStore, fileStore: FileStore, savedBefore: Instant, limit: Int = 1000): Int {
