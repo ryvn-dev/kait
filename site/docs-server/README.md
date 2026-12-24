@@ -39,7 +39,7 @@ Everything below is for people who work on this package in the
   `fetch(Request)` that builds a new server object for each request and keeps nothing between requests. Both answer a
   client of the 2026-07-28 revision and an older one that begins with `initialize`.
 - `minisearch` 7.3.0 for the search, over sections cut at headings of level 1 to 3.
-- `zod` 4.2.0 for the arguments of the tools.
+- `zod` 4.6.7 for the arguments of the tools.
 - Plain JavaScript modules for Node 22 or newer: no build step and no other dependency. Node 22 is the oldest line that
   Node.js still maintains.
 
