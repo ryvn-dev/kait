@@ -18,6 +18,7 @@ import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.rag.CursorRefusedException
 import dev.ryvn.kait.rag.DocumentPart
 import dev.ryvn.kait.rag.Passage
+import dev.ryvn.kait.rag.PassageAbility
 import dev.ryvn.kait.rag.PassageCursor
 import dev.ryvn.kait.rag.PassagePage
 import dev.ryvn.kait.rag.PassageSearch
@@ -46,6 +47,9 @@ import kotlin.math.sqrt
  * [maxMatches] best matches; a page after them throws a [ToolException] that tells the model so. [chunkChars] and
  * [overlapChars] are those of [chunkPassages].
  *
+ * Its one ability is [PassageAbility.FetchAt]. A LangChain4j store ranks by a vector: it does not look into the text, count
+ * or list, so there is no [findText] and no [listDocuments].
+ *
  * The calls block a thread of [Dispatchers.IO]. Cancelling a read interrupts that thread and waits for it, so a client
  * that ignores interrupts runs to its end first. Safe for concurrent use when [store] and [embeddingModel] are.
  */
@@ -64,6 +68,8 @@ public class LangChain4jDocumentIndex(
     /** True once this store is known to hold a passage of [put]: an empty answer then means that nothing was found. */
     @Volatile
     private var holdsPassages = false
+
+    override val abilities: Set<PassageAbility> = setOf(PassageAbility.FetchAt)
 
     init {
         require(minScore in 0.0..1.0) { "minScore is $minScore; use 0 to 1, where 0 leaves nothing out." }
@@ -140,9 +146,9 @@ public class LangChain4jDocumentIndex(
     override suspend fun fetchAt(locator: String, scope: SearchScope, limit: Int, documentIds: Set<String>?): List<Passage> {
         requireLimit(limit)
         val there = filterOf(scope).and(metadataKey(LOCATOR).isEqualTo(locator))
-        if (documentIds == null) return find(there, constantVector(), locator, limit)
-        if (documentIds.isEmpty()) return emptyList()
-        return find(there.and(metadataKey(DOCUMENT).isIn(documentIds)), constantVector(), locator, limit)
+        if (documentIds != null && documentIds.isEmpty()) return emptyList()
+        val filter = if (documentIds == null) there else there.and(metadataKey(DOCUMENT).isIn(documentIds))
+        return find(filter, constantVector(), locator, limit).sortedWith(compareBy({ it.documentId }, { it.scope.asText() }, { positionOf(it.id) }))
     }
 
     /** The passages that [filter] admits, best first. One hit outside it fails the call: the rest was cut short by it. */
@@ -323,6 +329,9 @@ public class LangChain4jDocumentIndex(
         /** Some stores take only a UUID, and one that replaces by id must never replace a row of another scope. */
         fun rowOf(passage: Passage): String =
             UUID.nameUUIDFromBytes("${passage.scope.asText()} ${passage.id}".toByteArray()).toString()
+
+        /** Where [chunkPassages] put the passage in its document: its ids are the document id, `#`, that number, `-` and a hash. */
+        fun positionOf(id: String): Int = id.substringAfterLast('#').substringBefore('-').toIntOrNull() ?: Int.MAX_VALUE
 
         fun offsetOf(position: String): Int = position.toIntOrNull()?.takeIf { it > 0 }
             ?: throw CursorRefusedException(
