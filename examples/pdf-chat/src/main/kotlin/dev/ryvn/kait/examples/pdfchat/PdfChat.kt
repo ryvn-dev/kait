@@ -31,6 +31,7 @@ class CheckedAnswer(val text: String, val sources: List<Source>)
 
 class PdfChat(model: ChatModel) {
     private val index = InMemoryDocumentIndex()
+    private val search = index.withPagesWithoutText()
     private val history = InMemoryCheckpointer()
     private val agent = createAgent<User> {
         this.model = model
@@ -38,7 +39,7 @@ class PdfChat(model: ChatModel) {
         systemPrompt = "Answer from the user's files only and cite every passage you use. Say so when they do not hold " +
             "the answer, and when it may be on a page without text."
         tools {
-            searchTools(index.withPagesWithoutText(), about = "the user's PDF files") { user -> scopeOf(user) }
+            searchTools(search, about = "the user's PDF files") { user -> scopeOf(user) }
         }
     }
 
@@ -55,7 +56,9 @@ class PdfChat(model: ChatModel) {
         val conversation = "${user.tenant}/$chat"
         val answer = agent.invokeStructured<Answer>(question, user, conversation)
         val returned = history.load(conversation).sources(answer.runId)
+        // The report of pages without text is a note, not a source: citing it is no reason to refuse the answer.
         val invented = citationsWithoutSource(answer.value.citations, returned)
+            .filterNot { search.fetch(it.passageId.trim(), scopeOf(user))?.citable == false }
         check(invented.isEmpty()) { "The answer cites pages that no search returned: $invented" }
         val cited = answer.value.citations.map { it.passageId.trim() }.toSet()
         return CheckedAnswer(answer.value.text, returned.filter { it.passageId in cited })

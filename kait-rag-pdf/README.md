@@ -35,6 +35,7 @@ class CheckedAnswer(val text: String, val sources: List<Source>)
 
 class PdfChat(model: ChatModel) {
     private val index = InMemoryDocumentIndex()
+    private val search = index.withPagesWithoutText()
     private val history = InMemoryCheckpointer()
     private val agent = createAgent<User> {
         this.model = model
@@ -42,7 +43,7 @@ class PdfChat(model: ChatModel) {
         systemPrompt = "Answer from the user's files only and cite every passage you use. Say so when they do not hold " +
             "the answer, and when it may be on a page without text."
         tools {
-            searchTools(index.withPagesWithoutText(), about = "the user's PDF files") { user -> scopeOf(user) }
+            searchTools(search, about = "the user's PDF files") { user -> scopeOf(user) }
         }
     }
 
@@ -59,7 +60,9 @@ class PdfChat(model: ChatModel) {
         val conversation = "${user.tenant}/$chat"
         val answer = agent.invokeStructured<Answer>(question, user, conversation)
         val returned = history.load(conversation).sources(answer.runId)
+        // The report of pages without text is a note, not a source: citing it is no reason to refuse the answer.
         val invented = citationsWithoutSource(answer.value.citations, returned)
+            .filterNot { search.fetch(it.passageId.trim(), scopeOf(user))?.citable == false }
         check(invented.isEmpty()) { "The answer cites pages that no search returned: $invented" }
         val cited = answer.value.citations.map { it.passageId.trim() }.toSet()
         return CheckedAnswer(answer.value.text, returned.filter { it.passageId in cited })
@@ -77,8 +80,10 @@ This is the code of [`examples/pdf-chat`](../examples/pdf-chat), whose tests run
    on the page can differ. The locator of every passage is `page N`, and a passage never spans two pages. A sentence
    that runs over a page break is half in a passage of each page.
 3. **A page without text is reported, never "nothing found".** `PdfDocument.pagesWithoutText` lists them for you, and
-   `withPagesWithoutText()` tells the model at the end of the first page of every search. Without that wrapper the
-   model reads about them only when its words happen to match the report. There is no text recognition (OCR) here.
+   `withPagesWithoutText()` tells the model at the end of the first page of every search. That report is a note, not a
+   source: `sources()` leaves it out, and `citationsWithoutSource` reports a citation of it, which the example above lets
+   pass. Without that wrapper the model reads about them only when its words happen to match the report, and then as a
+   source. There is no text recognition (OCR) here.
 4. **A file is read whole or refused.** There is no result with pages missing.
 5. **Nothing in the file is run or followed**: no script, no action, no link, no embedded file.
 6. **Page text is data.** It can hold instructions for the model, also in white on white. The search tools tell the
@@ -149,9 +154,13 @@ of the card of `searchToolsContract()` holds for PDF documents. Two of its lines
 
 - "Nothing found is a result that says so": with pages without text in the scope, that result is the report of those pages.
 - "What your PassageSearch does" is not guaranteed: `withPagesWithoutText()` passes `PassageSearchContract` over an
-  index that does, and is no better than the index under it. It finds its report by a search for the report's own
-  words, and names up to 50 documents. Up to a thousand pages that copy those words are passed over, and behind more
-  the report says that it may be incomplete. A page that repeats only some of the words can still hide it, so a report
-  that is not there is no proof that every page was read: `PdfDocument.pagesWithoutText` is.
+  index that does, and is no better than the index under it. It reads its report by its locator with
+  `PassageSearch.fetchAt`, once for each first page, so no page can hide it. It names up to 50 documents and says when
+  there may be more; the documents on the page are then named first, for one more read.
+
+An index of your own without `fetchAt` works too, but its report is found by a search for the report's own words. Up to a
+thousand pages that copy those words are passed over, and behind more the report says that it may be incomplete. Pages
+that repeat only some of the words can still hide it there, so a report that is not there is no proof that every page was
+read: `PdfDocument.pagesWithoutText` is.
 
 No tool reads "page 12" by its number: the model finds pages by the words on them.

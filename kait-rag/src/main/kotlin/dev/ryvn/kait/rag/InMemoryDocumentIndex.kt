@@ -74,7 +74,7 @@ public class InMemoryDocumentIndex(
     public fun removeAll(scope: SearchScope): Int = retire { scope.admits(it.scope) }
 
     override suspend fun search(query: String, scope: SearchScope, limit: Int, cursor: String?): PassagePage {
-        require(limit > 0) { "limit is $limit; ask for 1 passage or more." }
+        requireLimit(limit)
         val offset = if (cursor == null) 0 else offsetOf(PassageCursor.positionOf(cursor, query, scope))
         val hits = rank(terms(query).toSet(), state.chunksIn(scope))
         val end = minOf(hits.size.toLong(), offset.toLong() + limit).toInt()
@@ -87,6 +87,16 @@ public class InMemoryDocumentIndex(
 
     override suspend fun fetch(id: String, scope: SearchScope): Passage? =
         state.chunksIn(scope).firstOrNull { it.passage.id == id }?.passage
+
+    override suspend fun fetchAt(locator: String, scope: SearchScope, limit: Int, documentIds: Set<String>?): List<Passage> {
+        requireLimit(limit)
+        return state.chunksIn(scope)
+            .map { it.passage }
+            .filter { it.locator == locator && (documentIds == null || it.documentId in documentIds) }
+            .take(limit)
+    }
+
+    private fun requireLimit(limit: Int) = require(limit > 0) { "limit is $limit; ask for 1 passage or more." }
 
     private fun offsetOf(position: String): Int = position.toIntOrNull()?.takeIf { it > 0 }
         ?: throw CursorRefusedException(

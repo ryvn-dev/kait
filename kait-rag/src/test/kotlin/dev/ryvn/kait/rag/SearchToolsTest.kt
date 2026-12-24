@@ -23,6 +23,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -255,6 +256,48 @@ class SearchToolsTest {
         val sources = agentOver(index, model).invoke("rent?", User("acme")).sources()
 
         assertEquals(listOf("trap"), sources.map { it.documentId })
+    }
+
+    @Test
+    fun `a note reaches the model marked and is no source`() = runTest {
+        val scope = SearchScope("tenant" to "acme")
+        val rent = Passage("lease#0", "lease", "page 1", "The rent is 900.", scope)
+        val note = Passage("note", "note", "about the documents", "Page 2 could not be read.", scope).withCitable(false)
+        val search = ScriptedSearch(onFetch = { note }) { PassagePage(listOf(rent, note)) }
+        val model = FakeModel.ofSteps(
+            FakeStep.toolCall("search", """{"query":"rent"}"""),
+            FakeStep.toolCall("read_passage", """{"id":"note"}"""),
+            FakeStep.reply("done"),
+        )
+
+        val result = agentOver(search, model).invoke("rent?", User("acme"))
+
+        val (page, read) = result.outputs().map { it.json().passages() }
+        assertEquals(listOf(null, "false"), page.map { it.string("citable") })
+        assertEquals(listOf("false"), read.map { it.string("citable") })
+        assertEquals(note.text, page[1].string("text"))
+        assertContains(model.requests.first().tools.first { it.name == "search" }.description, "citable false")
+        assertEquals(listOf("lease#0"), result.sources().map { it.passageId })
+        val cited = Citation("note", "about the documents")
+        assertEquals(listOf(cited), citationsWithoutSource(listOf(Citation("lease#0", "page 1"), cited), result.sources()))
+    }
+
+    @Test
+    fun `a changed copy of a note is a note`() {
+        val passage = Passage("a#0", "a", "page 1", "text", SearchScope("tenant" to "acme"))
+        val note = passage.withCitable(false)
+
+        assertTrue(passage.citable)
+        assertNotEquals(passage, note)
+        assertEquals(passage, note.withCitable(true))
+        val copies = listOf(
+            note.withId("b"),
+            note.withDocumentId("b"),
+            note.withLocator("b"),
+            note.withText("b"),
+            note.withScope(SearchScope("tenant" to "globex")),
+        )
+        assertTrue(copies.none { it.citable }, copies.toString())
     }
 
     @Test

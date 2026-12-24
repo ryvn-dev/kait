@@ -20,29 +20,70 @@ import dev.ryvn.kait.rag.SearchScope
  * When the caller's scope holds documents of [readPdf] with pages without text, the first page of every search ends
  * with one more passage that names those documents and pages. So a scanned page is never "nothing found". The report
  * takes one of the places on the page; when there is only one place, a match goes first and the report comes only when
- * there is none. It has an id and a locator of its own, so it is no source for a claim about `page 3`.
+ * there is none. It is a note, not [Passage.citable]: `sources` leaves it out, and a citation of it has no source.
  *
- * It keeps nothing itself: it finds the last part of [PdfDocument.parts] by a second search of this index in the same
- * scope, so it works over any index that holds those parts, and as well as that index finds a sentence by its own
- * words. Pages that copy those words are passed over; behind a thousand of them it stops, and says that pages may be
- * missing from the report. It names up to 50 documents and says when there may be more. A part that the index returns
- * from outside the scope fails the search with [IllegalStateException].
+ * It keeps nothing itself: for each first page it reads the last part of [PdfDocument.parts] by its locator, with
+ * [PassageSearch.fetchAt] in the same scope, so no text of a document can hide it. It names up to 50 documents and says
+ * when there may be more; then it reads once again, for the documents on this page, and names those first.
+ *
+ * It works over any index that holds those parts. One without [PassageSearch.fetchAt] is searched for the words of the
+ * part instead. Pages that copy all of them are passed over; behind a thousand of them it stops, and says that pages
+ * may be missing from the report. Pages with some of the words can hide it there. A part that the index returns from
+ * outside the scope or from another place fails the search with [IllegalStateException].
  */
 @ExperimentalKaitApi
 public fun PassageSearch.withPagesWithoutText(): PassageSearch = PagesWithoutTextSearch(this)
 
 private class PagesWithoutTextSearch(private val index: PassageSearch) : PassageSearch {
     override suspend fun search(query: String, scope: SearchScope, limit: Int, cursor: String?): PassagePage {
-        val report = if (cursor == null) report(scope) else null
-        if (report == null) return index.search(query, scope, limit, cursor)
-        val found = index.search(query, scope, maxOf(1, limit - 1))
-        return if (found.passages.size < limit) PassagePage(found.passages + report, found.nextCursor) else found
+        val notices = (if (cursor == null) notices(scope) else null) ?: return find(query, scope, limit, cursor)
+        val found = find(query, scope, maxOf(1, limit - 1))
+        if (found.passages.size >= limit) return found
+        val ofFound = if (notices.more && found.passages.isNotEmpty()) {
+            read(scope, found.passages.map { it.documentId }.toSet()).orEmpty()
+        } else {
+            emptyList()
+        }
+        return PassagePage(found.passages + report(ofFound + notices.passages, notices.more, scope), found.nextCursor)
     }
 
     override suspend fun fetch(id: String, scope: SearchScope): Passage? =
-        if (id == REPORT_ID) report(scope) else index.fetch(id, scope)
+        if (id == REPORT_ID) notices(scope)?.let { report(it.passages, it.more, scope) } else index.fetch(id, scope)?.marked()
 
-    private suspend fun report(scope: SearchScope): Passage? {
+    override suspend fun fetchAt(locator: String, scope: SearchScope, limit: Int, documentIds: Set<String>?): List<Passage> =
+        index.fetchAt(locator, scope, limit, documentIds).map { it.marked() }
+
+    private suspend fun find(query: String, scope: SearchScope, limit: Int, cursor: String? = null): PassagePage =
+        index.search(query, scope, limit, cursor).let { page -> page.withPassages(page.passages.map { it.marked() }) }
+
+    /** The part behind the report can match a query itself, and is a note then too. */
+    private fun Passage.marked(): Passage = if (locator == NOTICE_LOCATOR) withCitable(false) else this
+
+    /** The parts that name pages without text, in order of their documents; null when there are none. */
+    private suspend fun notices(scope: SearchScope): Notices? {
+        val all = read(scope) ?: return search(scope)
+        return if (all.isEmpty()) null else Notices(all.take(MAX_NOTICES), more = all.size > MAX_NOTICES)
+    }
+
+    /** Those parts, of [documentIds] or of every document, and one more than are named; null when this index cannot look. */
+    private suspend fun read(scope: SearchScope, documentIds: Set<String>? = null): List<Passage>? {
+        val read = try {
+            index.fetchAt(NOTICE_LOCATOR, scope, MAX_NOTICES + 1, documentIds)
+        } catch (_: UnsupportedOperationException) {
+            return null
+        }
+        read.forEach {
+            check(it.locator == NOTICE_LOCATOR && (documentIds == null || it.documentId in documentIds)) {
+                "PassageSearch.fetchAt was asked for '$NOTICE_LOCATOR' and returned passage '${it.id}' at '${it.locator}' of " +
+                    "another place or document, so the search was stopped. Compare the stored locator and document id " +
+                    "whole; PassageSearchContract checks it."
+            }
+        }
+        return read.inScope(scope)
+    }
+
+    /** The same by the words of the part, for an index that cannot look at a place. */
+    private suspend fun search(scope: SearchScope): Notices? {
         val notices = mutableListOf<Passage>()
         var cursor: String? = null
         var searches = 0
@@ -53,23 +94,33 @@ private class PagesWithoutTextSearch(private val index: PassageSearch) : Passage
             cursor = found.nextCursor?.takeIf { found.passages.last().locator == NOTICE_LOCATOR || pages.any { it.copiesNotice() } }
         } while (cursor != null && notices.size <= MAX_NOTICES && ++searches < MAX_SEARCHES)
         val more = cursor != null || notices.size > MAX_NOTICES
-        if (notices.isEmpty() && !more) return null
-        notices.forEach { notice ->
-            check(scope.admits(notice.scope)) {
-                "PassageSearch returned passage '${notice.id}', which is stored outside the scope of the call, so the search " +
-                    "was stopped. Join the scope with AND to every query of the index; PassageSearchContract checks it."
-            }
+        return if (notices.isEmpty() && !more) null else Notices(notices.inScope(scope).take(MAX_NOTICES), more)
+    }
+
+    private fun List<Passage>.inScope(scope: SearchScope): List<Passage> = onEach { notice ->
+        check(scope.admits(notice.scope)) {
+            "PassageSearch returned passage '${notice.id}', which is stored outside the scope of the call, so the search " +
+                "was stopped. Join the scope with AND to every query of the index; PassageSearchContract checks it."
         }
+    }
+
+    private fun report(notices: List<Passage>, more: Boolean, scope: SearchScope): Passage {
         val hidden = if (notices.isEmpty()) "some pages, and could not find out which" else "the pages below"
+        val named = notices.distinctBy { it.id }.take(MAX_NOTICES)
         return Passage(
             id = REPORT_ID,
             documentId = REPORT_ID,
             locator = NOTICE_LOCATOR,
             text = "This is not a match. The search cannot see $hidden; say so when the answer may be on one of them." +
-                notices.take(MAX_NOTICES).sortedBy { it.documentId }.joinToString("") { "\n${it.documentId}: ${it.text}" } +
+                named.joinToString("") { "\n${it.documentId}: ${it.text}" } +
                 if (more) "\nDocuments may have such pages that are not named here." else "",
             scope = scope,
-        )
+        ).withCitable(false)
+    }
+
+    /** [more] is true when documents may have such pages that [passages] does not name. */
+    private class Notices(passages: List<Passage>, val more: Boolean) {
+        val passages: List<Passage> = passages.sortedBy { it.documentId }
     }
 }
 

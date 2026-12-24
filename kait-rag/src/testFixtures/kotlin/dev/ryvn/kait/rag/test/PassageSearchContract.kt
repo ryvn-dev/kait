@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
+import org.junit.jupiter.api.Assumptions.abort
 import org.junit.jupiter.api.Test
 
 /**
@@ -22,13 +23,15 @@ import org.junit.jupiter.api.Test
  * and engine) for your tests. It checks that the scope holds on every path (search, later pages, fetch by id, a cache),
  * that cursors are bound to their query and scope, and that nothing found is an empty page. It cannot make your
  * storage fail: write one test of your own that a failed search throws. It does not judge how well the index ranks.
+ * The cases of a read by locator are skipped for an index that does not have [PassageSearch.fetchAt].
  */
 @ExperimentalKaitApi
 public abstract class PassageSearchContract {
 
     /**
-     * Returns the search under test over new storage that holds exactly [documents], each as one passage, and is ready
-     * to find them: wait here for an index that is updated later. Called once in each case.
+     * Returns the search under test over new storage that holds exactly [documents], each as one passage with its
+     * [StoredDocument.locator], and is ready to find them: wait here for an index that is updated later. Called once in
+     * each case.
      */
     protected abstract suspend fun searchOver(documents: List<StoredDocument>): PassageSearch
 
@@ -192,10 +195,86 @@ public abstract class PassageSearchContract {
         assertEquals(first.toSet(), second.toSet())
     }
 
+    /** A read by locator gives what is stored there in the scope, and nothing that only mentions or resembles the place. */
+    @Test
+    public fun `a read by locator returns what the scope has at that place`(): Unit = runBlocking {
+        val acmeNorth = SearchScope("tenant" to "acme", "project" to "north")
+        val search = searchOver(
+            listOf(
+                document("wanted", acme, "annex 1"),
+                document("wanted-north", acmeNorth, "annex 1"),
+                document("longer", acme, "annex 12"),
+                document("other-case", acme, "Annex 1"),
+                StoredDocument("mentions-it", "annex 1 annex 1 annex 1", acme, "page 1"),
+                document("other-tenant", globex, "annex 1"),
+            ),
+        )
+
+        val found = search.at("annex 1", acme)
+
+        assertEquals(listOf("wanted", "wanted-north"), found.map { it.documentId }.sorted(), STORE_THE_LOCATOR)
+        assertEquals(setOf("annex 1"), found.map { it.locator }.toSet())
+        assertEquals(setOf(acme, acmeNorth), found.map { it.scope }.toSet(), "Passage.scope is the stored one, not the scope of the request")
+        found.forEach { assertEquals(it, search.fetch(it.id, acme), "the same passage by its id") }
+        assertEquals(listOf("wanted-north"), search.at("annex 1", acmeNorth).map { it.documentId })
+        assertEquals(listOf("other-tenant"), search.at("annex 1", globex).map { it.documentId })
+        assertEquals(emptyList<Passage>(), search.at("annex 2", acme), "nothing at that place is an empty list")
+        assertEquals(emptyList<Passage>(), search.at("annex 12", globex), "a place that only another tenant has")
+    }
+
+    /** The limit counts what matches, so other tenants, places and documents do not use it up. */
+    @Test
+    public fun `the limit of a read by locator counts matches only`(): Unit = runBlocking {
+        val search = searchOver(
+            List(20) { document("before-$it", globex, "annex 1") } +
+                List(20) { document("page-$it", acme, "page 1") } +
+                List(4) { document("acme-$it", acme, "annex 1") } +
+                List(20) { document("after-$it", globex, "annex 1") },
+        )
+
+        val all = List(4) { "acme-$it" }
+        assertEquals(all, search.at("annex 1", acme, limit = 4).map { it.documentId }.sorted(), STORE_THE_LOCATOR)
+        assertEquals(3, search.at("annex 1", acme, limit = 3).map { it.documentId }.filter { it in all }.distinct().size)
+        for (id in all) {
+            assertEquals(listOf(id), search.at("annex 1", acme, limit = 1, setOf(id)).map { it.documentId })
+        }
+    }
+
+    /** A document id is not a permission, and one that has nothing at the place adds nothing. */
+    @Test
+    public fun `a read by locator keeps to the documents it names and to the scope`(): Unit = runBlocking {
+        val search = searchOver(
+            listOf(
+                document("ours", acme, "annex 1"),
+                document("ours-too", acme, "annex 1"),
+                document("not-asked", acme, "annex 1"),
+                document("elsewhere", acme, "page 1"),
+                document("theirs", globex, "annex 1"),
+            ),
+        )
+
+        val found = search.at("annex 1", acme, documentIds = setOf("ours", "ours-too", "elsewhere", "theirs", "no-such-document"))
+
+        assertEquals(listOf("ours", "ours-too"), found.map { it.documentId }.sorted(), STORE_THE_LOCATOR)
+        assertEquals(emptyList<Passage>(), search.at("annex 1", acme, documentIds = setOf("theirs")))
+    }
+
+    private suspend fun PassageSearch.at(
+        locator: String,
+        scope: SearchScope,
+        limit: Int = 10,
+        documentIds: Set<String>? = null,
+    ): List<Passage> = try {
+        fetchAt(locator, scope, limit, documentIds)
+    } catch (_: UnsupportedOperationException) {
+        abort("This index has no fetchAt. It is optional: withPagesWithoutText then looks for its report by a search.")
+    }
+
     private fun documentsOf(scope: SearchScope, count: Int) =
         List(count) { document("${scope.pairs.getValue("tenant")}-$it", scope) }
 
-    private fun document(id: String, scope: SearchScope) = StoredDocument(id, "The notice period is thirty days.", scope)
+    private fun document(id: String, scope: SearchScope, locator: String = "page 1") =
+        StoredDocument(id, "The notice period is thirty days.", scope, locator)
 
     private fun assertFound(scope: SearchScope, count: Int, page: PassagePage) {
         val tenant = scope.pairs.getValue("tenant")
@@ -217,6 +296,7 @@ public abstract class PassageSearchContract {
 
     private companion object {
         const val QUERY = "notice period"
+        const val STORE_THE_LOCATOR = "searchOver stores StoredDocument.locator as the locator of the passage"
         val acme = SearchScope("tenant" to "acme")
         val globex = SearchScope("tenant" to "globex")
     }
@@ -231,4 +311,6 @@ public class StoredDocument internal constructor(
     public val text: String,
     /** The scope it is stored under. */
     public val scope: SearchScope,
+    /** The locator of its passage. Only the cases of a read by locator need it. */
+    public val locator: String,
 )

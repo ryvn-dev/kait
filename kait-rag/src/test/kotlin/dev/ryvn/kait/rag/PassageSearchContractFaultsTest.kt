@@ -5,6 +5,7 @@ package dev.ryvn.kait.rag
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.rag.test.PassageSearchContract
 import dev.ryvn.kait.rag.test.StoredDocument
+import org.opentest4j.TestAbortedException
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 
@@ -24,11 +25,16 @@ class PassageSearchContractFaultsTest {
         }
 
         override suspend fun fetch(id: String, scope: SearchScope): Passage? = all.find { it.id == id && inScope(it, scope) }
+
+        open fun isAt(passage: Passage, locator: String) = passage.locator == locator
+
+        override suspend fun fetchAt(locator: String, scope: SearchScope, limit: Int, documentIds: Set<String>?): List<Passage> =
+            all.filter { isAt(it, locator) && inScope(it, scope) && (documentIds == null || it.documentId in documentIds) }.take(limit)
     }
 
     private class Contract(private val index: (List<Passage>) -> PassageSearch) : PassageSearchContract() {
         override suspend fun searchOver(documents: List<StoredDocument>): PassageSearch =
-            index(documents.map { Passage("${it.documentId}#0", it.documentId, "page 1", it.text, it.scope) })
+            index(documents.mapIndexed { i, it -> Passage("${it.documentId}#$i", it.documentId, it.locator, it.text, it.scope) })
     }
 
     private fun assertCaught(index: (List<Passage>) -> PassageSearch, case: Contract.() -> Unit) {
@@ -75,4 +81,107 @@ class PassageSearchContractFaultsTest {
                 PassagePage(all.take(limit).map { passage -> passage.withScope(scope) })
         }
     }) { `a search returns only what its scope admits`() }
+
+    @Test
+    fun `a read by locator without the scope is caught`() = assertCaught({
+        object : ListIndex(it) {
+            override suspend fun fetchAt(locator: String, scope: SearchScope, limit: Int, documentIds: Set<String>?) =
+                all.filter { passage -> isAt(passage, locator) }.take(limit)
+        }
+    }) { `a read by locator returns what the scope has at that place`() }
+
+    @Test
+    fun `a read by locator that copies the request's scope is caught`() = assertCaught({
+        object : ListIndex(it) {
+            override suspend fun fetchAt(locator: String, scope: SearchScope, limit: Int, documentIds: Set<String>?) =
+                super.fetchAt(locator, scope, limit, documentIds).map { passage -> passage.withScope(scope) }
+        }
+    }) { `a read by locator returns what the scope has at that place`() }
+
+    @Test
+    fun `a locator matched by its start, by its letters or in the text is caught`() {
+        val loose = listOf<(Passage, String) -> Boolean>(
+            { passage, locator -> passage.locator.startsWith(locator) },
+            { passage, locator -> passage.locator.equals(locator, ignoreCase = true) },
+            { passage, locator -> passage.locator == locator || locator in passage.text },
+        )
+        for (matches in loose) {
+            assertCaught({
+                object : ListIndex(it) {
+                    override fun isAt(passage: Passage, locator: String) = matches(passage, locator)
+                }
+            }) { `a read by locator returns what the scope has at that place`() }
+        }
+    }
+
+    @Test
+    fun `an index that answers nothing where it cannot look is caught`() = assertCaught({
+        object : ListIndex(it) {
+            override suspend fun fetchAt(locator: String, scope: SearchScope, limit: Int, documentIds: Set<String>?) = emptyList<Passage>()
+        }
+    }) { `a read by locator returns what the scope has at that place`() }
+
+    @Test
+    fun `a limit applied before a condition of a read by locator is caught`() {
+        val early = listOf<(List<Passage>, String, SearchScope, Int, Set<String>?) -> List<Passage>>(
+            { all, locator, scope, limit, ids ->
+                all.filter { it.locator == locator }.take(limit).filter { scope.admits(it.scope) && (ids == null || it.documentId in ids) }
+            },
+            { all, locator, scope, limit, ids ->
+                all.filter { scope.admits(it.scope) }.take(limit).filter { it.locator == locator && (ids == null || it.documentId in ids) }
+            },
+            { all, locator, scope, limit, ids ->
+                all.filter { it.locator == locator && scope.admits(it.scope) }.take(limit).filter { ids == null || it.documentId in ids }
+            },
+        )
+        for (read in early) {
+            assertCaught({
+                object : ListIndex(it) {
+                    override suspend fun fetchAt(locator: String, scope: SearchScope, limit: Int, documentIds: Set<String>?) =
+                        read(all, locator, scope, limit, documentIds)
+                }
+            }) { `the limit of a read by locator counts matches only`() }
+        }
+    }
+
+    @Test
+    fun `a read by locator over its limit is caught`() = assertCaught({
+        object : ListIndex(it) {
+            override suspend fun fetchAt(locator: String, scope: SearchScope, limit: Int, documentIds: Set<String>?) =
+                super.fetchAt(locator, scope, Int.MAX_VALUE, documentIds)
+        }
+    }) { `the limit of a read by locator counts matches only`() }
+
+    @Test
+    fun `a read by locator that ignores the document ids or trusts them is caught`() {
+        val wrong = listOf<(List<Passage>, String, SearchScope, Int, Set<String>?) -> List<Passage>>(
+            { all, locator, scope, limit, _ -> all.filter { it.locator == locator && scope.admits(it.scope) }.take(limit) },
+            { all, locator, scope, limit, ids ->
+                all.filter { it.locator == locator && if (ids == null) scope.admits(it.scope) else it.documentId in ids }.take(limit)
+            },
+        )
+        for (read in wrong) {
+            assertCaught({
+                object : ListIndex(it) {
+                    override suspend fun fetchAt(locator: String, scope: SearchScope, limit: Int, documentIds: Set<String>?) =
+                        read(all, locator, scope, limit, documentIds)
+                }
+            }) { `a read by locator keeps to the documents it names and to the scope`() }
+        }
+    }
+
+    @Test
+    fun `an index without a read by locator skips its cases and passes the others`() {
+        class SearchAndFetch(private val index: PassageSearch) : PassageSearch {
+            override suspend fun search(query: String, scope: SearchScope, limit: Int, cursor: String?) = index.search(query, scope, limit, cursor)
+
+            override suspend fun fetch(id: String, scope: SearchScope) = index.fetch(id, scope)
+        }
+        val contract = Contract { SearchAndFetch(ListIndex(it)) }
+
+        contract.`a search returns only what its scope admits`()
+        assertFailsWith<TestAbortedException> { contract.`a read by locator returns what the scope has at that place`() }
+        assertFailsWith<TestAbortedException> { contract.`the limit of a read by locator counts matches only`() }
+        assertFailsWith<TestAbortedException> { contract.`a read by locator keeps to the documents it names and to the scope`() }
+    }
 }

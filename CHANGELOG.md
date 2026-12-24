@@ -113,6 +113,14 @@ pre-release: the API may change in any 0.x version.
   `withPagesWithoutText` tells the model which pages a search could not
   see. No text recognition. See [its README](kait-rag-pdf/README.md)
   and `examples/pdf-chat`.
+- `kait-rag` (experimental): `PassageSearch.fetchAt(locator, scope,
+  limit, documentIds)` reads passages by their place without a ranking;
+  an index that cannot do it keeps the default, which throws.
+  `Passage.citable` and `withCitable(false)` mark a passage as a note:
+  the model reads it marked `"citable":false`, and `sources()` leaves
+  it out, so an answer that cites it shows in
+  `citationsWithoutSource`. `kait-rag-pdf` uses both for its report of
+  pages without text.
 - `kait-tools-sheets`, a new optional, unpublished module (experimental):
   `SheetFile.open` checks a workbook (`.xlsx`, `.xlsm`) or CSV file a user
   uploaded, and `importTo` writes its sheets as tables of a new SQLite

@@ -41,8 +41,29 @@ private const val REPORT = "pages-without-text"
 
 /** The report changes nothing for an index without such pages. */
 class PagesWithoutTextContractTest : PassageSearchContract() {
-    override suspend fun searchOver(documents: List<StoredDocument>): PassageSearch =
-        InMemoryDocumentIndex().apply { documents.forEach { put(it.documentId, it.text, it.scope) } }.withPagesWithoutText()
+    override suspend fun searchOver(documents: List<StoredDocument>): PassageSearch = InMemoryDocumentIndex()
+        .apply { documents.forEach { put(it.documentId, listOf(DocumentPart(it.text, it.locator)), it.scope) } }
+        .withPagesWithoutText()
+}
+
+/** An index with the two functions that every index has, and no more. */
+private class SearchAndFetch(private val index: PassageSearch) : PassageSearch {
+    override suspend fun search(query: String, scope: SearchScope, limit: Int, cursor: String?) = index.search(query, scope, limit, cursor)
+
+    override suspend fun fetch(id: String, scope: SearchScope) = index.fetch(id, scope)
+}
+
+/** Notes each call that reaches the index. */
+private class Counting(private val index: PassageSearch) : PassageSearch {
+    val calls = mutableListOf<String>()
+
+    override suspend fun search(query: String, scope: SearchScope, limit: Int, cursor: String?) =
+        index.search(query, scope, limit, cursor).also { calls += "search" }
+
+    override suspend fun fetch(id: String, scope: SearchScope) = index.fetch(id, scope).also { calls += "fetch" }
+
+    override suspend fun fetchAt(locator: String, scope: SearchScope, limit: Int, documentIds: Set<String>?) =
+        index.fetchAt(locator, scope, limit, documentIds).also { calls += "fetchAt ${documentIds ?: "all"}" }
 }
 
 class PagesWithoutTextTest {
@@ -99,12 +120,14 @@ class PagesWithoutTextTest {
         upload("lease", acme, "The rent is 900.")
         val theirs = upload("secret-merger", globex, "The rent is 1500.", SCAN)
 
-        assertEquals(listOf("lease"), search.search("rent", acme, 5).passages.map { it.documentId })
-        assertEquals(PassagePage(emptyList()), search.search("deposit", acme, 5))
-        assertNull(search.fetch(REPORT, acme))
-        theirs.forEach { assertNull(search.fetch(it.id, acme)) }
-        assertContains(assertNotNull(search.fetch(REPORT, globex)).text, "secret-merger")
-        assertEquals(globex, search.fetch(REPORT, globex)!!.scope)
+        for (search in listOf(search, SearchAndFetch(index).withPagesWithoutText())) {
+            assertEquals(listOf("lease"), search.search("rent", acme, 5).passages.map { it.documentId })
+            assertEquals(PassagePage(emptyList()), search.search("deposit", acme, 5))
+            assertNull(search.fetch(REPORT, acme))
+            theirs.forEach { assertNull(search.fetch(it.id, acme)) }
+            assertContains(assertNotNull(search.fetch(REPORT, globex)).text, "secret-merger")
+            assertEquals(globex, search.fetch(REPORT, globex)!!.scope)
+        }
     }
 
     @Test
@@ -117,6 +140,41 @@ class PagesWithoutTextTest {
 
         assertFailsWith<IllegalStateException> { leaking.search("deposit", acme, 5) }
         assertFailsWith<IllegalStateException> { leaking.fetch(REPORT, acme) }
+    }
+
+    @Test
+    fun `an index whose read by locator is wrong fails the search instead of reporting something else`() = runTest {
+        val scanned = readPdf("lease", dir.resolve("a.pdf").pdf("The rent is 900.", SCAN))
+        fun reading(read: suspend (locator: String, scope: SearchScope, limit: Int, ids: Set<String>?) -> List<Passage>) =
+            object : PassageSearch by index {
+                override suspend fun fetchAt(locator: String, scope: SearchScope, limit: Int, documentIds: Set<String>?) =
+                    read(locator, scope, limit, documentIds)
+            }.withPagesWithoutText()
+
+        index.put("lease", scanned.parts, globex)
+        val leaking = reading { locator, _, limit, ids -> index.fetchAt(locator, globex, limit, ids) }
+        assertContains(assertFailsWith<IllegalStateException> { leaking.search("deposit", acme, 5) }.message!!, "outside the scope")
+        assertFailsWith<IllegalStateException> { leaking.fetch(REPORT, acme) }
+
+        index.put("ours", "The rent is 900.", acme)
+        val anywhere = reading { _, scope, limit, _ -> index.search("rent", scope, limit).passages }
+        assertContains(assertFailsWith<IllegalStateException> { anywhere.search("deposit", acme, 5) }.message!!, "another place")
+
+        repeat(60) { index.put("lease-$it", scanned.parts, acme) }
+        index.put("lease", "The deposit is 900.", acme)
+        val leakingById = reading { locator, scope, limit, ids -> index.fetchAt(locator, if (ids == null) scope else globex, limit, ids) }
+        assertContains(assertFailsWith<IllegalStateException> { leakingById.search("deposit", acme, 5) }.message!!, "outside the scope")
+        val ignoringIds = reading { locator, scope, limit, _ -> index.fetchAt(locator, scope, limit, null) }
+        assertContains(assertFailsWith<IllegalStateException> { ignoringIds.search("deposit", acme, 5) }.message!!, "another place")
+    }
+
+    @Test
+    fun `a failed read by locator fails the search`() = runTest {
+        val broken = object : PassageSearch by index {
+            override suspend fun fetchAt(locator: String, scope: SearchScope, limit: Int, documentIds: Set<String>?) = error("the index is down")
+        }
+
+        assertEquals("the index is down", assertFailsWith<IllegalStateException> { broken.withPagesWithoutText().search("rent", acme, 5) }.message)
     }
 
     @Test
@@ -135,26 +193,66 @@ class PagesWithoutTextTest {
         val shuffled = words.split(' ').shuffled(Random(1)).joinToString(" ")
         fun trap(pages: Int) = index.put("trap", (1..pages).map { DocumentPart(if (it % 2 == 0) "$words $words" else "$shuffled $shuffled", "page $it") }, acme)
 
+        val searchOnly = SearchAndFetch(index).withPagesWithoutText()
         trap(60)
-        assertContains(search.search("deposit", acme, 5).passages.single().text, Regex("lease: .*Pages: 2\\."))
-        assertContains(assertNotNull(search.fetch(REPORT, acme)).text, "lease: ")
+        for (each in listOf(search, searchOnly)) {
+            assertContains(each.search("deposit", acme, 5).passages.single().text, Regex("lease: .*Pages: 2\\."))
+            assertContains(assertNotNull(each.fetch(REPORT, acme)).text, "lease: ")
+        }
 
         trap(2_000)
-        assertContains(search.search("deposit", acme, 5).passages.single().text, "Documents may have such pages that are not named here.")
+        val incomplete = "Documents may have such pages that are not named here."
+        assertContains(searchOnly.search("deposit", acme, 5).passages.single().text, incomplete)
+        val report = search.search("deposit", acme, 5).passages.single().text
+        assertContains(report, Regex("lease: .*Pages: 2\\."))
+        assertFalse(incomplete in report)
     }
 
     @Test
-    fun `looking for the report takes one search when nothing copies it`() = runTest {
+    fun `pages with some of the words of the report do not hide it`() = runTest {
+        upload("lease", acme, "The rent is 900.", SCAN)
+        val words = "no text could be read on some pages scans drawings or empty pages what they show is not known".split(' ')
+        val missing = listOf("text", "could", "scans", "drawings", "empty", "show", "known")
+        val pages = (1..60).map { page -> (words - missing[page % missing.size]).joinToString(" ", postfix = ". ").repeat(8) }
+        index.put("trap", pages.mapIndexed { i, text -> DocumentPart(text, "page ${i + 1}") }, acme)
+
+        assertContains(search.search("deposit", acme, 5).passages.single().text, Regex("lease: .*Pages: 2\\."))
+        assertContains(assertNotNull(search.fetch(REPORT, acme)).text, "lease: ")
+    }
+
+    @Test
+    fun `a document that is found is named, however many others have such pages`() = runTest {
+        val scanned = readPdf("lease", dir.resolve("a.pdf").pdf("The rent is 900.", SCAN))
+        repeat(120) { index.put("lease-$it", scanned.parts + DocumentPart("Flat number $it.", "page 3"), acme) }
+
+        val index = Counting(index)
+        val page = index.withPagesWithoutText().search("99", acme, 5)
+
+        assertEquals(listOf("lease-99", REPORT), page.passages.map { it.documentId })
+        val report = page.passages.last().text.lines()
+        assertContains(report[1], Regex("^lease-99: .*Pages: 2\\."), "first, where a long report is not cut")
+        assertEquals(50, report.drop(1).dropLast(1).map { it.substringBefore(':') }.distinct().size)
+        val inTheFirstFifty = search.search("0", acme, 5).passages.last().text.lines()
+        assertContains(inTheFirstFifty[1], Regex("^lease-0: "))
+        assertEquals(1, inTheFirstFifty.count { it.startsWith("lease-0: ") })
+        assertEquals("Documents may have such pages that are not named here.", report.last())
+        assertEquals(listOf("fetchAt all", "search", "fetchAt [lease-99]"), index.calls)
+    }
+
+    @Test
+    fun `looking for the report takes one read, or one search when nothing copies it`() = runTest {
         upload("lease", acme, "The rent is 900.", SCAN)
         index.put("book", (1..200).map { DocumentPart("What is on page $it is not known to be empty, or so they say in some text.", "page $it") }, acme)
-        var searches = 0
-        val counting = object : PassageSearch by index {
-            override suspend fun search(query: String, scope: SearchScope, limit: Int, cursor: String?) =
-                index.search(query, scope, limit, cursor).also { searches++ }
+        suspend fun callsOf(query: String, cursor: String? = null, over: (PassageSearch) -> PassageSearch = { it }): List<String> {
+            val counting = Counting(index)
+            assertTrue(over(counting).withPagesWithoutText().search(query, acme, 5, cursor).passages.isNotEmpty())
+            return counting.calls
         }
 
-        assertEquals(REPORT, counting.withPagesWithoutText().search("deposit", acme, 5).passages.single().id)
-        assertEquals(2, searches)
+        assertEquals(listOf("fetchAt all", "search"), callsOf("deposit"))
+        assertEquals(listOf("fetchAt all", "search"), callsOf("page known empty"))
+        assertEquals(listOf("search"), callsOf("page", search.search("page", acme, 5).nextCursor))
+        assertEquals(listOf("search", "search"), callsOf("deposit", over = ::SearchAndFetch))
     }
 
     @Test
@@ -192,6 +290,29 @@ class PagesWithoutTextTest {
         val invented = listOf(Citation(passages[0].id, "page 2"), Citation(passages[1].id, "page 2"), Citation(REPORT, "page 3"))
         assertEquals("lease", result.sources().first { it.passageId == right.passageId }.documentId)
         assertEquals(invented, citationsWithoutSource(listOf(right) + invented, result.sources()))
+    }
+
+    @Test
+    fun `the report and the part it is made from reach the model and are no sources`() = runTest {
+        val passages = upload("lease", acme, "The rent is 900 euros.", SCAN)
+        val part = passages.last()
+        val model = FakeModel.ofSteps(
+            FakeStep.toolCall("search", """{"query":"rent, scans"}"""),
+            FakeStep.toolCall("read_passage", """{"id":"$REPORT"}"""),
+            FakeStep.toolCall("read_passage", """{"id":"${part.id}"}"""),
+            FakeStep.reply("Not found, but page 2 has no text."),
+        )
+
+        val result = agent(model).invoke("What is the deposit?", "acme")
+
+        assertEquals("pages without text", part.locator)
+        assertContains(result.outputs()[0].text, part.id)
+        result.outputs().forEach { assertContains(it.text, "Pages: 2.") }
+        assertEquals(listOf(passages[0].id), result.sources().map { it.passageId })
+        val notes = listOf(Citation(REPORT, part.locator), Citation(part.id, part.locator))
+        assertEquals(notes, citationsWithoutSource(notes + Citation(passages[0].id, "page 1"), result.sources()))
+        assertEquals(listOf(part.withCitable(false)), search.fetchAt(part.locator, acme, 5))
+        assertEquals(listOf(passages[0]), search.fetchAt("page 1", acme, 5, setOf("lease")))
     }
 
     @Test

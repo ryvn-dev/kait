@@ -17,7 +17,9 @@ import kotlin.test.assertTrue
 
 class InMemoryDocumentIndexContractTest : PassageSearchContract() {
     override suspend fun searchOver(documents: List<StoredDocument>): PassageSearch =
-        InMemoryDocumentIndex().apply { documents.forEach { put(it.documentId, it.text, it.scope) } }
+        InMemoryDocumentIndex().apply {
+            documents.forEach { put(it.documentId, listOf(DocumentPart(it.text, it.locator)), it.scope) }
+        }
 }
 
 class InMemoryDocumentIndexTest {
@@ -103,6 +105,18 @@ class InMemoryDocumentIndexTest {
 
         assertContains(refused.message!!, "text recognition")
         assertEquals(old, index.search("rent", acme, 10).passages)
+    }
+
+    @Test
+    fun `a read by locator returns every piece of that place in every document`() = runTest {
+        val long = index.put("lease", listOf(DocumentPart("The rent is 900. ".repeat(10), "page 1"), DocumentPart("Pets.", "page 2")), acme)
+        val short = index.put("annex", listOf(DocumentPart("The keys.", "page 1")), acme)
+        val pageOne = long.dropLast(1) + short
+
+        assertTrue(pageOne.size > 2)
+        assertEquals(pageOne.toSet(), index.fetchAt("page 1", acme, 50).toSet())
+        assertEquals(short, index.fetchAt("page 1", acme, 50, setOf("annex")))
+        assertFailsWith<IllegalArgumentException> { index.fetchAt("page 1", acme, 0) }
     }
 
     @Test

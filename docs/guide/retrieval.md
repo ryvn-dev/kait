@@ -90,6 +90,8 @@ suspend fun ask(agent: Agent<User>, history: Checkpointer, question: String, use
 - `sources(answer.runId)` counts this run only. When a follow-up answer may rest on what an earlier turn found, pass
   `sources(runId = null)` for the whole conversation.
 - An answer without citations passes the check. Test `citations.isEmpty()` yourself where an answer must cite.
+- A passage that is not `citable`, such as the report of `kait-rag-pdf` on pages without text, is a note for the model.
+  `sources` leaves it out, and a citation of it is reported as having no source.
 - `Source.contentHash` is the hash of the text the model saw. Keep it with the answer to see later that the text changed.
 
 ## What the model gets
@@ -156,6 +158,11 @@ class ServiceIndexTest : PassageSearchContract() {
 ```
 
 The contract cannot make your service fail, so add a test of your own that a failed search throws.
+
+`fetchAt` is optional: it returns what is stored at a locator in the scope, by a filter alone, without a query. An index
+that does not override it throws `UnsupportedOperationException`, which means "cannot look", never "nothing there", and
+the contract skips its cases. Override it when you index PDFs with [`kait-rag-pdf`](../../kait-rag-pdf/README.md), which
+uses it to find its report of the pages without text.
 
 ## Splitting, replacing and deleting
 

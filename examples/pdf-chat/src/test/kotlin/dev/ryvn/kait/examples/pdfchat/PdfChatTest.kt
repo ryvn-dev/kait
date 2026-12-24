@@ -108,6 +108,34 @@ class PdfChatTest {
     }
 
     @Test
+    fun `an answer that cites the report of pages without text comes back without it as a source`() = runTest {
+        val chat = PdfChat(modelThatCites("deposit"))
+        chat.upload("lease.pdf", pdf("a.pdf", "The rent is 900 euros.", null), ann)
+
+        val answer = chat.ask("What is the deposit?", ann, "chat-1")
+
+        assertEquals("See the file.", answer.text)
+        assertEquals(emptyList(), answer.sources.map { "${it.documentId}, ${it.locator}" })
+    }
+
+    @Test
+    fun `a made-up passage is caught, beside a cited report too`() = runTest {
+        val report = """{"passageId":"pages-without-text","locator":"pages without text"}"""
+        val madeUp = """{"passageId":"lease.pdf#7-0123456789ab","locator":"page 7"}"""
+        val model = FakeModel.ofSteps(
+            FakeStep.toolCall("search", """{"query":"deposit"}"""),
+            FakeStep.reply("""{"text":"Two months.","citations":[$report,$madeUp]}"""),
+        )
+        val chat = PdfChat(model)
+        chat.upload("lease.pdf", pdf("a.pdf", "The rent is 900 euros.", null), ann)
+
+        val refused = assertFailsWith<IllegalStateException> { chat.ask("What is the deposit?", ann, "chat-1") }
+
+        assertContains(refused.message!!, "page 7")
+        assertFalse("pages without text" in refused.message!!, refused.message)
+    }
+
+    @Test
     fun `another tenant's file is never returned, not even as a page without text`() = runTest {
         val model = FakeModel.ofSteps(
             FakeStep.toolCall("search", """{"query":"rent of tenant acme"}"""),
