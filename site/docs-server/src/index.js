@@ -61,8 +61,11 @@ export function loadIndex(data) {
 
         /** The best sections for `query`, each with the address of its page and section. */
         search(query, limit) {
-            return search
-                .search(query)
+            // Every word first: it is the precise answer. A question in whole sentences seldom has a section with all
+            // of its words, so then the sections with most of them are given, best first, and never "nothing".
+            let hits = search.search(query);
+            if (hits.length === 0) hits = search.search(query, { combineWith: 'OR' });
+            return hits
                 .slice(0, limit)
                 .map(hit => ({ title: hit.title, section: hit.heading, address: hit.address, summary: hit.summary }));
         },

@@ -174,6 +174,13 @@ test('a request that would open a stream or a session is refused', async () => {
     }
 });
 
+test('a search finds the sections that have most of its words, when none has them all', async () => {
+    const result = await callTool(SEARCH_TOOL, { query: 'idempotency key zzzunknownword' });
+    assert.notEqual(result.isError, true);
+    const addresses = result.content[0].text.split('\n\n').map(hit => hit.split('\n')[1]);
+    assert.ok(addresses.includes(`${BASE}guide/tools/#write-tools`), result.content[0].text);
+});
+
 test('a search that finds nothing says so and is no error', async () => {
     const result = await callTool(SEARCH_TOOL, { query: 'zzzunknownword' });
     assert.notEqual(result.isError, true);
