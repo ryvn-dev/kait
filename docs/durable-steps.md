@@ -884,8 +884,10 @@ when it does not hold. `faults` names the faults with which
 is empty when it cannot. The list is complete over what this version of
 Kait looks at, not over your application: it is made from names and
 flags, never from your code. It is about the setup, so it is the same
-before and after a run: what became of the writes of one run is in that
-run's record.
+before and after a run. For one run,
+[`allWritesCompleted`](completed-tool-calls.md#which-calls-a-run-made-and-whether-every-write-went-through)
+of its result says whether its writes are known to have completed, and
+its record says what became of each.
 
 ## The serializer
 
