@@ -26,10 +26,10 @@ claims coverage the tree does not have.
 Sections B, C and D share `kait-core/src/test` (1575 tests) and are split by file name rather than by module.
 `kait-store-jdbc` adds 171 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set.
 
-Two contracts run in both modules: the run lease contract, `gradle/run-leases-contract` (16 tests), and the run record
-contract, `gradle/run-records-contract` (43 tests: 12 on the store and 31 on the agent's own events). The correctness
-report tool, `gradle/correctness-report`, has 42 tests of its own, 12 of them on the documentation checks and 12 on the
-API text. The whole tree outside `proofs/` holds 3204 `@Test` annotations.
+Two contracts run in both `kait-core` and `kait-store-jdbc`: the run lease contract, `gradle/run-leases-contract` (16
+tests), and the run record contract, `gradle/run-records-contract` (43 tests: 12 on the store and 31 on the agent's own
+events). The correctness report tool, `gradle/correctness-report`, has 42 tests of its own, 12 of them on the
+documentation checks and 12 on the API text. The whole tree outside `proofs/` holds 3204 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
@@ -84,8 +84,8 @@ scenario closure.
     - A provider's `Retry-After` on a 429 or 5xx is waited exactly, 0 included, and never makes a 400, 401, quota 429 or
       vetoed failure retryable. The provider's own `x-should-retry` answer overrides the status rule both ways within
       `maxRetries` (`ProviderRetryAfterTest`, `OpenAiRetryAfterTest`).
-    - 408 and 409 are retried, and a wait over `maxRetryAfter` or past the end of the run is not started: the call ends
-      at once with the provider's error and the earlier attempts suppressed on it (`RetryEndTest`).
+    - 408 and 409 are retried. A wait over `maxRetryAfter` or past the end of the run is not started: the call ends at
+      once with the provider's error and the earlier attempts suppressed on it (`RetryEndTest`).
     - A listener, write recorder or stream collector that never returns holds a cancelled call for at most 10 seconds
       (`StuckCollectorTest`).
     - Protocol, certificate and interrupted-I/O failures, nested or not, and a 503 after a streamed token make one
@@ -98,15 +98,15 @@ scenario closure.
       a JSON object after the decoded one stays several objects (`StructuredOutputCheckTest`).
     - Cancelling a stream cancels the model call and running tools, delivers no `ToolFinished` for a read or write still
       running, and ends the run `Cancelled` (`StreamCollectorCancellationTest`).
-    - A write starts only after the collector's emit of its `ToolStarted` returned, in 200 cancelled streams with fast
-      and slow collectors, never when the collector is cancelled first, and each parallel write after its own
-      (`StreamWriteHandshakeTest`).
-    - A run cancelled, or past its timeout, while a handler, an `allow` check, an `onlyWhen` rule, a hook, a middleware
-      or a model call blocks its thread starts no other handler, rule, read step, retry, hook or model request, and
-      saves no answer but counts its tokens. It keeps the outcome of a write that returned, which a resume counts once
-      against a tool call limit. This is checked from `invoke`, `stream`, `start`, `resume`, a child agent, a call after
-      approval and a run scope's ports, under no bound, a `toolCallTimeout` or the tool's own `timeout`
-      (`BlockingCancelTest` and its two subclasses).
+    - A write starts only after the collector's emit of its `ToolStarted` returned, and each parallel write after its
+      own. It never starts when the collector is cancelled first. This is checked in 200 cancelled streams with fast
+      and slow collectors (`StreamWriteHandshakeTest`).
+    - A run may be cancelled, or pass its timeout, while a handler, an `allow` check, an `onlyWhen` rule, a hook, a
+      middleware or a model call blocks its thread. Such a run starts no other handler, rule, read step, retry, hook or
+      model request. It saves no answer but counts its tokens. It keeps the outcome of a write that returned, which a
+      resume counts once against a tool call limit. This is checked from `invoke`, `stream`, `start`, `resume`, a child
+      agent, a call after approval and a run scope's ports, under no bound, a `toolCallTimeout` or the tool's own
+      `timeout` (`BlockingCancelTest` and its two subclasses).
     - A custom stream that ends without a finish reason completes as `Stop` (`StreamCorrectnessTest`).
     - A run scope's streamed model port call goes through the same wrap chain, budget checks, deadline,
       `modelCallTimeout` and attempt cap. It is not retried after its first token, keeps the text sent before a failure,
@@ -118,13 +118,13 @@ scenario closure.
       to `maxReasks`.
     - A child scope runs its own beforeAgent and afterAgent under its run id and shares usage, steps and the deadline.
     - A run scope's event collector gets tool events for port tool calls and tokens for streamed port calls, child
-      scopes included, one at a time under the root run id in one gapless sequence, and no terminal event.
+      scopes included. They come one at a time under the root run id in one gapless sequence, with no terminal event.
     - Nested runs send it nothing.
 - C:
     - Denials never execute.
     - Malformed tool arguments never execute.
     - A call to an unknown tool names the tools of that request, in its order and capped, never one hidden from the
-      model, in the loop, a run scope's port, an unmanaged port and a resumed turn (`UnknownToolTextTest`).
+      model. This holds in the loop, a run scope's port, an unmanaged port and a resumed turn (`UnknownToolTextTest`).
     - Arguments over the size or depth limit never execute, whichever model sent them, and are refused by a run scope's
       port, a managed tool and an approval too (`ToolCallArgumentLimitsTest`).
     - Under `toolCallTimeout`, a read that runs over retries and answers inside one call. A late return or throw, even
@@ -200,11 +200,11 @@ scenario closure.
     - Under a retry policy the block runs again inside its one recorded start, never after a definite failure, an
       unknown write or a cancellation (`DurableStepRetryTest`), and never after its lease is lost
       (`DurableStepLeaseTest`).
-    - A `readStep` records only its end, runs its block again until one is stored and never after, and tells its stored
-      failures and an end the store did not take apart (`ReadStepTest`), after a crash at every store call too
-      (`ReadStepCrashTest`). It checks its lease before the block and at the save (`ReadStepLeaseTest`), and refuses a
-      managed write in the block by every path before its allow check (`ReadStepWriteTest`). It does the same over the
-      JDBC store (`SqliteReadStepTest`, `PostgresReadStepTest`).
+    - A `readStep` records only its end, and runs its block again until one is stored and never after. It tells its
+      stored failures and an end the store did not take apart (`ReadStepTest`). Both hold after a crash at every store
+      call too (`ReadStepCrashTest`). It checks its lease before the block and at the save (`ReadStepLeaseTest`), and
+      refuses a managed write in the block by every path before its allow check (`ReadStepWriteTest`). It does the same
+      over the JDBC store (`SqliteReadStepTest`, `PostgresReadStepTest`).
     - The record of a read step, a durable step or a tool call is refused with KAIT-E133 by the readers of the other
       kinds, and records written by 0.2.0-alpha.2 are read as before (`StepKindTest`).
     - `reconcileCompleted` and `reconcileFailed` record a started step's outcome as the runtime does and refuse any
@@ -229,7 +229,7 @@ scenario closure.
     - A step reconciled by hand in the documented shapes resumes.
     - A store failure while recording a failure keeps the block's failure.
     - Execution-store changes are compare-and-set on the run version.
-    - `callAfterApproval` never reads or changes the run's state: an approval works over a state of any JSON shape, and
+    - `callAfterApproval` never reads or changes the run's state. An approval works over a state of any JSON shape, and
       an application save while the approval is pending or after it was decided keeps it (`ApprovalRunStateTest`,
       `JdbcApprovalResumeTest`).
     - An approval call starts its step where the handler is called, after every middleware, so a middleware answer or a
@@ -248,12 +248,12 @@ scenario closure.
       once. After the lease ended it gets an unknown outcome, and the first process does not run the tool. A step
       started without a lease is unknown at once (`ApprovalLeaseTest`, and over two JDBC store instances
       `JdbcApprovalResumeTest`).
-    - A handler still running at its lease end is cancelled at that instant of the store's time, started once, never
-      lands, leaves its step started and is reported unknown, to the owner and to a second resumer after the lease. This
-      holds for the handler of an approval call, of a turn's approved write and of a turn's plain write under the
-      default lease. A handler that finishes inside its lease is recorded as before (`LeaseDeadlineTest`).
+    - A handler still running at its lease end is cancelled at that instant of the store's time. It is started once,
+      never lands and leaves its step started. It is reported unknown, to the owner and to a second resumer after the
+      lease. This holds for the handler of an approval call, of a turn's approved write and of a turn's plain write
+      under the default lease. A handler that finishes inside its lease is recorded as before (`LeaseDeadlineTest`).
     - A handler that catches its cancellation at the lease end and throws, or blocks its thread past the lease end and
-      returns, ends unknown, starts once, leaves its step started and is reported unknown to a second resumer
+      returns, ends unknown. It starts once, leaves its step started and is reported unknown to a second resumer
       (`LeaseEndOutcomeTest`).
     - A `toolTimeoutMiddleware` shorter than the lease ends the call first with its own unknown outcome
       (`ToolTimeoutUnderLeaseTest`).
@@ -291,8 +291,8 @@ scenario closure.
       and the owner's resume then runs the write once. A refused principal, a missing run and an unknown approval id are
       the same `RunNotFound` with nothing recorded. The same decision twice counts once and a contrary one is
       `ApprovalDecided` (`TurnApproverTest`).
-    - A second resumer whose run the first finished and the in-memory store evicted meanwhile gets `RunNotFound` and the
-      write runs once, and a run id used again after eviction never gets a version the evicted run had
+    - A second resumer whose run the first finished and the in-memory store evicted meanwhile gets `RunNotFound`, and
+      the write runs once. A run id used again after eviction never gets a version the evicted run had
       (`EvictedRunResumeTest`, and through `removeFinishedRun` `ExecutionStoreContract`).
     - `streamTurn` ends with the same turn. `invoke` and `stream` refuse such a step with KAIT-E135 before any of its
       tools runs. `Tool.admit`, `ManagedTool.call` and `asUnmanagedPort` never run such a tool: only a runtime admits
@@ -313,9 +313,9 @@ scenario closure.
       intent names other arguments than the approval permits is never read back. A resume after the changed call started
       runs neither call (`TurnApprovalEditTest`).
     - `finishExpiredTurns` finishes a waiting turn whose approvals all expired past the grace, decided or not, once,
-      after which resume, decide and decisions get `RunFinished`. It leaves a turn inside the grace, one with a live
-      approval (which is then decided and used once), a running turn, one with a started call, a run that is not a turn
-      and a turn a resume moved after the sweep read it (`ExpiredTurnSweepTest`).
+      after which resume, decide and decisions get `RunFinished`. It leaves a turn inside the grace, a running turn,
+      one with a started call and a run that is not a turn. It also leaves a turn with a live approval, which is then
+      decided and used once, and a turn a resume moved after the sweep read it (`ExpiredTurnSweepTest`).
     - It finishes a turn that waits for a child agent's approval with the runs below it (`ChildAgentApprovalTest`), and
       two processes sweeping at once finish each turn once (`SqliteTurnResumeTest`, `PostgresTurnResumeTest`).
     - The interface's default `listApprovals` lists what the in-memory store lists (`DefaultApprovalListingTest`). Every
@@ -335,8 +335,8 @@ scenario closure.
     - The JDBC store refuses to decide an approval of a finished run.
     - `createSchema()` refuses tables of another shape or schema version with KAIT-E217.
     - Two JVMs racing one durable step get one effect per run, and a step killed mid-block stays Started and is not run
-      again (`TwoProcessTest`, which also records that a plain run-scope call of a write with a key function runs again
-      after a kill).
+      again (`TwoProcessTest`). The same test records that a plain run-scope call of a write with a key function runs
+      again after a kill.
     - A reconciler that fails a step while its owner, on another data source, is still in the block keeps its Failed
       record. The owner's effect happens and its record is refused with KAIT-E126 `StaleVersion`. A retry under a new
       step version with the same key gets the first booking back from a system that deduplicates
@@ -349,18 +349,18 @@ scenario closure.
     - Changes from outside the lease are refused while approval decisions are not.
     - A run created outside any lease cannot be leased (`InMemoryRunLeasesTest`, `SqliteRunLeasesTest`,
       `PostgresRunLeasesTest`).
-    - A change that waited past the lease end on the database's time rolls back, `migrateSchema()` moves version 4
-      tables to 5 keeping every run, and an enrolled run never enters a step started before (the JDBC classes).
+    - A change that waited past the lease end on the database's time rolls back. `migrateSchema()` moves version 4
+      tables to 5 keeping every run. An enrolled run never enters a step started before (the JDBC classes).
     - Two JVMs leasing one run run its step once. A process killed after acquiring, after the start, after the effect or
       after the outcome is followed by one that runs an absent step once and never a started one (`TwoProcessTest`).
-    - A later lease never enters a step an earlier one left started, a lost lease leaves the step started and calls no
-      tool, and a scope kept past its lease does not borrow the next (`DurableStepLeaseTest`).
+    - A later lease never enters a step an earlier one left started. A lost lease leaves the step started and calls no
+      tool. A scope kept past its lease does not borrow the next (`DurableStepLeaseTest`).
     - A fatal error or a throw after an unknown write leaves the step started (`DurableStepSettlementTest`).
     - Tenant context alone does not namespace history, but namespaced conversation ids do (see [Limits, retries and
       middleware](production.md)).
-    - A child agent's delegation is stopped after each store write in turn: the child's write runs at most once, neither
-      model is asked again for a recorded answer, usage is charged once (`ChildAgentTest`, and over SQLite and
-      PostgreSQL `JdbcChildAgentTest`).
+    - A child agent's delegation is stopped after each store write in turn. The child's write runs at most once,
+      neither model is asked again for a recorded answer, and usage is charged once (`ChildAgentTest`, and over SQLite
+      and PostgreSQL `JdbcChildAgentTest`).
     - A parent whose lease ended cannot settle its child.
     - The child's approval is shown and decided once through the root, also from a grandchild
       (`ChildAgentApprovalTest`).
@@ -368,7 +368,7 @@ scenario closure.
       child (`ChildAgentLimitsTest`).
     - Failures, cancellation, unknown writes and a deleted child leave no child settled twice (`ChildAgentFailureTest`).
     - A decision for a child that ended, is gone or is held by another worker is answered from the parent's own stored
-      state, a parent that finished is still `RunFinished`, and no write runs twice (`EndedDelegationTest`, over SQLite
+      state. A parent that finished is still `RunFinished`, and no write runs twice (`EndedDelegationTest`, over SQLite
       and PostgreSQL `JdbcChildAgentTest`, on the turn routes `ChildAgentRoutesTest`).
     - Streamed events carry the child's run id and one `Turn` ends the stream (`ChildAgentStreamTest`,
       `ChildAgentRoutesTest`).
@@ -380,7 +380,7 @@ scenario closure.
       `finishRun` (`EarlierVersionStuckRunTest`).
     - Format 5 of the turn state is pinned and formats 2, 3 and 4 still read (`TurnFormatThreeTest`,
       `ConditionalApprovalTest`, `ShortenedHistoryTest`).
-    - An `onlyWhen` condition is asked once per call, its kept answer holds in the next process after it flipped, a
+    - An `onlyWhen` condition is asked once per call, and its kept answer holds in the next process after it flipped. A
       condition that throws needs a person, and a call `allow` denies is not asked about (`ConditionalApprovalTest`).
     - A rule over the turn counts an amount split over one reply, over several and over a restart, an approver's changed
       amount, a running write and one with an unknown outcome. A crash at any point of the turn refunds no more than the
@@ -394,9 +394,9 @@ scenario closure.
     - Guardrails trip before any model call on input and never leak the checked text, and in a run scope check the
       latest user message of each model port call.
     - A listener sees a run scope start and end.
-    - A strategy written only on a run scope's raw ports (streamed draft, critique with one tool round, streamed revise)
-      is stopped by the input guardrail, a third-party beforeModel policy, budget (KAIT-E111), deadline (KAIT-E103),
-      attempt cap (KAIT-E102) and cancellation, and its listener boundaries and ordered events arrive.
+    - A strategy written only on a run scope's raw ports (streamed draft, critique with one tool round, streamed
+      revise) is stopped by the input guardrail, a third-party beforeModel policy, budget (KAIT-E111), deadline
+      (KAIT-E103), attempt cap (KAIT-E102) and cancellation. Its listener boundaries and ordered events arrive.
     - Listener failures do not change the run unless mandatory.
     - Listener records carry their run id and each tool call's outcome, the write's own also outside a middleware that
       rewrites it, and a delegation that pauses is told once, when it ends (`ListenerPausedDelegationTest`).
@@ -448,9 +448,8 @@ scenario closure.
       `Alpha1AuditRetryableAfterWriteTest`).
     - The stream route answers 200 and reports a run failure before any model call as its `error` event
       (`SseTerminalErrorExactJsonTest`).
-    - A full registry answers 503 `run_capacity` with a `Retry-After` of 1 to 5 seconds (`ErrorCorrelationTest`), a
-      registry closed when the server stops lets a started write finish, and a custom route can address an anonymous
-      run.
+    - A full registry answers 503 `run_capacity` with a `Retry-After` of 1 to 5 seconds (`ErrorCorrelationTest`). A
+      registry closed when the server stops lets a started write finish. A custom route can address an anonymous run.
     - A run started by a request inside `withBudget` is stopped by that budget (`RunObservationTest`), as is a registry
       run started inside one after the block returned (`RunRegistryTest`).
     - The JSON response carries the id of the run that answered.
@@ -501,9 +500,9 @@ scenario closure.
     - An imported write the server answers with an error is `Failed`, and one whose call throws is `Unknown`.
     - An exported tool answers a failure other than a denial or `ToolException` without its message
       (`McpImportExportEdgeTest`).
-    - A pinned import compares the UTF-8 bytes of each description with its pin, lists the server's tools once, refuses
-      the whole import on one missing or changed tool without quoting the server, and leaves a pinned write denied by
-      default (`PinnedMcpToolsTest`).
+    - A pinned import compares the UTF-8 bytes of each description with its pin and lists the server's tools once. It
+      refuses the whole import on one missing or changed tool without quoting the server, and leaves a pinned write
+      denied by default (`PinnedMcpToolsTest`).
     - An imported write with an approval pauses the turn with the arguments the model sent and reaches the server once,
       after the approval (`McpApprovalTest`).
     - A result's image, audio and resource blocks are named to the model, one line for each kind, without their content
@@ -526,12 +525,12 @@ scenario closure.
       approver approves and the requester resumes it in another process over the same SQLite file, with one booking. It
       books nothing on a rejection whose message reaches the model, and answers a resume before the decision with the
       same pending approval (`ApprovalServiceTest`).
-    - The approval page's check holds a new message back until the waiting turn is decided and finished, and without it
+    - The approval page's check holds a new message back until the waiting turn is decided and finished. Without it
       that turn's resume fails with KAIT-E124 and its approval stays pending (`TurnApprovalTest` of the doc snippets).
     - The tools guide's result check replaces an implausible read before the model reads it (`CheckedResultTest`).
     - The same restart scenario over PostgreSQL (`PostgresApprovalServiceTest`) runs only with `KAIT_TEST_POSTGRES_URL`.
     - The testing guide's first test (`HelloAgentTest`, 1 test) and the quickstart's (`FirstAgentTest`, 1 test) run on
-      `FakeModel`, and so does every program of the recipes (`RecipesTest`, 7 tests, and `WeatherAgentTest`, 1 test),
+      `FakeModel`. So does every program of the recipes (`RecipesTest`, 7 tests, and `WeatherAgentTest`, 1 test),
       except that the local model's asks a stub server.
     - `DocsPagesTest` (8 tests) checks that docs/errors.md has the codes and meanings of the DESIGN.md error table and
       every code of the source, and that the KDoc of `KaitConfigurationException` names its codes. It checks that every
