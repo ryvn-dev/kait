@@ -21,7 +21,7 @@ import kotlinx.coroutines.currentCoroutineContext
  * The turns kept in [executionStore], runs that can pause for a person: [checkStart] and [openTurn] create one, and
  * [resumeTurn] loads a paused one through [turnApprovals], checks that it resumes only as it paused and records the
  * decisions passed. An agent that [delegates] to child agents runs each of its turns under the run's lease. Each turn
- * names the agent's configuration by [config], the hash of its manifest.
+ * names the agent's [configuration] by the hash of its manifest.
  */
 internal class TurnCalls<C>(
     private val executionStore: ExecutionStore?,
