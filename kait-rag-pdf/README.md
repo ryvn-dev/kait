@@ -148,9 +148,13 @@ of the card of `searchToolsContract()` holds for PDF documents. Two of its lines
 
 - "Nothing found is a result that says so": with pages without text in the scope, that result is the report of those pages.
 - "What your PassageSearch does" is not guaranteed: `withPagesWithoutText()` passes `PassageSearchContract` over an
-  index that does, and is no better than the index under it. It finds its report by a search for the report's own
-  words, and names up to 50 documents. Up to a thousand pages that copy those words are passed over, and behind more
-  the report says that it may be incomplete. A page that repeats only some of the words can still hide it, so a report
-  that is not there is no proof that every page was read: `PdfDocument.pagesWithoutText` is.
+  index that does, and is no better than the index under it. It reads its report by its locator with
+  `PassageSearch.fetchAt`, once for each first page, so no page can hide it. It names up to 50 documents and says when
+  there may be more; the documents on the page are then named first, for one more read.
+
+An index of your own without `fetchAt` works too, but its report is found by a search for the report's own words. Up to a
+thousand pages that copy those words are passed over, and behind more the report says that it may be incomplete. Pages
+that repeat only some of the words can still hide it there, so a report that is not there is no proof that every page was
+read: `PdfDocument.pagesWithoutText` is.
 
 No tool reads "page 12" by its number: the model finds pages by the words on them.

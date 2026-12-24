@@ -148,6 +148,11 @@ class ServiceIndexTest : PassageSearchContract() {
 
 It cannot make your service fail, so add a test of your own that a failed search throws.
 
+`fetchAt` is optional: it returns what is stored at a locator in the scope, by a filter alone, without a query. An index
+that does not override it throws `UnsupportedOperationException`, which means "cannot look", never "nothing there", and
+the contract skips its cases. Override it when you index PDFs with [`kait-rag-pdf`](../../kait-rag-pdf/README.md), which
+uses it to find its report of the pages without text.
+
 ## Splitting, replacing and deleting
 
 - `chunkPassages` splits a document at paragraphs, lines, sentences or words into passages of up to 1,000 characters that
