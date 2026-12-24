@@ -151,6 +151,11 @@ abstract class ReadChildrenCases {
 
         assertEquals("KAIT-E103", timedOut.code)
         assertTrue("'b', 'c'" in timedOut.message.orEmpty(), timedOut.message)
+        assertEquals(
+            "KAIT-E103: readChildren 'ask' timed out after 150ms. Branches 'b', 'c' were still running. Raise the timeout argument of " +
+                "readChildren, or pass Keep.atLeast(n) to go on with the answers there are.",
+            timedOut.message,
+        )
         assertEquals(setOf("a", "b", "c"), ended.toSet())
         assertIs<StepRecord.Completed>(row(store, "ask/a"), "the answer that arrived is kept for the next entry")
         assertNull(row(store, "ask"))
@@ -433,6 +438,7 @@ abstract class ReadChildrenCases {
         val waited = started.elapsedNow()
 
         assertTrue("'stuck'" in timedOut.message.orEmpty(), timedOut.message)
+        assertTrue("createAgent" !in timedOut.message.orEmpty(), "the agent's timeout is not what ran out: ${timedOut.message}")
         assertTrue(waited in 10.seconds..14.seconds, "waited $waited")
         assertNull(row(store, "ask"))
         val kept = scope(openStore()) { readChildren<String>("ask", 1, "the rates", child("a", never), stuck, child("b", never), keep = Keep.first(2)) }

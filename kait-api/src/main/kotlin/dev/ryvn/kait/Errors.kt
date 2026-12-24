@@ -337,6 +337,15 @@ public class KaitTimeoutException private constructor(
     )
 
     /**
+     * Experimental: a copy for the expiry of a bound that is not the agent's, such as a timeout passed to one call.
+     * [bound] names what timed out and opens the message; [advice] is one sentence or more that says what was cut off
+     * and where this bound is set. The agent's `timeout` is not named, and [perModelCall] is false.
+     */
+    @ExperimentalKaitApi
+    public fun withBound(bound: String, advice: String): KaitTimeoutException =
+        KaitTimeoutException("$bound timed out after $timeout. $advice", timeout, cause, false)
+
+    /**
      * Experimental: a copy of this whole-run timeout whose message says what it cut off. [stillRunning] is a clause
      * such as "tool 'find_hotel' was still running" that names the call and its own time limit, never its arguments.
      * The timeout of a single model call is returned as it is.
