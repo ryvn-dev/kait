@@ -92,7 +92,7 @@ pre-release: the API may change in any 0.x version.
   `mcp init --client <name>` writes the client's configuration. The
   package has the version of the Kait release whose pages it holds. See
   [docs/mcp.md](docs/mcp.md).
-- `kait-mcp`, `kait-otel`, `kait-rag`, `kait-rag-pdf`,
+- `kait-mcp`, `kait-otel`, `kait-rag`, `kait-rag-langchain4j`, `kait-rag-pdf`,
   `kait-strategies`, `kait-tools-code`, `kait-tools-sheets` and
   `kait-tools-sql` are published with the other modules, all
   experimental and none of them part of `kait`. `kait-rag` is published with its test fixtures, so
@@ -218,7 +218,7 @@ pre-release: the API may change in any 0.x version.
 - `AgentMiddleware.runsAfterAgent` (experimental), `true` by default.
   Override it with `false` in a middleware class without an `afterAgent`
   hook, so that a turn whose finish was not stored can be resumed.
-- `kait-rag-langchain4j`, a new optional, unpublished module
+- `kait-rag-langchain4j`, a new optional module
   (experimental): `LangChain4jDocumentIndex(store, embeddingModel)` is
   an index for `searchTools` in a LangChain4j embedding store. `put`
   splits, embeds and stores a document with its scope as metadata, and

@@ -28,7 +28,7 @@ flowchart TD
     kait_openai["kait-openai"]
     kait_otel["kait-otel<br/>experimental"]
     kait_rag["kait-rag<br/>experimental"]
-    kait_rag_langchain4j["kait-rag-langchain4j<br/>experimental, unpublished"]
+    kait_rag_langchain4j["kait-rag-langchain4j<br/>experimental"]
     kait_rag_pdf["kait-rag-pdf<br/>experimental"]
     kait_store_jdbc["kait-store-jdbc<br/>experimental"]
     kait_strategies["kait-strategies<br/>experimental"]

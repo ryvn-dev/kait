@@ -24,9 +24,9 @@ Artifacts: `io.github.ryvn-dev:kait` (the default dependency: no code
 of its own, `api` dependencies on `kait-core`, `kait-middleware`, and
 `kait-openai`), `kait-api`, `kait-core`, `kait-middleware`,
 `kait-openai`, `kait-ktor`, `kait-test`, `kait-store-jdbc`,
-`kait-mcp`, `kait-otel`, `kait-rag`, `kait-rag-pdf`,
-`kait-strategies`, `kait-tools-code`, `kait-tools-sheets`,
-`kait-tools-sql`, and `kait-bom`, which has no code and gives the
+`kait-mcp`, `kait-otel`, `kait-rag`, `kait-rag-langchain4j`,
+`kait-rag-pdf`, `kait-strategies`, `kait-tools-code`,
+`kait-tools-sheets`, `kait-tools-sql`, and `kait-bom`, which has no code and gives the
 others one version. `kait-api` arrives with `kait-core`; everything
 from `kait-ktor` on is not part of `kait`. `kait-store-jdbc`
 (published from 0.2.0-alpha.2 on) and the modules after it in this
@@ -187,6 +187,7 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         `checkCoreBudget` / `checkMiddlewareBudget` /
         `checkStoreJdbcBudget` / `checkToolsSqlBudget` /
         `checkOpenTelemetryBudget` / `checkRagBudget` /
+        `checkRagLangChain4jBudget` /
         `checkRagPdfBudget` / `checkStrategiesBudget` /
         `checkToolsCodeBudget` / `checkToolsSheetsBudget` hold the
         kait-core surface and the dependency budgets (kait-store-jdbc,
@@ -210,7 +211,7 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         `site/docs-server/package.json` and `package-lock.json` with
         `build.gradle.kts`; its message has the command that copies it.
       - Release rehearsal: `rehearseRelease` (run it alone with
-        `./gradlew rehearseRelease`) holds the checks below. All sixteen
+        `./gradlew rehearseRelease`) holds the checks below. All seventeen
         modules and `kait-bom` are published unsigned to
         `build/preflight-repo`, and
         `verifyPublishedArtifacts` checks each module has a jar, sources
@@ -225,7 +226,7 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         or for a public function where the module has no class
         (`kait` has no code, so its javadoc jar holds only a manifest).
         `kait-bom` must hold a POM and module metadata, no jar, and
-        list exactly the sixteen modules at this version.
+        list exactly the seventeen modules at this version.
         No POM may put a test library (JUnit, kotlin-test,
         coroutines-test, Ktor test host or client mock) in compile or
         runtime scope, `kait-test` included: `ExecutionStoreContract`
@@ -262,7 +263,8 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         version; it runs one agent with `kait-rag`, `kait-tools-sql` and
         `kait-otel`, offers tools through `kait-mcp`, runs
         `PassageSearchContract` from the test fixtures of `kait-rag`,
-        reads a PDF with `kait-rag-pdf`, imports a CSV file with
+        searches a LangChain4j store in memory with
+        `kait-rag-langchain4j`, reads a PDF with `kait-rag-pdf`, imports a CSV file with
         `kait-tools-sheets`, asks two branches with `kait-strategies`,
         and reads the contract of `kait-tools-code`, which starts no
         container.
@@ -279,7 +281,8 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         from the POMs only, ignoring the Gradle module metadata, as
         Maven does. It checks that every adapter (`kait-middleware`,
         `kait-openai`, `kait-ktor`, `kait-test`, `kait-store-jdbc`,
-        `kait-mcp`, `kait-otel`, `kait-rag`, `kait-rag-pdf`,
+        `kait-mcp`, `kait-otel`, `kait-rag`, `kait-rag-langchain4j`,
+        `kait-rag-pdf`,
         `kait-strategies`, `kait-tools-code`, `kait-tools-sheets`,
         `kait-tools-sql`) puts `kait-api` and its kotlinx dependencies
         on a consumer's compile classpath and never `kait-core`, that
@@ -287,6 +290,7 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
         only, that `kait-store-jdbc`, `kait-tools-sheets` and
         `kait-tools-sql` bring no JDBC driver (`org.xerial:sqlite-jdbc`,
         `org.postgresql:postgresql`), `kait-otel` no OpenTelemetry SDK,
+        `kait-rag-langchain4j` no more of LangChain4j than its core,
         `kait-rag` no JUnit and `kait-mcp` no Ktor engine to the compile
         or runtime classpath, and that the POM of `kait-bom` supplies
         the version of a module named without one. It runs a
@@ -537,6 +541,7 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    - `kait-mcp`
    - `kait-otel`
    - `kait-rag`
+   - `kait-rag-langchain4j`
    - `kait-rag-pdf`
    - `kait-strategies`
    - `kait-tools-code`

@@ -14,6 +14,7 @@ dependencies {
     implementation("io.github.ryvn-dev:kait-mcp")
     implementation("io.github.ryvn-dev:kait-otel")
     implementation("io.github.ryvn-dev:kait-rag")
+    implementation("io.github.ryvn-dev:kait-rag-langchain4j")
     implementation("io.github.ryvn-dev:kait-rag-pdf")
     implementation("io.github.ryvn-dev:kait-strategies")
     implementation("io.github.ryvn-dev:kait-tools-code")
@@ -22,6 +23,8 @@ dependencies {
     testImplementation("io.github.ryvn-dev:kait-test")
     testImplementation(testFixtures("io.github.ryvn-dev:kait-rag"))
     testImplementation(libs.sqlite.jdbc)
+    // An embedding store is the application's own; this one is in memory.
+    testImplementation(libs.langchain4j)
     testImplementation(libs.kotlin.test.junit5)
 }
 
@@ -49,8 +52,8 @@ tasks.register("checkBomVersions") {
         }
         val wrong = resolved.filterValues { it != expected }
         val missing = setOf(
-            "kait", "kait-api", "kait-core", "kait-mcp", "kait-otel", "kait-rag", "kait-rag-pdf", "kait-strategies", "kait-test",
-            "kait-tools-code", "kait-tools-sheets", "kait-tools-sql",
+            "kait", "kait-api", "kait-core", "kait-mcp", "kait-otel", "kait-rag", "kait-rag-langchain4j", "kait-rag-pdf",
+            "kait-strategies", "kait-test", "kait-tools-code", "kait-tools-sheets", "kait-tools-sql",
         ) - resolved.keys
         if (wrong.isNotEmpty() || missing.isNotEmpty()) {
             throw GradleException("With versions from kait-bom:$expected alone, $wrong have another version and $missing are missing.")

@@ -21,7 +21,8 @@ val released: String = libs.versions.kait.released.get()
 /** Modules first published in the release after the named one, so not on Maven Central at that version. */
 val firstPublishedAfter = mapOf(
     "0.2.0-alpha.2" to setOf(
-        "kait-mcp", "kait-otel", "kait-rag", "kait-rag-pdf", "kait-strategies", "kait-tools-code", "kait-tools-sheets", "kait-tools-sql",
+        "kait-mcp", "kait-otel", "kait-rag", "kait-rag-langchain4j", "kait-rag-pdf", "kait-strategies", "kait-tools-code",
+        "kait-tools-sheets", "kait-tools-sql",
     ),
 )
 val publishedModules: List<String> = rootProject.file("gradle/modules.txt").readLines()

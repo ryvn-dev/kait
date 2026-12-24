@@ -119,6 +119,7 @@ tasks.register("checkPublishedDependencies") {
             "kait-mcp" to listOf("io.modelcontextprotocol:kotlin-sdk"),
             "kait-otel" to listOf("$kaitGroup:kait-middleware", "io.opentelemetry:opentelemetry-api"),
             "kait-rag" to emptyList(),
+            "kait-rag-langchain4j" to listOf("$kaitGroup:kait-rag", "dev.langchain4j:langchain4j-core"),
             "kait-rag-pdf" to listOf("$kaitGroup:kait-rag"),
             "kait-strategies" to emptyList(),
             "kait-tools-code" to emptyList(),
@@ -139,6 +140,7 @@ tasks.register("checkPublishedDependencies") {
             "kait-tools-sql" to jdbcDrivers,
             "kait-otel" to listOf("io.opentelemetry:opentelemetry-sdk"),
             "kait-rag" to listOf("org.junit.jupiter:junit-jupiter-api"),
+            "kait-rag-langchain4j" to listOf("dev.langchain4j:langchain4j"),
             "kait-mcp" to listOf("io.ktor:ktor-client-cio", "io.ktor:ktor-server-cio"),
         )
         leftToTheApplication.forEach { (artifact, absent) ->

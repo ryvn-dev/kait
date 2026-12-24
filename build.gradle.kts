@@ -39,6 +39,7 @@ val publishedModules = mapOf(
     ":kait-otel" to "Experimental OpenTelemetry listener for Kait: one span per run, model call and tool call, without content. Brings the OpenTelemetry API only.",
     ":kait-rag" to "Experimental retrieval for Kait: search tools over your documents, scoped by the run's context, with sources and citation checks.",
     ":kait-tools-sql" to "Experimental read-only SQL tools for Kait: the model reads a SQLite database and cannot write to it. The JDBC driver is the application's own dependency.",
+    ":kait-rag-langchain4j" to "Experimental index for kait-rag in a LangChain4j embedding store: every search has the caller's scope as a metadata filter. The store and the embedding model are the application's own dependencies.",
     ":kait-rag-pdf" to "Experimental PDF import for kait-rag: the text of an untrusted PDF by page, with page numbers as sources.",
     ":kait-strategies" to "Experimental strategies for Kait that keep their position in the execution store: several read-only branches at once, with the answers that were kept stored.",
     ":kait-tools-code" to "Experimental code tool for Kait: the model runs a Python program in a new Linux container without network, through the docker command.",

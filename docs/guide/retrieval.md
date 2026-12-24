@@ -107,8 +107,10 @@ index returns a passage outside the scope, the call fails, the model gets none o
 
 ## An index in a LangChain4j store
 
-`kait-rag-langchain4j` keeps the passages in a LangChain4j `EmbeddingStore` and finds them by meaning. It is experimental
-and not published, so you can use it only from this repository. You bring the store and the embedding model:
+`kait-rag-langchain4j` keeps the passages in a LangChain4j `EmbeddingStore` and finds them by meaning. It is experimental,
+and on Maven Central after 0.2.0-alpha.2: add `implementation("io.github.ryvn-dev:kait-rag-langchain4j:$kaitVersion")`.
+It brings `langchain4j-core` 1.25.0, so take the artifacts of your store and model from the 1.25 line of LangChain4j. You
+bring the store and the embedding model:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/retrieval/VectorIndex.kt#vector-index -->
 ```kotlin

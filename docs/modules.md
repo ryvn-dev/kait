@@ -16,7 +16,7 @@ for the experimental parts.
 | `kait-mcp` | MCP adapter (official Kotlin SDK): import external MCP tools as gated Kait tools, export Kait tools to an MCP server. | experimental, [more](#kait-mcp) |
 | `kait-otel` | OpenTelemetry listener: one span per run, model call and tool call, without prompts, arguments or results. | experimental, [more](#kait-otel) |
 | `kait-rag` | Retrieval: `searchTools` over an index of your own or a small in-memory one, with a scope for each caller and citations you can check. | experimental, [more](#kait-rag) |
-| `kait-rag-langchain4j` | An index for `kait-rag` in a LangChain4j embedding store: the caller's scope is a metadata filter on every read, and a store that does not apply it is refused. | experimental and unpublished, [more](#kait-rag-langchain4j) |
+| `kait-rag-langchain4j` | An index for `kait-rag` in a LangChain4j embedding store: the caller's scope is a metadata filter on every read, and a store that does not apply it is refused. | experimental, [more](#kait-rag-langchain4j) |
 | `kait-rag-pdf` | PDF import for `kait-rag`: the text of an uploaded PDF by page, with the page number on every source. | experimental, [more](#kait-rag-pdf) |
 | `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL) for conversations and for turns that pause for a person, so a paused turn resumes after a restart. | experimental, [more](#kait-store-jdbc) |
 | `kait-strategies` | Strategies that keep their position in the execution store. | experimental, [more](#kait-strategies) |
@@ -70,7 +70,7 @@ No embeddings or vector store of its own. Experimental. On Maven Central after 0
 
 ### `kait-rag-langchain4j`
 
-You bring the store and the model. Experimental and unpublished: use it from this repository. Not in the default
+You bring the store and the model. Experimental. On Maven Central after 0.2.0-alpha.2, not in the default
 `kait` artifact ([guide](guide/retrieval.md#an-index-in-a-langchain4j-store)).
 
 ### `kait-rag-pdf`
