@@ -937,6 +937,26 @@ CREATE INDEX IF NOT EXISTS kait_steps_by_key ON kait_steps (idempotency_key) WHE
 INSERT INTO kait_schema (name, version) VALUES ('execution_reads', 7) ON CONFLICT (name) DO NOTHING;
 
 INSERT INTO kait_schema (name, version) VALUES ('execution', 7) ON CONFLICT (name) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS kait_files (
+    run_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    saved_ms INTEGER NOT NULL,
+    PRIMARY KEY (run_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS kait_file_chunks (
+    run_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    bytes BLOB NOT NULL,
+    PRIMARY KEY (run_id, id, at)
+);
+
+CREATE INDEX IF NOT EXISTS kait_files_by_saved ON kait_files (saved_ms, run_id, id);
+
+INSERT INTO kait_schema (name, version) VALUES ('files', 1) ON CONFLICT (name) DO NOTHING;
 ```
 
 PostgreSQL:
@@ -1054,6 +1074,26 @@ CREATE INDEX IF NOT EXISTS kait_steps_by_key ON kait_steps (idempotency_key) WHE
 INSERT INTO kait_schema (name, version) VALUES ('execution_reads', 7) ON CONFLICT (name) DO NOTHING;
 
 INSERT INTO kait_schema (name, version) VALUES ('execution', 7) ON CONFLICT (name) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS kait_files (
+    run_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    bytes BIGINT NOT NULL,
+    saved_ms BIGINT NOT NULL,
+    PRIMARY KEY (run_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS kait_file_chunks (
+    run_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    bytes BYTEA NOT NULL,
+    PRIMARY KEY (run_id, id, at)
+);
+
+CREATE INDEX IF NOT EXISTS kait_files_by_saved ON kait_files (saved_ms, run_id, id);
+
+INSERT INTO kait_schema (name, version) VALUES ('files', 1) ON CONFLICT (name) DO NOTHING;
 ```
 
 ### Moving version 4 execution tables

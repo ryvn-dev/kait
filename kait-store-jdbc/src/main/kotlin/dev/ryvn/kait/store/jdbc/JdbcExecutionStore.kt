@@ -194,8 +194,9 @@ public class JdbcExecutionStore(
     private val lockForMigrationSql: String
 
     /**
-     * Statements in [dialect], in order: `CREATE TABLE IF NOT EXISTS` for the tables and the schema marker,
-     * `CREATE INDEX IF NOT EXISTS`, and the marker row. Run them with your migration tool, and still call
+     * Statements in [dialect], in order, for everything [createSchema] makes: `CREATE TABLE IF NOT EXISTS` for the
+     * tables and the schema marker, `CREATE INDEX IF NOT EXISTS`, the marker rows, and last the two tables of a
+     * [JdbcFileStore] under this prefix with their marker row. Run them with your migration tool, and still call
      * [createSchema] at start-up: it creates nothing that exists and checks the tables.
      */
     public val schema: List<String>
@@ -277,7 +278,8 @@ public class JdbcExecutionStore(
             listOf(READS_COMPONENT to EXECUTION_READS_VERSION, SCHEMA_COMPONENT to EXECUTION_SCHEMA_VERSION).map { (name, version) ->
                 "INSERT INTO $marker (name, version) VALUES ('$name', $version) ON CONFLICT (name) DO NOTHING"
             }
-        schema = createTables + afterTables
+        // Everything createSchema makes: the two file tables too, without their own statement for the marker table.
+        schema = createTables + afterTables + fileTables.schema.drop(1)
         migrationFromVersion3 = addedApprovalColumns.map { (name, type) -> "ALTER TABLE $approvals ADD COLUMN $name ${type(integer)}" }
         lockForMigrationSql = when (dialect) {
             JdbcDialect.PostgreSql -> "LOCK TABLE $runs, $steps, $approvals, $marker IN ACCESS EXCLUSIVE MODE"
@@ -455,7 +457,7 @@ public class JdbcExecutionStore(
      * KAIT-E217 and nothing is created. Tables a later version made are used as they are when their marker says that
      * this version may, in its row `execution_reads`, and refused the same way otherwise. Other failures throw the
      * driver's [SQLException]. In the same transaction it makes the two tables of a [JdbcFileStore] under this prefix
-     * when they are missing, unless a later version made the tables; their statements are `JdbcFileStore.schema`.
+     * when they are missing, unless a later version made the tables; [schema] ends with their statements.
      */
     public suspend fun createSchema() {
         withContext(dispatcher) {

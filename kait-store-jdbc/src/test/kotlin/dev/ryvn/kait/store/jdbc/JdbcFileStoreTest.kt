@@ -183,6 +183,20 @@ abstract class JdbcFileStoreTest {
     }
 
     @Test
+    fun `the schema of the execution store, applied by hand, makes everything createSchema makes - a file is kept at once`() = runBlocking<Unit> {
+        newDataSource().connection.use { connection ->
+            connection.createStatement().use { statement -> executions().schema.forEach { statement.execute(it) } }
+        }
+
+        val part = files().put("run-1", bytesOf(4, 70_000))
+
+        assertContentEquals(bytesOf(4, 70_000), files().read("run-1", part.id))
+        assertEquals(1, count("SELECT version FROM ${tablePrefix}schema WHERE name = 'files'"))
+        executions().createSchema()
+        assertEquals(executions().schema.filter { "files" in it || "file_chunks" in it }, files().schema.drop(1), "one text: the file statements are the file store's")
+    }
+
+    @Test
     fun `the execution store offers the file store over its own tables`() = runBlocking<Unit> {
         val execution = executions().also { it.createSchema() }
 
