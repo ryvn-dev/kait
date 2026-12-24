@@ -36,4 +36,4 @@ Ask your agent: "Use the kait server. What does KAIT-E133 mean, and what do I do
   use from the dependency itself: [where it is](../modules.md#modules).
 - On the site, the row above the title of a page copies its Markdown or opens a conversation about it.
 
-These pages describe the release named at the top of the site, not the `main` branch.
+> **Note:** These pages describe the release named at the top of the site, not the `main` branch.
