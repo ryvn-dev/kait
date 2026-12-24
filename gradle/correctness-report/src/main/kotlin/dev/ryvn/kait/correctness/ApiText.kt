@@ -118,8 +118,8 @@ internal fun checkApiText(root: File, modules: List<String>): CheckOutcome {
             }
         }
         val dump = root.resolve("${module.name}/api/${module.name}.api").readText()
-        problems += dumpProblems(dump, apiFiles(root, module.name), inherited = if (module.name == "kait-api") emptyList() else apiFiles(root, "kait-api"))
-            .map { "${module.name}: $it" }
+        val inherited = (module.brings + "kait-api").distinct().filter { it != module.name }.flatMap { apiFiles(root, it) }
+        problems += dumpProblems(dump, apiFiles(root, module.name), inherited).map { "${module.name}: $it" }
     }
     problems += sharedPaths(jarsOf)
     return CheckOutcome(problems, "API text: $jars jars of ${modules.size} modules hold a current ${apiTextEntry("<artifactId>")} that matches the API dumps, and no two modules share a path under $KAIT_ENTRIES.")
