@@ -1,7 +1,7 @@
 // Runs a packed tarball the way a user will run it once it is published:  node scripts/try-package.js <tarball>
 //
-// A registry on this machine serves the tarball as kait@latest and sends every other request on to
-// registry.npmjs.org. With it, an empty npm cache and an empty directory, `npx kait@latest mcp init --client claude`
+// A registry on this machine serves the tarball as @ryvn-dev/kait@latest and sends every other request on to
+// registry.npmjs.org. With it, an empty npm cache and an empty directory, `npx @ryvn-dev/kait@latest mcp init --client claude`
 // writes .mcp.json, and then the command in that file is started and asked. Nothing is published.
 
 import assert from 'node:assert/strict';
@@ -28,7 +28,8 @@ const registry = createServer((request, response) => {
     const file = `/${name}/-/${basename(tarball)}`;
     if (request.url === file) {
         response.end(bytes);
-    } else if (request.url === `/${name}`) {
+    } else if (decodeURIComponent(request.url) === `/${name}`) {
+        // npm asks for a scoped name with its slash encoded.
         const integrity = `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
         response.setHeader('content-type', 'application/json');
         response.end(

@@ -7,7 +7,7 @@ Your coding agent can read this documentation while it writes code, instead of r
 Run this in your project, with the name of your client: `claude`, `cursor`, `vscode`, `codex` or `opencode`.
 
 ```bash
-npx kait@latest mcp init --client claude
+npx @ryvn-dev/kait@latest mcp init --client claude
 ```
 
 It adds a server that searches these pages and returns them. The server runs on your machine and needs no account and no

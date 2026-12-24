@@ -1,5 +1,5 @@
 {
-  "name": "kait",
+  "name": "@ryvn-dev/kait",
   "version": "0.2.0-alpha.2",
   "description": "The documentation of Kait, the Kotlin library for AI agents, as an MCP server for coding agents",
   "keywords": [
@@ -17,6 +17,9 @@
     "url": "git+https://github.com/ryvn-dev/kait.git",
     "directory": "site/docs-server"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": {
     "kait": "src/cli.js"
@@ -32,7 +35,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build-package": "../../gradlew -p ../.. -q site && node scripts/build-index.js ../../build/site/kait https://ryvn-dev.github.io/kait/ && npm test && npm pack --pack-destination dist && node scripts/try-package.js dist/kait-$npm_package_version.tgz",
+    "build-package": "../../gradlew -p ../.. -q site && node scripts/build-index.js ../../build/site/kait https://ryvn-dev.github.io/kait/ && npm test && npm pack --pack-destination dist && node scripts/try-package.js dist/ryvn-dev-kait-$npm_package_version.tgz",
     "prepublishOnly": "echo 'Publish the tarball that npm run build-package makes: see Publishing in README.md.' && exit 1",
     "build-index": "node scripts/build-index.js",
     "measure": "node scripts/measure.js",

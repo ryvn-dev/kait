@@ -32,7 +32,7 @@ test('the page has the command of every client, and every command is a real one'
     for (const [name, client] of Object.entries(clients)) {
         const [first] = blocks(`${client.label}\n`);
         assert.equal(first.language, 'bash');
-        if (client.files) assert.equal(first.code, `npx kait@latest mcp init --client ${name}\n`);
+        if (client.files) assert.equal(first.code, `npx @ryvn-dev/kait@latest mcp init --client ${name}\n`);
         else assert.ok(client.steps.includes(first.code), first.code);
     }
     for (const [text, where] of [[page, 'docs/mcp.md'], [readme, 'README.md']]) {
