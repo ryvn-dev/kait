@@ -6,6 +6,7 @@ import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.mcp.kaitTools
 import dev.ryvn.kait.middleware.listenerMiddleware
 import dev.ryvn.kait.otel.openTelemetryListener
+import dev.ryvn.kait.rag.DocumentPart
 import dev.ryvn.kait.rag.InMemoryDocumentIndex
 import dev.ryvn.kait.rag.PassageSearch
 import dev.ryvn.kait.rag.SearchScope
@@ -75,5 +76,5 @@ class BomConsumerTest {
 
 class PublishedPassageSearchContractTest : PassageSearchContract() {
     override suspend fun searchOver(documents: List<StoredDocument>): PassageSearch =
-        InMemoryDocumentIndex().apply { documents.forEach { put(it.documentId, it.text, it.scope) } }
+        InMemoryDocumentIndex().apply { documents.forEach { put(it.documentId, listOf(DocumentPart(it.text, it.locator)), it.scope) } }
 }
