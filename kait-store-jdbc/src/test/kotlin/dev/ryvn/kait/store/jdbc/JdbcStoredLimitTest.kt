@@ -185,6 +185,54 @@ abstract class JdbcStoredLimitTest {
     }
 
     @Test
+    fun `three calls in two processes, one of unknown outcome and one that waits for a person, count once each in either order`(): Unit = runBlocking {
+        for (tookEffect in listOf(true, false)) for (approvedFirst in listOf(true, false)) {
+            val case = "$tookEffect-$approvedFirst"
+            val two = FakeStep.toolCalls(refund("b-$case", 40), refund("c-$case", 40))
+            suspend fun total() = store(MAIN).limitTotal(case)
+            lateinit var other: Turn
+            val counted = mutableListOf<LimitTotal>()
+
+            // The second process works on its two calls while the first one's call is at the outside system.
+            val unknown = assertFailsWith<ExecutionConflictException>(case) {
+                agent(store(MAIN), refund("a-$case", 40), key = case, pay = {
+                    counted += total()
+                    other = agent(store(MAIN), two, key = case, asks = true).start("Refund them", Unit, "two-$case", owner = owner)
+                    counted += total()
+                    throw IOException("the connection broke")
+                }).start("Refund it", Unit, "one-$case")
+            }
+            assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason, case)
+            counted += total()
+            assertEquals(List(3) { LimitTotal(used = 0, held = 40) }, counted, "$case: a reply that waits for a person holds nothing")
+            val asked = assertIs<Turn.AwaitingApproval>(other, case).approvals.single()
+            assertTrue("earlier calls took 80" in asked.because!!, "$case: ${asked.because}")
+
+            suspend fun approve() {
+                val approved = ApprovalDecision.approve(asked.approvalId, by = "ann")
+                assertIs<Turn.Completed>(agent(store(MAIN), two, key = case, asks = true).resume("two-$case", Unit, owner, approved), case)
+            }
+            suspend fun reconcile() {
+                val step = checkNotNull(unknown.step)
+                if (tookEffect) store(MAIN).reconcileCompleted("one-$case", step, "refunded") else store(MAIN).reconcileFailed("one-$case", step, "not refunded")
+                assertIs<Turn.Completed>(agent(store(MAIN), refund("a-$case", 40), key = case).resume("one-$case", Unit, owner = null), case)
+            }
+            if (approvedFirst) {
+                approve()
+                assertEquals(LimitTotal(used = 80, held = 40), total(), "$case: approved over the limit, beside the hold")
+                reconcile()
+            } else {
+                reconcile()
+                assertEquals(LimitTotal(used = if (tookEffect) 40 else 0, held = 0), total(), case)
+                approve()
+            }
+
+            assertEquals(LimitTotal(used = if (tookEffect) 120 else 80, held = 0), total(), case)
+            assertEquals(listOf("refund:b-$case", "refund:c-$case"), ran.filter { it.endsWith(case) }, "$case: the unknown write is never sent again")
+        }
+    }
+
+    @Test
     fun `no crash at a stored write leaves less counted than what ran`(): Unit = runBlocking {
         val tables = AtomicInteger()
         lateinit var opened: JdbcExecutionStore

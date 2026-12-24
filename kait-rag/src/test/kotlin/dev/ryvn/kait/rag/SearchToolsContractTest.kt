@@ -27,11 +27,12 @@ class SearchToolsContractTest {
         - Every call has a scope that the application builds from the run's context. The model cannot set or see it.
         - A passage that the index says is stored outside the scope fails the call, and no passage of that page reaches the model.
         - Nothing found is a result that says so. A search that throws is an error.
+        - A ranked search that found nothing on a page marked as possibly incomplete does not say that nothing matched.
         - A passage too long for an answer is cut and marked, never left out.
         - No tool is offered for something that the index does not say it can do.
 
         Not guaranteed:
-        - What your PassageSearch does: that it changes nothing, applies the scope and says truly where a passage is stored. PassageSearchContract tests the scope.
+        - What your PassageSearch does: that it changes nothing, applies the scope, says truly where a passage is stored and marks a page that may lack one. PassageSearchContract tests the scope and, on few passages, the mark.
         - Who may read a document: the scope carries the application's decision.
         - That a passage is safe to follow: a document can hold instructions for the model.
         - That a word is not in a file because no passage has it: a phrase over two pages and text in an image are not found.

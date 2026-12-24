@@ -56,6 +56,10 @@ tasks.test {
     inputs.file(rootProject.layout.projectDirectory.file("docs/stores.md"))
         .withPropertyName("storesPage")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    // TwoVersionTest runs the query of docs/compatibility.md.
+    inputs.file(rootProject.layout.projectDirectory.file("docs/compatibility.md"))
+        .withPropertyName("compatibilityPage")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     // RunRecordFormatCopyTest compares this module's RunRecordFormat.kt with kait-core's.
     inputs.file(rootProject.layout.projectDirectory.file("kait-core/src/main/kotlin/dev/ryvn/kait/core/RunRecordFormat.kt"))
         .withPropertyName("coreRunRecordFormat")

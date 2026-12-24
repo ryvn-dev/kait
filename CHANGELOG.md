@@ -61,8 +61,10 @@ pre-release: the API may change in any 0.x version.
   run and every process on that store. A call holds its amount when its
   step starts, uses it when it completes, gives it back when it fails and
   keeps it held while its outcome is not known. A call over the limit
-  does not run and the model reads why; with an approval on the tool it
-  waits for a person instead. `budgetMiddleware(maxTokens, key)` counts
+  does not run and the model reads that, with its amount and the maximum;
+  the limit's `because` stands after that text and does not replace it.
+  With an approval on the tool the call waits for a person instead.
+  `budgetMiddleware(maxTokens, key)` counts
   tokens the same way, without a hold. `store.limitTotal(key)` reads a
   total, and the manifest lists both with the scope `storedKey`. A path
   without a step is refused with KAIT-E248, a store that does not count
@@ -170,7 +172,13 @@ pre-release: the API may change in any 0.x version.
   and repeats outside calls, moves the clock past leases and expiries,
   and tries pairs of these up to a budget. A counterexample comes with
   the broken rule, the history as numbered steps and an id to replay it;
-  both a failure and a pass list what was not searched.
+  both a failure and a pass list what was not searched. The first line of
+  a counterexample has the rule, whether it is a rule of Kait or yours,
+  and the replay. The id in
+  `replay` runs first and the search goes on after it. To run one history
+  alone, set `KAIT_VERIFY_REPLAY` for one run: nothing in the test has to
+  be taken out again, and the report begins with that nothing was
+  searched.
   [docs/guide/verify.md](docs/guide/verify.md) has the test to copy.
 - The report of `verifyWrites` begins with what the application's
   configuration leaves open, the rows of `notEstablished` that its runs
@@ -180,7 +188,8 @@ pre-release: the API may change in any 0.x version.
   then fails when a rule or a fault is no longer searched or the
   configuration changed, and names each change by its kind (capability
   boundary, execution policy, execution model, state ownership,
-  configuration) and its place. A missing file fails only with
+  configuration) and its place. A missing file, or a run that searched
+  nothing, as with `budget = 0`, fails only with
   `KAIT_VERIFY_BASELINE=require`; one of a newer version is refused
   (KAIT-E256). Code inside lambdas is not in the file. An agent that a
   tool hands work to, and any other agent of the scenario, has its own
@@ -304,6 +313,13 @@ pre-release: the API may change in any 0.x version.
   it out, so an answer that cites it shows in
   `citationsWithoutSource`. `kait-rag-pdf` uses both for its report of
   pages without text.
+- `kait-rag` (experimental): `PassagePage.mayBeIncomplete`, set with
+  `withMayBeIncomplete(true)`, says that an index may not have looked at
+  every passage. When such a search finds nothing, the model reads that a
+  passage may have been missed, not that nothing matched.
+  `PassageSearchContract` has a case for it. `LangChain4jDocumentIndex`
+  marks every page unless you set `searchesEveryPassage = true`, which is
+  right for a store without an approximate vector index.
 - `kait-rag` (experimental): three more read tools from `searchTools`,
   each offered only over an index that can do it. `find_text` gives every
   passage with a word or phrase as written, and first how many there are;
@@ -481,10 +497,12 @@ pre-release: the API may change in any 0.x version.
   tables of 0.2.0-alpha.2 until then. The migration adds columns and two
   tables and removes nothing. It holds a lock while it reads every step:
   about 2 seconds for 100,000 steps on a laptop. Processes of
-  0.2.0-alpha.2 that are already running may go on meanwhile; one that
-  starts after it is refused (KAIT-E217). Call `migrateSchema()` again
-  when the last of them has ended: it fills the new columns of the steps
-  they stored. Going back to 0.2.0-alpha.2 needs the backup you took.
+  0.2.0-alpha.2 that are already running may go on beside this version;
+  one that starts after the move is refused (KAIT-E217). Stop those of an
+  earlier version before it. Going back after it needs a backup.
+  [Upgrading JDBC tables](docs/compatibility.md#upgrading-jdbc-tables) has the
+  steps in their order, with a query that counts the open turns by
+  format.
 - A turn (`start` and `resume`, experimental) is stored in format 6. It
   also holds how each call that ended is known to have ended, which calls
   of the reply write, which child runs it started and, once it finished,
@@ -492,8 +510,8 @@ pre-release: the API may change in any 0.x version.
   that includes the arguments and the idempotency key of each write, in
   clear text. A turn that 0.2.0-alpha.2 paused goes on, and is stored in
   format 6 before a tool runs or the model is asked for it. From then on
-  0.2.0-alpha.2 refuses it with KAIT-E138 and changes nothing, so finish
-  such turns before you go back
+  0.2.0-alpha.2 refuses it with KAIT-E138 and changes nothing: go on with
+  it in a process of this version
   ([compatibility](docs/compatibility.md#two-versions-on-one-store)).
 - A run's record (`runRecord`, experimental) is written in format 2 with
   transition table 2. Everything format 1 says is said the same way, a

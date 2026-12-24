@@ -28,12 +28,18 @@ internal const val BASELINE_VERSION: Int = 1
 /** The environment variable that says what [verifyWrites] does with its baseline file. */
 internal const val BASELINE_VARIABLE: String = "KAIT_VERIFY_BASELINE"
 
+/** The environment variable that names the histories [verifyWrites] runs alone, without a search. */
+internal const val REPLAY_VARIABLE: String = "KAIT_VERIFY_REPLAY"
+
+/** The histories that [value] of [REPLAY_VARIABLE] names, with commas between them; null when it is unset or empty. */
+internal fun historiesIn(value: String?): List<String>? = value?.trim()?.ifEmpty { null }?.split(",")?.map { it.trim() }
+
 /** What [verifyWrites] does with the file it was given. */
 internal enum class BaselineMode {
     /** Compares with the file when it is there. */
     Compare,
 
-    /** Compares, and fails when the file is not there. */
+    /** Compares, and fails when the file is not there or nothing was searched. */
     Require,
 
     /** Writes the file. */
@@ -46,8 +52,8 @@ internal fun baselineMode(value: String?): BaselineMode = when (value?.trim().or
     "write" -> BaselineMode.Write
     "require" -> BaselineMode.Require
     else -> throw IllegalArgumentException(
-        "$BASELINE_VARIABLE is \"$value\". Set it to write, to write the baseline file, or to require, to fail when there is none, " +
-            "or leave it unset.",
+        "$BASELINE_VARIABLE is \"$value\". Set it to write, to write the baseline file, or to require, to fail when there is none " +
+            "or nothing was searched, or leave it unset.",
     )
 }
 
@@ -74,7 +80,8 @@ internal const val LAMBDAS_NOT_EXAMINED: String =
 
 /**
  * What one search covered. [configurations] are the documents the runs of the history without a fault recorded, the one of
- * the first run first; null with [unread] saying why when they could not be read.
+ * the first run first; null with [unread] saying why when they could not be read. [nothing] says why nothing was searched,
+ * when only replayed histories ran.
  */
 internal class Searched(
     val configurations: List<JsonObject>?,
@@ -84,6 +91,7 @@ internal class Searched(
     val histories: Int,
     val seed: Long,
     val notSearched: List<String>,
+    val nothing: String? = null,
 )
 
 /**
@@ -332,11 +340,25 @@ internal fun readBaseline(path: Path): JsonObject? {
 
 /**
  * Does with the baseline at [path] what [mode] says, for a search that found no counterexample, and returns the line the
- * report ends with. Throws AssertionError when the file no longer matches, or is missing and was required.
+ * report ends with. Throws AssertionError when the file no longer matches, and when the comparison was required and there
+ * is no file or nothing was searched.
  */
 internal fun checkBaseline(path: Path, mode: BaselineMode, searched: Searched): String {
     val old = readBaseline(path)
-    if (searched.rules.isEmpty()) return "The baseline at $path was not ${if (mode == BaselineMode.Write) "written" else "compared"}: nothing was searched (budget = 0)."
+    if (searched.nothing != null) {
+        if (mode == BaselineMode.Require) {
+            throw AssertionError(
+                "verifyWrites: nothing was searched (${searched.nothing}), so nothing was compared with the baseline at $path. " +
+                    "It is required here: $BASELINE_VARIABLE is require. " +
+                    if (REPLAY_VARIABLE in searched.nothing) {
+                        "Unset $REPLAY_VARIABLE."
+                    } else {
+                        "Take budget = 0 out of the test: the histories of replay run first, and the search goes on after them."
+                    },
+            )
+        }
+        return "The baseline at $path was not ${if (mode == BaselineMode.Write) "written" else "compared"}: nothing was searched (${searched.nothing})."
+    }
     if (searched.configurations == null) {
         throw AssertionError(
             "verifyWrites: the baseline at $path was not ${if (mode == BaselineMode.Write) "written" else "compared"}, because the " +

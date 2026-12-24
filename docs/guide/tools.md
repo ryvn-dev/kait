@@ -316,6 +316,8 @@ val agent = createAgent<Caller> {
 `createAgent<Caller>` gives the agent a typed context: each call passes a `Caller`, and the tools receive it
 ([per-request context](memory.md#typed-per-request-context)).
 
+[`verifyWrites`](verify.md) in `kait-test` searches this write under stops, lost replies and repeats.
+
 ### The check that runs first
 
 The checks run in the core gate, before any `wrapToolCall` middleware, in this order:
@@ -589,9 +591,9 @@ registration, and `KAIT-E3xx` for the provider. The [error reference](../errors.
 sealed but gains subclasses in minor releases, so a `when` over it needs an `else` branch.
 
 `agent.manifestJson()` returns a versioned, machine-readable agent manifest (experimental, opt-in). Coding agents and
-tooling can use it to inspect what an agent may do without reading its code. The manifest has the middleware, the
-provider kind, the limits with what each counts over, and the tools. For each tool it has the presence of `writes` and
-`allow`, whether a person approves it, and the restriction names.
+tooling can use it to inspect what an agent may do without reading its code. The manifest is schema version 2. It has the
+middleware, the provider kind, the limits with what each counts over, and the tools. For each tool it has the presence of
+`writes` and `allow`, whether a person approves it, and the restriction names.
 
 ## Many tools (experimental)
 

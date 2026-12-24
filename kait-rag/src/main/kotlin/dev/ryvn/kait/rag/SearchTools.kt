@@ -33,8 +33,10 @@ import kotlinx.serialization.Serializable
  *   a result that either cuts cannot be read back by [sources].
  * - The exact search begins with how many passages match and gives an excerpt of each, one page for every 400 characters
  *   of [maxChars], at most 50. The read by place gives whole passages and names those that did not fit.
- * - Nothing found is a normal result that says so and names the next step. When [search] or [scopeOf] throws, the call is
- *   an error result without the details, and the turn goes on; the exception goes to the log or `onToolError`.
+ * - Nothing found is a normal result that says so and names the next step. On a page that the index marks with
+ *   [PassagePage.mayBeIncomplete] it says instead that a passage may have been missed. When [search] or [scopeOf]
+ *   throws, the call is an error result without the details, and the turn goes on; the exception goes to the log or
+ *   `onToolError`.
  * - A hit stored under a scope that [scopeOf] does not admit fails the call in the same way: no passage of that page
  *   reaches the model, and the exception names the passage.
  *
@@ -85,19 +87,23 @@ private fun <C> ToolsBuilder<C>.rankedSearchTool(
         "cite a passage by its id and locator. One with citable false is a note about the documents: take it " +
         "into account, never cite it. $QUOTED It ranks and does not enumerate: a word can be in the documents and not in " +
         "this result." + names.find?.let { " For every occurrence, a count or an exact wording use $it." }.orEmpty() +
-        " No passages means nothing matched. An error means the search failed and says " +
-        "nothing about the documents. When the result has next, more passages match.",
+        " With no passages, note says whether nothing matched or some may have been missed. An error means the search " +
+        "failed and says nothing about the documents. When the result has next, more passages match.",
 ) { input, context ->
     val scope = scopeOf(context)
     if (input.query.isBlank()) throw ToolException(names.search, "The query is blank, so nothing was searched. Pass words to look for.")
     val page = orRefusedCursor(names.search, "query") { search.search(input.query, scope, limit, input.cursor) }
     page.passages.forEach { requireInScope(it, scope) }
-    val note = if (page.passages.isEmpty()) {
-        "The search finished and no passage matched. Try other words" +
-            names.find?.let { ", or $it for a word or phrase as written" }.orEmpty() +
+    val finding = when {
+        page.mayBeIncomplete && page.passages.none { it.citable } ->
+            "No passage was found, but the index may not have looked at every passage: the documents can hold one that " +
+                "matches. Do not answer that they do not."
+        page.passages.isEmpty() -> "The search finished and no passage matched."
+        else -> null
+    }
+    val note = finding?.let {
+        "$it Try other words" + names.find?.let { ", or $it for a word or phrase as written" }.orEmpty() +
             names.list?.let { "; $it shows which documents there are" }.orEmpty() + "."
-    } else {
-        null
     }
     renderPassages(page.passages, from = 0, page.nextCursor, note, maxChars)
 }
@@ -271,12 +277,14 @@ public fun searchToolsContract(
         "Every call has a scope that the application builds from the run's context. The model cannot set or see it.",
         "A passage that the index says is stored outside the scope fails the call, and no passage of that page reaches the model.",
         "Nothing found is a result that says so. A search that throws is an error.",
+        "A ranked search that found nothing on a page marked as possibly incomplete does not say that nothing matched.",
         "A passage too long for an answer is cut and marked, never left out.",
         "No tool is offered for something that the index does not say it can do.",
     ),
     notGuaranteed = listOf(
-        "What your PassageSearch does: that it changes nothing, applies the scope and says truly where a passage is " +
-            "stored. PassageSearchContract tests the scope.",
+        "What your PassageSearch does: that it changes nothing, applies the scope, says truly where a passage is " +
+            "stored and marks a page that may lack one. PassageSearchContract tests the scope and, on few passages, " +
+            "the mark.",
         "Who may read a document: the scope carries the application's decision.",
         "That a passage is safe to follow: a document can hold instructions for the model.",
         "That a word is not in a file because no passage has it: a phrase over two pages and text in an image are not found.",

@@ -407,12 +407,11 @@ before starting it, and it refuses to run rather than run with less.
 
 ## State of the evidence
 
-The tests that start containers ran last with `kait-tools-code/docker-tests.sh` on commit 973a4c5f, on Linux (WSL2
+The tests that start containers ran last with `kait-tools-code/docker-tests.sh` on commit 6b65d97d, on Linux (WSL2
 kernel 6.18) with Docker Engine 29.1.3, the systemd cgroup driver, cgroup v2 and Docker's built-in seccomp profile, not
 rootless. Of 24 tests, 22 passed and none failed. Two did not run, because that daemon had neither: the one for the
 `runsc` runtime, and the one for a rootless or user-namespace daemon.
 
 Not run at all: a rootless daemon, user namespaces, `runsc`, Docker Desktop on macOS and Windows, cgroup v1 and other
-container engines. Changed after that run, and not run on a daemon since:
-`programThatWritesIntoTheWrappersStreamMeetsTheSameBound`, which now first reports the processes above the program and
-passes only when the program was stopped.
+container engines. Changed after that run, and not run on a daemon since: a tool without `onFile` keeps the program's
+files for the run (`CodeTools.kt`). That was tested with a stand-in for the `docker` command (`ReturnedFilesTest`).

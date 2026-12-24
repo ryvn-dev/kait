@@ -218,7 +218,7 @@ class VerifyWritesRulesTest {
         ).run().text
         assertContains(report, "\nverifyWrites: no counterexample found in ")
         assertContains(report, Regex("In [0-9]+ of them more writes took effect than without a fault"))
-        assertContains(report, "To read one, replay it with budget = 0: late@act#1.")
+        assertContains(report, "To read one, run it alone with KAIT_VERIFY_REPLAY: late@act#1.")
     }
 
     @Test

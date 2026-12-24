@@ -80,7 +80,8 @@ This index lists every page, by kind. If you are new here, start with the [quick
 - [Conversation and execution stores](stores.md): the experimental stores, in memory and over JDBC
 - [Streamed events](events.md): the event envelope, ordering, de-duplication, and schema versions
 - [Tool call states](tool-operation-states.md): every state of a call and every move between them
-- [Compatibility](compatibility.md): tested JDK and Kotlin versions, stable and experimental API, how breaking
+- [Compatibility](compatibility.md): tested JDK and Kotlin versions, stable and experimental API,
+  [the order of an upgrade with JDBC tables](compatibility.md#upgrading-jdbc-tables), how breaking
   changes are announced
 - [API reference](https://ryvn-dev.github.io/kait/api/): every public declaration with its documentation;
   `./gradlew apiDocs` writes it to `build/api-docs/index.html`

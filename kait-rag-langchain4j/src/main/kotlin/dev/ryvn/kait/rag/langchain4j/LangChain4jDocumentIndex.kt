@@ -47,6 +47,12 @@ import kotlin.math.sqrt
  * [maxMatches] best matches; a page after them throws a [ToolException] that tells the model so. [chunkChars] and
  * [overlapChars] are those of [chunkPassages].
  *
+ * A store with an approximate vector index can leave out passages of a small scope and says nothing. This class cannot see
+ * which kind of store it has, so it marks every page with [PassagePage.mayBeIncomplete], and a model that finds nothing
+ * reads that a passage may have been missed. Set [searchesEveryPassage] to true only for a store that compares the query
+ * with every passage of the scope, such as LangChain4j's in-memory one or a pgvector table without a vector index. A read
+ * by id or by place has no such mark: over an approximate index it can miss a passage that exists.
+ *
  * Its one ability is [PassageAbility.FetchAt]. A LangChain4j store ranks by a vector: it does not look into the text, count
  * or list, so there is no [findText] and no [listDocuments].
  *
@@ -61,6 +67,7 @@ public class LangChain4jDocumentIndex(
     private val maxMatches: Int = 50,
     private val chunkChars: Int = 1_000,
     private val overlapChars: Int = 150,
+    private val searchesEveryPassage: Boolean = false,
 ) : PassageSearch {
     @Volatile
     private var constantVector: Embedding? = null
@@ -131,14 +138,17 @@ public class LangChain4jDocumentIndex(
         val more = hits.size > maxMatches
         if (offset >= window.size) {
             if (more) throw endOfWindow()
-            return PassagePage(emptyList())
+            return page(emptyList(), nextCursor = null)
         }
         val end = minOf(offset.toLong() + limit, window.size.toLong()).toInt()
-        return PassagePage(
+        return page(
             window.subList(offset, end),
             nextCursor = if (more || end < window.size) PassageCursor.of("$end", query, scope) else null,
         )
     }
+
+    private fun page(passages: List<Passage>, nextCursor: String?) =
+        PassagePage(passages, nextCursor).withMayBeIncomplete(!searchesEveryPassage)
 
     override suspend fun fetch(id: String, scope: SearchScope): Passage? =
         find(filterOf(scope).and(metadataKey(ID).isEqualTo(id)), constantVector(), id, 1).firstOrNull()

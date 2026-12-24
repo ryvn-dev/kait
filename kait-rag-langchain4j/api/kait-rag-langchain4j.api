@@ -1,6 +1,6 @@
 public final class dev/ryvn/kait/rag/langchain4j/LangChain4jDocumentIndex : dev/ryvn/kait/rag/PassageSearch {
-	public fun <init> (Ldev/langchain4j/store/embedding/EmbeddingStore;Ldev/langchain4j/model/embedding/EmbeddingModel;DIII)V
-	public synthetic fun <init> (Ldev/langchain4j/store/embedding/EmbeddingStore;Ldev/langchain4j/model/embedding/EmbeddingModel;DIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ldev/langchain4j/store/embedding/EmbeddingStore;Ldev/langchain4j/model/embedding/EmbeddingModel;DIIIZ)V
+	public synthetic fun <init> (Ldev/langchain4j/store/embedding/EmbeddingStore;Ldev/langchain4j/model/embedding/EmbeddingModel;DIIIZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun fetch (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun fetchAt (Ljava/lang/String;Ldev/ryvn/kait/rag/SearchScope;ILjava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun findText (Ljava/util/List;Ldev/ryvn/kait/rag/SearchScope;ILjava/lang/String;Ljava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

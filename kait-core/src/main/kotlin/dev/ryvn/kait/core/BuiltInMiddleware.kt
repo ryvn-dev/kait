@@ -154,8 +154,8 @@ public fun <C> toolCallLimitMiddleware(tool: String, maxToolCalls: Int): AgentMi
     ToolCallLimitMiddleware(maxToolCalls, tool)
 
 /**
- * Experimental: [toolCallLimitMiddleware] for one [tool], with [because]: why the limit is there, for whoever reads the error of
- * a call over it or the limit in the manifest. A blank one counts as none.
+ * Experimental: [toolCallLimitMiddleware] for one [tool], with [because]: why the limit is there. It stands after the numbers in
+ * the error of a call over it, as "The limit says: ...", and with the limit in the manifest. A blank one counts as none.
  */
 @ExperimentalKaitApi
 public fun <C> toolCallLimitMiddleware(tool: String, maxToolCalls: Int, because: String?): AgentMiddleware<C> =

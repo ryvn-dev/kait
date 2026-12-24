@@ -38,7 +38,12 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
 - Retrieval is the experimental `kait-rag`: read tools
   with a scope for each caller, over an index of your own or a small
   in-memory one that matches words ([guide](guide/retrieval.md)). The
-  exact search takes literal text, not regular expressions. Kait
+  exact search takes literal text, not regular expressions. An index
+  that ranks approximately can miss a passage without an error: a
+  ranked search over a page marked `mayBeIncomplete` then says so when it
+  finds nothing, but a read by id or by place has no such mark and says
+  that nothing is there, and Kait cannot tell when an index of your own
+  should have set it. Kait
   has no embeddings and no vector store of its own, and the tokens of an
   embedding model your index calls are not counted in usage or
   `withBudget`. The modules around it are experimental:
@@ -133,9 +138,9 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   This alpha has no migration from an earlier one: its step
   records carry no binding and are refused, and JDBC execution tables
   of schema version 1 or 2 are refused at `createSchema()` with
-  KAIT-E217. Tables of version 3, 4 or 5 are refused there too until
-  `migrateSchema()` moves them to version 6
-  ([stores](stores.md)).
+  KAIT-E217. Tables of version 3 to 6 are refused there too until
+  `migrateSchema()` moves them
+  ([Upgrading JDBC tables](compatibility.md#upgrading-jdbc-tables)).
 - A run scope has no conversation history and no checkpointer. Its
   `beforeAgent` and `afterAgent` hooks see no messages and a state
   they return is not used; the `Completed` result they see has empty

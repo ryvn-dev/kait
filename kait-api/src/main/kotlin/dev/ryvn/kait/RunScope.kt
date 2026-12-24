@@ -70,8 +70,11 @@ public abstract class KaitRunScope<C> {
     public abstract suspend fun <T> childScope(block: suspend KaitRunScope<C>.() -> T): T
 
     /**
-     * Experimental durable step: [block] is entered only when the store has no record of step [id] at [version]. A
-     * completed step returns the stored result without running [block] again; a failed step rethrows
+     * Experimental durable step: [block] is entered only when the store has no record of step [id] at [version]. One that
+     * fails without saying whether its effect happened leaves the outcome unknown (KAIT-E123).
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     *
+     * A completed step returns the stored result without running [block] again; a failed step rethrows
      * [DurableStepFailedException]; a step left started has an unknown outcome and throws [ExecutionConflictException]
      * (KAIT-E126, `StepOutcomeUnknown`) instead of running again until you reconcile it, or `StepRunning` while its block
      * still runs in this process. That does not make the effect happen exactly once: a step whose process stopped may or
@@ -137,9 +140,11 @@ public abstract class KaitRunScope<C> {
     ): T
 
     /**
-     * Experimental durable step bound to [boundTo], with the serializer for [T] inferred: a recorded result is returned
-     * without running [block], and a step started without a recorded end throws KAIT-E126 and is not run again. The
-     * serializer overload has all the rules.
+     * Experimental durable step bound to [boundTo], with the serializer for [T] inferred. A [block] that fails without
+     * saying whether its effect happened leaves the outcome unknown (KAIT-E123).
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     * A recorded result is returned without running [block], and a step started without a recorded end throws KAIT-E126 and
+     * is not run again. The serializer overload has all the rules.
      */
     @ExperimentalKaitApi
     public suspend inline fun <reified T> durableStep(
@@ -150,9 +155,11 @@ public abstract class KaitRunScope<C> {
     ): T = durableStep(id, version, boundTo, serializer<T>(), block)
 
     /**
-     * Experimental durable step bound to the string [boundTo] (the same binding as `JsonPrimitive(boundTo)`), with the
-     * serializer for [T] inferred: a recorded result is returned without running [block], and a step started without a
-     * recorded end throws KAIT-E126 and is not run again. The serializer overload has all the rules.
+     * Experimental durable step bound to the string [boundTo], as to `JsonPrimitive(boundTo)`. A [block] that fails without
+     * saying whether its effect happened leaves the outcome unknown (KAIT-E123).
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     * A recorded result is returned without running [block], and a step started without a recorded end throws KAIT-E126 and
+     * is not run again. The serializer for [T] is inferred; the serializer overload has all the rules.
      */
     @ExperimentalKaitApi
     public suspend inline fun <reified T> durableStep(
@@ -163,8 +170,11 @@ public abstract class KaitRunScope<C> {
     ): T = durableStep(id, version, JsonPrimitive(boundTo), serializer<T>(), block)
 
     /**
-     * Experimental: [durableStep] that may run [block] again when it fails without saying whether its effect happened,
-     * the failures that otherwise leave the step started at once. By passing [ToolRetryPolicy.Transient] you say
+     * Experimental: [durableStep] that may run [block] again when it fails without saying whether its effect happened.
+     * After the last attempt the outcome is unknown (KAIT-E123).
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     *
+     * Without [retry] such a failure leaves the step started at once. By passing [ToolRetryPolicy.Transient] you say
      * [block] is safe to repeat, as a write tool does with its key function: send the same idempotency key on every
      * attempt. Every attempt runs inside the one recorded start, so nothing is recorded between them, and one that
      * returns completes the step.
@@ -198,7 +208,11 @@ public abstract class KaitRunScope<C> {
         return durableStep(id, version, boundTo, serializer, block)
     }
 
-    /** Experimental durable step with [retry] and the serializer for [T] inferred; see the serializer overload. */
+    /**
+     * Experimental durable step with [retry] and the serializer for [T] inferred; see the serializer overload. After the
+     * last attempt that does not say whether its effect happened the outcome is unknown (KAIT-E123).
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     */
     @ExperimentalKaitApi
     public suspend inline fun <reified T> durableStep(
         id: String,
@@ -208,7 +222,11 @@ public abstract class KaitRunScope<C> {
         noinline block: suspend KaitRunScope<C>.() -> T,
     ): T = durableStep(id, version, boundTo, serializer<T>(), retry, block)
 
-    /** Experimental durable step with [retry], bound to the string [boundTo]; see the serializer overload. */
+    /**
+     * Experimental durable step with [retry], bound to the string [boundTo]; see the serializer overload. After the last
+     * attempt that does not say whether its effect happened the outcome is unknown (KAIT-E123).
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     */
     @ExperimentalKaitApi
     public suspend inline fun <reified T> durableStep(
         id: String,

@@ -22,7 +22,8 @@ import kotlin.test.assertTrue
 
 /** What the report of [verifyWrites] tells the author of a scenario about a write that a call or a stop left started. */
 class VerifyWritesReportTest {
-    private val leftStarted = "Broken rule: A started write ends as completed or failed, or is reported as unknown."
+    private val startedWriteEnds = "A started write ends as completed or failed, or is reported as unknown"
+    private val leftStarted = "Broken rule: $startedWriteEnds."
 
     @Serializable
     private class Order(val id: String)
@@ -74,6 +75,12 @@ class VerifyWritesReportTest {
         seed = 0,
     ).run().text
 
+    /** The one line that a list of failed tests shows. */
+    private fun assertFirstLine(report: String, rule: String, whose: String, history: String) = assertEquals(
+        "verifyWrites found a counterexample. Broken rule: $rule. This is $whose. Replay it with replay = listOf(\"$history\")",
+        report.lines().first(),
+    )
+
     private fun found(report: String): String = report.lines().first { it.startsWith("Found: ") }
 
     private fun advice(report: String): String = report.lines().first { it.startsWith("What to do: ") }
@@ -110,7 +117,7 @@ class VerifyWritesReportTest {
             recover { }
         }
         println(report)
-        assertContains(report, leftStarted)
+        assertFirstLine(report, startedWriteEnds, "a rule of Kait", "stop-after@StepStart#1")
         assertContains(found(report), "The process stopped inside call \"place\"")
         assertContains(found(report), "It left run \"o1\" stored as Running, with step \"tool-call:0:0\" still started.")
         assertContains(found(report), "The recover { } of this scenario ran 6 times after that and did nothing: it stored no change and asked the outside system nothing.")
@@ -158,7 +165,7 @@ class VerifyWritesReportTest {
             invariant("an order is paid in the end") { assertTrue(it.paid("o1"), "o1 is not paid") }
         }
         println(report)
-        assertContains(report, "Broken rule: an order is paid in the end.")
+        assertFirstLine(report, "an order is paid in the end", "your rule", "store-down@RunSave#3")
         assertContains(advice(report), "This is a rule of your own test.")
         assertContains(
             advice(report),

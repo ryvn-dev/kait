@@ -65,12 +65,14 @@ offered with this index: a LangChain4j store only ranks by a vector, and cannot 
 | `minScore` | `0.0` | Leaves matches below this score out of a search, 0 to 1. With 0, a search always finds something in a scope that holds anything. The right value depends on the model: measure it on your documents |
 | `maxMatches` | `50` | How many matches all pages of one query have together. For a page after them the model reads an error that says more may match |
 | `chunkChars`, `overlapChars` | `1000`, `150` | How `put` splits a document, as in `chunkPassages` |
+| `searchesEveryPassage` | `false` | Your word that the store compares the query with every passage of the scope. Without it a search that finds nothing tells the model that a passage may have been missed, not that nothing matched |
 
 ## What your store has to do
 
 - **Filter by metadata while it searches.** An approximate index that takes its nearest candidates first and filters them
-  afterwards can miss passages of a small scope, and `fetch` can miss an id that exists. Kait cannot see that. Use an
-  exact search, or an index that filters first.
+  afterwards can miss passages of a small scope, and `fetch` can miss an id that exists. Kait cannot see that, so it
+  marks every page as possibly incomplete (`PassagePage.mayBeIncomplete`). Use an exact search, or an index that filters
+  first, and set `searchesEveryPassage = true` for the exact search only.
 - **Remove by a metadata filter, and add under given ids.** `put` replaces a document that way. A store that cannot is
   refused with KAIT-E260 before anything changes.
 - **Compare values whole and case-sensitively.** Another comparison shows as a hit outside the filter: KAIT-E260.
@@ -84,8 +86,8 @@ Run the contract on yours, as in [Your own index](../docs/guide/retrieval.md#you
 contract showed on pgvector 1.0.0 and PostgreSQL 17, with a small scope beside a much larger one:
 
 - **A table without a vector index holds the contract**, in each of the store's metadata forms (`COMBINED_JSON`,
-  `COMBINED_JSONB`, `COLUMN_PER_KEY`). The search is exact. Keep `useIndex(false)`, the store's default, and create no
-  vector index yourself.
+  `COMBINED_JSONB`, `COLUMN_PER_KEY`). The search is exact. Keep `useIndex(false)`, the store's default, create no
+  vector index yourself, and set `searchesEveryPassage = true`.
 - **With an HNSW index that PostgreSQL uses**, `fetch` returned null for some passages that exist. With
   `hnsw.iterative_scan = off`, or with a tenant larger than `hnsw.max_scan_tuples`, a scope with few passages gets an
   empty page from a search, null from `fetch` and nothing from `fetchAt`, so `read_at` says that the place is empty.
@@ -93,7 +95,9 @@ contract showed on pgvector 1.0.0 and PostgreSQL 17, with a small scope beside a
   something else filled can read as empty instead of failing with KAIT-E261. The store makes that index when it makes
   the table, before any row is in it. Only `ivfflat.probes` equal to the number of lists, or
   `ivfflat.iterative_scan = relaxed_order`, passed every test.
-- None of this raises an error. Kait sees an empty answer, not a broken filter, so KAIT-E260 does not catch it.
+- None of this raises an error. Kait sees an empty answer, not a broken filter, so KAIT-E260 does not catch it. Leave
+  `searchesEveryPassage` at `false` with either index. A search that finds nothing then says that a passage may have been
+  missed. `read_passage` and `read_at` have no such mark: they still say that the id or the place holds nothing.
 - PostgreSQL decides for each query whether it uses the index. A table that passes today can fail when it grows.
 - In `COLUMN_PER_KEY`, declare `kait_format`, `kait_id`, `kait_document`, `kait_locator`, `kait_scope` and one
   `kait_scope_<key>` column for each scope key. The store drops a key without a column when it writes.

@@ -71,15 +71,18 @@ internal class LimitRoom(private val read: suspend (String) -> LimitTotal) {
 private fun overLimitReason(claim: LimitClaim, total: LimitTotal, earlier: Long): String {
     val before = (total.used + total.held + earlier).coerceAtMost(LARGEST_TOTAL)
     return "This call goes over a limit over every run: it counts ${claim.amount}, earlier calls took $before, and the limit is " +
-        "${claim.max}." + claim.because?.let { " The limit says: $it" }.orEmpty() + " Approving the call lets it go over."
+        "${claim.max}." + reasonText(claim.because) + " Approving the call lets it go over."
 }
 
-/** What the model reads for a call that was refused because of [claim]; the total's key and what others counted stay out of it. */
+/**
+ * What the model reads for a call that was refused because of [claim]: what happened, and then the limit's own reason. The
+ * total's key and what others counted stay out of it.
+ */
 internal fun limitReachedText(claim: LimitClaim): String = "Error: tool call denied: ${limitReachedReason(claim)}"
 
-internal fun limitReachedReason(claim: LimitClaim): String = claim.because
-    ?: "this call counts ${claim.amount} toward a limit of ${claim.max} over every run, and less than that is left, so it did not " +
-    "run. Every call counts toward the limit: do not split the amount over several calls."
+internal fun limitReachedReason(claim: LimitClaim): String =
+    "this call counts ${claim.amount} toward a limit of ${claim.max} over every run, and less than that is left, so it did not " +
+        "run. Every call counts toward the limit: do not split the amount over several calls." + reasonText(claim.because)
 
 /** KAIT-E248: tool [toolName] has a limit over every run and [path] has no step to count it in, so it did not run. */
 internal fun limitNeedsStepError(toolName: String, path: String): KaitConfigurationException =

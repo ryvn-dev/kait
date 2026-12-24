@@ -49,12 +49,17 @@ import kotlin.time.Duration
  * - a call ends although the outside system never answers.
  *
  * **What it says.** It throws AssertionError with the broken rule, what to do, and the shortest history as numbered steps.
+ * The first line of the message has the rule, whether it is one of Kait or yours, and the replay.
  * Without a counterexample it prints how many histories of which kinds ran. Both name what was not searched: a pass is no
  * evidence about that.
  *
- * [replay] takes histories from such a report, `replay = listOf("late@act#1")`, and runs them before the search, so
- * a found fault stays a test in one line. With `budget = 0` they run alone, and what happened in them is printed also when
- * they pass. A replayed history that cannot begin any more fails the test.
+ * [replay] takes histories from such a report, `replay = listOf("late@act#1")`, and runs them before the search, which goes
+ * on after them: a found fault stays a test in one line. A replayed history that cannot begin any more fails the test.
+ *
+ * To run one alone, change no code: set the environment variable `KAIT_VERIFY_REPLAY` to it, or to several with commas
+ * between them, for one run of the test. Then only these run, whatever [replay] and [budget] say, what happened in them is
+ * printed also when they pass, and the first line of the report says that nothing was searched. A `budget = 0` does the
+ * same for [replay], and the test searches nothing until somebody takes it out.
  *
  * [budget] is how many histories the search may run, those with one fault first; what it leaves out is reported. [seed]
  * decides which pairs of faults come first; the same arguments give the same search. [keyLifetime] is how long the real
@@ -76,10 +81,13 @@ public suspend fun <A> verifyWrites(
     seed: Long = 0,
     scenario: WriteScenario<A>.() -> Unit,
 ) {
-    verifyWritesIn(null, createStore, app, keyLifetime, replay, budget, seed, ::println, scenario)
+    verifyWritesIn(null, createStore, app, keyLifetime, replay, budget, seed, scenario = scenario)
 }
 
-/** [verifyWrites] with [mode] in place of what its environment variable says, when given, and [print] in place of the standard output. */
+/**
+ * [verifyWrites] with [mode] and [replayVariable] in place of what the environment variables say, when given, and [print]
+ * in place of the standard output.
+ */
 @OptIn(ExperimentalKaitApi::class)
 internal suspend fun <A> verifyWritesIn(
     mode: BaselineMode?,
@@ -90,6 +98,7 @@ internal suspend fun <A> verifyWritesIn(
     budget: Int = 1000,
     seed: Long = 0,
     print: (String) -> Unit = ::println,
+    replayVariable: String? = System.getenv(REPLAY_VARIABLE),
     scenario: WriteScenario<A>.() -> Unit,
 ) {
     require(keyLifetime == null || keyLifetime.isPositive()) {
@@ -98,7 +107,8 @@ internal suspend fun <A> verifyWritesIn(
     }
     require(budget >= 0) { "budget is $budget. Pass how many histories to run at most; 0 runs only those of replay." }
     val plan = WriteScenario<A>().apply(scenario).plan(createStore, app, keyLifetime)
-    val report = WriteSearch(plan, replay, budget, seed).run()
+    val alone = historiesIn(replayVariable)
+    val report = WriteSearch(plan, alone ?: replay, budget, seed, alone = alone != null).run()
     if (report.failed) throw AssertionError(report.text)
     print(report.text)
     plan.baseline?.let { print(checkBaseline(it, mode ?: baselineMode(System.getenv(BASELINE_VARIABLE)), report.searched!!)) }
@@ -172,8 +182,9 @@ public class WriteScenario<A> internal constructor() {
      * The file is written only when the environment variable `KAIT_VERIFY_BASELINE` is `write`. Otherwise a search
      * without a counterexample compares with it and throws AssertionError when a rule or a fault of a rule is no longer
      * searched, or the configuration changed: each change is named by its kind and its place, such as
-     * `execution policy: tools[pay].approval`, with what to do. A file that is not there is no failure, unless the
-     * variable is `require`. Another order of the tools is no change, and neither is another version of Kait.
+     * `execution policy: tools[pay].approval`, with what to do. A file that is not there is no failure, and neither is a
+     * run that searched nothing, as with `budget = 0`, unless the variable is `require`: then both fail. Another order of
+     * the tools is no change, and neither is another version of Kait.
      *
      * It compares what the configuration says: names and settings. The code of a handler, a rule or a key function is
      * not in it, so a change there passes. A file of a newer version than this library reads, or one that is no baseline,

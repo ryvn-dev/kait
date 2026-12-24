@@ -11,7 +11,7 @@ import dev.ryvn.kait.rag.test.StoredDocument
 
 class LangChain4jDocumentIndexContractTest : PassageSearchContract() {
     override suspend fun searchOver(documents: List<StoredDocument>): PassageSearch {
-        val index = LangChain4jDocumentIndex(InMemoryEmbeddingStore(), WordModel())
+        val index = LangChain4jDocumentIndex(InMemoryEmbeddingStore(), WordModel(), searchesEveryPassage = true)
         documents.forEach { index.put(it.documentId, listOf(DocumentPart(it.text, it.locator)), it.scope) }
         return index
     }

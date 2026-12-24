@@ -86,6 +86,21 @@ class PassageSearchContractFaultsTest {
     }) { `the pairs of a scope are joined with AND`() }
 
     @Test
+    fun `an index that ranks before it applies the scope is caught unless it marks its pages`() {
+        class Approximate(all: List<Passage>, val marked: Boolean) : ListIndex(all) {
+            override suspend fun search(query: String, scope: SearchScope, limit: Int, cursor: String?) =
+                PassagePage(all.take(40).filter { inScope(it, scope) }.take(limit)).withMayBeIncomplete(marked)
+        }
+        val case: Contract.() -> Unit = {
+            `a small scope beside a large one is found whole or the page is marked as possibly incomplete`()
+        }
+
+        assertCaught({ Approximate(it, marked = false) }, case)
+        Contract { Approximate(it, marked = true) }.case()
+        Contract { Approximate(it, marked = true) }.`nothing found is an empty page`()
+    }
+
+    @Test
     fun `fetch without the scope is caught`() = assertCaught({
         object : ListIndex(it) {
             override suspend fun fetch(id: String, scope: SearchScope) = all.find { passage -> passage.id == id }

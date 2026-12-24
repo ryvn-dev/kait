@@ -25,8 +25,9 @@ import org.junit.jupiter.api.Test
 /**
  * JUnit 5 contract every [PassageSearch] must pass; extend it, implement [searchOver], and declare JUnit Jupiter (API
  * and engine) for your tests. It checks that the scope holds on every path (search, later pages, fetch by id, a cache),
- * that cursors are bound to their query and scope, and that nothing found is an empty page. It cannot make your
- * storage fail: write one test of your own that a failed search throws. It does not judge how well the index ranks.
+ * that cursors are bound to their query and scope, that nothing found is an empty page, and that an index which leaves
+ * out passages of a small scope marks its pages with [PassagePage.mayBeIncomplete]. It cannot make your storage fail:
+ * write one test of your own that a failed search throws. It does not judge how well the index ranks.
  *
  * The cases of a text search and of the list of documents are skipped for an index without the [PassageAbility], those of
  * a read by locator for one whose [PassageSearch.fetchAt] throws [UnsupportedOperationException]; an ability that is
@@ -106,7 +107,29 @@ public abstract class PassageSearchContract {
     public fun `nothing found is an empty page`(): Unit = runBlocking {
         val search = searchOver(documentsOf(globex, 2))
 
-        assertEquals(PassagePage(emptyList()), search.search(QUERY, acme, limit = 10))
+        val page = search.search(QUERY, acme, limit = 10)
+
+        assertEquals(PassagePage(emptyList()), page.withMayBeIncomplete(false))
+    }
+
+    /**
+     * An index that takes the nearest passages of all tenants first and applies the scope to those can leave a small scope
+     * empty without an error. Then its pages say so. An index can also begin to do that only when it has grown.
+     */
+    @Test
+    public fun `a small scope beside a large one is found whole or the page is marked as possibly incomplete`(): Unit = runBlocking {
+        val search = searchOver(documentsOf(globex, 200) + documentsOf(acme, 3))
+
+        val page = search.search(QUERY, acme, limit = 10)
+
+        if (!page.mayBeIncomplete) {
+            assertEquals(
+                List(3) { "acme-$it" },
+                page.passages.map { it.documentId }.sorted(),
+                "every passage of the scope matches, and the page does not say that one may be missing. Filter by the scope " +
+                    "before ranking, or return the page with withMayBeIncomplete(true)",
+            )
+        }
     }
 
     /** The model writes the query, so any text is a query. */

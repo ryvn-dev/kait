@@ -18,15 +18,24 @@ internal class SearchReport(val failed: Boolean, val text: String, val histories
  * Searches the histories of [plan] breadth first: [replay], the one without a fault, every one with one fault, then those
  * with two in an order that [seed] decides, until [budget] histories have run. So the first counterexample has the fewest
  * faults there are, and the same arguments give the same search. Where delays really wait it starts no more pairs after
- * [realTimeLimit], which its report says.
+ * [realTimeLimit], which its report says. With [alone] the histories of [replay] came from [REPLAY_VARIABLE]: only they
+ * run, and the first line of the report says that nothing was searched.
  */
 internal class WriteSearch<A>(
     private val plan: WritePlan<A>,
     private val replay: List<String>,
-    private val budget: Int,
+    budget: Int,
     private val seed: Long,
     private val realTimeLimit: Duration = 60.seconds,
+    private val alone: Boolean = false,
 ) {
+    private val budget = if (alone) 0 else budget
+
+    /** Why only the histories of [replay] run; null when there is a search. */
+    private val nothing: String? = if (alone) "$REPLAY_VARIABLE is set" else "budget = 0".takeIf { budget == 0 }
+
+    /** What the first line of a report begins with. */
+    private val first = if (alone) "$REPLAY_VARIABLE is set, so nothing was searched. " else ""
     private val started = TimeSource.Monotonic.markNow()
     private var virtualTime = false
     private var histories = 0
@@ -57,10 +66,15 @@ internal class WriteSearch<A>(
             val result = history(faults, clean)
             result.misuse?.let { return unusable(it) }
             if (faults.first() !in result.fired) {
+                val without = "the scenario has no ${faults.first().event}#${faults.first().nth}. It has ${clean.events.joinToString()}."
                 return unusable(
-                    "the replayed history \"$text\" does not happen any more: the scenario has no ${faults.first().event}#${faults.first().nth}. " +
-                        "It has ${clean.events.joinToString()}. The scenario changed since the report; take the history out of replay " +
-                        "and search again.",
+                    if (alone) {
+                        "$REPLAY_VARIABLE names \"$text\", and $without If the report of another test named it, run only that test. If " +
+                            "it was this one, the scenario changed since: unset the variable and search again."
+                    } else {
+                        "the replayed history \"$text\" does not happen any more: $without The scenario changed since the report; take " +
+                            "the history out of replay and search again."
+                    },
                 )
             }
             if (result.broken != null) return counterexample(listOf(result), "It was replayed; nothing else was searched.")
@@ -172,7 +186,7 @@ internal class WriteSearch<A>(
             "model with FakeModel.byRound or byPrompt, and use no random choice."
     }
 
-    private fun unusable(why: String): SearchReport = SearchReport(true, "verifyWrites cannot search: $why", histories)
+    private fun unusable(why: String): SearchReport = SearchReport(true, "${first}verifyWrites cannot search: $why", histories)
 
     // ---- The report ----
 
@@ -181,11 +195,19 @@ internal class WriteSearch<A>(
         val shortest = byRule.minWith(compareBy({ it.broken!!.rank }, { it.broken!!.after }))
         val broken = shortest.broken!!
         val text = buildString {
-            appendLine("verifyWrites found a counterexample. Broken rule: ${broken.rule}.")
+            // Whatever shows one line of a failure, such as a list of failed tests, shows this one.
+            appendLine(
+                "${first}verifyWrites found a counterexample. Broken rule: ${broken.rule}. " +
+                    "This is ${if (broken.rule in WriteRules.all) "a rule of Kait" else "your rule"}. " +
+                    if (shortest.faults.isEmpty()) "It breaks without a fault." else "Replay it with replay = listOf(\"${id(shortest)}\")",
+            )
             appendLine("Found: ${broken.found.trimEnd('.')}.")
             appendLine("What to do: ${broken.advice}")
             if (shortest.faults.isNotEmpty()) {
-                appendLine("Replay this history alone: add  replay = listOf(\"${id(shortest)}\"), budget = 0  to verifyWrites(...).")
+                appendLine(
+                    "Add  replay = listOf(\"${id(shortest)}\")  to verifyWrites(...) and leave it there: it runs first, and the search goes on after it.",
+                )
+                appendLine("To run it alone, change no code: $REPLAY_VARIABLE=\"${id(shortest)}\" ./gradlew test --rerun --tests \"<this test>\"")
             } else {
                 appendLine("It needs no fault: every run of the scenario breaks this rule.")
             }
@@ -204,9 +226,10 @@ internal class WriteSearch<A>(
 
     private fun passed(clean: HistoryResult, singles: Int, allSingles: Int, pairs: Int, allPairs: Int): SearchReport {
         val text = buildString {
+            if (alone) appendLine("${first}Only these ran: ${replay.joinToString()}. To search, run the test without it, in Gradle with --rerun.")
             established(clean).forEach { appendLine(it) }
-            if (budget == 0) {
-                appendLine("verifyWrites: no counterexample in the ${replay.size} replayed ${if (replay.size == 1) "history" else "histories"}. Nothing was searched (budget = 0).")
+            if (nothing != null) {
+                appendLine("verifyWrites: no counterexample in the ${replay.size} replayed ${if (replay.size == 1) "history" else "histories"}. Nothing was searched ($nothing).")
                 for (history in replayed) appendHistory(history, history.steps)
             } else {
                 appendLine("verifyWrites: no counterexample found in ${1 + replay.size + singles + pairs} histories of these kinds:")
@@ -220,14 +243,14 @@ internal class WriteSearch<A>(
             if (withFewerEffects > 0) {
                 appendLine(
                     "In $withFewerEffects of them fewer writes took effect than without a fault. No built-in rule forbids that; if yours does, add " +
-                        "invariant(\"...\") { }. To read one, replay it with budget = 0" +
+                        "invariant(\"...\") { }. To read one, run it alone with $REPLAY_VARIABLE" +
                         (if (fewerWithOneFault.isEmpty()) "." else ": ${fewerWithOneFault.take(SHOWN).joinToString()}${if (fewerWithOneFault.size > SHOWN) ", ..." else "."}"),
                 )
             }
             more?.let {
                 appendLine(
                     "In $withMoreEffects of them more writes took effect than without a fault, and none was seen to be the same write under a second " +
-                        "key. If one is too many, add invariant(\"...\") { }. To read one, replay it with budget = 0: ${id(it)}.",
+                        "key. If one is too many, add invariant(\"...\") { }. To read one, run it alone with $REPLAY_VARIABLE: ${id(it)}.",
                 )
             }
             if (clean.effectsOutsideWrites > 0) {
@@ -235,10 +258,10 @@ internal class WriteSearch<A>(
             }
             append(notSearchedText((allSingles - singles) to (allPairs - pairs)))
         }
-        val rules = if (budget == 0) emptyList() else WriteRules.all.filter { it != WriteRules.EVERY_CALL_ENDS || FaultKind.Hang in kinds } + plan.invariants.map { it.rule }
+        val rules = if (nothing != null) emptyList() else WriteRules.all.filter { it != WriteRules.EVERY_CALL_ENDS || FaultKind.Hang in kinds } + plan.invariants.map { it.rule }
         val covered = Searched(
             clean.configurations?.documents, clean.configurations?.unread, rules.distinct(), kinds.keys.sorted().map { it.id },
-            1 + replay.size + singles + pairs, seed, notSearched((allSingles - singles) to (allPairs - pairs)),
+            1 + replay.size + singles + pairs, seed, notSearched((allSingles - singles) to (allPairs - pairs)), nothing,
         )
         return SearchReport(false, text, histories, covered)
     }

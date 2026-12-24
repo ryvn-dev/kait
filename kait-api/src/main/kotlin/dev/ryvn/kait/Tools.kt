@@ -826,18 +826,21 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     /**
-     * Gives the model a tool that changes something, such as placing an order. [allow] is required and runs before
-     * every call: a [ToolDecision.Deny], or an exception it throws, stops the call and the handler never runs.
-     * [idempotencyKey] is required: a
-     * function deriving a stable key from the input and context, or, with the overload that takes `repeat`,
-     * [WriteRepeat.NewWrite]. Never put a request, message or run id in the key: the same write asked again in a new
-     * request then runs twice. The handler always receives the input, the run context, and the call's idempotency key,
-     * to pass on to the system it writes to: the derived key, the same on every [ToolRetryPolicy.Transient] attempt.
-     * There is no handler shape without the key; write `{ input, context, _ -> }` only where the other system
-     * cannot take one. Defaults: [retry] [ToolRetryPolicy.Never], and [parallel] false, so each write runs alone.
-     * [timeout] bounds each run of this tool's handler in place of the agent's `toolCallTimeout`, which null leaves in
-     * force: 1 millisecond to 24 hours (else KAIT-E216). A run that goes over may have landed, so it is repeated only
-     * under [ToolRetryPolicy.Transient], with the same key, and otherwise ends unknown (KAIT-E123).
+     * Gives the model a tool that changes something, such as placing an order. A call whose outcome is unknown (KAIT-E123)
+     * may have taken effect: ask the other system before you repeat it.
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     *
+     * [allow] is required and runs before every call: a [ToolDecision.Deny], or an exception it throws, stops the call
+     * and the handler never runs. [idempotencyKey] is required: a function deriving a stable key from the input and
+     * context, or, with the overload that takes `repeat`, [WriteRepeat.NewWrite]. Never put a request, message or run
+     * id in the key: the same write asked again in a new request then runs twice. The handler always receives the
+     * input, the run context, and the call's idempotency key, to pass on to the system it writes to: the derived key,
+     * the same on every [ToolRetryPolicy.Transient] attempt. There is no handler shape without the key; write `{ input,
+     * context, _ -> }` only where the other system cannot take one. Defaults: [retry] [ToolRetryPolicy.Never], and
+     * [parallel] false, so each write runs alone. [timeout] bounds each run of this tool's handler in place of the
+     * agent's `toolCallTimeout`, which null leaves in force: 1 millisecond to 24 hours (else KAIT-E216). A run that
+     * goes over may have landed, so it is repeated only under [ToolRetryPolicy.Transient], with the same key, and
+     * otherwise ends unknown (KAIT-E123).
      *
      * [allow] may suspend, for example to ask a person, within the run's timeout. The tool's own check runs first, then
      * each `restrictTools` rule, all before any `wrapToolCall` middleware. The model reads a denial as
@@ -867,9 +870,11 @@ public class ToolsBuilder<C> public constructor() {
 
     /**
      * Registers a write tool with no idempotency key derived from the call: [repeat] is [WriteRepeat.NewWrite], so a
-     * repeated call reaches the other system as a new write. Otherwise as the [writeTool] with an `idempotencyKey`;
-     * the handler receives the call's operation id as its key, and a [ToolRetryPolicy.Transient] [retry] throws
-     * [KaitConfigurationException] (KAIT-E209), since a retry could repeat the write.
+     * repeated call is a new write, also after a call whose outcome is unknown (KAIT-E123).
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     * Otherwise as the [writeTool] with an `idempotencyKey`; the handler receives the call's operation id as its key, and
+     * a [ToolRetryPolicy.Transient] [retry] throws [KaitConfigurationException] (KAIT-E209), since a retry could repeat
+     * the write.
      */
     @OptIn(ExperimentalSerializationApi::class)
     public inline fun <reified Input> writeTool(
@@ -887,11 +892,14 @@ public class ToolsBuilder<C> public constructor() {
 
     /**
      * Experimental: registers a write tool that runs only after a person approved exactly the call, as [approval]
-     * declares (see [requireApproval]); otherwise as the [writeTool] without it. An agent with such a tool needs an
-     * execution store (`executionStore` in `createAgent { }`), and only `start`, `resume` and `streamTurn` run it:
-     * `invoke` and `stream` fail with KAIT-E135 before any tool of the step runs, and so does a run scope's tool port,
-     * where `callAfterApproval` calls it. [allow] runs before the approval is requested and again before the call runs.
-     * A null [approval] asks no one: the tool is then the [writeTool] without one, so a function that registers tools can
+     * declares (see [requireApproval]). A call whose outcome is unknown (KAIT-E123) may have taken effect.
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     *
+     * Otherwise as the [writeTool] without an approval. An agent with such a tool needs an execution store
+     * (`executionStore` in `createAgent { }`), and only `start`, `resume` and `streamTurn` run it: `invoke` and
+     * `stream` fail with KAIT-E135 before any tool of the step runs, and so does a run scope's tool port, where
+     * `callAfterApproval` calls it. [allow] runs before the approval is requested and again before the call runs. A
+     * null [approval] asks no one: the tool is then the [writeTool] without one, so a function that registers tools can
      * hand on the approval, or the null, that its caller gave it.
      */
     @OptIn(ExperimentalSerializationApi::class)
@@ -913,7 +921,9 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     /**
-     * Experimental: the [writeTool] with an approval, for a write with no idempotency key derived from the call:
+     * Experimental: the [writeTool] with an approval, for a write with no idempotency key derived from the call. A call
+     * whose outcome is unknown (KAIT-E123) may have taken effect.
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
      * [repeat] is [WriteRepeat.NewWrite], as in the [writeTool] that takes `repeat`. A null [approval] asks no one.
      */
     @OptIn(ExperimentalSerializationApi::class)
@@ -935,8 +945,11 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     /**
-     * Experimental: the [writeTool] whose calls count toward [limits] over every run, each from [limitTotal]: a call that
-     * would go over one is refused with its text and the handler never runs. With an [approval], a person is asked for a
+     * Experimental: the [writeTool] whose calls count toward [limits] over every run, each from [limitTotal]. A call whose
+     * outcome is unknown (KAIT-E123) may have taken effect and keeps its amount held.
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     *
+     * A call that would go over a limit is refused and the handler never runs. With an [approval], a person is asked for a
      * call that would go over, whatever its `onlyWhen` says, and may let it through. An agent with such a tool needs an
      * execution store, and only `start`, `resume` and `streamTurn` run it, and `callAfterApproval` in a run scope:
      * anywhere else it fails with KAIT-E248 before the handler.
@@ -960,7 +973,11 @@ public class ToolsBuilder<C> public constructor() {
         ) { input, context, key -> ToolContent(handler(input, context, key)) }
     }
 
-    /** Experimental: the [writeTool] with [limits] for a write that takes [repeat] in place of an idempotency key function. */
+    /**
+     * Experimental: the [writeTool] with [limits] for a write that takes [repeat] in place of an idempotency key function. A
+     * call whose outcome is unknown (KAIT-E123) may have taken effect.
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     */
     @OptIn(ExperimentalSerializationApi::class)
     @ExperimentalKaitApi
     public inline fun <reified Input> writeTool(
@@ -982,7 +999,10 @@ public class ToolsBuilder<C> public constructor() {
 
     /**
      * Experimental: a limit on what a tool's calls come to over every run, in every process on one execution store, for
-     * `writeTool(..., limits = ...)`. At most 100.00 refunded for a customer in a day:
+     * `writeTool(..., limits = ...)`.
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     *
+     * At most 100.00 refunded for a customer in a day:
      *
      * ```
      * limits = listOf(
@@ -999,10 +1019,15 @@ public class ToolsBuilder<C> public constructor() {
      * The amount is held when the call starts, in the same store transaction, so of two calls that together go over the
      * limit one is refused, in one reply or in two processes. A call that completed keeps its amount in the total; one
      * that failed or was refused gives it back; one whose outcome is unknown holds it until the write is reconciled. An
-     * approver's changed arguments are counted, not the model's. The model reads [because] when a call is refused for this
-     * limit, and an approver when a call would go over it; null is a text that names the amount and [max]. No text holds
-     * the key. A [max] out of range is KAIT-E216; a key that is blank, over 512 characters or the same for two limits of
-     * one call refuses the call (KAIT-E250).
+     * approver's changed arguments are counted, not the model's.
+     *
+     * When a call is refused for this limit, the model reads that it did not run, its amount and [max], and that it must
+     * not split the amount. An approver reads the amount, [max] and what earlier calls took. [because] stands after either
+     * text, as "The limit says: ...", and replaces neither. Write the rule and what to do instead, not what one customer
+     * had: it is read for every call over the limit. No text holds the key.
+     *
+     * A [max] out of range is KAIT-E216; a key that is blank, over 512 characters or the same for two limits of one call
+     * refuses the call (KAIT-E250).
      */
     @ExperimentalKaitApi
     public fun <Input> limitTotal(
@@ -1014,7 +1039,10 @@ public class ToolsBuilder<C> public constructor() {
 
     /**
      * Experimental: [writeTool] whose handler returns a value: a `String` or a [ToolContent] as it is, any other [Output]
-     * as its JSON, so it must be `@Serializable`. Name both types, `writeTool<In, Out>(...)`. [approval] and [limits] are
+     * as its JSON. A call whose outcome is unknown (KAIT-E123) may have taken effect.
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     *
+     * [Output] must be `@Serializable`. Name both types, `writeTool<In, Out>(...)`. [approval] and [limits] are
      * those of the [writeTool]s that take them; null asks no one and an empty list counts nothing.
      */
     @OptIn(ExperimentalSerializationApi::class)
@@ -1038,7 +1066,11 @@ public class ToolsBuilder<C> public constructor() {
         ) { input, context, key -> toolContentOf(output, handler(input, context, key)) }
     }
 
-    /** Experimental: the [writeTool] above for a write that takes [repeat] in place of an idempotency key function. */
+    /**
+     * Experimental: the [writeTool] above for a write that takes [repeat] in place of an idempotency key function. A call
+     * whose outcome is unknown (KAIT-E123) may have taken effect.
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     */
     @OptIn(ExperimentalSerializationApi::class)
     @ExperimentalKaitApi
     @JvmName("writeToolValue")
@@ -1061,9 +1093,11 @@ public class ToolsBuilder<C> public constructor() {
     }
 
     /**
-     * Experimental: declares how a write tool's calls are approved, for `writeTool(..., approval = ...)`. Each call is
-     * bound to the [principal] it acts for, the [tenant] it acts in and the [domainVersion] of the business object it
-     * is about (a quote, an order revision), all derived from the call's input and the run context, besides its run,
+     * Experimental: declares how a write tool's calls are approved, for `writeTool(..., approval = ...)`.
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     *
+     * Each call is bound to the [principal] it acts for, the [tenant] it acts in and the [domainVersion] of the business
+     * object it is about (a quote, an order revision), all derived from the call's input and the run context, besides its run,
      * tool call, tool and arguments: an approval of any other binding is never used. [approvers] decides who may
      * decide: it gets the pending approval, its binding included, and the decider's principal, and is asked when a
      * decision is recorded through `resume` and again where the tool's handler is called. A requested approval can be
@@ -1086,7 +1120,10 @@ public class ToolsBuilder<C> public constructor() {
 
     /**
      * Experimental: [requireApproval] where, with [editable], an approver may approve a call with other arguments than
-     * the model's. They must decode as the tool's input, or the decision is refused with KAIT-E140 and nothing is
+     * the model's.
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     *
+     * The arguments must decode as the tool's input, or the decision is refused with KAIT-E140 and nothing is
      * recorded, and they must keep the call's principal, tenant and domain version, or the call is refused where it
      * runs. The call then runs with them, gated again, under an approval of exactly them, and the model reads with
      * its result that the approver changed them.
@@ -1105,7 +1142,10 @@ public class ToolsBuilder<C> public constructor() {
 
     /**
      * Experimental: [requireApproval] that asks a person only for the calls [onlyWhen] is true for, such as a refund over
-     * a limit. A turn asks it once per call, after the tool's `allow` let the call through and before the turn pauses,
+     * a limit.
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     *
+     * A turn asks the condition once per call, after the tool's `allow` let the call through and before the turn pauses,
      * and keeps the answer with the step: a resume, in this process or another, never asks it again for that call. A
      * call it is false for runs without an approval, as any other write of the turn.
      *
@@ -1135,6 +1175,7 @@ public class ToolsBuilder<C> public constructor() {
     /**
      * Experimental: [requireApproval] for a limit on a whole turn, such as refunds of more than 100 in total: [onlyWhen]
      * and [because] also get `earlier`, the inputs of the turn's earlier calls of this tool, oldest first.
+     * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
      *
      * ```
      * requireApproval(

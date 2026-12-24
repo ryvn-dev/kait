@@ -5,6 +5,8 @@ package dev.ryvn.kait.store.jdbc
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.LimitTotal
 import dev.ryvn.kait.Message
+import dev.ryvn.kait.RunSnapshot
+import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.VersionedConversation
 import dev.ryvn.kait.Turn.Stopped as StoppedTurn
@@ -47,6 +49,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.Timeout
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertContains
@@ -441,6 +444,23 @@ abstract class TwoVersionTest {
         assertEquals("KAIT-E217", refused.text("refused"), "$refused")
         assertEquals(emptyList(), next.arrivals(), "refused before its model was asked")
         assertEquals(said, conversations.load("conversation-${next.run}").messages, "and left as it was")
+    }
+
+    @Test
+    fun theQueryOfTheUpgradePageCountsOpenTurnsByTheirFormat(): Unit = runBlocking {
+        val page = File("../docs/compatibility.md").readText().substringAfter("### Open turns by format")
+        val sql = Regex("```sql\n(.*?);\n```", RegexOption.DOT_MATCHES_ALL).findAll(page).map { it.groupValues[1] }.elementAt(dialect.ordinal)
+        fun open(): Map<String?, Int> =
+            storage.database.rows(sql.replace("kait_", storage.database.prefix)).associate { (format, turns) -> format to turns!!.toInt() }
+        val before = open()
+
+        Turn(Errand.Payment).pausedBy(Released)
+        Turn(Errand.DelegatedPayment).pausedBy(Current)
+        val finished = Turn(Errand.Payment)
+        finished.does(Current, "resume", "approve" to finished.pausedBy(Released))
+        store().saveRun("counted-without-a-turn", RunStatus.Running, JsonObject(emptyMap()), RunSnapshot.NO_VERSION)
+
+        assertEquals(mapOf(null to 1, "5" to 1, "6" to 2), open().mapValues { (format, turns) -> turns - (before[format] ?: 0) }.filterValues { it > 0 })
     }
 
     @Test
