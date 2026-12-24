@@ -20,14 +20,14 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 222 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions, what a client is sent of a tool's content and the next call read back | `kait-mcp/src/test` | 105 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts | `kait-test/src/test` | 174 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 183 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 187 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 65 |
 | M | SQL tools: a connection that cannot write, limits on rows, characters and time, paging, tool descriptions, the tools' contract | `kait-tools-sql/src/test` | 38 |
 | N | Strategies: `readChildren` keeps all, the first n or at least n; failures, timeouts and cancelled branches; writes refused; stops between the stored rows; refused calls; two workers without a lease, and one of them told that the run moved on while a branch of its own never answers. Each case on the in-memory store, SQLite and PostgreSQL (`ReadChildrenCases`, 25 cases, 75 runs); two workers of one process that begin together | `kait-strategies/src/test` | 26 |
 | O | Uploaded sheets: what a CSV field or a workbook cell becomes, limits on size, rows, characters and time, damaged and protected files, the import into SQLite and what a reader sees during it, the tools' contract | `kait-tools-sheets/src/test` | 74 |
 | P | Text of a PDF: one part for each page, pages without text, damaged and protected files, limits on size, memory and time, the report on unread pages inside the caller's scope | `kait-rag-pdf/src/test` | 50 |
-| Q | Code tool: the exact `docker` commands, what a start and a run refuse, the returned tar, stored results, the sweep of leftovers, the tool's contract, the returned files kept for the run when no `onFile` is passed, against a fake `docker` command; what a program reaches in a real container, skipped without a daemon | `kait-tools-code/src/test` | 89 |
+| Q | Code tool: the exact `docker` commands, what a start and a run refuse, the returned tar, stored results, the sweep of leftovers, the tool's contract, the returned files kept for the run when no `onFile` is passed, the data chat of `examples/sheet-chat` with a chart as a file of the answer, before and after a restart (`SheetChartTest`), against a fake `docker` command; what a program reaches in a real container, skipped without a daemon | `kait-tools-code/src/test` | 91 |
 | R | File stores: the part's JSON form with and without `run`; the nine rules of a file store (`FileStoreContract`, 13 cases) on the in-memory store, SQLite, PostgreSQL and the object storage example; the in-memory limit; rows of 1 MiB; a connection lost before each statement of a save and at its commit; a file deleted while it is read; `createSchema` and `migrateSchema` of the execution store make the tables, and neither does beside a later version's; which file store an agent uses, with a store compiled against the released version refused at its first file (KAIT-E247); the in-memory execution store's own files when a run finishes and when it is evicted; `deleteFinishedRuns` with a stop between a run's rows and its file rows; the released version on a database with the file tables (`TwoVersionTest`); a tool that hands a file over (`toolFile` with a path, a stream and bytes, each limit, a path that changes while it is saved, outside a handler), the line the model reads and a long text beside a file, `AgentResult.files` and the owner rule of `openFile`, a child agent's file, `deleteUnnamedFiles` on runs that are gone, finished and unfinished and beside running turns, a stop while a file is saved, before and after the step end and at every store point of a turn with files, a stop between `deleteFinishedRuns` and `deleteUnnamedFiles`, the schema text applied by hand, the two limits of a run after another agent resumed it, and the guide's programs (`ToolFileTest`, `FileLifeTest`, `ReleasedStoreFileTest`, `FilesGuideTest`) | `kait-api/src/test`, `kait-test/src/main`, `kait-core/src/test`, `kait-store-jdbc/src/test`, `examples/doc-snippets/src/test`, `gradle/released-version| 89 |
 | S | Index in a LangChain4j store: the whole scope as a filter on every read, a store that drops or refuses the filter, two tenants, a store that something else filled, metadata of another type, the window of a cursor, replacing and deleting, failures and cancellation; `PassageSearchContract` on the in-memory store of LangChain4j, no other store | `kait-rag-langchain4j/src/test` | 26 |
 
@@ -38,7 +38,7 @@ Two contracts run in both `kait-core` and `kait-store-jdbc`: the run lease contr
 tests), and the run record contract, `gradle/run-records-contract` (72 tests: 18 on the store, 47 on the agent's own
 events and 7 on what a store keeps beside a step's payload). The correctness report tool, `gradle/correctness-report`,
 has 44 tests of its own, 14 of them on the documentation checks and 12 on the API text. The whole tree outside `proofs/`
-holds 3783 `@Test` annotations.
+holds 3789 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
@@ -640,7 +640,9 @@ maintainer decision before it becomes a fix, and the test flips when the behavio
   and the one for a rootless or user-namespace daemon did not run, because that daemon had neither. Not run: rootless,
   user namespaces, `runsc`, Docker Desktop on macOS and Windows, cgroup v1, other container engines.
   `programThatWritesIntoTheWrappersStreamMeetsTheSameBound` has changed since that run and has not run on a daemon in
-  its new form.
+  its new form. `DockerSheetChartTest` (`examples/sheet-chat`), a chart drawn from an uploaded file's database, and the
+  form of `DockerChartTest` that reads the chart with `openFile` were written after that run and have not run on a
+  daemon.
 - PostgreSQL store contracts are assumption-skipped without `KAIT_TEST_POSTGRES_URL`, in `preflight` and in the Docker
   gates of RELEASING.md step 3, so a green local run says nothing about them. `preflight` ends with a line that says how
   many were skipped and that `requirePostgresSuite` is required before a release. The Central upload runs them first

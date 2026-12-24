@@ -6,9 +6,9 @@ import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openFile
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
-import dev.ryvn.kait.tools.code.CodeFile
 import dev.ryvn.kait.tools.code.CodeSandbox
 import dev.ryvn.kait.tools.code.codeTools
 import kotlinx.serialization.json.buildJsonObject
@@ -16,7 +16,6 @@ import kotlinx.serialization.json.put
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
-import kotlin.io.path.copyTo
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeBytes
 import kotlin.time.Duration.Companion.seconds
@@ -52,12 +51,12 @@ val PLOT_PROGRAM = """
 fun chartSandbox(results: Path = Path.of(System.getProperty("java.io.tmpdir"), "kait-code-chart")): CodeSandbox =
     CodeSandbox.docker(image = CHART_IMAGE, timeout = 60.seconds, results = results)
 
-/** An agent whose programs find [sheet] in `/work/in`; each file they return goes to [onFile]. */
-fun chartAgent(chatModel: ChatModel, sandbox: CodeSandbox, sheet: Path, onFile: suspend (CodeFile) -> Unit): SimpleAgent = createAgent {
+/** An agent whose programs find [sheet] in `/work/in`; each file a program returns is kept for the run and is in the answer's `files`. */
+fun chartAgent(chatModel: ChatModel, sandbox: CodeSandbox, sheet: Path): SimpleAgent = createAgent {
     model = chatModel
     systemPrompt = "You turn the CSV file in /work/in into a chart with matplotlib. Write the chart to /work/out as a PNG."
     tools {
-        codeTools(sandbox, onFile = { _, file -> onFile(file) }) { listOf(sheet) }
+        codeTools(sandbox) { listOf(sheet) }
     }
 }
 
@@ -77,11 +76,14 @@ suspend fun main() {
     val directory = Files.createTempDirectory("code-chart")
     val charts = directory.resolve("charts").createDirectories()
     chartSandbox().use { sandbox ->
-        val agent = chartAgent(scriptedModel(), sandbox, sampleSheet(directory)) { file ->
+        val agent = chartAgent(scriptedModel(), sandbox, sampleSheet(directory))
+        val answer = agent.invoke("Chart the sales of each region.")
+        for (file in answer.files) {
             // The name comes from the program, reduced by the module to letters, digits and `._-`.
-            val chart = file.path.copyTo(charts.resolve(file.name), REPLACE_EXISTING)
-            println("${file.mediaType}, ${file.size} bytes: $chart")
+            val chart = charts.resolve(file.name)
+            agent.openFile(answer.runId, file.id)?.use { Files.copy(it, chart, REPLACE_EXISTING) }
+            println("${file.mediaType}, ${file.bytes} bytes: $chart")
         }
-        println(agent.invoke("Chart the sales of each region.").text)
+        println(answer.text)
     }
 }

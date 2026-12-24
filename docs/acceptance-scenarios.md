@@ -98,6 +98,24 @@ committed before they run.
 Passes: the experimental external-tool factory accepts an external JSON schema, and kait-mcp compiles against `kait-api`
 alone, without friend access to kait-core.
 
+## Two application scenarios
+
+Beside the twelve, two applications are built from the tool modules and tested as a whole. Each row says what a test
+shows today; a test with a fake stands in where a gate has no daemon or no model.
+
+| | Scenario | Tests | State today |
+|---|---|---|---|
+| A | A user uploads a workbook; it is stored; the assistant answers questions with read-only SQL it writes, and returns a chart drawn by code it writes. A restart loses nothing that was reported done. | `SheetChatTest`, `SheetChatRestartTest` (`examples/sheet-chat`), `SheetChartTest` (kait-tools-code) | Passes with a scripted model. The chart step runs against a fake `docker` command; `DockerSheetChartTest` draws a real chart and no gate runs it. |
+| B | A user uploads a PDF of 400 pages and asks 30 questions in one conversation; every answer names the page it came from. | `PdfChatTest`, `LongPdfChatTest` (`examples/pdf-chat`) | See below. |
+
+### Scenario A
+
+The upload is imported into SQLite before any agent runs. The model's SELECT runs on a read-only connection. The chart
+program runs in a container on a copy of the same database, and its PNG is a file of the answer, read with `openFile`
+by the turn's owner. A second set of objects over the same directory and database finds the upload, answers a question
+from its rows and opens the chart of the earlier answer; an import cut before `store` returned is not in use, also when
+the process was killed. Not shown: a machine that loses power, and what a real model writes.
+
 ## Run the tests
 
 To run the module tests, use `./gradlew test`. To run scenario 12 against the published artifacts, use

@@ -1,7 +1,8 @@
 # Code chart example
 
 Rows in, chart out. The model writes a Python program that plots `sales.csv`, `run_python` from `kait-tools-code` runs
-it in a new Linux container without a network, and the PNG comes back through `onFile` and is written to a directory.
+it in a new Linux container without a network, and the PNG comes back as a file of the answer: `AgentResult.files`
+names it, `openFile` reads it, and `main` writes it to a directory.
 
 It needs a Docker daemon and an image with a plotting library. Build the image once, from the repository root (this step
 uses the network):
@@ -26,6 +27,8 @@ image it stops at the start and names what is missing; nothing is pulled.
 - The [`Dockerfile`](Dockerfile) is the default image plus one library. Add the libraries your programs need, and no
   secret: a program can read everything in its image.
 - `files` hands the program copies, in `/work/in`. Give it only what the caller may see.
+- `codeTools` is given no `onFile`, so each file of a program that succeeded is kept for the run with `toolFile`; the
+  [files guide](../../docs/guide/files.md) says how long and where.
 - The chart was written by the program. Its media type comes from its first bytes, not from its name; treat it as data
   from a stranger before you show it to anyone.
 - The kernel is shared with your machine, so a container is a weaker boundary than a virtual machine.

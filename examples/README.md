@@ -44,6 +44,8 @@ models are always scripted.
   `0.2.0-alpha.2`.
 - [`sheet-chat`](sheet-chat) — questions about a workbook or CSV file a user
   uploaded: imported into SQLite, then read with SELECTs the model writes.
+  With a Docker daemon it also draws a chart, which comes back as a file
+  of the answer; uploads and charts are there after a restart.
 - [`child-agent`](child-agent) — a shop agent hands a reservation to a
   warehouse agent, whose API key expires after the write; the turn
   resumes and reserves once.
@@ -58,8 +60,8 @@ models are always scripted.
   two demo principals, no authentication of its own.
 - [`code-chart`](code-chart) — rows in a CSV file become a chart: the
   scripted model writes a plotting program, it runs in a Docker container
-  with the experimental `kait-tools-code`, and the PNG comes back through
-  `onFile`. Needs a Docker daemon and the image built from the example's
+  with the experimental `kait-tools-code`, and the PNG comes back as a
+  file of the answer. Needs a Docker daemon and the image built from the example's
   Dockerfile.
 
 Run one from the repository root:

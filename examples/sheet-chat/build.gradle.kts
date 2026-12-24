@@ -24,6 +24,8 @@ dependencies {
     implementation(project(":kait-test"))
     implementation(project(":kait-tools-sheets"))
     implementation(project(":kait-tools-sql"))
+    implementation(project(":kait-tools-code"))
+    implementation(project(":kait-store-jdbc"))
     implementation(libs.sqlite.jdbc)
 
     testImplementation(libs.poi.ooxml)

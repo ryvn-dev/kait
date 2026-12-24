@@ -317,6 +317,13 @@ pre-release: the API may change in any 0.x version.
 
 ### Changed
 
+- Examples. `examples/sheet-chat` gains a chart: with a sandbox the
+  model's program reads a copy of the caller's database and the PNG is a
+  file of the answer. Its uploads are now kept on disk alone, so a new
+  process finds every upload that was reported stored, and an import
+  that was cut is not in use. `examples/code-chart` passes no `onFile`
+  any more and reads its chart from `AgentResult.files` with
+  `openFile`.
 - `kaitTools` sends more of a `ToolContent` to an MCP client
   (experimental). An exported tool that returns one page with a next
   call now tells the client there is more: the text ends with the

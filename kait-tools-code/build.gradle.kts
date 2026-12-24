@@ -21,6 +21,11 @@ dependencies {
 
     testImplementation(project(":kait-core"))
     testImplementation(project(":kait-test"))
+    // SheetChartTest runs the data chat of examples/sheet-chat on the fake docker, which only this module's tests have.
+    testImplementation(project(":examples:sheet-chat"))
+    testImplementation(project(":kait-tools-sheets"))
+    testImplementation(project(":kait-store-jdbc"))
+    testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)
 }

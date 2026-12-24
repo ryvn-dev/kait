@@ -48,7 +48,8 @@ class SheetChatTest {
         return fake.requests.last().messages.filterIsInstance<Message.ToolOutput>()
     }
 
-    private fun databases() = stored.toFile().list().orEmpty().toList()
+    /** Every file under the uploads' directory, so a folder a failed import left would show. */
+    private fun databases() = Files.walk(stored).use { all -> all.filter(Files::isRegularFile).map { stored.relativize(it).toString() }.sorted().toList() }
 
     @Test
     fun `an uploaded workbook is stored and answers a question the model writes SQL for`() = runBlocking<Unit> {
