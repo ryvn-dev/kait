@@ -41,6 +41,19 @@ internal fun tar(entries: List<TarEntry>, ended: Boolean = true): ByteArray = By
     if (ended) write(ByteArray(1024))
 }.toByteArray()
 
+/** The header name of every entry of a tar, in order, without the entries that only carry a name or attributes for the next one. */
+internal fun tarNames(bytes: ByteArray): List<String> {
+    val names = mutableListOf<String>()
+    var at = 0
+    while (at + 512 <= bytes.size && bytes[at] != 0.toByte()) {
+        fun text(offset: Int, length: Int) =
+            bytes.copyOfRange(at + offset, at + offset + length).takeWhile { it != 0.toByte() }.toByteArray().decodeToString()
+        if (text(156, 1) !in setOf("x", "g", "L", "K")) names += text(0, 100)
+        at += 512 + (text(124, 12).trim().toInt(8) + 511) / 512 * 512
+    }
+    return names
+}
+
 /** The regular files of a tar the module wrote, in order. */
 internal fun untar(bytes: ByteArray): List<Pair<String, String>> {
     val files = mutableListOf<Pair<String, String>>()

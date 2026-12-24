@@ -238,8 +238,9 @@ These tests depend on where they run:
   container cannot open the stream that leads out of it.
 - The other tests of `kait-tools-code` put a script in the place of the `docker` command and are skipped where there is
   no POSIX `/bin/sh`. `WrapperTest` is skipped where `sh`, `tar`, `timeout` or `python3` is missing, one of its tests where
-  there is no `/dev/full`, and one test of `StartCheckTest`, on a results directory of another user, where the user that
-  runs it cannot give a directory away.
+  there is no `/dev/full`, and one stops before its last checks where the machine's `tar` sends entries of its own
+  beside the files it was given. One test of `StartCheckTest`, on a results directory of another user, is skipped where
+  the user that runs it cannot give a directory away.
 
 ## Not yet covered here
 
