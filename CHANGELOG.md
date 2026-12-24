@@ -58,7 +58,8 @@ What is stored, and in which format:
 - A `when` over a `Turn` without an `else` needs a branch for the new
   case `Turn.Stopped` (experimental).
 - A `ChatModel` of your own that already has a `modelName` property must
-  mark it `override`.
+  mark it `override`, and needs the opt-in to `ExperimentalKaitApi` for
+  that.
 - Code that calls `requireApproval` with `onlyWhen` (experimental)
   compiles as before, and has to be compiled again.
 - An `ExecutionStore` of your own (experimental) keeps compiling. It
@@ -624,7 +625,8 @@ Changed have the rest.
   `wrapModelCall` middleware has passed the request on, and says in
   `offered` which tools the model got when they are not the agent's.
 - A `ChatModel` of your own that already has a `modelName` property must
-  mark it `override`.
+  mark it `override`, and needs the opt-in to `ExperimentalKaitApi` for
+  that.
 - A call of a turn whose approval expired has its refusal stored in its
   step, as a denied one has. Only the turn's own state held it.
 - A timeout of `withDeadline` or of `readChildren` now names that bound and
