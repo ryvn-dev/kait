@@ -48,6 +48,13 @@ abstract class JdbcStepColumnsTest : StepColumnsContract() {
     override fun stepColumns(runId: String): Map<String, List<String?>> =
         rows("SELECT step_id, tool, idempotency_key, outcome FROM ${tablePrefix}steps WHERE run_id = '$runId'").associate { it[0]!! to it.drop(1) }
 
+    override fun stepOutputs(runId: String): Map<String, String?> {
+        for ((payload, output) in rows("SELECT payload, output FROM ${tablePrefix}steps WHERE run_id = '$runId' AND output IS NOT NULL")) {
+            assertFalse(output!! in payload!!, "the payload holds the text its column has")
+        }
+        return rows("SELECT step_id, output FROM ${tablePrefix}steps WHERE run_id = '$runId'").associate { it[0]!! to it[1] }
+    }
+
     @Test
     fun `migrateSchema fills the columns of every step stored before, page after page`() = runBlocking {
         val before = storedSteps(columnStore(), 250)

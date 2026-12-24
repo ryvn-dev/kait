@@ -30,7 +30,7 @@ internal fun stepColumns(record: StepRecord): StepColumns {
         is StepRecord.Completed -> "completed"
         is StepRecord.Failed -> columnText(end.takeIf(::isVersion1), "outcome")?.takeIf { it in saidByTheEnd } ?: "failed"
     }
-    val unstartedCall = record.intent == null && isVersion1(end) && columnText(end, "outcome") != null && columnText(end, "text") != null
+    val unstartedCall = record.intent == null && isCallEnd(end)
     return StepColumns(
         tool = columnText(if (unstartedCall) end else record.intent, "tool"),
         idempotencyKey = columnText(record.intent, "idempotencyKey"),
@@ -39,6 +39,34 @@ internal fun stepColumns(record: StepRecord): StepColumns {
 }
 
 private val saidByTheEnd = setOf("rejected", "cancelled")
+
+/** The end of a tool call as a store keeps it: [payload] without the whole text of a cut output, and that text as [output]. */
+internal class KeptEnd(val payload: JsonElement, val output: String?)
+
+/**
+ * [end] as a store keeps it. The text in its field `full` goes apart, so that reading a run does not bring it; its
+ * length and hash stay, so that the same end recorded again is known by them. Any other payload is kept as it is, and
+ * so is a text with a NUL.
+ */
+internal fun keptEnd(end: JsonElement): KeptEnd {
+    val full = (end as? JsonObject)?.takeIf(::isCallEnd)?.get("full") as? JsonObject
+    val output = columnText(full, "text")
+    if (full == null || output == null || columnText(full, "sha256") == null || "length" !in full) return KeptEnd(end, null)
+    return KeptEnd(JsonObject(end + ("full" to JsonObject(full - "text"))), output)
+}
+
+/** The text left in the field `full` of the end of [record], or null. */
+internal fun textInEnd(record: StepRecord): String? {
+    val end = when (record) {
+        is StepRecord.Started -> null
+        is StepRecord.Completed -> record.result
+        is StepRecord.Failed -> record.error
+    }
+    val text = ((end as? JsonObject)?.takeIf(::isVersion1)?.get("full") as? JsonObject)?.get("text")
+    return (text as? JsonPrimitive)?.takeIf { it.isString }?.content
+}
+
+private fun isCallEnd(end: JsonElement?): Boolean = isVersion1(end) && columnText(end, "outcome") != null && columnText(end, "text") != null
 
 private fun isVersion1(end: JsonElement?): Boolean = (end as? JsonObject)?.get("v") == JsonPrimitive(1)
 

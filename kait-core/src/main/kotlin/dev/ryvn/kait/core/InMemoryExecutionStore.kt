@@ -63,6 +63,9 @@ public class InMemoryExecutionStore(
 
     private class MemoryRun(var snapshot: RunSnapshot) {
         val steps = LinkedHashMap<StepKey, StepRecord>()
+
+        /** The whole text of a cut tool output, by the step whose end it came with. */
+        val outputs = HashMap<StepKey, String>()
         val approvals = LinkedHashMap<String, StoredApproval>()
 
         /** The lease each step was started under, for a leased run. */
@@ -169,13 +172,18 @@ public class InMemoryExecutionStore(
     }
 
     override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
-        changeStep(runId, step, StepChange.Start, intent, expectedVersion)
+        changeStep(runId, step, StepChange.Start, KeptEnd(intent, null), expectedVersion)
 
     override suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long =
-        changeStep(runId, step, StepChange.Complete, result, expectedVersion)
+        changeStep(runId, step, StepChange.Complete, keptEnd(result), expectedVersion)
 
     override suspend fun failStep(runId: String, step: StepKey, error: JsonElement, expectedVersion: Long): Long =
-        changeStep(runId, step, StepChange.Fail, error, expectedVersion)
+        changeStep(runId, step, StepChange.Fail, keptEnd(error), expectedVersion)
+
+    override suspend fun stepOutput(runId: String, step: StepKey): String? = synchronized(runs) {
+        val run = runs[runId] ?: return null
+        run.outputs[step] ?: run.steps[step]?.let(::textInEnd)
+    }
 
     override suspend fun requestApproval(
         runId: String,
@@ -296,8 +304,9 @@ public class InMemoryExecutionStore(
 
     private val listingOrder = compareBy<ApprovalRecord>({ it.expiresAt.toEpochMilli() }, { it.binding.runId }, { it.approvalId })
 
-    private suspend fun changeStep(runId: String, step: StepKey, change: StepChange, payload: JsonElement, expectedVersion: Long): Long {
+    private suspend fun changeStep(runId: String, step: StepKey, change: StepChange, kept: KeptEnd, expectedVersion: Long): Long {
         requireRecordedVersion(expectedVersion)
+        val payload = kept.payload
         val lease = leaseOf(this, runId)
         synchronized(runs) {
             val row = guard(runId, lease)
@@ -329,6 +338,7 @@ public class InMemoryExecutionStore(
                 StepChange.Complete -> StepRecord.Completed(step, existing?.intent, payload, next)
                 StepChange.Fail -> StepRecord.Failed(step, existing?.intent, payload, next)
             }
+            kept.output?.let { run.outputs[step] = it }
             run.snapshot = run.snapshot.withVersion(next)
             val kind = when (change) {
                 StepChange.Start -> "step.started"
@@ -473,6 +483,10 @@ public class InMemoryExecutionStore(
     /** The columns of each step of [runId], in the order the steps changed; empty for a run this store does not have. */
     internal fun stepColumns(runId: String): Map<StepKey, StepColumns> =
         synchronized(runs) { runs[runId]?.steps?.mapValues { (_, record) -> stepColumns(record) }.orEmpty() }
+
+    /** The text kept apart from the end of each step of [runId]; null for a step without one. */
+    internal fun stepOutputs(runId: String): Map<StepKey, String?> =
+        synchronized(runs) { runs[runId]?.let { run -> run.steps.mapValues { (step) -> run.outputs[step] } }.orEmpty() }
 
     /** Test seam: the number and nonce of the last lease of [runId], or null when it has no lease row. */
     internal fun leaseState(runId: String): Pair<Long, String?>? = synchronized(runs) { leases[runId]?.let { it.epoch to it.nonce } }

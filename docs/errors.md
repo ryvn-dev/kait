@@ -703,6 +703,14 @@ nothing was read (`KaitConfigurationException`, experimental).
 `appendRunEvent` gets in `refs.config` with the event, and return the documents in the order the run used them; a store
 that wraps another forwards the call.
 
+### KAIT-E251
+
+An execution store that does not read the whole output of a cut tool result which the store it wraps keeps apart (the
+default `stepOutput`); nothing was returned (`KaitConfigurationException`, experimental).
+
+**What to do:** Forward `stepOutput` to the wrapped store, beside the other calls ([Wrapping a
+store](stores.md#wrapping-a-store)). A store that wraps with `ExecutionStore by inner` forwards it already.
+
 ## The model provider (KAIT-E3xx)
 
 ### KAIT-E301

@@ -260,6 +260,8 @@ public sealed class FaultyStore : ExecutionStore {
 
     override suspend fun loadRun(runId: String): StoredRun? = reading { store.loadRun(runId) }
 
+    override suspend fun stepOutput(runId: String, step: StepKey): String? = reading { store.stepOutput(runId, step) }
+
     override suspend fun listResumableRuns(limit: Int, afterRunId: String?): List<RunSnapshot> =
         reading { store.listResumableRuns(limit, afterRunId) }
 

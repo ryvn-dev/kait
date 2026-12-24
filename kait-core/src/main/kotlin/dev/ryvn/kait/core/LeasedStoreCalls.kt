@@ -74,6 +74,8 @@ internal open class StoreCalls(private val store: ExecutionStore, private val fa
     override suspend fun failStep(runId: String, step: StepKey, error: JsonElement, expectedVersion: Long): Long =
         made { store.failStep(runId, step, error, expectedVersion) }
 
+    override suspend fun stepOutput(runId: String, step: StepKey): String? = made { store.stepOutput(runId, step) }
+
     override suspend fun requestApproval(
         runId: String,
         approvalId: String,

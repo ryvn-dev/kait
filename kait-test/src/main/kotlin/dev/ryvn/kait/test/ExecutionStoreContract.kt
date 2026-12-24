@@ -26,6 +26,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -39,6 +40,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import java.security.MessageDigest
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -836,6 +838,49 @@ public abstract class ExecutionStoreContract {
             next,
         )
         assertEquals(emptyList<RunSnapshot>(), last)
+    }
+
+    @Test
+    public fun `the whole text a tool returned is read by its step, and the same end recorded again changes nothing`(): Unit = runBlocking {
+        val whole = "a line of the timetable\n".repeat(5_000)
+        fun end(text: String) = buildJsonObject {
+            put("v", 1)
+            put("outcome", "completed")
+            put("text", text.take(100))
+            putJsonObject("full") {
+                put("length", text.length)
+                put("sha256", MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) })
+                put("text", text)
+            }
+        }
+        val started = store.startStep(RUN, book, intent, newRun())
+        val booked = store.completeStep(RUN, book, end(whole), started)
+        val failed = store.failStep(RUN, search, end("no $whole"), booked)
+
+        val restarted = openSameStorage(clock)
+        assertEquals(whole, restarted.stepOutput(RUN, book))
+        assertEquals("no $whole", restarted.stepOutput(RUN, search))
+        val steps = restarted.loadRun(RUN)!!.steps.associateBy { it.step }
+        assertEquals(JsonPrimitive(whole.take(100)), ((steps[book] as StepRecord.Completed).result as JsonObject)["text"])
+        assertEquals(JsonPrimitive("no $whole".take(100)), ((steps[search] as StepRecord.Failed).error as JsonObject)["text"])
+
+        assertEquals(booked, restarted.completeStep(RUN, book, end(whole), started))
+        assertEquals(failed, restarted.failStep(RUN, search, end("no $whole"), booked))
+        val other = conflictOf { restarted.completeStep(RUN, book, end(whole + "one more"), failed) }
+        assertEquals(ExecutionConflictReason.StepCompleted, other.reason)
+        assertEquals(whole, restarted.stepOutput(RUN, book))
+    }
+
+    @Test
+    public fun `a step without a whole text, an unknown step and an unknown run have none to read`(): Unit = runBlocking {
+        val started = store.startStep(RUN, book, intent, newRun())
+        assertNull(store.stepOutput(RUN, book))
+        store.completeStep(RUN, book, result, started)
+
+        assertNull(store.stepOutput(RUN, book))
+        assertNull(store.stepOutput(RUN, StepKey("never", 1)))
+        assertNull(store.stepOutput(RUN, StepKey(book.id, book.version + 1)))
+        assertNull(store.stepOutput("never-saved", book))
     }
 
     @Test
