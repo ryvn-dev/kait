@@ -18,6 +18,7 @@ import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolCallRequest
+import dev.ryvn.kait.ToolContent
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.currentCoroutineContext
@@ -48,7 +49,7 @@ internal class ApprovalStep(
     val event: OperationEvent?,
     val result: ToolResult?,
     val atHandler: (suspend (StepStart) -> LeaseDeadline)? = null,
-    val atEnd: (suspend (ToolResult) -> Unit)? = null,
+    val atEnd: (suspend (ToolEnd) -> Unit)? = null,
     val held: HeldApproval? = null,
     val notice: String? = null,
 )
@@ -266,7 +267,7 @@ internal class ApprovalCalls(
         lease: Duration?,
         run: suspend (
             atHandler: suspend (ToolCallRequest, StepStart) -> LeaseDeadline,
-            atEnd: suspend (ToolResult) -> Unit,
+            atEnd: suspend (ToolEnd) -> Unit,
         ) -> ToolResult,
     ): ToolResult {
         val argumentsHash = canonicalArgumentsHash(call.arguments)
@@ -598,13 +599,13 @@ internal class ApprovalCalls(
      * Records in [step] what its call, [sent], ended with, though the call is cancelled meanwhile; an unknown outcome
      * leaves the step started. A run whose limit expired no longer names [sent] once its end is recorded.
      */
-    private suspend fun recordEnd(state: DurableRunState, step: StepKey, sent: RunningWrite, result: ToolResult) {
-        val completed = when (result.outcome) {
+    private suspend fun recordEnd(state: DurableRunState, step: StepKey, sent: RunningWrite, end: ToolEnd) {
+        val completed = when (end.result.outcome) {
             ToolCallOutcome.Completed -> true
             ToolCallOutcome.Failed, ToolCallOutcome.Rejected -> false
             ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled -> return
         }
-        val payload = toolStepPayload(result.outcome, result.text)
+        val payload = toolStepPayload(end)
         recordKnownEnd {
             state.mutex.withLock { if (completed) state.completeStep(step, payload) else state.failStep(step, payload) }
         }
@@ -660,7 +661,7 @@ internal class ApprovalCalls(
 /**
  * Reads the [payload] of a step's end, which the application may have written by hand: [completed], the record's kind,
  * decides success, a failure is Rejected only when it says so in Kait's own shape, and a payload of any other shape is
- * the text.
+ * the text. What stands beside the text in another form than Kait gives it is left out.
  */
 internal fun recordedResult(callId: String, payload: JsonElement, completed: Boolean): ToolResult {
     val fields = (payload as? JsonObject)?.takeIf { (it["v"] as? JsonPrimitive)?.intOrNull == 1 }
@@ -673,7 +674,18 @@ internal fun recordedResult(callId: String, payload: JsonElement, completed: Boo
     val text = (fields?.get("text") as? JsonPrimitive)?.contentOrNull
         ?: (payload as? JsonPrimitive)?.contentOrNull
         ?: payload.toString()
-    return ToolResult(callId, text, isError = outcome != ToolCallOutcome.Completed).withOutcome(outcome)
+    val content = fields?.let { runCatching { contentIn(it, text) }.getOrNull() } ?: ToolContent(text)
+    return ToolResult(callId, "", isError = outcome != ToolCallOutcome.Completed).withContent(content).withOutcome(outcome)
+}
+
+/** What the tool call this record is of ended with, for call [callId]; null while it is started. */
+internal fun StepRecord.toolEnd(callId: String): ToolEnd? {
+    val payload = end ?: return null
+    val full = (payload as? JsonObject)?.takeIf { it.numberField("v") == 1 }?.get("full") as? JsonObject
+    return ToolEnd(
+        recordedResult(callId, payload, completed = this is StepRecord.Completed),
+        full.numberField("length")?.let { FullText(it, full.textField("text")) },
+    )
 }
 
 /**

@@ -55,6 +55,7 @@ internal class ToolPipeline<C>(
     private val onToolError: ((String, Throwable) -> Unit)? = spec.onToolError
     private val toolCallTimeout: Duration? = spec.toolCallTimeout
     private val toolGate = ToolGate(spec.restrictions, approvals)
+    private val outputLimit = ToolOutputLimit(limit = null, readable = false)
 
     /**
      * One call of [tool] past its first checks: what the gate and the approval runtime settle, read when its handler
@@ -86,10 +87,13 @@ internal class ToolPipeline<C>(
         /** Gives what the model reads for a handler that failed or was denied, also when the call throws instead. */
         @Volatile
         var failed: (() -> ToolResult)? = null
-        var atEnd: (suspend (ToolResult) -> Unit)? = null
+        var atEnd: (suspend (ToolEnd) -> Unit)? = null
 
         /** Records the end of a call that has a step of its own in that step; null for any other call. */
-        val stepEnd: (suspend (ToolResult) -> Unit)? get() = atEnd ?: input.onEnd
+        val stepEnd: (suspend (ToolEnd) -> Unit)? get() = atEnd ?: input.onEnd
+
+        /** The end a step took of this call; null while none has. */
+        var kept: ToolEnd? = null
 
         /** Whether the start of the call's handler was recorded in a step of its own, as an approved read's is too. */
         val stepStarted: Boolean get() = starts.get() == true && stepEnd != null
@@ -110,12 +114,14 @@ internal class ToolPipeline<C>(
     /**
      * What a call came to: the [answer] of its middleware, or the [failure] it threw. A call refused before it reached its
      * middleware has the [refusal], which their rejection hooks are told of, and one that [waits] for a person is not over.
+     * [full] is the text of an answer that the output limit cut.
      */
     private class CallEnd(
         val answer: ToolResult?,
         val failure: Throwable? = null,
         val refusal: KaitException? = null,
         val waits: Boolean = false,
+        val full: FullText? = null,
     )
 
     /** Reports a tool call whose failure the model reads: the hook, or else one WARN line unless [logged] already. */
@@ -131,21 +137,18 @@ internal class ToolPipeline<C>(
         val recorder = (currentCoroutineContext()[KaitRun] as? LoopRun)?.recorder
         val known = toolsByName[call.name]
         if (call.argumentsError != null || known == null) {
-            recordRefused(call, input.recordSource, input.position, if (call.argumentsError != null) "arguments" else "unknownTool")
-            if (input.origin is ToolCallOrigin.Loop) keepRefused(call, input.position)
-        }
-        if (call.argumentsError != null) {
-            return toolError(
-                call,
+            val message = if (call.argumentsError == null) {
+                unknownTool(call.name, input.visible?.filter { it in toolsByName })
+            } else {
                 "Arguments for tool '${call.name}' were not valid JSON " +
                     "(${call.argumentsError}), so the tool was not executed. " +
-                    "Call the tool again with arguments matching its schema.",
-                input.emit,
-                input.throwsErrors,
-            )
+                    "Call the tool again with arguments matching its schema."
+            }
+            recordRefused(call, input.recordSource, input.position, if (call.argumentsError != null) "arguments" else "unknownTool")
+            if (input.origin is ToolCallOrigin.Loop) keepRefused(call, input.position, message)
+            return toolError(call, message, input.emit, input.throwsErrors)
         }
-        val tool = known
-            ?: return toolError(call, unknownTool(call.name, input.visible?.filter { it in toolsByName }), input.emit, input.throwsErrors)
+        val tool: Tool = known
         input.emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
         val delegation = input.dispatch as? ToolDispatch.Child
         val trace = when {
@@ -536,13 +539,14 @@ internal class ToolPipeline<C>(
     }
 
     /**
-     * Ends a call that came to [end]: stores how it ended, settles it with what the store said, tells everyone by copying
+     * Ends a call that [came] to an end: stores how it ended, settles it with what the store said, tells everyone by copying
      * the settlement, and returns its result or throws what it failed with. A failure to tell never changes a settlement.
      * Nobody is told of a call to a child agent that has not ended, or of a call that did not start here because another
      * worker moved the run on: that worker tells how it ends.
      */
-    private suspend fun finish(frame: CallFrame<C>, request: ToolCallRequest, end: CallEnd): ToolResult {
+    private suspend fun finish(frame: CallFrame<C>, request: ToolCallRequest, came: CallEnd): ToolResult {
         val call = frame.input.call
+        val end = asRead(frame, came)
         if (frame.movedOn && frame.executed.get() == null) {
             currentCoroutineContext().ensureActive()
             end.failure?.let { throw it }
@@ -567,6 +571,17 @@ internal class ToolPipeline<C>(
     }
 
     /**
+     * [end] with its answer as the model reads it. Only what a tool or the middleware around it answered to a call of the
+     * model is fitted: a refusal, a child agent's answer and a call of a run scope's port are given as they are.
+     */
+    private fun asRead(frame: CallFrame<C>, end: CallEnd): CallEnd {
+        val input = frame.input
+        val at = input.position?.takeIf { input.origin is ToolCallOrigin.Loop && input.dispatch !is ToolDispatch.Child } ?: return end
+        val answer = end.answer?.takeIf { frame.approved != null } ?: return end
+        return outputLimit.fit(answer, at).let { CallEnd(it.result, end.failure, end.refusal, end.waits, it.full) }
+    }
+
+    /**
      * Keeps for the turn how a call of the model's reply ended. One the approval runtime answered from the call's step or
      * from what its approver said is not kept here: its step says how it ended.
      */
@@ -586,17 +601,20 @@ internal class ToolPipeline<C>(
                 at, input.call.id, input.call.name, writes, settled.outcome, settled.handler, settled.stored, answered,
                 key = sent?.idempotencyKey?.takeIf { writes },
                 arguments = sent?.arguments?.takeIf { writes && settled.handler != HandlerEnd.NotCalled },
+                kept = frame.kept?.holdsMore == true,
+                end = if (settled.failure == null) ToolEnd(settled.result(input.call.id), end.full) else frame.kept,
             ),
         )
     }
 
-    /** Keeps for the turn that [call] was refused before anything was asked about it. */
-    private suspend fun keepRefused(call: ToolCall, position: CallPosition?) {
+    /** Keeps for the turn that [call] was refused with [message] before anything was asked about it. */
+    private suspend fun keepRefused(call: ToolCall, position: CallPosition?, message: String) {
         val run = currentCoroutineContext()[KaitRun] as? LoopRun ?: return
         run.calls.settled(
             SettledCall(
                 position ?: return, call.id, call.name, toolsByName[call.name]?.writes == true, ToolCallOutcome.Rejected, HandlerEnd.NotCalled,
                 if (run.recorder == null) StoredEnd.NoStore else StoredEnd.NothingToStore, AnsweredBy.Nobody,
+                end = ToolEnd(refusedResult(call, message)),
             ),
         )
     }
@@ -657,7 +675,8 @@ internal class ToolPipeline<C>(
         }
         if (hasStep && ends) {
             val unstored = if (end.failure == null) {
-                failureOf { frame.stepEnd?.invoke(known.result(frame.input.call.id)) }
+                val inStep = ToolEnd(known.result(frame.input.call.id), end.full)
+                failureOf { frame.stepEnd?.invoke(inStep).also { frame.kept = inStep } }
             } else {
                 closeStep(frame, known.outcome, end.failure)
             }
@@ -698,7 +717,10 @@ internal class ToolPipeline<C>(
             val result = frame.returned?.takeIf { it.outcome == outcome } ?: frame.failed?.invoke()
                 ?: if (frame.tool.writes) return failure else ToolResult(call.id, toolErrorText(call.name, failure))
             val kept = result.withIsError(outcome != ToolCallOutcome.Completed).withOutcome(outcome)
-            frame.stepEnd?.invoke(frame.notice?.let { kept.withText(it + kept.text) } ?: kept)
+            val read = asRead(frame, CallEnd(frame.notice?.let { kept.withText(it + kept.text) } ?: kept))
+            val inStep = ToolEnd(read.answer!!, read.full)
+            frame.stepEnd?.invoke(inStep)
+            frame.kept = inStep
         }
     }
 
@@ -804,7 +826,7 @@ internal class ToolPipeline<C>(
         reason: String? = null,
     ): ToolResult {
         recordRefused(call, "call:$operationId", position, reason)
-        keepRefused(call, position)
+        keepRefused(call, position, message)
         return toolError(call, message, emit, throwOnToolError)
     }
 
@@ -822,13 +844,15 @@ internal class ToolPipeline<C>(
         emit: (suspend (AgentEvent) -> Unit)?,
         throwErrors: Boolean,
     ): ToolResult {
-        val outcome = ToolOperation().end(OperationEvent.Refused)
-        val refused = ToolResult(call.id, "Error: $message", isError = true).withOutcome(outcome)
+        val refused = refusedResult(call, message)
         emit?.invoke(AgentEvent.ToolStarted(call.id, call.name, call.arguments))
         emit?.invoke(AgentEvent.ToolFinished(call.id, call.name, refused.text, refused.isError, refused.outcome))
         if (throwErrors) throw ToolException(call.name, message)
         return refused
     }
+
+    private fun refusedResult(call: ToolCall, message: String): ToolResult =
+        ToolResult(call.id, "Error: $message", isError = true).withOutcome(ToolOperation().end(OperationEvent.Refused))
 }
 
 /**

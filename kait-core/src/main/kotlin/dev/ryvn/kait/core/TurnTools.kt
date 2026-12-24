@@ -267,6 +267,7 @@ internal class TurnTools<C>(
         calls.noted(
             SettledCall(
                 at, call.id, call.name, writes = true, done.result.outcome, HandlerEnd.NotCalled, StoredEnd.Stored, AnsweredBy.Nobody,
+                end = ToolEnd(done.result.withToolCallId(call.id)),
             ),
         )
     }

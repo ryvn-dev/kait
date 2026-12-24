@@ -318,7 +318,7 @@ internal class RunLoop<C>(
                         text = toolResult.text,
                         isError = toolResult.isError,
                         toolName = call.name,
-                    ),
+                    ).withParts(toolResult.content.parts),
                 )
             }
         }
@@ -344,7 +344,10 @@ internal class RunLoop<C>(
                 messages.restore(progress.messages, progress.messageIds, progress.discarded)
                 step = progress.step
                 reasksUsed = progress.reasksUsed
-                progress.settled.forEach(ends::settled)
+                // A call whose step holds more than its message is told as its step has it.
+                val steps = session?.durable?.takeIf { progress.settled.any { it.kept } }
+                    ?.let { durable -> durable.mutex.withLock { durable.loadOrCreate() } }
+                progress.settledWithEnds(steps, resumed?.results.orEmpty()).forEach(ends::settled)
                 progress.children.forEach(ends::handedOver)
                 keptToolCalls += progress.keptToolCalls
                 completedToolCalls += keptToolCalls

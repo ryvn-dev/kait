@@ -36,8 +36,11 @@ internal data class CallPosition(val step: Int, val index: Int)
 
 /** How a call that passed the gate reaches its handler. */
 internal sealed interface ToolDispatch {
-    /** Straight to the handler. */
-    data object Direct : ToolDispatch
+    /**
+     * Straight to the handler. For a call of a turn, [keep] records the end of a read whose message alone would lose some
+     * of what it returned, in a step that has no start; null for any other call.
+     */
+    class Direct(val keep: (suspend (ToolEnd) -> Unit)? = null) : ToolDispatch
 
     /** Through the approval runtime, which [beforeRun] asks once the gate let the call through. */
     class Approval(val beforeRun: suspend (ToolCallRequest) -> ApprovalStep) : ToolDispatch
@@ -50,7 +53,7 @@ internal sealed interface ToolDispatch {
     class Recorded(
         val unasked: Boolean,
         val onHandler: suspend (ToolCallRequest, StepStart) -> LeaseDeadline,
-        val onEnd: suspend (ToolResult) -> Unit,
+        val onEnd: suspend (ToolEnd) -> Unit,
     ) : ToolDispatch
 
     /**
@@ -104,7 +107,9 @@ internal class ToolInvocation<C> private constructor(
 
     val onHandler: (suspend (ToolCallRequest, StepStart) -> LeaseDeadline)? get() = (dispatch as? ToolDispatch.Recorded)?.onHandler
 
-    val onEnd: (suspend (ToolResult) -> Unit)? get() = (dispatch as? ToolDispatch.Recorded)?.onEnd
+    val onEnd: (suspend (ToolEnd) -> Unit)? get() = (dispatch as? ToolDispatch.Recorded)?.onEnd
+
+    val keepsRead: (suspend (ToolEnd) -> Unit)? get() = (dispatch as? ToolDispatch.Direct)?.keep
 
     val unasked: Boolean get() = (dispatch as? ToolDispatch.Recorded)?.unasked == true
 
@@ -117,7 +122,7 @@ internal class ToolInvocation<C> private constructor(
             failures: ToolFailureMode,
             visible: Set<String>?,
             emit: (suspend (AgentEvent) -> Unit)?,
-            dispatch: ToolDispatch = ToolDispatch.Direct,
+            dispatch: ToolDispatch = ToolDispatch.Direct(),
             edit: ApprovalRecord? = null,
             recordedAs: StepKey? = null,
         ): ToolInvocation<C> =
@@ -133,7 +138,7 @@ internal class ToolInvocation<C> private constructor(
             visible: Set<String>?,
             emit: (suspend (AgentEvent) -> Unit)?,
         ): ToolInvocation<C> = ToolInvocation(
-            call, context, operationId, position, ToolCallOrigin.Port(place, reply), visible, emit, ToolDispatch.Direct, null, null,
+            call, context, operationId, position, ToolCallOrigin.Port(place, reply), visible, emit, ToolDispatch.Direct(), null, null,
         )
 
         fun <C> approvedPort(

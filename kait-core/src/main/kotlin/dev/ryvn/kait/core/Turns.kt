@@ -90,7 +90,7 @@ internal sealed interface TurnCheckpoint {
             AgentResult(text, progress.messages, TokenTotals(progress.inputTokens, progress.outputTokens).usage, finishReason)
                 .withRunId(runId)
                 .withProviderAttempts(progress.providerAttempts)
-                .withToolCalls(told(runId, progress.settled, progress.children))
+                .withToolCalls(told(runId, progress.settledWithEnds(stored = null), progress.children))
                 .withAllToolCallsRecorded(progress.settledFrom == 0)
     }
 
@@ -193,6 +193,7 @@ internal sealed interface TurnCheckpoint {
                                         put("text", result.text)
                                         put("isError", result.isError)
                                         put("outcome", result.outcome.name)
+                                        putPartsAndNext(result.content)
                                     },
                                 )
                             }
@@ -336,7 +337,8 @@ internal sealed interface TurnCheckpoint {
                         results = fields.getValue("results").jsonObject.entries.associate { (key, value) ->
                             val result = value.jsonObject
                             val outcome = ToolCallOutcome.valueOf(result.getValue("outcome").jsonPrimitive.content)
-                            index(key) to ToolResult("", result.getValue("text").jsonPrimitive.content, result.getValue("isError").jsonPrimitive.boolean)
+                            index(key) to ToolResult("", "", result.getValue("isError").jsonPrimitive.boolean)
+                                .withContent(contentIn(result, result.getValue("text").jsonPrimitive.content))
                                 .withOutcome(outcome)
                         },
                         declarations = declarations,
