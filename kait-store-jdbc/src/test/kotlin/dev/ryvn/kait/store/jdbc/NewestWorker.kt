@@ -14,6 +14,7 @@ import dev.ryvn.kait.released.Price
 import dev.ryvn.kait.released.Stops
 import dev.ryvn.kait.released.Worker
 import dev.ryvn.kait.runScope
+import dev.ryvn.kait.strategies.readChildren
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -43,10 +44,27 @@ private class NewestDesk(store: RunLeases, conversations: ConversationStore, out
 
     /** A read step under the id, the version and the input of the durable step that [Worker] takes in a "scope". */
     override suspend fun does(what: String, runId: String): JsonObject {
+        if (what == "readChildren") return readChildren(runId)
         if (what != "readStep") return super.does(what, runId)
         val read = createAgent { model = FakeModel(emptyList()) }.runScope(store, runId) {
             readStep<String>("reserve", 1, boundTo = "a") { "3 of a left" }
         }
         return buildJsonObject { put("read", read) }
+    }
+
+    /** Two branches under the id of that durable step: their rows are `reserve/x@1` and `reserve/y@1`, the kept keys `reserve@1`. */
+    private suspend fun readChildren(runId: String): JsonObject {
+        var asked = 0
+        val kept = createAgent { model = FakeModel(emptyList()) }.runScope(store, runId) {
+            readChildren<String>(
+                "reserve", 1, boundTo = "a",
+                "x" to { asked++; "3 of a at x" },
+                "y" to { asked++; "1 of a at y" },
+            )
+        }
+        return buildJsonObject {
+            put("kept", kept.entries.joinToString { "${it.key}: ${it.value}" })
+            put("asked", asked)
+        }
     }
 }

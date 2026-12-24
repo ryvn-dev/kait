@@ -211,6 +211,8 @@ version stopped. What 0.2.0-alpha.2 does with what it does not have:
   finishes the turn and leaves the step's record as it is. A
   `durableStep` under the id and version of the read step is refused
   with KAIT-E133 and its block does not run, as in this version.
+  The rows of `readChildren` (kait-strategies) are read steps, one for
+  each branch and one for the kept keys, and the same holds for them.
 - **A turn paused under a rule that counts earlier calls**: it runs the
   calls a person approved, and judges each later call by the rule its
   own agent declares, which sees one call at a time. Before you go back
