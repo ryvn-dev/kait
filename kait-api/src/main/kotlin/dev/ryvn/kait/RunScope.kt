@@ -490,9 +490,17 @@ internal suspend fun writeRefusal(tool: Tool): KaitConfigurationException? =
 /** Experimental: what [KaitRunScope.callAfterApproval] did; a sealed result, so waiting cannot be mistaken for a tool result. */
 @ExperimentalKaitApi
 public sealed class ApprovalCall {
-    /** The step has a result: the tool ran now or in an earlier process, the gate rejected the call, or the approver denied it. */
+    /**
+     * The call was answered, which does not say that the tool took effect. Read [ToolResult.outcome] of [result] before
+     * treating the call as finished:
+     * - [ToolCallOutcome.Completed]: the tool returned, now or in an earlier process;
+     * - [ToolCallOutcome.Failed]: it failed; a write ends so when its handler said that nothing took effect;
+     * - [ToolCallOutcome.Rejected]: the call was refused, such as by the gate or by the approver;
+     * - [ToolCallOutcome.Unknown]: the write may have taken effect. Ask the other system by the idempotency key and record
+     *   what it says; do not report the call as refused or failed, and do not make it again under another key.
+     */
     public class Done(
-        /** The tool result; [ToolResult.outcome] says which. */
+        /** What the tool returned, or why there is no such result; [ToolResult.outcome] says which. */
         public val result: ToolResult,
     ) : ApprovalCall()
 

@@ -30,6 +30,7 @@ dependencies {
 
     testImplementation(libs.ktor.server.test.host)
     testImplementation(libs.kotlin.test.junit5)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 // The PostgreSQL test runs only when KAIT_TEST_POSTGRES_URL names a database. Without one it is excluded here, not

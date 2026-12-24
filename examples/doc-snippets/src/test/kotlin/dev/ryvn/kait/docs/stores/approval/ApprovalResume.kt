@@ -7,6 +7,7 @@ import dev.ryvn.kait.ApprovalCall
 import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.runScope
@@ -84,7 +85,12 @@ suspend fun refundAfterApproval(chatModel: ChatModel, dataSource: DataSource, se
     }
     when (call) {
         is ApprovalCall.Waiting -> askApprover(call.approval.approvalId)
-        is ApprovalCall.Done -> println(call.result.text)
+        is ApprovalCall.Done -> when (call.result.outcome) {
+            ToolCallOutcome.Completed -> println(call.result.text)
+            ToolCallOutcome.Rejected, ToolCallOutcome.Failed -> println("not refunded: ${call.result.text}")
+            // Ask the other system by the idempotency key, then reconcile the step. Do not report "not refunded".
+            ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled -> println("may be refunded: ${call.result.text}")
+        }
     }
     // endregion
     return agent

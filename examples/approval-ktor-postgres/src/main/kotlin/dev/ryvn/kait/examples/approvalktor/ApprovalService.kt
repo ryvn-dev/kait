@@ -59,11 +59,18 @@ data class RoomBooking(val hotelId: String, val checkIn: String, val nights: Int
 /** Who a request runs for; built from the authenticated principal, never from the request body. */
 class Guest(val user: String)
 
+/** What the agent's tools need of the booking system; in production a client of it. */
+interface BookingSystem {
+    fun search(city: String): String
+
+    suspend fun book(booking: RoomBooking, key: String): String
+}
+
 /**
  * The booking system the write tool calls, kept in the same database: a booking is keyed by its idempotency key, so a
  * repeated key books nothing new.
  */
-class Rooms(private val dataSource: DataSource, private val table: String = "demo_bookings") {
+class Rooms(private val dataSource: DataSource, private val table: String = "demo_bookings") : BookingSystem {
     suspend fun createSchema() = sql {
         it.createStatement().use { statement ->
             statement.execute(
@@ -73,9 +80,9 @@ class Rooms(private val dataSource: DataSource, private val table: String = "dem
         }
     }
 
-    fun search(city: String): String = "hotel-1 in $city: 120 EUR a night; hotel-2 in $city: 95 EUR a night"
+    override fun search(city: String): String = "hotel-1 in $city: 120 EUR a night; hotel-2 in $city: 95 EUR a night"
 
-    suspend fun book(booking: RoomBooking, key: String): String = sql { connection ->
+    override suspend fun book(booking: RoomBooking, key: String): String = sql { connection ->
         connection.prepareStatement(
             "INSERT INTO $table (idempotency_key, hotel_id, nights) VALUES (?, ?, ?) ON CONFLICT (idempotency_key) DO NOTHING",
         ).use { insert ->
@@ -101,7 +108,7 @@ class Rooms(private val dataSource: DataSource, private val table: String = "dem
 }
 
 /** One read tool and one write tool that needs a person; the approver, not the requester, decides the booking. */
-fun bookingAgent(model: ChatModel, store: ExecutionStore, rooms: Rooms): Agent<Guest> = createAgent<Guest> {
+fun bookingAgent(model: ChatModel, store: ExecutionStore, rooms: BookingSystem): Agent<Guest> = createAgent<Guest> {
     this.model = model
     executionStore = store
     tools {

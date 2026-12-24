@@ -10,12 +10,17 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.test.CrashTest
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import dev.ryvn.kait.test.verifyWrites
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.time.Clock
 import java.time.Duration
@@ -46,7 +51,7 @@ class DurableApprovalTest {
     private suspend fun flow(
         db: String,
         model: FakeModel,
-        payouts: Payouts = Payouts(),
+        payouts: PaymentService = Payouts(),
         clock: Clock = MutableClock(start),
     ): DurablePayouts {
         val store = openSqliteStore(db, clock)
@@ -232,5 +237,80 @@ class DurableApprovalTest {
         }
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, conflict.reason)
         assertEquals(0, payouts.paidCount)
+    }
+
+    @Test
+    fun `a payment whose reply is lost is answered as unknown and not made again`() = runBlocking {
+        val payouts = Payouts()
+        val losesReply = object : PaymentService {
+            override suspend fun payOnce(draft: PayoutDraft, key: String): PayoutReceipt {
+                payouts.payOnce(draft, key)
+                throw IOException("connection reset")
+            }
+        }
+        val flow = flow(dbFile(), FakeModel.scripted(draftJson), losesReply)
+        flow.propose("run-1", invoice, principal = "alice", tenant = "acme")
+        flow.decide("run-1", approved = true, decidedBy = "bob")
+
+        val outcome = flow.execute("run-1", invoice, "alice", "acme")
+        val again = assertFailsWith<ExecutionConflictException> { flow.execute("run-1", invoice, "alice", "acme") }
+
+        assertTrue(outcome is PayoutOutcome.OutcomeUnknown, "$outcome")
+        assertTrue("may have been made" in outcome.reason && "payout:invoice-42" in outcome.reason, outcome.reason)
+        assertEquals("KAIT-E126", again.code)
+        assertEquals(1, payouts.paidCount)
+    }
+
+    @Test
+    fun `a payment the service declines is refused, now and when asked again`() = runBlocking {
+        var asked = 0
+        val declines = object : PaymentService {
+            override suspend fun payOnce(draft: PayoutDraft, key: String): PayoutReceipt {
+                asked++
+                throw ToolException("pay_invoice", "The payee's account is closed; nothing was paid.")
+            }
+        }
+        val flow = flow(dbFile(), FakeModel.scripted(draftJson), declines)
+        flow.propose("run-1", invoice, principal = "alice", tenant = "acme")
+        flow.decide("run-1", approved = true, decidedBy = "bob")
+
+        val outcome = flow.execute("run-1", invoice, "alice", "acme")
+        val again = flow.execute("run-1", invoice, "alice", "acme")
+
+        assertTrue(outcome is PayoutOutcome.Refused, "$outcome")
+        assertTrue("account is closed" in outcome.reason, outcome.reason)
+        assertEquals(outcome, again)
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun `no stop, lost reply or retry pays an invoice twice`() = runTest {
+        verifyWrites(
+            createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+            app = { payoutsWithoutService() },
+            replay = listOf("lost@act#1"), // the invoice is paid, and execute once answered Refused
+        ) {
+            call("propose") { it.propose("run-1", invoice, principal = "alice", tenant = "acme") }
+            call("approve") { it.decide("run-1", approved = true, decidedBy = "bob") }
+            call("execute") {
+                val outcome = it.execute("run-1", invoice, principal = "alice", tenant = "acme")
+                // To the search any returned value says "done"; only a throw reports a payment that is still open.
+                check(outcome !is PayoutOutcome.OutcomeUnknown) { "$outcome" }
+                outcome
+            }
+            invariant("an invoice is paid at most once, and only when approved") {
+                assertTrue(system.effects.size <= 1, "paid ${system.effects.size} times")
+                if (system.effects.isNotEmpty()) assertEquals(ApprovalState.Approved, it.approval("run-1")?.state)
+            }
+        }
+    }
+
+    /** The example on the store and clock of the search, with `system` in place of the payment service. */
+    private fun CrashTest.Process.payoutsWithoutService(): DurablePayouts {
+        val service = object : PaymentService {
+            override suspend fun payOnce(draft: PayoutDraft, key: String) =
+                PayoutReceipt(system.act(key, answer = "receipt-1"), draft.invoiceId, draft.amountUsd, key)
+        }
+        return DurablePayouts(payoutAgent(FakeModel.byRound(FakeStep.reply(draftJson)), service, store), store, clock)
     }
 }

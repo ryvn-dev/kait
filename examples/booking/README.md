@@ -26,6 +26,10 @@ denied, the model calling the write twice in one run, a repeated
 request not double-booking, and the budget ceiling stopping the
 run.
 
+`verifyWrites` cannot search this recipe: its agent has no execution
+store, and a repeated request is safe because the booking service knows
+the key. `examples/approval-ktor-postgres` has a store and such a test.
+
 Decision notes: prices and availability are live read-tool data,
 not prompt or RAG content; confirmation lives in typed context,
 not in the system prompt; the intent id comes from application
