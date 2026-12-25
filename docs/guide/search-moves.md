@@ -2,9 +2,12 @@
 
 `searchMoves` in `kait-test` tests your application without a model: Kait plays one. It reads the tools your application
 offers, makes calls from their schemas and from values you give, mixes in what happens outside, and looks for a sequence
-after which a rule of yours is broken. The rule is your reading of the policy, and the search cannot tell a gap from a
-policy: a limit "for each refund" that two refunds get past is a gap only if your rule says that the limit is for each
-order. It is experimental. Every Kotlin snippet on this page compiles in the repository's build.
+after which a rule of yours is broken. It answers one question: can some order of calls and events get past your rule?
+It does not answer what happens when the store fails, when the application stops at any change it stores, or when two
+requests come at once: for the first two use [`verifyWrites`](verify.md), and use both on an agent that writes. The rule
+is your reading of the policy, and the search cannot tell a gap from a policy: a limit "for each refund" that two
+refunds get past is a gap only if your rule says that the limit is for each order. It is experimental. Every Kotlin
+snippet on this page compiles in the repository's build.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDeskTest.kt#test -->
 ```kotlin
