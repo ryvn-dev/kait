@@ -73,6 +73,9 @@ fun contractAgent(model: ChatModel, index: PassageSearch, history: Checkpointer)
 }
 ```
 
+`history` is the checkpointer that keeps the conversation, for example `InMemoryCheckpointer()` of `dev.ryvn.kait.core`
+([memory](memory.md)).
+
 `Citation` has the passage id and the locator, so a [typed answer](structured-output.md) carries citations you can
 check:
 
