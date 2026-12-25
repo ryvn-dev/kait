@@ -181,7 +181,9 @@ class StoredRunsWriter(private val classpath: String, private val version: Strin
         check(process.waitFor() == 0) { "pg_dump failed with exit code ${process.exitValue()}. It must be on the PATH and no older than the server." }
         // Lines for psql alone, and settings of the session that would load the dump.
         val dropped = listOf("\\", "--", "SET ", "SELECT pg_catalog.set_config")
-        return text.lineSequence().filterNot { line -> line.isBlank() || dropped.any(line::startsWith) }
+        // A column option that some servers (17.12) set by themselves; one that does not know it would refuse the dump.
+        val ofTheServer = " SET (pg_attver="
+        return text.lineSequence().filterNot { line -> line.isBlank() || dropped.any(line::startsWith) || ofTheServer in line }
             .joinToString("\n", postfix = "\n")
     }
 
