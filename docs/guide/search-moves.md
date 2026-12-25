@@ -329,6 +329,14 @@ work to are found, and the search calls them through that tool.
 | `paths` | 1 | How many sequences that break a rule are printed. |
 | `valuesPerTool` | 6 | How many combinations of values a tool is called with. |
 | `twoCallReplies` | 12 | How many replies with two calls are used; `seed` decides which of the mixed pairs. |
+| `withoutTools` | none | The tools the model never calls, by name, such as `setOf("find_order")`. |
+
+Each tool adds its calls to every length, so a few reads that no rule looks at can use up the budget. Pass their names as
+`withoutTools`: the search calls the other tools with the same values, and the report names the tools it left out, with
+"which writes" at each one that does. Leave a tool in when a call of it can change what another tool does or is allowed to
+do, as a read does that a write asks for first. A name that no agent offers fails the test, and so does leaving out every
+tool. An agent that is reached only through a tool that is left out is not searched either. A `replay` plays the calls it
+spells out, also of these tools.
 
 The same arguments give the same search. The desk of this page plays every sequence of up to four moves in some
 seconds. `runTest` ends a test after 60 seconds of real time: for a larger search, or a slow machine, pass

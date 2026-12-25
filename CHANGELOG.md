@@ -12,6 +12,11 @@ pre-release: the API may change in any 0.x version.
   still runs in another request: the retryable 409 `step_running` has a
   `Retry-After` header with the seconds left of the lease stored with
   that write, at least 1 and at most 60. It had no header.
+- `searchMoves` has a parameter `withoutTools`: the names of tools the
+  played model never calls, such as reads that no rule looks at, so
+  that the budget goes to the other calls. The report names them, and
+  says which of them write. A name no agent offers is refused, and so
+  is leaving out every tool. The default leaves out none.
 - The report of `searchMoves` names what the application threw: after
   "in N the application threw" come the classes of the exceptions, each
   with the number of sequences it was thrown in, most frequent first and

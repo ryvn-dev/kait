@@ -317,6 +317,58 @@ class SearchMovesTest {
         assertEquals(first.played, vouchers(seed = 7).played)
     }
 
+    // ---- Tools left out ----
+
+    /** A desk with a read beside its write. */
+    private fun MoveProcess.deskWithARead(): SimpleAgent = createAgent {
+        model = this@deskWithARead.model
+        executionStore = store
+        tools {
+            readTool<Stay>("find_stay", "Finds a stay") { "free" }
+            writeTool<Stay>("book", "Books a stay", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { stay, _ -> stay.stay }) { _, _, key -> system.act(key, "booked") }
+        }
+    }
+
+    private suspend fun searchDesk(withoutTools: Set<String> = emptySet(), replay: List<String> = emptyList()): MoveReport =
+        searchMovesIn(memory, { deskWithARead() }, mapOf("stay" to listOf("s1")), depth = 2, replay = replay, withoutTools = withoutTools) {
+            request { desk, n -> desk.start("Book a stay.", runId = "request-$n", owner = owner) }
+            rule("r") { true }
+        }
+
+    @Test
+    fun `a tool that is left out is called in no sequence and named in the report`() = runTest {
+        val all = searchDesk()
+        val left = searchDesk(withoutTools = setOf("find_stay"))
+
+        assertContains(all.text, "  - find_stay {\"stay\":\"s1\"}\n")
+        assertFalse("(withoutTools)" in all.text, all.text)
+        assertFalse("find_stay {" in left.text, left.text)
+        assertContains(left.text, "  - book {\"stay\":\"s1\"}\n")
+        assertContains(left.text, "  - not called: find_stay (withoutTools)\n")
+        assertTrue(left.played < all.played, "${left.played} of ${all.played}")
+        assertContains(searchDesk(withoutTools = setOf("book")).text, "  - not called: book, which writes (withoutTools)\n")
+    }
+
+    @Test
+    fun `a replay plays the calls it spells out, also of a tool that is left out`() = runTest {
+        val report = searchDesk(withoutTools = setOf("find_stay"), replay = listOf("find_stay(stay=s1) > book(stay=s1)"))
+
+        assertContains(report.text, "the replayed sequence \"find_stay(stay=s1) > book(stay=s1)\" breaks no rule")
+        assertContains(report.text, "find_stay answered: free")
+    }
+
+    @Test
+    fun `the agent behind a tool that is left out is not searched`() = runTest {
+        val refused = assertFailsWith<IllegalArgumentException> {
+            searchMovesIn(memory, { shop() }, mapOf("order" to listOf("o1"), "amount" to listOf(150)), withoutTools = setOf("cashier")) {
+                request { shop, n -> shop.start("Refund order o1.", runId = "request-$n", owner = owner) }
+                rule("r") { true }
+            }
+        }
+
+        assertContains(refused.message.orEmpty(), "withoutTools leaves out every tool (cashier)")
+    }
+
     // ---- What it refuses ----
 
     @Test
@@ -327,6 +379,15 @@ class SearchMovesTest {
         assertContains(noRequest.message.orEmpty(), "request { app, n ->")
         assertContains(noRule.message.orEmpty(), "rule(\"")
         assertContains(assertFailsWith<IllegalArgumentException> { searchMovesIn(memory, { shop() }, depth = 0) { } }.message.orEmpty(), "depth is 0")
+    }
+
+    @Test
+    fun `withoutTools with a name no agent offers, or with every tool, is refused`() = runTest {
+        val unknown = assertFailsWith<IllegalArgumentException> { searchDesk(withoutTools = setOf("find_stays")) }
+        val every = assertFailsWith<IllegalArgumentException> { searchDesk(withoutTools = setOf("find_stay", "book")) }
+
+        assertContains(unknown.message.orEmpty(), "withoutTools names find_stays, and no agent the search reached offers that. Offered were: find_stay, book.")
+        assertContains(every.message.orEmpty(), "leaves out every tool (find_stay, book)")
     }
 
     @Test

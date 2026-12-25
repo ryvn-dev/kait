@@ -182,6 +182,7 @@ internal class MoveSearch<A>(
     private val replay: List<String> = emptyList(),
     private val keyLifetime: Duration? = null,
     private val mayDoNothing: Boolean = false,
+    private val withoutTools: Set<String> = emptySet(),
 ) {
     private val values = MoveValues(plan.seeds, valuesPerTool)
     private val tools = LinkedHashMap<String, ToolSpec>()
@@ -513,12 +514,17 @@ internal class MoveSearch<A>(
         }
         val probed = mutableSetOf<String>()
         repeat(MAX_AGENT_DEPTH) {
-            for (name in handingOver() - probed) {
+            for (name in handingOver() - probed - withoutTools) {
                 probed += name
                 val call = values.callsOf(tools.getValue(name)).firstOrNull() ?: continue
                 Played(listOf(Move.Reply(listOf(call))), probe = true).also { it.play() }.readConfiguration()
             }
         }
+        val unknown = withoutTools - tools.keys
+        require(unknown.isEmpty()) {
+            "searchMoves: withoutTools names ${unknown.joinToString()}, and no agent the search reached offers that. Offered were: ${tools.keys.joinToString()}."
+        }
+        require(withoutTools.size < tools.size) { "searchMoves: withoutTools leaves out every tool (${tools.keys.joinToString()}), so there is no call to try. Leave one in." }
     }
 
     private class Alphabet(val moves: List<Move>, val singles: Int, val pairs: Int, val allPairs: Int, val events: List<MoveEvent>, val notTried: List<String>)
@@ -526,7 +532,7 @@ internal class MoveSearch<A>(
     private fun alphabet(): Alphabet {
         val writing = writing()
         val handingOver = handingOver()
-        val singles = tools.values.flatMap { values.callsOf(it) }
+        val singles = tools.values.filter { it.name !in withoutTools }.flatMap { values.callsOf(it) }
         val writes = singles.filter { (writing == null || it.tool in writing) && it.tool !in handingOver }
         val same = writes.map { Move.Reply(listOf(it, it)) }
         val mixed = writes.flatMapIndexed { index, one ->
@@ -794,6 +800,10 @@ internal class MoveSearch<A>(
         appendLine("  - ${alphabet.pairs} of ${alphabet.allPairs} replies with two calls" + if (alphabet.pairs < alphabet.allPairs) " (twoCallReplies)" else "")
         appendLine("  - the model ends its turn, and its next call is in a new turn")
         values.notes.forEach { appendLine("  - $it") }
+        if (withoutTools.isNotEmpty()) {
+            val writing = writing().orEmpty()
+            appendLine("  - not called: ${withoutTools.joinToString("; ") { if (it in writing) "$it, which writes" else it }} (withoutTools)")
+        }
         appendLine("Outside events, ${alphabet.events.size} of ${MoveEvent.entries.size}:")
         alphabet.events.forEach { appendLine("  - ${it.id}: ${it.says}") }
         if (alphabet.notTried.isNotEmpty()) appendLine("  - not tried: ${alphabet.notTried.joinToString("; ")}")

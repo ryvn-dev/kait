@@ -60,6 +60,11 @@ import kotlin.time.Duration
  * [twoCallReplies], and says how many of how many it used; [seed] decides which of the mixed pairs. The same arguments
  * give the same search.
  *
+ * [withoutTools] names tools the played model never calls, such as reads that no rule looks at, so that the budget goes to
+ * the other calls. The report names them, and says which of them write. Leave a tool in when a call of it can change what
+ * another tool does or is allowed to do. The agent behind a tool that is left out is not searched either. A [replay] plays
+ * the calls it spells out, also of these tools.
+ *
  * **Keeping a sequence.** A sequence the report prints comes with what to pass as [replay], such as
  * `replay = listOf("refund(order=o1, amount=75) > refund(order=o1, amount=75)")`. With it the search plays those sequences
  * and nothing else: it fails with the same steps while the rule is broken and passes once it holds, so the sequence stays
@@ -96,9 +101,10 @@ public suspend fun <A> searchMoves(
     replay: List<String> = emptyList(),
     keyLifetime: Duration? = null,
     mayDoNothing: Boolean = false,
+    withoutTools: Set<String> = emptySet(),
     scenario: MoveScenario<A>.() -> Unit,
 ) {
-    val report = searchMovesIn(createStore, app, seeds, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, keyLifetime, mayDoNothing, scenario)
+    val report = searchMovesIn(createStore, app, seeds, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, keyLifetime, mayDoNothing, withoutTools, scenario)
     if (report.failed) throw AssertionError(report.text)
     println(report.text)
 }
@@ -118,6 +124,7 @@ internal suspend fun <A> searchMovesIn(
     replay: List<String> = emptyList(),
     keyLifetime: Duration? = null,
     mayDoNothing: Boolean = false,
+    withoutTools: Set<String> = emptySet(),
     scenario: MoveScenario<A>.() -> Unit,
 ): MoveReport {
     require(depth >= 1) { "depth is $depth. Pass how many moves a sequence has at most, such as 4." }
@@ -130,7 +137,7 @@ internal suspend fun <A> searchMovesIn(
             "Duration.INFINITE when it keeps a key for ever, or leave it out."
     }
     val plan = MoveScenario<A>().apply(scenario).plan(createStore, app, seeds)
-    return MoveSearch(plan, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, keyLifetime, mayDoNothing).run()
+    return MoveSearch(plan, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, keyLifetime, mayDoNothing, withoutTools).run()
 }
 
 /** What [searchMoves] builds an application from; made anew for every sequence, and again after a restart. */
