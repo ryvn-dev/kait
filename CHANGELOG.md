@@ -38,13 +38,6 @@ pre-release: the API may change in any 0.x version.
   again with arguments that make it do less, such as a smaller range:
   the same request is likely to time out again."; it ended with "Retry
   with a narrower request."
-- `sheetTools`: a page of sheets, columns or rows that is not the last
-  now begins "Rows 1 to 100; this is not all of them. Before you
-  answer, call this tool again yourself with the same arguments and
-  fromRow = 101."; it began "Rows 1 to 100; more follow. For the next
-  ones call again with the same arguments and fromRow = 101." It now
-  tells the model to read on before it answers. `sqlTools` keeps the
-  earlier sentence.
 - `toolSearchMiddleware`: a search that matched no tool answers "No tool
   matched these words. Before you tell the user that you cannot do it,
   call search_tools once more yourself with other words for the same
