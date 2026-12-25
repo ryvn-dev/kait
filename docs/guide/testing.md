@@ -57,6 +57,7 @@ class HelloAgentTest {
 | [Script a stream](#a-scripted-stream) | `FakeStep.replyChunks` streams exactly the chunks you give. |
 | [Script an error](#a-scripted-error-and-what-the-agent-sent) | `FakeStep.error` throws the exception you give it. |
 | [See what the agent sent](#a-scripted-error-and-what-the-agent-sent) | `requests` holds every request in order, the failed ones included. |
+| [Test a stored run](#start-and-resume-a-stored-run) | A resumed run asks the model only for the replies that are left. |
 | [Choose `runTest` or `runBlocking`](#runtest-or-runblocking) | The two searches need `runTest`; the SQL tools need `runBlocking`. |
 | [Test tools that write](#tools-that-write) | `verifyWrites` (experimental) stops the application at every change it stores. |
 | [Test a store of your own](#a-store-of-your-own) | Run `ExecutionStoreContract` (experimental) against it. |
@@ -185,6 +186,119 @@ includes the requests that failed.
 Scripted steps go through the full agent loop, middleware included.
 [`examples/fake-model-testing`](../../examples/fake-model-testing) tests an agent offline: tool loop, tool error,
 provider failure, streaming events.
+
+## Start and resume a stored run
+
+An agent with an execution store (experimental) runs a turn with `start` and goes on with it with `resume`. Both take the
+context, the run id and the owner. This tool waits for a person, so `start` stops before it, and a second agent with a
+model of its own resumes the run, as another process would:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/testing/StoredRunTest.kt -->
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.resume
+import dev.ryvn.kait.start
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.Serializable
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.hours
+
+@Serializable
+data class Booking(val room: String)
+
+class Guest(val name: String)
+
+fun bookingAgent(model: ChatModel, store: ExecutionStore) = createAgent<Guest>(model) {
+    executionStore = store
+    tools {
+        writeTool<Booking>(
+            "book",
+            "Books a room.",
+            allow = { _, _ -> ToolDecision.Allow },
+            idempotencyKey = { booking, guest -> "book:${guest.name}:${booking.room}" },
+            approval = requireApproval(
+                principal = { _, guest -> guest.name },
+                tenant = { _, _ -> "harbour" },
+                domainVersion = { _, _ -> "1" },
+                approvers = { _, decidedBy -> decidedBy == "desk" },
+                expiresIn = 1.hours,
+            ),
+        ) { booking, guest, _ -> "room ${booking.room} is booked for ${guest.name}" }
+    }
+}
+
+class StoredRunTest {
+    private val store = InMemoryExecutionStore()
+    private val ada = Guest("ada")
+    private val owner = TurnOwner(principal = "ada", tenant = "harbour")
+    private val callsTheTool = FakeStep.toolCall("book", """{"room":"12"}""")
+    private val answers = FakeStep.reply("Room 12 is yours.")
+
+    private suspend fun startAndResume(first: FakeModel, resumed: FakeModel): Turn {
+        val turn = bookingAgent(first, store).start("Book room 12.", context = ada, runId = "stay-7", owner = owner)
+        val asked = assertIs<Turn.AwaitingApproval>(turn).approvals.single()
+        return bookingAgent(resumed, store).resume("stay-7", ada, owner, ApprovalDecision.approve(asked.approvalId, by = "desk"))
+    }
+
+    @Test
+    fun `byRound - both models hold the whole script`() = runBlocking {
+        val resumed = FakeModel.byRound(callsTheTool, answers)
+
+        val turn = startAndResume(FakeModel.byRound(callsTheTool, answers), resumed)
+
+        assertEquals("Room 12 is yours.", assertIs<Turn.Completed>(turn).result.text)
+        val read = resumed.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
+        assertEquals("room 12 is booked for ada", read.text)
+        assertEquals(false, read.isError)
+    }
+
+    @Test
+    fun `ofSteps - the new model holds only the replies that are left`() = runBlocking {
+        val turn = startAndResume(FakeModel.ofSteps(callsTheTool), FakeModel.ofSteps(answers))
+
+        assertEquals("Room 12 is yours.", assertIs<Turn.Completed>(turn).result.text)
+    }
+}
+```
+
+The same with a database file in place of the memory is in [a restart in a test](../stores.md#a-restart-in-a-test).
+
+### Read what a tool answered
+
+The result of a tool call goes to the model as a `Message.ToolOutput` in the next request, so it is in `requests` of the
+model that was asked next. Its `text` is what the model reads, and `isError` is true when the call failed or was refused.
+With several calls, find yours by `toolCallId`.
+
+### What the script must hold
+
+| The model | Which step it answers with | The model of the resumed run holds |
+|---|---|---|
+| `FakeModel.scripted`, `FakeModel.ofSteps`, `FakeModel(steps)` | The next one no call has taken. A new model starts at its first. | only the replies that are left; the same model object goes on where it was |
+| `FakeModel.byRound` (experimental) | The one for the number of assistant messages in the request | the whole script, in the same object or a new one |
+| `FakeModel.byPrompt` (experimental) | The same, in the script of the prompt it finds in the request | the whole scripts |
+| `FakeModel { request -> ... }` | What your function returns | what your function needs |
+
+Use `byRound` for a run that stops while it waits for the model: the resumed run sends the same request again and gets the
+same reply. `ofSteps` in the same object would give it the next one. A middleware that takes assistant messages out of the
+request changes the count of `byRound`.
+
+A model that is asked past its last step throws `IllegalStateException`. `remainingSteps` counts for the first row only;
+for the others it is always 0.
 
 ## `runTest` or `runBlocking`
 
