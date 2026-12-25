@@ -22,6 +22,7 @@ import java.io.File
 import java.time.Duration
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 
 /**
@@ -59,9 +60,21 @@ abstract class ReleasedRunsTest {
 
             assertEquals(expected["view"], worker.ask("view", run))
             val before = storage.configurationsOf(run)
-            assertEquals(if (expected.recorded().any { it in WORKED }) listOf(null) else emptyList(), before, "no configuration is made up")
+            val nameless = release.name == NAMES_NO_CONFIGURATION
+            if (nameless) {
+                assertEquals(if (expected.recorded().any { it in WORKED }) listOf(null) else emptyList(), before, "no configuration is made up")
+            } else {
+                assertEquals(NAMED in expected.recorded(), before.isNotEmpty())
+                assertFalse(null in before, "every start named its configuration")
+            }
             assertEquals(expected["resumed"], JsonArray(goOn(worker, run, expected.text("errand")?.let(Errand::valueOf))))
             val told = worker.ask("story", run)
+            assertResumedBeforeItGoesOn(expected, told)
+            if (!nameless) {
+                assertEquals(expected["story"], told)
+                storage.replayEveryRecord()
+                return
+            }
             val added = storage.configurationsOf(run).also { assertEquals(before, it.take(before.size)) }.drop(before.size)
             assertEquals(NAMED in told.getValue("events").jsonArray, added.isNotEmpty())
             for (configuration in added) assertEquals("2", assertNotNull(configuration).text("schemaVersion"))
@@ -86,6 +99,14 @@ abstract class ReleasedRunsTest {
         val added = events.drop(expected.recorded().size)
         if (added.any { it in GOES_ON }) assertContains(added.takeWhile { it !in GOES_ON }, NAMED, "$added")
         return JsonObject(story + ("events" to JsonArray(events.filter { it != NAMED })))
+    }
+
+    /** A turn that waited is saved as running, once, before anything that this version goes on with. */
+    private fun assertResumedBeforeItGoesOn(expected: JsonObject, story: JsonObject) {
+        val added = story.getValue("events").jsonArray.drop(expected.recorded().size)
+        if (RESUMED !in added) return
+        assertEquals(1, added.count { it == RESUMED }, "$added")
+        assertEquals(emptyList(), added.takeWhile { it != RESUMED }.filter { it in GOES_ON }, "$added")
     }
 
     /**
@@ -129,6 +150,8 @@ abstract class ReleasedRunsTest {
     private fun JsonObject.text(key: String): String? = getValue(key).jsonPrimitive.contentOrNull
 
     private companion object {
+        /** The release whose records name no configuration, and after which the things this test takes out of a story changed. */
+        const val NAMES_NO_CONFIGURATION = "0.2.0-alpha.2"
         val READS_BACK = setOf("tools-write-in-flight", "resumed-write-in-flight")
         val NAMED = JsonPrimitive("config.used")
         val SAVED = JsonPrimitive("run.checkpoint")

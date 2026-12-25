@@ -299,7 +299,7 @@ So first compare the outside system with the turns that were open.
 
 Tested on SQLite and PostgreSQL, from 0.2.0-alpha.2: its running processes go on beside this version after the move, one
 that starts then is refused, and a second move fills what they left empty (`TwoVersionTest`). This version goes on with
-the runs 0.2.0-alpha.2 stored (`ReleasedRunsTest`). A move killed at its statements leaves the old tables or the new ones,
+the runs 0.2.0-alpha.2 stored, and with those of 0.3.0-alpha.1 (`ReleasedRunsTest`). A move killed at its statements leaves the old tables or the new ones,
 from version 3, 4, 5 and 6 (`KilledMigrationTest`). Not tested: a process of 0.2.0-alpha.2 that writes at the moment the
 tables move, which is what the move's lock is for, and processes of any earlier version beside this one.
 
