@@ -173,7 +173,9 @@ neither missing nor finished.
 
 `StepRunning` is the one retryable conflict. Another request holds the lease of a write of this turn, and a later resume
 never runs that write again. It answers with the write's result once recorded, or `unknown_outcome` once the lease
-ended. After a write ran in the same request, it is not retryable either, like every other row.
+ended. The body does not say when that is; [the lease](approval-in-the-loop.md#declaring-a-tool-that-needs-a-person) of
+a write is by default the agent's run timeout plus 30 seconds, or 10 minutes and 30 seconds for an agent without a run
+timeout. After a write ran in the same request, it is not retryable either, like every other row.
 
 ### When a failure is retryable
 
