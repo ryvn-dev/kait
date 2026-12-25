@@ -109,12 +109,12 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
      * is not tried again here: [failed] turns it into the store's own exception, as it does the last abort when there
      * is no [contended]. The driver's exception is thrown when there is no [failed] either.
      *
-     * [waitsForWriters] is for a transaction whose one change computes a row from the row's own latest value, a
-     * counter added to. PostgreSQL under repeatable read or serializable aborts it when another transaction changed
-     * the row first (at the `INSERT ... ON CONFLICT DO NOTHING` already), and many writers of one row then abort
-     * each other past any number of tries; under read committed each statement waits for the other writer and works
-     * on the row it left. Such a transaction runs at read committed whatever the session's level is, and reads
-     * nothing it must see as of one moment.
+     * [waitsForWriters] is for a transaction that computes a row from the row's own latest value, a counter added to.
+     * PostgreSQL under repeatable read or serializable aborts it when another transaction changed the row first (at
+     * the `INSERT ... ON CONFLICT DO NOTHING` already), and many writers of one row then abort each other past any
+     * number of tries; under read committed each statement waits for the other writer and works on the row it left.
+     * Such a transaction runs at read committed whatever the session's level is, so each of its statements sees what
+     * was committed when it began: a row it reads and then relies on must be locked by it, or guarded by one that is.
      */
     suspend fun <T> run(
         consistentRead: Boolean = false,

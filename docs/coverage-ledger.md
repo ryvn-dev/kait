@@ -11,7 +11,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 
 | Section | Area | Where | Tests |
 |---|---|---|---:|
-| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 152 |
+| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 153 |
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | shared |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | shared |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | shared |
@@ -32,13 +32,13 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | S | Index in a LangChain4j store: the whole scope as a filter on every read, a store that drops or refuses the filter, two tenants, a store that something else filled, metadata of another type, the window of a cursor, replacing and deleting, failures and cancellation, a page read by its place in order; `PassageSearchContract` on the in-memory store of LangChain4j; the contract and 15 scope tests on a PostgreSQL table with pgvector beside a tenant of thousands of passages, in each of the store's three metadata forms, only when `KAIT_TEST_PGVECTOR_URL` is set | `kait-rag-langchain4j/src/test` | 43 |
 
 Sections B, C and D share `kait-core/src/test` (1702 tests) and are split by file name rather than by module.
-`kait-store-jdbc` adds 263 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set.
+`kait-store-jdbc` adds 268 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set.
 
 Two contracts run in both `kait-core` and `kait-store-jdbc`: the run lease contract, `gradle/run-leases-contract` (16
 tests), and the run record contract, `gradle/run-records-contract` (72 tests: 18 on the store, 47 on the agent's own
 events and 7 on what a store keeps beside a step's payload). The correctness report tool, `gradle/correctness-report`,
 has 51 tests of its own, 18 of them on the documentation checks and 15 on the API text. The whole tree outside `proofs/`
-holds 4221 `@Test` annotations.
+holds 4227 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
@@ -343,6 +343,8 @@ scenario closure.
       and in history alike (`TurnNamesTest`).
     - The JDBC stores pass their contracts on PostgreSQL under read committed, repeatable read and serializable, where a
       database abort for contention becomes the same version conflict, and on SQLite with a held lock.
+    - Steps of several runs that count toward one total wait for each other at each of the three levels, and so does the
+      deletion of finished runs; no change is tried again (`PostgresExecutionStoreContract`).
     - A store transaction that moved the isolation level of a PostgreSQL connection and then fails leaves the
       connection at the level and commit mode it had; when the rollback fails as well, the transaction stays open with
       auto-commit off, the caller gets the first failure with the rollback's suppressed, and nothing of the change is

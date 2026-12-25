@@ -31,6 +31,22 @@ class ErrorCodesTest {
     }
 
     @Test
+    fun `a change aborted while the run stayed at its version does not read as a change from a stale version`() {
+        fun refused(expected: Long?, actual: Long?) = ExecutionConflictException("run-7", ExecutionConflictReason.StaleVersion, expected, actual)
+        val aborted = "KAIT-E126: The change of run 'run-7' was not applied: the database aborted every try of it, because other " +
+            "transactions kept changing a row it needs, such as the total of a limit that many runs count toward, or kept the " +
+            "database locked. The run is at version 4 (0 when it was never saved)"
+        assertEquals(
+            "$aborted, the version this change expected, so nobody else changed it. Nothing was written. Make the same change again.",
+            refused(4, 4).message,
+        )
+        assertEquals("$aborted. Nothing was written. Make the same change again.", refused(null, 4).message)
+        assertEquals("KAIT-E126" to RunOutcome.CheckpointFailure, refused(4, 4).let { it.code to it.outcome })
+        assertTrue("is at version 5 (0 when it was never saved), not the expected version 4: another writer changed it first" in refused(4, 5).message!!)
+        assertTrue("this coroutine holds no live lease" in refused(null, null).message!!)
+    }
+
+    @Test
     fun `a read step says whether its end was stored and what lets it run again`() {
         val step = StepKey("outline", 2)
         val cause = java.io.IOException("reset")
