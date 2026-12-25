@@ -81,10 +81,6 @@ class PostgresTurnStepTest : JdbcTurnStepCases() {
     }
 
     override fun disposeStorage() {
-        if (databaseUrl == null) return
-        val tables = listOf("runs", "steps", "approvals", "schema", "run_leases", "run_record_heads", "run_record_events", "run_record_aliases")
-        newDataSource().connection.use { connection ->
-            connection.createStatement().use { statement -> tables.forEach { statement.execute("DROP TABLE IF EXISTS $tablePrefix$it") } }
-        }
+        if (databaseUrl != null) newDataSource().dropPostgresTablesOf(tablePrefix)
     }
 }

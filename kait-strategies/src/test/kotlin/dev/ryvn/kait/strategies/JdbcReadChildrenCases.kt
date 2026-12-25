@@ -64,17 +64,18 @@ class PostgresReadChildrenTest : JdbcReadChildrenCases() {
     }
 
     override fun disposeStorage() {
-        if (databaseUrl == null) return
-        // Every table with this test's prefix, read from the catalog: a list here once missed the tables a later format added.
-        newDataSource().connection.use { connection ->
-            val tables = connection.prepareStatement(
-                "SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname = current_schema() AND left(tablename, ?) = ?",
-            ).use { statement ->
-                statement.setInt(1, tablePrefix.length)
-                statement.setString(2, tablePrefix)
-                statement.executeQuery().use { rows -> generateSequence { if (rows.next()) rows.getString(1) else null }.toList() }
-            }
-            connection.createStatement().use { statement -> tables.forEach { statement.execute("DROP TABLE IF EXISTS $it") } }
-        }
+        if (databaseUrl != null) newDataSource().dropPostgresTablesOf(tablePrefix)
     }
+}
+
+/** Drops every table with [prefix], read from the catalog: a list here once missed the tables a later format added. */
+internal fun DataSource.dropPostgresTablesOf(prefix: String) = connection.use { connection ->
+    val tables = connection.prepareStatement(
+        "SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname = current_schema() AND left(tablename, ?) = ?",
+    ).use { statement ->
+        statement.setInt(1, prefix.length)
+        statement.setString(2, prefix)
+        statement.executeQuery().use { rows -> generateSequence { if (rows.next()) rows.getString(1) else null }.toList() }
+    }
+    connection.createStatement().use { statement -> tables.forEach { statement.execute("DROP TABLE IF EXISTS $it") } }
 }
