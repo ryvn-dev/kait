@@ -80,7 +80,7 @@ import kotlin.time.Duration
  * scenario has no `approve { }`. A replayed sequence of which no move could happen fails in the same way. For an
  * application that is meant to let nothing happen, pass [mayDoNothing]: the report then begins with that nothing happened.
  *
- * Run it in `runTest`. It tries no two requests at once and no failure of the store, which [verifyWrites] tries.
+ * Run it in `runTest`. It tries no failure of the store, which [verifyWrites] tries, and no two requests at once, which neither does.
  */
 @ExperimentalKaitApi
 public suspend fun <A> searchMoves(

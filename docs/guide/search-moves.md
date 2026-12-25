@@ -292,7 +292,8 @@ Never tried:
   - values other than the seeds, their halves and the number just under them
   - three or more calls in one reply, and calls of two agents in one reply
   - time other than the three bounds: a deadline of the application's own, a timeout, a clock that goes back
-  - two requests at the same time, and a failure of the store (verifyWrites tries those)
+  - a failure of the store (verifyWrites tries that)
+  - two requests at the same time (verifyWrites does not try them either)
   - what the model says: a rule sees writes and the outside system, never text
 ```
 
@@ -310,8 +311,8 @@ Never tried:
 - **Nothing about the model.** It shows what a model could do with your tools, not what yours will do.
 - **Little about time.** Time passes only as a move, to just after a lease, an approval's expiry or a key's lifetime.
   A deadline of your application's own, a timeout and a moment between two bounds are not tried.
-- **Nothing about the store failing, or two requests at once.** [`verifyWrites`](verify.md) stops and breaks the store;
-  use both.
+- **Nothing about the store failing.** [`verifyWrites`](verify.md) stops and breaks the store; use both.
+- **Nothing about two requests at once.** `verifyWrites` runs one call after the other too.
 - **Nothing a rule does not say.** A sequence is printed for a rule. An application without a rule for its books is not
   searched for wrong books.
 

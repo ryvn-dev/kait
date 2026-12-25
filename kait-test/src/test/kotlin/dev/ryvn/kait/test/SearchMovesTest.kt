@@ -246,6 +246,7 @@ class SearchMovesTest {
         assertTrue(Regex("Sequences played, shortest first: 4 of 4 with 1 move; \\d+ of \\d+ with 2 moves; \\d+ of \\d+ with 3 moves\\.").containsMatchIn(text), text)
         assertContains(text, "Never tried:")
         assertContains(text, "  - time other than the three bounds: a deadline of the application's own, a timeout, a clock that goes back")
+        assertContains(text, "  - a failure of the store (verifyWrites tries that)\n  - two requests at the same time (verifyWrites does not try them either)\n")
         val own = text.substringAfter("searchMoves:").replace("verifyWrites", "")
         assertFalse(Regex("\\b(verif\\w*|proven?|proof|safe\\w*|secure\\w*|guarantee\\w*)\\b", RegexOption.IGNORE_CASE).containsMatchIn(own), own)
     }

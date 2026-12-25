@@ -52,6 +52,10 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
+- The report of `searchMoves` and its KDoc said that `verifyWrites`
+  tries two requests at the same time. It does not: it runs one call
+  after the other and tries a failure of the store. The report now
+  says so in two lines.
 - `kait-test`: the cases of `ExecutionStoreContract` on a request to
   stop, and one case of the run record contract, looked for a short
   word in the text of a whole run record, which holds random ids. A

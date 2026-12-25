@@ -873,7 +873,8 @@ internal class MoveSearch<A>(
             "values other than the seeds, their halves and the number just under them",
             "three or more calls in one reply, and calls of two agents in one reply",
             "time other than the three bounds: a deadline of the application's own, a timeout, a clock that goes back",
-            "two requests at the same time, and a failure of the store (verifyWrites tries those)",
+            "a failure of the store (verifyWrites tries that)",
+            "two requests at the same time (verifyWrites does not try them either)",
             "what the model says: a rule sees writes and the outside system, never text",
         )
 
