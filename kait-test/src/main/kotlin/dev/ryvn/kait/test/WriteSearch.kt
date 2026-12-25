@@ -270,7 +270,7 @@ internal class WriteSearch<A>(
     private fun played(clean: HistoryResult, singles: Int): String {
         if (alone) return "${first}Only these ran: ${replay.joinToString()}. To search, run the test without it, in Gradle with --rerun."
         if (nothing != null) return "Only the histories of replay were played, and nothing was searched ($nothing)."
-        if (clean.toolWrites == 0) return "The calls of the scenario were made in its order, and no write came from a tool call of a model. $OTHER_ORDERS"
+        if (clean.toolWrites == 0) return "The calls of the scenario were made in its order, and no tool call of a model stored a write. $OTHER_ORDERS"
         val ran = clean.candidates.take(singles).mapNotNull { clean.secondAsks[it.fault] }.toSet().size
         val twice = when (ran) {
             clean.toolWrites -> "once more for each write"

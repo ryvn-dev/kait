@@ -247,6 +247,10 @@ class VerifyWritesTest {
 
         assertFalse(report.failed, report.text)
         assertFalse(report.text.contains("outside any stored write"))
+        assertEquals(
+            "The calls of the scenario were made in its order, and no tool call of a model stored a write. Other orders of calls: searchMoves.",
+            report.text.lines().first(),
+        )
     }
 
     @Test
