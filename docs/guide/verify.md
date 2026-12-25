@@ -406,7 +406,10 @@ the second call had not been made; `FakeModel.requests` holds it. Another model 
 does a `FakeModel` that the run asks for no reply after the write. A write that failed, or whose outcome is unknown, is
 not asked for again, and neither is one whose key the outside system has forgotten by then.
 
-When the second call writes again, the test fails. What to do depends on the write:
+When the second call writes again, the test fails. When the key was the same both times and the test passes no
+`keyLifetime`, that is no counterexample: the search cannot tell whether the outside system still drops the repeated
+key. It then fails with one line, `verifyWrites cannot search: ...`, which names the tool and asks for `keyLifetime`. If
+another history with as many faults breaks a rule, the report is about that one. What to do depends on the write:
 
 | Your write | What to do |
 |---|---|

@@ -76,9 +76,10 @@ internal class WriteHistory<A>(
         val at: Instant,
         var lease: Instant?,
         val work: Work,
-        /** True when the model asked for it only because a fault had it ask a second time. */
-        val askedAgain: Boolean,
+        /** The write that the model had the result of when a fault had it ask for this one; null for every other write. */
+        val firstAsk: Write?,
     ) {
+        val askedAgain = firstAsk != null
         val runId = run.id
         val keys = mutableSetOf<String>()
         var effects = 0
@@ -140,7 +141,8 @@ internal class WriteHistory<A>(
     private val lastEffect = HashMap<String, Instant>()
     private var modelAsks = 0
     private val secondAsks = LinkedHashMap<PlannedFault, Pair<String, String>>()
-    private val askedAgain = mutableSetOf<Pair<String?, String>>()
+    private val askedAgain = mutableMapOf<Pair<String?, String>, Write>()
+    private var lifetimeUnsaid = false
     private val pending = mutableListOf<Pending>()
     private val askedTooEarly = mutableSetOf<String>()
     private var effectsOutsideWrites = 0
@@ -171,7 +173,7 @@ internal class WriteHistory<A>(
         return HistoryResult(
             faults, steps, broken, misuse, events, candidates, fired, system.effects, effectsOutsideWrites,
             writes.map { it.step.id }.toSet(), answers, runs.values.map { it.place }.toSet(), asked,
-            made.groupingBy { it.from.call }.eachCount(), writes.count { it.work.tool }, secondAsks,
+            made.groupingBy { it.from.call }.eachCount(), writes.count { it.work.tool }, secondAsks, lifetimeUnsaid,
             configurations = if (clean == null) readConfigurations() else null,
         )
     }
@@ -507,7 +509,7 @@ internal class WriteHistory<A>(
             offer(now, FaultKind.AskedAgain)
             secondAsks[candidates.last().fault] = write.runId to write.step.id
             if (faultAt(now, FaultKind.AskedAgain) == null) continue
-            askedAgain += runId to "tool-call:${request.step}:0"
+            askedAgain[runId to "tool-call:${request.step}:0"] = write
             sayFault("The model has the result and asks for \"${call.name}\" once more, with the same arguments")
             return SecondAsk.again(call)
         }
@@ -563,7 +565,7 @@ internal class WriteHistory<A>(
             StorePoint.StepStart -> if (step != null) {
                 expiries -= step
                 val write = Write(
-                    run, step, callName, callNumber, clock.instant(), change.until, workOf(step, change.intent), askedAgain = change.runId to step.id in askedAgain,
+                    run, step, callName, callNumber, clock.instant(), change.until, workOf(step, change.intent), firstAsk = askedAgain[change.runId to step.id],
                 )
                 writes += write
                 asked += run.place to step.id
@@ -718,17 +720,16 @@ internal class WriteHistory<A>(
         val times = system.effects.count { it == key }
         say("The write with key \"$key\" takes effect" + if (times > 1) ", for the ${if (times == 2) "second" else "${times}th"} time" else "")
         made += Made(key, system.calls.size, steps.size, from)
-        if (times > 1) {
+        val sameKeyAsked = write != null && write.effects == 1 && key in write.firstAsk?.keys.orEmpty()
+        if (times > 1 && sameKeyAsked && plan.keyLifetime == null) {
+            lifetimeIsUnsaid(write!!.work.name, key)
+        } else if (times > 1) {
             breaks(
                 WriteRules.KEY_ONCE,
                 "key \"$key\" took effect $times times" + if (write == null) "" else ", at last by $write",
-                if (write?.askedAgain == true) {
-                    "The model asked for this write twice, and the key was the same both times, as it should be. " + if (plan.keyLifetime == null) {
-                        "Say in the test for how long the real system drops a repeated key: keyLifetime = 24.hours. If it drops none, refuse the " +
-                            "second call in the allow check of the tool."
-                    } else {
-                        "The outside system had forgotten the key by then: refuse a second call that comes so late in the allow check of the tool."
-                    }
+                if (sameKeyAsked) {
+                    "The model asked for this write twice, and the key was the same both times, as it should be. The outside system had forgotten " +
+                        "the key by then: refuse a second call that comes so late in the allow check of the tool."
                 } else {
                     (if (key in askedTooEarly) TOO_EARLY else "The write was sent again although its first call may have gone through. Before a second " +
                         "attempt ask the outside system about the key, once the lease of the first is over.") +
@@ -740,6 +741,15 @@ internal class WriteHistory<A>(
         }
         if (write?.end == "failed") failedButHappened(write)
         return answer
+    }
+
+    /** Ends the history: only what the test leaves out decides whether the second ask of [tool] under [key] writes again. */
+    private fun lifetimeIsUnsaid(tool: String, key: String) {
+        if (broken != null || misuse != null) return
+        lifetimeUnsaid = true
+        misuse = "the model asked for \"$tool\" once more, as a model may, and the key was the same both times, \"$key\". The search cannot tell " +
+            "whether the outside system still drops the repeated key. Pass for how long it does, such as keyLifetime = 24.hours, or " +
+            "keyLifetime = Duration.INFINITE when it keeps a key for ever. If it drops none, refuse the second call in the allow check of \"$tool\"."
     }
 
     private fun failedButHappened(write: Write) = breaks(
@@ -975,7 +985,7 @@ internal class WriteHistory<A>(
     }
 
     private fun breaks(rule: String, found: String, advice: String, rank: Int = 2) {
-        if (broken == null) broken = Broken(rule, found, advice, steps.size, rank)
+        if (broken == null && misuse == null) broken = Broken(rule, found, advice, steps.size, rank)
     }
 
     private fun say(sentence: String) {

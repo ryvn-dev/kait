@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -50,6 +51,7 @@ class AskedAgainTest {
         private val repeat: Repeat,
         private val second: Second = Second.Allowed,
         private val model: ChatModel = closing(),
+        private val sendAgain: Boolean = false,
     ) {
         private val owner = TurnOwner(principal = "desk", tenant = "acme")
 
@@ -72,10 +74,16 @@ class AskedAgainTest {
                 )
                 when (repeat) {
                     Repeat.NewWrite -> writeTool<Ticket>("close_ticket", "Closes a ticket", allow, WriteRepeat.NewWrite, approval = approval) { _, _, key -> system.act(key, "closed") }
-                    Repeat.KeyOfTicket -> writeTool<Ticket>("close_ticket", "Closes a ticket", allow, { ticket, _ -> "close-${ticket.id}" }, approval = approval) { _, _, key -> system.act(key, "closed") }
+                    Repeat.KeyOfTicket -> writeTool<Ticket>("close_ticket", "Closes a ticket", allow, { ticket, _ -> "close-${ticket.id}" }, approval = approval) { _, _, key -> send(key) }
                 }
                 writeTool<Ticket>("tell_customer", "Writes to the customer", { _, _ -> ToolDecision.Allow }, { ticket, _ -> "tell-${ticket.id}" }) { _, _, key -> system.act(key, "told") }
             }
+        }
+
+        private suspend fun send(key: String): String = try {
+            system.act(key, "closed")
+        } catch (lost: IOException) {
+            if (sendAgain) system.act(key, "closed") else throw lost
         }
 
         suspend fun close(request: String): String {
@@ -108,10 +116,11 @@ class AskedAgainTest {
         budget: Int = 1000,
         second: Second = Second.Allowed,
         model: () -> ChatModel = ::closing,
+        sendAgain: Boolean = false,
         scenario: WriteScenario<HelpDesk>.() -> Unit = { call("close") { it.close("r1") } },
     ): SearchReport = WriteSearch(
         WriteScenario<HelpDesk>().apply(scenario)
-            .plan({ clock -> InMemoryExecutionStore(clock = clock) }, { HelpDesk(store, system, repeat, second, model()) }, keyLifetime),
+            .plan({ clock -> InMemoryExecutionStore(clock = clock) }, { HelpDesk(store, system, repeat, second, model(), sendAgain) }, keyLifetime),
         replay, budget, seed = 0,
     ).run()
 
@@ -165,15 +174,35 @@ class AskedAgainTest {
     }
 
     @Test
-    fun `a key of the ticket without a lifetime is found, and the report asks for the lifetime and not for another key`() = runTest {
-        val report = search(Repeat.KeyOfTicket)
-        assertTrue(report.failed)
-        assertContains(report.text, "Broken rule: One idempotency key takes effect once. ")
-        assertContains(
-            report.text,
-            "What to do: The model asked for this write twice, and the key was the same both times, as it should be. Say in the test for how long " +
-                "the real system drops a repeated key: keyLifetime = 24.hours. If it drops none, refuse the second call in the allow check of the tool.\n",
+    fun `a key of the ticket without a lifetime is no counterexample, and the search asks for the lifetime`() = runTest {
+        val line = "verifyWrites cannot search: the model asked for \"close_ticket\" once more, as a model may, and the key was the same both times, " +
+            "\"close-7\". The search cannot tell whether the outside system still drops the repeated key. Pass for how long it does, such as " +
+            "keyLifetime = 24.hours, or keyLifetime = Duration.INFINITE when it keeps a key for ever. If it drops none, refuse the second call in " +
+            "the allow check of \"close_ticket\"."
+        val aCallLater: WriteScenario<HelpDesk>.() -> Unit = {
+            call("close") { it.close("r1") }
+            call("approve") { it.approve("r1") }
+        }
+        val reports = listOf(
+            search(Repeat.KeyOfTicket),
+            search(Repeat.KeyOfTicket, replay = listOf(FAULT), budget = 0),
+            search(Repeat.KeyOfTicket, second = Second.NeedsPerson, scenario = aCallLater),
         )
+        for (report in reports) {
+            assertTrue(report.failed)
+            assertEquals(line, report.text)
+        }
+        assertPasses(search(Repeat.KeyOfTicket, second = Second.Refused))
+    }
+
+    @Test
+    fun `without a lifetime a second key and a write sent twice are still counterexamples`() = runTest {
+        val twoKeys = search(Repeat.NewWrite)
+        assertTrue(twoKeys.failed)
+        assertContains(twoKeys.text, "Broken rule: The same business write is not made under two keys. ")
+        val sentTwice = search(Repeat.KeyOfTicket, sendAgain = true)
+        assertTrue(sentTwice.failed)
+        assertContains(sentTwice.text, "Broken rule: One idempotency key takes effect once. This is a rule of Kait. Replay it with replay = listOf(\"lost@act#1\")")
     }
 
     @Test

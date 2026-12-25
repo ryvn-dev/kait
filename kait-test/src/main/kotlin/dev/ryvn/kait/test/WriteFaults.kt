@@ -85,6 +85,8 @@ internal class HistoryResult(
     val toolWrites: Int,
     /** The write that each [FaultKind.AskedAgain] of [candidates] asks for again: its run and its step. */
     val secondAsks: Map<PlannedFault, Pair<String, String>>,
+    /** True when [misuse] is only that the test does not say for how long the outside system drops a repeated key. */
+    val lifetimeUnsaid: Boolean,
     /** What the runs of the history recorded as their configuration; only the history without a fault reads it. */
     val configurations: Configurations? = null,
 ) {

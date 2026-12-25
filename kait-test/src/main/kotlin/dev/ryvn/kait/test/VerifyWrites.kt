@@ -65,7 +65,8 @@ import kotlin.time.Duration
  * [budget] is how many histories the search may run, those with one fault first; what it leaves out is reported. [seed]
  * decides which pairs of faults come first; the same arguments give the same search. [keyLifetime] is how long the real
  * outside system drops a repeated idempotency key; leave it null when it does not, and every repeated call counts. Pass
- * `Duration.INFINITE` when it keeps a key for ever: then no history lets the clock pass the lifetime.
+ * `Duration.INFINITE` when it keeps a key for ever: then no history lets the clock pass the lifetime. When it is null and a
+ * model that asks once more writes again under the same key, the search fails and asks for it: that is no broken rule.
  *
  * Run it in `runTest`, where delays take no time. In `runBlocking`, which an application that works on real threads or a
  * real database needs, every retry really waits: no pair of faults is begun after 60 seconds, no call that is never
