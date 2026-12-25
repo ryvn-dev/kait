@@ -72,6 +72,21 @@ with `x-should-retry`. Otherwise it is not retryable, the same rule `maxRetries`
 An HTTP 429 that `openAi(...)` reads as an exhausted quota (`insufficient_quota`) is `KAIT-E301` with status 429, not
 retryable, because sending it again fails the same way.
 
+### Limits and budgets
+
+| What was reached | Code | Error type |
+| --- | --- | --- |
+| `maxSteps` of one run | KAIT-E101 | limit_exceeded |
+| `maxProviderAttempts`, or a call limit such as `modelCallLimitMiddleware`, of one run | KAIT-E102 | limit_exceeded |
+| `budgetMiddleware(maxTokens, key)`: the tokens of every run with the same key | KAIT-E102 | limit_exceeded |
+| `budgetMiddleware(maxTokens, maxCost, pricing)` of one run, or a `withBudget` block | KAIT-E111 | budget_exceeded |
+
+The body of every `limit_exceeded` says "Simplify the request.", also when a total over runs is used up. A simpler request
+is refused then too, until the next period of the key. The body does not tell the two cases apart; the message of the
+exception does, which names the limit: `budgetTotalTokens#1` for such a total. For an answer of your own, compare
+`store.limitTotal(key).used` with your `maxTokens` before the run
+([A limit over every run](production.md#a-limit-over-every-run)).
+
 ### The `Retry-After` header
 
 A 429 carries a `Retry-After` header with the provider's delay (`RateLimitException.retryAfter`) rounded up to whole
