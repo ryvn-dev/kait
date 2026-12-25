@@ -187,6 +187,13 @@ The client chooses the `runId`, and these routes serve the run's owner:
 | `POST /turns/{runId}/resume/stream` | the same, as server-sent events |
 | `POST /turns/{runId}/stop` | [asks the run to stop](../durable-steps.md#stopping-a-run), whichever instance runs it |
 
+- Resume a run only when you know that the instance that ran it is gone. The store does not tell a dead instance from a
+  slow one ([Runs and versions](../stores.md#runs-and-versions)).
+- A job of yours that resumes runs without a request needs the store's run id and the owner. Keep the principal and the
+  client's `runId` in your own records: `turnRunIdFor(principalId, runId)` and `turnOwnerFor(principalId)` give both for
+  `agent.resume`. With `tenantOf` set, they are `runIdFor(principalId, runId, tenant)` and
+  `turnOwnerFor(principalId, tenant)`.
+
 The routes for approvals, the answers and who may call what are in
 [Approval turns over HTTP](../approval-in-the-loop.md#over-http-with-kait-ktor), and the failures in
 [Ktor error mapping](../ktor-errors.md#turn-routes).
