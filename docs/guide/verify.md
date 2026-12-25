@@ -1,8 +1,11 @@
 # Search for a history that writes twice
 
 `verifyWrites` in `kait-test` takes your application, stops it at every change it stores, loses and delays its outside
-calls, moves the clock, and looks for a history in which a write is made twice, dropped, or reported wrongly. It is
-experimental. Every Kotlin snippet on this page compiles in the repository's build.
+calls, moves the clock, and looks for a history in which a write is made twice, dropped, or reported wrongly. It answers
+one question: do the writes your script asks for stay right when something fails? It does not answer what happens when
+the model asks for something else. A script that calls a tool once passes here, also when a second call of the model
+would pay again: for that question use [`searchMoves`](search-moves.md), which plays the model. It is experimental.
+Every Kotlin snippet on this page compiles in the repository's build.
 
 Rules:
 

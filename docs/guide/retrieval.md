@@ -73,6 +73,9 @@ fun contractAgent(model: ChatModel, index: PassageSearch, history: Checkpointer)
 }
 ```
 
+`history` is the checkpointer that keeps the conversation, for example `InMemoryCheckpointer()` of `dev.ryvn.kait.core`
+([memory](memory.md)).
+
 `Citation` has the passage id and the locator, so a [typed answer](structured-output.md) carries citations you can
 check:
 
@@ -90,6 +93,12 @@ suspend fun ask(agent: Agent<User>, history: Checkpointer, question: String, use
 }
 ```
 
+The model writes such an answer as JSON, and so does a scripted model in a test:
+
+```json
+{"text": "The fee is 5 percent.", "citations": [{"passageId": "contract-7#11-9b1c40de7a52", "locator": "page 12"}]}
+```
+
 - `invoke` and a completed turn return an `AgentResult`. There, use `result.sources()`, with no conversation needed.
 - `sources(answer.runId)` counts this run only. When a follow-up answer may rest on what an earlier turn found, pass
   `sources(runId = null)` for the whole conversation.
@@ -100,13 +109,16 @@ suspend fun ask(agent: Agent<User>, history: Checkpointer, question: String, use
 
 ## Which tool for which question
 
-| The question | Tool | What it returns |
-|---|---|---|
-| A topic: "what happens when I pay late?" | `search` | The best passages for the words, 5 unless you set `limit`. It ranks and does not enumerate |
-| An exact wording, a count, every occurrence: "how many pages mention a penalty?" | `find_text` | How many passages contain one of up to 10 terms, then an excerpt of each in document order, page by page |
-| A place you know: "what is on page 12?" | `read_at` | The passages of that place in one document |
-| "What did I upload?" | `list_documents` | Id, name when the index has one, and number of passages of each document |
-| A passage that was cut, or a known passage id | `read_passage` | The text of one passage |
+| The question | Tool | Arguments | What it returns |
+|---|---|---|---|
+| A topic: "what happens when I pay late?" | `search` | `query`, `cursor` | The best passages for the words, 5 unless you set `limit`. It ranks and does not enumerate |
+| An exact wording, a count, every occurrence: "how many pages mention a penalty?" | `find_text` | `terms` (a list), `document`, `cursor` | How many passages contain one of up to 10 terms, then an excerpt of each in document order, page by page |
+| A place you know: "what is on page 12?" | `read_at` | `document`, `locator` | The passages of that place in one document |
+| "What did I upload?" | `list_documents` | `cursor` | Id, name when the index has one, and number of passages of each document |
+| A passage that was cut, or a known passage id | `read_passage` | `id`, `from` | The text of one passage |
+
+A call always has `query`, `terms`, `id`, and `document` and `locator` of `read_at`; the model may leave out the rest.
+A [scripted model](testing.md#a-scripted-tool-call) in a test uses the same names.
 
 `search` and `read_passage` are always there. The others are there when the index says that it can do it:
 `InMemoryDocumentIndex` has all three, a [LangChain4j store](#an-index-in-a-langchain4j-store) has `read_at`.

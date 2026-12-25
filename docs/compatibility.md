@@ -121,22 +121,119 @@ within 1.x, so a newer 1.x in your build is fine.
 
 ### With Maven
 
-Declare `kotlin-stdlib` yourself, at the version of your Kotlin
-compiler:
+This is a whole `pom.xml` for the agent and test of the [quickstart](quickstart.md), with sources in `src/main/kotlin`
+and tests in `src/test/kotlin`; run it with `mvn test`:
 
 ```xml
-<dependency>
-    <groupId>org.jetbrains.kotlin</groupId>
-    <artifactId>kotlin-stdlib</artifactId>
-    <version>${kotlin.version}</version>
-</dependency>
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.example</groupId>
+    <artifactId>hello-kait</artifactId>
+    <version>1.0</version>
+
+    <properties>
+        <kait.version>0.3.0-alpha.1</kait.version>
+        <kotlin.version>2.5.0</kotlin.version>
+        <kotlin.compiler.jvmTarget>17</kotlin.compiler.jvmTarget>
+        <maven.compiler.release>17</maven.compiler.release>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.github.ryvn-dev</groupId>
+                <artifactId>kait-bom</artifactId>
+                <version>${kait.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.jetbrains.kotlin</groupId>
+            <artifactId>kotlin-stdlib</artifactId>
+            <version>${kotlin.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.github.ryvn-dev</groupId>
+            <artifactId>kait</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.ryvn-dev</groupId>
+            <artifactId>kait-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.jetbrains.kotlinx</groupId>
+            <artifactId>kotlinx-coroutines-test-jvm</artifactId>
+            <version>1.11.0</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.jetbrains.kotlin</groupId>
+            <artifactId>kotlin-test-junit5</artifactId>
+            <version>${kotlin.version}</version>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <sourceDirectory>src/main/kotlin</sourceDirectory>
+        <testSourceDirectory>src/test/kotlin</testSourceDirectory>
+        <plugins>
+            <plugin>
+                <groupId>org.jetbrains.kotlin</groupId>
+                <artifactId>kotlin-maven-plugin</artifactId>
+                <version>${kotlin.version}</version>
+                <executions>
+                    <execution>
+                        <id>compile</id>
+                        <goals><goal>compile</goal></goals>
+                    </execution>
+                    <execution>
+                        <id>test-compile</id>
+                        <goals><goal>test-compile</goal></goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <compilerPlugins>
+                        <plugin>kotlinx-serialization</plugin>
+                    </compilerPlugins>
+                </configuration>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.jetbrains.kotlin</groupId>
+                        <artifactId>kotlin-maven-serialization</artifactId>
+                        <version>${kotlin.version}</version>
+                    </dependency>
+                </dependencies>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.5.4</version>
+            </plugin>
+        </plugins>
+    </build>
+</project>
 ```
 
-Maven takes the nearest declaration of a library, not the newest, so
-without this one it takes the 2.2.0 that Kait's POMs declare. A program
-compiled by Kotlin 2.5.0 then fails with `NoClassDefFoundError` when it
-runs. With `kait-ktor` the version must also be 2.3.21 or newer,
-whatever compiler you use: `ktor-server-core` 3.6.3 brings
+In a `pom.xml` you already have, declare `kotlin-stdlib` yourself, at
+the version of your Kotlin compiler, as above. Maven takes the nearest
+declaration of a library, not the newest, so without this one it takes
+the 2.2.0 that Kait's POMs declare. A program compiled by Kotlin 2.5.0
+can then fail with `NoClassDefFoundError` when it runs, once it calls
+something that 2.2.0 does not have.
+
+With `kait-ktor` the version must also be 2.3.21 or newer, whatever
+compiler you use: `ktor-server-core` 3.6.3 brings
 `kotlin-reflect` 2.3.21, which needs classes that 2.2.0 does not have,
 and the first model call fails without them. Gradle takes the newest
 version by itself and needs nothing here.
@@ -146,6 +243,8 @@ version by itself and needs nothing here.
 - Consumer Kotlin versions other than 2.2.0 and 2.5.0, and any
   consumer Kotlin below 2.5.0 on JDK 17 or with Maven
   (`preflight/maven-project` and `preflight/maven-consumer` use 2.5.0).
+- The BOM import and the serialization plugin of the `pom.xml` under
+  [With Maven](#with-maven): `preflight/maven-project` uses neither.
 - Running with kotlin-stdlib forced down to the declared 2.2.0, below
   what kotlinx-serialization and Ktor declare.
 - Other Gradle versions for consumers, Kotlin Multiplatform, Android.

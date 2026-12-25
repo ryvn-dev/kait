@@ -37,6 +37,11 @@ pre-release: the API may change in any 0.x version.
   with the search tool's own name; it answered "The search finished and
   no tool matched these words. Try other words for the same thing; when
   that finds nothing either, there is no tool for it."
+- `JdbcExecutionStore`: a call for a run (KAIT-E143) on a database
+  without the store's tables begins with "The database lacks a table of
+  the execution store. Call createSchema() on the store at start-up,
+  before its first run."; it said only that the database failed, and
+  the missing table was named in the cause alone.
 
 ### Fixed
 

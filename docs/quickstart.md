@@ -91,8 +91,9 @@ tasks.test {
 }
 ```
 
-`settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`. With Maven, also
-[declare `kotlin-stdlib`](compatibility.md#with-maven).
+`settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`. With Maven, start from
+[this `pom.xml`](compatibility.md#with-maven). When you add more Kait modules,
+[the BOM `kait-bom`](modules.md#one-version-for-all-modules) names their version once.
 
 Without the two `testLogging` lines Gradle prints only the class of a failed assertion and where it was thrown, and
 nothing of what a passing test prints.

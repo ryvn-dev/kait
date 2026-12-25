@@ -57,6 +57,7 @@ class HelloAgentTest {
 | [Script a stream](#a-scripted-stream) | `FakeStep.replyChunks` streams exactly the chunks you give. |
 | [Script an error](#a-scripted-error-and-what-the-agent-sent) | `FakeStep.error` throws the exception you give it. |
 | [See what the agent sent](#a-scripted-error-and-what-the-agent-sent) | `requests` holds every request in order, the failed ones included. |
+| [Choose `runTest` or `runBlocking`](#runtest-or-runblocking) | The two searches need `runTest`; the SQL tools need `runBlocking`. |
 | [Test tools that write](#tools-that-write) | `verifyWrites` (experimental) stops the application at every change it stores. |
 | [Test a store of your own](#a-store-of-your-own) | Run `ExecutionStoreContract` (experimental) against it. |
 
@@ -184,6 +185,17 @@ includes the requests that failed.
 Scripted steps go through the full agent loop, middleware included.
 [`examples/fake-model-testing`](../../examples/fake-model-testing) tests an agent offline: tool loop, tool error,
 provider failure, streaming events.
+
+## `runTest` or `runBlocking`
+
+One project can need both. The clock of `runTest` is virtual: it jumps over a delay, also while work on a real thread is
+still running.
+
+| The test | Use |
+|---|---|
+| [`verifyWrites`](verify.md) and [`searchMoves`](search-moves.md) | `runTest`, so that retries and leases take no time |
+| An agent with the [SQL tools](sql-tools.md#testing) | `runBlocking`: their queries run on real threads, and under `runTest` the agent's `timeout` passes too early (KAIT-E103) |
+| An agent with a scripted model and tools that do not wait | either |
 
 ## Tools that write
 

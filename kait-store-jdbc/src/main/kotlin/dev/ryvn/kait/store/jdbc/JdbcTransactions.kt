@@ -76,6 +76,16 @@ internal fun isConnectionLoss(failure: SQLException): Boolean {
     return false
 }
 
+/** Whether [failure] says that a table does not exist: PostgreSQL's SQLState 42P01; SQLite has no code for it, only its text. */
+@OptIn(ExperimentalKaitApi::class)
+internal fun isMissingTable(failure: SQLException, dialect: JdbcDialect): Boolean =
+    generateSequence<Throwable>(failure) { it.cause }.filterIsInstance<SQLException>().any { cause ->
+        when (dialect) {
+            JdbcDialect.PostgreSql -> cause.sqlState == "42P01"
+            JdbcDialect.Sqlite -> "no such table" in cause.message.orEmpty()
+        }
+    }
+
 /**
  * Runs store transactions on [dataSource]. A transaction that the database aborts because of another transaction
  * (PostgreSQL 40001 or 40P01, SQLite BUSY or LOCKED) is rolled back, its connection given back, and run again after
