@@ -850,18 +850,24 @@ public class JdbcExecutionStore(
     /** Holds each of [holds] while its total stays within its limit; throws, so that the transaction rolls back, when one does not. */
     private fun hold(connection: Connection, runId: String, step: StepKey, holds: List<LimitHold>) {
         for (hold in holds) {
-            connection.update(insertTotalSql, hold.key)
-            if (connection.update(holdTotalSql, hold.amount, hold.key, hold.amount, hold.max ?: LARGEST_TOTAL) != 1) {
-                throw ExecutionConflictException(runId, ExecutionConflictReason.LimitReached, step = step)
-            }
+            do {
+                connection.update(insertTotalSql, hold.key)
+                val held = connection.update(holdTotalSql, hold.amount, hold.key, hold.amount, hold.max ?: LARGEST_TOTAL) == 1
+                // A total that is gone was deleted by the application between the two statements, and is not over its limit.
+                if (!held && connection.query(selectTotalSql, hold.key) { it.getLong(1) }.isNotEmpty()) {
+                    throw ExecutionConflictException(runId, ExecutionConflictReason.LimitReached, step = step)
+                }
+            } while (!held)
         }
     }
 
     /** Ends each of [holds], moved to used or dropped; a total the application deleted meanwhile is made again for what was used. */
     private fun settle(connection: Connection, holds: List<LimitHold>, used: Boolean) {
         for (hold in holds) {
-            if (used) connection.update(insertTotalSql, hold.key)
-            connection.update(settleTotalSql, if (used) hold.amount else 0L, hold.amount, hold.amount, hold.key)
+            do {
+                if (used) connection.update(insertTotalSql, hold.key)
+                val settled = connection.update(settleTotalSql, if (used) hold.amount else 0L, hold.amount, hold.amount, hold.key) == 1
+            } while (used && !settled)
         }
     }
 
@@ -1220,11 +1226,14 @@ public class JdbcExecutionStore(
         }
         return withContext(dispatcher) {
             transactions.run(
+                waitsForWriters = true,
                 contended = { contention(runId, expectedVersion, it) },
                 failed = failed,
             ) { connection ->
-                val row = guard(connection, runId, lease)
+                val guarded = guard(connection, runId, lease)
                 val moved = connection.update(bumpRunSql, next, runId, expectedVersion) == 1
+                // Another worker can create the run between the two statements, under a lease that only a second look finds.
+                val row = if (guarded == null && moved) guard(connection, runId, lease) else guarded
                 val found = connection.query(selectStepSql, runId, step.id, step.version) { stepOf(runId, it) to it.getObject(7)?.let { _ -> it.getLong(7) } }
                     .singleOrNull()
                 val existing = found?.first
