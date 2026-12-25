@@ -3,12 +3,14 @@ package dev.ryvn.kait.test
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
+import dev.ryvn.kait.KaitRun
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelChunk
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.Usage
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.SerializationException
@@ -20,6 +22,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 /** One scripted model outcome, consumed in order by [FakeModel] complete/stream calls. Each kind is a plain class: changed copies come from the `with` functions. */
 public sealed interface FakeStep {
@@ -246,6 +250,27 @@ private fun hasUnquotedText(element: JsonElement): Boolean = when (element) {
 /** What [FakeModel] throws for a request its script has no reply for; [verifyWrites] tells it from a failed check. */
 internal class ScriptExhaustedError(message: String) : AssertionError(message)
 
+/** A running search as [FakeModel] finds it: [of] names the call to make again for a request of a run, before the script goes on. */
+internal class SecondAsk(val of: (runId: String?, request: ModelRequest) -> ToolCall?) : AbstractCoroutineContextElement(SecondAsk) {
+    companion object Key : CoroutineContext.Key<SecondAsk> {
+        private const val MARK = "_asked_again"
+
+        /** The same call under an id of its own, which tells it from the script's calls also after a restart. */
+        fun again(call: ToolCall): ToolCall = call.withId(call.id + MARK)
+
+        fun isIn(reply: Message.Assistant): Boolean = reply.toolCalls.any { it.id.endsWith(MARK) }
+
+        /** [request] as the script knows it: without the calls that were made again and their results. */
+        fun leftOutOf(request: ModelRequest): ModelRequest {
+            val messages = request.messages
+            val kept = messages.filterNot { it is Message.Assistant && isIn(it) || it is Message.ToolOutput && it.toolCallId.endsWith(MARK) }
+            if (kept.size == messages.size) return request
+            val inThisTurn = messages.takeLastWhile { it !is Message.User }.count { it is Message.Assistant && isIn(it) }
+            return request.withMessages(kept).withStep(maxOf(0, request.step - inThisTurn))
+        }
+    }
+}
+
 /**
  * Scripted [ChatModel] for offline tests; records every request in [requests]. Each model call takes the next step,
  * and a call past the last one throws an AssertionError, so the test fails also where it expects an exception of the
@@ -255,6 +280,9 @@ internal class ScriptExhaustedError(message: String) : AssertionError(message)
  * when a reply depends on the request. Safe to share across concurrent calls, but scripted steps are then assigned in
  * arrival order and a handler may run concurrently: script calls that run side by side with [byPrompt], and a run that is
  * stopped and resumed with [byRound].
+ *
+ * In some histories of [verifyWrites] it asks once more for a write whose result it just got, and then goes on with the
+ * script. The script and a handler do not see that exchange; [requests] holds it.
  */
 @OptIn(ExperimentalKaitApi::class)
 public class FakeModel private constructor(
@@ -286,8 +314,10 @@ public class FakeModel private constructor(
     /** Records [request], then returns the next scripted step or handler response; throws the scripted exception as-is, or an AssertionError when the script is exhausted. */
     override suspend fun complete(request: ModelRequest): ModelResponse {
         val call = record(request)
-        handler?.let { return it(request) }
-        return when (val step = nextStep(call, request)) {
+        secondAsk(request)?.let { return ModelResponse(Message.Assistant("", listOf(it)), secondAskUsage, FinishReason.ToolCalls) }
+        val asked = SecondAsk.leftOutOf(request)
+        handler?.let { return it(asked) }
+        return when (val step = nextStep(call, asked)) {
             is FakeStep.Reply -> ModelResponse(
                 Message.Assistant(step.text),
                 step.usage,
@@ -295,7 +325,7 @@ public class FakeModel private constructor(
             )
                 .withRefusal(step.refusal)
             is FakeStep.ToolCallStep -> ModelResponse(
-                Message.Assistant(step.text, step.toToolCalls(request)),
+                Message.Assistant(step.text, step.toToolCalls(asked)),
                 step.usage,
                 step.finishReason,
             )
@@ -306,8 +336,13 @@ public class FakeModel private constructor(
     /** Cold flow: records [request] and consumes one step (or invokes the handler) per collection; cancelling collection does not refund the step. */
     override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
         val call = record(request)
+        secondAsk(request)?.let {
+            emit(ModelChunk(toolCalls = listOf(it), usage = secondAskUsage, finishReason = FinishReason.ToolCalls))
+            return@flow
+        }
+        val asked = SecondAsk.leftOutOf(request)
         if (handler != null) {
-            val response = handler(request)
+            val response = handler(asked)
             if (response.message.text.isNotEmpty()) {
                 emit(ModelChunk(textDelta = response.message.text))
             }
@@ -321,7 +356,7 @@ public class FakeModel private constructor(
             )
             return@flow
         }
-        when (val step = nextStep(call, request)) {
+        when (val step = nextStep(call, asked)) {
             is FakeStep.Reply -> {
                 val chunks = step.chunks ?: defaultChunks(step.text)
                 for (chunk in chunks) emit(ModelChunk(textDelta = chunk))
@@ -332,7 +367,7 @@ public class FakeModel private constructor(
                 if (step.text.isNotEmpty()) emit(ModelChunk(textDelta = step.text))
                 emit(
                     ModelChunk(
-                        toolCalls = step.toToolCalls(request),
+                        toolCalls = step.toToolCalls(asked),
                         usage = step.usage,
                         finishReason = step.finishReason,
                     ),
@@ -340,6 +375,12 @@ public class FakeModel private constructor(
             }
             is FakeStep.Error -> throw step.exception
         }
+    }
+
+    /** The call that a running search has this model make again now; null outside of one, and for every other request. */
+    private suspend fun secondAsk(request: ModelRequest): ToolCall? {
+        val context = currentCoroutineContext()
+        return context[SecondAsk]?.of?.invoke(context[KaitRun]?.runId, request)
     }
 
     private fun record(request: ModelRequest): Int = synchronized(recorded) {
@@ -376,6 +417,8 @@ public class FakeModel private constructor(
 
     /** Factories for scripted [FakeModel]s. */
     public companion object {
+        private val secondAskUsage = Usage(inputTokens = 10, outputTokens = 5)
+
         /** Model replying with [replies] in order, one per call. */
         public fun scripted(vararg replies: String): FakeModel =
             FakeModel(replies.map { FakeStep.Reply(it) })

@@ -257,7 +257,12 @@ class SearchMovesTest {
 
         val text = report.text
         assertEquals(emptyList(), report.found)
-        assertTrue(text.startsWith("Not established for this application"), text)
+        assertEquals(
+            "The model asked in other orders than one script: 150 sequences of up to 3 moves. A stop at each stored change, and an answer that " +
+                "comes late: verifyWrites.",
+            text.lines()[0],
+        )
+        assertTrue(text.lines()[1].startsWith("Not established for this application"), text)
         assertContains(text, "searchMoves: no sequence found that breaks a rule, in 150 sequences of up to 3 moves. That is no evidence about")
         assertContains(text, "  - give: 4 of 6 combinations of its values were used (valuesPerTool)")
         assertContains(text, "  - 12 of 10 replies with two calls".replace("12 of 10", "10 of 10"))

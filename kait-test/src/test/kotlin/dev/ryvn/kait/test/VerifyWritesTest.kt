@@ -96,7 +96,7 @@ class VerifyWritesTest {
 
     @Test
     fun `an application that waits for the lease before it asks passes`() = runTest {
-        val report = search({ Payouts(store, system) }, scenario = payouts)
+        val report = search({ Payouts(store, system) }, keyLifetime = Duration.INFINITE, scenario = payouts)
 
         assertFalse(report.failed, report.text)
         assertContains(report.text, "\nverifyWrites: no counterexample found in ")
@@ -152,7 +152,7 @@ class VerifyWritesTest {
 
     @Test
     fun `an approval used for two payments is found`() = runTest {
-        val report = search({ PayoutsApprovedTwice(store, system) }) { call("approve") { it.approve("p1") } }
+        val report = search({ PayoutsApprovedTwice(store, system) }, keyLifetime = Duration.INFINITE) { call("approve") { it.approve("p1") } }
 
         assertTrue(report.failed, report.text)
         assertContains(report.text, "Broken rule: The same business write is not made under two keys.")
@@ -174,7 +174,7 @@ class VerifyWritesTest {
 
     @Test
     fun `a fault that needs two things to go wrong is found by a pair`() = runTest {
-        val report = found("A write stored as failed took no effect", { PayoutsMisreadingTheQuestion(store, system) })
+        val report = found("A write stored as failed took no effect", { PayoutsMisreadingTheQuestion(store, system) }, keyLifetime = Duration.INFINITE)
 
         assertContains(replayIn(report.text), " + find-down@find#1")
         assertContains(report.text, "none breaks a rule; then two faults")
@@ -182,7 +182,7 @@ class VerifyWritesTest {
 
     @Test
     fun `a recovery that asks about the write it has just sent is found by a pair`() = runTest {
-        val report = found("A write stored as failed took no effect", { PayoutsAskingAboutItsOwn(store, system) })
+        val report = found("A write stored as failed took no effect", { PayoutsAskingAboutItsOwn(store, system) }, keyLifetime = Duration.INFINITE)
 
         assertContains(replayIn(report.text), "late@act#")
         assertContains(report.text, "The application runs recover.")
@@ -231,7 +231,7 @@ class VerifyWritesTest {
             }
         }
 
-        val report = search({ bookingAgent(store, system) }) { call("book") { book(it) } }
+        val report = search({ bookingAgent(store, system) }, keyLifetime = Duration.INFINITE) { call("book") { book(it) } }
 
         assertFalse(report.failed, report.text)
         assertContains(report.text, "act#2")
@@ -247,6 +247,10 @@ class VerifyWritesTest {
 
         assertFalse(report.failed, report.text)
         assertFalse(report.text.contains("outside any stored write"))
+        assertEquals(
+            "The calls of the scenario were made in its order, and no tool call of a model stored a write. Other orders of calls: searchMoves.",
+            report.text.lines().first(),
+        )
     }
 
     @Test
@@ -302,13 +306,13 @@ class VerifyWritesTest {
         assertFalse(split.text.contains("replay = listOf("), split.text)
         assertEquals("  8. The write with key \"refund-o1-70\" takes effect.", historyIn(split.text).last(), "the history ends where the rule broke")
 
-        val whole = search({ Refunds(store, system, 60, 30) }, scenario = limit)
+        val whole = search({ Refunds(store, system, 60, 30) }, keyLifetime = Duration.INFINITE, scenario = limit)
         assertFalse(whole.failed, whole.text)
     }
 
     @Test
     fun `a limit that counts the turn's earlier writes holds in every history of a split amount`() = runTest {
-        val report = search({ Refunds(store, system, 80, 70, 10, counts = true) }) {
+        val report = search({ Refunds(store, system, 80, 70, 10, counts = true) }, keyLifetime = Duration.INFINITE) {
             call("refund") { it.refund("o1") }
             call("approve") { it.approve("o1") }
             recover { it.refund("o1") }
@@ -353,6 +357,7 @@ class VerifyWritesTest {
         verifyWrites(
             createStore = { clock -> InMemoryExecutionStore(clock = clock).also { ledger = mutableListOf() } },
             app = { Payouts(store, system) },
+            keyLifetime = Duration.INFINITE,
             budget = 100,
         ) {
             call("request") { if ("p1" !in ledger) ledger += "p1"; it.request("p1") }
@@ -410,13 +415,13 @@ class VerifyWritesTest {
 
     @Test
     fun `the budget is kept and what it leaves out is reported`() = runTest {
-        val whole = search({ Payouts(store, system) }, budget = 100_000, scenario = payouts)
+        val whole = search({ Payouts(store, system) }, keyLifetime = Duration.INFINITE, budget = 100_000, scenario = payouts)
         val (one, two) = Regex("([0-9]+) of \\1 with one fault\\n +([0-9]+) of \\2 with two faults").find(whole.text)!!.destructured
             .let { (a, b) -> a.toInt() to b.toInt() }
         assertEquals(2 + one + two, whole.histories)
         assertFalse(whole.text.contains("beyond budget"))
 
-        val some = search({ Payouts(store, system) }, budget = one + 11, scenario = payouts)
+        val some = search({ Payouts(store, system) }, keyLifetime = Duration.INFINITE, budget = one + 11, scenario = payouts)
         assertEquals(2 + one + 11, some.histories)
         assertContains(some.text, "$one of $one with one fault")
         assertContains(some.text, "11 of $two with two faults")
@@ -453,7 +458,7 @@ class VerifyWritesTest {
     fun `a script that begins again after a restart is named as the cause`() = runTest {
         val report = search({
             bookingAgent(store, system, model = FakeModel.ofSteps(bookRooms("101"), FakeStep.reply("Booked."), FakeStep.reply("Booked.")))
-        }) {
+        }, replay = listOf("stop-after@StepEnd#1"), budget = 0) {
             call("book") { if (store.loadRun("r1") == null) it.start("Book", runId = "r1") else it.resume("r1", owner = null) }
         }
 
@@ -475,8 +480,8 @@ class VerifyWritesTest {
         val printed = StringBuilder()
         val thrown = runCatching {
             verifyWritesIn(
-                BaselineMode.Compare, memory, app, replay = listOf("lost@act#1"), budget = 1000, print = { printed.append(it) },
-                replayVariable = variable, scenario = payouts,
+                BaselineMode.Compare, memory, app, keyLifetime = Duration.INFINITE, replay = listOf("lost@act#1"), budget = 1000,
+                print = { printed.append(it) }, replayVariable = variable, scenario = payouts,
             )
         }.exceptionOrNull()
         return if (thrown == null) false to printed.toString() else true to (thrown as AssertionError).message!!

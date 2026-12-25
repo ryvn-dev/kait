@@ -25,6 +25,7 @@ import dev.ryvn.kait.test.*
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.hours
 
 @Serializable
 data class Payout(val id: String)
@@ -37,7 +38,7 @@ fun payoutAgent(chatModel: ChatModel, store: ExecutionStore, bank: suspend (key:
             "pay",
             "Pays a payout.",
             allow = { payout, _ -> if (payout.id == "p1") ToolDecision.Allow else ToolDecision.Deny("No such payout.") },
-            repeat = WriteRepeat.NewWrite,
+            idempotencyKey = { payout, _ -> "pay-${payout.id}" },
         ) { _, _, key -> bank(key) }
     }
 }
@@ -50,6 +51,7 @@ class PayoutsTest {
         verifyWrites(
             createStore = { clock -> InMemoryExecutionStore(clock = clock) },
             app = { payoutAgent(scriptedModel(), store, bank = { key -> system.act(key) }) },
+            keyLifetime = 24.hours,
         ) {
             call("pay") { agent ->
                 if (store.loadRun("p1") == null) agent.start("Pay p1.", runId = "p1") else agent.resume("p1", owner = null)
@@ -60,8 +62,9 @@ class PayoutsTest {
 ```
 
 - `allow` is your check of each call. It runs before the tool does.
-- The tool's handler gets a `key`, which is the same when the same call goes on after a restart. Hand it to the system
-  you write to.
+- `idempotencyKey` names the payout: the same request gets the same key, also when the model asks for it twice. The
+  tool's handler gets it as `key`. Hand it to the system you write to.
+- `keyLifetime` says for how long that system drops a repeated key. Look it up for yours.
 - A caller who asks again with the same run id goes on with the same payout.
 - `FakeModel` answers from a script: first it asks for the tool, then it says "Paid."
 
@@ -108,14 +111,17 @@ directory. Without it, `gradle test` does the same:
 ```
 
 `verifyWrites` (experimental) makes the payout many times, each time with another history. It stops the application at a
-change it stores, loses or delays the bank's answer, or repeats the request: one fault at a time, then two. The test
-passes, and its report says what it tried:
+change it stores, loses or delays the bank's answer, repeats the request, or has the model ask for the payout once more:
+one fault at a time, then two. The test passes. The first line of its report says what was played, and a later part how
+much:
 
 ```text
-verifyWrites: no counterexample found in 264 histories of these kinds:
+The model asked as your script says, and once more for each write. Other orders of calls: searchMoves.
+[...]
+verifyWrites: no counterexample found in 342 histories of these kinds:
   1 without a fault
-  29 of 29 with one fault
-  234 of 234 with two faults, seed 0
+  31 of 31 with one fault
+  310 of 310 with two faults, seed 0
 ```
 
 The report also lists what it did not search, and what the setup of the agent leaves open. One of these is yours to
@@ -124,16 +130,17 @@ settle: when the bank's answer is lost, the call throws, and the payout stays op
 
 ### See it fail
 
-Now make the mistake the test looks for. In the tool, replace `bank(key)` with
-`try { bank(key) } catch (e: java.io.IOException) { bank(key) }`, which pays again when the answer is lost. Run the test
-again. It fails, and the report has the history that pays twice:
+Now make the mistake the test looks for. In the tool, replace the `idempotencyKey` line with
+`repeat = WriteRepeat.NewWrite,`, which makes every call a payout of its own. Run the test again. It fails, and the
+report has the history that pays twice:
 
 ```text
-  3. The outside system gets a call with key "p1:0:0".
   4. The write with key "p1:0:0" takes effect.
-  5. Its answer is lost: the application sees an IOException [lost@act#1].
-  6. The outside system gets a call with key "p1:0:0".
-  7. The write with key "p1:0:0" takes effect, for the second time.
+  5. The end of step "tool-call:0:0" of run "p1", completed, is stored.
+  6. The model has the result and asks for "pay" once more, with the same arguments [asked-again@model#1].
+  7. The start of step "tool-call:1:0" of run "p1" is stored.
+  8. The outside system gets a call with key "p1:1:0".
+  9. The write with key "p1:1:0" takes effect.
 ```
 
 [Search for a history that writes twice](guide/verify.md) has the test for an application of your own.

@@ -21,12 +21,17 @@ import java.time.ZoneOffset
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 
 class PayoutsTest {
     // region test
     @Test
     fun `no payout is made twice`() = runTest {
-        verifyWrites(createStore = { clock -> InMemoryExecutionStore(clock = clock) }, app = { payouts() }) {
+        verifyWrites(
+            createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+            app = { payouts() },
+            keyLifetime = 24.hours, // how long the bank drops a repeated key
+        ) {
             call("request") { it.request("p1") }
             call("approve") { it.approve("p1", by = "ann") }
             recover { it.recover() }
@@ -82,6 +87,7 @@ class PayoutsTest {
         verifyWrites(
             createStore = { clock -> InMemoryExecutionStore(clock = clock) },
             app = { payouts() },
+            keyLifetime = 24.hours,
             replay = listOf("late@act#1"), // runs first, and the search goes on after it
         ) {
             call("request") { it.request("p1") }
@@ -95,7 +101,11 @@ class PayoutsTest {
     @Test
     fun `what the search covers is kept as a file`() = runTest {
         // region baseline
-        verifyWrites(createStore = { clock -> InMemoryExecutionStore(clock = clock) }, app = { payouts() }) {
+        verifyWrites(
+            createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+            app = { payouts() },
+            keyLifetime = 24.hours, // how long the bank drops a repeated key
+        ) {
             call("request") { it.request("p1") }
             call("approve") { it.approve("p1", by = "ann") }
             recover { it.recover() }

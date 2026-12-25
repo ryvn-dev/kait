@@ -33,7 +33,8 @@ import kotlin.time.Duration
  * process stops before or after each stored change and starts again; the store is lost; an outside call loses its answer,
  * never arrives, takes effect after the caller was told it failed, or is never answered; the process stops during an
  * outside call; a question to the outside system fails; the clock passes a lease, an approval's expiry or [keyLifetime];
- * a caller repeats an answered call. Then histories with two of these. After the last call time passes, up to eight days:
+ * a caller repeats an answered call; a [FakeModel] asks once more for a write whose result it just got, and then goes on
+ * with its script. Then histories with two of these. After the last call time passes, up to eight days:
  * `recover` runs and callers who got an exception try again.
  *
  * **What it checks**, besides your own invariants:
@@ -50,8 +51,8 @@ import kotlin.time.Duration
  *
  * **What it says.** It throws AssertionError with the broken rule, what to do, and the shortest history as numbered steps.
  * The first line of the message has the rule, whether it is one of Kait or yours, and the replay.
- * Without a counterexample it prints how many histories of which kinds ran. Both name what was not searched: a pass is no
- * evidence about that.
+ * Without a counterexample it prints what was played, in the first line, and how many histories of which kinds ran.
+ * Both name what was not searched: a pass is no evidence about that.
  *
  * [replay] takes histories from such a report, `replay = listOf("late@act#1")`, and runs them before the search, which goes
  * on after them: a found fault stays a test in one line. A replayed history that cannot begin any more fails the test.
@@ -64,7 +65,8 @@ import kotlin.time.Duration
  * [budget] is how many histories the search may run, those with one fault first; what it leaves out is reported. [seed]
  * decides which pairs of faults come first; the same arguments give the same search. [keyLifetime] is how long the real
  * outside system drops a repeated idempotency key; leave it null when it does not, and every repeated call counts. Pass
- * `Duration.INFINITE` when it keeps a key for ever: then no history lets the clock pass the lifetime.
+ * `Duration.INFINITE` when it keeps a key for ever: then no history lets the clock pass the lifetime. When it is null and a
+ * model that asks once more writes again under the same key, the search fails and asks for it: that is no broken rule.
  *
  * Run it in `runTest`, where delays take no time. In `runBlocking`, which an application that works on real threads or a
  * real database needs, every retry really waits: no pair of faults is begun after 60 seconds, no call that is never

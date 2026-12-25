@@ -18,6 +18,7 @@ internal enum class FaultKind(val id: String, val says: String) {
     KeyOver("key-over", "the clock passes the lifetime of an idempotency key"),
     Again("again", "a caller repeats an answered call at once"),
     AgainLater("again-later", "a caller repeats an answered call a day later, or after the key's lifetime"),
+    AskedAgain("asked-again", "the model asks again for a write it already had an answer to"),
 }
 
 /** [kind] at the [nth] time [event] comes in one history. Its text is what `replay` takes. */
@@ -80,6 +81,12 @@ internal class HistoryResult(
     val asked: Set<Pair<RunPlace, String>>,
     /** How many effects came of what each call started. */
     val effectsOfCall: Map<String, Int>,
+    /** How many writes of tool calls were started. */
+    val toolWrites: Int,
+    /** The write that each [FaultKind.AskedAgain] of [candidates] asks for again: its run and its step. */
+    val secondAsks: Map<PlannedFault, Pair<String, String>>,
+    /** True when [misuse] is only that the test does not say for how long the outside system drops a repeated key. */
+    val lifetimeUnsaid: Boolean,
     /** What the runs of the history recorded as their configuration; only the history without a fault reads it. */
     val configurations: Configurations? = null,
 ) {
