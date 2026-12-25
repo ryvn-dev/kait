@@ -1154,6 +1154,12 @@ tool_timeout 504, tool_error / checkpoint_failed /
 configuration_error / kait_error / internal_error 500. Provider
 internals are not leaked to clients.
 
+Neither route stores a run, also when the agent has an
+executionStore: nobody can resume it after a crash or stop it from
+another instance. For that, register the experimental kaitTurns
+(docs/guide/ktor.md, "Runs that are stored"); no tool has to ask for
+an approval.
+
 Identity rule: the conversation id of the history is derived from the authenticated
 principal via the principalId resolver (return null when
 unauthenticated -> 401). The client-supplied conversationId only

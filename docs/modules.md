@@ -50,8 +50,9 @@ Turns that pause for a person's approval (`start`, `decide`, `resume`) are opt-i
 
 ### `kait-ktor`
 
-Turn routes (`kaitTurns`), run observation routes (`kaitRuns`) and a route that answers one typed value
-(`kaitStructuredOutput`) are opt-in and subject to change before 1.0.
+Turn routes that store each run (`kaitTurns`, [when to use them](guide/ktor.md#runs-that-are-stored)), run observation
+routes (`kaitRuns`) and a route that answers one typed value (`kaitStructuredOutput`) are opt-in and subject to change
+before 1.0.
 
 ### `kait-mcp`
 

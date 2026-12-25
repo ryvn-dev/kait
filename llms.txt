@@ -392,10 +392,13 @@ call.principal<UserIdPrincipal>()?.name } }` plus
 `POST /chat` (JSON `{"message", "conversationId"?}` ->
 `{"text", "finishReason", "usage", "runId", "eventId", "sequence",
 "schemaVersion"}`, with `eventId` empty and `sequence` 0) and
-`POST /chat/stream` (SSE
+`POST /chat/stream`. Neither stores a run, also when the agent has an
+`executionStore`; for a run that another instance can resume or stop use
+the experimental `kaitTurns` (docs/guide/ktor.md, "Runs that are stored").
+The stream is SSE:
 events token/tool_started/tool_finished/completed, `: heartbeat`
 comments every 15 s, terminal `error` event with
-`{"error":{"type","message","retryable","code"}}`). The history's conversation id is
+`{"error":{"type","message","retryable","code"}}`. The history's conversation id is
 namespaced under the principal; the client conversationId never acts
 as identity. That isolates users only when principalId comes from your
 authentication: Kait authenticates nobody. Missing principal

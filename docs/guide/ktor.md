@@ -3,6 +3,9 @@
 `kait-ktor` serves an agent over HTTP: one route that answers with JSON and one that streams server-sent events.
 Every Kotlin snippet on this page compiles in the repository's build.
 
+> **Note:** These two routes store no run. For a run that another instance can resume or stop, use the `kaitTurns` routes
+> ([Runs that are stored](#runs-that-are-stored)).
+
 ## Dependencies
 
 The snippets on this page use the Ktor CIO engine and, for the authenticated one, Ktor's authentication plugin:
@@ -148,6 +151,46 @@ waiting. To change that, set `heartbeatInterval` in `install(Kait)`, or set it t
 Client disconnect cancels the model call and asks running tools to stop. A handler that blocks, or a request it already
 sent, can still take effect.
 
+## Runs that are stored
+
+A run that `kaitAgent` serves lives in the request. It is not in the execution store, also when the agent has one, so
+nobody can resume it after a crash or stop it from another instance. The experimental `kaitTurns` routes store each run:
+
+| Routes | Stored |
+|---|---|
+| `kaitAgent`: `POST /chat`, `POST /chat/stream` | No run. The conversation is saved when the agent has a `checkpointer`. |
+| [`kaitStructuredOutput`](#one-typed-value) | No run. The conversation as above. |
+| [`kaitRuns`](../events.md#the-run-routes) | No run in the execution store. Its events stay in the memory of one process, for observers. |
+| `kaitTurns` | The run, its steps and its approvals, in the agent's `executionStore`. |
+
+Give the agent an `executionStore` ([which one](../stores.md#execution-store)) and register the routes inside your
+`authenticate` block. No tool has to ask for an approval:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/ktor/StoredRunsTest.kt#stored-turns -->
+```kotlin
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.ktor.kaitTurns
+import io.ktor.server.routing.Route
+
+fun Route.storedChat(agent: SimpleAgent) {
+    kaitTurns(agent, context = { }, path = "/turns")
+}
+```
+
+The client chooses the `runId`, and these routes serve the run's owner:
+
+| Route | Does |
+|---|---|
+| `POST /turns/{runId}` | starts the run with the chat body; answers JSON |
+| `POST /turns/{runId}/stream` | the same, as server-sent events |
+| `POST /turns/{runId}/resume` | goes on with a stored run, on any instance with the same store; answers JSON |
+| `POST /turns/{runId}/resume/stream` | the same, as server-sent events |
+| `POST /turns/{runId}/stop` | [asks the run to stop](../durable-steps.md#stopping-a-run), whichever instance runs it |
+
+The routes for approvals, the answers and who may call what are in
+[Approval turns over HTTP](../approval-in-the-loop.md#over-http-with-kait-ktor), and the failures in
+[Ktor error mapping](../ktor-errors.md#turn-routes).
+
 ## Conversation ids are not identity
 
 The conversation id that history is stored under is derived from the authenticated principal, never from the request
@@ -191,8 +234,9 @@ types:
 - 502: `provider_error`, `structured_output`
 - 504: `timeout`, `tool_timeout`
 
-The experimental run routes add `execution_conflict`, `run_conflict` and `run_cancelled` (409), `event_gap` (410),
-`not_found` (404) and `run_capacity` (503, retryable). The full table, with which types are retryable, is in
+The experimental run routes ([`kaitTurns`](#runs-that-are-stored) and [`kaitRuns`](../events.md#the-run-routes)) add
+`execution_conflict`, `run_conflict` and `run_cancelled` (409), `event_gap` (410), `not_found` (404) and `run_capacity`
+(503, retryable). The full table, with which types are retryable, is in
 [Ktor error mapping](../ktor-errors.md). On the built-in routes, once a write tool ran in the request, no failure is
 marked retryable. A route of your own has to say so itself (see [Writing your own route](#writing-your-own-route)).
 
