@@ -22,7 +22,7 @@ for the experimental parts.
 | `kait-strategies` | Strategies that keep their position in the execution store. | experimental, [more](#kait-strategies) |
 | `kait-tools-code` | Code tool: the model writes a Python program, and it runs in a new Docker container with no network and fixed limits. | experimental, [more](#kait-tools-code) |
 | `kait-tools-sheets` | Tools over a workbook or CSV file a user uploaded | experimental, [more](#kait-tools-sheets) |
-| `kait-tools-sql` | SQL tools: the model lists the tables of a SQLite database, describes them and runs a SELECT. | experimental, [more](#kait-tools-sql) |
+| `kait-tools-sql` | SQL tools for SQLite files only: the model lists the tables, describes them and runs a SELECT. | experimental, [more](#kait-tools-sql) |
 | `kait-test` | `FakeModel` for offline tests; `ExecutionStoreContract` (opt-in) for authors of an execution store |  |
 | `kait-bom` | The versions of all the other published modules in one place, no code ([below](#one-version-for-all-modules)). | [more](#kait-bom) |
 
@@ -104,8 +104,9 @@ default `kait` artifact
 
 ### `kait-tools-sql`
 
-It cannot write. Bring your own JDBC driver. Experimental. On Maven Central from 0.3.0-alpha.1, not in the default
-`kait` artifact ([SQL tools](guide/sql-tools.md)).
+It cannot write. It reads SQLite files and no other database
+([what to do for another one](guide/sql-tools.md#data-in-another-database)). Bring your own JDBC driver. Experimental.
+On Maven Central from 0.3.0-alpha.1, not in the default `kait` artifact ([SQL tools](guide/sql-tools.md)).
 
 ### `kait-bom`
 

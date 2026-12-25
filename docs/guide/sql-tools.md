@@ -3,6 +3,9 @@
 `kait-tools-sql` (experimental) lets the model read a SQLite database
 through three tools: list the tables, describe one, run a SELECT.
 
+> **Note:** It reads SQLite files only: no other database, no database in memory, and no connection or `DataSource` of
+> yours. For data that is elsewhere, see [Data in another database](#data-in-another-database).
+
 ## Add it to an agent
 
 ### 1. Add the module and a driver
@@ -58,6 +61,7 @@ These rules hold for every call:
 | To | Remember |
 |---|---|
 | [Give each tenant a database](#a-database-for-each-tenant) | Your application picks the database from the run's context; the model cannot name one. |
+| [Use data from another database](#data-in-another-database) | Copy it into a SQLite file, or write a read tool of your own. |
 | [Know what the model gets](#what-the-model-gets) | The first line of an answer always says what the answer holds. |
 | [Change a limit](#settings) | The defaults are 100 rows, 20,000 characters and 10 seconds. |
 | [Know what is refused](#what-is-refused) | A write is an error result, and nothing changes on disk. |
@@ -90,6 +94,20 @@ fun workbookAgent(model: ChatModel, workbookOf: (Uploader) -> Path?): Agent<Uplo
 
 Build the path from what your application knows, such as the signed-in tenant, never from the user's message. The block
 runs again for the next page of a result, so a right that was withdrawn in between holds.
+
+## Data in another database
+
+`ReadOnlyDatabase.sqlite(file)` is the only way to make a database for these tools, and the file must exist. Kait opens
+it itself, because it could not know what a connection of yours allows. For PostgreSQL, H2 or any other database, choose
+one of two ways:
+
+| You want | Do this |
+|---|---|
+| The model writes its own SELECT | Your application copies the rows the model may read into a SQLite file before the run, and the block returns that file. The model sees the data as it was at the copy. |
+| Current data, or a fixed set of questions | Write a [`readTool`](tools.md) for each question that runs your own query with the model's input as a bound parameter. Read-only access, limits and paging are then yours: nothing on this page applies to it. |
+
+A workbook or CSV file needs no copy of your own: `importTo` in
+[`kait-tools-sheets`](../../kait-tools-sheets/README.md) makes the SQLite file.
 
 ## What the model gets
 
