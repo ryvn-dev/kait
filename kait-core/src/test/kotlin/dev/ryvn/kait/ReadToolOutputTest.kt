@@ -43,7 +43,7 @@ class ReadToolOutputTest {
 
     /** The call that the sentence at the end of [text] tells the model to make, or null. */
     private fun followed(text: String, id: String): ToolCall? =
-        Regex("""(?:To read on(?: in this turn)?|Before you answer), call '([a-z_]+)'(?: yourself)? with (\{.*})(?: to read on)?\.]$""").find(text)?.let { match ->
+        Regex("""To read on(?: in this turn)?, call '([a-z_]+)' with (\{.*})\.]$""").find(text)?.let { match ->
             ToolCall(id, match.groupValues[1], Json.parseToJsonElement(match.groupValues[2]).jsonObject)
         }
 
@@ -125,7 +125,7 @@ class ReadToolOutputTest {
         val read = outputs(requests.last())
         assertEquals("the rest", read.last())
         assertEquals("dump", result.toolCalls.last().toolName)
-        assertTrue(read[read.size - 2].endsWith("[This result is not whole: more follows. Before you answer, call 'dump' yourself with {\"of\":\"orders\",\"offset\":200} to read on.]"))
+        assertTrue(read[read.size - 2].endsWith("[There is more. To read on, call 'dump' with {\"of\":\"orders\",\"offset\":200}.]"))
     }
 
     @Test

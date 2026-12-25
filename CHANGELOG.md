@@ -26,14 +26,6 @@ pre-release: the API may change in any 0.x version.
   such as a smaller range, since the same request returns too much
   again; it used to say "Call it again with a narrower request". The
   notes for a write tool and for a truncated error keep their text.
-- The sentence after a tool result that has a next call (`withNext`),
-  in an agent and in what `kaitTools` sends an MCP client, is now
-  `[This result is not whole: more follows. Before you answer, call
-  '<tool>' yourself with <arguments> to read on.]`; it was `[There is
-  more. To read on, call '<tool>' with <arguments>.]`. It now tells the
-  model to read on before it answers, where it used to say only how. A
-  page of `read_tool_output` and a cut output keep the earlier
-  sentence.
 - The error a model reads when a read tool timed out ends with "Call it
   again with arguments that make it do less, such as a smaller range:
   the same request is likely to time out again."; it ended with "Retry

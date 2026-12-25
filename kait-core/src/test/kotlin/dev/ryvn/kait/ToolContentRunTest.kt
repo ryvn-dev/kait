@@ -91,7 +91,7 @@ class ToolContentRunTest {
 
         val result = agent.invoke("Which leases?", alice)
 
-        val expected = "Lease 12\n\n[This result is not whole: more follows. Before you answer, call 'search_contracts' yourself with {\"query\":\"leases\",\"offset\":1} to read on.]"
+        val expected = "Lease 12\n\n[There is more. To read on, call 'search_contracts' with {\"query\":\"leases\",\"offset\":1}.]"
         assertEquals(expected, outputs(script.requests.last()).single().text)
         val content = result.toolCalls.single().content!!
         assertEquals(expected, content.text)
