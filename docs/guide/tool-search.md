@@ -6,6 +6,15 @@ group of tools out of the list until the model finds them with one search tool:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/toolsearch/ToolSearchGuideTest.kt#order-desk -->
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.Tool
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.middleware.toolSearchMiddleware
+
 fun orderDesk(model: ChatModel, imported: List<Tool>): SimpleAgent = createAgent {
     this.model = model
     tools { readTool<OrderId>("get_order", "Reads one order") { order -> orders.read(order.id) } } // always in the list
@@ -78,6 +87,13 @@ best first:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/toolsearch/ToolSearchGuideTest.kt#by-meaning+use-by-meaning -->
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Tool
+import dev.ryvn.kait.middleware.ToolMatcher
+import dev.ryvn.kait.middleware.toolSearchMiddleware
+
 /** [likeness] asks your embedding model how close two texts are, from 0 to 1. */
 class ByMeaning(private val likeness: suspend (String, String) -> Double) : ToolMatcher {
     override suspend fun match(query: String, tools: List<Tool>): List<Tool> =

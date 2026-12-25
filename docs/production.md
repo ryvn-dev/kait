@@ -251,6 +251,15 @@ Only the two with `storedKey` count over several turns, for one customer or one 
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/limits/DailyLimits.kt#daily-limits -->
 ```kotlin
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.core.budgetMiddleware
+import dev.ryvn.kait.core.createAgent
+import java.time.LocalDate
+import java.time.ZoneOffset
+
 @OptIn(ExperimentalKaitApi::class)
 fun refundAgent(model: ChatModel, store: ExecutionStore, bank: Bank) = createAgent<User>(model) {
     fun today() = LocalDate.now(ZoneOffset.UTC)

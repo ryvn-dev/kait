@@ -84,6 +84,15 @@ connection's lock before the store counts it as contention.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/jdbc/JdbcStore.kt#sqlite -->
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.core.ConversationStoreCheckpointer
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.store.jdbc.JdbcConversationStore
+import dev.ryvn.kait.store.jdbc.JdbcDialect
+import org.sqlite.SQLiteDataSource
+
 val dataSource = SQLiteDataSource().apply { url = "jdbc:sqlite:kait.db" }
 val store = JdbcConversationStore(dataSource, JdbcDialect.Sqlite)
 store.createSchema()
