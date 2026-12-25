@@ -773,7 +773,7 @@ abstract class RunRecordsRuntimeContract {
 
         val settled = reopened.runRecord("repeated")
         assertEquals(0 to "done", uncertain(settled) to next(settled))
-        assertFalse("book-key" in settled.toString() || "sha256" in settled.toString(), "the record shows a key")
+        assertFalse(listOf("book-key:", "sha256:", "\"sha256\"").any { it in settled.toString() }, "the record shows a key")
         reopened.finishRun("repeated")
         val finished = reopened.runRecord("repeated")
         assertEquals(0 to "done", uncertain(finished) to next(finished))

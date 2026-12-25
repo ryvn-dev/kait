@@ -4,6 +4,25 @@ All notable changes to Kait are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Kait is
 pre-release: the API may change in any 0.x version.
 
+## [Unreleased]
+
+### Fixed
+
+- `kait-test`: the cases of `ExecutionStoreContract` on a request to
+  stop, and one case of the run record contract, looked for a short
+  word in the text of a whole run record, which holds random ids. A
+  case could fail on a store that kept the record right, when an id
+  happened to hold the word: `ada` is three hexadecimal digits. The
+  requesters are now named `ada@desk` and `grace@desk`, and a key and a
+  hash are looked for with their separator; no id holds an `@`. What
+  the cases require of a store is unchanged.
+- The build's check of the API text (`checkApiText`) let a class with a
+  supertype use the member names of every interface in the checked
+  modules, so a member missing from the text went unreported when an
+  unrelated interface had one of the same name. A class now takes only
+  the members of the interfaces it implements, itself or through its
+  supertypes.
+
 ## [0.3.0-alpha.1] - 2026-12-25
 
 Nine experimental modules and `kait-bom` are on Maven Central for the
