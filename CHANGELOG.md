@@ -25,6 +25,14 @@ pre-release: the API may change in any 0.x version.
 
 ### Changed
 
+- `FakeModel` throws an `AssertionError` for a request its script has no
+  reply for; it threw an `IllegalStateException`. A test that expects an
+  `IllegalStateException` of the application no longer passes because its
+  script is too short, and code under test that catches `Exception` no
+  longer hides that. The message is the same. A test that expects the
+  exhausted script itself has to expect an `AssertionError`.
+  `verifyWrites` reports such a request as a scenario it cannot search,
+  not as a broken rule.
 - The refusal a model reads for a call over a limit over every run
   (`limitTotal`) says first that the call did not run and nothing was
   done, then the amount and the limit, and then to tell the user and

@@ -243,14 +243,18 @@ private fun hasUnquotedText(element: JsonElement): Boolean = when (element) {
     is JsonPrimitive -> !element.isString && !jsonLiteral.matches(element.content)
 }
 
+/** What [FakeModel] throws for a request its script has no reply for; [verifyWrites] tells it from a failed check. */
+internal class ScriptExhaustedError(message: String) : AssertionError(message)
+
 /**
  * Scripted [ChatModel] for offline tests; records every request in [requests]. Each model call takes the next step,
- * and a call past the last one throws IllegalStateException: script one step for each round, so a tool call and then
- * the reply that follows it, and assert that [remainingSteps] is 0 to show the run used the whole script. Prefer
- * [scripted] for plain replies and [ofSteps] for tool calls, errors or usage; use the list constructor when the steps
- * are built as a list, and the handler constructor only when a reply depends on the request. Safe to share across
- * concurrent calls, but scripted steps are then assigned in arrival order and a handler may run concurrently: script
- * calls that run side by side with [byPrompt], and a run that is stopped and resumed with [byRound].
+ * and a call past the last one throws an AssertionError, so the test fails also where it expects an exception of the
+ * application. Script one step for each round, so a tool call and then the reply that follows it, and assert that
+ * [remainingSteps] is 0 to show the run used the whole script. Prefer [scripted] for plain replies and [ofSteps] for tool
+ * calls, errors or usage; use the list constructor when the steps are built as a list, and the handler constructor only
+ * when a reply depends on the request. Safe to share across concurrent calls, but scripted steps are then assigned in
+ * arrival order and a handler may run concurrently: script calls that run side by side with [byPrompt], and a run that is
+ * stopped and resumed with [byRound].
  */
 @OptIn(ExperimentalKaitApi::class)
 public class FakeModel private constructor(
@@ -279,7 +283,7 @@ public class FakeModel private constructor(
     public val remainingSteps: Int
         get() = steps?.size ?: 0
 
-    /** Records [request], then returns the next scripted step or handler response; throws the scripted exception as-is, or IllegalStateException when the script is exhausted. */
+    /** Records [request], then returns the next scripted step or handler response; throws the scripted exception as-is, or an AssertionError when the script is exhausted. */
     override suspend fun complete(request: ModelRequest): ModelResponse {
         val call = record(request)
         handler?.let { return it(request) }
@@ -346,7 +350,7 @@ public class FakeModel private constructor(
     private fun nextStep(call: Int, request: ModelRequest): FakeStep =
         chosen?.invoke(request)
             ?: steps?.poll()
-            ?: throw IllegalStateException(
+            ?: throw ScriptExhaustedError(
                 "FakeModel script exhausted: no step left for model call #$call. Add more scripted steps.",
             )
 
@@ -387,7 +391,7 @@ public class FakeModel private constructor(
          * before when it resumes, by this model or by a new one with the same steps. With [ofSteps] a resumed run would
          * get the next reply instead.
          *
-         * Throws IllegalArgumentException for no steps. A request past the last step throws IllegalStateException.
+         * Throws IllegalArgumentException for no steps. A request past the last step throws an AssertionError.
          * Middleware that removes assistant messages from the request changes the count.
          */
         @ExperimentalKaitApi
@@ -404,7 +408,7 @@ public class FakeModel private constructor(
          * within the script the step is chosen as [byRound] chooses it.
          *
          * Throws IllegalArgumentException for no scripts, a blank or repeated text, and a script without steps. A request
-         * that holds none of the texts, or is past the last step of its script, throws IllegalStateException.
+         * that holds none of the texts, or is past the last step of its script, throws an AssertionError.
          */
         @ExperimentalKaitApi
         public fun byPrompt(vararg scripts: Pair<String, List<FakeStep>>): FakeModel {
@@ -435,7 +439,7 @@ public class FakeModel private constructor(
                         }
                     }
                     val (text, script) = kept.firstOrNull { (text, _) -> prompt.any { text in it } }
-                        ?: throw IllegalStateException(
+                        ?: throw ScriptExhaustedError(
                             "FakeModel.byPrompt has no script for this request: none of ${texts.map { "\"$it\"" }} is in its system " +
                                 "or user messages $prompt. Add a script with a text of that prompt.",
                         )
@@ -447,7 +451,7 @@ public class FakeModel private constructor(
         private fun List<FakeStep>.stepFor(request: ModelRequest, script: String): FakeStep {
             val round = request.messages.count { it is Message.Assistant }
             return getOrNull(round)
-                ?: throw IllegalStateException(
+                ?: throw ScriptExhaustedError(
                     "$script exhausted: the request already holds $round replies and the script has $size " +
                         "step${if (size == 1) "" else "s"}. Add a step for this model call.",
                 )

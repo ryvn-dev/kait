@@ -23,7 +23,7 @@ class FakeModelBehaviourTest {
     fun `exhausted script fails naming the call and the fix`() = runTest {
         val model = FakeModel.scripted("one")
         model.complete(request())
-        val error = assertFailsWith<IllegalStateException> { model.complete(request()) }
+        val error = assertFailsWith<AssertionError> { model.complete(request()) }
         assertTrue(error.message!!.contains("exhausted"), error.message)
         assertTrue(error.message!!.contains("Add more scripted steps"), error.message)
     }
@@ -32,7 +32,7 @@ class FakeModelBehaviourTest {
     fun `exhausted script names the model call by its position`() = runTest {
         val model = FakeModel.scripted("one")
         model.complete(request())
-        val error = assertFailsWith<IllegalStateException> { model.complete(request()) }
+        val error = assertFailsWith<AssertionError> { model.complete(request()) }
         assertTrue("model call #2." in error.message!!, error.message)
     }
 
@@ -42,7 +42,7 @@ class FakeModelBehaviourTest {
         assertEquals("call_1", model.complete(request()).message.toolCalls.single().id)
         assertEquals("call_2", model.stream(request()).toList().flatMap { it.toolCalls }.single().id)
         model.complete(request())
-        val error = assertFailsWith<IllegalStateException> { model.stream(request()).toList() }
+        val error = assertFailsWith<AssertionError> { model.stream(request()).toList() }
         assertTrue("model call #4." in error.message!!, error.message)
         assertEquals(4, model.requests.size)
     }
@@ -50,7 +50,7 @@ class FakeModelBehaviourTest {
     @Test
     fun `exhausted stream fails the same way as complete`() = runTest {
         val model = FakeModel.scripted()
-        assertFailsWith<IllegalStateException> { model.stream(request()).toList() }
+        assertFailsWith<AssertionError> { model.stream(request()).toList() }
     }
 
     @Test
@@ -110,7 +110,7 @@ class FakeModelBehaviourTest {
     fun `failed and exhausted calls are still recorded`() = runTest {
         val model = FakeModel.ofSteps(FakeStep.error(RuntimeException("x")))
         assertFailsWith<RuntimeException> { model.complete(request()) }
-        assertFailsWith<IllegalStateException> { model.complete(request()) }
+        assertFailsWith<AssertionError> { model.complete(request()) }
         assertEquals(2, model.requests.size)
     }
 

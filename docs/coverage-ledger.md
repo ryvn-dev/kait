@@ -560,8 +560,8 @@ scenario closure.
     - An exported tool carries `readOnlyHint`, and one that needs a person's approval is refused at setup with nothing
       exported (`McpImportExportEdgeTest`).
 - I:
-    - `FakeModel` consumes its script in order, records requests, and fails loudly when exhausted, naming the model call
-      by its position.
+    - `FakeModel` consumes its script in order, records requests, and fails with an AssertionError when exhausted, naming the
+      model call by its position.
     - Scripted steps compare by value.
     - Tool-call arguments written as JSON text make the same step as the object, text that is not a JSON object fails
       while the script is built, and `remainingSteps` counts the steps left (`FakeScriptTest`).
