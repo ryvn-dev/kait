@@ -16,7 +16,11 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
+/** The newest release, which writes the stored runs. */
 val released: String = libs.versions.kait.released.get()
+
+/** The release whose processes and compiled applications the tests run beside this build, as docs/compatibility.md tells it. */
+val upgradedFrom: String = libs.versions.kait.upgraded.from.get()
 
 /** Modules first published in the release after the named one, so not on Maven Central at that version. */
 val firstPublishedAfter = mapOf(
@@ -25,14 +29,21 @@ val firstPublishedAfter = mapOf(
         "kait-tools-sheets", "kait-tools-sql",
     ),
 )
-val publishedModules: List<String> = rootProject.file("gradle/modules.txt").readLines()
+fun publishedAt(version: String): List<String> = rootProject.file("gradle/modules.txt").readLines()
     .map { it.trim().split(Regex("\\s+")) }
     .filter { it.size == 3 && it[1] == "published" }
     .map { it[0] }
-    .filter { it != "kait-bom" && it !in firstPublishedAfter[released].orEmpty() }
+    .filter { it != "kait-bom" && it !in firstPublishedAfter[version].orEmpty() }
+
+// The same worker and writer, compiled against the newest release.
+val newest: SourceSet = sourceSets.create("newest") { kotlin.srcDir("src/main/kotlin") }
 
 dependencies {
-    publishedModules.forEach { implementation("io.github.ryvn-dev:$it:$released") }
+    publishedAt(upgradedFrom).forEach { implementation("io.github.ryvn-dev:$it:$upgradedFrom") }
+    publishedAt(released).forEach { "newestImplementation"("io.github.ryvn-dev:$it:$released") }
+    "newestImplementation"(libs.kotlinx.serialization.json)
+    "newestImplementation"(libs.sqlite.jdbc)
+    "newestImplementation"(libs.postgresql)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.sqlite.jdbc)
     implementation(libs.postgresql)
@@ -48,7 +59,7 @@ sourceSets.test {
 }
 configurations.testRuntimeClasspath {
     resolutionStrategy.dependencySubstitution {
-        publishedModules.forEach { substitute(module("io.github.ryvn-dev:$it")).using(project(":$it")) }
+        publishedAt(upgradedFrom).forEach { substitute(module("io.github.ryvn-dev:$it")).using(project(":$it")) }
     }
 }
 // A few tests need what only this build has, such as a tool that keeps a file, next to a class compiled against the
@@ -73,22 +84,25 @@ tasks.test {
 
 val checkReleasedModules = tasks.register("checkReleasedModules") {
     group = "verification"
-    description = "Checks that every module the released version has resolves from Maven Central at the released version (kait-released in gradle/libs.versions.toml) and that no module of this build takes its place."
-    val artifacts = configurations.runtimeClasspath.flatMap { it.incoming.artifacts.resolvedArtifacts }
-    val expected = publishedModules.map { "io.github.ryvn-dev:$it:$released" }.toSet()
-    val version = released
-    inputs.property("expected", expected)
+    description = "Checks that every module of the two released versions (kait-released and kait-upgraded-from in gradle/libs.versions.toml) resolves from Maven Central at its version and that no module of this build takes its place."
+    val versions = mapOf(upgradedFrom to sourceSets.main.get(), released to newest).map { (version, compiled) ->
+        val artifacts = configurations.named(compiled.runtimeClasspathConfigurationName).flatMap { it.incoming.artifacts.resolvedArtifacts }
+        Triple(version, publishedAt(version).map { "io.github.ryvn-dev:$it:$version" }.toSet(), artifacts)
+    }
+    inputs.property("expected", versions.flatMap { it.second })
     doLast {
-        val kait = artifacts.get().map { it.id.componentIdentifier }.filter { "kait" in it.displayName }
-        val fromCentral = kait.filterIsInstance<ModuleComponentIdentifier>().map { it.displayName }.toSet()
-        val fromThisBuild = kait.filter { it !is ModuleComponentIdentifier }.map { it.displayName }
-        if (fromThisBuild.isNotEmpty() || fromCentral != expected) {
-            throw GradleException(
-                "The released version should resolve ${expected.sorted()} from Maven Central; it resolved ${fromCentral.sorted()} " +
-                    "and took $fromThisBuild from this build.",
-            )
+        for ((version, expected, artifacts) in versions) {
+            val kait = artifacts.get().map { it.id.componentIdentifier }.filter { "kait" in it.displayName }
+            val fromCentral = kait.filterIsInstance<ModuleComponentIdentifier>().map { it.displayName }.toSet()
+            val fromThisBuild = kait.filter { it !is ModuleComponentIdentifier }.map { it.displayName }
+            if (fromThisBuild.isNotEmpty() || fromCentral != expected) {
+                throw GradleException(
+                    "The released version should resolve ${expected.sorted()} from Maven Central; it resolved ${fromCentral.sorted()} " +
+                        "and took $fromThisBuild from this build.",
+                )
+            }
+            logger.lifecycle("Released version: ${fromCentral.size} modules of $version resolved from Maven Central, none from this build.")
         }
-        logger.lifecycle("Released version: ${fromCentral.size} modules of $version resolved from Maven Central, none from this build.")
     }
 }
 tasks.check { dependsOn(checkReleasedModules) }
@@ -106,9 +120,9 @@ artifacts { add(releasedClasspath.name, writeReleasedClasspath) }
 
 tasks.register<JavaExec>("writeStoredRuns") {
     group = "verification"
-    description = "Has the released version write a database of runs in every phase to kait-store-jdbc/src/test/resources/released/<version>, with what it reads of them and how it continues them. With KAIT_TEST_POSTGRES_URL set and pg_dump on the PATH it also writes a PostgreSQL dump. Run it once for a new release; the files are kept as written."
+    description = "Has the newest released version write a database of runs in every phase to kait-store-jdbc/src/test/resources/released/<version>, with what it reads of them and how it continues them. With KAIT_TEST_POSTGRES_URL set and pg_dump on the PATH it also writes a PostgreSQL dump. Run it once for a new release; the files are kept as written."
     dependsOn(checkReleasedModules)
-    classpath = sourceSets.main.get().runtimeClasspath
+    classpath = newest.runtimeClasspath
     mainClass.set("dev.ryvn.kait.released.StoredRunsWriter")
     args(rootProject.file("kait-store-jdbc/src/test/resources/released/$released").path, released)
 }

@@ -682,7 +682,11 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
     artifacts from Maven Central and has them store runs in every phase
     under `kait-store-jdbc/src/test/resources/released/<version>`;
     commit that directory and keep the older ones, which the tests also
-    read and continue.
+    read and continue. `kait-upgraded-from`, in the same file, is the
+    release whose processes `TwoVersionTest` runs beside this build and
+    against which `CompiledConsumerTest` is compiled. It stays as long as
+    `docs/compatibility.md` tells how to upgrade from that release; move
+    it with that page and with the tests.
 
 ## Version policy
 

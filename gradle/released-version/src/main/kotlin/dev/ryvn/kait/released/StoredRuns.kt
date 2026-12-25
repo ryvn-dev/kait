@@ -102,8 +102,8 @@ val storedRuns: List<StoredRun> = listOf(
     StoredRun("finished-approved", Errand.Payments, "finished") { resume("approve", start()) },
     StoredRun("finished-rejected", Errand.Payment, "finished") { resume("reject", start()) },
     StoredRun("finished-delegated", Errand.DelegatedPayment, "finished") { resume("approve", start()) },
-    StoredRun("abandoned-paused", Errand.Payment, "finished") { start(); finish() },
-    StoredRun("abandoned-write-in-flight", Errand.Note, "finished") { dieInStart("after a"); finish() },
+    StoredRun("abandoned-paused", Errand.Payment, "abandoned") { start(); finish() },
+    StoredRun("abandoned-write-in-flight", Errand.Note, "abandoned") { dieInStart("after a"); finish() },
     StoredRun("scope-step-done", null, null) { scope() },
     StoredRun("scope-step-in-flight", null, null) { dieInScope("after a") },
 )

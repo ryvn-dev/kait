@@ -112,7 +112,10 @@ internal object ReleasedRuns {
     fun of(version: String): File = all.single { it.name == version }
 }
 
-/** Whose jars a worker process runs on, and the newest format of a stored turn those read and write. */
+/**
+ * Whose jars a worker process runs on, and the newest format of a stored turn those read and write. Released is
+ * `kait-upgraded-from` in gradle/libs.versions.toml.
+ */
 internal enum class Build(val turnFormat: Int) {
     Released(turnFormat = 5),
     Current(turnFormat = 6),
