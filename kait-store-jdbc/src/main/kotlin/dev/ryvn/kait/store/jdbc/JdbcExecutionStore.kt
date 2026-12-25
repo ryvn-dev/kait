@@ -1125,7 +1125,7 @@ public class JdbcExecutionStore(
         require(limit > 0) { "limit must be positive; got $limit." }
         val cutoff = changedBefore(before)
         return withContext(dispatcher) {
-            transactions.run { connection ->
+            transactions.run(waitsForWriters = true) { connection ->
                 // On SQLite a write comes first, so the transaction never upgrades a read lock.
                 if (dialect == JdbcDialect.Sqlite) connection.update(lockLeaseSql, "")
                 deleteOldest(connection, cutoff, limit, withFiles = fileTables.exist(connection))

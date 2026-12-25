@@ -26,6 +26,7 @@ import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.SQLException
 import java.time.Clock
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
@@ -141,6 +142,26 @@ abstract class PostgresExecutionStoreContract(private val isolation: String) : J
             version = store.startStep(runId, step, counting, version)
             version = if (number % 2 == 0) store.failStep(runId, step, JsonPrimitive("no"), version) else store.completeStep(runId, step, JsonPrimitive("ok"), version)
         }
+    }
+
+    @Test
+    fun `a deletion of finished runs that ends what they held waits for a total another transaction is changing and is not tried again`(): Unit = runBlocking {
+        val setUp = openSameStorage(Clock.systemUTC())
+        for (runId in listOf("lost-1", "lost-2")) {
+            val created = setUp.saveRun(runId, RunStatus.Running, JsonPrimitive("s"), RunSnapshot.NO_VERSION)
+            setUp.saveRun(runId, RunStatus.Finished, JsonPrimitive("s"), setUp.startStep(runId, StepKey("refund", 1), counting, created))
+        }
+        val deletions = AtomicInteger()
+        val watched = WatchedDataSource(newDataSource())
+        watched.before = { _, sql -> if (sql.startsWith("DELETE FROM ${tablePrefix}runs ")) deletions.incrementAndGet() }
+
+        val deleted = whileTheTotalChanges(waiting = 1) {
+            storeOn(watched).deleteFinishedRuns(Instant.MAX, 10)
+        }
+
+        assertEquals(2, deleted)
+        assertEquals(2, deletions.get(), "The transaction was run again, so the database aborted it at $isolation.")
+        assertEquals(LimitTotal(used = 12, held = 0), setUp.limitTotal("tokens"))
     }
 
     @Test
