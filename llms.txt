@@ -503,13 +503,13 @@ roadmap.
 - docs/README.md — index of every page, by kind
 - docs/quickstart.md — from an empty directory to an agent and its test without a key, then a real model, a first tool, streaming
 - docs/modules.md — what each artifact holds, and the JDK and Kotlin versions it needs
-- docs/recipes — eight whole programs: retry a tool call, approve a tool call, a data class from text, a chat endpoint with memory, a local model, a test without a network, a cost cap, answers from your documents
+- docs/recipes — eight whole programs: retry a tool call, approve a tool call, a data class from text, a chat endpoint with memory, a local model, a test without a network, a cost cap, answers from your documents; and a job that finishes the runs a stopped instance left
 - docs/guide/tools.md — read tools (no-argument, one-argument, value-returning), seeing a failing tool, checking a result before the model reads it, write tools, the allow check, idempotency keys, a booking agent, approval by a person, MCP tools
 - docs/guide/structured-output.md — invoke<T>(), how the reply is checked, validators, StructuredOutputException
 - docs/guide/memory.md — conversation memory, concurrent calls on one conversation, typed per-request context
 - docs/guide/streaming.md — AgentEvent types, failures from the flow, cancellation
 - docs/guide/ktor.md — dependencies with an engine and auth, a local embeddedServer first, then with authentication; routes, errors, typed context, own routes
-- docs/guide/testing.md — FakeModel tests: scripted replies, tool calls, streams, errors
+- docs/guide/testing.md — FakeModel tests: scripted replies, tool calls, streams, errors; start and resume a stored run, and what the script of a resumed run must hold
 - docs/guide/verify.md — experimental verifyWrites: searches an application that writes for a history that writes twice, drops a write or reports one wrongly; the test to copy, a recovery that passes, adopting it in an existing application, replaying a found history, what is not searched; the rows of what is not established that the report begins with, keeping what was searched as a file (baseline, kait-verify.json), failing in CI when a rule left the search or the configuration changed
 - docs/guide/search-moves.md — experimental searchMoves: Kait plays the model, makes calls from the tools' schemas and seed values, mixes in outside events (a failed write, a lost answer, approve, reject, restart, a new request, a stop, time passing a lease, an approval's expiry or a key's lifetime) and looks for a sequence that breaks a rule of yours; the test to copy, what a rule sees, the report, keeping a found sequence as a test with replay, what it does not tell you
 - docs/guide/models.md — OpenAI, the Responses API, Ollama and other compatible servers, reasoningEffort, extraBody, live endpoint check

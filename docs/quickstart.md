@@ -100,7 +100,8 @@ nothing of what a passing test prints.
 
 ### 3. Run the test
 
-In a directory without the Gradle wrapper, `gradle test` does the same:
+`./gradlew` is the Gradle wrapper. An installed Gradle adds it to a new project: run `gradle wrapper` once in the project
+directory. Without it, `gradle test` does the same:
 
 ```bash
 ./gradlew test

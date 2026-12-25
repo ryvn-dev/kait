@@ -192,7 +192,8 @@ The client chooses the `runId`, and these routes serve the run's owner:
 - A job of yours that resumes runs without a request needs the store's run id and the owner. Keep the principal and the
   client's `runId` in your own records: `turnRunIdFor(principalId, runId)` and `turnOwnerFor(principalId)` give both for
   `agent.resume`. With `tenantOf` set, they are `runIdFor(principalId, runId, tenant)` and
-  `turnOwnerFor(principalId, tenant)`.
+  `turnOwnerFor(principalId, tenant)`. The whole job is in
+  [Finish the runs a stopped instance left](../recipes/finish-stopped-runs.md).
 
 The routes for approvals, the answers and who may call what are in
 [Approval turns over HTTP](../approval-in-the-loop.md#over-http-with-kait-ktor), and the failures in
