@@ -54,6 +54,14 @@ pre-release: the API may change in any 0.x version.
   unrelated interface had one of the same name. A class now takes only
   the members of the interfaces it implements, itself or through its
   supertypes.
+- The changelog of 0.3.0-alpha.1 is corrected below in three places. It
+  said that a call after approval is `Unknown` when the store took its
+  start and then refused the run's status; since that version saves the
+  status first, such a call does not start. Its table of what is stored
+  left out format 2 of a conversation with parts in a tool's output. And
+  it did not say that code built against the unpublished `kait-mcp` or
+  `kait-otel` of 0.2.0-alpha.2 can need to be compiled again. The
+  released code is as it was.
 - The check before an upload to Maven Central (`requirePostgresSuite`)
   read the PostgreSQL tests of `kait-store-jdbc` only, so those of
   `kait-strategies` and `kait-ktor` could be skipped unnoticed. It now
@@ -106,6 +114,7 @@ What is stored, and in which format:
 |---|---|---|---|
 | Execution tables of `kait-store-jdbc` | version 6 | version 7 | `JdbcExecutionStore.migrateSchema()` |
 | Conversation tables of `kait-store-jdbc` | version 2 | version 2 | nothing to move |
+| Conversations in those tables | format 1 | format 1, and format 2 with parts in a tool's output, which 0.2.0-alpha.2 refuses | the save of such a conversation |
 | Turns of `start` and `resume` | format 5 | format 6; formats 2 to 5 are read | the next step of the turn |
 | Run records | format 1 | format 2; format 1 is read | the first event this version adds |
 
@@ -132,6 +141,9 @@ What is stored, and in which format:
 - Only if you built the unpublished modules from source: an `allow`
   passed by position to `mcpTools`, `pinnedMcpTools` or
   `openTelemetryListener`, and not as the last lambda, needs its name.
+  Code that leaves out `approval`, `callTimeout` or `model` in a call of
+  one of the three has to be compiled again: the overloads it was
+  compiled against are gone.
   `searchToolsContract` takes the index as its first argument. An
   application built against the MCP Kotlin SDK 0.16.0 has to be compiled
   again.
@@ -927,9 +939,9 @@ Changed have the rest.
     agent whose child wrote before a middleware answered it on a `resume`.
   - The parent's run record has the end of a call to a child agent that
     returned before a `wrapToolCall` middleware threw.
-  - A call after approval whose start the store took, and whose run's
-    status it then refused, is `Unknown`, not `Failed`: its step stays
-    started until it is reconciled.
+  - A call after approval whose run's status the store refused was told
+    as `Failed`, with its step started. The status is now saved before
+    the step starts, so such a call does not start and is not told of.
   - A call that a person denied is streamed also when another call of the
     same reply still waits and the turn pauses again. No stream had it.
   - A call that stops before its gate because the run's record did not
