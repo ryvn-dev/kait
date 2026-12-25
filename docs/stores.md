@@ -437,12 +437,28 @@ PostgreSQL when `KAIT_TEST_POSTGRES_URL` is set:
   under read committed: the version conflict, the recorded version of
   an identical `completeStep` or `failStep`, or `ApprovalDecided`. If
   every try is aborted, the change throws KAIT-E126 `StaleVersion`
-  with the version it could read, and nothing was written. The store
-  contract runs on PostgreSQL under all three levels
+  with the version it could read, and nothing was written. When that is
+  the version the change expected, nobody changed the run: the message
+  says that other transactions kept changing a row this change needs,
+  or kept the database locked, and to make the same change again. The
+  store contract runs on PostgreSQL under all three levels
   (`PostgresExecutionStoreContractTest`,
   `PostgresRepeatableReadExecutionStoreContractTest`,
   `PostgresSerializableExecutionStoreContractTest`), and a held SQLite
   lock is tested in `SqliteLockContentionTest`.
+- On PostgreSQL `startStep`, `completeStep`, `failStep` and
+  `deleteFinishedRuns` run at read committed whatever level the session
+  has, and the session's level is put back afterwards. Steps of many
+  runs can count toward one [total](#totals-of-limits), so their
+  transactions change one row; at read committed each waits for the one
+  before it, and at the levels above the database aborts it instead,
+  past the five tries when a total is busy. A pool set to repeatable
+  read or serializable can stay as it is. The store takes a connection
+  of its own for each change and never runs inside a transaction of
+  your application, so none of yours changes its level. But the
+  database does not check a step's transaction against your
+  serializable ones: if you read or write Kait's tables in one, lock
+  the rows you depend on.
 
 ### Steps
 
@@ -1425,7 +1441,8 @@ has the cases, and passes a store that throws KAIT-E249 instead:
   once, in the change that records the end.
 - `addToLimitTotal(key, amount)` adds to `used` in one change. On
   PostgreSQL that change runs at read committed whatever level the
-  session has: under repeatable read or serializable the database
+  session has, as the start and the end of a step and the deletion of
+  finished runs do: under repeatable read or serializable the database
   aborts a writer whose row another transaction changed first, and
   the writers of one busy total then abort each other past the store's
   five tries; at read committed each waits for the one before it. The

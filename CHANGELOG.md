@@ -45,6 +45,31 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
+- `JdbcExecutionStore` on PostgreSQL: the start and the end of a step
+  (`startStep`, `completeStep`, `failStep`) and `deleteFinishedRuns` run
+  at read committed whatever level the session has, as
+  `addToLimitTotal` does since 0.3.0-alpha.1, and the session's level is
+  put back afterwards. With sessions at repeatable read or serializable,
+  runs whose steps count toward one total (`limitTotal`) aborted each
+  other past the store's tries: a step's change then threw KAIT-E126
+  `StaleVersion` though nobody had changed the run, and
+  `deleteFinishedRuns` threw the driver's exception and deleted nothing.
+  Each now waits for the one before it. Sessions at read committed, the
+  default, and SQLite see no difference.
+- `JdbcExecutionStore`: a total the application deletes while a step
+  that counts toward it starts or ends is made again; at read committed
+  the start could be refused with `LimitReached`, and the end could
+  leave its amount out of `used`.
+- `JdbcExecutionStore`: a step's change that names a version of a run
+  whose id is used again, made while another worker creates that run
+  under a lease, is refused as a change from outside the lease; at read
+  committed it could be stored.
+- KAIT-E126 `StaleVersion` for a change the database aborted on every
+  try, while the run stayed at its version, says that: other
+  transactions kept changing a row the change needs, or kept the
+  database locked, nothing was written, and the same change can be made
+  again. It said that another writer had changed the run first and to
+  load the run. The code and the reason are unchanged.
 - `kait-test`: the cases of `ExecutionStoreContract` on a request to
   stop, and one case of the run record contract, looked for a short
   word in the text of a whole run record, which holds random ids. A
