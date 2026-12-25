@@ -17,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
@@ -125,8 +126,9 @@ class SilentConnectionTimeoutTest {
 
     /**
      * Reads what the client sends until the connection ends, then says how it ended; [arrived] completes with the
-     * first byte. A read that fails is an end as well, a reset among others: the text keeps the exception's class and
-     * message, and no test here tells one end from another.
+     * first byte. A read that fails with a SocketException, a reset among others, is an end as well: the text keeps its
+     * message, and no test here tells one end from another. A read that fails in any other way, as one that timed out on
+     * a connection still open, is no end, and [ended] fails with it.
      */
     private fun Socket.awaitEnd(arrived: CompletableDeferred<Unit>, ended: CompletableDeferred<String>) {
         val input = getInputStream()
@@ -138,8 +140,10 @@ class SilentConnectionTimeoutTest {
                 while (input.read() != -1) Unit
                 ended.complete("end of stream")
             }
-        } catch (failure: IOException) {
+        } catch (failure: SocketException) {
             ended.complete("failed read: ${failure::class.simpleName}: ${failure.message}")
+        } catch (failure: IOException) {
+            ended.completeExceptionally(failure)
         }
     }
 
