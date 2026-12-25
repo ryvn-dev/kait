@@ -85,7 +85,7 @@ suspend fun main() {
 - Show the arguments as text the model wrote: escape them before they go into a web page.
 - `InMemoryExecutionStore` forgets the stopped run when the process ends. With a
   [`JdbcExecutionStore`](../stores.md#execution-store), the decision and `resume` can come from another process, days
-  later if `expiresIn` allows it.
+  later if `expiresIn` allows it: [a test of that restart](../stores.md#a-restart-in-a-test).
 - To ask only for some calls, such as refunds over a limit, add
   [`onlyWhen`](../guide/approval.md#ask-for-some-calls-only).
 
