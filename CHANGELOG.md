@@ -12,6 +12,11 @@ pre-release: the API may change in any 0.x version.
   still runs in another request: the retryable 409 `step_running` has a
   `Retry-After` header with the seconds left of the lease stored with
   that write, at least 1 and at most 60. It had no header.
+- The report of `searchMoves` names what the application threw: after
+  "in N the application threw" come the classes of the exceptions, each
+  with the number of sequences it was thrown in, most frequent first and
+  at most five. A sequence that the search itself stopped, because the
+  model was asked too often, no longer counts as one of the N.
 
 ### Changed
 

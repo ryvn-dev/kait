@@ -21,7 +21,9 @@ import dev.ryvn.kait.test.moves.rooms.RoomDesk
 import dev.ryvn.kait.test.moves.vouchers.VoucherBooks
 import dev.ryvn.kait.test.moves.vouchers.VoucherDesk
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -99,6 +101,25 @@ class SearchMovesTest {
             executionStore = store
             childAgent("cashier", cashier, "Pays money back on an order.") { _, _ -> ToolDecision.Allow }
         }
+    }
+
+    @Serializable
+    private class Stay(val stay: String)
+
+    /** Books the stay the model asks for, and then does what [after] says for it. */
+    private suspend fun MoveProcess.book(run: Int = 1, after: (stay: String?) -> Unit) {
+        var booked: String? = null
+        val agent = createAgent {
+            model = this@book.model
+            executionStore = store
+            tools {
+                writeTool<Stay>("book", "Books a stay", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { stay, _ -> stay.stay }) { stay, _, key ->
+                    system.act(key, "booked").also { booked = stay.stay }
+                }
+            }
+        }
+        agent.start("Book a stay.", runId = "request-$run", owner = owner)
+        after(booked)
     }
 
     // ---- What it finds ----
@@ -249,6 +270,34 @@ class SearchMovesTest {
         assertContains(text, "  - a failure of the store (verifyWrites tries that)\n  - two requests at the same time (verifyWrites does not try them either)\n")
         val own = text.substringAfter("searchMoves:").replace("verifyWrites", "")
         assertFalse(Regex("\\b(verif\\w*|proven?|proof|safe\\w*|secure\\w*|guarantee\\w*)\\b", RegexOption.IGNORE_CASE).containsMatchIn(own), own)
+    }
+
+    @Test
+    fun `the report names at most five classes the application threw, most frequent first`() = runTest {
+        val thrown = mapOf<String, () -> Exception>(
+            "s1" to { UnsupportedOperationException() }, "s2" to { NoSuchElementException() }, "s3" to { IllegalStateException() }, "s4" to { IOException() },
+            "s5" to { ArithmeticException() }, "s6" to { IllegalStateException() }, "s7" to { IllegalArgumentException() },
+        )
+        val report = searchMovesIn(memory, { this }, mapOf("stay" to (1..8).map { "s$it" }), depth = 1, valuesPerTool = 8) {
+            request { process, _ -> process.book { stay -> thrown[stay]?.let { throw it() } } }
+            rule("r") { true }
+        }
+
+        assertContains(
+            report.text,
+            "Of these, 0 sequences had a move that could not happen and went no further; in 7 the application threw: IllegalStateException in 2, " +
+                "ArithmeticException in 1, IOException in 1, IllegalArgumentException in 1, NoSuchElementException in 1, and 1 more.",
+        )
+    }
+
+    @Test
+    fun `a sequence the search stopped is not counted as one in which the application threw`() = runTest {
+        val report = searchMovesIn(memory, { this }, mapOf("stay" to listOf("s1")), depth = 1) {
+            request { process, _ -> repeat(300) { process.book(run = it) { } } }
+            rule("r") { true }
+        }
+
+        assertContains(report.text, "and went no further; 1 were stopped because the model was asked more than 200 times.")
     }
 
     @Test

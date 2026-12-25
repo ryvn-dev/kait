@@ -213,7 +213,9 @@ internal class MoveSearch<A>(
 
         /** The move that could not happen, as a replay names it, when the sequence was dropped. */
         var stopped: String? = null
-        var threw = false
+
+        /** The classes of what the application threw, each once. */
+        val threw = linkedSetOf<String>()
         var lost = false
         private val stepOfCall = mutableMapOf<String, Int>()
         private var asked = 0
@@ -365,17 +367,19 @@ internal class MoveSearch<A>(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (thrown: Exception) {
-            threw = true
+            if (!lost) threw += nameOf(thrown)
             Result.failure(thrown)
         }
 
         private fun answered(result: Result<Any?>) {
             val said = result.fold(
                 { if (it == null || it == Unit) null else "The application answered: ${short(it.toString())}" },
-                { "The application threw ${it::class.simpleName}: ${short(it.message.orEmpty())}" },
+                { "The application threw ${nameOf(it)}: ${short(it.message.orEmpty())}" },
             )
             if (said != null) note(said)
         }
+
+        private fun nameOf(thrown: Throwable): String = thrown::class.simpleName ?: thrown.javaClass.name
 
         private fun begin(title: String) {
             steps.lastOrNull()?.effects = system.effects.size
@@ -691,7 +695,7 @@ internal class MoveSearch<A>(
         val levels = mutableListOf<Level>()
         var played = 0
         var dropped = 0
-        var threw = 0
+        val threw = mutableListOf<Set<String>>()
         var lost = 0
         var held = 0
         var wrote = 0
@@ -717,7 +721,7 @@ internal class MoveSearch<A>(
                         level.played++
                         val one = Played(sequence)
                         one.play()
-                        if (one.threw) threw++
+                        if (one.threw.isNotEmpty()) threw += one.threw
                         if (one.lost) lost++
                         if (one.dropped) dropped++
                         if (one.dropped || one.lost) continue
@@ -759,7 +763,7 @@ internal class MoveSearch<A>(
         }
     }
 
-    private fun report(alphabet: Alphabet, found: List<FoundPath>, levels: List<Level>, played: Int, dropped: Int, threw: Int, lost: Int, held: Int, nothing: Boolean): String = buildString {
+    private fun report(alphabet: Alphabet, found: List<FoundPath>, levels: List<Level>, played: Int, dropped: Int, threw: List<Set<String>>, lost: Int, held: Int, nothing: Boolean): String = buildString {
         val rows = notEstablishedLines(configurations, unread, keyLifetime)
         val ended = found.size >= paths
         if (nothing) {
@@ -806,7 +810,7 @@ internal class MoveSearch<A>(
         )
         appendLine(
             "Of these, ${count(dropped, "sequence")} had a move that could not happen and went no further" +
-                (if (threw > 0) "; in $threw the application threw" else "") +
+                (if (threw.isNotEmpty()) "; in ${threw.size} the application threw: ${classesIn(threw)}" else "") +
                 (if (lost > 0) "; $lost were stopped because the model was asked more than $MAX_MODEL_CALLS times" else "") + ".",
         )
         if (held == 0 && found.isEmpty() && !nothing) appendLine("No sequence made an effect in the outside system: the store has writes of a tool, and none took effect. Let the write tools call system.act(key).")
@@ -818,6 +822,12 @@ internal class MoveSearch<A>(
         appendLine("Never tried:")
         NEVER_TRIED.forEach { appendLine("  - $it") }
     }.trimEnd()
+
+    /** The classes thrown, each with the number of sequences it was thrown in; one sequence can have thrown more than one. */
+    private fun classesIn(threw: List<Set<String>>): String {
+        val classes = threw.flatten().groupingBy { it }.eachCount().entries.sortedWith(compareBy({ -it.value }, { it.key }))
+        return classes.take(MAX_CLASSES).joinToString { "${it.key} in ${it.value}" } + if (classes.size > MAX_CLASSES) ", and ${classes.size - MAX_CLASSES} more" else ""
+    }
 
     /** The sequences that broke a rule, each with what to pass to play it alone; the same lines in a search and in a replay. */
     private fun StringBuilder.appendFound(found: List<FoundPath>) {
@@ -866,6 +876,7 @@ internal class MoveSearch<A>(
         const val MAX_RUNS = 1000
         const val MAX_NOT_READ = 5
         const val MAX_NAMED = 6
+        const val MAX_CLASSES = 5
         const val MAX_AGENT_DEPTH = 4
 
         val NEVER_TRIED = listOf(

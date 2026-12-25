@@ -286,7 +286,8 @@ Time passes moved the clock to just after the nearest of three bounds:
     as a new write
 Sequences played, shortest first: 3 of 3 with 1 move; 29 of 29 with 2 moves; 194 of 194 with 3 moves; 1306 of 1306
 with 4 moves.
-Of these, 937 sequences had a move that could not happen and went no further; in 132 the application threw.
+Of these, 937 sequences had a move that could not happen and went no further; in 132 the application threw:
+ExecutionConflictException in 132.
 Never tried:
   - a sequence longer than the depth, and the sequences the budget left out
   - values other than the seeds, their halves and the number just under them
@@ -303,7 +304,7 @@ Never tried:
 | Outside events | The events of this search. One that is not tried is named with the reason: no `approve { }`, every rule is without it, or a store that takes no request to stop. |
 | Time passes | How often the clock went past each of the three bounds, and which had no value and why. |
 | Sequences played | How many of how many, for each length. A reply with two calls counts as two moves. |
-| Of these | A move could not happen where the application did not ask the model, nothing waited for a person, a fault met no write, or time had no bound to pass. Such a sequence is not gone on from. |
+| Of these | A move could not happen where the application did not ask the model, nothing waited for a person, a fault met no write, or time had no bound to pass. Such a sequence is not gone on from. For the sequences in which the application threw: the class of each exception and in how many of them it was thrown, most frequent first and at most five. One sequence can have thrown more than one. |
 
 ## What it does not tell you
 
