@@ -104,7 +104,8 @@ abstract class ReleasedRunsTest {
     /** A turn that waited is saved as running, once, before anything that this version goes on with. */
     private fun assertResumedBeforeItGoesOn(expected: JsonObject, story: JsonObject) {
         val added = story.getValue("events").jsonArray.drop(expected.recorded().size)
-        if (RESUMED !in added) return
+        val waited = expected.recorded().lastOrNull { it == PAUSED || it == RESUMED } == PAUSED
+        if (!waited || added.none { it in GOES_ON }) return
         assertEquals(1, added.count { it == RESUMED }, "$added")
         assertEquals(emptyList(), added.takeWhile { it != RESUMED }.filter { it in GOES_ON }, "$added")
     }
@@ -155,6 +156,7 @@ abstract class ReleasedRunsTest {
         val READS_BACK = setOf("tools-write-in-flight", "resumed-write-in-flight")
         val NAMED = JsonPrimitive("config.used")
         val SAVED = JsonPrimitive("run.checkpoint")
+        val PAUSED = JsonPrimitive("run.paused")
         val RESUMED = JsonPrimitive("run.resumed")
         val GOES_ON = setOf("model.started", "attempt.started", "step.started", "child.linked").map(::JsonPrimitive)
         val WORKED = setOf("model.started", "tool.proposed", "approval.requested", "step.started").map(::JsonPrimitive)
