@@ -33,6 +33,7 @@ import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
@@ -210,6 +211,33 @@ abstract class PostgresExecutionStoreContract(private val isolation: String) : J
         assertEquals(ExecutionConflictReason.StaleVersion, refused.reason)
         assertEquals(emptyList(), owner.loadRun("run-1")!!.steps)
         assertEquals(LimitTotal(0, 0), owner.limitTotal("tokens"))
+    }
+
+    @Test
+    fun `a change the database aborts on every try says that nobody changed the run, unless somebody did`(): Unit = runBlocking {
+        val setUp = openSameStorage(Clock.systemUTC())
+        val created = setUp.saveRun("run-1", RunStatus.Running, JsonPrimitive("s"), RunSnapshot.NO_VERSION)
+        val tries = AtomicInteger()
+        val watched = WatchedDataSource(newDataSource())
+        watched.before = { _, sql -> if (sql.startsWith(hold)) throw SQLException("aborted for try ${tries.incrementAndGet()}", "40001") }
+        suspend fun refusal() = assertFailsWith<ExecutionConflictException> { storeOn(watched).startStep("run-1", StepKey("refund", 1), counting, created) }
+
+        val busy = refusal()
+
+        assertEquals(CONTENTION_ATTEMPTS, tries.get())
+        assertEquals(listOf<Any?>("KAIT-E126", ExecutionConflictReason.StaleVersion, created, created), listOf(busy.code, busy.reason, busy.expectedVersion, busy.actualVersion))
+        assertTrue("other transactions kept changing a row it needs" in busy.message!! && "Make the same change again" in busy.message!!, busy.message)
+        assertEquals(emptyList(), setUp.loadRun("run-1")!!.steps)
+
+        // The connection of the last try is closed before the store reads the version it reports.
+        watched.after = { _, sql ->
+            if (sql == WatchedDataSource.CLOSE && tries.compareAndSet(2 * CONTENTION_ATTEMPTS, 0)) {
+                runBlocking { setUp.saveRun("run-1", RunStatus.Running, JsonPrimitive("moved on"), created) }
+            }
+        }
+        val stale = refusal()
+        assertEquals<Pair<Long?, Long?>>(created to created + 1, stale.expectedVersion to stale.actualVersion)
+        assertTrue("another writer changed it first" in stale.message!! && "kept changing a row" !in stale.message!!, stale.message)
     }
 
     @Test

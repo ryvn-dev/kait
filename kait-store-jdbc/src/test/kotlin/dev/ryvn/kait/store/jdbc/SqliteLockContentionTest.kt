@@ -24,6 +24,7 @@ import java.nio.file.Files
 import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /** Another connection holds the SQLite write lock: past the busy timeout of a store call, or while the tables are prepared. */
 class SqliteLockContentionTest {
@@ -50,7 +51,8 @@ class SqliteLockContentionTest {
 
         assertEquals("KAIT-E126", conflict.code)
         assertEquals(ExecutionConflictReason.StaleVersion, conflict.reason)
-        assertEquals(version, conflict.expectedVersion)
+        assertEquals<Pair<Long?, Long?>>(version to version, conflict.expectedVersion to conflict.actualVersion)
+        assertTrue("kept the database locked" in conflict.message!! && "Make the same change again" in conflict.message!!, conflict.message)
         assertEquals(JsonPrimitive("before"), store.loadRun("r1")!!.run.state)
         assertEquals(version + 1, impatient.saveRun("r1", RunStatus.Running, JsonPrimitive("after"), version))
     }

@@ -1637,7 +1637,10 @@ public class JdbcExecutionStore(
         throw StoreConnectionException(runId, step, "$what $during", failure)
     }
 
-    /** Every try of a change was aborted for contention: the change was not applied, as for any stale version. */
+    /**
+     * Every try of a change was aborted for contention: the change was not applied, as for any stale version. The message
+     * tells the two apart by the version read here, which is the expected one when only other rows were contended for.
+     */
     private fun contention(runId: String, expectedVersion: Long?, failure: SQLException): Nothing {
         val actual = transactions.readAfter(failure) { readRun(it, runId)?.version ?: RunSnapshot.NO_VERSION }
         throw ExecutionConflictException(runId, ExecutionConflictReason.StaleVersion, expectedVersion, actual)
