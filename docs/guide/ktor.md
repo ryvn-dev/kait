@@ -236,7 +236,9 @@ types:
 - 403: `tool_denied`
 - 409: `unknown_outcome` and `conversation_version_conflict`. Both are not retryable: a write may already have happened,
   or another turn was saved first, so reconcile or reload before sending again.
-- 422: `limit_exceeded`, `budget_exceeded`, `guardrail_tripwire`, `model_refusal`, `answer_rejected`
+- 422: `limit_exceeded`, `budget_exceeded`, `guardrail_tripwire`, `model_refusal`, `answer_rejected`. A token budget over
+  every run of a key that is used up is `limit_exceeded`, not `budget_exceeded`
+  ([Limits and budgets](../ktor-errors.md#limits-and-budgets)).
 - 429: `rate_limited`
 - 500: `tool_error`, `checkpoint_failed`, `configuration_error`, `kait_error`, `internal_error`
 - 502: `provider_error`, `structured_output`
@@ -248,7 +250,8 @@ The experimental run routes ([`kaitTurns`](#runs-that-are-stored) and [`kaitRuns
 [Ktor error mapping](../ktor-errors.md). On the built-in routes, once a write tool ran in the request, no failure is
 marked retryable. A route of your own has to say so itself (see [Writing your own route](#writing-your-own-route)).
 
-A 429 carries `Retry-After` when the provider gave a delay, and a 503 always does. Once a run exists, the body names it
+A 429 carries `Retry-After` when the provider gave a delay, and a 503 always does. So does a 409 `step_running` whose
+write has a stored lease ([`StepRunning`](../ktor-errors.md#steprunning)). Once a run exists, the body names it
 in `runId`. On the stream route every run failure, even one before any model call, arrives as the same body in the
 terminal `error` event of a `200` response, instead of `completed`.
 

@@ -82,11 +82,12 @@ class Payouts(private val store: ExecutionStore, private val bank: Bank, chatMod
                 val step = e.step ?: throw e
                 if (e.reason == ExecutionConflictReason.StepRunning) return false // its lease is not over
                 if (e.reason != ExecutionConflictReason.StepOutcomeUnknown) throw e
+                val settled = !mayStillLand(e) // look at the time before you ask the bank
                 val answer = bank.find("pay-$id")
                 when {
                     answer != null -> store.reconcileCompleted(id, step, answer)
-                    mayStillLand(e) -> return false // "not found" is no answer yet
-                    else -> store.reconcileFailed(id, step, "not paid")
+                    settled -> store.reconcileFailed(id, step, "not paid")
+                    else -> return false // "not found" is no answer yet
                 }
             }
         }

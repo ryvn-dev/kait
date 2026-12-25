@@ -5,8 +5,10 @@ import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.Usage
+import dev.ryvn.kait.core.createAgent
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
@@ -33,7 +35,7 @@ class FakeModelContractTest {
         val model = FakeModel.scripted("only")
 
         model.complete(request(model))
-        val error = assertFailsWith<IllegalStateException> { model.complete(request(model)) }
+        val error = assertFailsWith<AssertionError> { model.complete(request(model)) }
 
         assertTrue(error.message!!.contains("script exhausted"), error.message)
         assertTrue(error.message!!.contains("Add more scripted steps"), error.message)
@@ -53,6 +55,18 @@ class FakeModelContractTest {
         assertEquals("lookup", call.name)
         assertTrue(call.id.isNotBlank())
         assertEquals("Taipei", call.arguments["city"].toString().trim('"'))
+    }
+
+    @Serializable
+    private class Rating(val score: Int)
+
+    @Test
+    fun `a script that ends while the agent repairs an answer fails a test that expects another exception`() = runTest {
+        val agent = createAgent { model = FakeModel.scripted("not JSON") }
+
+        val failed = assertFailsWith<AssertionError> { assertFailsWith<IllegalStateException> { agent.invoke<Rating>("Rate it") } }
+
+        assertTrue("FakeModel script exhausted: no step left for model call #2." in failed.message.orEmpty(), failed.message)
     }
 
     @Test

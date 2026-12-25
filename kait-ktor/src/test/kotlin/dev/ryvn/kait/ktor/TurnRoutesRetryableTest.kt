@@ -4,11 +4,14 @@ package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.AgentMiddleware
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.RateLimitException
+import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolDecision
@@ -25,12 +28,16 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.application.install
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -41,11 +48,13 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -60,9 +69,12 @@ private class Guest(val user: String)
 /**
  * A booking agent whose next model calls fail as [rateLimits] and [stalls] say: a rate limit for each of the next
  * [rateLimits] calls, or a call that outlasts the run's timeout for each of the next [stalls]; and whose next
- * [toolTimeouts] tool calls fail the run with a tool timeout before their handler runs.
+ * [toolTimeouts] tool calls fail the run with a tool timeout before their handler runs. A booking waits in [during] and
+ * holds a lease of [lease].
  */
-private class FlakyDesk(runTimeout: Duration? = 2.minutes) {
+private class FlakyDesk(runTimeout: Duration? = 2.minutes, lease: Duration? = null) {
+    @Volatile
+    var during: suspend () -> Unit = {}
     val bookings = CopyOnWriteArrayList<String>()
     val rateLimits = AtomicInteger()
     val stalls = AtomicInteger()
@@ -109,8 +121,10 @@ private class FlakyDesk(runTimeout: Duration? = 2.minutes) {
                     domainVersion = { _, _ -> "rooms@1" },
                     approvers = { approval, by -> by == approval.binding.principal },
                     expiresIn = 30.minutes,
+                    lease = lease,
                 ),
             ) { input, _, _ ->
+                during()
                 bookings += input.hotelId
                 "booked ${input.hotelId} for ${input.nights} nights"
             }
@@ -156,7 +170,81 @@ private suspend fun HttpClient.pausedAndApproved(runId: String) {
     assertEquals(HttpStatusCode.OK, decided.status, decided.bodyAsText())
 }
 
+/** The answer to a resume of trip-1 while another request is inside its booking, which then ends. */
+private suspend fun HttpClient.resumeDuringTheWrite(desk: FlakyDesk, path: String = "/turns/trip-1/resume"): HttpResponse = coroutineScope {
+    pausedAndApproved("trip-1")
+    val writing = CompletableDeferred<Unit>()
+    val answered = CompletableDeferred<Unit>()
+    desk.during = {
+        writing.complete(Unit)
+        answered.await()
+    }
+    val first = async { send("/turns/trip-1/resume") }
+    writing.await()
+    val second = send(path)
+    answered.complete(Unit)
+    assertEquals(HttpStatusCode.OK, first.await().status)
+    assertEquals(listOf("hotel-1"), desk.bookings)
+    second
+}
+
 class TurnRoutesRetryableTest {
+    @Test
+    fun `a write running in another request is 409 step_running with the seconds left of its lease in Retry-After`() = testApplication {
+        val desk = FlakyDesk(lease = 20.seconds)
+        serve(desk)
+
+        val refused = client.resumeDuringTheWrite(desk)
+
+        val error = refused.json().error()
+        assertEquals(HttpStatusCode.Conflict, refused.status)
+        assertEquals("step_running", error.text("type"))
+        assertTrue(error.retryable(), error.toString())
+        assertEquals(setOf("type", "message", "retryable", "code", "runId"), error.keys)
+        val wait = refused.headers[HttpHeaders.RetryAfter]?.toInt()
+        assertTrue(wait in 1..20, "Retry-After was $wait")
+    }
+
+    @Test
+    fun `a write with the default lease asks for at most a minute`() = testApplication {
+        val desk = FlakyDesk()
+        serve(desk)
+
+        val refused = client.resumeDuringTheWrite(desk)
+
+        assertEquals("60", refused.headers[HttpHeaders.RetryAfter])
+    }
+
+    @Test
+    fun `the stream form answers step_running in its error event and has no Retry-After header`() = testApplication {
+        val desk = FlakyDesk()
+        serve(desk)
+
+        val refused = client.resumeDuringTheWrite(desk, "/turns/trip-1/resume/stream")
+
+        assertEquals("step_running", sseError(refused.bodyAsText()).text("type"))
+        assertNull(refused.headers[HttpHeaders.RetryAfter])
+    }
+
+    @Test
+    fun `Retry-After of a running write is the lease's rest rounded up, 1 to 60, and absent without a lease end or a retry`() {
+        val now = Instant.parse("2027-01-01T00:00:00Z")
+        fun wait(leaseUntil: Instant?, reason: ExecutionConflictReason = ExecutionConflictReason.StepRunning, afterWrite: Boolean = false): String? {
+            val failure = ExecutionConflictException("r1", reason, null, null, StepKey("book", 1), null, startedHere = false, leaseUntil)
+            val (status, body) = turnHttpError(failure, afterWrite)
+            return retryAfterOf(failure, status, body, now)
+        }
+
+        assertEquals("12", wait(now.plusMillis(11_001)))
+        assertEquals("11", wait(now.plusSeconds(11)))
+        assertEquals("1", wait(now))
+        assertEquals("1", wait(now.minusSeconds(90)))
+        assertEquals("60", wait(now.plusSeconds(7200)))
+        assertNull(wait(null))
+        assertNull(wait(now.plusSeconds(11), afterWrite = true))
+        assertNull(wait(now.plusSeconds(11), ExecutionConflictReason.StepOutcomeUnknown))
+    }
+
     @Test
     fun `a rate limit on start before any write keeps the turn, says to resume and is not retryable for start`() = testApplication {
         val desk = FlakyDesk()

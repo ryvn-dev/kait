@@ -223,6 +223,9 @@ need to decide:
 - `leaseUntil` is the last moment the call could be sent. A resume that finds the write already started throws
   `StepRunning` until then and `StepOutcomeUnknown` after. Add the longest time your outside system works on a request.
 
+Look at the time before you ask the outside system. If you look at it after, a call can land between its "not found" and
+your look at the clock, and you record a write that happened as failed.
+
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/Payouts.kt#recover -->
 ```kotlin
 /** Runs when a process starts and on a timer. It throws while a payment is open whose outcome is unknown. */
@@ -241,11 +244,12 @@ private suspend fun goOn(id: String): Boolean {
             val step = e.step ?: throw e
             if (e.reason == ExecutionConflictReason.StepRunning) return false // its lease is not over
             if (e.reason != ExecutionConflictReason.StepOutcomeUnknown) throw e
+            val settled = !mayStillLand(e) // look at the time before you ask the bank
             val answer = bank.find("pay-$id")
             when {
                 answer != null -> store.reconcileCompleted(id, step, answer)
-                mayStillLand(e) -> return false // "not found" is no answer yet
-                else -> store.reconcileFailed(id, step, "not paid")
+                settled -> store.reconcileFailed(id, step, "not paid")
+                else -> return false // "not found" is no answer yet
             }
         }
     }

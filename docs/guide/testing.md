@@ -100,7 +100,8 @@ tool and sends its result back, as it does for a real model.
 ### Check the script
 
 Arguments that are not a JSON object fail when the script is built. `model.remainingSteps` is the number of scripted
-steps no call has taken. To show that the run used the whole script, assert that it is 0.
+steps no call has taken. To show that the run used the whole script, assert that it is 0. A model call past the last step
+throws an AssertionError that names the call, so the test fails even where it expects an exception of your application.
 
 > **Note:** `0.1.0-alpha.1` has no `remainingSteps` and takes no JSON text: there, pass
 > `buildJsonObject { put("name", "Oslo") }` as the arguments.

@@ -289,7 +289,10 @@ internal class WriteHistory<A>(
                 is Outcome.Threw -> "throws " + thrown(outcome.error).let { if (it == lastThrown[call.name]?.let(::thrown)) "the same" else it }
             }
             if (steps.size == line) steps[line - 1] += ", which $said" else say("${if (recovering) "recover" else "\"${call.name}\""} $said")
-            if (outcome is Outcome.Threw && outcome.error is AssertionError) {
+            if (outcome is Outcome.Threw && outcome.error is ScriptExhaustedError) {
+                misuse = misuse ?: "${if (recovering) "recover" else "call(\"${call.name}\")"} asked the model for a reply its script does not have: " +
+                    "${outcome.error.message} Script it with FakeModel.byRound or byPrompt, which answer a request that comes again as before."
+            } else if (outcome is Outcome.Threw && outcome.error is AssertionError) {
                 breaks(
                     "The check in ${if (recovering) "recover" else "call(\"${call.name}\")"} holds",
                     outcome.error.message ?: outcome.error.toString(),

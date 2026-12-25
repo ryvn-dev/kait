@@ -45,7 +45,7 @@ private data class CorrelationSku(val sku: String)
 /** A failed request names the run it failed in once there is one, and a 429 or 503 says when to come back. */
 class ErrorCorrelationTest {
     private fun failing(error: Throwable) = createAgent<Unit> {
-        model = FakeModel.ofSteps(FakeStep.error(error))
+        model = FakeModel.byRound(FakeStep.error(error))
         maxRetries = 0
         executionStore = InMemoryExecutionStore()
     }

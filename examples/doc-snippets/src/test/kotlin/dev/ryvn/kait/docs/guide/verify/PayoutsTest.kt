@@ -2,7 +2,9 @@
 
 package dev.ryvn.kait.docs.guide.verify
 
+import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.test.CrashTest
 import dev.ryvn.kait.test.CountingSystem
@@ -10,8 +12,14 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import dev.ryvn.kait.test.verifyWrites
 import kotlinx.coroutines.test.runTest
+import java.io.IOException
 import java.nio.file.Path
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class PayoutsTest {
@@ -35,6 +43,38 @@ class PayoutsTest {
 
     private fun payingModel() = FakeModel.byRound(FakeStep.toolCall("pay", """{"id":"p1"}"""), FakeStep.reply("Done."))
     // endregion
+
+    @Test
+    fun `a payment that lands while the bank answers "not found" is not recorded as failed`() = runTest {
+        var now = Instant.parse("2026-01-05T09:00:00Z")
+        val clock = object : Clock() {
+            override fun instant(): Instant = now
+
+            override fun getZone(): ZoneId = ZoneOffset.UTC
+
+            override fun withZone(zone: ZoneId?): Clock = this
+        }
+        var paid: String? = null
+        val slow = object : Bank {
+            override suspend fun pay(key: String): String = throw IOException("no answer")
+
+            override suspend fun find(key: String): String? = paid.also {
+                now = now.plusSeconds(2)
+                paid = "paid"
+            }
+        }
+        val store = InMemoryExecutionStore(clock = clock)
+        val payouts = Payouts(store, slow, payingModel())
+        payouts.request("p1")
+        val cut = assertFailsWith<ExecutionConflictException> { payouts.approve("p1", by = "ann") }
+        now = cut.leaseUntil!!.plusSeconds(59)
+
+        assertFailsWith<IllegalStateException> { payouts.recover() }
+        payouts.recover()
+
+        val write = store.loadRun("p1")!!.steps.single()
+        assertTrue(write is StepRecord.Completed, "$write")
+    }
 
     @Test
     fun `a found history stays a test`() = runTest {

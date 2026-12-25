@@ -10,6 +10,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.reconcileCompleted
@@ -533,6 +534,25 @@ class VerifyWritesTest {
         }
         unusable("more than 3000") {
             search(app) { call("poll") { while (true) system.find("k") } }
+        }
+    }
+
+    @Test
+    fun `a script without a reply for a request is refused, and is no broken rule`() = runTest {
+        val call = FakeStep.toolCall("refund", """{"order":"o1","amount":1}""")
+
+        unusable("call(\"refund\") asked the model for a reply its script does not have: FakeModel script exhausted: no step left for model call #2.") {
+            search({
+                createAgent {
+                    model = FakeModel.ofSteps(call)
+                    executionStore = store
+                    tools {
+                        writeTool<Refund>("refund", "Refunds an order", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { refund, _ -> refund.order }) { _, _, key ->
+                            system.act(key)
+                        }
+                    }
+                }
+            }) { call("refund") { it.start("Refund o1.", runId = "r1") } }
         }
     }
 

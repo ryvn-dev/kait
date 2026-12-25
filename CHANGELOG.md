@@ -6,8 +6,33 @@ pre-release: the API may change in any 0.x version.
 
 ## [Unreleased]
 
+### Added
+
+- The turn routes of `kait-ktor` say when to come back to a write that
+  still runs in another request: the retryable 409 `step_running` has a
+  `Retry-After` header with the seconds left of the lease stored with
+  that write, at least 1 and at most 60. It had no header.
+- `searchMoves` has a parameter `withoutTools`: the names of tools the
+  played model never calls, such as reads that no rule looks at, so
+  that the budget goes to the other calls. The report names them, and
+  says which of them write. A name no agent offers is refused, and so
+  is leaving out every tool. The default leaves out none.
+- The report of `searchMoves` names what the application threw: after
+  "in N the application threw" come the classes of the exceptions, each
+  with the number of sequences it was thrown in, most frequent first and
+  at most five. A sequence that the search itself stopped, because the
+  model was asked too often, no longer counts as one of the N.
+
 ### Changed
 
+- `FakeModel` throws an `AssertionError` for a request its script has no
+  reply for; it threw an `IllegalStateException`. A test that expects an
+  `IllegalStateException` of the application no longer passes because its
+  script is too short, and code under test that catches `Exception` no
+  longer hides that. The message is the same. A test that expects the
+  exhausted script itself has to expect an `AssertionError`.
+  `verifyWrites` reports such a request as a scenario it cannot search,
+  not as a broken rule.
 - The refusal a model reads for a call over a limit over every run
   (`limitTotal`) says first that the call did not run and nothing was
   done, then the amount and the limit, and then to tell the user and
@@ -45,6 +70,10 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
+- The report of `searchMoves` and its KDoc said that `verifyWrites`
+  tries two requests at the same time. It does not: it runs one call
+  after the other and tries a failure of the store. The report now
+  says so in two lines.
 - `kait-test`: the cases of `ExecutionStoreContract` on a request to
   stop, and one case of the run record contract, looked for a short
   word in the text of a whole run record, which holds random ids. A

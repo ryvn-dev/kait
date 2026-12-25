@@ -182,6 +182,7 @@ internal class MoveSearch<A>(
     private val replay: List<String> = emptyList(),
     private val keyLifetime: Duration? = null,
     private val mayDoNothing: Boolean = false,
+    private val withoutTools: Set<String> = emptySet(),
 ) {
     private val values = MoveValues(plan.seeds, valuesPerTool)
     private val tools = LinkedHashMap<String, ToolSpec>()
@@ -213,7 +214,9 @@ internal class MoveSearch<A>(
 
         /** The move that could not happen, as a replay names it, when the sequence was dropped. */
         var stopped: String? = null
-        var threw = false
+
+        /** The classes of what the application threw, each once. */
+        val threw = linkedSetOf<String>()
         var lost = false
         private val stepOfCall = mutableMapOf<String, Int>()
         private var asked = 0
@@ -365,17 +368,19 @@ internal class MoveSearch<A>(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (thrown: Exception) {
-            threw = true
+            if (!lost) threw += nameOf(thrown)
             Result.failure(thrown)
         }
 
         private fun answered(result: Result<Any?>) {
             val said = result.fold(
                 { if (it == null || it == Unit) null else "The application answered: ${short(it.toString())}" },
-                { "The application threw ${it::class.simpleName}: ${short(it.message.orEmpty())}" },
+                { "The application threw ${nameOf(it)}: ${short(it.message.orEmpty())}" },
             )
             if (said != null) note(said)
         }
+
+        private fun nameOf(thrown: Throwable): String = thrown::class.simpleName ?: thrown.javaClass.name
 
         private fun begin(title: String) {
             steps.lastOrNull()?.effects = system.effects.size
@@ -509,12 +514,17 @@ internal class MoveSearch<A>(
         }
         val probed = mutableSetOf<String>()
         repeat(MAX_AGENT_DEPTH) {
-            for (name in handingOver() - probed) {
+            for (name in handingOver() - probed - withoutTools) {
                 probed += name
                 val call = values.callsOf(tools.getValue(name)).firstOrNull() ?: continue
                 Played(listOf(Move.Reply(listOf(call))), probe = true).also { it.play() }.readConfiguration()
             }
         }
+        val unknown = withoutTools - tools.keys
+        require(unknown.isEmpty()) {
+            "searchMoves: withoutTools names ${unknown.joinToString()}, and no agent the search reached offers that. Offered were: ${tools.keys.joinToString()}."
+        }
+        require(withoutTools.size < tools.size) { "searchMoves: withoutTools leaves out every tool (${tools.keys.joinToString()}), so there is no call to try. Leave one in." }
     }
 
     private class Alphabet(val moves: List<Move>, val singles: Int, val pairs: Int, val allPairs: Int, val events: List<MoveEvent>, val notTried: List<String>)
@@ -522,7 +532,7 @@ internal class MoveSearch<A>(
     private fun alphabet(): Alphabet {
         val writing = writing()
         val handingOver = handingOver()
-        val singles = tools.values.flatMap { values.callsOf(it) }
+        val singles = tools.values.filter { it.name !in withoutTools }.flatMap { values.callsOf(it) }
         val writes = singles.filter { (writing == null || it.tool in writing) && it.tool !in handingOver }
         val same = writes.map { Move.Reply(listOf(it, it)) }
         val mixed = writes.flatMapIndexed { index, one ->
@@ -691,7 +701,7 @@ internal class MoveSearch<A>(
         val levels = mutableListOf<Level>()
         var played = 0
         var dropped = 0
-        var threw = 0
+        val threw = mutableListOf<Set<String>>()
         var lost = 0
         var held = 0
         var wrote = 0
@@ -717,7 +727,7 @@ internal class MoveSearch<A>(
                         level.played++
                         val one = Played(sequence)
                         one.play()
-                        if (one.threw) threw++
+                        if (one.threw.isNotEmpty()) threw += one.threw
                         if (one.lost) lost++
                         if (one.dropped) dropped++
                         if (one.dropped || one.lost) continue
@@ -759,7 +769,7 @@ internal class MoveSearch<A>(
         }
     }
 
-    private fun report(alphabet: Alphabet, found: List<FoundPath>, levels: List<Level>, played: Int, dropped: Int, threw: Int, lost: Int, held: Int, nothing: Boolean): String = buildString {
+    private fun report(alphabet: Alphabet, found: List<FoundPath>, levels: List<Level>, played: Int, dropped: Int, threw: List<Set<String>>, lost: Int, held: Int, nothing: Boolean): String = buildString {
         val rows = notEstablishedLines(configurations, unread, keyLifetime)
         val ended = found.size >= paths
         if (nothing) {
@@ -790,6 +800,10 @@ internal class MoveSearch<A>(
         appendLine("  - ${alphabet.pairs} of ${alphabet.allPairs} replies with two calls" + if (alphabet.pairs < alphabet.allPairs) " (twoCallReplies)" else "")
         appendLine("  - the model ends its turn, and its next call is in a new turn")
         values.notes.forEach { appendLine("  - $it") }
+        if (withoutTools.isNotEmpty()) {
+            val writing = writing().orEmpty()
+            appendLine("  - not called: ${withoutTools.joinToString("; ") { if (it in writing) "$it, which writes" else it }} (withoutTools)")
+        }
         appendLine("Outside events, ${alphabet.events.size} of ${MoveEvent.entries.size}:")
         alphabet.events.forEach { appendLine("  - ${it.id}: ${it.says}") }
         if (alphabet.notTried.isNotEmpty()) appendLine("  - not tried: ${alphabet.notTried.joinToString("; ")}")
@@ -806,7 +820,7 @@ internal class MoveSearch<A>(
         )
         appendLine(
             "Of these, ${count(dropped, "sequence")} had a move that could not happen and went no further" +
-                (if (threw > 0) "; in $threw the application threw" else "") +
+                (if (threw.isNotEmpty()) "; in ${threw.size} the application threw: ${classesIn(threw)}" else "") +
                 (if (lost > 0) "; $lost were stopped because the model was asked more than $MAX_MODEL_CALLS times" else "") + ".",
         )
         if (held == 0 && found.isEmpty() && !nothing) appendLine("No sequence made an effect in the outside system: the store has writes of a tool, and none took effect. Let the write tools call system.act(key).")
@@ -818,6 +832,12 @@ internal class MoveSearch<A>(
         appendLine("Never tried:")
         NEVER_TRIED.forEach { appendLine("  - $it") }
     }.trimEnd()
+
+    /** The classes thrown, each with the number of sequences it was thrown in; one sequence can have thrown more than one. */
+    private fun classesIn(threw: List<Set<String>>): String {
+        val classes = threw.flatten().groupingBy { it }.eachCount().entries.sortedWith(compareBy({ -it.value }, { it.key }))
+        return classes.take(MAX_CLASSES).joinToString { "${it.key} in ${it.value}" } + if (classes.size > MAX_CLASSES) ", and ${classes.size - MAX_CLASSES} more" else ""
+    }
 
     /** The sequences that broke a rule, each with what to pass to play it alone; the same lines in a search and in a replay. */
     private fun StringBuilder.appendFound(found: List<FoundPath>) {
@@ -866,6 +886,7 @@ internal class MoveSearch<A>(
         const val MAX_RUNS = 1000
         const val MAX_NOT_READ = 5
         const val MAX_NAMED = 6
+        const val MAX_CLASSES = 5
         const val MAX_AGENT_DEPTH = 4
 
         val NEVER_TRIED = listOf(
@@ -873,7 +894,8 @@ internal class MoveSearch<A>(
             "values other than the seeds, their halves and the number just under them",
             "three or more calls in one reply, and calls of two agents in one reply",
             "time other than the three bounds: a deadline of the application's own, a timeout, a clock that goes back",
-            "two requests at the same time, and a failure of the store (verifyWrites tries those)",
+            "a failure of the store (verifyWrites tries that)",
+            "two requests at the same time (verifyWrites does not try them either)",
             "what the model says: a rule sees writes and the outside system, never text",
         )
 

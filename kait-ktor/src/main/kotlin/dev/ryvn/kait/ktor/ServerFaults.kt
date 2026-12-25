@@ -1,16 +1,25 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait.ktor
 
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RateLimitException
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.header
 import org.slf4j.LoggerFactory
+import java.time.Duration
+import java.time.Instant
 import kotlin.math.ceil
 import kotlin.random.Random
 import kotlin.time.DurationUnit
 
 private val log = LoggerFactory.getLogger("dev.ryvn.kait.ktor.KaitRoutes")
+
+/** The longest wait asked for over a running write, which can end well before its lease does. */
+private const val MAX_STEP_WAIT_SECONDS = 60L
 
 /**
  * Logs [failure] at ERROR, with its cause, the run id when known and the body's type and code, when the routes answer it
@@ -35,7 +44,7 @@ internal fun logServerFault(problem: String, body: KaitErrorResponse) {
 
 /**
  * Answers [failure] as [status] and [body], logged by [logServerFault] with the store's [runId] first; the body names
- * [clientRunId] ([inRun]), and a 429 or 503 says when to retry ([retryAfterOf]).
+ * [clientRunId] ([inRun]), and a 429, a 503 and a retryable `step_running` say when to retry ([retryAfterOf]).
  */
 internal suspend fun ApplicationCall.respondFailure(
     failure: Throwable,
@@ -45,12 +54,11 @@ internal suspend fun ApplicationCall.respondFailure(
     clientRunId: String? = null,
 ) {
     logServerFault(failure, status, body, runId)
-    retryAfterOf(failure, status)?.let { response.header(HttpHeaders.RetryAfter, it) }
+    retryAfterOf(failure, status, body)?.let { response.header(HttpHeaders.RetryAfter, it) }
     respondError(status, body.inRun(clientRunId))
 }
 
 /** [this] naming run [runId], unless there is none or the failure says no such run exists: a 404, or a start refused at capacity. */
-@OptIn(dev.ryvn.kait.ExperimentalKaitApi::class)
 internal fun KaitErrorResponse.inRun(runId: String?): KaitErrorResponse =
     if (runId == null || error.type == "not_found" || error.code == "KAIT-E131") {
         this
@@ -61,13 +69,22 @@ internal fun KaitErrorResponse.inRun(runId: String?): KaitErrorResponse =
 /**
  * The `Retry-After` seconds of a [status] answer: for a 429 the provider's delay rounded up to whole seconds, none when
  * it gave none; for a 503, whose capacity frees as runs finish, 1 to 5 drawn evenly, so that clients refused together
- * do not come back together.
+ * do not come back together; for a retryable `step_running` what is left at [now] of the lease stored with the write,
+ * 1 to [MAX_STEP_WAIT_SECONDS], none when the conflict carries no lease end.
  */
-internal fun retryAfterOf(failure: Throwable, status: HttpStatusCode): String? = when (status) {
+internal fun retryAfterOf(
+    failure: Throwable,
+    status: HttpStatusCode,
+    body: KaitErrorResponse,
+    now: Instant = Instant.now(),
+): String? = when (status) {
     HttpStatusCode.TooManyRequests -> (failure as? RateLimitException)?.retryAfter
         ?.toDouble(DurationUnit.SECONDS)
         ?.takeIf { it.isFinite() }
         ?.let { ceil(it).toLong().coerceAtLeast(1).toString() }
     HttpStatusCode.ServiceUnavailable -> Random.nextInt(1, 6).toString()
+    HttpStatusCode.Conflict -> (failure as? ExecutionConflictException)?.leaseUntil
+        ?.takeIf { body.error.type == "step_running" && body.error.retryable }
+        ?.let { Duration.between(now, it).plusNanos(999_999_999).seconds.coerceIn(1, MAX_STEP_WAIT_SECONDS).toString() }
     else -> null
 }

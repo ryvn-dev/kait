@@ -286,13 +286,15 @@ Time passes moved the clock to just after the nearest of three bounds:
     as a new write
 Sequences played, shortest first: 3 of 3 with 1 move; 29 of 29 with 2 moves; 194 of 194 with 3 moves; 1306 of 1306
 with 4 moves.
-Of these, 937 sequences had a move that could not happen and went no further; in 132 the application threw.
+Of these, 937 sequences had a move that could not happen and went no further; in 132 the application threw:
+ExecutionConflictException in 132.
 Never tried:
   - a sequence longer than the depth, and the sequences the budget left out
   - values other than the seeds, their halves and the number just under them
   - three or more calls in one reply, and calls of two agents in one reply
   - time other than the three bounds: a deadline of the application's own, a timeout, a clock that goes back
-  - two requests at the same time, and a failure of the store (verifyWrites tries those)
+  - a failure of the store (verifyWrites tries that)
+  - two requests at the same time (verifyWrites does not try them either)
   - what the model says: a rule sees writes and the outside system, never text
 ```
 
@@ -302,7 +304,7 @@ Never tried:
 | Outside events | The events of this search. One that is not tried is named with the reason: no `approve { }`, every rule is without it, or a store that takes no request to stop. |
 | Time passes | How often the clock went past each of the three bounds, and which had no value and why. |
 | Sequences played | How many of how many, for each length. A reply with two calls counts as two moves. |
-| Of these | A move could not happen where the application did not ask the model, nothing waited for a person, a fault met no write, or time had no bound to pass. Such a sequence is not gone on from. |
+| Of these | A move could not happen where the application did not ask the model, nothing waited for a person, a fault met no write, or time had no bound to pass. Such a sequence is not gone on from. For the sequences in which the application threw: the class of each exception and in how many of them it was thrown, most frequent first and at most five. One sequence can have thrown more than one. |
 
 ## What it does not tell you
 
@@ -310,8 +312,8 @@ Never tried:
 - **Nothing about the model.** It shows what a model could do with your tools, not what yours will do.
 - **Little about time.** Time passes only as a move, to just after a lease, an approval's expiry or a key's lifetime.
   A deadline of your application's own, a timeout and a moment between two bounds are not tried.
-- **Nothing about the store failing, or two requests at once.** [`verifyWrites`](verify.md) stops and breaks the store;
-  use both.
+- **Nothing about the store failing.** [`verifyWrites`](verify.md) stops and breaks the store; use both.
+- **Nothing about two requests at once.** `verifyWrites` runs one call after the other too.
 - **Nothing a rule does not say.** A sequence is printed for a rule. An application without a rule for its books is not
   searched for wrong books.
 
@@ -327,6 +329,14 @@ work to are found, and the search calls them through that tool.
 | `paths` | 1 | How many sequences that break a rule are printed. |
 | `valuesPerTool` | 6 | How many combinations of values a tool is called with. |
 | `twoCallReplies` | 12 | How many replies with two calls are used; `seed` decides which of the mixed pairs. |
+| `withoutTools` | none | The tools the model never calls, by name, such as `setOf("find_order")`. |
+
+Each tool adds its calls to every length, so a few reads that no rule looks at can use up the budget. Pass their names as
+`withoutTools`: the search calls the other tools with the same values, and the report names the tools it left out, with
+"which writes" at each one that does. Leave a tool in when a call of it can change what another tool does or is allowed to
+do, as a read does that a write asks for first. A name that no agent offers fails the test, and so does leaving out every
+tool. An agent that is reached only through a tool that is left out is not searched either. A `replay` plays the calls it
+spells out, also of these tools.
 
 The same arguments give the same search. The desk of this page plays every sequence of up to four moves in some
 seconds. `runTest` ends a test after 60 seconds of real time: for a larger search, or a slow machine, pass

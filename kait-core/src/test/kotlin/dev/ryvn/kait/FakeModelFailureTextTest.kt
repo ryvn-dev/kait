@@ -26,7 +26,7 @@ class FakeModelFailureTextTest {
     @Test
     fun `exhausted script failure text is exact`() = runTest {
         val model = FakeModel.scripted()
-        val error = assertFailsWith<IllegalStateException> { model.complete(request()) }
+        val error = assertFailsWith<AssertionError> { model.complete(request()) }
         assertEquals(
             "FakeModel script exhausted: no step left for model call #1. Add more scripted steps.",
             error.message,
@@ -37,12 +37,12 @@ class FakeModelFailureTextTest {
     fun `exhausted stream failure text matches complete and counts failed calls`() = runTest {
         val model = FakeModel.scripted("one")
         model.complete(request())
-        val first = assertFailsWith<IllegalStateException> { model.stream(request()).toList() }
+        val first = assertFailsWith<AssertionError> { model.stream(request()).toList() }
         assertEquals(
             "FakeModel script exhausted: no step left for model call #2. Add more scripted steps.",
             first.message,
         )
-        val second = assertFailsWith<IllegalStateException> { model.complete(request()) }
+        val second = assertFailsWith<AssertionError> { model.complete(request()) }
         assertEquals(
             "FakeModel script exhausted: no step left for model call #3. Add more scripted steps.",
             second.message,

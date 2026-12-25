@@ -109,7 +109,7 @@ class FakeModelChoiceTest {
         val third = second + Message.Assistant("", listOf(ToolCall("call_3", "book", JsonObject(emptyMap()))))
         assertEquals("done", first.complete(request(*third)).message.text)
 
-        val past = assertFailsWith<IllegalStateException> { first.complete(request(*third, Message.Assistant("done"))) }
+        val past = assertFailsWith<AssertionError> { first.complete(request(*third, Message.Assistant("done"))) }
         assertTrue("3 steps" in past.message.orEmpty() && "Add a step" in past.message.orEmpty(), past.message)
         assertEquals(0, first.remainingSteps)
     }
@@ -138,7 +138,7 @@ class FakeModelChoiceTest {
         assertEquals("one", fake.complete(request(Message.System("You find a hotel"), Message.User("Find it"))).message.text)
         assertEquals("three", fake.complete(request(Message.User("Find it"), Message.Assistant("a hotel?"))).message.text)
 
-        val unknown = assertFailsWith<IllegalStateException> { fake.complete(request(Message.User("Cancel"))) }
+        val unknown = assertFailsWith<AssertionError> { fake.complete(request(Message.User("Cancel"))) }
         assertTrue("\"hotel\", \"Find\"" in unknown.message.orEmpty() && "Cancel" in unknown.message.orEmpty(), unknown.message)
     }
 
