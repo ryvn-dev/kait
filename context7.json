@@ -8,5 +8,5 @@
     "These pages follow the main branch, which can be ahead of the latest release. The pages of the released version are at https://ryvn-dev.github.io/kait/ and its index is https://ryvn-dev.github.io/kait/llms.txt.",
     "A declaration marked @ExperimentalKaitApi needs an opt-in and may change in any release; docs/compatibility.md says what is stable."
   ],
-  "previousVersions": [{ "tag": "v0.2.0-alpha.2" }]
+  "previousVersions": [{ "tag": "v0.2.0-alpha.2" }, { "tag": "v0.3.0-alpha.1" }]
 }
