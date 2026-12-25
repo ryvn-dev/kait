@@ -76,8 +76,9 @@ retryable, because sending it again fails the same way.
 
 A 429 carries a `Retry-After` header with the provider's delay (`RateLimitException.retryAfter`) rounded up to whole
 seconds. When the provider gave none, the 429 has no header, and clients use their own backoff. A 503 carries a
-`Retry-After` of 1 to 5 seconds, drawn for each answer so that clients refused together do not come back together. The
-SSE `error` event, sent in a 200 response, has no header.
+`Retry-After` of 1 to 5 seconds, drawn for each answer so that clients refused together do not come back together. A
+retryable 409 `step_running` carries one of 1 to 60 seconds ([`StepRunning`](#steprunning)). The SSE `error` event, sent
+in a 200 response, has no header.
 
 ### The `runId` field
 
@@ -173,9 +174,15 @@ neither missing nor finished.
 
 `StepRunning` is the one retryable conflict. Another request holds the lease of a write of this turn, and a later resume
 never runs that write again. It answers with the write's result once recorded, or `unknown_outcome` once the lease
-ended. The body does not say when that is; [the lease](approval-in-the-loop.md#declaring-a-tool-that-needs-a-person) of
-a write is by default the agent's run timeout plus 30 seconds, or 10 minutes and 30 seconds for an agent without a run
-timeout. After a write ran in the same request, it is not retryable either, like every other row.
+ended. [The lease](approval-in-the-loop.md#declaring-a-tool-that-needs-a-person) of a write is by default the agent's
+run timeout plus 30 seconds, or 10 minutes and 30 seconds for an agent without a run timeout. After a write ran in the
+same request, it is not retryable either, like every other row.
+
+The answer's `Retry-After` header is the time left until the lease stored with that write ends, in whole seconds rounded
+up. It is at least 1 and at most 60, because the write can end long before its lease does. So a client that waits as the
+header says and resumes again may get `step_running` more than once. The lease ends on the execution store's clock and
+the route reads its own, so a difference between the two clocks moves the number. There is no header when the conflict
+has no lease end to read, as when another worker holds the run of a child agent.
 
 ### When a failure is retryable
 

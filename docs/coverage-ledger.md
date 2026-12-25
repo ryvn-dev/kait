@@ -510,7 +510,9 @@ scenario closure.
     - A rate limit on resume before a write stays retryable and the repeated resume goes on.
     - A rate limit after an approved write ran is not retryable on the route and its stream form, says a write ran, and
       the later resume answers from the record with the write run once.
-    - A tool timeout that finished the turn is not retryable and says to start a new turn (`TurnRoutesRetryableTest`).
+    - A tool timeout that finished the turn is not retryable and says to start a new turn.
+    - A write running in another request is 409 `step_running` with the seconds left of its lease in `Retry-After`, 1 to
+      60, and the stream form has no header (`TurnRoutesRetryableTest`).
     - A manager the rule accepts lists and approves by `approvalRef` and the requester's resume pays once.
     - The requester is refused on both routes and the approval stays pending.
     - An outsider gets the same 404 body as a missing turn or an unknown reference on both approver routes, without

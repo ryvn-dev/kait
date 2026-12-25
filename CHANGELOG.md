@@ -6,6 +6,13 @@ pre-release: the API may change in any 0.x version.
 
 ## [Unreleased]
 
+### Added
+
+- The turn routes of `kait-ktor` say when to come back to a write that
+  still runs in another request: the retryable 409 `step_running` has a
+  `Retry-After` header with the seconds left of the lease stored with
+  that write, at least 1 and at most 60. It had no header.
+
 ### Changed
 
 - The refusal a model reads for a call over a limit over every run
