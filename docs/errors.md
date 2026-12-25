@@ -376,11 +376,12 @@ so the change may or may not be stored; a turn keeps its state. The record of a 
 tried three times, any other call once; with a `step`, what the step did is recorded nowhere unless `loadRun` shows
 it, and a step left started is never run again (`StoreConnectionException`, experimental).
 
-**What to do:** Find out why the store failed. A turn is not finished by it: `resume` it once the store answers. When
-the exception has a `step`, its outcome may be recorded nowhere: ask the other system by your idempotency key and
-[reconcile the step](durable-steps.md#reconciling-a-started-step) first. Do not repeat a call to the store yourself:
-load the run with `loadRun`, or read [`runRecord(runId)`](durable-steps.md#what-happened-to-this-run), and decide from
-what it holds.
+**What to do:** Find out why the store failed. When the message says that a table is missing, call `createSchema()` on
+the store at start-up ([schema](stores.md#execution-schema)). A turn is not finished by it: `resume` it once the store
+answers. When the exception has a `step`, its outcome may be recorded nowhere: ask the other system by your idempotency
+key and [reconcile the step](durable-steps.md#reconciling-a-started-step) first. Do not repeat a call to the store
+yourself: load the run with `loadRun`, or read [`runRecord(runId)`](durable-steps.md#what-happened-to-this-run), and
+decide from what it holds.
 
 ### KAIT-E146
 

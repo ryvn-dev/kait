@@ -48,6 +48,7 @@ import java.time.Instant
 import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -355,8 +356,29 @@ abstract class JdbcConnectionLossTest {
         val failed = assertIs<StoreConnectionException>(thrown, "$thrown")
         assertEquals(pay, failed.step)
         assertEquals("53100", assertIs<SQLException>(failed.cause).sqlState)
+        assertFalse("createSchema" in failed.message!!, failed.message)
         assertEquals(3, flaky.losses.get())
         assertIs<StepRecord.Started>(store.loadRun("disk-full")!!.stepRecord(pay))
+    }
+
+    @Test
+    fun `a store whose tables were never created is KAIT-E143 naming createSchema, for a read and for a change`() = runTest {
+        val store = JdbcExecutionStore(newDataSource(), dialect, "${tablePrefix}none_", dispatcher = StandardTestDispatcher(testScheduler))
+
+        val read = assertIs<StoreConnectionException>(runCatching { store.loadRun("no-tables") }.exceptionOrNull())
+        val changed = assertIs<StoreConnectionException>(
+            runCatching { store.saveRun("no-tables", RunStatus.Running, buildJsonObject { }, 0) }.exceptionOrNull(),
+        )
+
+        for (failed in listOf(read, changed)) {
+            assertTrue(
+                failed.message!!.startsWith(
+                    "KAIT-E143: The database lacks a table of the execution store. Call createSchema() on the store at start-up",
+                ),
+                failed.message,
+            )
+            assertIs<SQLException>(failed.cause)
+        }
     }
 
     @Test

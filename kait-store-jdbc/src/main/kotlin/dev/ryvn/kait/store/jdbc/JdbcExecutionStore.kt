@@ -1618,7 +1618,13 @@ public class JdbcExecutionStore(
         databaseFailed(runId, null, "while run '$runId' was read. Nothing was changed.")
 
     private fun databaseFailed(runId: String, step: StepKey?, during: String): (SQLException) -> Nothing = { failure ->
-        val what = if (isConnectionLoss(failure)) "The database connection was lost or could not be opened" else "The database failed"
+        val what = when {
+            isConnectionLoss(failure) -> "The database connection was lost or could not be opened"
+            isMissingTable(failure, dialect) ->
+                "The database lacks a table of the execution store. Call createSchema() on the store at start-up, before its first " +
+                    "run. The database failed"
+            else -> "The database failed"
+        }
         throw StoreConnectionException(runId, step, "$what $during", failure)
     }
 
