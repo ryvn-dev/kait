@@ -525,7 +525,8 @@ of a write: for that, `TwoProcessTest` above stops a real one.
   resume or reconcile one until you know its process is gone, or its
   started steps are older than your longest step
   ([Reconciling a started step](durable-steps.md#reconciling-a-started-step)),
-  or take its run lease first.
+  or take its run lease first. A whole job is in
+  [Finish the runs a stopped instance left](recipes/finish-stopped-runs.md).
 - The database can abort a change because of another transaction:
   PostgreSQL under repeatable read or serializable (SQLState `40001`,
   or `40P01` for a deadlock), and SQLite when another connection keeps

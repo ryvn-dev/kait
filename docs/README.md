@@ -62,6 +62,8 @@ This index lists every page, by kind. If you are new here, start with the [quick
 - [Cap the cost of a run](recipes/cap-the-cost-of-a-run.md): stop a run when its tokens cost more than you allow
 - [Answer from your own documents](recipes/answers-from-your-documents.md): search as a tool, and the pages an answer
   was given (experimental)
+- [Finish the runs a stopped instance left](recipes/finish-stopped-runs.md): a job that resumes them and settles a
+  write that was cut off (experimental)
 
 ## Reference
 
