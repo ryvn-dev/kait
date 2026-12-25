@@ -335,7 +335,7 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
 
         assertEquals("KAIT-E217", failure.code)
         assertTrue(failure.message!!.contains("records schema version 2"), failure.message)
-        assertEquals(listOf("execution" to "2"), rows("SELECT name, version FROM ${tablePrefix}schema WHERE name = 'execution'"))
+        assertEquals(listOf("execution" to "2", "execution_reads" to "7", "files" to "1"), rows("SELECT name, version FROM ${tablePrefix}schema ORDER BY name"))
     }
 
     @Test

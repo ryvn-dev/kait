@@ -134,7 +134,7 @@ abstract class JdbcRunRecordsContract : RunRecordsContract() {
         val refused = assertFailsWith<KaitConfigurationException> { store().migrateSchema() }
         assertEquals("KAIT-E217", refused.code)
         assertTrue(refused.message!!.contains("${tablePrefix}run_record_heads already exists"), refused.message)
-        assertEquals(listOf("5"), query("SELECT version FROM ${tablePrefix}schema WHERE name = 'execution'"))
+        assertEquals(listOf("execution 5", "files 1"), query("SELECT name || ' ' || version FROM ${tablePrefix}schema ORDER BY name"))
     }
 
     @Test

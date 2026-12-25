@@ -58,6 +58,7 @@ class RunRecordDocTest {
         val shown = Regex("```text\n(\\{\"summary\".*?)\n```", RegexOption.DOT_MATCHES_ALL).find(doc)?.groupValues?.get(1)
             ?: error("docs/durable-steps.md shows no printed record")
         val documentedId = Regex("\"recordId\":\"([0-9a-f-]{36})\"").find(shown)!!.groupValues[1]
+        assertEquals(1, config.findAll(printed.toString(Charsets.UTF_8)).map { it.value }.toSet().size, "one agent has one configuration")
         val actual = printed.toString(Charsets.UTF_8).trimEnd().replace(recordId, documentedId).replace(config, config.find(shown)!!.value)
         assertEquals(shown, actual)
         assertTrue(doc.contains("println(store.runRecord(\"order-7\"))"))

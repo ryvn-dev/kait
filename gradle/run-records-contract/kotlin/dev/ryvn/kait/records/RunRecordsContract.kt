@@ -94,8 +94,9 @@ abstract class RunRecordsContract {
         )
     }
 
-    /** [record] without what its store read at the time it was asked for, which two reads differ in. */
-    protected fun stored(record: JsonObject): JsonObject = JsonObject(record - "read")
+    /** [record] without the time it was read at, the one thing that two reads of an unchanged run differ in. */
+    protected fun withoutTimeOfRead(record: JsonObject): JsonObject =
+        JsonObject(record + ("read" to JsonObject(record.getValue("read").jsonObject - "atMs")))
 
     /** Which of the facts in the record's `read` hold. */
     private fun readFacts(record: JsonObject): Set<String> =
@@ -147,7 +148,7 @@ abstract class RunRecordsContract {
         assertEquals(version, created["version"]!!.jsonPrimitive.long)
         assertEquals(Triple("incomplete", "resume", emptyList<String>()), summary(record))
         assertEquals(JsonNull, record["summary"]!!.jsonObject["lastCode"])
-        assertEquals(stored(record), stored(store.runRecord("open")), "reading the record changed it")
+        assertEquals(withoutTimeOfRead(record), withoutTimeOfRead(store.runRecord("open")), "reading the record changed it")
     }
 
     @Test
@@ -332,7 +333,7 @@ abstract class RunRecordsContract {
         unreadable { store.appendRunEvent("refuse", "not-a-uuid", modelStarted(UUID.randomUUID().toString())) }
         unreadable { store.appendRunEvent("refuse", UUID.randomUUID().toString(), runEvent("run.finished", buildJsonObject { put("version", 9) })) }
         unreadable { store.appendRunEvent("refuse", UUID.randomUUID().toString(), runEvent("model.said", JsonObject(emptyMap()))) }
-        assertEquals(stored(before), stored(store.runRecord("refuse")))
+        assertEquals(withoutTimeOfRead(before), withoutTimeOfRead(store.runRecord("refuse")))
     }
 
     @Test

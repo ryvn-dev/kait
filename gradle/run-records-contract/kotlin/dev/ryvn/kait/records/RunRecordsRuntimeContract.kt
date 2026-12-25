@@ -422,7 +422,8 @@ abstract class RunRecordsRuntimeContract {
 
         assertEquals("booked Grand", (replayed as ApprovalCall.Done).result.text)
         assertEquals(1, bookings.get(), "the stored call is read back, not run again")
-        assertEquals(JsonObject(sealed - "read"), JsonObject(store.runRecord("sealed") - "read"))
+        fun withoutTimeOfRead(record: JsonObject) = record + ("read" to record.getValue("read").jsonObject - "atMs")
+        assertEquals(withoutTimeOfRead(sealed), withoutTimeOfRead(store.runRecord("sealed")))
         assertEquals("run.finished", kinds(sealed).last())
         assertEquals(1, moves(sealed).count { it == "Authorized HandlerCalled Executing" })
         val refused = try {
@@ -1153,7 +1154,11 @@ abstract class RunRecordsRuntimeContract {
 
             val events = modelEvents(store.runRecord("cut"))
             val second = if (cutAt == "attempt.started") emptyList() else listOf("attempt.started 2", "attempt.completed 2")
+            assertEquals("model.started", events.first(), "cut at $cutAt")
             assertEquals("model.completed", events.last(), "cut at $cutAt")
+            for (end in events.filter { it.startsWith("attempt.completed") }) {
+                assertTrue(events.indexOf(end.replace("completed", "started")) in 0 until events.indexOf(end), "$end comes before its start: $events")
+            }
             assertEquals(
                 (listOf("model.started", "attempt.started 1", "attempt.completed 1", "model.completed") + second).sorted(), events.sorted(),
                 "cut at $cutAt",
