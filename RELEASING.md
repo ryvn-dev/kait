@@ -167,20 +167,20 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
       - Tests: every module is cleaned, built, and tested, including
         the README and `docs/production.md` example contract tests in
         `kait-test` and `kait-ktor`. Without `KAIT_TEST_POSTGRES_URL`
-        the `kait-store-jdbc` PostgreSQL tests are skipped, and
-        `preflight` ends with `PostgreSQL: <n> of <m> kait-store-jdbc
-        PostgreSQL tests SKIPPED ...; requirePostgresSuite is required
-        before a release`: a green preflight then says nothing about
-        the PostgreSQL store, which step 7 checks. The tests of
-        `kait-tools-code` that start containers are skipped where no
-        Docker daemon can start one, so also in the Linux gate, whose
-        container has none; the line `Docker: ...` of `preflight`
-        counts them. When `kait-tools-code/src/main` changed since the
-        commit that
-        [code tools](docs/guide/code-tools.md#state-of-the-evidence)
-        names, run `kait-tools-code/docker-tests.sh` in the repository
-        checkout, on a machine with a Docker daemon and a JDK 21,
-        before step 1, and commit there what it reported.
+        the PostgreSQL tests of `kait-store-jdbc`, `kait-strategies`
+        and `kait-ktor` are skipped, and `preflight` ends with
+        `PostgreSQL: <n> of <m> PostgreSQL tests SKIPPED ...;
+        requirePostgresSuite is required before a release`: a green
+        preflight then says nothing about the PostgreSQL store, which
+        step 7 checks. The tests of `kait-tools-code` that start
+        containers are skipped where no Docker daemon can start one, so
+        also in the Linux gate, whose container has none; the line
+        `Docker: ...` of `preflight` counts them. When
+        `kait-tools-code/src/main` changed since the commit that [code
+        tools](docs/guide/code-tools.md#state-of-the-evidence) names,
+        run `kait-tools-code/docker-tests.sh` in the repository
+        checkout, on a machine with a Docker daemon and a JDK 21, before
+        step 1, and commit there what it reported.
       - API dumps: `checkKotlinAbi` compares every published module
         with its committed `<module>/api/<module>.api` (`kait/api/kait.api`
         is empty on purpose: the module has no code), and
@@ -503,7 +503,7 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    `build/preflight-repo/io/github/ryvn-dev/` must now have a matching
    `.asc` file. Verify one: `gpg --verify <file>.pom.asc <file>.pom`.
 7. Upload to the Central Portal as a deployment that is not released
-   yet. The upload first runs the kait-store-jdbc tests and needs a
+   yet. The upload first runs the tests of three modules and needs a
    PostgreSQL database for them, so in the same terminal start one and
    point the tests at it (Docker; stop it after the upload with
    `docker stop kait-release-pg`):
@@ -524,10 +524,12 @@ clean copy in `/tmp/kait-release`, or a Windows machine.
    ```
 
    The build runs `releaseGuard` and `requirePostgresSuite` first.
-   `requirePostgresSuite` runs `:kait-store-jdbc:test` and stops the
-   upload unless `KAIT_TEST_POSTGRES_URL` is set and every
-   `Postgres*` test class reported results with none skipped; it
-   prints `PostgreSQL suite: <n> tests in <m> classes, none skipped.`
+   `requirePostgresSuite` runs the tests of `kait-store-jdbc`,
+   `kait-strategies` and `kait-ktor` and stops the upload unless
+   `KAIT_TEST_POSTGRES_URL` is set and the `Postgres*` test classes of
+   each reported results with none skipped; it prints `PostgreSQL
+   suite: <n> tests in <m> classes, none skipped` and the number of
+   each module.
    The everyday `preflight` and the gates in step 3 still skip those
    tests without a database, and `preflight` says so in its last line. Then the build uploads the deployment
    and waits until the Portal has validated it; it never releases it

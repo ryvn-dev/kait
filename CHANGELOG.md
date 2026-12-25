@@ -54,6 +54,11 @@ pre-release: the API may change in any 0.x version.
   unrelated interface had one of the same name. A class now takes only
   the members of the interfaces it implements, itself or through its
   supertypes.
+- The check before an upload to Maven Central (`requirePostgresSuite`)
+  read the PostgreSQL tests of `kait-store-jdbc` only, so those of
+  `kait-strategies` and `kait-ktor` could be skipped unnoticed. It now
+  stops the upload when any of the three skipped one, and the
+  `PostgreSQL:` line of `preflight` counts all three.
 
 ## [0.3.0-alpha.1] - 2026-12-25
 

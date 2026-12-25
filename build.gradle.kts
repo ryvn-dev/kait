@@ -483,34 +483,43 @@ tasks.register<JavaExec>("correctnessReport") {
     outputs.file(output)
 }
 
+/** The published modules with tests on the database of KAIT_TEST_POSTGRES_URL, each in a class whose name starts with Postgres. */
+val postgresModules = listOf(":kait-store-jdbc", ":kait-strategies", ":kait-ktor")
+
 tasks.register("requirePostgresSuite") {
     group = "publishing"
-    description = "Runs the kait-store-jdbc tests and fails unless its PostgreSQL tests ran with none skipped (KAIT_TEST_POSTGRES_URL set); every Central upload task runs it first. Not part of preflight."
-    dependsOn(":kait-store-jdbc:test")
-    val results = project(":kait-store-jdbc").layout.buildDirectory.dir("test-results/test")
+    description = "Runs the tests of kait-store-jdbc, kait-strategies and kait-ktor and fails unless the PostgreSQL tests of each ran with none skipped (KAIT_TEST_POSTGRES_URL set); every Central upload task runs it first. Not part of preflight."
+    dependsOn(postgresModules.map { "$it:test" })
+    val results = postgresModules.map { it.removePrefix(":") to project(it).layout.buildDirectory.dir("test-results/test") }
     val databaseUrl = providers.environmentVariable("KAIT_TEST_POSTGRES_URL")
     outputs.upToDateWhen { false }
     doLast {
         val fix = "Nothing was uploaded. Start PostgreSQL, set KAIT_TEST_POSTGRES_URL in this shell to its JDBC URL " +
             "with credentials, and run the upload again (RELEASING.md step 7)."
         if (databaseUrl.orNull.isNullOrBlank()) {
-            throw GradleException("KAIT_TEST_POSTGRES_URL is not set, so the kait-store-jdbc PostgreSQL tests were skipped. $fix")
+            throw GradleException("KAIT_TEST_POSTGRES_URL is not set, so the PostgreSQL tests of ${results.joinToString { it.first }} were skipped. $fix")
         }
         val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
             setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
             setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
         }
-        val suites = results.get().asFile
-            .listFiles { file -> file.name.startsWith("TEST-dev.ryvn.kait.store.jdbc.Postgres") && file.name.endsWith(".xml") }
-            .orEmpty()
-            .map { factory.newDocumentBuilder().parse(it).documentElement }
-        val ran = suites.sumOf { it.getAttribute("tests").toInt() }
-        val skipped = suites.filter { it.getAttribute("skipped").toInt() > 0 }.map { it.getAttribute("name").substringAfterLast('.') }
-        if (ran == 0 || skipped.isNotEmpty()) {
-            val what = if (ran == 0) "no PostgreSQL test results" else "skipped PostgreSQL tests in ${skipped.joinToString()}"
-            throw GradleException("kait-store-jdbc reported $what, so the PostgreSQL suite did not run in full. $fix")
+        val ranByModule = results.map { (module, directory) ->
+            val suites = directory.get().asFile
+                .listFiles { file -> file.name.startsWith("TEST-") && ".Postgres" in file.name && file.name.endsWith(".xml") }
+                .orEmpty()
+                .map { factory.newDocumentBuilder().parse(it).documentElement }
+            val ran = suites.sumOf { it.getAttribute("tests").toInt() }
+            val skipped = suites.filter { it.getAttribute("skipped").toInt() > 0 }.map { it.getAttribute("name").substringAfterLast('.') }
+            if (ran == 0 || skipped.isNotEmpty()) {
+                val what = if (ran == 0) "no PostgreSQL test results" else "skipped PostgreSQL tests in ${skipped.joinToString()}"
+                throw GradleException("$module reported $what, so the PostgreSQL suite did not run in full. $fix")
+            }
+            Triple(module, ran, suites.size)
         }
-        logger.lifecycle("PostgreSQL suite: $ran tests in ${suites.size} classes, none skipped.")
+        logger.lifecycle(
+            "PostgreSQL suite: ${ranByModule.sumOf { it.second }} tests in ${ranByModule.sumOf { it.third }} classes, none skipped " +
+                "(${ranByModule.joinToString { (module, ran) -> "$module $ran" }}).",
+        )
     }
 }
 
@@ -543,25 +552,29 @@ tasks.register("preflight") {
     // The report tasks run inside preflight, after the tests they read, so a test class that gradle/reliability-scenarios.txt
     // does not map fails preflight; the PostgreSQL line below stays the last thing it prints.
     dependsOn("scorecard", "reliabilityTable")
-    val postgresResults = project(":kait-store-jdbc").layout.buildDirectory.dir("test-results/test")
+    val postgresResults = postgresModules.map { it.removePrefix(":") to project(it).layout.buildDirectory.dir("test-results/test") }
     val dockerResults = listOf(":kait-tools-code", ":examples:code-chart", ":examples:sheet-chat").map { project(it).layout.buildDirectory.dir("test-results/test") }
     doLast {
         val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
             setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true)
             setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
         }
-        val suites = postgresResults.get().asFile
-            .listFiles { file -> file.name.startsWith("TEST-dev.ryvn.kait.store.jdbc.Postgres") && file.name.endsWith(".xml") }
-            .orEmpty()
-            .map { factory.newDocumentBuilder().parse(it).documentElement }
-        val tests = suites.sumOf { it.getAttribute("tests").toInt() }
-        val skipped = suites.sumOf { it.getAttribute("skipped").toInt() }
+        val suites = postgresResults.associate { (module, directory) ->
+            module to directory.get().asFile
+                .listFiles { file -> file.name.startsWith("TEST-") && ".Postgres" in file.name && file.name.endsWith(".xml") }
+                .orEmpty()
+                .map { factory.newDocumentBuilder().parse(it).documentElement }
+        }
+        val modules = suites.keys.joinToString()
+        val without = suites.filterValues { module -> module.sumOf { it.getAttribute("tests").toInt() } == 0 }.keys
+        val tests = suites.values.flatten().sumOf { it.getAttribute("tests").toInt() }
+        val skipped = suites.values.flatten().sumOf { it.getAttribute("skipped").toInt() }
         val line = when {
-            tests == 0 -> "PostgreSQL: no kait-store-jdbc PostgreSQL test results found; " +
+            without.isNotEmpty() -> "PostgreSQL: no PostgreSQL test results of ${without.joinToString()} found; " +
                 "requirePostgresSuite is required before a release (RELEASING.md step 7)."
-            skipped == 0 -> "PostgreSQL: 0 of $tests kait-store-jdbc PostgreSQL tests skipped; " +
+            skipped == 0 -> "PostgreSQL: 0 of $tests PostgreSQL tests skipped ($modules); " +
                 "requirePostgresSuite is still required before a release (RELEASING.md step 7)."
-            else -> "PostgreSQL: $skipped of $tests kait-store-jdbc PostgreSQL tests SKIPPED (KAIT_TEST_POSTGRES_URL not set), " +
+            else -> "PostgreSQL: $skipped of $tests PostgreSQL tests SKIPPED ($modules; KAIT_TEST_POSTGRES_URL not set), " +
                 "so this preflight says nothing about the PostgreSQL store; requirePostgresSuite is required before a release (RELEASING.md step 7)."
         }
         logger.lifecycle(line)

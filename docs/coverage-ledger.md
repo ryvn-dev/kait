@@ -656,10 +656,11 @@ maintainer decision before it becomes a fix, and the test flips when the behavio
   gates of RELEASING.md step 3, so a green local run says nothing about them. `preflight` ends with a line that says how
   many were skipped and that `requirePostgresSuite` is required before a release. The Central upload runs them first
   (`requirePostgresSuite`, step 7) and stops when any was skipped.
-- Without that variable, the PostgreSQL test of `examples/approval-ktor-postgres` is excluded by its build, not skipped,
-  and `PostgresStructuredOutputRaceTest` in `kait-ktor` and `PostgresReadChildrenTest` and `PostgresTurnStepTest` in
-  `kait-strategies` are assumption-skipped. `requirePostgresSuite` reads none of the four: only `kait-store-jdbc`'s PostgreSQL suite gates a
-  release.
+- Without that variable, `PostgresStructuredOutputRaceTest` in `kait-ktor` and `PostgresReadChildrenTest` and
+  `PostgresTurnStepTest` in `kait-strategies` are assumption-skipped too, and `requirePostgresSuite` reads their results
+  as it reads those of `kait-store-jdbc`. The PostgreSQL test of `examples/approval-ktor-postgres` is excluded by its
+  build, not skipped, and the pgvector tests of `kait-rag-langchain4j` need a database of their own
+  (`KAIT_TEST_PGVECTOR_URL`): `requirePostgresSuite` reads neither.
 
 ### Disabled tests
 
