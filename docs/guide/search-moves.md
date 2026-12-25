@@ -4,10 +4,11 @@
 offers, makes calls from their schemas and from values you give, mixes in what happens outside, and looks for a sequence
 after which a rule of yours is broken. It answers one question: can some order of calls and events get past your rule?
 It does not answer what happens when the store fails, when the application stops at any change it stores, or when two
-requests come at once: for the first two use [`verifyWrites`](verify.md), and use both on an agent that writes. The rule
-is your reading of the policy, and the search cannot tell a gap from a policy: a limit "for each refund" that two
-refunds get past is a gap only if your rule says that the limit is for each order. It is experimental. Every Kotlin
-snippet on this page compiles in the repository's build.
+requests come at once: for the first two use [`verifyWrites`](verify.md), and use both on an agent that writes. Of the
+moves of a model `verifyWrites` plays one, the same write asked for [once more](verify.md#when-the-model-asks-twice);
+other calls and other orders are played here. The rule is your reading of the policy, and the search cannot tell a gap
+from a policy: a limit "for each refund" that two refunds get past is a gap only if your rule says that the limit is for
+each order. It is experimental. Every Kotlin snippet on this page compiles in the repository's build.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDeskTest.kt#test -->
 ```kotlin
@@ -250,7 +251,8 @@ The report of a search says how often the clock went past each bound, and which 
 
 ## When nothing is found
 
-The report is printed, and the test passes. It begins with what the configuration leaves open, and goes on as below.
+The report is printed, and the test passes. Its first line says what was played, and which search answers the question it
+leaves open. Then comes what the configuration leaves open, and it goes on as below.
 
 A search that did nothing is not one that found nothing. When no sequence left a write in the outside system or a
 write of a tool in the store, no rule had anything to look at, and the test fails: `searchMoves checked nothing: ...`.
@@ -260,6 +262,9 @@ way. For an application that is meant to let nothing happen, pass `mayDoNothing 
 report begins with `searchMoves: nothing happened`.
 
 ```text
+The model asked in other orders than one script: 1532 sequences of up to 4 moves. A stop at each stored change, and an
+answer that comes late: verifyWrites.
+[...]
 searchMoves: no sequence found that breaks a rule, in 1532 sequences of up to 4 moves. That is no evidence about a
 longer sequence, another value or a move that was not tried.
 Rules:

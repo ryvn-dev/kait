@@ -641,6 +641,9 @@ internal class MoveSearch<A>(
             for (one in kept.filter { it.nothing }) {
                 appendLine("searchMoves: nothing happened in the replayed sequence \"${one.text}\": none of its moves could happen, so no rule had anything to look at. The test allows that (mayDoNothing = true).")
             }
+            if (found.isEmpty() && kept.none { it.nothing }) {
+                appendLine("Only ${if (kept.size == 1) "the sequence" else "the ${kept.size} sequences"} of replay ${if (kept.size == 1) "was" else "were"} played. Other orders of calls: searchMoves without replay.")
+            }
             if (found.isEmpty()) rows.forEach { appendLine(it) }
             appendFound(found)
             if (found.isNotEmpty()) rows.forEach { appendLine(it) }
@@ -785,6 +788,9 @@ internal class MoveSearch<A>(
                 )
             }
         }
+        if (found.isEmpty() && !nothing) {
+            appendLine("The model asked in other orders than one script: ${count(played, "sequence")} of up to ${count(levels.last().length, "move")}. $EVERY_POINT")
+        }
         if (found.isEmpty()) rows.forEach { appendLine(it) }
         if (found.isEmpty() && !nothing) {
             appendLine(
@@ -883,6 +889,7 @@ internal class MoveSearch<A>(
 
     companion object {
         const val MAX_MODEL_CALLS = 200
+        const val EVERY_POINT = "A stop at each stored change, and an answer that comes late: verifyWrites."
         const val MAX_RUNS = 1000
         const val MAX_NOT_READ = 5
         const val MAX_NAMED = 6
