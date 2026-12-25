@@ -33,7 +33,8 @@ import kotlin.time.Duration
  * process stops before or after each stored change and starts again; the store is lost; an outside call loses its answer,
  * never arrives, takes effect after the caller was told it failed, or is never answered; the process stops during an
  * outside call; a question to the outside system fails; the clock passes a lease, an approval's expiry or [keyLifetime];
- * a caller repeats an answered call. Then histories with two of these. After the last call time passes, up to eight days:
+ * a caller repeats an answered call; a [FakeModel] asks once more for a write whose result it just got, and then goes on
+ * with its script. Then histories with two of these. After the last call time passes, up to eight days:
  * `recover` runs and callers who got an exception try again.
  *
  * **What it checks**, besides your own invariants:
@@ -50,8 +51,8 @@ import kotlin.time.Duration
  *
  * **What it says.** It throws AssertionError with the broken rule, what to do, and the shortest history as numbered steps.
  * The first line of the message has the rule, whether it is one of Kait or yours, and the replay.
- * Without a counterexample it prints how many histories of which kinds ran. Both name what was not searched: a pass is no
- * evidence about that.
+ * Without a counterexample it prints what was played, in the first line, and how many histories of which kinds ran.
+ * Both name what was not searched: a pass is no evidence about that.
  *
  * [replay] takes histories from such a report, `replay = listOf("late@act#1")`, and runs them before the search, which goes
  * on after them: a found fault stays a test in one line. A replayed history that cannot begin any more fails the test.

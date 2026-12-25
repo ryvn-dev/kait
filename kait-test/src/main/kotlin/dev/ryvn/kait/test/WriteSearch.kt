@@ -226,7 +226,7 @@ internal class WriteSearch<A>(
 
     private fun passed(clean: HistoryResult, singles: Int, allSingles: Int, pairs: Int, allPairs: Int): SearchReport {
         val text = buildString {
-            if (alone) appendLine("${first}Only these ran: ${replay.joinToString()}. To search, run the test without it, in Gradle with --rerun.")
+            appendLine(played(clean, singles))
             established(clean).forEach { appendLine(it) }
             if (nothing != null) {
                 appendLine("verifyWrites: no counterexample in the ${replay.size} replayed ${if (replay.size == 1) "history" else "histories"}. Nothing was searched ($nothing).")
@@ -250,7 +250,7 @@ internal class WriteSearch<A>(
             more?.let {
                 appendLine(
                     "In $withMoreEffects of them more writes took effect than without a fault, and none was seen to be the same write under a second " +
-                        "key. If one is too many, add invariant(\"...\") { }. To read one, run it alone with $REPLAY_VARIABLE: ${id(it)}.",
+                        "key${if (plan.repeatable.isEmpty()) "" else ", but for what the scenario calls repeatable: ${plan.repeatable.joinToString()}"}. If one is too many, add invariant(\"...\") { }. To read one, run it alone with $REPLAY_VARIABLE: ${id(it)}.",
                 )
             }
             if (clean.effectsOutsideWrites > 0) {
@@ -264,6 +264,21 @@ internal class WriteSearch<A>(
             1 + replay.size + singles + pairs, seed, notSearched((allSingles - singles) to (allPairs - pairs)), nothing,
         )
         return SearchReport(false, text, histories, covered)
+    }
+
+    /** The first line of a pass: what was played, and which search answers the question it leaves open. */
+    private fun played(clean: HistoryResult, singles: Int): String {
+        if (alone) return "${first}Only these ran: ${replay.joinToString()}. To search, run the test without it, in Gradle with --rerun."
+        if (nothing != null) return "Only the histories of replay were played, and nothing was searched ($nothing)."
+        if (clean.toolWrites == 0) return "The calls of the scenario were made in its order, and no write came from a tool call of a model. $OTHER_ORDERS"
+        val ran = clean.candidates.take(singles).mapNotNull { clean.secondAsks[it.fault] }.toSet().size
+        val twice = when (ran) {
+            clean.toolWrites -> "once more for each write"
+            0 -> "for no write a second time"
+            else -> "once more for $ran of ${clean.toolWrites} writes"
+        }
+        val why = if (ran < clean.toolWrites) " (only a FakeModel that is asked for a reply after the write asks again, within the budget)" else ""
+        return "The model asked as your script says, and $twice$why. $OTHER_ORDERS"
     }
 
     private fun StringBuilder.appendHistory(result: HistoryResult, steps: List<String>) {
@@ -301,6 +316,7 @@ internal class WriteSearch<A>(
 
     private companion object {
         val PROBE = 40.milliseconds
+        const val OTHER_ORDERS = "Other orders of calls: searchMoves."
         const val SHOWN = 8
     }
 }

@@ -37,6 +37,7 @@ import dev.ryvn.kait.test.*
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.hours
 
 @Serializable
 data class Payout(val id: String)
@@ -49,7 +50,7 @@ fun payoutAgent(chatModel: ChatModel, store: ExecutionStore, bank: suspend (key:
             "pay",
             "Pays a payout.",
             allow = { payout, _ -> if (payout.id == "p1") ToolDecision.Allow else ToolDecision.Deny("No such payout.") },
-            repeat = WriteRepeat.NewWrite,
+            idempotencyKey = { payout, _ -> "pay-${payout.id}" },
         ) { _, _, key -> bank(key) }
     }
 }
@@ -62,6 +63,7 @@ class PayoutsTest {
         verifyWrites(
             createStore = { clock -> InMemoryExecutionStore(clock = clock) },
             app = { payoutAgent(scriptedModel(), store, bank = { key -> system.act(key) }) },
+            keyLifetime = 24.hours,
         ) {
             call("pay") { agent ->
                 if (store.loadRun("p1") == null) agent.start("Pay p1.", runId = "p1") else agent.resume("p1", owner = null)
@@ -96,13 +98,13 @@ tasks.test {
 ```
 
 `settings.gradle.kts` needs one line: `rootProject.name = "hello-kait"`. Then run `gradle test`. `verifyWrites`
-(experimental) stops the application at each change it stores, loses the bank's answers, repeats the request, and
-combines two of these. The test passes: it found no way to pay twice in 264 histories, and it lists what it did not try.
+(experimental) stops the application at each stored change, loses the bank's answers, repeats the request, has the model
+ask once more, and combines two of these. The test passes: it found no way to pay twice in 342 histories, and lists what
+it did not try. The bank drops a repeat of the same `idempotencyKey` for as long as `keyLifetime` says.
 
-Now make the mistake it looks for. In the tool, replace `bank(key)` with
-`try { bank(key) } catch (e: java.io.IOException) { bank(key) }`, which pays again when an answer is lost. The test fails
-and prints the history that pays twice, up to its last step:
-`The write with key "p1:0:0" takes effect, for the second time.`
+Now make the mistake it looks for. In the tool, replace the `idempotencyKey` line with
+`repeat = WriteRepeat.NewWrite,`, which makes every call a payout of its own. The test fails and prints how it is paid
+twice: the model has its answer and asks once more, and then `The write with key "p1:1:0" takes effect.`
 [Search for a history that writes twice](docs/guide/verify.md) has the test for an application of your own.
 
 ## Run it with a real model

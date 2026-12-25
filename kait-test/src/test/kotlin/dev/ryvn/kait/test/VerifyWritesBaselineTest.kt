@@ -159,12 +159,13 @@ class VerifyWritesBaselineTest {
     // ---- The report ----
 
     @Test
-    fun `the report begins with the rows of what is not established, before what was searched`() = runTest {
+    fun `the report begins with what was played and the rows of what is not established, before what was searched`() = runTest {
         val report = search(baseline = null)
 
         val lines = report.lines()
-        assertTrue(lines[0].startsWith("Not established for this application"), report)
-        assertTrue(lines[1].trimStart().startsWith("- write-end-needs-a-person (cannotBeVerified), pay:"), report)
+        assertTrue(lines[0].startsWith("The model asked as your script says, and for no write a second time (only a FakeModel"), report)
+        assertTrue(lines[1].startsWith("Not established for this application"), report)
+        assertTrue(lines[2].trimStart().startsWith("- write-end-needs-a-person (cannotBeVerified), pay:"), report)
         assertContains(report, "- outside-the-agent (lost):")
         assertContains(report, "A history with lost, late or stop-in-flight can show it.")
         assertTrue(report.indexOf("outside-the-agent") < report.indexOf("no counterexample found"), report)
@@ -327,7 +328,7 @@ class VerifyWritesBaselineTest {
         val others = written().getValue("otherConfigurations").jsonArray
         assertEquals(listOf(listOf("look_up")), others.map { toolsOf(it.jsonObject) })
         val rows = report.lines()
-        assertTrue(rows[0].startsWith("Not established for this application"), report)
+        assertTrue(rows[1].startsWith("Not established for this application"), report)
         val child = rows.indexOfFirst { it.startsWith("Not established for another agent of it (the child agent that the tool clerk hands work to; tools: look_up)") }
         assertTrue(child > 0 && child < rows.indexOfFirst { "no counterexample found" in it }, report)
         assertContains(rows[child + 1], "- outside-the-agent (lost):")

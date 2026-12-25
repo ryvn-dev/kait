@@ -7,16 +7,21 @@ import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelRequest
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.Turn
+import dev.ryvn.kait.canonicalArgumentsHash
 import dev.ryvn.kait.test.HistoryResult.Answer
 import dev.ryvn.kait.test.HistoryResult.RunPlace
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -68,8 +73,11 @@ internal class WriteHistory<A>(
         val step: StepKey,
         val call: String,
         val callNumber: Int,
+        val at: Instant,
         var lease: Instant?,
         val work: Work,
+        /** True when the model asked for it only because a fault had it ask a second time. */
+        val askedAgain: Boolean,
     ) {
         val runId = run.id
         val keys = mutableSetOf<String>()
@@ -87,8 +95,8 @@ internal class WriteHistory<A>(
     /** A run, and the call that stored it first, as call number [callNumber] of the history. */
     private class Run(val id: String, val place: RunPlace, val callNumber: Int)
 
-    /** What a write does, as its start records it: the [name] of the tool or of the durable step, and its [arguments]. */
-    private data class Work(val name: String, val arguments: String)
+    /** What a write does, as its start records it: the [name] of the [tool] or of the durable step, and its [arguments]. */
+    private data class Work(val name: String, val arguments: String, val tool: Boolean = false)
 
     /** Where an outside call comes from: the call that started its run, or the call that made it outside any stored write. */
     private class Origin(val write: Write?, val call: String, val callNumber: Int)
@@ -130,6 +138,9 @@ internal class WriteHistory<A>(
     private val writes = mutableListOf<Write>()
     private val expiries = HashMap<StepKey, Instant>()
     private val lastEffect = HashMap<String, Instant>()
+    private var modelAsks = 0
+    private val secondAsks = LinkedHashMap<PlannedFault, Pair<String, String>>()
+    private val askedAgain = mutableSetOf<Pair<String?, String>>()
     private val pending = mutableListOf<Pending>()
     private val askedTooEarly = mutableSetOf<String>()
     private var effectsOutsideWrites = 0
@@ -160,7 +171,7 @@ internal class WriteHistory<A>(
         return HistoryResult(
             faults, steps, broken, misuse, events, candidates, fired, system.effects, effectsOutsideWrites,
             writes.map { it.step.id }.toSet(), answers, runs.values.map { it.place }.toSet(), asked,
-            made.groupingBy { it.from.call }.eachCount(),
+            made.groupingBy { it.from.call }.eachCount(), writes.count { it.work.tool }, secondAsks,
             configurations = if (clean == null) readConfigurations() else null,
         )
     }
@@ -370,7 +381,7 @@ internal class WriteHistory<A>(
         val limit = if (virtualTime) 1.hours else 1.minutes
         val outcome = withTimeoutOrNull(limit) {
             try {
-                Outcome.Returned(block())
+                Outcome.Returned(withContext(SecondAsk(::secondAsk)) { block() })
             } catch (e: Exception) {
                 currentCoroutineContext().ensureActive()
                 Outcome.Threw(e)
@@ -471,6 +482,46 @@ internal class WriteHistory<A>(
         clock.set(end)
     }
 
+    // ---- The model ----
+
+    /**
+     * The call that a scripted model makes again for [request] of run [runId], if that is the fault: one of the reply before,
+     * whose write is stored as completed and whose result is in the request. Each such call is a `model` event. While a write
+     * of the run has no stored end there is none: that write is what the turn has to report. Nor is there one once keyLifetime
+     * is over since the write began: the fault is a model that asks again at once.
+     */
+    private fun secondAsk(runId: String?, request: ModelRequest): ToolCall? = synchronized(lock) {
+        val at = request.messages.indexOfLast { it is Message.Assistant }
+        val reply = request.messages.getOrNull(at) as? Message.Assistant ?: return null
+        if (store.stopped || misuse != null || SecondAsk.isIn(reply) || writes.any { it.runId == runId && it.end == null }) return null
+        val answered = request.messages.drop(at).filterIsInstance<Message.ToolOutput>().map { it.toolCallId }
+        val offered = request.tools.map { it.name }
+        val lifetime = plan.keyLifetime?.takeIf { it.isFinite() }?.toJavaDuration()
+        for ((index, call) in reply.toolCalls.withIndex()) {
+            if (call.id !in answered || call.name !in offered) continue
+            val write = writeOf(call, runId, "tool-call:${request.step - 1}:$index") ?: continue
+            if (write.end != "completed") continue
+            if (lifetime != null && write.at.plus(lifetime) < clock.instant()) continue
+            val now = Arrival("model", ++modelAsks, ++position, false)
+            events += "model#${now.nth}"
+            offer(now, FaultKind.AskedAgain)
+            secondAsks[candidates.last().fault] = write.runId to write.step.id
+            if (faultAt(now, FaultKind.AskedAgain) == null) continue
+            askedAgain += runId to "tool-call:${request.step}:0"
+            sayFault("The model has the result and asks for \"${call.name}\" once more, with the same arguments")
+            return SecondAsk.again(call)
+        }
+        null
+    }
+
+    /** The last write that [call] started, by its arguments or, when an approver changed them, by its place in the run. */
+    private fun writeOf(call: ToolCall, runId: String?, step: String): Write? {
+        val hash = canonicalArgumentsHash(call.arguments)
+        return writes.lastOrNull {
+            it.work.tool && it.work.name == call.name && (it.work.arguments == hash || it.runId == runId && it.step.id == step)
+        }
+    }
+
     // ---- The store ----
 
     override fun due(change: StoreChange): FaultyStore.Effect? = synchronized(lock) {
@@ -511,7 +562,9 @@ internal class WriteHistory<A>(
         when (change.point) {
             StorePoint.StepStart -> if (step != null) {
                 expiries -= step
-                val write = Write(run, step, callName, callNumber, change.until, workOf(step, change.intent))
+                val write = Write(
+                    run, step, callName, callNumber, clock.instant(), change.until, workOf(step, change.intent), askedAgain = change.runId to step.id in askedAgain,
+                )
                 writes += write
                 asked += run.place to step.id
                 say("The start of $write is stored")
@@ -669,10 +722,19 @@ internal class WriteHistory<A>(
             breaks(
                 WriteRules.KEY_ONCE,
                 "key \"$key\" took effect $times times" + if (write == null) "" else ", at last by $write",
-                (if (key in askedTooEarly) TOO_EARLY else "The write was sent again although its first call may have gone through. Before a second " +
-                    "attempt ask the outside system about the key, once the lease of the first is over.") +
-                    (if (plan.keyLifetime == null) " If the real system drops a repeated key, say for how long: keyLifetime = 24.hours." else "") +
-                    otherCallHint(),
+                if (write?.askedAgain == true) {
+                    "The model asked for this write twice, and the key was the same both times, as it should be. " + if (plan.keyLifetime == null) {
+                        "Say in the test for how long the real system drops a repeated key: keyLifetime = 24.hours. If it drops none, refuse the " +
+                            "second call in the allow check of the tool."
+                    } else {
+                        "The outside system had forgotten the key by then: refuse a second call that comes so late in the allow check of the tool."
+                    }
+                } else {
+                    (if (key in askedTooEarly) TOO_EARLY else "The write was sent again although its first call may have gone through. Before a second " +
+                        "attempt ask the outside system about the key, once the lease of the first is over.") +
+                        (if (plan.keyLifetime == null) " If the real system drops a repeated key, say for how long: keyLifetime = 24.hours." else "") +
+                        otherCallHint()
+                },
                 rank = 0,
             )
         }
@@ -801,8 +863,14 @@ internal class WriteHistory<A>(
                 WriteRules.NOT_UNDER_TWO_KEYS,
                 (if (same != null) "\"$name\" took effect twice with the same arguments" else "call \"${second.from.call}\" was made again after its writes had taken effect, and wrote again") +
                     ", under the keys ${quoted(listOf(other.key, second.key))}. ${system.effects.size} effects in all, ${clean.effects.size} without a fault",
-                "Make the key from the business id, such as the order or invoice, and not from the run, the attempt or a random value: then a " +
-                    "request that is made again finds the first write." +
+                (if (same != null && (same.from.write?.askedAgain == true || second.from.write?.askedAgain == true)) {
+                    "The model asked for \"$name\" twice, as a model may. Give \"$name\" an idempotencyKey that is the same for the same request: " +
+                        "made from the business id, such as the order or invoice, and not from the run, the attempt or a random value." +
+                        if (plan.keyLifetime == null) " Then say in the test for how long the outside system drops a repeated key: keyLifetime = 24.hours." else ""
+                } else {
+                    "Make the key from the business id, such as the order or invoice, and not from the run, the attempt or a random value: then a " +
+                        "request that is made again finds the first write."
+                }) +
                     (if (name == null) "" else " If making this write again changes nothing, as setting the same address does, say so in the scenario: repeatable(\"$name\").") +
                     otherCallHint(),
                 rank = 0,
@@ -814,6 +882,7 @@ internal class WriteHistory<A>(
     /** Whether [one] and [other] do the same with the same arguments, and are not two writes that [clean] asks for as well. */
     private fun sameWork(one: Write?, other: Write?, clean: HistoryResult): Boolean {
         if (one == null || other == null || one.work != other.work) return false
+        if (one.askedAgain || other.askedAgain) return true
         return listOf(one, other).any { if (one.run === other.run) it.run.place to it.step.id !in clean.asked else it.run.place !in clean.runs }
     }
 
@@ -888,6 +957,7 @@ internal class WriteHistory<A>(
 
     /** A model scripted by arrival order asks for its first call again after a restart; the advice of a double write says so. */
     private fun otherCallHint(): String {
+        if (askedAgain.isNotEmpty()) return ""
         val other = clean?.let { usual -> writes.firstOrNull { it.step.id !in usual.stepIds } } ?: return ""
         return " The model asked for a call here that it does not ask for without a fault (step \"${other.step.id}\"). If it is scripted with " +
             "FakeModel.ofSteps, the test is wrong and not the application: that script begins again after a restart. Use FakeModel.byRound."
@@ -930,7 +1000,7 @@ internal class WriteHistory<A>(
          * to. A step in a form [storedStep] does not read is its own work, alike only for the same intent.
          */
         fun workOf(step: StepKey, intent: JsonElement?): Work = when (val stored = storedStep(step, intent)) {
-            is StoredStep.ToolWrite -> Work(stored.tool, stored.argumentsHash ?: intent.toString())
+            is StoredStep.ToolWrite -> Work(stored.tool, stored.argumentsHash ?: intent.toString(), tool = true)
             is StoredStep.DurableStep -> Work(step.id, stored.boundTo)
             is StoredStep.TurnStep -> Work(step.id, stored.boundTo)
             else -> Work(step.id, intent.toString())
