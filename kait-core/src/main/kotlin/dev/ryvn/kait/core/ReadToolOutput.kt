@@ -39,7 +39,7 @@ private suspend fun LoopRun.pageOf(output: String, from: Int, limit: Int): ToolC
     val ended = calls.settled()
     val call = ended.firstOrNull { it.outputId == output }
         ?: return ToolContent(
-            "There is no cut output '$output' in this turn. Pass one of: " +
+            "Nothing was read: this turn has no cut output '$output'. Call $READ_TOOL_OUTPUT again with output set to one of: " +
                 "${ended.filter { it.end?.full != null }.joinToString { it.outputId }}.",
         )
     val full = call.end?.full

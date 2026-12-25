@@ -236,7 +236,11 @@ class ToolSearchMiddlewareTest {
         agent(calling(listOf(search("send a fax"), search(" ", "s2"))), searching()).invoke("go")
         val (nothing, blank) = outputs()
         assertFalse(nothing.isError)
-        assertTrue(nothing.text.startsWith("The search finished and no tool matched"), nothing.text)
+        assertEquals(
+            "No tool matched these words. Before you tell the user that you cannot do it, call search_tools once more yourself with " +
+                "other words for the same thing; when that finds nothing either, there is no tool for it.",
+            nothing.text,
+        )
         assertTrue(blank.isError && "The query is blank, so nothing was searched." in blank.text, blank.text)
 
         val foreign = ToolsBuilder<Unit>().apply { read("drop_tables", "Drops") }.build()

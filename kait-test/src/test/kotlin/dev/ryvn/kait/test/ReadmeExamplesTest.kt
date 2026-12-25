@@ -419,7 +419,7 @@ class ReadmeExamplesTest {
         }
         assertEquals("Done.", agent.invoke("Refund my last order.").text)
         val results = model.requests.last().messages.filterIsInstance<Message.ToolOutput>()
-        assertTrue(results[0].text.startsWith("x".repeat(8_000) + "\n\n[Output truncated"))
+        assertTrue(results[0].text.startsWith("x".repeat(8_000) + "\n\n[This output is not whole"))
         assertEquals("Error: tool call denied: refunds over the limit need a human", results[1].text)
         assertTrue(results[1].isError)
         assertEquals("refunded small-1", results[2].text)

@@ -81,8 +81,9 @@ private fun overLimitReason(claim: LimitClaim, total: LimitTotal, earlier: Long)
 internal fun limitReachedText(claim: LimitClaim): String = "Error: tool call denied: ${limitReachedReason(claim)}"
 
 internal fun limitReachedReason(claim: LimitClaim): String =
-    "this call counts ${claim.amount} toward a limit of ${claim.max} over every run, and less than that is left, so it did not " +
-        "run. Every call counts toward the limit: do not split the amount over several calls." + reasonText(claim.because)
+    "the call did not run and nothing was done. It counts ${claim.amount} toward a limit of ${claim.max} over every run, and less " +
+        "than ${claim.amount} of the limit is left. Tell the user that it was not done. Do not call again with a smaller amount or " +
+        "with several smaller ones: every call counts toward the same limit." + reasonText(claim.because)
 
 /** KAIT-E248: tool [toolName] has a limit over every run and [path] has no step to count it in, so it did not run. */
 internal fun limitNeedsStepError(toolName: String, path: String): KaitConfigurationException =

@@ -65,13 +65,21 @@ internal class ToolOutputLimitMiddleware<C>(
         }
         if (result.isError || onOverflow == ToolOutputOverflow.Truncate) {
             val (kept, end) = head(result.text, limit)
+            if (!writes && !result.isError) {
+                return result.withText(
+                    kept + "\n\n[This output is not whole: the tool returned $size characters and only the first $end are shown, " +
+                        "so its end is missing. Before you answer, call '${request.name}' again yourself with arguments that " +
+                        "return less.]",
+                )
+            }
             val advice = if (writes) "" else " Narrow the request to see the rest."
             return result.withText(
                 kept + "\n\n[Output truncated: the tool returned $size characters and only the first $end are shown.$advice]",
             )
         }
         val error = "Error: tool '${request.name}' returned $size characters, over the limit of $limit. " +
-            "Call it again with a narrower request."
+            "Call it again yourself with arguments that make it return less, such as a smaller range: the same request returns " +
+            "too much again."
         // The model gets the error alone; what the tool returned for the application stays.
         return result.withContent(result.content.withText(error).withParts(emptyList()).withNext(null)).withIsError(true)
     }

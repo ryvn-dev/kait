@@ -44,7 +44,11 @@ class ToolOutputLimitMiddlewareTest {
     private fun lastToolResult(model: FakeModel): Message.ToolOutput =
         model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
 
-    private fun truncated(kept: String, original: Int): String =
+    private fun truncated(kept: String, original: Int, tool: String = "lookup"): String =
+        kept + "\n\n[This output is not whole: the tool returned $original characters and only the first ${kept.length} " +
+            "are shown, so its end is missing. Before you answer, call '$tool' again yourself with arguments that return less.]"
+
+    private fun truncatedError(kept: String, original: Int): String =
         kept + "\n\n[Output truncated: the tool returned $original characters and only the first ${kept.length} " +
             "are shown. Narrow the request to see the rest.]"
 
@@ -141,7 +145,7 @@ class ToolOutputLimitMiddlewareTest {
         assertEquals(
             listOf(
                 Message.ToolOutput("call_big", "b".repeat(20), isError = false, toolName = "big"),
-                Message.ToolOutput("call_small", truncated("sssss", 20), isError = false, toolName = "small"),
+                Message.ToolOutput("call_small", truncated("sssss", 20, "small"), isError = false, toolName = "small"),
             ),
             model.requests.last().messages.filterIsInstance<Message.ToolOutput>(),
         )
@@ -168,7 +172,7 @@ class ToolOutputLimitMiddlewareTest {
             Message.ToolOutput(
                 "call_1",
                 "Error: tool 'lookup' returned 100 characters, over the limit of 40. " +
-                    "Call it again with a narrower request.",
+                    "Call it again yourself with arguments that make it return less, such as a smaller range: the same request returns too much again.",
                 isError = true,
                 toolName = "lookup",
             ),
@@ -192,7 +196,7 @@ class ToolOutputLimitMiddlewareTest {
 
         val call = agent.invoke("go").toolCalls.single()
 
-        val error = "Error: tool 'lookup' returned 100 characters, over the limit of 40. Call it again with a narrower request."
+        val error = "Error: tool 'lookup' returned 100 characters, over the limit of 40. Call it again yourself with arguments that make it return less, such as a smaller range: the same request returns too much again."
         assertEquals(Message.ToolOutput("call_1", error, isError = true, toolName = "lookup"), lastToolResult(model))
         assertEquals(ToolCallOutcome.Failed, call.outcome)
         assertEquals(7, call.content?.artifact<Int>("rows"))
@@ -221,7 +225,7 @@ class ToolOutputLimitMiddlewareTest {
             }
             agent.invoke("go")
             assertEquals(
-                Message.ToolOutput("call_1", truncated("Error: KAI", 48), isError = true, toolName = "lookup"),
+                Message.ToolOutput("call_1", truncatedError("Error: KAI", 48), isError = true, toolName = "lookup"),
                 lastToolResult(model),
             )
         }
@@ -298,7 +302,7 @@ class ToolOutputLimitMiddlewareTest {
         val long = async { agent.invoke("abcdefghij") }
         val short = async { agent.invoke("abc") }
         assertEquals("abc", short.await().text)
-        assertEquals(truncated("abcde", 10), long.await().text)
+        assertEquals(truncated("abcde", 10, "echo"), long.await().text)
     }
 
     @Test
@@ -422,7 +426,7 @@ class ToolOutputLimitMiddlewareTest {
                 truncated("r".repeat(10), 30)
             } else {
                 "Error: tool 'lookup' returned 30 characters, over the limit of 10. " +
-                    "Call it again with a narrower request."
+                    "Call it again yourself with arguments that make it return less, such as a smaller range: the same request returns too much again."
             }
             val writeText = if (mode == ToolOutputOverflow.Truncate) {
                 "p".repeat(10) + "\n\n[Output truncated: the write completed; its output has 30 characters " +

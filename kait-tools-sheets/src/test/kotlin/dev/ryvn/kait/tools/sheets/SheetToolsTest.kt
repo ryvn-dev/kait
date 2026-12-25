@@ -176,8 +176,8 @@ class SheetToolsTest {
 
         val pages = listOf(null, 101L, 201L).map { kit.read("data", fromRow = it) }
 
-        assertContains(pages[0], "Rows 1 to 100; more follow. For the next ones call again with the same arguments and fromRow = 101.")
-        assertContains(pages[1], "Rows 101 to 200; more follow.")
+        assertContains(pages[0], "Rows 1 to 100; this is not all of them. Before you answer, call this tool again yourself with the same arguments and fromRow = 101.")
+        assertContains(pages[1], "Rows 101 to 200; this is not all of them.")
         assertContains(pages[2], "Rows 201 to 250, the last ones.")
         assertEquals((1..250).map { "[\"$it\"]" }, pages.flatMap { page -> page.lines().filter { it.matches(Regex("\\[\"\\d+\"]")) } })
         assertContains(kit.read("data", fromRow = 251), "0 rows from row 251 on: there are 250.")
@@ -191,7 +191,7 @@ class SheetToolsTest {
         val opened = SheetFile.open(directory.text("long.csv", text))
         val kit = Kit(Unit) { sheetTools(maxCharacters = 1_000) { opened } }
 
-        assertContains(kit.read("data"), "Rows 1 to 2; more follow.")
+        assertContains(kit.read("data"), "Rows 1 to 2; this is not all of them.")
         val cut = kit.read("data", fromRow = 3)
         assertContains(cut, "Rows 3 to 4, the last ones. Values that were too long are cut where marked; ask for fewer columns")
         assertContains(cut, "[cut, 50000 characters]")
@@ -208,7 +208,7 @@ class SheetToolsTest {
         val next = Regex("fromColumn = (\\d+)").find(first)!!.groupValues[1].toInt()
         val second = kit.call("sheet_describe") { put("sheet", "data"); put("fromColumn", next) }
 
-        assertContains(first, "Columns 1 to ${next - 1}; more follow.")
+        assertContains(first, "Columns 1 to ${next - 1}; this is not all of them.")
         assertContains(second, "\n[\"column_number_$next\",\"integer\",1,[\"$next\"],\"\"]")
         assertContains(failure { kit.read("data") }, "Ask for fewer of them with columns.")
         assertContains(kit.read("data", "column_number_200"), "[\"200\"]")
@@ -228,7 +228,7 @@ class SheetToolsTest {
         val rows = SheetFile.open(directory.text("n.csv", "n\n" + "1\n".repeat(20)), maxRows = 10)
 
         assertContains(failure { Kit(Unit) { sheetTools { rows } }.read("data", fromRow = 15) }, "a sheet has more than 10 rows")
-        assertContains(Kit(Unit) { sheetTools(maxRows = 5) { rows } }.read("data"), "Rows 1 to 5; more follow.")
+        assertContains(Kit(Unit) { sheetTools(maxRows = 5) { rows } }.read("data"), "Rows 1 to 5; this is not all of them.")
     }
 
     @Test
@@ -265,7 +265,7 @@ class SheetToolsTest {
 
         assertContains(message, "took longer than 300ms")
         assertTrue(took < 5.seconds, "took $took")
-        assertContains(kit.read("S"), "Rows 1 to 100; more follow.")
+        assertContains(kit.read("S"), "Rows 1 to 100; this is not all of them.")
     }
 
     @Test

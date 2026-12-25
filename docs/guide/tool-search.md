@@ -49,7 +49,7 @@ The search tool is `search_tools` with one argument, `query`. Its answers, and t
 |---|---|
 | Tools matched | The name and the start of the description of up to `maxResults` tools, 5 by default, the best first. They are in its list from the next model call on. |
 | More matched | The same, and that more exact words find others. |
-| Nothing matched | A normal result: the search finished and no tool matched these words. |
+| Nothing matched | A normal result: no tool matched these words, and to search once more with other words for the same thing before it tells the user that it cannot do it. |
 | The search failed | An error result: it is not known whether a tool fits. The exception goes to `onToolError` or the log, not to the model. |
 | It calls a tool that it did not find yet | An error result: the tool was not offered, and which tools it can call, `search_tools` among them. The tool does not run. |
 

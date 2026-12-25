@@ -44,7 +44,8 @@ internal class Page(private val from: Long, private val maxRows: Int, characters
         val status = when {
             lines.isEmpty() && from == 1L -> "0 ${noun}s."
             lines.isEmpty() -> "0 ${noun}s from $noun $from on: there are $passed."
-            more -> "$span; more follow. For the next ones call again with the same arguments and $fromName = ${passed + 1}."
+            more -> "$span; this is not all of them. Before you answer, call this tool again yourself with the same arguments " +
+                "and $fromName = ${passed + 1}."
             from == 1L -> if (passed == 1L) "1 $noun, all there is." else "$passed ${noun}s, all there are."
             else -> "$span, the last ones."
         }

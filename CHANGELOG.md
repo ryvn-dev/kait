@@ -6,6 +6,53 @@ pre-release: the API may change in any 0.x version.
 
 ## [Unreleased]
 
+### Changed
+
+- The refusal a model reads for a call over a limit over every run
+  (`limitTotal`) says first that the call did not run and nothing was
+  done, then the amount and the limit, and then to tell the user and
+  not to call again with a smaller amount; it used to begin with the
+  amount and say that the call did not run at the end of the sentence.
+- `read_tool_output` answers an output name that this turn does not
+  have with "Nothing was read" first and then the call to make with
+  one of the names it has; it used to say only that there is no such
+  output and which names to pass.
+- `toolOutputLimitMiddleware` words its two notes for a read tool anew.
+  A truncated output ends with "This output is not whole", that its end
+  is missing, and to call the tool, by name, again with arguments that
+  return less before answering; it used to end with "Output truncated"
+  and "Narrow the request to see the rest". An output replaced by an
+  error says to call again with arguments that make it return less,
+  such as a smaller range, since the same request returns too much
+  again; it used to say "Call it again with a narrower request". The
+  notes for a write tool and for a truncated error keep their text.
+- The sentence after a tool result that has a next call (`withNext`),
+  in an agent and in what `kaitTools` sends an MCP client, is now
+  `[This result is not whole: more follows. Before you answer, call
+  '<tool>' yourself with <arguments> to read on.]`; it was `[There is
+  more. To read on, call '<tool>' with <arguments>.]`. It now tells the
+  model to read on before it answers, where it used to say only how. A
+  page of `read_tool_output` and a cut output keep the earlier
+  sentence.
+- The error a model reads when a read tool timed out ends with "Call it
+  again with arguments that make it do less, such as a smaller range:
+  the same request is likely to time out again."; it ended with "Retry
+  with a narrower request."
+- `sheetTools`: a page of sheets, columns or rows that is not the last
+  now begins "Rows 1 to 100; this is not all of them. Before you
+  answer, call this tool again yourself with the same arguments and
+  fromRow = 101."; it began "Rows 1 to 100; more follow. For the next
+  ones call again with the same arguments and fromRow = 101." It now
+  tells the model to read on before it answers. `sqlTools` keeps the
+  earlier sentence.
+- `toolSearchMiddleware`: a search that matched no tool answers "No tool
+  matched these words. Before you tell the user that you cannot do it,
+  call search_tools once more yourself with other words for the same
+  thing; when that finds nothing either, there is no tool for it.",
+  with the search tool's own name; it answered "The search finished and
+  no tool matched these words. Try other words for the same thing; when
+  that finds nothing either, there is no tool for it."
+
 ### Fixed
 
 - `kait-test`: the cases of `ExecutionStoreContract` on a request to

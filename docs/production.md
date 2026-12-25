@@ -288,8 +288,9 @@ pauses and restarts.
 | failed, or was refused | is given back |
 | has no known outcome | stays held until you [reconcile the call](durable-steps.md#reconciling-a-started-step) |
 
-- A call over the limit does not end the turn. The model reads that the call did not run, with its amount and the maximum,
-  and that it must not split the amount; then your `because`, as "The limit says: ...". It goes on from there.
+- A call over the limit does not end the turn. The model reads first that the call did not run and nothing was done, then its
+  amount and the maximum, that it should tell the user, and that it must not call again with a smaller amount or several
+  smaller ones; then your `because`, as "The limit says: ...". It goes on from there.
 - `because` is one text for every call that is refused, also for a customer who has some of the limit left. Write the rule
   and what to do instead, not what the customer had.
 - When the tool has a `requireApproval`, a call over the limit waits for a person, also where `onlyWhen` is false. The
@@ -552,8 +553,8 @@ An agent already sends its model at most `maxToolOutputChars` of one output, and
 [read on](guide/tools.md#a-long-output). The middleware sets a smaller limit, for all tools or for one, and the model cannot
 read on in what it cut.
 
-The output limit trims the result the model sees after the tool returns, with a notice that asks for a narrower request.
-It does not bound what the tool fetches. `onOverflow = ToolOutputOverflow.ErrorResult` replaces oversized output with an
+The output limit trims the result the model sees after the tool returns, with a notice that tells the model to call the tool
+again with arguments that return less. It does not bound what the tool fetches. `onOverflow = ToolOutputOverflow.ErrorResult` replaces oversized output with an
 error result. Error results are always truncated, in both modes, and the truncation notice itself can push the text past
 `maxChars`.
 

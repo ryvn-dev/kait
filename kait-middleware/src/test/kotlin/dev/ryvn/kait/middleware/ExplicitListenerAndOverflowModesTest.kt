@@ -58,7 +58,7 @@ class ExplicitToolOutputTruncateModeTest {
         val toolOutput = model.requests.last().messages
             .joinToString("\n") { it.toString() }
         assertTrue("012345678901" in toolOutput, toolOutput)
-        assertTrue("Output truncated" in toolOutput, toolOutput)
+        assertTrue("This output is not whole" in toolOutput, toolOutput)
         assertTrue("0123456789".repeat(5) !in toolOutput, toolOutput)
     }
 }

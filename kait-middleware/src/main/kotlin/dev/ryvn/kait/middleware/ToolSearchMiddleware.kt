@@ -116,8 +116,8 @@ internal class ToolSearchMiddleware<C>(
             )
         }
         if (matches.isEmpty()) {
-            return "The search finished and no tool matched these words. Try other words for the same thing; when that finds " +
-                "nothing either, there is no tool for it."
+            return "No tool matched these words. Before you tell the user that you cannot do it, call $name once more yourself " +
+                "with other words for the same thing; when that finds nothing either, there is no tool for it."
         }
         val more = if (matches.size > maxResults) "\n\nMore tools matched. Search with more exact words to see others." else ""
         return "These tools are in your list from your next reply on:\n" + matches.take(maxResults).joinToString("\n", transform = ::line) + more

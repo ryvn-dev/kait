@@ -87,7 +87,7 @@ class WriteResultTextTest {
         }.invoke("Look", alice)
 
         val read = script.requests.last().messages.filterIsInstance<Message.ToolOutput>().single().text
-        assertTrue("timed out" in read && "Retry with a narrower request" in read, read)
+        assertTrue("timed out" in read && "Call it again with arguments that make it do less, such as a smaller range: the same request is likely to time out again." in read, read)
     }
 
     /** Answers for a tool call whose start could not be stored. */

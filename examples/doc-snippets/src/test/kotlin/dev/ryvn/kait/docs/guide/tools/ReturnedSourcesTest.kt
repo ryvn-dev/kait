@@ -24,7 +24,7 @@ class ReturnedSourcesTest {
         assertEquals(listOf(NoteSource("Minutes", 1), NoteSource("Minutes", 21)), returnedSources(result))
         assertEquals(
             listOf(
-                "office from 0\n\n[There is more. To read on, call 'search_notes' with {\"words\":\"office\",\"skip\":20}.]",
+                "office from 0\n\n[This result is not whole: more follows. Before you answer, call 'search_notes' yourself with {\"words\":\"office\",\"skip\":20} to read on.]",
                 "office from 20",
             ),
             model.requests.last().messages.filterIsInstance<Message.ToolOutput>().map { it.text },

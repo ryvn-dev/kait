@@ -39,7 +39,7 @@ internal class ToolOutputLimit(private val limit: Int?, private val readable: Bo
         val content = result.content
         // A file is not text and is never cut: the model reads one line for each, after the text it is shown.
         val files = content.parts.filterIsInstance<FileContentPart>().takeIf { it.isNotEmpty() }?.joinToString("\n", transform = ::fileLine)
-        val whole = content.text.followedBy(files).followedBy(content.next?.let { "[There is more. ${readOn(it)}]" })
+        val whole = content.text.followedBy(files).followedBy(content.next?.let(::moreNote))
         if (limit == null || content.text.length <= limit) return ToolEnd(result.withText(whole))
         val shown = content.text.head(limit)
         // Where the end of the text is not kept, the tool's own way on would leave out what is missing.
@@ -75,6 +75,12 @@ internal fun fileLine(file: FileContentPart): String =
     "[file${file.name?.let { " $it" }.orEmpty()}, ${file.mediaType}, ${file.bytes} bytes]"
 
 private fun readOn(next: NextToolCall): String = "To read on, ${callOf(next)}."
+
+/** The sentence after a text that its tool says is not all: a page of a cut output keeps the sentence its first note began with. */
+private fun moreNote(next: NextToolCall): String = when (next.toolName) {
+    READ_TOOL_OUTPUT -> "[There is more. ${readOn(next)}]"
+    else -> "[This result is not whole: more follows. Before you answer, call '${next.toolName}' yourself with ${next.arguments} to read on.]"
+}
 
 private fun callOf(next: NextToolCall): String = "call '${next.toolName}' with ${next.arguments}"
 
