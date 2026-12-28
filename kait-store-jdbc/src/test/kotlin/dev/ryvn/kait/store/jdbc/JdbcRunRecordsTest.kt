@@ -274,6 +274,21 @@ abstract class JdbcRunRecordsContract : RunRecordsContract() {
         assertEquals(listOf("2"), query("SELECT next_seq FROM ${tablePrefix}run_record_heads WHERE run_id = 'broken'"))
     }
 
+    @Test
+    fun `a record that lost its last events is refused`() = runBlocking {
+        val store = recordStore()
+        val v = store.saveRun("cut", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        store.startStep("cut", StepKey("charge", 1), state, v)
+        assertEquals(2, kinds(store.runRecord("cut")).size)
+        execute("DELETE FROM ${tablePrefix}run_record_events WHERE run_id = 'cut' AND seq = 1")
+        val one = assertFailsWith<KaitConfigurationException> { store.runRecord("cut") }
+        assertEquals("KAIT-E228", one.code)
+        assertTrue(one.message!!.contains("next event would be 2, but its last stored one is event 0"), one.message)
+        execute("DELETE FROM ${tablePrefix}run_record_events WHERE run_id = 'cut'")
+        val none = assertFailsWith<KaitConfigurationException> { store.runRecord("cut") }
+        assertTrue(none.message!!.contains("its last stored one is missing"), none.message)
+    }
+
     protected fun execute(sql: String) {
         newDataSource().connection.use { connection -> connection.createStatement().use { it.executeUpdate(sql) } }
     }
