@@ -1,7 +1,10 @@
 package dev.ryvn.kait.mcp
 
 import dev.ryvn.kait.AgentEvent
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.Tool
@@ -15,6 +18,7 @@ import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.WriteRepeat
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.openWrites
 import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
@@ -34,6 +38,7 @@ import io.modelcontextprotocol.kotlin.sdk.types.McpException
 import io.modelcontextprotocol.kotlin.sdk.types.McpJson
 import io.modelcontextprotocol.kotlin.sdk.types.RequestMeta
 import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
+import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancel
@@ -61,6 +66,10 @@ import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 
 private const val OUTCOME = "dev.ryvn.kait/outcome"
 private const val KEY = "dev.ryvn.kait/idempotencyKey"
+
+/** What a model reads of a write whose outcome is not known, word for word. */
+internal const val TOLD_UNKNOWN = "Error: It is not known whether this was done: it may have taken effect. Do not do it again. " +
+    "Say that it is not confirmed yet and has to be checked."
 
 /** One end of an in-process connection: what it sends reaches [peer] as the JSON text a real connection carries. */
 private class Wire : Transport {
@@ -169,7 +178,8 @@ class McpUnknownWriteTest {
         val replies = FakeModel.ofSteps(FakeStep.toolCall("book"), FakeStep.toolCall("rooms"), FakeStep.reply("done"))
         runCatching { agent(replies).start("book", Unit, "r1", owner = null) }
         val told = replies.requests.last().messages.filterIsInstance<Message.ToolOutput>().first()
-        assertTrue(told.isError && sentKey("r1:0:0") in told.text, told.text)
+        assertEquals(true to TOLD_UNKNOWN, told.isError to told.text)
+        assertEquals("r1:0:0", execution.openWrites().single().unknown.key, "the operation id, whose SHA-256 the server got")
 
         execution.reconcileCompleted("r1", StepKey("tool-call:0:0", 0), "Booked, receipt 9.")
         val resumed = FakeModel.ofSteps(FakeStep.reply("done"))
@@ -262,8 +272,61 @@ class McpUnknownWriteTest {
         assertFailsWith<ToolException> { imported(server, readOnly = setOf("search")).single().run("trip-1:0:0") }
     }
 
+    /** A server whose tools "book" and "cancel" write and whose every answer is an error with [text]. */
+    private fun erring(text: String = "timed out waiting for the bank"): McpToolCaller = object : McpToolCaller {
+        override suspend fun listTools(): List<McpTool> =
+            listOf("book", "cancel", "search").map { McpTool(name = it, inputSchema = ToolSchema(properties = buildJsonObject { }), description = it) }
+
+        override suspend fun callTool(name: String, arguments: JsonObject, idempotencyKey: String?): CallToolResult =
+            CallToolResult(content = listOf(TextContent(text)), isError = true)
+    }
+
+    @Test
+    fun `an error result leaves only the writes named in unknownOnError unknown, with the server's words for the developer`() = runBlocking<Unit> {
+        val imported = mcpTools<Unit>(erring(), expose = null, readOnly = setOf("search"), unknownOnError = setOf("book")) { _, _, _ -> ToolDecision.Allow }
+            .associateBy { it.name }
+
+        val unknown = assertFailsWith<UnknownToolOutcomeException> { imported.getValue("book").run("trip-1:0:0") }
+        assertEquals(sentKey("trip-1:0:0"), unknown.intentId)
+        assertTrue(unknown.message!!.endsWith("The server answered with an error: \"timed out waiting for the bank\"."), unknown.message)
+        assertEquals(TOLD_UNKNOWN, "Error: ${unknown.forTheModel}")
+        assertEquals("timed out waiting for the bank", assertFailsWith<ToolException> { imported.getValue("cancel").run("trip-1:0:0") }.message?.substringAfter(": "))
+        assertFailsWith<ToolException> { imported.getValue("search").run("trip-1:0:0") }
+    }
+
+    @Test
+    fun `a turn whose named write got an error result stays open until the write is settled`() = runBlocking<Unit> {
+        val book = mcpTools<Unit>(erring(), expose = setOf("book"), readOnly = emptySet(), unknownOnError = setOf("book")) { _, _, _ -> ToolDecision.Allow }.single()
+        val execution = InMemoryExecutionStore()
+        fun agent(replies: FakeModel) = createAgent<Unit> {
+            model = replies
+            executionStore = execution
+            maxRetries = 0
+            tools { add(book) }
+        }
+
+        val open = assertFailsWith<ExecutionConflictException> { agent(FakeModel.ofSteps(FakeStep.toolCall("book"), FakeStep.reply("done"))).start("book", Unit, "r1", owner = null) }
+
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, open.reason)
+        execution.reconcileCompleted("r1", execution.openWrites().single().step, "Booked, receipt 9.", by = "ann")
+        assertIs<Turn.Completed>(agent(FakeModel.ofSteps(FakeStep.reply("done"))).resume("r1", Unit, owner = null))
+    }
+
+    @Test
+    fun `unknownOnError refuses a name that is no imported write`() = runTest {
+        for (name in listOf("search", "bok")) {
+            val refused = assertFailsWith<KaitConfigurationException> {
+                mcpTools<Unit>(erring(), expose = null, readOnly = setOf("search"), unknownOnError = setOf("book", name)) { _, _, _ -> ToolDecision.Allow }
+            }
+            assertEquals("KAIT-E211", refused.code)
+            assertTrue("unknownOnError names [$name], which are no imported writes" in refused.message!!, refused.message)
+            assertTrue("[book, cancel]" in refused.message!!, refused.message)
+        }
+    }
+
     @Test
     fun `a call the server refuses as unknown leaves a write unknown and a read failed`() = runBlocking<Unit> {
+        var reported: String? = null
         suspend fun outcome(readOnly: Set<String>): Pair<ToolCallOutcome, String> {
             val server = server { book { "booked" } }
             val book = imported(server, readOnly).single()
@@ -272,6 +335,7 @@ class McpUnknownWriteTest {
             val agent = createAgent<Unit> {
                 model = replies
                 maxRetries = 0
+                onToolError = { _, error -> reported = error.message }
                 tools { add(book) }
             }
             val finished = agent.stream("book", Unit).toList().filterIsInstance<AgentEvent.ToolFinished>().single()
@@ -280,7 +344,8 @@ class McpUnknownWriteTest {
 
         val (write, toldOfWrite) = outcome(readOnly = emptySet())
         assertEquals(ToolCallOutcome.Unknown, write)
-        assertTrue("KAIT-E123" in toldOfWrite && """MCP error -32602: "Tool not found: book"""" in toldOfWrite, toldOfWrite)
+        assertEquals(TOLD_UNKNOWN, toldOfWrite)
+        assertTrue("KAIT-E123" in reported!! && """MCP error -32602: "Tool not found: book"""" in reported!!, reported)
 
         val (read, toldOfRead) = outcome(readOnly = setOf("book"))
         assertEquals(ToolCallOutcome.Failed, read)

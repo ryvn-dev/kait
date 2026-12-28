@@ -262,8 +262,8 @@ class McpImportExportEdgeTest {
             return (result.content.single() as TextContent).text
         }
 
-        assertEquals("No result was recorded for this tool call. Tool 'lost' may have taken effect.", answer("lost"))
-        assertEquals("No result was recorded for this tool call. Tool 'unknown' may have taken effect (KAIT-E123).", answer("unknown"))
+        assertEquals(TOLD_UNKNOWN.removePrefix("Error: "), answer("lost"))
+        assertEquals(TOLD_UNKNOWN.removePrefix("Error: "), answer("unknown"))
         assertEquals("KAIT-E104: no such order", answer("refused"))
         assertTrue("not yours" in answer("denied"))
     }
