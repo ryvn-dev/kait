@@ -2151,11 +2151,17 @@ public final class dev/ryvn/kait/WriteCallRecorder$Key : kotlin/coroutines/Corou
 }
 
 public abstract interface class dev/ryvn/kait/WriteOutcome {
+	public fun fold (Ljava/util/function/Function;Ljava/util/function/Function;Ljava/util/function/Function;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/WriteOutcome$DefaultImpls {
+	public static fun fold (Ldev/ryvn/kait/WriteOutcome;Ljava/util/function/Function;Ljava/util/function/Function;Ljava/util/function/Function;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/WriteOutcome$Done : dev/ryvn/kait/WriteOutcome {
 	public fun <init> (Ljava/lang/Object;Z)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun fold (Ljava/util/function/Function;Ljava/util/function/Function;Ljava/util/function/Function;)Ljava/lang/Object;
 	public final fun getRepeated ()Z
 	public final fun getValue ()Ljava/lang/Object;
 	public fun hashCode ()I
@@ -2165,6 +2171,7 @@ public final class dev/ryvn/kait/WriteOutcome$Done : dev/ryvn/kait/WriteOutcome 
 public final class dev/ryvn/kait/WriteOutcome$NotDone : dev/ryvn/kait/WriteOutcome {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun fold (Ljava/util/function/Function;Ljava/util/function/Function;Ljava/util/function/Function;)Ljava/lang/Object;
 	public final fun getForTheModel ()Ljava/lang/String;
 	public final fun getReason ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -2175,6 +2182,7 @@ public final class dev/ryvn/kait/WriteOutcome$Unknown : dev/ryvn/kait/WriteOutco
 	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/UnknownWhy;Ljava/time/Instant;Ljava/time/Instant;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ldev/ryvn/kait/UnknownWhy;Ljava/time/Instant;Ljava/time/Instant;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
+	public fun fold (Ljava/util/function/Function;Ljava/util/function/Function;Ljava/util/function/Function;)Ljava/lang/Object;
 	public final fun getForTheModel ()Ljava/lang/String;
 	public final fun getKey ()Ljava/lang/String;
 	public final fun getLeaseUntil ()Ljava/time/Instant;

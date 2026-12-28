@@ -66,6 +66,7 @@ public final class dev/ryvn/kait/test/EffectScenario {
 	public final fun keep (Ljava/nio/file/Path;)V
 	public final fun recover (Lkotlin/jvm/functions/Function3;)V
 	public final fun restart (Lkotlin/jvm/functions/Function2;)V
+	public final fun sameAnswer (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)V
 }
 
 public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
@@ -396,6 +397,7 @@ public final class dev/ryvn/kait/test/VerifyEffects {
 	public final fun replay ([Ljava/lang/String;)Ldev/ryvn/kait/test/VerifyEffects;
 	public final fun restart (Ldev/ryvn/kait/test/VerifyEffects$App;)Ldev/ryvn/kait/test/VerifyEffects;
 	public final fun run ()V
+	public final fun sameAnswer (Ljava/lang/String;Ljava/util/function/BiPredicate;)Ldev/ryvn/kait/test/VerifyEffects;
 }
 
 public abstract interface class dev/ryvn/kait/test/VerifyEffects$App {
@@ -446,5 +448,6 @@ public final class dev/ryvn/kait/test/WriteScenario {
 	public final fun recover (Lkotlin/jvm/functions/Function3;)V
 	public final fun repeatable (Ljava/lang/String;)V
 	public final fun restart (Lkotlin/jvm/functions/Function2;)V
+	public final fun sameAnswer (Ljava/lang/String;Lkotlin/jvm/functions/Function2;)V
 }
 
