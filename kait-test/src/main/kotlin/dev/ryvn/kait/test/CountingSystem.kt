@@ -39,7 +39,7 @@ public class CountingSystem {
     private val called = mutableListOf<String>()
     private val done = mutableListOf<Pair<String, String>>()
     private val faults = mutableListOf<Fault>()
-    private val databases = HashMap<String, CountedDatabase>()
+    private val counted = HashMap<String, CountedRows>()
 
     /** Decides, in place of this object, what a call and a question come to; see [verifyWrites]. */
     @Volatile
@@ -92,17 +92,30 @@ public class CountingSystem {
      * Rows that were there before the first call are no effects. Each commit runs [rows] first, so keep the test's tables small.
      */
     public fun database(source: DataSource, rows: String): DataSource =
-        synchronized(lock) { databases.getOrPut(rows) { CountedDatabase(source, rows, commits) } }.dataSource()
+        CountedDatabase(source, countedRows(source, rows), commits, watch?.running, every = false).dataSource()
+
+    /** [source] for [process], which stops before and after each commit, with the committed [rows] counted as [database] does. */
+    internal fun stopping(source: DataSource, rows: String?, process: FaultyStore): DataSource {
+        watch?.stopsAtEveryCommit()
+        return CountedDatabase(source, rows?.let { countedRows(source, it) }, commits, process, every = true).dataSource()
+    }
+
+    /** Whether rows of a database are counted here. */
+    internal val countsRows: Boolean get() = synchronized(lock) { counted.isNotEmpty() }
+
+    private fun countedRows(source: DataSource, rows: String): CountedRows =
+        synchronized(lock) { counted.getOrPut(rows) { CountedRows(rows, source) } }
 
     private val commits = object : CommitWatch {
-        override fun checkAlive() {
-            watch?.commits?.checkAlive()
-        }
-
         override fun commit(keys: List<String>, carryOut: () -> Unit) {
             watch?.commits?.let { return it.commit(keys, carryOut) }
             carryOut()
             keys.forEach { effect(it, "committed") }
+        }
+
+        override fun stopPoint(carryOut: () -> List<String>) {
+            watch?.commits?.let { return it.stopPoint(carryOut) }
+            carryOut().forEach { effect(it, "committed") }
         }
     }
 
@@ -176,9 +189,16 @@ public class CountingSystem {
 }
 
 /** What a search over whole runs makes of the calls to a [CountingSystem]. */
+@OptIn(ExperimentalKaitApi::class)
 internal interface OutsideWatch {
     /** Decides what a commit in the application's own database comes to; null when each one goes through. */
     val commits: CommitWatch? get() = null
+
+    /** The process that builds the application now, whose stop ends the connections it opened; null when none stops. */
+    val running: FaultyStore? get() = null
+
+    /** Told when the application gets a database at each commit of which its process stops. */
+    fun stopsAtEveryCommit() {}
 
     /** What a call of [CountingSystem.act] comes to: the answer the caller gets, or what it throws. */
     suspend fun act(key: String, answer: String): String

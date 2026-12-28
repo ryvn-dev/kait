@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 internal enum class FaultKind(val id: String, val says: String) {
     StopBefore("stop-before", "the process stops just before a change is stored"),
     StopAfter("stop-after", "the process stops right after a change is stored"),
+    StopAfterAnswer("stop-after-answer", "the process stops after a call was answered, before the next one"),
     StoreDown("store-down", "the store takes no change from here until the call ends"),
     Lost("lost", "an outside call takes effect and its answer is lost"),
     Unsent("unsent", "an outside call fails and never arrives"),
@@ -58,8 +59,8 @@ internal class HistoryResult(
     val faults: List<PlannedFault>,
     /** What happened, a sentence each. */
     val steps: List<String>,
-    /** The first rule that broke; null when none did. */
-    val broken: Broken?,
+    /** The rules that broke, each once, in the order they did. */
+    val broken: List<Broken>,
     /** Why nothing can be said from this history: the scenario is not usable. */
     val misuse: String?,
     /** Every event that a fault could name, in order. */
@@ -89,6 +90,14 @@ internal class HistoryResult(
     val lifetimeUnsaid: Boolean,
     /** What the runs of the history recorded as their configuration; only the history without a fault reads it. */
     val configurations: Configurations? = null,
+    /** Whether the process stops at each commit of a database, and after each answer. */
+    val stopsAtCommits: Boolean = false,
+    /** Whether rows of a database are counted as effects. */
+    val countsRows: Boolean = false,
+    /** Whether a restart gave back the very object that the stopped process had. */
+    val builtNothingNew: Boolean = false,
+    /** What each caller heard last. */
+    val told: String = "",
 ) {
     /** [paused] when a run that the call worked on waited for a person. */
     class Answer(val said: String, val writesEnded: Boolean, val paused: Boolean)

@@ -96,6 +96,7 @@ public sealed class FaultyStore : ExecutionStore {
 
     @Volatile
     private var stop: String? = null
+    private val endings = mutableListOf<() -> Unit>()
 
     /** The changes the run asked for so far, in order, refused and failed ones included. */
     public val points: List<StorePoint>
@@ -160,7 +161,7 @@ public sealed class FaultyStore : ExecutionStore {
      * restart to see the second. `CrashTest.atEveryPoint` does that, and restarts at every point of a run.
      */
     public suspend fun <T> restart(block: suspend (store: FaultyStore) -> T): T {
-        synchronized(lock) { if (stop == null) stop = "The process of this FaultyStore ended when restart { } was called" }
+        if (stop == null) end("The process of this FaultyStore ended when restart { } was called")
         return block(FaultyStore(store))
     }
 
@@ -224,7 +225,7 @@ public sealed class FaultyStore : ExecutionStore {
                 try {
                     made(change, make)
                 } finally {
-                    stop = "The process of this FaultyStore stopped after $change was stored"
+                    end("The process of this FaultyStore stopped after $change was stored")
                 }
                 stopNow(stop.orEmpty())
             }
@@ -243,8 +244,23 @@ public sealed class FaultyStore : ExecutionStore {
 
     /** Stops the process here, as [stopAt] does at a change; [where] is the first half of the sentence it throws. */
     internal fun stopNow(where: String): Nothing {
-        stop = where
+        end(where)
         throw ProcessStopped(stoppedText(where))
+    }
+
+    /** Stops the process without a word to the code that calls this. */
+    internal fun end(where: String) {
+        val due = synchronized(lock) {
+            stop = where
+            endings.toList().also { endings.clear() }
+        }
+        due.forEach { it() }
+    }
+
+    /** Runs [action] when the process stops, at once when it has. */
+    internal fun whenStopped(action: () -> Unit) {
+        val later = synchronized(lock) { (stop == null).also { if (it) endings += action } }
+        if (!later) action()
     }
 
     internal fun checkAlive() {

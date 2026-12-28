@@ -7,6 +7,9 @@ the model asks for one of them again? It does not answer what happens when the m
 one amount in two parts: for that question use [`searchMoves`](search-moves.md), which plays the model. It is
 experimental. Every Kotlin snippet on this page compiles in the repository's build.
 
+A service without an agent, with only a database, goes in as it is: see
+[stop a service at each commit](#stop-a-service-at-each-commit).
+
 Rules:
 
 1. Build everything the application keeps in memory inside `app`. It is called again after every stop.
@@ -83,6 +86,9 @@ The history, late@act#1:
   [...]
   15. The write with key "pay-p1" takes effect.
 ```
+
+When the history breaks more rules than one, the report lists the others above the steps, and under them the rules that
+other histories break, each with its replay and its own shortest history.
 
 A store with run leases, such as the two of Kait, refuses step 9 with `StepRunning` until the lease of the write is over
 (`VerifyWritesTest`). What the outside system still does after that lease it cannot know, so the recovery has to
@@ -441,6 +447,112 @@ class Payouts(private val store: ExecutionStore, private val bank: Bank, chatMod
     }
 ```
 
+## Stop a service at each commit
+
+A service that has a database and no agent needs one line in the test: hand it `stopping(...)` around its `DataSource`.
+Its own code does not change and has no line of Kait:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/BookingDesk.kt#desk -->
+```kotlin
+class BookingDesk(private val database: DataSource) {
+    fun cancel(id: String): String = database.connection.use { connection ->
+        connection.autoCommit = false
+        val status = connection.statusOf(id) ?: throw NoSuchElementException("there is no booking $id")
+        if (status != "cancelled") connection.cancel(id)
+        connection.commit()
+        "cancelled"
+    }
+
+    fun status(id: String): String = database.connection.use { it.statusOf(id) } ?: "unknown"
+}
+```
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/BookingDeskTest.kt#test -->
+```kotlin
+class BookingDeskTest {
+    @Test
+    fun `a guest who cancels is told so wherever the desk stops`() = runTest {
+        verifyWrites(
+            createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+            app = { BookingDesk(stopping(kept { newDatabase() })) },
+        ) {
+            call("cancel") { it.cancel("b1") }
+            call("look") { it.status("b1") }
+        }
+    }
+
+    private fun newDatabase(): DataSource {
+        val file = File.createTempFile("desk", ".db").apply { deleteOnExit() }
+        val database = SQLiteDataSource().apply { url = "jdbc:sqlite:$file" }
+        database.connection.use { connection ->
+            connection.createStatement().use {
+                it.executeUpdate("CREATE TABLE bookings (id TEXT PRIMARY KEY, status TEXT NOT NULL)")
+                it.executeUpdate("INSERT INTO bookings VALUES ('b1', 'booked')")
+            }
+        }
+        return database
+    }
+}
+```
+
+The search stops the process just before each commit, right after it, and after each `call` that was answered. Then it
+builds the service again on the same database, and a caller who got no answer asks again. After a stop the database holds
+what was committed and nothing else: what was open is rolled back, and the stopped code gets an exception from every
+connection it still has.
+
+**What it finds.** The first answer of a call has to be the one it gives without a stop. Three faults it shows:
+
+| The service | Stopped | The caller is told |
+|---|---|---|
+| deletes the booking and then answers | `stop-after@commit#1` | "there is no booking b1", although it was cancelled |
+| commits the status "cancelling" before the work, and takes it back in a `catch` | `stop-after@commit#1` | "is already being cancelled", for ever |
+| keeps in memory which bookings are cancelled | `stop-after-answer@cancel#1` | first "cancelled", then "booked" |
+
+The report for the first of them:
+
+```text
+verifyWrites found a counterexample. Broken rule: A stop changes nothing that a caller is told. This is a rule of
+Kait. Replay it with replay = listOf("stop-after@commit#1")
+Found: The process stopped right after commit#1. After that "cancel" was refused to the end, 8 days later, with
+NoSuchElementException: there is no booking b1. Without a stop it is told "cancelled".
+Told at last: "cancel" was refused with NoSuchElementException: there is no booking b1.
+What to do: What the call did was committed before its answer got out, and the repeat does not know that it was
+done. Store what was done where the repeat finds it, such as a status in place of a deleted row, [...]
+[...]
+The history, stop-after@commit#1:
+  1. The caller calls "cancel".
+  2. The database carries out commit#1.
+  3. The process stops right after commit#1 [stop-after@commit#1].
+  4. A new process starts.
+  5. The caller calls "cancel" again.
+  6. The database carries out commit#2.
+  7. "cancel" throws NoSuchElementException: there is no booking b1.
+  [...]
+  14. 10m, then 1h, then 1d, then 7d pass, and each time the same happens.
+```
+
+**What counts as a commit:** `commit()`; a statement or a batch in auto-commit mode, unless it only reads; `setAutoCommit(true)`
+after a statement; and `COMMIT` as a statement.
+
+**Your own rules** over the rows go into `invariant`. It runs at the end of every history on the service that runs then, so
+what it keeps only in memory counts too. To count a row for each write in `system.effects`, name the query that returns
+its key: `stopping(kept { newDatabase() }, rows = "SELECT id FROM refunds")`. Then a row that is there twice breaks a rule of Kait.
+
+**How it starts again.** Without more, the block `app` is called again. When a start after a stop is another thing than the
+first one, such as closing the context of a framework and opening a new one, say it in the scenario with `restart { ... }`.
+It returns the new service, and calls `stopping(kept { ... })` again as `app` does. What neither block builds has outlived
+the stop. The first line of a pass says so, and what was not played:
+
+```text
+Stopped before and after each commit (1) and after each answer (2), then started again; callers without an answer asked
+again. Not played: a commit through stopping(...) that fails or whose answer is lost; two callers at once. Not rebuilt by
+app { }: static fields, files, threads and other systems.
+```
+
+An answer that is another one in each run, such as one with a time in it, is not compared, and that line names the call.
+When another answer says the same to the caller, such as "was cancelled before", let the call return what both have in
+common.
+
 ## Adopting it in an existing application
 
 The search needs three things handed in: the store, the outside system and the model. An application that builds them
@@ -510,6 +622,8 @@ faults, then those with two, up to `budget` histories in all:
 | Fault | What happens |
 |---|---|
 | `stop-before`, `stop-after` | the process stops just before or right after a change is stored; a new one starts, runs `recover`, and the caller asks again |
+| `stop-before`, `stop-after` at `commit` | the same at each commit through [`stopping`](#stop-a-service-at-each-commit) |
+| `stop-after-answer` | the process stops after a call was answered, and starts again before the next; only with `stopping` |
 | `store-down` | the store takes no change from here until the call ends |
 | `lost` | the outside call takes effect, and its answer is lost |
 | `unsent` | the outside call fails and never arrives |
@@ -575,6 +689,9 @@ like the others. When that person decides after `keyLifetime`, the outside syste
   while a run waits for a person is not taken for "done", nor for one about a write of an earlier run that the call left
   alone. What such an answer says of the open write is for an `invariant` to check.
 - A call ends although the outside system never answers.
+- With [`stopping`](#stop-a-service-at-each-commit), a stop changes nothing that a caller is told: the first answer of each
+  call is the one it gives without a stop. A call that is still refused after the eight days breaks this too. The rule
+  holds in histories where stops at commits and after answers are all that went wrong.
 - Your own rules hold: `invariant("at most one payout is made") { ... }`, checked at the end of every history. Put the
   numbers into the check's message, `assertTrue(paid <= 100, "$paid was paid")`. The report prints it, with the write
   that broke the rule. A limit that the application checks for each call needs such a rule, with a model scripted to
@@ -592,8 +709,13 @@ wrong.
 - It does not run two processes, or two calls, at the same time. One call runs after the other.
 - It makes no outside call that takes effect after the lease of its write, so it does not notice a recovery that believes
   "not found" too soon after the lease. Yours has to add the time the outside system takes.
-- It puts no faults into other systems. Faults come at the store and at `system`. What else survives a stop, such as the
-  application's own database, is made in `createStore`, which is called once for each history, and never fails.
+- It puts no faults into other systems. Faults come at the store, at `system`, and at the commits of a database that the
+  application got from `system.database(...)` or `stopping(...)`. What else survives a stop is made in `createStore`, which
+  is called once for each history, and never fails.
+- Through `stopping(...)` no commit fails and none loses its answer; `system.database(...)` plays both for commits that add
+  a counted row. A batch in auto-commit mode counts as one commit, and a driver can commit parts of it. A `SELECT` that
+  calls a function which writes is taken for a read. A commit on the driver's own connection, got with `unwrap`, is not
+  seen, and neither is a second database that was not wrapped.
 - It does not test the real outside system. `system` does what this page says. Whether the real one looks up a key as
   `find` does is for you to check.
 - It does not show what a real model would ask for. The scripted model asks for the same calls each time, and at most

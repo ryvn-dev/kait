@@ -81,6 +81,16 @@ abstract class TransactionStepVerifiedTest : TransactionStepFixture() {
         }
     }
 
+    /** The same service on a database that stops it at each of its commits, those of the step's own table among them. */
+    @TestFactory
+    fun aStepInTheTransactionAnswersTheSameWhereverItIsStopped(): List<DynamicTest> = eachForm { form ->
+        verify({ stopping(newDataSource(), rows).let { Desk(form, steps(it), it) } }) {
+            call("debit") { it.debit("r1") }
+            call("the same request again") { it.debit("r1") }
+            invariant("the change is there one time") { assertEquals(1, changes("r1")) }
+        }
+    }
+
     /** The same service without a record finds nothing to look at when the answer to its commit is lost. */
     @Test
     fun withoutTheStepTheSecondChangeIsFound() {
@@ -164,6 +174,14 @@ abstract class TransactionStepVerifiedTest : TransactionStepFixture() {
 
     @Test
     fun aToolWithSuchAStepWritesOneTimeWhereverItsTurnIsCut() = verify({ own().let { Orders(store, steps(it)) } }, budget = 45) {
+        call("debit") { it.goOn("turn-1") }
+        recover { if (store.loadRun("turn-1") != null) it.goOn("turn-1") }
+        invariant("at most one change is there") { assertTrue(changes("debit-o1") <= 1) }
+    }
+
+    /** An agent and the commits of its tool in one search: faults of the store and stops at the database, and pairs of them. */
+    @Test
+    fun aToolIsStoppedAtTheCommitsOfItsDatabaseToo() = verify({ stopping(newDataSource(), rows).let { Orders(store, steps(it)) } }, budget = 45) {
         call("debit") { it.goOn("turn-1") }
         recover { if (store.loadRun("turn-1") != null) it.goOn("turn-1") }
         invariant("at most one change is there") { assertTrue(changes("debit-o1") <= 1) }

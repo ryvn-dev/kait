@@ -22,18 +22,22 @@ import kotlin.time.Duration
  * ```
  *
  * **What you pass.** [createStore] returns a store over new, empty storage that reads time from the clock it gets. It is
- * called once for each history: make there too what else survives a stop, such as the application's own database.
+ * called once for each history: make there too what else survives a stop, or in the app block with `kept { ... }`.
  * [app] builds the application, or only its agent, on `store`, `system` and `clock` of its block. It is called for every
  * history and again after every stop, so make in it all that the application keeps in memory. Its write tools
  * call `system.act(key)` with the idempotency key the handler got, in place of the real system, and it settles an unknown
  * write with `system.find(key)`. Script the model with [FakeModel.byRound] or [FakeModel.byPrompt]. [scenario] names what
  * callers do, in order, and what the application does when it comes up; see [WriteScenario].
  *
+ * A service that has a database and no agent needs neither `store` nor `system`: pass it `stopping(kept { newDatabase() })` as
+ * its database, and it stops before and after each commit it makes there. See [CrashTest.Process.stopping].
+ *
  * **What it tries.** First the scenario without a fault, which must succeed. Then every history with one fault: the
  * process stops before or after each stored change and starts again; the store is lost; an outside call loses its answer,
  * never arrives, takes effect after the caller was told it failed, or is never answered; the process stops during an
  * outside call; a question to the outside system fails; a commit in the application's own database
- * ([CountingSystem.database]) fails, or loses its answer, or the process stops before or after it; the clock passes a lease,
+ * ([CountingSystem.database]) fails, or loses its answer, or the process stops before or after it; the process stops before
+ * or after any commit through [CrashTest.Process.stopping], or after a call was answered; the clock passes a lease,
  * an approval's expiry or [keyLifetime]; a caller repeats an answered call; a [FakeModel] asks once more for a write whose
  * result it just got, and then goes on with its script. Then histories with two of these. After the last call time passes, up
  * to eight days: `recover` runs and callers who got an exception try again.
@@ -48,10 +52,12 @@ import kotlin.time.Duration
  *   with a conflict about something else, such as a stale version;
  * - a call does not give the answer it gives when all is done while the end of its write is not stored; an answer given
  *   while a run waits for a person is none, nor is one about another run that the call started and whose writes it made;
- * - a call ends although the outside system never answers.
+ * - a call ends although the outside system never answers;
+ * - with [CrashTest.Process.stopping], the first answer of a call is the one it gives without a stop, when stops are all that
+ *   went wrong. A call that is still refused after the eight days breaks this too.
  *
- * **What it says.** It throws AssertionError with the broken rule, what to do, and the shortest history as numbered steps.
- * The first line of the message has the rule, whether it is one of Kait or yours, and the replay.
+ * **What it says.** It throws AssertionError with each broken rule, what to do, and its shortest history as numbered steps.
+ * The first line of the message has the first rule, whether it is one of Kait or yours, and the replay.
  * Without a counterexample it prints what was played, in the first line, and how many histories of which kinds ran.
  * Both name what was not searched: a pass is no evidence about that.
  *
@@ -131,6 +137,7 @@ public class WriteScenario<A> internal constructor() {
     private val repeatable = mutableSetOf<String>()
     private var baseline: Path? = null
     private var keep: Path? = null
+    private var restart: (suspend CrashTest.Process.() -> A)? = null
 
     /**
      * One thing a caller, or an approver, asks of the application, such as an HTTP request. Calls are made in order. One
@@ -161,8 +168,20 @@ public class WriteScenario<A> internal constructor() {
     }
 
     /**
-     * A rule of your own: [check] runs at the end of every history, on a new process without faults, and throws when the
-     * rule is broken, as `assertEquals` does. [rule] is the sentence the report prints. It prints the message of what
+     * How the application is built again after a stop, when that is not what the app block does: [block] is called in its place
+     * for each process but the first, such as to close a framework's context and open another. It builds on what outlives
+     * a stop: the store, and the database that `stopping(kept { ... })` gives. What it leaves out has outlived the stop
+     * too, such as a static field; the first line of a pass says so.
+     */
+    public fun restart(block: suspend CrashTest.Process.() -> A) {
+        require(restart == null) { "restart { } is there twice. Say once how the application is built again after a stop." }
+        restart = block
+    }
+
+    /**
+     * A rule of your own: [check] runs at the end of every history, on a new process without faults (with
+     * [CrashTest.Process.stopping] on the one that runs, so that what it has only in memory counts), and throws when the rule
+     * is broken, as `assertEquals` does. [rule] is the sentence the report prints. It prints the message of what
      * [check] throws too, so put the numbers there: `assertTrue(paid <= 100, "$paid was paid")`.
      *
      * A check that failed runs again on the effects up to each write, to name the write that broke the rule; so it reads
@@ -238,7 +257,7 @@ public class WriteScenario<A> internal constructor() {
         require(calls.isNotEmpty()) {
             "verifyWrites got no call. Say what a caller does: verifyWrites(...) { call(\"request\") { it.request(\"p1\") } }."
         }
-        return WritePlan(createStore, app, keyLifetime, calls.toList(), recover, invariants.toList(), repeatable.toSet(), baseline, keep)
+        return WritePlan(createStore, app, keyLifetime, calls.toList(), recover, invariants.toList(), repeatable.toSet(), baseline, keep, restart)
     }
 
     private companion object {

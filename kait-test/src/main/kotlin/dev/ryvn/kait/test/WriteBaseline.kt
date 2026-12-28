@@ -67,9 +67,12 @@ internal object WriteRules {
     const val COMPLETED_ONLY_WHEN_FINISHED = "A turn is returned as completed only when its run is stored as finished"
     const val EVERY_CALL_ENDS = "Every call ends"
 
+    /** Only of a scenario whose application got its database through `stopping`. */
+    const val STOP_CHANGES_NO_ANSWER = "A stop changes nothing that a caller is told"
+
     val all: List<String> = listOf(
         KEY_ONCE, NOT_UNDER_TWO_KEYS, FAILED_TOOK_NO_EFFECT, COMPLETED_TOOK_EFFECT, STARTED_WRITE_ENDS, DONE_ONLY_WHEN_STORED,
-        COMPLETED_ONLY_WHEN_FINISHED, EVERY_CALL_ENDS,
+        COMPLETED_ONLY_WHEN_FINISHED, EVERY_CALL_ENDS, STOP_CHANGES_NO_ANSWER,
     )
 }
 

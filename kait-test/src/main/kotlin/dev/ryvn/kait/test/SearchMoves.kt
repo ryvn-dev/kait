@@ -161,20 +161,27 @@ public class MoveProcess internal constructor(
     public val system: CountingSystem,
     /** The clock [store] reads. It stands still unless the move "time passes" sets it on. */
     public val clock: Clock,
-    private val keptObjects: MutableList<Any>,
+    keptObjects: MutableList<Any>,
 ) {
-    private var asked = 0
+    private val kept = KeptInOrder(keptObjects)
 
     /**
      * An object of the application that outlives a restart, such as its own database: [create] makes it for the first
      * process of a sequence, and every later process of that sequence gets the same one. Call it in the same order each
      * time the application is built.
      */
-    public fun <T : Any> kept(create: () -> T): T {
+    public fun <T : Any> kept(create: () -> T): T = kept.next(create)
+}
+
+/** The [objects] that outlive a restart, as one process asks for them: in the same order each time. */
+internal class KeptInOrder(private val objects: MutableList<Any>) {
+    private var asked = 0
+
+    fun <T : Any> next(create: () -> T): T {
         val index = asked++
-        if (index == keptObjects.size) keptObjects += create()
+        if (index == objects.size) objects += create()
         @Suppress("UNCHECKED_CAST")
-        return keptObjects[index] as T
+        return objects[index] as T
     }
 }
 

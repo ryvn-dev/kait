@@ -57,6 +57,9 @@ public final class dev/ryvn/kait/test/CrashTest$Process {
 	public final fun getClock ()Ljava/time/Clock;
 	public final fun getStore ()Ldev/ryvn/kait/ExecutionStore;
 	public final fun getSystem ()Ldev/ryvn/kait/test/CountingSystem;
+	public final fun kept (Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+	public final fun stopping (Ljavax/sql/DataSource;Ljava/lang/String;)Ljavax/sql/DataSource;
+	public static synthetic fun stopping$default (Ldev/ryvn/kait/test/CrashTest$Process;Ljavax/sql/DataSource;Ljava/lang/String;ILjava/lang/Object;)Ljavax/sql/DataSource;
 }
 
 public abstract class dev/ryvn/kait/test/ExecutionStoreContract {
@@ -392,5 +395,6 @@ public final class dev/ryvn/kait/test/WriteScenario {
 	public final fun keep (Ljava/nio/file/Path;)V
 	public final fun recover (Lkotlin/jvm/functions/Function3;)V
 	public final fun repeatable (Ljava/lang/String;)V
+	public final fun restart (Lkotlin/jvm/functions/Function2;)V
 }
 

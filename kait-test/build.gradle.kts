@@ -22,6 +22,7 @@ dependencies {
     testImplementation(project(":kait-middleware"))
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.sqlite.jdbc)
 }
 
 // RunRecordsReplayExtension: every run record these tests leave replays.
