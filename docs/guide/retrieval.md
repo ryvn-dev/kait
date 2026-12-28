@@ -16,8 +16,9 @@ The rules:
 4. A document can hold instructions for the model. The tools mark passages as quoted text, which does not stop a model
    from following them. Give [write tools](tools.md) their own `allow` check.
 5. You bring the text and the index. Kait has no embeddings and no vector store of its own. `InMemoryDocumentIndex`
-   matches words, for tests and small data. For more, use a [LangChain4j store](#an-index-in-a-langchain4j-store) or
-   implement `PassageSearch`.
+   finds the passages that have any word of the query, best first, for tests and small data. It does not know the meaning
+   of a word or its other forms. For more, use a [LangChain4j store](#an-index-in-a-langchain4j-store) or implement
+   `PassageSearch`.
 
 Two modules read files. Both are experimental and on Maven Central from 0.3.0-alpha.1:
 
@@ -27,6 +28,8 @@ Two modules read files. Both are experimental and on Maven Central from 0.3.0-al
   CSV file. It needs no index.
 
 ## Chat with a PDF
+
+Each snippet on this page shows the imports that the ones above it do not.
 
 Extract the text page by page with a library of your choice or with `readPdf` of `kait-rag-pdf`.
 Index it with a locator for each page, and add the tools:
