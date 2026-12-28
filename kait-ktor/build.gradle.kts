@@ -45,7 +45,7 @@ tasks.test {
     inputs.file(rootProject.layout.projectDirectory.file("docs/ktor-errors.md"))
         .withPropertyName("ktorErrorsPage")
         .withPathSensitivity(PathSensitivity.RELATIVE)
-    // PostgresStructuredOutputRaceTest runs only when KAIT_TEST_POSTGRES_URL names a database.
+    // The tests whose class name starts with Postgres run only when KAIT_TEST_POSTGRES_URL names a database.
     inputs.property(
         "postgresRaceEnabled",
         providers.environmentVariable("KAIT_TEST_POSTGRES_URL").map { it.isNotBlank() }.orElse(false),
