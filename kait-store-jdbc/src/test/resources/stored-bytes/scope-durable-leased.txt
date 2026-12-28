@@ -1,0 +1,42 @@
+# scope under a lease
+# scope under a lease: [paid, PinnedRefund(order=a, amount=5), booked Grand, shipped]
+# scope under a lease
+# scope under a lease: [paid, PinnedRefund(order=a, amount=5), booked Grand, shipped]
+# scope
+# scope: ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 's1' was not changed: this coroutine holds no live lease of it from this store. The lease ended, was lost or taken over by another worker, the code runs outside withRunLease, or the run was created outside any lease and cannot be leased. Continue the run in a new withRunLease call, which reads what the store holds; a step a lost lease started stays started until it is reconciled. + ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 's1' was not changed: this coroutine holds no live lease of it from this store. The lease ended, was lost or taken over by another worker, the code runs outside withRunLease, or the run was created outside any lease and cannot be leased. Continue the run in a new withRunLease call, which reads what the store holds; a step a lost lease started stays started until it is reconciled.
+
+kait_run_configs config_id=<configuration 1> | payload=<document> | created_ms=1578218400000
+kait_run_leases run_id=s1 | mode=leased | created=1 | epoch=2 | nonce=null | until_ms=<time> | last_ms=<time>
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:plain@1 | alias=o1
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:typed@2 | alias=o2
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:with a write@1 | alias=o3
+kait_run_record_aliases run_id=s1 | kind=op | source_key=call:s1:with a write@1:0:0 | alias=o4
+kait_run_record_aliases run_id=s1 | kind=key | source_key=key:sha256:95c9751330dd665f9dd482e6f491bebd1835a865de5dafdb7d83d1efc18d4be7 | alias=k1
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:in a child scope@1 | alias=o5
+kait_run_record_events run_id=s1 | seq=0 | event_id=<id 1> | at_ms=1578218400000 | payload={"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+kait_run_record_events run_id=s1 | seq=1 | event_id=<id 2> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=s1 | seq=2 | event_id=<id 3> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o1","version":2,"write":true}
+kait_run_record_events run_id=s1 | seq=3 | event_id=<id 4> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o1","version":3,"write":true,"by":"owner"}
+kait_run_record_events run_id=s1 | seq=4 | event_id=<id 5> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o2","version":4,"write":true}
+kait_run_record_events run_id=s1 | seq=5 | event_id=<id 6> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o2","version":5,"write":true,"by":"owner"}
+kait_run_record_events run_id=s1 | seq=6 | event_id=<id 7> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o3","version":6,"write":true}
+kait_run_record_events run_id=s1 | seq=7 | event_id=<id 8> | at_ms=1578218400000 | payload={"kind":"tool.proposed","op":"o4","within":"o3","call":"<id 9>","traversal":"<id 10>","step":0,"index":0,"write":true,"ownStep":false}
+kait_run_record_events run_id=s1 | seq=8 | event_id=<id 11> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o4","call":"<id 9>","traversal":"<id 10>","from":"Proposed","event":"GateAllowed","to":"Authorized"}
+kait_run_record_events run_id=s1 | seq=9 | event_id=<id 12> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o4","key":"k1","call":"<id 9>","traversal":"<id 10>","from":"Authorized","event":"HandlerCalled","to":"Executing"}
+kait_run_record_events run_id=s1 | seq=10 | event_id=<id 13> | at_ms=1578218400000 | payload={"kind":"attempt.started","call":"<id 9>","attemptId":"<id 14>","attempt":1,"target":"tool"}
+kait_run_record_events run_id=s1 | seq=11 | event_id=<id 15> | at_ms=1578218400000 | payload={"kind":"attempt.completed","call":"<id 9>","attemptId":"<id 14>","attempt":1,"target":"tool","durationMs":<measured>}
+kait_run_record_events run_id=s1 | seq=12 | event_id=<id 16> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o4","call":"<id 9>","traversal":"<id 10>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"}
+kait_run_record_events run_id=s1 | seq=13 | event_id=<id 17> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o3","version":7,"write":true,"by":"owner"}
+kait_run_record_events run_id=s1 | seq=14 | event_id=<id 18> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o5","version":8,"write":true}
+kait_run_record_events run_id=s1 | seq=15 | event_id=<id 19> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o5","version":9,"write":true,"by":"owner"}
+kait_run_record_events run_id=s1 | seq=16 | event_id=<id 20> | at_ms=1578218400000 | payload={"kind":"run.returned","version":9}
+kait_run_record_events run_id=s1 | seq=17 | event_id=<id 21> | at_ms=<time> | payload={"kind":"lease.released","epoch":1}
+kait_run_record_events run_id=s1 | seq=18 | event_id=<id 22> | at_ms=<time> | payload={"kind":"lease.acquired","epoch":2}
+kait_run_record_events run_id=s1 | seq=19 | event_id=<id 23> | at_ms=1578218400000 | payload={"kind":"run.returned","version":9}
+kait_run_record_events run_id=s1 | seq=20 | event_id=<id 24> | at_ms=<time> | payload={"kind":"lease.released","epoch":2}
+kait_run_record_heads run_id=s1 | record_id=<id 25> | next_seq=21 | coverage=fromCreation | sealed=0 | format=2 | move_table=2
+kait_runs run_id=s1 | version=9 | status=running | payload={"format":1,"state":{}} | updated_at=<time> | stop_request=null | stop_seen=null
+kait_steps run_id=s1 | step_id=plain | step_version=1 | state=completed | run_version=3 | payload={"format":1,"intent":{"step":"plain","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"},"result":{"v":1,"result":"paid"}} | updated_at=<time> | start_epoch=1 | tool=null | idempotency_key=null | outcome=completed | output=null
+kait_steps run_id=s1 | step_id=typed | step_version=2 | state=completed | run_version=5 | payload={"format":1,"intent":{"step":"typed","version":2,"boundTo":"sha256:ef4dee07e9f324af3a5ee92a23f66235670f9ae22d83fadcb93e66da71792bc2"},"result":{"v":1,"result":{"order":"a","amount":5}}} | updated_at=<time> | start_epoch=1 | tool=null | idempotency_key=null | outcome=completed | output=null
+kait_steps run_id=s1 | step_id=with a write | step_version=1 | state=completed | run_version=7 | payload={"format":1,"intent":{"step":"with a write","version":1,"boundTo":"sha256:30c6b69309d7d75d7a33cc8b20b30cb3e21f40d2aeaf155af74d5004bfeb88e7"},"result":{"v":1,"result":"booked Grand"}} | updated_at=<time> | start_epoch=1 | tool=null | idempotency_key=null | outcome=completed | output=null
+kait_steps run_id=s1 | step_id=in a child scope | step_version=1 | state=completed | run_version=9 | payload={"format":1,"intent":{"step":"in a child scope","version":1,"boundTo":"sha256:acc9f03f970a97d0bdd6945a55859df9958639e54aa571f586cf8b703a70bde0"},"result":{"v":1,"result":"shipped"}} | updated_at=<time> | start_epoch=1 | tool=null | idempotency_key=null | outcome=completed | output=null

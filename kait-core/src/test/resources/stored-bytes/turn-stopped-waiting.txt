@@ -1,0 +1,80 @@
+# start
+withRunLease r1
+holds the lease of r1
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"started","message":"Book the Grand","conversationId":null} at 0 -> 1
+appendRunEvent r1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+stopRequest r1 -> null
+appendRunEvent r1 <id 2> {"v":1,"kind":"model.started","data":{"call":"<id 3>","step":0},"refs":{}} -> recorded
+loadRun r1 -> Running version 1, steps [], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"model","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"}],"messageIds":[0],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":0,"outputTokens":0,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"prefix":[]} at 1 -> 2
+appendRunEvent r1 <id 4> {"v":1,"kind":"attempt.started","data":{"call":"<id 3>","attempt":1,"attemptId":"<id 5>","target":"model"},"refs":{}} -> recorded
+appendRunEvent r1 <id 6> {"v":1,"kind":"attempt.completed","data":{"call":"<id 3>","attempt":1,"attemptId":"<id 5>","target":"model","durationMs":<measured>},"refs":{}} -> recorded
+appendRunEvent r1 <id 7> {"v":1,"kind":"model.completed","data":{"call":"<id 3>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1},"refs":{}} -> recorded
+loadRun r1 -> Running version 2, steps [], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"calls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund"],"results":{},"declarations":["sha256:2ce0dc8561b775b7b1b5010f2dbbee1fd401a355c92986924e8cddd3572776bd"],"bindings":{},"link":null,"unasked":[],"writeCalls":[0]} at 2 -> 3
+stopRequest r1 -> null
+loadRun r1 -> Running version 3, steps [], approvals []
+loadRun r1 -> Running version 3, steps [], approvals []
+loadRun r1 -> Running version 3, steps [], approvals []
+loadRun r1 -> Running version 3, steps [], approvals []
+appendRunEvent r1 <id 8> {"v":1,"kind":"tool.proposed","data":{"call":"<id 9>","traversal":"<id 10>","write":true,"ownStep":true,"step":0,"index":0},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+appendRunEvent r1 <id 11> {"v":1,"kind":"tool.moved","data":{"call":"<id 9>","traversal":"<id 10>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+loadRun r1 -> Running version 3, steps [], approvals []
+now -> 2020-01-05T10:00:00Z
+now -> 2020-01-05T10:00:00Z
+saveRun r1 Waiting {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"calls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund"],"results":{},"declarations":["sha256:2ce0dc8561b775b7b1b5010f2dbbee1fd401a355c92986924e8cddd3572776bd"],"bindings":{},"link":null,"unasked":[],"writeCalls":[0]} at 3 -> 4
+requestApproval r1 <id 12> ApprovalBinding(runId=r1, step=StepKey(id=tool-call:0:0, version=0), toolName=book_after_approval, argumentsHash=sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f, principal=sam, tenant=acme, domainVersion=rates@1) until 2020-01-05T10:30:00Z at 4 -> 5
+approvalReference r1 <id 12> -> <reference>
+loadRun r1 -> Waiting version 5, steps [], approvals [Pending]
+saveRun r1 Waiting {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"calls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund"],"results":{},"declarations":["sha256:2ce0dc8561b775b7b1b5010f2dbbee1fd401a355c92986924e8cddd3572776bd"],"bindings":{"0":{"runId":"r1","stepId":"tool-call:0:0","stepVersion":0,"toolName":"book_after_approval","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","principal":"sam","tenant":"acme","domainVersion":"rates@1"}},"link":null,"unasked":[],"writeCalls":[0]} at 5 -> 6
+stopRequest r1 -> null
+appendRunEvent r1 <id 13> {"v":1,"kind":"run.returned","data":{"version":6},"refs":{}} -> recorded
+end of withRunLease r1 -> ended
+# start: awaits 1
+# stop
+requestStop r1 by ann for Not needed., resumable false -> StopRequest(id=<id 14>, by=ann, reason=Not needed., resumable=false, requestedAt=2020-01-05T10:00:00Z, seen=false)
+loadRun r1 -> Waiting version 6, steps [], approvals [Pending]
+loadRun r1 -> Waiting version 6, steps [], approvals [Pending]
+stopRequest r1 -> StopRequest(id=<id 14>, by=ann, reason=Not needed., resumable=false, requestedAt=2020-01-05T10:00:00Z, seen=false)
+now -> 2020-01-05T10:00:00Z
+withRunLease r1
+holds the lease of r1
+saveRun r1 Finished {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"phase":"abandoned","by":"finishRun","stop":{"id":"<id 14>","ending":"finish","step":0,"atMs":1578218400000},"children":[],"notStarted":[{"step":0,"index":0,"tool":"book_after_approval","writes":true}]} at 6 -> 7
+end of withRunLease r1 -> ended
+stopRequest r1 -> StopRequest(id=<id 14>, by=ann, reason=Not needed., resumable=false, requestedAt=2020-01-05T10:00:00Z, seen=true)
+loadRun r1 -> Finished version 7, steps [], approvals [Pending]
+# stop: true
+# resume
+loadRun r1 -> Finished version 7, steps [], approvals [Pending]
+# resume: ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 'r1' is finished and is never changed again; this change was not applied. Use a new run id for new work.
+
+run r1 Finished version 7
+state {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"phase":"abandoned","by":"finishRun","stop":{"id":"<id 14>","ending":"finish","step":0,"atMs":1578218400000},"children":[],"notStarted":[{"step":0,"index":0,"tool":"book_after_approval","writes":true}]}
+approval ApprovalRecord(approvalId=<id 12>, binding=ApprovalBinding(runId=r1, step=StepKey(id=tool-call:0:0, version=0), toolName=book_after_approval, argumentsHash=sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f, principal=sam, tenant=acme, domainVersion=rates@1), expiresAt=2020-01-05T10:30:00Z, state=Pending, decidedBy=null, decidedAt=null, editedArguments=null, note=null)
+stop StopRequest(id=<id 14>, by=ann, reason=Not needed., resumable=false, requestedAt=2020-01-05T10:00:00Z, seen=true)
+lease 2
+record summary {"status":"finished","lastCode":null,"next":"done","uncertain":[]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":true,"approvalExpired":false,"runFinished":true}
+record format 2
+record table 2
+record recordId "<id 15>"
+record coverage "fromCreation"
+record through 17
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"model.started","call":"<id 3>","step":0}
+event {"seq":3,"atMs":1578218400000,"kind":"run.checkpoint","version":2}
+event {"seq":4,"atMs":1578218400000,"kind":"attempt.started","call":"<id 3>","attemptId":"<id 5>","attempt":1,"target":"model"}
+event {"seq":5,"atMs":1578218400000,"kind":"attempt.completed","call":"<id 3>","attemptId":"<id 5>","attempt":1,"target":"model","durationMs":<measured>}
+event {"seq":6,"atMs":1578218400000,"kind":"model.completed","call":"<id 3>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1}
+event {"seq":7,"atMs":1578218400000,"kind":"run.checkpoint","version":3}
+event {"seq":8,"atMs":1578218400000,"kind":"tool.proposed","op":"o1","call":"<id 9>","traversal":"<id 10>","step":0,"index":0,"write":true,"ownStep":true}
+event {"seq":9,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 9>","traversal":"<id 10>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+event {"seq":10,"atMs":1578218400000,"kind":"run.paused","version":4}
+event {"seq":11,"atMs":1578218400000,"kind":"approval.requested","op":"o1","approval":"a1","version":5}
+event {"seq":12,"atMs":1578218400000,"kind":"run.checkpoint","version":6}
+event {"seq":13,"atMs":1578218400000,"kind":"run.returned","version":6}
+event {"seq":14,"atMs":1578218400000,"kind":"lease.released","epoch":1}
+event {"seq":15,"atMs":1578218400000,"kind":"run.stopRequested","ending":"finish"}
+event {"seq":16,"atMs":1578218400000,"kind":"lease.acquired","epoch":2}
+event {"seq":17,"atMs":1578218400000,"kind":"run.finished","version":7,"openSteps":0,"by":"finishRun"}

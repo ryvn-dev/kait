@@ -1,0 +1,24 @@
+# scope
+# scope: UnknownToolOutcomeException KAIT-E123 UnknownOutcome: KAIT-E123: Tool 'book_hotel' outcome is unknown for intent 'book:Grand', in durable step 'with a write' version 1 of run 's1'. The block ended, but the step was not recorded: it stays started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by intent 'book:Grand', then record what it says with reconcileCompleted or reconcileFailed. Do not retry under a new identity.
+# scope
+# scope: ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'with a write' version 1 of run 's1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. Kait cannot tell here who started it, or whether they still run it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+
+kait_run_configs config_id=<configuration 1> | payload=<document> | created_ms=1578218400000
+kait_run_leases run_id=s1 | mode=legacy | created=1 | epoch=0 | nonce=null | until_ms=0 | last_ms=0
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:with a write@1 | alias=o1
+kait_run_record_aliases run_id=s1 | kind=op | source_key=call:s1:with a write@1:0:0 | alias=o2
+kait_run_record_aliases run_id=s1 | kind=key | source_key=key:sha256:95c9751330dd665f9dd482e6f491bebd1835a865de5dafdb7d83d1efc18d4be7 | alias=k1
+kait_run_record_events run_id=s1 | seq=0 | event_id=<id 1> | at_ms=1578218400000 | payload={"kind":"run.created","version":1,"status":"Running"}
+kait_run_record_events run_id=s1 | seq=1 | event_id=<id 2> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=s1 | seq=2 | event_id=<id 3> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o1","version":2,"write":true}
+kait_run_record_events run_id=s1 | seq=3 | event_id=<id 4> | at_ms=1578218400000 | payload={"kind":"tool.proposed","op":"o2","within":"o1","call":"<id 5>","traversal":"<id 6>","step":0,"index":0,"write":true,"ownStep":false}
+kait_run_record_events run_id=s1 | seq=4 | event_id=<id 7> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o2","call":"<id 5>","traversal":"<id 6>","from":"Proposed","event":"GateAllowed","to":"Authorized"}
+kait_run_record_events run_id=s1 | seq=5 | event_id=<id 8> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o2","key":"k1","call":"<id 5>","traversal":"<id 6>","from":"Authorized","event":"HandlerCalled","to":"Executing"}
+kait_run_record_events run_id=s1 | seq=6 | event_id=<id 9> | at_ms=1578218400000 | payload={"kind":"attempt.started","call":"<id 5>","attemptId":"<id 10>","attempt":1,"target":"tool"}
+kait_run_record_events run_id=s1 | seq=7 | event_id=<id 11> | at_ms=1578218400000 | payload={"kind":"attempt.failed","call":"<id 5>","attemptId":"<id 10>","attempt":1,"target":"tool","code":"OTHER","durationMs":<measured>}
+kait_run_record_events run_id=s1 | seq=8 | event_id=<id 12> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o2","call":"<id 5>","traversal":"<id 6>","from":"Executing","event":"EndedUnknown","to":"Unknown","outcome":"Unknown"}
+kait_run_record_events run_id=s1 | seq=9 | event_id=<id 13> | at_ms=1578218400000 | payload={"kind":"run.failed","version":2,"code":"KAIT-E123"}
+kait_run_record_events run_id=s1 | seq=10 | event_id=<id 14> | at_ms=1578218400000 | payload={"kind":"run.failed","version":2,"code":"KAIT-E126"}
+kait_run_record_heads run_id=s1 | record_id=<id 15> | next_seq=11 | coverage=fromCreation | sealed=0 | format=2 | move_table=2
+kait_runs run_id=s1 | version=2 | status=running | payload={"format":1,"state":{}} | updated_at=<time> | stop_request=null | stop_seen=null
+kait_steps run_id=s1 | step_id=with a write | step_version=1 | state=started | run_version=2 | payload={"format":1,"intent":{"step":"with a write","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}} | updated_at=2020-01-05 10:00:00.000 | start_epoch=null | tool=null | idempotency_key=null | outcome=null | output=null

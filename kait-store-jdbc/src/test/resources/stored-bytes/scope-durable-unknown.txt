@@ -1,0 +1,61 @@
+# scope under a lease
+# step a
+# step a: UnknownToolOutcomeException KAIT-E123 UnknownOutcome: KAIT-E123: Durable step 'a' version 1 of run 's1' failed with java.io.IOException which does not say whether its effect happened, so its outcome is unknown. The step stays started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by your idempotency key, then record what it says with reconcileCompleted or reconcileFailed. Do not repeat the work under a new step id or version, unless the step has no outside effect. A block that knows nothing took effect throws ToolException, which records the step as failed. <- IOException: reset <- IOException: reset
+# step b
+# step b: UnknownToolOutcomeException KAIT-E123 UnknownOutcome: KAIT-E123: Durable step 'b' version 1 of run 's1' failed with java.io.IOException which does not say whether its effect happened, so its outcome is unknown. The step stays started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by your idempotency key, then record what it says with reconcileCompleted or reconcileFailed. Do not repeat the work under a new step id or version, unless the step has no outside effect. A block that knows nothing took effect throws ToolException, which records the step as failed. <- IOException: reset <- IOException: reset
+# step c
+# step c: UnknownToolOutcomeException KAIT-E123 UnknownOutcome: KAIT-E123: Durable step 'c' version 1 of run 's1' failed with java.io.IOException which does not say whether its effect happened, so its outcome is unknown. The step stays started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by your idempotency key, then record what it says with reconcileCompleted or reconcileFailed. Do not repeat the work under a new step id or version, unless the step has no outside effect. A block that knows nothing took effect throws ToolException, which records the step as failed. <- IOException: reset <- IOException: reset + IOException: reset <- IOException: reset
+# scope under a lease: kotlin.Unit
+# scope under a lease
+# step a
+# step a: ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'a' version 1 of run 's1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. Kait cannot tell here who started it, or whether they still run it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+# step b
+# step b: ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'b' version 1 of run 's1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. Kait cannot tell here who started it, or whether they still run it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+# step c
+# step c: ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'c' version 1 of run 's1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. Kait cannot tell here who started it, or whether they still run it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+# scope under a lease: kotlin.Unit
+# reconcile a
+# reconcile a: kotlin.Unit
+# reconcile b
+# reconcile b: kotlin.Unit
+# scope under a lease
+# step a
+# step a: paid by hand
+# step b
+# step b: DurableStepFailedException KAIT-E127 ToolFailure: KAIT-E127: Durable step 'b' version 1 of run 's1' already failed: Nothing was paid. It is not run again. The block said nothing took effect or someone recorded a failure, and Kait does not know whether its effect happened: check the other system, then reconcile, asking it by your idempotency key before you run the work again.
+# step c
+# step c: ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'c' version 1 of run 's1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. Kait cannot tell here who started it, or whether they still run it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+# scope under a lease: kotlin.Unit
+
+kait_run_configs config_id=<configuration 1> | payload=<document> | created_ms=1578218400000
+kait_run_leases run_id=s1 | mode=leased | created=1 | epoch=5 | nonce=null | until_ms=<time> | last_ms=<time>
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:a@1 | alias=o1
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:b@1 | alias=o2
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:c@1 | alias=o3
+kait_run_record_events run_id=s1 | seq=0 | event_id=<id 1> | at_ms=1578218400000 | payload={"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+kait_run_record_events run_id=s1 | seq=1 | event_id=<id 2> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=s1 | seq=2 | event_id=<id 3> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o1","version":2,"write":true}
+kait_run_record_events run_id=s1 | seq=3 | event_id=<id 4> | at_ms=1578218400000 | payload={"kind":"error.raised","op":"o1","code":"OTHER","store":false}
+kait_run_record_events run_id=s1 | seq=4 | event_id=<id 5> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o2","version":3,"write":true}
+kait_run_record_events run_id=s1 | seq=5 | event_id=<id 6> | at_ms=1578218400000 | payload={"kind":"error.raised","op":"o2","code":"OTHER","store":false}
+kait_run_record_events run_id=s1 | seq=6 | event_id=<id 7> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o3","version":4,"write":true}
+kait_run_record_events run_id=s1 | seq=7 | event_id=<id 8> | at_ms=1578218400000 | payload={"kind":"error.raised","op":"o3","code":"OTHER","store":false}
+kait_run_record_events run_id=s1 | seq=8 | event_id=<id 9> | at_ms=1578218400000 | payload={"kind":"run.returned","version":4}
+kait_run_record_events run_id=s1 | seq=9 | event_id=<id 10> | at_ms=<time> | payload={"kind":"lease.released","epoch":1}
+kait_run_record_events run_id=s1 | seq=10 | event_id=<id 11> | at_ms=<time> | payload={"kind":"lease.acquired","epoch":2}
+kait_run_record_events run_id=s1 | seq=11 | event_id=<id 12> | at_ms=1578218400000 | payload={"kind":"run.returned","version":4}
+kait_run_record_events run_id=s1 | seq=12 | event_id=<id 13> | at_ms=<time> | payload={"kind":"lease.released","epoch":2}
+kait_run_record_events run_id=s1 | seq=13 | event_id=<id 14> | at_ms=<time> | payload={"kind":"lease.acquired","epoch":3}
+kait_run_record_events run_id=s1 | seq=14 | event_id=<id 15> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o1","version":5,"write":true,"by":"other"}
+kait_run_record_events run_id=s1 | seq=15 | event_id=<id 16> | at_ms=<time> | payload={"kind":"lease.released","epoch":3}
+kait_run_record_events run_id=s1 | seq=16 | event_id=<id 17> | at_ms=<time> | payload={"kind":"lease.acquired","epoch":4}
+kait_run_record_events run_id=s1 | seq=17 | event_id=<id 18> | at_ms=1578218400000 | payload={"kind":"step.failed","op":"o2","version":6,"write":true,"by":"other"}
+kait_run_record_events run_id=s1 | seq=18 | event_id=<id 19> | at_ms=<time> | payload={"kind":"lease.released","epoch":4}
+kait_run_record_events run_id=s1 | seq=19 | event_id=<id 20> | at_ms=<time> | payload={"kind":"lease.acquired","epoch":5}
+kait_run_record_events run_id=s1 | seq=20 | event_id=<id 21> | at_ms=1578218400000 | payload={"kind":"run.returned","version":6}
+kait_run_record_events run_id=s1 | seq=21 | event_id=<id 22> | at_ms=<time> | payload={"kind":"lease.released","epoch":5}
+kait_run_record_heads run_id=s1 | record_id=<id 23> | next_seq=22 | coverage=fromCreation | sealed=0 | format=2 | move_table=2
+kait_runs run_id=s1 | version=6 | status=running | payload={"format":1,"state":{}} | updated_at=<time> | stop_request=null | stop_seen=null
+kait_steps run_id=s1 | step_id=a | step_version=1 | state=completed | run_version=5 | payload={"format":1,"intent":{"step":"a","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"},"result":{"v":1,"result":"paid by hand"}} | updated_at=<time> | start_epoch=1 | tool=null | idempotency_key=null | outcome=completed | output=null
+kait_steps run_id=s1 | step_id=b | step_version=1 | state=failed | run_version=6 | payload={"format":1,"intent":{"step":"b","version":1,"boundTo":"sha256:30c6b69309d7d75d7a33cc8b20b30cb3e21f40d2aeaf155af74d5004bfeb88e7"},"error":{"v":1,"type":"Reconciled","message":"Nothing was paid."}} | updated_at=<time> | start_epoch=1 | tool=null | idempotency_key=null | outcome=failed | output=null
+kait_steps run_id=s1 | step_id=c | step_version=1 | state=started | run_version=4 | payload={"format":1,"intent":{"step":"c","version":1,"boundTo":"sha256:acc9f03f970a97d0bdd6945a55859df9958639e54aa571f586cf8b703a70bde0"}} | updated_at=2020-01-05 10:00:00.000 | start_epoch=1 | tool=null | idempotency_key=null | outcome=null | output=null

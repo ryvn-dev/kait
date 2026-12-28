@@ -1,0 +1,52 @@
+# scope
+# scope: waits
+# scope
+# scope: waits
+# decide
+# decide: Approved
+# scope
+# scope: done Completed 'booked Grand'
+# scope
+# scope: done Completed 'booked Grand'
+
+kait_approvals run_id=s1 | approval_id=<id 1> | state=approved | run_version=3 | payload={"format":1,"stepId":"book","stepVersion":1,"toolName":"book_hotel","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","principal":"sam","tenant":"acme","domainVersion":"rates@1","expiresAt":"2020-01-05T10:30:00Z"} | decided_by=manager-ann | decided_at=2020-01-05T10:00:00Z | updated_at=<time> | reference=<reference> | edited_arguments=null | tenant=acme | principal=sam | expires_at=1578220200000 | note=null
+kait_run_configs config_id=<configuration 1> | payload=<document> | created_ms=1578218400000
+kait_run_leases run_id=s1 | mode=legacy | created=1 | epoch=0 | nonce=null | until_ms=0 | last_ms=0
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:book@1 | alias=o1
+kait_run_record_aliases run_id=s1 | kind=approval | source_key=<id 1> | alias=a1
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:beside@1 | alias=o2
+kait_run_record_events run_id=s1 | seq=0 | event_id=<id 2> | at_ms=1578218400000 | payload={"kind":"run.created","version":1,"status":"Running"}
+kait_run_record_events run_id=s1 | seq=1 | event_id=<id 3> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=s1 | seq=2 | event_id=<id 4> | at_ms=1578218400000 | payload={"kind":"tool.proposed","op":"o1","call":"<id 5>","traversal":"<id 6>","write":true,"ownStep":true}
+kait_run_record_events run_id=s1 | seq=3 | event_id=<id 7> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o1","call":"<id 5>","traversal":"<id 6>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+kait_run_record_events run_id=s1 | seq=4 | event_id=<id 8> | at_ms=1578218400000 | payload={"kind":"run.paused","version":2}
+kait_run_record_events run_id=s1 | seq=5 | event_id=<id 9> | at_ms=1578218400000 | payload={"kind":"approval.requested","op":"o1","approval":"a1","version":3}
+kait_run_record_events run_id=s1 | seq=6 | event_id=<id 10> | at_ms=1578218400000 | payload={"kind":"run.returned","version":3}
+kait_run_record_events run_id=s1 | seq=7 | event_id=<id 11> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=s1 | seq=8 | event_id=<id 12> | at_ms=1578218400000 | payload={"kind":"run.resumed","version":4}
+kait_run_record_events run_id=s1 | seq=9 | event_id=<id 13> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o2","version":5,"write":true}
+kait_run_record_events run_id=s1 | seq=10 | event_id=<id 14> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o2","version":6,"write":true}
+kait_run_record_events run_id=s1 | seq=11 | event_id=<id 15> | at_ms=1578218400000 | payload={"kind":"tool.proposed","op":"o1","call":"<id 16>","traversal":"<id 17>","write":true,"ownStep":true}
+kait_run_record_events run_id=s1 | seq=12 | event_id=<id 18> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o1","call":"<id 16>","traversal":"<id 17>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+kait_run_record_events run_id=s1 | seq=13 | event_id=<id 19> | at_ms=1578218400000 | payload={"kind":"run.paused","version":7}
+kait_run_record_events run_id=s1 | seq=14 | event_id=<id 20> | at_ms=1578218400000 | payload={"kind":"run.returned","version":7}
+kait_run_record_events run_id=s1 | seq=15 | event_id=<id 21> | at_ms=1578218400000 | payload={"kind":"approval.approved","op":"o1","approval":"a1","version":7}
+kait_run_record_events run_id=s1 | seq=16 | event_id=<id 22> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=s1 | seq=17 | event_id=<id 23> | at_ms=1578218400000 | payload={"kind":"tool.proposed","op":"o1","call":"<id 24>","traversal":"<id 25>","write":true,"ownStep":true}
+kait_run_record_events run_id=s1 | seq=18 | event_id=<id 26> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o1","call":"<id 24>","traversal":"<id 25>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+kait_run_record_events run_id=s1 | seq=19 | event_id=<id 27> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o1","call":"<id 24>","traversal":"<id 25>","from":"AwaitingApproval","event":"ApprovalGranted","to":"Authorized"}
+kait_run_record_events run_id=s1 | seq=20 | event_id=<id 28> | at_ms=1578218400000 | payload={"kind":"run.resumed","version":8}
+kait_run_record_events run_id=s1 | seq=21 | event_id=<id 29> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o1","call":"<id 24>","version":9,"write":true}
+kait_run_record_events run_id=s1 | seq=22 | event_id=<id 30> | at_ms=1578218400000 | payload={"kind":"approval.used","op":"o1","approval":"a1","version":9}
+kait_run_record_events run_id=s1 | seq=23 | event_id=<id 31> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o1","call":"<id 24>","traversal":"<id 25>","from":"Authorized","event":"HandlerCalled","to":"Executing"}
+kait_run_record_events run_id=s1 | seq=24 | event_id=<id 32> | at_ms=1578218400000 | payload={"kind":"attempt.started","call":"<id 24>","attemptId":"<id 33>","attempt":1,"target":"tool"}
+kait_run_record_events run_id=s1 | seq=25 | event_id=<id 34> | at_ms=1578218400000 | payload={"kind":"attempt.completed","call":"<id 24>","attemptId":"<id 33>","attempt":1,"target":"tool","durationMs":<measured>}
+kait_run_record_events run_id=s1 | seq=26 | event_id=<id 35> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o1","version":10,"write":true}
+kait_run_record_events run_id=s1 | seq=27 | event_id=<id 36> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o1","call":"<id 24>","traversal":"<id 25>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"}
+kait_run_record_events run_id=s1 | seq=28 | event_id=<id 37> | at_ms=1578218400000 | payload={"kind":"run.returned","version":10}
+kait_run_record_events run_id=s1 | seq=29 | event_id=<id 38> | at_ms=1578218400000 | payload={"kind":"tool.replayed","op":"o1","call":"<id 39>","outcome":"Completed"}
+kait_run_record_events run_id=s1 | seq=30 | event_id=<id 40> | at_ms=1578218400000 | payload={"kind":"run.returned","version":10}
+kait_run_record_heads run_id=s1 | record_id=<id 41> | next_seq=31 | coverage=fromCreation | sealed=0 | format=2 | move_table=2
+kait_runs run_id=s1 | version=10 | status=running | payload={"format":1,"state":{}} | updated_at=<time> | stop_request=null | stop_seen=null
+kait_steps run_id=s1 | step_id=beside | step_version=1 | state=completed | run_version=6 | payload={"format":1,"intent":{"step":"beside","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"},"result":{"v":1,"result":"paid"}} | updated_at=<time> | start_epoch=null | tool=null | idempotency_key=null | outcome=completed | output=null
+kait_steps run_id=s1 | step_id=book | step_version=1 | state=completed | run_version=10 | payload={"format":1,"intent":{"v":1,"tool":"book_hotel","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","call":"<id 24>","approvalId":"<id 1>","idempotencyKey":"book:Grand","owner":"<id 42>","leaseUntil":"2020-01-05T10:02:30Z"},"result":{"v":1,"outcome":"completed","text":"booked Grand"}} | updated_at=<time> | start_epoch=null | tool=book_hotel | idempotency_key=book:Grand | outcome=completed | output=null

@@ -1,0 +1,111 @@
+# scope
+loadRun s1 -> none
+saveRun s1 Running {} at 0 -> 1
+appendRunEvent s1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+appendRunEvent s1 <id 2> {"v":1,"kind":"tool.proposed","data":{"call":"<id 3>","traversal":"<id 4>","write":true,"ownStep":true},"refs":{"op":"step:book@1"}} -> recorded
+appendRunEvent s1 <id 5> {"v":1,"kind":"tool.moved","data":{"call":"<id 3>","traversal":"<id 4>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:book@1"}} -> recorded
+loadRun s1 -> Running version 1, steps [], approvals []
+now -> 2020-01-05T10:00:00Z
+saveRun s1 Waiting {} at 1 -> 2
+requestApproval s1 <id 6> ApprovalBinding(runId=s1, step=StepKey(id=book, version=1), toolName=book_hotel, argumentsHash=sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f, principal=sam, tenant=acme, domainVersion=rates@1) until 2020-01-05T10:30:00Z at 2 -> 3
+appendRunEvent s1 <id 7> {"v":1,"kind":"run.returned","data":{"version":3},"refs":{}} -> recorded
+# scope: waits
+# scope
+loadRun s1 -> Waiting version 3, steps [], approvals [Pending]
+appendRunEvent s1 <id 8> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+saveRun s1 Running {} at 3 -> 4
+startStep s1 beside@1 {"step":"beside","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 4 -> 5
+checkRunLease s1 -> live
+completeStep s1 beside@1 {"v":1,"result":"paid"} at 5 -> 6
+loadRun s1 -> Running version 6, steps [beside@1 completed], approvals [Pending]
+appendRunEvent s1 <id 9> {"v":1,"kind":"tool.proposed","data":{"call":"<id 10>","traversal":"<id 11>","write":true,"ownStep":true},"refs":{"op":"step:book@1"}} -> recorded
+appendRunEvent s1 <id 12> {"v":1,"kind":"tool.moved","data":{"call":"<id 10>","traversal":"<id 11>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:book@1"}} -> recorded
+loadRun s1 -> Running version 6, steps [beside@1 completed], approvals [Pending]
+now -> 2020-01-05T10:00:00Z
+loadRun s1 -> Running version 6, steps [beside@1 completed], approvals [Pending]
+saveRun s1 Waiting {} at 6 -> 7
+appendRunEvent s1 <id 13> {"v":1,"kind":"run.returned","data":{"version":7},"refs":{}} -> recorded
+# scope: waits
+# decide
+loadRun s1 -> Waiting version 7, steps [beside@1 completed], approvals [Pending]
+decideApproval s1 <id 6> true by manager-ann -> ApprovalRecord(approvalId=<id 6>, binding=ApprovalBinding(runId=s1, step=StepKey(id=book, version=1), toolName=book_hotel, argumentsHash=sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f, principal=sam, tenant=acme, domainVersion=rates@1), expiresAt=2020-01-05T10:30:00Z, state=Approved, decidedBy=manager-ann, decidedAt=2020-01-05T10:00:00Z, editedArguments=null, note=null)
+# decide: Approved
+# scope
+loadRun s1 -> Waiting version 7, steps [beside@1 completed], approvals [Approved]
+appendRunEvent s1 <id 14> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+appendRunEvent s1 <id 15> {"v":1,"kind":"tool.proposed","data":{"call":"<id 16>","traversal":"<id 17>","write":true,"ownStep":true},"refs":{"op":"step:book@1"}} -> recorded
+appendRunEvent s1 <id 18> {"v":1,"kind":"tool.moved","data":{"call":"<id 16>","traversal":"<id 17>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:book@1"}} -> recorded
+loadRun s1 -> Waiting version 7, steps [beside@1 completed], approvals [Approved]
+now -> 2020-01-05T10:00:00Z
+appendRunEvent s1 <id 19> {"v":1,"kind":"tool.moved","data":{"call":"<id 16>","traversal":"<id 17>","from":"AwaitingApproval","event":"ApprovalGranted","to":"Authorized"},"refs":{"op":"step:book@1"}} -> recorded
+now -> 2020-01-05T10:00:00Z
+checkRunLease s1 -> live
+loadRun s1 -> Waiting version 7, steps [beside@1 completed], approvals [Approved]
+now -> 2020-01-05T10:00:00Z
+saveRun s1 Running {} at 7 -> 8
+startStep s1 book@1 {"v":1,"tool":"book_hotel","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","call":"<id 16>","approvalId":"<id 6>","idempotencyKey":"book:Grand","owner":"<id 20>","leaseUntil":"2020-01-05T10:02:30Z"} at 8 -> 9
+now -> 2020-01-05T10:00:00Z
+appendRunEvent s1 <id 21> {"v":1,"kind":"tool.moved","data":{"call":"<id 16>","traversal":"<id 17>","from":"Authorized","event":"HandlerCalled","to":"Executing"},"refs":{"op":"step:book@1"}} -> recorded
+appendRunEvent s1 <id 22> {"v":1,"kind":"attempt.started","data":{"call":"<id 16>","attempt":1,"attemptId":"<id 23>","target":"tool"},"refs":{}} -> recorded
+appendRunEvent s1 <id 24> {"v":1,"kind":"attempt.completed","data":{"call":"<id 16>","attempt":1,"attemptId":"<id 23>","target":"tool","durationMs":<measured>},"refs":{}} -> recorded
+completeStep s1 book@1 {"v":1,"outcome":"completed","text":"booked Grand"} at 9 -> 10
+appendRunEvent s1 <id 25> {"v":1,"kind":"tool.moved","data":{"call":"<id 16>","traversal":"<id 17>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"},"refs":{"op":"step:book@1"}} -> recorded
+appendRunEvent s1 <id 26> {"v":1,"kind":"run.returned","data":{"version":10},"refs":{}} -> recorded
+# scope: done Completed 'booked Grand'
+# scope
+loadRun s1 -> Running version 10, steps [beside@1 completed, book@1 completed], approvals [Approved]
+appendRunEvent s1 <id 27> {"v":1,"kind":"tool.replayed","data":{"call":"<id 28>","outcome":"Completed"},"refs":{"op":"step:book@1"}} -> recorded
+appendRunEvent s1 <id 29> {"v":1,"kind":"run.returned","data":{"version":10},"refs":{}} -> recorded
+# scope: done Completed 'booked Grand'
+
+run s1 Running version 10
+state {}
+step beside@1 completed at 6
+  intent {"step":"beside","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end {"v":1,"result":"paid"}
+  output null
+step book@1 completed at 10
+  intent {"v":1,"tool":"book_hotel","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","call":"<id 16>","approvalId":"<id 6>","idempotencyKey":"book:Grand","owner":"<id 20>","leaseUntil":"2020-01-05T10:02:30Z"}
+  end {"v":1,"outcome":"completed","text":"booked Grand"}
+  output null
+approval ApprovalRecord(approvalId=<id 6>, binding=ApprovalBinding(runId=s1, step=StepKey(id=book, version=1), toolName=book_hotel, argumentsHash=sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f, principal=sam, tenant=acme, domainVersion=rates@1), expiresAt=2020-01-05T10:30:00Z, state=Approved, decidedBy=manager-ann, decidedAt=2020-01-05T10:00:00Z, editedArguments=null, note=null)
+stop null
+lease null
+record summary {"status":"returned","lastCode":null,"next":"done","uncertain":[]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":false}
+record format 2
+record table 2
+record recordId "<id 30>"
+record coverage "fromCreation"
+record through 30
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"tool.proposed","op":"o1","call":"<id 3>","traversal":"<id 4>","write":true,"ownStep":true}
+event {"seq":3,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 3>","traversal":"<id 4>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+event {"seq":4,"atMs":1578218400000,"kind":"run.paused","version":2}
+event {"seq":5,"atMs":1578218400000,"kind":"approval.requested","op":"o1","approval":"a1","version":3}
+event {"seq":6,"atMs":1578218400000,"kind":"run.returned","version":3}
+event {"seq":7,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":8,"atMs":1578218400000,"kind":"run.resumed","version":4}
+event {"seq":9,"atMs":1578218400000,"kind":"step.started","op":"o2","version":5,"write":true}
+event {"seq":10,"atMs":1578218400000,"kind":"step.completed","op":"o2","version":6,"write":true}
+event {"seq":11,"atMs":1578218400000,"kind":"tool.proposed","op":"o1","call":"<id 10>","traversal":"<id 11>","write":true,"ownStep":true}
+event {"seq":12,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 10>","traversal":"<id 11>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+event {"seq":13,"atMs":1578218400000,"kind":"run.paused","version":7}
+event {"seq":14,"atMs":1578218400000,"kind":"run.returned","version":7}
+event {"seq":15,"atMs":1578218400000,"kind":"approval.approved","op":"o1","approval":"a1","version":7}
+event {"seq":16,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":17,"atMs":1578218400000,"kind":"tool.proposed","op":"o1","call":"<id 16>","traversal":"<id 17>","write":true,"ownStep":true}
+event {"seq":18,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 16>","traversal":"<id 17>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+event {"seq":19,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 16>","traversal":"<id 17>","from":"AwaitingApproval","event":"ApprovalGranted","to":"Authorized"}
+event {"seq":20,"atMs":1578218400000,"kind":"run.resumed","version":8}
+event {"seq":21,"atMs":1578218400000,"kind":"step.started","op":"o1","call":"<id 16>","version":9,"write":true}
+event {"seq":22,"atMs":1578218400000,"kind":"approval.used","op":"o1","approval":"a1","version":9}
+event {"seq":23,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 16>","traversal":"<id 17>","from":"Authorized","event":"HandlerCalled","to":"Executing"}
+event {"seq":24,"atMs":1578218400000,"kind":"attempt.started","call":"<id 16>","attemptId":"<id 23>","attempt":1,"target":"tool"}
+event {"seq":25,"atMs":1578218400000,"kind":"attempt.completed","call":"<id 16>","attemptId":"<id 23>","attempt":1,"target":"tool","durationMs":<measured>}
+event {"seq":26,"atMs":1578218400000,"kind":"step.completed","op":"o1","version":10,"write":true}
+event {"seq":27,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 16>","traversal":"<id 17>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"}
+event {"seq":28,"atMs":1578218400000,"kind":"run.returned","version":10}
+event {"seq":29,"atMs":1578218400000,"kind":"tool.replayed","op":"o1","call":"<id 28>","outcome":"Completed"}
+event {"seq":30,"atMs":1578218400000,"kind":"run.returned","version":10}

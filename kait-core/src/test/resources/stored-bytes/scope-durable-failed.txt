@@ -1,0 +1,56 @@
+# scope
+# failing step
+loadRun s1 -> none
+saveRun s1 Running {} at 0 -> 1
+appendRunEvent s1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+startStep s1 failing@1 {"step":"failing","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 1 -> 2
+checkRunLease s1 -> live
+appendRunEvent s1 <id 2> {"v":1,"kind":"error.raised","data":{"code":"KAIT-E104","store":false},"refs":{"op":"step:failing@1"}} -> recorded
+checkRunLease s1 -> live
+failStep s1 failing@1 {"v":1,"type":"dev.ryvn.kait.ToolException","code":"KAIT-E104","message":"KAIT-E104: The card was refused."} at 2 -> 3
+# failing step: ToolException KAIT-E104 ToolFailure: KAIT-E104: The card was refused.
+loadRun s1 -> Running version 3, steps [failing@1 failed], approvals []
+startStep s1 retried@1 {"step":"retried","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 3 -> 4
+checkRunLease s1 -> live
+checkRunLease s1 -> live
+checkRunLease s1 -> live
+completeStep s1 retried@1 {"v":1,"result":"paid at attempt 3"} at 4 -> 5
+appendRunEvent s1 <id 3> {"v":1,"kind":"run.returned","data":{"version":5},"refs":{}} -> recorded
+# scope: paid at attempt 3
+# scope
+# failing step
+loadRun s1 -> Running version 5, steps [failing@1 failed, retried@1 completed], approvals []
+# failing step: DurableStepFailedException KAIT-E127 ToolFailure: KAIT-E127: Durable step 'failing' version 1 of run 's1' already failed: KAIT-E104: The card was refused. It is not run again. The block said nothing took effect or someone recorded a failure, and Kait does not know whether its effect happened: check the other system, then reconcile, asking it by your idempotency key before you run the work again.
+loadRun s1 -> Running version 5, steps [failing@1 failed, retried@1 completed], approvals []
+checkRunLease s1 -> live
+appendRunEvent s1 <id 4> {"v":1,"kind":"run.returned","data":{"version":5},"refs":{}} -> recorded
+# scope: paid at attempt 3
+
+run s1 Running version 5
+state {}
+step failing@1 failed at 3
+  intent {"step":"failing","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end {"v":1,"type":"dev.ryvn.kait.ToolException","code":"KAIT-E104","message":"KAIT-E104: The card was refused."}
+  output null
+step retried@1 completed at 5
+  intent {"step":"retried","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end {"v":1,"result":"paid at attempt 3"}
+  output null
+stop null
+lease null
+record summary {"status":"returned","lastCode":"KAIT-E104","next":"done","uncertain":[]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":false}
+record format 2
+record table 2
+record recordId "<id 5>"
+record coverage "fromCreation"
+record through 8
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"step.started","op":"o1","version":2,"write":true}
+event {"seq":3,"atMs":1578218400000,"kind":"error.raised","op":"o1","code":"KAIT-E104","store":false}
+event {"seq":4,"atMs":1578218400000,"kind":"step.failed","op":"o1","version":3,"write":true}
+event {"seq":5,"atMs":1578218400000,"kind":"step.started","op":"o2","version":4,"write":true}
+event {"seq":6,"atMs":1578218400000,"kind":"step.completed","op":"o2","version":5,"write":true}
+event {"seq":7,"atMs":1578218400000,"kind":"run.returned","version":5}
+event {"seq":8,"atMs":1578218400000,"kind":"run.returned","version":5}

@@ -1,0 +1,169 @@
+# scope under a lease
+withRunLease s1
+holds the lease of s1
+# found
+loadRun s1 -> none
+saveRun s1 Running {} at 0 -> 1
+checkRunLease s1 -> live
+stopRequest s1 -> null
+appendRunEvent s1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+completeStep s1 found@1 {"v":1,"kind":"read","version":1,"boundTo":"sha256:59d7b3bb7f4f010782a03059951103c9d6c491da5a61ba5e843508548f65c8c1","result":{"city":"Oslo"}} at 1 -> 2
+# found: PinnedLookup(city=Oslo)
+# with a tool
+loadRun s1 -> Running version 2, steps [found@1 completed], approvals []
+checkRunLease s1 -> live
+stopRequest s1 -> null
+appendRunEvent s1 <id 2> {"v":1,"kind":"tool.proposed","data":{"call":"<id 3>","traversal":"<id 4>","write":false,"ownStep":false,"step":0,"index":0},"refs":{"op":"call:s1:with a tool@1:0:0"}} -> recorded
+appendRunEvent s1 <id 5> {"v":1,"kind":"tool.moved","data":{"call":"<id 3>","traversal":"<id 4>","from":"Proposed","event":"GateAllowed","to":"Authorized"},"refs":{"op":"call:s1:with a tool@1:0:0"}} -> recorded
+checkRunLease s1 -> live
+appendRunEvent s1 <id 6> {"v":1,"kind":"tool.moved","data":{"call":"<id 3>","traversal":"<id 4>","from":"Authorized","event":"HandlerCalled","to":"Executing"},"refs":{"op":"call:s1:with a tool@1:0:0"}} -> recorded
+appendRunEvent s1 <id 7> {"v":1,"kind":"attempt.started","data":{"call":"<id 3>","attempt":1,"attemptId":"<id 8>","target":"tool"},"refs":{}} -> recorded
+appendRunEvent s1 <id 9> {"v":1,"kind":"attempt.completed","data":{"call":"<id 3>","attempt":1,"attemptId":"<id 8>","target":"tool","durationMs":<measured>},"refs":{}} -> recorded
+appendRunEvent s1 <id 10> {"v":1,"kind":"tool.moved","data":{"call":"<id 3>","traversal":"<id 4>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"},"refs":{"op":"call:s1:with a tool@1:0:0"}} -> recorded
+completeStep s1 with a tool@1 {"v":1,"kind":"read","version":1,"boundTo":"sha256:59d7b3bb7f4f010782a03059951103c9d6c491da5a61ba5e843508548f65c8c1","result":"Grand in Oslo"} at 2 -> 3
+# with a tool: Grand in Oslo
+# permanent
+loadRun s1 -> Running version 3, steps [found@1 completed, with a tool@1 completed], approvals []
+checkRunLease s1 -> live
+stopRequest s1 -> null
+appendRunEvent s1 <id 11> {"v":1,"kind":"error.raised","data":{"code":"KAIT-E104","store":false},"refs":{"op":"step:permanent@1"}} -> recorded
+failStep s1 permanent@1 {"v":1,"kind":"read","version":1,"boundTo":"sha256:59d7b3bb7f4f010782a03059951103c9d6c491da5a61ba5e843508548f65c8c1","end":"Permanent","type":"dev.ryvn.kait.ToolException","code":"KAIT-E104","message":"KAIT-E104: There is no such city.","attempts":1} at 3 -> 4
+# permanent: ToolException KAIT-E104 ToolFailure: KAIT-E104: There is no such city.
+# used up
+loadRun s1 -> Running version 4, steps [found@1 completed, with a tool@1 completed, permanent@1 failed], approvals []
+checkRunLease s1 -> live
+stopRequest s1 -> null
+loadRun s1 -> Running version 4, steps [found@1 completed, with a tool@1 completed, permanent@1 failed], approvals []
+checkRunLease s1 -> live
+stopRequest s1 -> null
+appendRunEvent s1 <id 12> {"v":1,"kind":"error.raised","data":{"code":"OTHER","store":false},"refs":{"op":"step:used up@1"}} -> recorded
+failStep s1 used up@1 {"v":1,"kind":"read","version":1,"boundTo":"sha256:59d7b3bb7f4f010782a03059951103c9d6c491da5a61ba5e843508548f65c8c1","end":"RetriesUsedUp","type":"java.io.IOException","attempts":2} at 4 -> 5
+# used up: IOException: reset <- IOException: reset + IOException: reset <- IOException: reset
+# open
+loadRun s1 -> Running version 5, steps [found@1 completed, with a tool@1 completed, permanent@1 failed, used up@1 failed], approvals []
+checkRunLease s1 -> live
+stopRequest s1 -> null
+appendRunEvent s1 <id 13> {"v":1,"kind":"error.raised","data":{"code":"OTHER","store":false},"refs":{"op":"step:open@1"}} -> recorded
+# open: IOException: reset <- IOException: reset
+# no number
+loadRun s1 -> Running version 5, steps [found@1 completed, with a tool@1 completed, permanent@1 failed, used up@1 failed], approvals []
+checkRunLease s1 -> live
+stopRequest s1 -> null
+appendRunEvent s1 <id 14> {"v":1,"kind":"error.raised","data":{"code":"KAIT-E132","store":false},"refs":{"op":"step:no number@1"}} -> recorded
+failStep s1 no number@1 {"v":1,"kind":"read","version":1,"boundTo":"sha256:59d7b3bb7f4f010782a03059951103c9d6c491da5a61ba5e843508548f65c8c1","end":"ResultNotEncodable","type":"dev.ryvn.kait.KaitConfigurationException","code":"KAIT-E132","message":"KAIT-E132: Read step 'no number' version 1 of run 's1' returned a value that kotlin.Double cannot encode, so nothing was returned. That is a final failure: once it is recorded the block is not run again. Make the step return a value its serializer encodes, such as a finite number, and raise its version."} at 5 -> 6
+# no number: KaitConfigurationException KAIT-E132 ConfigurationError: KAIT-E132: Read step 'no number' version 1 of run 's1' returned a value that kotlin.Double cannot encode, so nothing was returned. That is a final failure: once it is recorded the block is not run again. Make the step return a value its serializer encodes, such as a finite number, and raise its version. <- JsonEncodingException: Unexpected special floating-point value NaN with key primitive. By default, non-finite floating point values are prohibited because they do not conform JSON specification.
+It is possible to deserialize them using 'JsonBuilder.allowSpecialFloatingPointValues = true'
+# other input
+loadRun s1 -> Running version 6, steps [found@1 completed, with a tool@1 completed, permanent@1 failed, used up@1 failed, no number@1 failed], approvals []
+checkRunLease s1 -> live
+# other input: KaitConfigurationException KAIT-E133 ConfigurationError: KAIT-E133: Read step 'found' version 1 of run 's1' is recorded for other input (recorded boundTo sha256:59d7b3bb7f4f010782a03059951103c9d6c491da5a61ba5e843508548f65c8c1, this call sha256:064245dcc79b87e8a6ce750a225e2672199774c882cf3fc4626b7db46d516d7a), so the block did not run and no recorded result was returned. A step id and version are one piece of work on one input: for new input use a new step id or version, or a new run id.
+appendRunEvent s1 <id 15> {"v":1,"kind":"run.returned","data":{"version":6},"refs":{}} -> recorded
+end of withRunLease s1 -> ended
+# scope under a lease: kotlin.Unit
+# scope under a lease
+withRunLease s1
+holds the lease of s1
+# found
+loadRun s1 -> Running version 6, steps [found@1 completed, with a tool@1 completed, permanent@1 failed, used up@1 failed, no number@1 failed], approvals []
+checkRunLease s1 -> live
+# found: PinnedLookup(city=Oslo)
+# with a tool
+loadRun s1 -> Running version 6, steps [found@1 completed, with a tool@1 completed, permanent@1 failed, used up@1 failed, no number@1 failed], approvals []
+checkRunLease s1 -> live
+# with a tool: Grand in Oslo
+# permanent
+loadRun s1 -> Running version 6, steps [found@1 completed, with a tool@1 completed, permanent@1 failed, used up@1 failed, no number@1 failed], approvals []
+checkRunLease s1 -> live
+# permanent: ReadStepFailedException KAIT-E148 ToolFailure: KAIT-E148: Read step 'permanent' version 1 of run 's1' is recorded as failed (Permanent), so its block was not run again. A read step has no outside effect: once the cause is fixed, raise the step's version to run it again. It failed with: KAIT-E104: There is no such city.
+# used up
+loadRun s1 -> Running version 6, steps [found@1 completed, with a tool@1 completed, permanent@1 failed, used up@1 failed, no number@1 failed], approvals []
+checkRunLease s1 -> live
+# used up: ReadStepFailedException KAIT-E148 ToolFailure: KAIT-E148: Read step 'used up' version 1 of run 's1' is recorded as failed (RetriesUsedUp), so its block was not run again. A read step has no outside effect: once the cause is fixed, raise the step's version to run it again. It failed with: java.io.IOException (its message is not recorded).
+# open
+loadRun s1 -> Running version 6, steps [found@1 completed, with a tool@1 completed, permanent@1 failed, used up@1 failed, no number@1 failed], approvals []
+checkRunLease s1 -> live
+stopRequest s1 -> null
+appendRunEvent s1 <id 16> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+appendRunEvent s1 <id 17> {"v":1,"kind":"error.raised","data":{"code":"OTHER","store":false},"refs":{"op":"step:open@1"}} -> recorded
+# open: IOException: reset <- IOException: reset
+# no number
+loadRun s1 -> Running version 6, steps [found@1 completed, with a tool@1 completed, permanent@1 failed, used up@1 failed, no number@1 failed], approvals []
+checkRunLease s1 -> live
+# no number: ReadStepFailedException KAIT-E148 ToolFailure: KAIT-E148: Read step 'no number' version 1 of run 's1' is recorded as failed (ResultNotEncodable), so its block was not run again. A read step has no outside effect: once the cause is fixed, raise the step's version to run it again. It failed with: KAIT-E132: Read step 'no number' version 1 of run 's1' returned a value that kotlin.Double cannot encode, so nothing was returned. That is a final failure: once it is recorded the block is not run again. Make the step return a value its serializer encodes, such as a finite number, and raise its version.
+# other input
+loadRun s1 -> Running version 6, steps [found@1 completed, with a tool@1 completed, permanent@1 failed, used up@1 failed, no number@1 failed], approvals []
+checkRunLease s1 -> live
+# other input: KaitConfigurationException KAIT-E133 ConfigurationError: KAIT-E133: Read step 'found' version 1 of run 's1' is recorded for other input (recorded boundTo sha256:59d7b3bb7f4f010782a03059951103c9d6c491da5a61ba5e843508548f65c8c1, this call sha256:064245dcc79b87e8a6ce750a225e2672199774c882cf3fc4626b7db46d516d7a), so the block did not run and no recorded result was returned. A step id and version are one piece of work on one input: for new input use a new step id or version, or a new run id.
+appendRunEvent s1 <id 18> {"v":1,"kind":"run.returned","data":{"version":6},"refs":{}} -> recorded
+end of withRunLease s1 -> ended
+# scope under a lease: kotlin.Unit
+# finish
+withRunLease s1
+holds the lease of s1
+checkRunLease s1 -> live
+loadRun s1 -> Running version 6, steps [found@1 completed, with a tool@1 completed, permanent@1 failed, used up@1 failed, no number@1 failed], approvals []
+saveRun s1 Finished {} at 6 -> 7
+end of withRunLease s1 -> ended
+# finish: kotlin.Unit
+# scope
+loadRun s1 -> Finished version 7, steps [found@1 completed, with a tool@1 completed, permanent@1 failed, used up@1 failed, no number@1 failed], approvals []
+appendRunEvent s1 <id 19> {"v":1,"kind":"run.returned","data":{"version":7},"refs":{}} !! ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 's1' was not changed: this coroutine holds no live lease of it from this store. The lease ended, was lost or taken over by another worker, the code runs outside withRunLease, or the run was created outside any lease and cannot be leased. Continue the run in a new withRunLease call, which reads what the store holds; a step a lost lease started stays started until it is reconciled.
+# scope: PinnedLookup(city=Oslo)
+
+run s1 Finished version 7
+state {}
+step found@1 completed at 2
+  intent null
+  end {"v":1,"kind":"read","version":1,"boundTo":"sha256:59d7b3bb7f4f010782a03059951103c9d6c491da5a61ba5e843508548f65c8c1","result":{"city":"Oslo"}}
+  output null
+step with a tool@1 completed at 3
+  intent null
+  end {"v":1,"kind":"read","version":1,"boundTo":"sha256:59d7b3bb7f4f010782a03059951103c9d6c491da5a61ba5e843508548f65c8c1","result":"Grand in Oslo"}
+  output null
+step permanent@1 failed at 4
+  intent null
+  end {"v":1,"kind":"read","version":1,"boundTo":"sha256:59d7b3bb7f4f010782a03059951103c9d6c491da5a61ba5e843508548f65c8c1","end":"Permanent","type":"dev.ryvn.kait.ToolException","code":"KAIT-E104","message":"KAIT-E104: There is no such city.","attempts":1}
+  output null
+step used up@1 failed at 5
+  intent null
+  end {"v":1,"kind":"read","version":1,"boundTo":"sha256:59d7b3bb7f4f010782a03059951103c9d6c491da5a61ba5e843508548f65c8c1","end":"RetriesUsedUp","type":"java.io.IOException","attempts":2}
+  output null
+step no number@1 failed at 6
+  intent null
+  end {"v":1,"kind":"read","version":1,"boundTo":"sha256:59d7b3bb7f4f010782a03059951103c9d6c491da5a61ba5e843508548f65c8c1","end":"ResultNotEncodable","type":"dev.ryvn.kait.KaitConfigurationException","code":"KAIT-E132","message":"KAIT-E132: Read step 'no number' version 1 of run 's1' returned a value that kotlin.Double cannot encode, so nothing was returned. That is a final failure: once it is recorded the block is not run again. Make the step return a value its serializer encodes, such as a finite number, and raise its version."}
+  output null
+stop null
+lease 3
+record summary {"status":"finished","lastCode":"OTHER","next":"done","uncertain":[]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":true}
+record format 2
+record table 2
+record recordId "<id 20>"
+record coverage "fromCreation"
+record through 25
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"step.completed","op":"o1","version":2,"write":false}
+event {"seq":3,"atMs":1578218400000,"kind":"tool.proposed","op":"o2","call":"<id 3>","traversal":"<id 4>","step":0,"index":0,"write":false,"ownStep":false}
+event {"seq":4,"atMs":1578218400000,"kind":"tool.moved","op":"o2","call":"<id 3>","traversal":"<id 4>","from":"Proposed","event":"GateAllowed","to":"Authorized"}
+event {"seq":5,"atMs":1578218400000,"kind":"tool.moved","op":"o2","call":"<id 3>","traversal":"<id 4>","from":"Authorized","event":"HandlerCalled","to":"Executing"}
+event {"seq":6,"atMs":1578218400000,"kind":"attempt.started","call":"<id 3>","attemptId":"<id 8>","attempt":1,"target":"tool"}
+event {"seq":7,"atMs":1578218400000,"kind":"attempt.completed","call":"<id 3>","attemptId":"<id 8>","attempt":1,"target":"tool","durationMs":<measured>}
+event {"seq":8,"atMs":1578218400000,"kind":"tool.moved","op":"o2","call":"<id 3>","traversal":"<id 4>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"}
+event {"seq":9,"atMs":1578218400000,"kind":"step.completed","op":"o3","version":3,"write":false}
+event {"seq":10,"atMs":1578218400000,"kind":"error.raised","op":"o4","code":"KAIT-E104","store":false}
+event {"seq":11,"atMs":1578218400000,"kind":"step.failed","op":"o4","version":4,"write":false}
+event {"seq":12,"atMs":1578218400000,"kind":"error.raised","op":"o5","code":"OTHER","store":false}
+event {"seq":13,"atMs":1578218400000,"kind":"step.failed","op":"o5","version":5,"write":false}
+event {"seq":14,"atMs":1578218400000,"kind":"error.raised","op":"o6","code":"OTHER","store":false}
+event {"seq":15,"atMs":1578218400000,"kind":"error.raised","op":"o7","code":"KAIT-E132","store":false}
+event {"seq":16,"atMs":1578218400000,"kind":"step.failed","op":"o7","version":6,"write":false}
+event {"seq":17,"atMs":1578218400000,"kind":"run.returned","version":6}
+event {"seq":18,"atMs":1578218400000,"kind":"lease.released","epoch":1}
+event {"seq":19,"atMs":1578218400000,"kind":"lease.acquired","epoch":2}
+event {"seq":20,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":21,"atMs":1578218400000,"kind":"error.raised","op":"o6","code":"OTHER","store":false}
+event {"seq":22,"atMs":1578218400000,"kind":"run.returned","version":6}
+event {"seq":23,"atMs":1578218400000,"kind":"lease.released","epoch":2}
+event {"seq":24,"atMs":1578218400000,"kind":"lease.acquired","epoch":3}
+event {"seq":25,"atMs":1578218400000,"kind":"run.finished","version":7,"openSteps":0,"by":"scope"}

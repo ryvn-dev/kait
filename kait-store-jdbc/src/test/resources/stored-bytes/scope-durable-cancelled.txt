@@ -1,0 +1,19 @@
+# scope under a lease
+# scope under a lease: cancelled
+# scope under a lease
+# scope under a lease: ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'slow' version 1 of run 's1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. Kait cannot tell here who started it, or whether they still run it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+
+kait_run_configs config_id=<configuration 1> | payload=<document> | created_ms=1578218400000
+kait_run_leases run_id=s1 | mode=leased | created=1 | epoch=2 | nonce=null | until_ms=<time> | last_ms=<time>
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:slow@1 | alias=o1
+kait_run_record_events run_id=s1 | seq=0 | event_id=<id 1> | at_ms=1578218400000 | payload={"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+kait_run_record_events run_id=s1 | seq=1 | event_id=<id 2> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=s1 | seq=2 | event_id=<id 3> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o1","version":2,"write":true}
+kait_run_record_events run_id=s1 | seq=3 | event_id=<id 4> | at_ms=1578218400000 | payload={"kind":"run.cancelled","version":2,"code":"CANCELLED"}
+kait_run_record_events run_id=s1 | seq=4 | event_id=<id 5> | at_ms=<time> | payload={"kind":"lease.released","epoch":1}
+kait_run_record_events run_id=s1 | seq=5 | event_id=<id 6> | at_ms=<time> | payload={"kind":"lease.acquired","epoch":2}
+kait_run_record_events run_id=s1 | seq=6 | event_id=<id 7> | at_ms=1578218400000 | payload={"kind":"run.failed","version":2,"code":"KAIT-E126"}
+kait_run_record_events run_id=s1 | seq=7 | event_id=<id 8> | at_ms=<time> | payload={"kind":"lease.released","epoch":2}
+kait_run_record_heads run_id=s1 | record_id=<id 9> | next_seq=8 | coverage=fromCreation | sealed=0 | format=2 | move_table=2
+kait_runs run_id=s1 | version=2 | status=running | payload={"format":1,"state":{}} | updated_at=<time> | stop_request=null | stop_seen=null
+kait_steps run_id=s1 | step_id=slow | step_version=1 | state=started | run_version=2 | payload={"format":1,"intent":{"step":"slow","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}} | updated_at=2020-01-05 10:00:00.000 | start_epoch=1 | tool=null | idempotency_key=null | outcome=null | output=null

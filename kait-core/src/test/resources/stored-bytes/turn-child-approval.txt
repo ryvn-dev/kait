@@ -1,0 +1,256 @@
+# start
+withRunLease r1
+holds the lease of r1
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"started","message":"Book the Grand","conversationId":null} at 0 -> 1
+appendRunEvent r1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+stopRequest r1 -> null
+appendRunEvent r1 <id 2> {"v":1,"kind":"model.started","data":{"call":"<id 3>","step":0},"refs":{}} -> recorded
+loadRun r1 -> Running version 1, steps [], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"model","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"}],"messageIds":[0],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":0,"outputTokens":0,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"prefix":[]} at 1 -> 2
+appendRunEvent r1 <id 4> {"v":1,"kind":"attempt.started","data":{"call":"<id 3>","attempt":1,"attemptId":"<id 5>","target":"model"},"refs":{}} -> recorded
+appendRunEvent r1 <id 6> {"v":1,"kind":"attempt.completed","data":{"call":"<id 3>","attempt":1,"attemptId":"<id 5>","target":"model","durationMs":<measured>},"refs":{}} -> recorded
+appendRunEvent r1 <id 7> {"v":1,"kind":"model.completed","data":{"call":"<id 3>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1},"refs":{}} -> recorded
+loadRun r1 -> Running version 2, steps [], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"travel_desk","arguments":{"message":"Book the Grand"}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"calls":[{"id":"call_1","name":"travel_desk","arguments":{"message":"Book the Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund","travel_desk"],"results":{},"declarations":["sha256:42943a270351167b2146874fb0257038374cccb574c30f7d14ac461a3bc5df95"],"bindings":{},"link":null,"unasked":[],"writeCalls":[0]} at 2 -> 3
+stopRequest r1 -> null
+appendRunEvent r1 <id 8> {"v":1,"kind":"tool.proposed","data":{"call":"<id 9>","traversal":"<id 10>","write":false,"ownStep":false,"step":0,"index":0},"refs":{"op":"call:r1:0:0"}} -> recorded
+appendRunEvent r1 <id 11> {"v":1,"kind":"tool.moved","data":{"call":"<id 9>","traversal":"<id 10>","from":"Proposed","event":"GateAllowed","to":"Authorized"},"refs":{"op":"call:r1:0:0"}} -> recorded
+appendRunEvent r1 <id 12> {"v":1,"kind":"tool.moved","data":{"call":"<id 9>","traversal":"<id 10>","from":"Authorized","event":"HandlerCalled","to":"Executing"},"refs":{"op":"call:r1:0:0"}} -> recorded
+checkRunLease r1 -> live
+loadRun r1 -> Running version 3, steps [], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"travel_desk","arguments":{"message":"Book the Grand"}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[{"step":0,"index":0,"runId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f"}],"calls":[{"id":"call_1","name":"travel_desk","arguments":{"message":"Book the Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund","travel_desk"],"results":{},"declarations":["sha256:42943a270351167b2146874fb0257038374cccb574c30f7d14ac461a3bc5df95"],"bindings":{},"link":{"index":0,"name":"travel_desk","binding":"fe246dff9cc4bb05a85ea7972fd5287b46dbf8a91c7d4d60132051be9e932962","childId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f","call":"<id 9>","traversal":"<id 10>","created":false,"recordId":null,"returned":false,"aliases":{},"charged":{"attempts":0,"inputTokens":0,"outputTokens":0}},"unasked":[],"writeCalls":[0]} at 3 -> 4
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> none
+withRunLease kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f
+holds the lease of kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> none
+saveRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f Running {"kaitTurn":6,"requires":[],"config":"<configuration 2>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":{"parentId":"r1","step":0,"index":0,"name":"travel_desk","binding":"fe246dff9cc4bb05a85ea7972fd5287b46dbf8a91c7d4d60132051be9e932962","depth":1},"phase":"started","message":"Book the Grand","conversationId":null} at 0 -> 5
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 13> {"v":1,"kind":"config.used","data":{"config":"<configuration 2>"},"refs":{"config":"<document>"}} -> recorded
+runRecord kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> read
+checkRunLease r1 -> live
+loadRun r1 -> Running version 4, steps [], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"travel_desk","arguments":{"message":"Book the Grand"}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[{"step":0,"index":0,"runId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f"}],"calls":[{"id":"call_1","name":"travel_desk","arguments":{"message":"Book the Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund","travel_desk"],"results":{},"declarations":["sha256:42943a270351167b2146874fb0257038374cccb574c30f7d14ac461a3bc5df95"],"bindings":{},"link":{"index":0,"name":"travel_desk","binding":"fe246dff9cc4bb05a85ea7972fd5287b46dbf8a91c7d4d60132051be9e932962","childId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f","call":"<id 9>","traversal":"<id 10>","created":true,"recordId":"<id 14>","returned":false,"aliases":{},"charged":{"attempts":0,"inputTokens":0,"outputTokens":0}},"unasked":[],"writeCalls":[0]} at 4 -> 6
+appendRunEvent r1 <id 15> {"v":1,"kind":"child.linked","data":{"childRecordId":"<id 14>"},"refs":{"op":"call:r1:0:0"}} -> recorded
+stopRequest kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> null
+stopRequest r1 -> null
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 16> {"v":1,"kind":"model.started","data":{"call":"<id 17>","step":0},"refs":{}} -> recorded
+checkRunLease r1 -> live
+checkRunLease r1 -> live
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 5, steps [], approvals []
+saveRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f Running {"kaitTurn":6,"requires":[],"config":"<configuration 2>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":{"parentId":"r1","step":0,"index":0,"name":"travel_desk","binding":"fe246dff9cc4bb05a85ea7972fd5287b46dbf8a91c7d4d60132051be9e932962","depth":1},"phase":"model","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"}],"messageIds":[0],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":0,"outputTokens":0,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"prefix":[]} at 5 -> 7
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 18> {"v":1,"kind":"attempt.started","data":{"call":"<id 17>","attempt":1,"attemptId":"<id 19>","target":"model"},"refs":{}} -> recorded
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 20> {"v":1,"kind":"attempt.completed","data":{"call":"<id 17>","attempt":1,"attemptId":"<id 19>","target":"model","durationMs":<measured>},"refs":{}} -> recorded
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 21> {"v":1,"kind":"model.completed","data":{"call":"<id 17>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1},"refs":{}} -> recorded
+checkRunLease r1 -> live
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 7, steps [], approvals []
+saveRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f Running {"kaitTurn":6,"requires":[],"config":"<configuration 2>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":{"parentId":"r1","step":0,"index":0,"name":"travel_desk","binding":"fe246dff9cc4bb05a85ea7972fd5287b46dbf8a91c7d4d60132051be9e932962","depth":1},"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"calls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund"],"results":{},"declarations":["sha256:2ce0dc8561b775b7b1b5010f2dbbee1fd401a355c92986924e8cddd3572776bd"],"bindings":{},"link":null,"unasked":[],"writeCalls":[0]} at 7 -> 8
+stopRequest kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> null
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 8, steps [], approvals []
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 8, steps [], approvals []
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 8, steps [], approvals []
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 8, steps [], approvals []
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 22> {"v":1,"kind":"tool.proposed","data":{"call":"<id 23>","traversal":"<id 24>","write":true,"ownStep":true,"step":0,"index":0},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 25> {"v":1,"kind":"tool.moved","data":{"call":"<id 23>","traversal":"<id 24>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 8, steps [], approvals []
+now -> 2020-01-05T10:00:00Z
+now -> 2020-01-05T10:00:00Z
+saveRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f Waiting {"kaitTurn":6,"requires":[],"config":"<configuration 2>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":{"parentId":"r1","step":0,"index":0,"name":"travel_desk","binding":"fe246dff9cc4bb05a85ea7972fd5287b46dbf8a91c7d4d60132051be9e932962","depth":1},"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"calls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund"],"results":{},"declarations":["sha256:2ce0dc8561b775b7b1b5010f2dbbee1fd401a355c92986924e8cddd3572776bd"],"bindings":{},"link":null,"unasked":[],"writeCalls":[0]} at 8 -> 9
+requestApproval kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 26> ApprovalBinding(runId=kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f, step=StepKey(id=tool-call:0:0, version=0), toolName=book_after_approval, argumentsHash=sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f, principal=sam, tenant=acme, domainVersion=rates@1) until 2020-01-05T10:30:00Z at 9 -> 10
+approvalReference kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 26> -> <reference>
+checkRunLease r1 -> live
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Waiting version 10, steps [], approvals [Pending]
+saveRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f Waiting {"kaitTurn":6,"requires":[],"config":"<configuration 2>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":{"parentId":"r1","step":0,"index":0,"name":"travel_desk","binding":"fe246dff9cc4bb05a85ea7972fd5287b46dbf8a91c7d4d60132051be9e932962","depth":1},"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"calls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund"],"results":{},"declarations":["sha256:2ce0dc8561b775b7b1b5010f2dbbee1fd401a355c92986924e8cddd3572776bd"],"bindings":{"0":{"runId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f","stepId":"tool-call:0:0","stepVersion":0,"toolName":"book_after_approval","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","principal":"sam","tenant":"acme","domainVersion":"rates@1"}},"link":null,"unasked":[],"writeCalls":[0]} at 10 -> 11
+stopRequest kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> null
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 27> {"v":1,"kind":"run.returned","data":{"version":11},"refs":{}} -> recorded
+end of withRunLease kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> ended
+loadRun r1 -> Running version 6, steps [], approvals []
+saveRun r1 Waiting {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"travel_desk","arguments":{"message":"Book the Grand"}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":20,"outputTokens":10,"providerAttempts":2,"limits":{},"settledFrom":0,"settled":[],"children":[{"step":0,"index":0,"runId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f"}],"calls":[{"id":"call_1","name":"travel_desk","arguments":{"message":"Book the Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund","travel_desk"],"results":{},"declarations":["sha256:42943a270351167b2146874fb0257038374cccb574c30f7d14ac461a3bc5df95"],"bindings":{},"link":{"index":0,"name":"travel_desk","binding":"fe246dff9cc4bb05a85ea7972fd5287b46dbf8a91c7d4d60132051be9e932962","childId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f","call":"<id 9>","traversal":"<id 10>","created":true,"recordId":"<id 14>","returned":false,"aliases":{"<id 28>":"<id 26>"},"charged":{"attempts":1,"inputTokens":10,"outputTokens":5}},"unasked":[],"writeCalls":[0]} at 6 -> 12
+stopRequest r1 -> null
+appendRunEvent r1 <id 29> {"v":1,"kind":"run.returned","data":{"version":12},"refs":{}} -> recorded
+end of withRunLease r1 -> ended
+# start: awaits 1
+# resume
+loadRun r1 -> Waiting version 12, steps [], approvals []
+withRunLease r1
+holds the lease of r1
+loadRun r1 -> Waiting version 12, steps [], approvals []
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Waiting version 11, steps [], approvals [Pending]
+loadRun r1 -> Waiting version 12, steps [], approvals []
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Waiting version 11, steps [], approvals [Pending]
+loadApproval kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 26> -> ApprovalRecord(approvalId=<id 26>, binding=ApprovalBinding(runId=kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f, step=StepKey(id=tool-call:0:0, version=0), toolName=book_after_approval, argumentsHash=sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f, principal=sam, tenant=acme, domainVersion=rates@1), expiresAt=2020-01-05T10:30:00Z, state=Pending, decidedBy=null, decidedAt=null, editedArguments=null, note=null)
+decideApproval kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 26> true by manager-ann with a rule -> ApprovalRecord(approvalId=<id 26>, binding=ApprovalBinding(runId=kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f, step=StepKey(id=tool-call:0:0, version=0), toolName=book_after_approval, argumentsHash=sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f, principal=sam, tenant=acme, domainVersion=rates@1), expiresAt=2020-01-05T10:30:00Z, state=Approved, decidedBy=manager-ann, decidedAt=2020-01-05T10:00:00Z, editedArguments=null, note=null)
+loadRun r1 -> Waiting version 12, steps [], approvals []
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Waiting version 11, steps [], approvals [Approved]
+stopRequest r1 -> null
+checkRunLease r1 -> live
+appendRunEvent r1 <id 30> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+appendRunEvent r1 <id 15> {"v":1,"kind":"child.linked","data":{"childRecordId":"<id 14>"},"refs":{"op":"call:r1:0:0"}} -> recorded
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Waiting version 11, steps [], approvals [Approved]
+withRunLease kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f
+holds the lease of kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Waiting version 11, steps [], approvals [Approved]
+checkRunLease r1 -> live
+loadRun r1 -> Waiting version 12, steps [], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"travel_desk","arguments":{"message":"Book the Grand"}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":20,"outputTokens":10,"providerAttempts":2,"limits":{},"settledFrom":0,"settled":[],"children":[{"step":0,"index":0,"runId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f"}],"calls":[{"id":"call_1","name":"travel_desk","arguments":{"message":"Book the Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund","travel_desk"],"results":{},"declarations":["sha256:42943a270351167b2146874fb0257038374cccb574c30f7d14ac461a3bc5df95"],"bindings":{},"link":{"index":0,"name":"travel_desk","binding":"fe246dff9cc4bb05a85ea7972fd5287b46dbf8a91c7d4d60132051be9e932962","childId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f","call":"<id 9>","traversal":"<id 10>","created":true,"recordId":"<id 14>","returned":false,"aliases":{"<id 28>":"<id 26>"},"charged":{"attempts":1,"inputTokens":10,"outputTokens":5}},"unasked":[],"writeCalls":[0]} at 12 -> 13
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Waiting version 11, steps [], approvals [Approved]
+stopRequest kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> null
+stopRequest r1 -> null
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Waiting version 11, steps [], approvals [Approved]
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Waiting version 11, steps [], approvals [Approved]
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Waiting version 11, steps [], approvals [Approved]
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Waiting version 11, steps [], approvals [Approved]
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Waiting version 11, steps [], approvals [Approved]
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 31> {"v":1,"kind":"config.used","data":{"config":"<configuration 2>"},"refs":{"config":"<document>"}} -> recorded
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 32> {"v":1,"kind":"tool.proposed","data":{"call":"<id 33>","traversal":"<id 34>","write":true,"ownStep":true,"step":0,"index":0},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 35> {"v":1,"kind":"tool.moved","data":{"call":"<id 33>","traversal":"<id 34>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Waiting version 11, steps [], approvals [Approved]
+now -> 2020-01-05T10:00:00Z
+checkRunLease r1 -> live
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Waiting version 11, steps [], approvals [Approved]
+saveRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f Running {"kaitTurn":6,"requires":[],"config":"<configuration 2>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":{"parentId":"r1","step":0,"index":0,"name":"travel_desk","binding":"fe246dff9cc4bb05a85ea7972fd5287b46dbf8a91c7d4d60132051be9e932962","depth":1},"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"calls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund"],"results":{},"declarations":["sha256:2ce0dc8561b775b7b1b5010f2dbbee1fd401a355c92986924e8cddd3572776bd"],"bindings":{"0":{"runId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f","stepId":"tool-call:0:0","stepVersion":0,"toolName":"book_after_approval","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","principal":"sam","tenant":"acme","domainVersion":"rates@1"}},"link":null,"unasked":[],"writeCalls":[0]} at 11 -> 14
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 14, steps [], approvals [Approved]
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 14, steps [], approvals [Approved]
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 14, steps [], approvals [Approved]
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 14, steps [], approvals [Approved]
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 36> {"v":1,"kind":"tool.proposed","data":{"call":"<id 37>","traversal":"<id 38>","write":true,"ownStep":true,"step":0,"index":0},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 39> {"v":1,"kind":"tool.moved","data":{"call":"<id 37>","traversal":"<id 38>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 14, steps [], approvals [Approved]
+now -> 2020-01-05T10:00:00Z
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 40> {"v":1,"kind":"tool.moved","data":{"call":"<id 37>","traversal":"<id 38>","from":"AwaitingApproval","event":"ApprovalGranted","to":"Authorized"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+now -> 2020-01-05T10:00:00Z
+checkRunLease r1 -> live
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 14, steps [], approvals [Approved]
+now -> 2020-01-05T10:00:00Z
+startStep kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f tool-call:0:0@0 {"v":1,"tool":"book_after_approval","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","call":"<id 37>","approvalId":"<id 26>","idempotencyKey":"approved:Grand","owner":"<id 41>","leaseUntil":"2020-01-05T10:02:30Z"} at 14 -> 15
+now -> 2020-01-05T10:00:00Z
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 42> {"v":1,"kind":"tool.moved","data":{"call":"<id 37>","traversal":"<id 38>","from":"Authorized","event":"HandlerCalled","to":"Executing"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 43> {"v":1,"kind":"attempt.started","data":{"call":"<id 37>","attempt":1,"attemptId":"<id 44>","target":"tool"},"refs":{}} -> recorded
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 45> {"v":1,"kind":"attempt.completed","data":{"call":"<id 37>","attempt":1,"attemptId":"<id 44>","target":"tool","durationMs":<measured>},"refs":{}} -> recorded
+completeStep kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f tool-call:0:0@0 {"v":1,"outcome":"completed","text":"booked Grand"} at 15 -> 16
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 46> {"v":1,"kind":"tool.moved","data":{"call":"<id 37>","traversal":"<id 38>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+stopRequest kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> null
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 47> {"v":1,"kind":"model.started","data":{"call":"<id 48>","step":1},"refs":{}} -> recorded
+checkRunLease r1 -> live
+checkRunLease r1 -> live
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 16, steps [tool-call:0:0@0 completed], approvals [Approved]
+saveRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f Running {"kaitTurn":6,"requires":[],"config":"<configuration 2>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":{"parentId":"r1","step":0,"index":0,"name":"travel_desk","binding":"fe246dff9cc4bb05a85ea7972fd5287b46dbf8a91c7d4d60132051be9e932962","depth":1},"phase":"model","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}]},{"type":"dev.ryvn.kait.Message.ToolResult","toolCallId":"call_1","text":"booked Grand","toolName":"book_after_approval"}],"messageIds":[0,1,2],"discarded":[],"step":1,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":2,"limits":{},"settledFrom":0,"settled":[{"step":0,"index":0,"callId":"call_1","tool":"book_after_approval","writes":true,"outcome":"completed","handler":"returned","stored":"stored","answered":"handler","key":"approved:Grand","arguments":{"hotel":"Grand"}}],"children":[],"prefix":[]} at 16 -> 17
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 49> {"v":1,"kind":"attempt.started","data":{"call":"<id 48>","attempt":1,"attemptId":"<id 50>","target":"model"},"refs":{}} -> recorded
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 51> {"v":1,"kind":"attempt.completed","data":{"call":"<id 48>","attempt":1,"attemptId":"<id 50>","target":"model","durationMs":<measured>},"refs":{}} -> recorded
+appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 52> {"v":1,"kind":"model.completed","data":{"call":"<id 48>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0},"refs":{}} -> recorded
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 17, steps [tool-call:0:0@0 completed], approvals [Approved]
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 17, steps [tool-call:0:0@0 completed], approvals [Approved]
+checkRunLease r1 -> live
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Running version 17, steps [tool-call:0:0@0 completed], approvals [Approved]
+saveRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f Finished {"kaitTurn":6,"requires":[],"config":"<configuration 2>","owner":{"principal":"sam","tenant":"acme"},"phase":"finished","children":[],"notStarted":[],"child":{"parentId":"r1","step":0,"index":0,"name":"travel_desk","binding":"fe246dff9cc4bb05a85ea7972fd5287b46dbf8a91c7d4d60132051be9e932962","depth":1},"receipt":{"v":1,"outcome":"completed","text":"Booked the Grand.","code":null,"charge":{"attempts":2,"inputTokens":20,"outputTokens":10},"writes":[{"runId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f","tool":"book_after_approval","step":"tool-call:0:0","outcome":"Completed"}]}} at 17 -> 18
+loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> Finished version 18, steps [tool-call:0:0@0 completed], approvals [Approved]
+end of withRunLease kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f -> ended
+loadRun r1 -> Running version 13, steps [], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"travel_desk","arguments":{"message":"Book the Grand"}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":30,"outputTokens":15,"providerAttempts":3,"limits":{},"settledFrom":0,"settled":[{"step":0,"index":0,"callId":"call_1","tool":"travel_desk","writes":true,"outcome":"completed","handler":"returned","stored":"stored","answered":"handler","key":"r1:0:0","arguments":{"message":"Book the Grand"}}],"children":[{"step":0,"index":0,"runId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f"}],"calls":[{"id":"call_1","name":"travel_desk","arguments":{"message":"Book the Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund","travel_desk"],"results":{"0":{"text":"Booked the Grand.","isError":false,"outcome":"Completed"}},"declarations":["sha256:42943a270351167b2146874fb0257038374cccb574c30f7d14ac461a3bc5df95"],"bindings":{},"link":{"index":0,"name":"travel_desk","binding":"fe246dff9cc4bb05a85ea7972fd5287b46dbf8a91c7d4d60132051be9e932962","childId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f","call":"<id 9>","traversal":"<id 10>","created":true,"recordId":"<id 14>","returned":true,"aliases":{"<id 28>":"<id 26>"},"charged":{"attempts":2,"inputTokens":20,"outputTokens":10}},"unasked":[],"writeCalls":[0]} at 13 -> 19
+appendRunEvent r1 <id 53> {"v":1,"kind":"child.returned","data":{"childRecordId":"<id 14>"},"refs":{"op":"call:r1:0:0"}} -> recorded
+runRecord r1 -> read
+appendRunEvent r1 <id 54> {"v":1,"kind":"tool.moved","data":{"call":"<id 9>","traversal":"<id 10>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"},"refs":{"op":"call:r1:0:0"}} -> recorded
+stopRequest r1 -> null
+appendRunEvent r1 <id 55> {"v":1,"kind":"model.started","data":{"call":"<id 56>","step":1},"refs":{}} -> recorded
+loadRun r1 -> Running version 19, steps [], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"model","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"travel_desk","arguments":{"message":"Book the Grand"}}]},{"type":"dev.ryvn.kait.Message.ToolResult","toolCallId":"call_1","text":"Booked the Grand.","toolName":"travel_desk"}],"messageIds":[0,1,2],"discarded":[],"step":1,"reasksUsed":0,"inputTokens":30,"outputTokens":15,"providerAttempts":4,"limits":{},"settledFrom":0,"settled":[{"step":0,"index":0,"callId":"call_1","tool":"travel_desk","writes":true,"outcome":"completed","handler":"returned","stored":"stored","answered":"handler","key":"r1:0:0","arguments":{"message":"Book the Grand"}}],"children":[{"step":0,"index":0,"runId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f"}],"prefix":[]} at 19 -> 20
+appendRunEvent r1 <id 57> {"v":1,"kind":"attempt.started","data":{"call":"<id 56>","attempt":1,"attemptId":"<id 58>","target":"model"},"refs":{}} -> recorded
+appendRunEvent r1 <id 59> {"v":1,"kind":"attempt.completed","data":{"call":"<id 56>","attempt":1,"attemptId":"<id 58>","target":"model","durationMs":<measured>},"refs":{}} -> recorded
+appendRunEvent r1 <id 60> {"v":1,"kind":"model.completed","data":{"call":"<id 56>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0},"refs":{}} -> recorded
+loadRun r1 -> Running version 20, steps [], approvals []
+loadRun r1 -> Running version 20, steps [], approvals []
+saveRun r1 Finished {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"phase":"finished","children":[{"step":0,"index":0,"runId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f"}],"notStarted":[]} at 20 -> 21
+end of withRunLease r1 -> ended
+# resume: completed 'Done.'
+
+run r1 Finished version 21
+state {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"phase":"finished","children":[{"step":0,"index":0,"runId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f"}],"notStarted":[]}
+stop null
+lease 2
+record summary {"status":"finished","lastCode":null,"next":"done","uncertain":[]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":true}
+record format 2
+record table 2
+record recordId "<id 61>"
+record coverage "fromCreation"
+record through 28
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"model.started","call":"<id 3>","step":0}
+event {"seq":3,"atMs":1578218400000,"kind":"run.checkpoint","version":2}
+event {"seq":4,"atMs":1578218400000,"kind":"attempt.started","call":"<id 3>","attemptId":"<id 5>","attempt":1,"target":"model"}
+event {"seq":5,"atMs":1578218400000,"kind":"attempt.completed","call":"<id 3>","attemptId":"<id 5>","attempt":1,"target":"model","durationMs":<measured>}
+event {"seq":6,"atMs":1578218400000,"kind":"model.completed","call":"<id 3>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1}
+event {"seq":7,"atMs":1578218400000,"kind":"run.checkpoint","version":3}
+event {"seq":8,"atMs":1578218400000,"kind":"tool.proposed","op":"o1","call":"<id 9>","traversal":"<id 10>","step":0,"index":0,"write":false,"ownStep":false}
+event {"seq":9,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 9>","traversal":"<id 10>","from":"Proposed","event":"GateAllowed","to":"Authorized"}
+event {"seq":10,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 9>","traversal":"<id 10>","from":"Authorized","event":"HandlerCalled","to":"Executing"}
+event {"seq":11,"atMs":1578218400000,"kind":"run.checkpoint","version":4}
+event {"seq":12,"atMs":1578218400000,"kind":"run.checkpoint","version":6}
+event {"seq":13,"atMs":1578218400000,"kind":"child.linked","op":"o1","childRecordId":"<id 14>"}
+event {"seq":14,"atMs":1578218400000,"kind":"run.paused","version":12}
+event {"seq":15,"atMs":1578218400000,"kind":"run.returned","version":12}
+event {"seq":16,"atMs":1578218400000,"kind":"lease.released","epoch":1}
+event {"seq":17,"atMs":1578218400000,"kind":"lease.acquired","epoch":2}
+event {"seq":18,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":19,"atMs":1578218400000,"kind":"run.resumed","version":13}
+event {"seq":20,"atMs":1578218400000,"kind":"run.checkpoint","version":19}
+event {"seq":21,"atMs":1578218400000,"kind":"child.returned","op":"o1","childRecordId":"<id 14>"}
+event {"seq":22,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 9>","traversal":"<id 10>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"}
+event {"seq":23,"atMs":1578218400000,"kind":"model.started","call":"<id 56>","step":1}
+event {"seq":24,"atMs":1578218400000,"kind":"run.checkpoint","version":20}
+event {"seq":25,"atMs":1578218400000,"kind":"attempt.started","call":"<id 56>","attemptId":"<id 58>","attempt":1,"target":"model"}
+event {"seq":26,"atMs":1578218400000,"kind":"attempt.completed","call":"<id 56>","attemptId":"<id 58>","attempt":1,"target":"model","durationMs":<measured>}
+event {"seq":27,"atMs":1578218400000,"kind":"model.completed","call":"<id 56>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0}
+event {"seq":28,"atMs":1578218400000,"kind":"run.finished","version":21,"openSteps":0,"by":"turn"}
+run kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f Finished version 18
+state {"kaitTurn":6,"requires":[],"config":"<configuration 2>","owner":{"principal":"sam","tenant":"acme"},"phase":"finished","children":[],"notStarted":[],"child":{"parentId":"r1","step":0,"index":0,"name":"travel_desk","binding":"fe246dff9cc4bb05a85ea7972fd5287b46dbf8a91c7d4d60132051be9e932962","depth":1},"receipt":{"v":1,"outcome":"completed","text":"Booked the Grand.","code":null,"charge":{"attempts":2,"inputTokens":20,"outputTokens":10},"writes":[{"runId":"kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f","tool":"book_after_approval","step":"tool-call:0:0","outcome":"Completed"}]}}
+step tool-call:0:0@0 completed at 16
+  intent {"v":1,"tool":"book_after_approval","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","call":"<id 37>","approvalId":"<id 26>","idempotencyKey":"approved:Grand","owner":"<id 41>","leaseUntil":"2020-01-05T10:02:30Z"}
+  end {"v":1,"outcome":"completed","text":"booked Grand"}
+  output null
+approval ApprovalRecord(approvalId=<id 26>, binding=ApprovalBinding(runId=kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f, step=StepKey(id=tool-call:0:0, version=0), toolName=book_after_approval, argumentsHash=sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f, principal=sam, tenant=acme, domainVersion=rates@1), expiresAt=2020-01-05T10:30:00Z, state=Approved, decidedBy=manager-ann, decidedAt=2020-01-05T10:00:00Z, editedArguments=null, note=null)
+stop null
+lease 2
+record summary {"status":"finished","lastCode":null,"next":"done","uncertain":[]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":true}
+record format 2
+record table 2
+record recordId "<id 14>"
+record coverage "fromCreation"
+record through 36
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":5,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 2>"}
+event {"seq":2,"atMs":1578218400000,"kind":"model.started","call":"<id 17>","step":0}
+event {"seq":3,"atMs":1578218400000,"kind":"run.checkpoint","version":7}
+event {"seq":4,"atMs":1578218400000,"kind":"attempt.started","call":"<id 17>","attemptId":"<id 19>","attempt":1,"target":"model"}
+event {"seq":5,"atMs":1578218400000,"kind":"attempt.completed","call":"<id 17>","attemptId":"<id 19>","attempt":1,"target":"model","durationMs":<measured>}
+event {"seq":6,"atMs":1578218400000,"kind":"model.completed","call":"<id 17>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1}
+event {"seq":7,"atMs":1578218400000,"kind":"run.checkpoint","version":8}
+event {"seq":8,"atMs":1578218400000,"kind":"tool.proposed","op":"o1","call":"<id 23>","traversal":"<id 24>","step":0,"index":0,"write":true,"ownStep":true}
+event {"seq":9,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 23>","traversal":"<id 24>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+event {"seq":10,"atMs":1578218400000,"kind":"run.paused","version":9}
+event {"seq":11,"atMs":1578218400000,"kind":"approval.requested","op":"o1","approval":"a1","version":10}
+event {"seq":12,"atMs":1578218400000,"kind":"run.checkpoint","version":11}
+event {"seq":13,"atMs":1578218400000,"kind":"run.returned","version":11}
+event {"seq":14,"atMs":1578218400000,"kind":"lease.released","epoch":1}
+event {"seq":15,"atMs":1578218400000,"kind":"approval.approved","op":"o1","approval":"a1","version":11}
+event {"seq":16,"atMs":1578218400000,"kind":"lease.acquired","epoch":2}
+event {"seq":17,"atMs":1578218400000,"kind":"config.used","config":"<configuration 2>"}
+event {"seq":18,"atMs":1578218400000,"kind":"tool.proposed","op":"o1","call":"<id 33>","traversal":"<id 34>","step":0,"index":0,"write":true,"ownStep":true}
+event {"seq":19,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 33>","traversal":"<id 34>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+event {"seq":20,"atMs":1578218400000,"kind":"run.resumed","version":14}
+event {"seq":21,"atMs":1578218400000,"kind":"tool.proposed","op":"o1","call":"<id 37>","traversal":"<id 38>","step":0,"index":0,"write":true,"ownStep":true}
+event {"seq":22,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 37>","traversal":"<id 38>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+event {"seq":23,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 37>","traversal":"<id 38>","from":"AwaitingApproval","event":"ApprovalGranted","to":"Authorized"}
+event {"seq":24,"atMs":1578218400000,"kind":"step.started","op":"o1","call":"<id 37>","version":15,"write":true}
+event {"seq":25,"atMs":1578218400000,"kind":"approval.used","op":"o1","approval":"a1","version":15}
+event {"seq":26,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 37>","traversal":"<id 38>","from":"Authorized","event":"HandlerCalled","to":"Executing"}
+event {"seq":27,"atMs":1578218400000,"kind":"attempt.started","call":"<id 37>","attemptId":"<id 44>","attempt":1,"target":"tool"}
+event {"seq":28,"atMs":1578218400000,"kind":"attempt.completed","call":"<id 37>","attemptId":"<id 44>","attempt":1,"target":"tool","durationMs":<measured>}
+event {"seq":29,"atMs":1578218400000,"kind":"step.completed","op":"o1","version":16,"write":true,"by":"owner"}
+event {"seq":30,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 37>","traversal":"<id 38>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"}
+event {"seq":31,"atMs":1578218400000,"kind":"model.started","call":"<id 48>","step":1}
+event {"seq":32,"atMs":1578218400000,"kind":"run.checkpoint","version":17}
+event {"seq":33,"atMs":1578218400000,"kind":"attempt.started","call":"<id 48>","attemptId":"<id 50>","attempt":1,"target":"model"}
+event {"seq":34,"atMs":1578218400000,"kind":"attempt.completed","call":"<id 48>","attemptId":"<id 50>","attempt":1,"target":"model","durationMs":<measured>}
+event {"seq":35,"atMs":1578218400000,"kind":"model.completed","call":"<id 48>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0}
+event {"seq":36,"atMs":1578218400000,"kind":"run.finished","version":18,"openSteps":0,"by":"turn"}

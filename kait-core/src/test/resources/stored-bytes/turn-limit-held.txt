@@ -1,0 +1,263 @@
+# start
+withRunLease r1
+holds the lease of r1
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"started","message":"Book the Grand","conversationId":null} at 0 -> 1
+appendRunEvent r1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+stopRequest r1 -> null
+appendRunEvent r1 <id 2> {"v":1,"kind":"model.started","data":{"call":"<id 3>","step":0},"refs":{}} -> recorded
+loadRun r1 -> Running version 1, steps [], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"model","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"}],"messageIds":[0],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":0,"outputTokens":0,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"prefix":[]} at 1 -> 2
+appendRunEvent r1 <id 4> {"v":1,"kind":"attempt.started","data":{"call":"<id 3>","attempt":1,"attemptId":"<id 5>","target":"model"},"refs":{}} -> recorded
+appendRunEvent r1 <id 6> {"v":1,"kind":"attempt.completed","data":{"call":"<id 3>","attempt":1,"attemptId":"<id 5>","target":"model","durationMs":<measured>},"refs":{}} -> recorded
+appendRunEvent r1 <id 7> {"v":1,"kind":"model.completed","data":{"call":"<id 3>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1},"refs":{}} -> recorded
+loadRun r1 -> Running version 2, steps [], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"refund","arguments":{"order":"a","amount":60}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"calls":[{"id":"call_1","name":"refund","arguments":{"order":"a","amount":60}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund"],"results":{},"declarations":["sha256:9399e46f98e105076074fdf32e393718238ef46af0bebe2b055566a810cd8d9b"],"bindings":{},"link":null,"unasked":[],"writeCalls":[0]} at 2 -> 3
+limitTotal total:refund -> LimitTotal(used=0, held=0)
+loadRun r1 -> Running version 3, steps [], approvals []
+appendRunEvent r1 <id 8> {"v":1,"kind":"tool.proposed","data":{"call":"<id 9>","traversal":"<id 10>","write":true,"ownStep":true,"step":0,"index":0},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+appendRunEvent r1 <id 11> {"v":1,"kind":"tool.moved","data":{"call":"<id 9>","traversal":"<id 10>","from":"Proposed","event":"GateAllowed","to":"Authorized"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+now -> 2020-01-05T10:00:00Z
+startStep r1 tool-call:0:0@0 {"v":1,"tool":"refund","argumentsHash":"sha256:66f265f1305c08d4f7e33a0276819bcc940938d857bb81181bb0e5e37fcffe20","call":"<id 9>","idempotencyKey":"refund:a","limits":[{"name":"total:refund#1","key":"refunds/sam","amount":60,"max":100}],"owner":"<id 12>","leaseUntil":"2020-01-05T10:02:30Z"} at 3 -> 4
+now -> 2020-01-05T10:00:00Z
+appendRunEvent r1 <id 13> {"v":1,"kind":"tool.moved","data":{"call":"<id 9>","traversal":"<id 10>","from":"Authorized","event":"HandlerCalled","to":"Executing"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+appendRunEvent r1 <id 14> {"v":1,"kind":"attempt.started","data":{"call":"<id 9>","attempt":1,"attemptId":"<id 15>","target":"tool"},"refs":{}} -> recorded
+appendRunEvent r1 <id 16> {"v":1,"kind":"attempt.failed","data":{"call":"<id 9>","attempt":1,"attemptId":"<id 15>","target":"tool","durationMs":<measured>,"code":"OTHER"},"refs":{}} -> recorded
+appendRunEvent r1 <id 17> {"v":1,"kind":"tool.moved","data":{"call":"<id 9>","traversal":"<id 10>","from":"Executing","event":"EndedUnknown","to":"Unknown","outcome":"Unknown"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+stopRequest r1 -> null
+appendRunEvent r1 <id 18> {"v":1,"kind":"model.started","data":{"call":"<id 19>","step":1},"refs":{}} -> recorded
+loadRun r1 -> Running version 4, steps [tool-call:0:0@0 started], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"refund","arguments":{"order":"a","amount":60}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":2,"limits":{},"settledFrom":0,"settled":[{"step":0,"index":0,"callId":"call_1","tool":"refund","writes":true,"outcome":"unknown","handler":"outcomeUnknown","stored":"nothingToStore","answered":"handler","key":"refund:a","arguments":{"order":"a","amount":60}}],"children":[],"calls":[{"id":"call_1","name":"refund","arguments":{"order":"a","amount":60}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund"],"results":{},"declarations":["sha256:9399e46f98e105076074fdf32e393718238ef46af0bebe2b055566a810cd8d9b"],"bindings":{},"link":null,"unasked":[],"writeCalls":[0]} at 4 -> 5
+appendRunEvent r1 <id 20> {"v":1,"kind":"attempt.started","data":{"call":"<id 19>","attempt":1,"attemptId":"<id 21>","target":"model"},"refs":{}} -> recorded
+appendRunEvent r1 <id 22> {"v":1,"kind":"attempt.completed","data":{"call":"<id 19>","attempt":1,"attemptId":"<id 21>","target":"model","durationMs":<measured>},"refs":{}} -> recorded
+appendRunEvent r1 <id 23> {"v":1,"kind":"model.completed","data":{"call":"<id 19>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0},"refs":{}} -> recorded
+loadRun r1 -> Running version 5, steps [tool-call:0:0@0 started], approvals []
+appendRunEvent r1 <id 24> {"v":1,"kind":"run.failed","data":{"version":5,"code":"KAIT-E126"},"refs":{}} -> recorded
+end of withRunLease r1 !! ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'tool-call:0:0' version 0 of run 'r1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. It was started here, by this start, resume or run scope, and got no answer to record, so the call may still be in flight and the other system still working on it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+# start: ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'tool-call:0:0' version 0 of run 'r1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. It was started here, by this start, resume or run scope, and got no answer to record, so the call may still be in flight and the other system still working on it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+# start
+withRunLease r2
+holds the lease of r2
+saveRun r2 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"started","message":"Book the Grand","conversationId":null} at 0 -> 6
+appendRunEvent r2 <id 25> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+stopRequest r2 -> null
+appendRunEvent r2 <id 26> {"v":1,"kind":"model.started","data":{"call":"<id 27>","step":0},"refs":{}} -> recorded
+loadRun r2 -> Running version 6, steps [], approvals []
+saveRun r2 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"model","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"}],"messageIds":[0],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":0,"outputTokens":0,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"prefix":[]} at 6 -> 7
+appendRunEvent r2 <id 28> {"v":1,"kind":"attempt.started","data":{"call":"<id 27>","attempt":1,"attemptId":"<id 29>","target":"model"},"refs":{}} -> recorded
+appendRunEvent r2 <id 30> {"v":1,"kind":"attempt.completed","data":{"call":"<id 27>","attempt":1,"attemptId":"<id 29>","target":"model","durationMs":<measured>},"refs":{}} -> recorded
+appendRunEvent r2 <id 31> {"v":1,"kind":"model.completed","data":{"call":"<id 27>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1},"refs":{}} -> recorded
+loadRun r2 -> Running version 7, steps [], approvals []
+saveRun r2 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"refund","arguments":{"order":"b","amount":60}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"calls":[{"id":"call_1","name":"refund","arguments":{"order":"b","amount":60}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund"],"results":{},"declarations":["sha256:9399e46f98e105076074fdf32e393718238ef46af0bebe2b055566a810cd8d9b"],"bindings":{},"link":null,"unasked":[],"writeCalls":[0]} at 7 -> 8
+limitTotal total:refund -> LimitTotal(used=0, held=0)
+loadRun r2 -> Running version 8, steps [], approvals []
+appendRunEvent r2 <id 32> {"v":1,"kind":"tool.proposed","data":{"call":"<id 33>","traversal":"<id 34>","write":true,"ownStep":true,"step":0,"index":0},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+appendRunEvent r2 <id 35> {"v":1,"kind":"tool.moved","data":{"call":"<id 33>","traversal":"<id 34>","from":"Proposed","event":"GateAllowed","to":"Authorized"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+now -> 2020-01-05T10:00:00Z
+startStep r2 tool-call:0:0@0 {"v":1,"tool":"refund","argumentsHash":"sha256:72133c6e4741b36105d92c2b4cd3b40904eaa5da6bd36e7ef4aee9387c9b88c4","call":"<id 33>","idempotencyKey":"refund:b","limits":[{"name":"total:refund#1","key":"refunds/sam","amount":60,"max":100}],"owner":"<id 36>","leaseUntil":"2020-01-05T10:02:30Z"} at 8 !! ExecutionConflictException KAIT-E126 Rejected: KAIT-E126: Step 'tool-call:0:0' version 0 of run 'r2' was not started, because it would take a stored total over its limit, so nothing was held or recorded and nothing ran. The limit of a call is the one its tool declares: read the total with limitTotal, which goes down when a started step that holds some of it is recorded as failed, and use a new key for a new period. One run holds at most 64 turn steps: put the others in a run of their own.
+limitTotal refunds/sam -> LimitTotal(used=0, held=60)
+failStep r2 tool-call:0:0@0 {"v":1,"outcome":"rejected","text":"Error: tool call denied: the call did not run and nothing was done. It counts 60 toward a limit of 100 over every run, and less than 60 of the limit is left. Tell the user that it was not done. Do not call again with a smaller amount or with several smaller ones: every call counts toward the same limit.","tool":"refund"} at 8 -> 9
+appendRunEvent r2 <id 37> {"v":1,"kind":"tool.moved","data":{"call":"<id 33>","traversal":"<id 34>","from":"Authorized","event":"EndedRejected","to":"Denied","outcome":"Rejected","reason":"limit"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+stopRequest r2 -> null
+appendRunEvent r2 <id 38> {"v":1,"kind":"model.started","data":{"call":"<id 39>","step":1},"refs":{}} -> recorded
+loadRun r2 -> Running version 9, steps [tool-call:0:0@0 failed], approvals []
+saveRun r2 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"model","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"refund","arguments":{"order":"b","amount":60}}]},{"type":"dev.ryvn.kait.Message.ToolResult","toolCallId":"call_1","text":"Error: tool call denied: the call did not run and nothing was done. It counts 60 toward a limit of 100 over every run, and less than 60 of the limit is left. Tell the user that it was not done. Do not call again with a smaller amount or with several smaller ones: every call counts toward the same limit.","isError":true,"toolName":"refund"}],"messageIds":[0,1,2],"discarded":[],"step":1,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":2,"limits":{},"settledFrom":0,"settled":[{"step":0,"index":0,"callId":"call_1","tool":"refund","writes":true,"outcome":"rejected","handler":"notCalled","stored":"nothingToStore","answered":"nobody","key":"refund:b"}],"children":[],"prefix":[]} at 9 -> 10
+appendRunEvent r2 <id 40> {"v":1,"kind":"attempt.started","data":{"call":"<id 39>","attempt":1,"attemptId":"<id 41>","target":"model"},"refs":{}} -> recorded
+appendRunEvent r2 <id 42> {"v":1,"kind":"attempt.completed","data":{"call":"<id 39>","attempt":1,"attemptId":"<id 41>","target":"model","durationMs":<measured>},"refs":{}} -> recorded
+appendRunEvent r2 <id 43> {"v":1,"kind":"model.completed","data":{"call":"<id 39>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0},"refs":{}} -> recorded
+loadRun r2 -> Running version 10, steps [tool-call:0:0@0 failed], approvals []
+loadRun r2 -> Running version 10, steps [tool-call:0:0@0 failed], approvals []
+saveRun r2 Finished {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"phase":"finished","children":[],"notStarted":[]} at 10 -> 11
+end of withRunLease r2 -> ended
+# start: completed 'Done.'
+# reconcile
+checkRunLease r1 !! ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 'r1' was not changed: this coroutine holds no live lease of it from this store. The lease ended, was lost or taken over by another worker, the code runs outside withRunLease, or the run was created outside any lease and cannot be leased. Continue the run in a new withRunLease call, which reads what the store holds; a step a lost lease started stays started until it is reconciled.
+withRunLease r1
+holds the lease of r1
+loadRun r1 -> Running version 5, steps [tool-call:0:0@0 started], approvals []
+failStep r1 tool-call:0:0@0 {"v":1,"outcome":"failed","text":"Nothing was refunded."} at 5 -> 12
+end of withRunLease r1 -> ended
+# reconcile: kotlin.Unit
+# start
+withRunLease r3
+holds the lease of r3
+saveRun r3 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"started","message":"Book the Grand","conversationId":null} at 0 -> 13
+appendRunEvent r3 <id 44> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+stopRequest r3 -> null
+appendRunEvent r3 <id 45> {"v":1,"kind":"model.started","data":{"call":"<id 46>","step":0},"refs":{}} -> recorded
+loadRun r3 -> Running version 13, steps [], approvals []
+saveRun r3 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"model","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"}],"messageIds":[0],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":0,"outputTokens":0,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"prefix":[]} at 13 -> 14
+appendRunEvent r3 <id 47> {"v":1,"kind":"attempt.started","data":{"call":"<id 46>","attempt":1,"attemptId":"<id 48>","target":"model"},"refs":{}} -> recorded
+appendRunEvent r3 <id 49> {"v":1,"kind":"attempt.completed","data":{"call":"<id 46>","attempt":1,"attemptId":"<id 48>","target":"model","durationMs":<measured>},"refs":{}} -> recorded
+appendRunEvent r3 <id 50> {"v":1,"kind":"model.completed","data":{"call":"<id 46>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1},"refs":{}} -> recorded
+loadRun r3 -> Running version 14, steps [], approvals []
+saveRun r3 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"refund","arguments":{"order":"c","amount":60}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"calls":[{"id":"call_1","name":"refund","arguments":{"order":"c","amount":60}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund"],"results":{},"declarations":["sha256:9399e46f98e105076074fdf32e393718238ef46af0bebe2b055566a810cd8d9b"],"bindings":{},"link":null,"unasked":[],"writeCalls":[0]} at 14 -> 15
+limitTotal total:refund -> LimitTotal(used=0, held=0)
+loadRun r3 -> Running version 15, steps [], approvals []
+appendRunEvent r3 <id 51> {"v":1,"kind":"tool.proposed","data":{"call":"<id 52>","traversal":"<id 53>","write":true,"ownStep":true,"step":0,"index":0},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+appendRunEvent r3 <id 54> {"v":1,"kind":"tool.moved","data":{"call":"<id 52>","traversal":"<id 53>","from":"Proposed","event":"GateAllowed","to":"Authorized"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+now -> 2020-01-05T11:00:00Z
+startStep r3 tool-call:0:0@0 {"v":1,"tool":"refund","argumentsHash":"sha256:be8222c791f4ad75b34e3b4b0a3cf3753cf5fb990ea989066440b41e3ddd6d3a","call":"<id 52>","idempotencyKey":"refund:c","limits":[{"name":"total:refund#1","key":"refunds/sam","amount":60,"max":100}],"owner":"<id 55>","leaseUntil":"2020-01-05T11:02:30Z"} at 15 -> 16
+now -> 2020-01-05T11:00:00Z
+appendRunEvent r3 <id 56> {"v":1,"kind":"tool.moved","data":{"call":"<id 52>","traversal":"<id 53>","from":"Authorized","event":"HandlerCalled","to":"Executing"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+appendRunEvent r3 <id 57> {"v":1,"kind":"attempt.started","data":{"call":"<id 52>","attempt":1,"attemptId":"<id 58>","target":"tool"},"refs":{}} -> recorded
+appendRunEvent r3 <id 59> {"v":1,"kind":"attempt.completed","data":{"call":"<id 52>","attempt":1,"attemptId":"<id 58>","target":"tool","durationMs":<measured>},"refs":{}} -> recorded
+completeStep r3 tool-call:0:0@0 {"v":1,"outcome":"completed","text":"refunded c"} at 16 -> 17
+appendRunEvent r3 <id 60> {"v":1,"kind":"tool.moved","data":{"call":"<id 52>","traversal":"<id 53>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+stopRequest r3 -> null
+appendRunEvent r3 <id 61> {"v":1,"kind":"model.started","data":{"call":"<id 62>","step":1},"refs":{}} -> recorded
+loadRun r3 -> Running version 17, steps [tool-call:0:0@0 completed], approvals []
+saveRun r3 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"model","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"refund","arguments":{"order":"c","amount":60}}]},{"type":"dev.ryvn.kait.Message.ToolResult","toolCallId":"call_1","text":"refunded c","toolName":"refund"}],"messageIds":[0,1,2],"discarded":[],"step":1,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":2,"limits":{},"settledFrom":0,"settled":[{"step":0,"index":0,"callId":"call_1","tool":"refund","writes":true,"outcome":"completed","handler":"returned","stored":"stored","answered":"handler","key":"refund:c","arguments":{"order":"c","amount":60}}],"children":[],"prefix":[]} at 17 -> 18
+appendRunEvent r3 <id 63> {"v":1,"kind":"attempt.started","data":{"call":"<id 62>","attempt":1,"attemptId":"<id 64>","target":"model"},"refs":{}} -> recorded
+appendRunEvent r3 <id 65> {"v":1,"kind":"attempt.completed","data":{"call":"<id 62>","attempt":1,"attemptId":"<id 64>","target":"model","durationMs":<measured>},"refs":{}} -> recorded
+appendRunEvent r3 <id 66> {"v":1,"kind":"model.completed","data":{"call":"<id 62>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0},"refs":{}} -> recorded
+loadRun r3 -> Running version 18, steps [tool-call:0:0@0 completed], approvals []
+loadRun r3 -> Running version 18, steps [tool-call:0:0@0 completed], approvals []
+saveRun r3 Finished {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"phase":"finished","children":[],"notStarted":[]} at 18 -> 19
+end of withRunLease r3 -> ended
+# start: completed 'Done.'
+# resume
+loadRun r1 -> Running version 12, steps [tool-call:0:0@0 failed], approvals []
+withRunLease r1
+holds the lease of r1
+loadRun r1 -> Running version 12, steps [tool-call:0:0@0 failed], approvals []
+loadRun r1 -> Running version 12, steps [tool-call:0:0@0 failed], approvals []
+loadRun r1 -> Running version 12, steps [tool-call:0:0@0 failed], approvals []
+limitTotal total:refund -> LimitTotal(used=0, held=0)
+stopRequest r1 -> null
+loadRun r1 -> Running version 12, steps [tool-call:0:0@0 failed], approvals []
+appendRunEvent r1 <id 67> {"v":1,"kind":"tool.replayed","data":{"call":"<id 68>","outcome":"Failed"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+stopRequest r1 -> null
+appendRunEvent r1 <id 69> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+appendRunEvent r1 <id 70> {"v":1,"kind":"model.started","data":{"call":"<id 71>","step":1},"refs":{}} -> recorded
+loadRun r1 -> Running version 12, steps [tool-call:0:0@0 failed], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"model","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"refund","arguments":{"order":"a","amount":60}}]},{"type":"dev.ryvn.kait.Message.ToolResult","toolCallId":"call_1","text":"Nothing was refunded.","isError":true,"toolName":"refund"}],"messageIds":[0,1,2],"discarded":[],"step":1,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":3,"limits":{},"settledFrom":0,"settled":[{"step":0,"index":0,"callId":"call_1","tool":"refund","writes":true,"outcome":"failed","handler":"outcomeUnknown","stored":"stored","answered":"handler","key":"refund:a","arguments":{"order":"a","amount":60}}],"children":[],"prefix":[]} at 12 -> 20
+appendRunEvent r1 <id 72> {"v":1,"kind":"attempt.started","data":{"call":"<id 71>","attempt":1,"attemptId":"<id 73>","target":"model"},"refs":{}} -> recorded
+appendRunEvent r1 <id 74> {"v":1,"kind":"attempt.completed","data":{"call":"<id 71>","attempt":1,"attemptId":"<id 73>","target":"model","durationMs":<measured>},"refs":{}} -> recorded
+appendRunEvent r1 <id 75> {"v":1,"kind":"model.completed","data":{"call":"<id 71>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0},"refs":{}} -> recorded
+loadRun r1 -> Running version 20, steps [tool-call:0:0@0 failed], approvals []
+loadRun r1 -> Running version 20, steps [tool-call:0:0@0 failed], approvals []
+saveRun r1 Finished {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"phase":"finished","children":[],"notStarted":[]} at 20 -> 21
+end of withRunLease r1 -> ended
+# resume: completed 'Done.'
+
+run r1 Finished version 21
+state {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"phase":"finished","children":[],"notStarted":[]}
+step tool-call:0:0@0 failed at 12
+  intent {"v":1,"tool":"refund","argumentsHash":"sha256:66f265f1305c08d4f7e33a0276819bcc940938d857bb81181bb0e5e37fcffe20","call":"<id 9>","idempotencyKey":"refund:a","limits":[{"name":"total:refund#1","key":"refunds/sam","amount":60,"max":100}],"owner":"<id 12>","leaseUntil":"2020-01-05T10:02:30Z"}
+  end {"v":1,"outcome":"failed","text":"Nothing was refunded."}
+  output null
+stop null
+lease 3
+record summary {"status":"finished","lastCode":"KAIT-E126","next":"done","uncertain":[]}
+record read {"atMs":1578222000000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":true}
+record format 2
+record table 2
+record recordId "<id 76>"
+record coverage "fromCreation"
+record through 33
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"model.started","call":"<id 3>","step":0}
+event {"seq":3,"atMs":1578218400000,"kind":"run.checkpoint","version":2}
+event {"seq":4,"atMs":1578218400000,"kind":"attempt.started","call":"<id 3>","attemptId":"<id 5>","attempt":1,"target":"model"}
+event {"seq":5,"atMs":1578218400000,"kind":"attempt.completed","call":"<id 3>","attemptId":"<id 5>","attempt":1,"target":"model","durationMs":<measured>}
+event {"seq":6,"atMs":1578218400000,"kind":"model.completed","call":"<id 3>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1}
+event {"seq":7,"atMs":1578218400000,"kind":"run.checkpoint","version":3}
+event {"seq":8,"atMs":1578218400000,"kind":"tool.proposed","op":"o1","call":"<id 9>","traversal":"<id 10>","step":0,"index":0,"write":true,"ownStep":true}
+event {"seq":9,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 9>","traversal":"<id 10>","from":"Proposed","event":"GateAllowed","to":"Authorized"}
+event {"seq":10,"atMs":1578218400000,"kind":"step.started","op":"o1","call":"<id 9>","version":4,"write":true}
+event {"seq":11,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 9>","traversal":"<id 10>","from":"Authorized","event":"HandlerCalled","to":"Executing"}
+event {"seq":12,"atMs":1578218400000,"kind":"attempt.started","call":"<id 9>","attemptId":"<id 15>","attempt":1,"target":"tool"}
+event {"seq":13,"atMs":1578218400000,"kind":"attempt.failed","call":"<id 9>","attemptId":"<id 15>","attempt":1,"target":"tool","code":"OTHER","durationMs":<measured>}
+event {"seq":14,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 9>","traversal":"<id 10>","from":"Executing","event":"EndedUnknown","to":"Unknown","outcome":"Unknown"}
+event {"seq":15,"atMs":1578218400000,"kind":"model.started","call":"<id 19>","step":1}
+event {"seq":16,"atMs":1578218400000,"kind":"run.checkpoint","version":5}
+event {"seq":17,"atMs":1578218400000,"kind":"attempt.started","call":"<id 19>","attemptId":"<id 21>","attempt":1,"target":"model"}
+event {"seq":18,"atMs":1578218400000,"kind":"attempt.completed","call":"<id 19>","attemptId":"<id 21>","attempt":1,"target":"model","durationMs":<measured>}
+event {"seq":19,"atMs":1578218400000,"kind":"model.completed","call":"<id 19>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0}
+event {"seq":20,"atMs":1578218400000,"kind":"run.failed","version":5,"code":"KAIT-E126"}
+event {"seq":21,"atMs":1578218400000,"kind":"lease.released","epoch":1}
+event {"seq":22,"atMs":1578222000000,"kind":"lease.acquired","epoch":2}
+event {"seq":23,"atMs":1578222000000,"kind":"step.failed","op":"o1","version":12,"write":true,"by":"other"}
+event {"seq":24,"atMs":1578222000000,"kind":"lease.released","epoch":2}
+event {"seq":25,"atMs":1578222000000,"kind":"lease.acquired","epoch":3}
+event {"seq":26,"atMs":1578222000000,"kind":"tool.replayed","op":"o1","call":"<id 68>","outcome":"Failed"}
+event {"seq":27,"atMs":1578222000000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":28,"atMs":1578222000000,"kind":"model.started","call":"<id 71>","step":1}
+event {"seq":29,"atMs":1578222000000,"kind":"run.checkpoint","version":20}
+event {"seq":30,"atMs":1578222000000,"kind":"attempt.started","call":"<id 71>","attemptId":"<id 73>","attempt":1,"target":"model"}
+event {"seq":31,"atMs":1578222000000,"kind":"attempt.completed","call":"<id 71>","attemptId":"<id 73>","attempt":1,"target":"model","durationMs":<measured>}
+event {"seq":32,"atMs":1578222000000,"kind":"model.completed","call":"<id 71>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0}
+event {"seq":33,"atMs":1578222000000,"kind":"run.finished","version":21,"openSteps":0,"by":"turn"}
+run r2 Finished version 11
+state {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"phase":"finished","children":[],"notStarted":[]}
+step tool-call:0:0@0 failed at 9
+  intent null
+  end {"v":1,"outcome":"rejected","text":"Error: tool call denied: the call did not run and nothing was done. It counts 60 toward a limit of 100 over every run, and less than 60 of the limit is left. Tell the user that it was not done. Do not call again with a smaller amount or with several smaller ones: every call counts toward the same limit.","tool":"refund"}
+  output null
+stop null
+lease 1
+record summary {"status":"finished","lastCode":null,"next":"done","uncertain":[]}
+record read {"atMs":1578222000000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":true}
+record format 2
+record table 2
+record recordId "<id 77>"
+record coverage "fromCreation"
+record through 17
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":6,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"model.started","call":"<id 27>","step":0}
+event {"seq":3,"atMs":1578218400000,"kind":"run.checkpoint","version":7}
+event {"seq":4,"atMs":1578218400000,"kind":"attempt.started","call":"<id 27>","attemptId":"<id 29>","attempt":1,"target":"model"}
+event {"seq":5,"atMs":1578218400000,"kind":"attempt.completed","call":"<id 27>","attemptId":"<id 29>","attempt":1,"target":"model","durationMs":<measured>}
+event {"seq":6,"atMs":1578218400000,"kind":"model.completed","call":"<id 27>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1}
+event {"seq":7,"atMs":1578218400000,"kind":"run.checkpoint","version":8}
+event {"seq":8,"atMs":1578218400000,"kind":"tool.proposed","op":"o1","call":"<id 33>","traversal":"<id 34>","step":0,"index":0,"write":true,"ownStep":true}
+event {"seq":9,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 33>","traversal":"<id 34>","from":"Proposed","event":"GateAllowed","to":"Authorized"}
+event {"seq":10,"atMs":1578218400000,"kind":"step.failed","op":"o1","version":9,"write":true}
+event {"seq":11,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 33>","traversal":"<id 34>","from":"Authorized","event":"EndedRejected","to":"Denied","outcome":"Rejected","reason":"limit"}
+event {"seq":12,"atMs":1578218400000,"kind":"model.started","call":"<id 39>","step":1}
+event {"seq":13,"atMs":1578218400000,"kind":"run.checkpoint","version":10}
+event {"seq":14,"atMs":1578218400000,"kind":"attempt.started","call":"<id 39>","attemptId":"<id 41>","attempt":1,"target":"model"}
+event {"seq":15,"atMs":1578218400000,"kind":"attempt.completed","call":"<id 39>","attemptId":"<id 41>","attempt":1,"target":"model","durationMs":<measured>}
+event {"seq":16,"atMs":1578218400000,"kind":"model.completed","call":"<id 39>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0}
+event {"seq":17,"atMs":1578218400000,"kind":"run.finished","version":11,"openSteps":0,"by":"turn"}
+run r3 Finished version 19
+state {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"phase":"finished","children":[],"notStarted":[]}
+step tool-call:0:0@0 completed at 17
+  intent {"v":1,"tool":"refund","argumentsHash":"sha256:be8222c791f4ad75b34e3b4b0a3cf3753cf5fb990ea989066440b41e3ddd6d3a","call":"<id 52>","idempotencyKey":"refund:c","limits":[{"name":"total:refund#1","key":"refunds/sam","amount":60,"max":100}],"owner":"<id 55>","leaseUntil":"2020-01-05T11:02:30Z"}
+  end {"v":1,"outcome":"completed","text":"refunded c"}
+  output null
+stop null
+lease 1
+record summary {"status":"finished","lastCode":null,"next":"done","uncertain":[]}
+record read {"atMs":1578222000000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":true}
+record format 2
+record table 2
+record recordId "<id 78>"
+record coverage "fromCreation"
+record through 21
+event {"seq":0,"atMs":1578222000000,"kind":"run.created","version":13,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578222000000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578222000000,"kind":"model.started","call":"<id 46>","step":0}
+event {"seq":3,"atMs":1578222000000,"kind":"run.checkpoint","version":14}
+event {"seq":4,"atMs":1578222000000,"kind":"attempt.started","call":"<id 46>","attemptId":"<id 48>","attempt":1,"target":"model"}
+event {"seq":5,"atMs":1578222000000,"kind":"attempt.completed","call":"<id 46>","attemptId":"<id 48>","attempt":1,"target":"model","durationMs":<measured>}
+event {"seq":6,"atMs":1578222000000,"kind":"model.completed","call":"<id 46>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1}
+event {"seq":7,"atMs":1578222000000,"kind":"run.checkpoint","version":15}
+event {"seq":8,"atMs":1578222000000,"kind":"tool.proposed","op":"o1","call":"<id 52>","traversal":"<id 53>","step":0,"index":0,"write":true,"ownStep":true}
+event {"seq":9,"atMs":1578222000000,"kind":"tool.moved","op":"o1","call":"<id 52>","traversal":"<id 53>","from":"Proposed","event":"GateAllowed","to":"Authorized"}
+event {"seq":10,"atMs":1578222000000,"kind":"step.started","op":"o1","call":"<id 52>","version":16,"write":true}
+event {"seq":11,"atMs":1578222000000,"kind":"tool.moved","op":"o1","call":"<id 52>","traversal":"<id 53>","from":"Authorized","event":"HandlerCalled","to":"Executing"}
+event {"seq":12,"atMs":1578222000000,"kind":"attempt.started","call":"<id 52>","attemptId":"<id 58>","attempt":1,"target":"tool"}
+event {"seq":13,"atMs":1578222000000,"kind":"attempt.completed","call":"<id 52>","attemptId":"<id 58>","attempt":1,"target":"tool","durationMs":<measured>}
+event {"seq":14,"atMs":1578222000000,"kind":"step.completed","op":"o1","version":17,"write":true,"by":"owner"}
+event {"seq":15,"atMs":1578222000000,"kind":"tool.moved","op":"o1","call":"<id 52>","traversal":"<id 53>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"}
+event {"seq":16,"atMs":1578222000000,"kind":"model.started","call":"<id 62>","step":1}
+event {"seq":17,"atMs":1578222000000,"kind":"run.checkpoint","version":18}
+event {"seq":18,"atMs":1578222000000,"kind":"attempt.started","call":"<id 62>","attemptId":"<id 64>","attempt":1,"target":"model"}
+event {"seq":19,"atMs":1578222000000,"kind":"attempt.completed","call":"<id 62>","attemptId":"<id 64>","attempt":1,"target":"model","durationMs":<measured>}
+event {"seq":20,"atMs":1578222000000,"kind":"model.completed","call":"<id 62>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0}
+event {"seq":21,"atMs":1578222000000,"kind":"run.finished","version":19,"openSteps":0,"by":"turn"}
+total total:refund LimitTotal(used=0, held=0)
+total refunds/sam LimitTotal(used=60, held=0)
