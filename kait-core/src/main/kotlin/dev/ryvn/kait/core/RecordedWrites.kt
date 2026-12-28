@@ -178,5 +178,5 @@ private suspend fun <T> blocking(code: () -> T): T {
     }
 }
 
-private fun <T> waiting(call: suspend () -> T): T =
+internal fun <T> waiting(call: suspend () -> T): T =
     runBlocking((around.get() ?: EmptyCoroutineContext).minusKey(ContinuationInterceptor)) { call() }

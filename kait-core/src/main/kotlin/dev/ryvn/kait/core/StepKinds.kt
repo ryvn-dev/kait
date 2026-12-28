@@ -98,6 +98,9 @@ internal fun StoredRun.reconcilableRecord(step: StepKey): StepRecord? =
 /** The record of [step] when it is of a tool call, else null: for a reader that has nothing to say of other records. */
 internal fun StoredRun.startedToolRecord(step: StepKey): StepRecord? = stepRecord(step)?.takeIf { it.kind == StepKind.Tool }
 
+/** Who settled [step], whatever its kind, or null: for a reader that shows it and does nothing by it. */
+internal fun StoredRun.settlerOf(step: StepKey): SettledBy? = stepRecord(step)?.settledBy
+
 /** Whether [step] has a record of any kind, so that no other work can start under it. */
 internal fun StoredRun.hasRecord(step: StepKey): Boolean = stepRecord(step) != null
 

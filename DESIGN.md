@@ -497,7 +497,8 @@ every other artifact has its own subpackage
   without an agent (`recordedWrite`, `WriteOutcome`, `UnknownWhy`,
   `openWrites`, `OpenWrite`, `SettledBy`, `StepRecord.settledBy`,
   `runScope` on an `ExecutionStore`, `StoreRunScope`, `RecordedWrites`
-  for Java, and `withoutWrites`, which such a scope is built on); the
+  and `StoredRuns` for Java, and `withoutWrites`, which such a scope is
+  built on); the
   stores (`ConversationStore`, `VersionedConversation`,
   `CheckpointVersioning.CompareAndSet`,
   `ConversationVersionConflictException`, `ExecutionStore`,

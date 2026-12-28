@@ -309,6 +309,19 @@ public final class dev/ryvn/kait/core/StoreRunScopeKt {
 	public static synthetic fun runScope-1Y68eR8$default (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class dev/ryvn/kait/core/StoredRuns {
+	public fun <init> (Ldev/ryvn/kait/ExecutionStore;)V
+	public final fun listRuns (I)Ljava/util/List;
+	public final fun listRuns (ILjava/lang/String;Ldev/ryvn/kait/RunStatus;Ljava/lang/String;)Ljava/util/List;
+	public final fun loadRun (Ljava/lang/String;)Ldev/ryvn/kait/StoredRun;
+	public final fun openWrites ()Ljava/util/List;
+	public final fun openWrites (ILdev/ryvn/kait/core/OpenWrite;)Ljava/util/List;
+	public final fun reconcileCompleted (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun reconcileFailed (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun runRecord (Ljava/lang/String;)Ljava/lang/String;
+	public final fun settledBy (Ljava/lang/String;Ldev/ryvn/kait/StepKey;)Ldev/ryvn/kait/core/SettledBy;
+}
+
 public final class dev/ryvn/kait/core/StoredToolWritesKt {
 	public static final fun toolWrites (Ldev/ryvn/kait/StoredRun;)Ljava/util/List;
 }
