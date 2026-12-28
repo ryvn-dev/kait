@@ -109,7 +109,7 @@ public class JdbcExecutionStore(
     /** Prefix of the table names, optionally schema-qualified, letters, digits and underscores only; default `kait_`. */
     public val tablePrefix: String = "kait_",
     private val clock: Clock? = null,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    internal val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     /**
      * What stored content goes through, to be encrypted say. Give every process on these tables the same one, before the
      * first of them writes with it; null and the constructor without this parameter write content as it is.
@@ -175,7 +175,7 @@ public class JdbcExecutionStore(
     private val configs = "${tablePrefix}run_configs"
     private val totals = "${tablePrefix}limit_totals"
     private val content = StoredContent(codec) { tablePrefix + it.table }
-    private val transactions = JdbcTransactions(dataSource, dialect)
+    internal val transactions = JdbcTransactions(dataSource, dialect)
     private val fileTables = FileTables(tablePrefix, dialect, transactions)
 
     /** The [JdbcFileStore] over this store's data source, dialect and prefix, whose tables [createSchema] makes. */
@@ -197,6 +197,10 @@ public class JdbcExecutionStore(
     )
 
     internal var leaseTiming: LeaseTiming = LeaseTiming()
+
+    /** The tables of this store as the database names them, once [createSchema] saw them; null until then and where it cannot say. */
+    @Volatile
+    private var ownTables: String? = null
 
     /** How many steps [migrateSchema] reads at a time. */
     internal var fillPage: Int = 100
@@ -508,22 +512,68 @@ public class JdbcExecutionStore(
      */
     public suspend fun createSchema() {
         withContext(dispatcher) {
-            transactions.run { connection ->
-                transactions.lockForWriting(connection, marker)
-                connection.createStatement().use { statement -> statement.execute(createMarker) }
-                if (transactions.recordedVersion(connection, marker, SCHEMA_COMPONENT) != null) {
-                    val recorded = usableVersion(connection)
-                    transactions.checkTables(connection, columns)
-                    if (recorded > EXECUTION_SCHEMA_VERSION) return@run
-                }
-                connection.createStatement().use { statement -> createTables.forEach { statement.execute(it) } }
-                transactions.checkTables(connection, columns)
-                connection.createStatement().use { statement -> afterTables.forEach { statement.execute(it) } }
-                usableVersion(connection)
-                fileTables.create(connection)
+            ownTables = transactions.run { connection ->
+                createSchemaOn(connection)
+                tablesSeenBy(connection)
             }
         }
     }
+
+    private fun createSchemaOn(connection: Connection) {
+        transactions.lockForWriting(connection, marker)
+        connection.createStatement().use { statement -> statement.execute(createMarker) }
+        if (transactions.recordedVersion(connection, marker, SCHEMA_COMPONENT) != null) {
+            val recorded = usableVersion(connection)
+            transactions.checkTables(connection, columns)
+            if (recorded > EXECUTION_SCHEMA_VERSION) return
+        }
+        connection.createStatement().use { statement -> createTables.forEach { statement.execute(it) } }
+        transactions.checkTables(connection, columns)
+        connection.createStatement().use { statement -> afterTables.forEach { statement.execute(it) } }
+        usableVersion(connection)
+        fileTables.create(connection)
+    }
+
+    /**
+     * Which tables [connection] sees under this store's names: the database and the number of the runs table on PostgreSQL, the
+     * file on SQLite. Null when there is no such table on PostgreSQL, and for a SQLite database in memory.
+     */
+    private fun tablesSeenBy(connection: Connection): String? = when (dialect) {
+        JdbcDialect.PostgreSql -> connection.query("SELECT current_database(), CAST(to_regclass(?) AS oid)", runs) { row ->
+            row.getString(2)?.let { "${row.getString(1)}/$it" }
+        }.single()
+        JdbcDialect.Sqlite -> connection.query("PRAGMA database_list") { it.getString(2) to it.getString(3) }
+            .firstOrNull { it.first == tablePrefix.substringBeforeLast('.', "main") }?.second?.ifEmpty { null }
+    }
+
+    /** Throws KAIT-E257 when [connection] sees no tables of this store, or others than its own as far as it knows them. */
+    internal fun requireOwnTables(connection: Connection) {
+        val seen = tablesSeenBy(connection)
+        // On SQLite the first write says so.
+        if (seen == null && dialect == JdbcDialect.PostgreSql) throw noTablesThere(null)
+        val own = ownTables
+        if (seen == null || own == null || seen == own) return
+        // They may have been made again since, as after a restore.
+        val now = transactions.readOnOwn(::tablesSeenBy) ?: own
+        ownTables = now
+        if (seen != now) throw otherTablesThere()
+    }
+
+    /** KAIT-E257 for a connection to a database, or a schema of it, without the tables of this store. */
+    internal fun noTablesThere(cause: SQLException?): KaitConfigurationException = KaitConfigurationException(
+        "KAIT-E257",
+        "There is no table $runs where the step was to be recorded, so nothing ran. The record goes in the same transaction as " +
+            "your change, so your tables and the store's have to be in one database. Call createSchema() on the store at start-up, " +
+            "and pass a connection of the DataSource the store has.",
+        cause,
+    )
+
+    private fun otherTablesThere(): KaitConfigurationException = KaitConfigurationException(
+        "KAIT-E257",
+        "The connection is to another database, or another schema of it, than the store's: it has tables of the same names, and " +
+            "they are not the ones this store reads. Nothing ran. Pass a connection of the DataSource the store has. If your tables " +
+            "are in the other database, make a store on its DataSource, call createSchema() on it, and use that one for these steps.",
+    )
 
     /** The version the tables record, which is this one or a later one that lets this one use them; else KAIT-E217. */
     private fun usableVersion(connection: Connection): Long {
@@ -736,21 +786,22 @@ public class JdbcExecutionStore(
 
     override suspend fun loadRun(runId: String): StoredRun? {
         return withContext(dispatcher) {
-            val read = transactions.run(consistentRead = true, failed = readFailed(runId)) { connection ->
-                val run = readRun(connection, runId) ?: return@run null
-                val now = timeOn(connection)
-                val stepRecords = connection.query(selectStepsSql, runId) { row -> stepOf(runId, row) }
-                val approvalRecords = connection.query(selectApprovalsSql, runId) { row -> approvalOf(runId, row) }
-                val stored = {
-                    StoredRun(
-                        RunSnapshot(runId, run.status, readRunPayload(runId, run.payload), run.version),
-                        stepRecords.map { it() },
-                        approvalRecords.map { it().toRecord(now) },
-                    )
-                }
-                stored
-            }
-            read?.invoke()
+            transactions.run(consistentRead = true, failed = readFailed(runId)) { connection -> storedOn(connection, runId) }?.invoke()
+        }
+    }
+
+    /** The run [runId] with its steps and approvals, read now and decoded by the call; null when there is none. */
+    private fun storedOn(connection: Connection, runId: String): (() -> StoredRun)? {
+        val run = readRun(connection, runId) ?: return null
+        val now = timeOn(connection)
+        val stepRecords = connection.query(selectStepsSql, runId) { row -> stepOf(runId, row) }
+        val approvalRecords = connection.query(selectApprovalsSql, runId) { row -> approvalOf(runId, row) }
+        return {
+            StoredRun(
+                RunSnapshot(runId, run.status, readRunPayload(runId, run.payload), run.version),
+                stepRecords.map { it() },
+                approvalRecords.map { it().toRecord(now) },
+            )
         }
     }
 
@@ -804,43 +855,56 @@ public class JdbcExecutionStore(
         require(expectedVersion >= 0) {
             "expectedVersion must be RunSnapshot.NO_VERSION (0) or a version returned by the store; got $expectedVersion."
         }
-        val next = expectedVersion + 1
         val lease = leaseOf(this, runId)
         return withContext(dispatcher) {
             val payload = content.encode(encodeRunPayload(state), runPlace(runId, "payload"))
             transactions.run(contended = { contention(runId, expectedVersion, it) }, failed = changeFailed(runId, "it was saved")) { connection ->
-                if (expectedVersion == RunSnapshot.NO_VERSION) connection.update(insertLegacyModeSql, runId)
-                val row = guard(connection, runId, lease)
-                val leasedEpoch = if (row != null && row.leased) checkNotNull(lease).grant.epoch else null
-                val written = if (expectedVersion == RunSnapshot.NO_VERSION) {
-                    if (row != null && row.leased && row.created && readRun(connection, runId) == null) {
-                        throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound, expectedVersion, RunSnapshot.NO_VERSION)
-                    }
-                    connection.update(insertRunSql, runId, next, runStatusColumn(status), payload).also { inserted ->
-                        if (inserted == 1 && row != null && row.leased) connection.update(markCreatedSql, runId)
-                        if (inserted == 1) {
-                            records.open(connection, runId, saveFact(null, status, next, epoch = leasedEpoch), eventTime(connection))
-                        }
-                    }
-                } else {
-                    val previous = connection.query(selectStatusSql, runId) { runStatusOf(runs, runId, it.getString(1)) to it.getLong(2) }
-                        .singleOrNull()?.takeIf { it.second == expectedVersion }?.first
-                    connection.update(updateRunSql, next, runStatusColumn(status), payload, runId, expectedVersion).also { updated ->
-                        if (updated == 1) {
-                            markStopSeen(connection, runId, status, state)
-                            val finishes = status == RunStatus.Finished
-                            val open = if (finishes) connection.query(countStartedStepsSql, runId) { it.getLong(1) }.single() else null
-                            val fact = saveFact(previous ?: status, status, next, state = state, openSteps = open)
-                            val whenFull = if (finishes) WhenFull.Record else WhenFull.Refuse
-                            records.record(connection, runId, listOf(fact), eventTime(connection), whenFull)
-                        }
-                    }
-                }
-                if (written != 1) throw runConflict(connection, runId, expectedVersion)
-                recheck(connection, runId, row)
-                next
+                saveOn(connection, runId, status, state, payload, expectedVersion, lease)
             }
         }
+    }
+
+    /** [saveRun] on [connection], in a transaction the caller ends; [payload] is [state] as its column holds it. */
+    private fun saveOn(
+        connection: Connection,
+        runId: String,
+        status: RunStatus,
+        state: JsonElement,
+        payload: String,
+        expectedVersion: Long,
+        lease: RunLeaseElement?,
+    ): Long {
+        val next = expectedVersion + 1
+        if (expectedVersion == RunSnapshot.NO_VERSION) connection.update(insertLegacyModeSql, runId)
+        val row = guard(connection, runId, lease)
+        val leasedEpoch = if (row != null && row.leased) checkNotNull(lease).grant.epoch else null
+        val written = if (expectedVersion == RunSnapshot.NO_VERSION) {
+            if (row != null && row.leased && row.created && readRun(connection, runId) == null) {
+                throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound, expectedVersion, RunSnapshot.NO_VERSION)
+            }
+            connection.update(insertRunSql, runId, next, runStatusColumn(status), payload).also { inserted ->
+                if (inserted == 1 && row != null && row.leased) connection.update(markCreatedSql, runId)
+                if (inserted == 1) {
+                    records.open(connection, runId, saveFact(null, status, next, epoch = leasedEpoch), eventTime(connection))
+                }
+            }
+        } else {
+            val previous = connection.query(selectStatusSql, runId) { runStatusOf(runs, runId, it.getString(1)) to it.getLong(2) }
+                .singleOrNull()?.takeIf { it.second == expectedVersion }?.first
+            connection.update(updateRunSql, next, runStatusColumn(status), payload, runId, expectedVersion).also { updated ->
+                if (updated == 1) {
+                    markStopSeen(connection, runId, status, state)
+                    val finishes = status == RunStatus.Finished
+                    val open = if (finishes) connection.query(countStartedStepsSql, runId) { it.getLong(1) }.single() else null
+                    val fact = saveFact(previous ?: status, status, next, state = state, openSteps = open)
+                    val whenFull = if (finishes) WhenFull.Record else WhenFull.Refuse
+                    records.record(connection, runId, listOf(fact), eventTime(connection), whenFull)
+                }
+            }
+        }
+        if (written != 1) throw runConflict(connection, runId, expectedVersion)
+        recheck(connection, runId, row)
+        return next
     }
 
     override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
@@ -1252,9 +1316,6 @@ public class JdbcExecutionStore(
     ): Long {
         requireRecordedVersion(expectedVersion)
         val payload = end.payload
-        val holds = if (change == StepChange.Start) limitHolds(payload) else emptyList()
-        val payloadPlace = stepPlace(runId, step, "payload")
-        val next = expectedVersion + 1
         val lease = leaseOf(this, runId)
         val failed = if (change == StepChange.Start) {
             changeFailed(runId, "step '${step.id}' version ${step.version} was started")
@@ -1263,87 +1324,106 @@ public class JdbcExecutionStore(
         }
         return withContext(dispatcher) {
             // The end of a step is stored with its start, so only a start and the text kept apart are encoded before the run is locked.
-            val started = if (change == StepChange.Start) {
-                content.encode(encodeStepPayload(StepRecord.Started(step, payload, next)), payloadPlace)
-            } else {
-                null
-            }
+            val started = if (change == StepChange.Start) startedRow(runId, step, payload, expectedVersion + 1) else null
             val output = end.output?.let { content.encode(it, stepPlace(runId, step, "output")) }
             transactions.run(
                 waitsForWriters = true,
                 contended = { contention(runId, expectedVersion, it) },
                 failed = failed,
             ) { connection ->
-                val guarded = guard(connection, runId, lease)
-                val moved = connection.update(bumpRunSql, next, runId, expectedVersion) == 1
-                // Another worker can create the run between the two statements, under a lease that only a second look finds.
-                val row = if (guarded == null && moved) guard(connection, runId, lease) else guarded
-                val found = connection.query(selectStepSql, runId, step.id, step.version) { stepOf(runId, it) to it.getObject(7)?.let { _ -> it.getLong(7) } }
-                    .singleOrNull()?.let { (record, epoch) -> record() to epoch }
-                val existing = found?.first
-                if (existing != null && repeats(existing, change, payload)) {
-                    connection.rollback()
-                    return@run existing.runVersion
-                }
-                if (!moved) throw runConflict(connection, runId, expectedVersion)
-                when (existing) {
-                    null -> Unit
-                    is StepRecord.Started -> if (change == StepChange.Start) {
-                        throw ExecutionConflictException(runId, ExecutionConflictReason.StepOutcomeUnknown, step = step)
-                    } else if (change == StepChange.Fail && row != null && row.leased && found.second != lease?.grant?.epoch &&
-                        writeLeaseLive(existing, leaseTime(connection))
-                    ) {
-                        // Only a failure can turn out wrong: what the starting worker sent may still land until this lease ends.
-                        val until = writeLeaseEnd(existing)
-                        throw ExecutionConflictException(runId, ExecutionConflictReason.StepRunning, null, null, step, null, false, until)
-                    }
-                    is StepRecord.Completed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepCompleted, step = step)
-                    is StepRecord.Failed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepFailed, step = step)
-                }
-                if (change == StepChange.Start && storedStop(connection, runId)?.open == true) {
-                    throw ExecutionConflictException(runId, ExecutionConflictReason.StopRequested, step = step)
-                }
-                val record = when (change) {
-                    StepChange.Start -> StepRecord.Started(step, payload, next)
-                    StepChange.Complete -> StepRecord.Completed(step, existing?.intent, payload, next)
-                    StepChange.Fail -> StepRecord.Failed(step, existing?.intent, payload, next)
-                }
-                val stored = started ?: content.encode(encodeStepPayload(record), payloadPlace)
-                val kept = stepColumns(record)
-                if (existing == null) {
-                    val startEpoch: Any = if (row != null && row.leased) checkNotNull(lease).grant.epoch else NullInteger
-                    connection.update(
-                        insertStepSql, runId, step.id, step.version, stepStateColumn(record), next, stored, kept.tool,
-                        kept.idempotencyKey, kept.outcome, output, timestampParameter(timeOn(connection)), startEpoch,
-                    )
-                } else {
-                    connection.update(
-                        updateStepSql, stepStateColumn(record), next, stored, kept.tool, kept.idempotencyKey, kept.outcome, output, runId,
-                        step.id, step.version,
-                    )
-                }
-                val kind = when (change) {
-                    StepChange.Start -> "step.started"
-                    StepChange.Complete -> "step.completed"
-                    StepChange.Fail -> "step.failed"
-                }
-                val ownerEnds = found?.second?.takeIf { row != null && row.leased }?.let { it == checkNotNull(lease).grant.epoch }
-                val used = if (change == StepChange.Start) usedApproval(connection, runId, payload) else null
-                val unused = if (change == StepChange.Fail && existing == null) expiredUnused(connection, runId, step) else null
-                val facts = listOfNotNull(
-                    stepFact(kind, step, payload, next, ownerEnds),
-                    used?.let { approvalFact("approval.used", step, it, next) },
-                    unused?.let { approvalFact("approval.expired", step, it, next) },
-                )
-                hold(connection, runId, step, holds)
-                // A step on record is a started one here, so this change ends it.
-                if (existing != null) settle(connection, heldBy(existing.intent), used = change == StepChange.Complete)
-                records.record(connection, runId, facts, eventTime(connection), if (existing == null) WhenFull.Refuse else WhenFull.Record)
-                recheck(connection, runId, row)
-                next
+                val before = changeOn(connection, runId, step, change, payload, started, output, expectedVersion, lease)
+                if (before != null) connection.rollback()
+                before?.runVersion ?: (expectedVersion + 1)
             }
         }
     }
+
+    /**
+     * [changeStep] on [connection], in a transaction the caller ends. Returns the record of a step that already ended with
+     * [payload]: the caller then rolls back what this wrote. [started] is the step's row for a start, [output] the text kept apart.
+     */
+    private fun changeOn(
+        connection: Connection,
+        runId: String,
+        step: StepKey,
+        change: StepChange,
+        payload: JsonElement,
+        started: String?,
+        output: String?,
+        expectedVersion: Long,
+        lease: RunLeaseElement?,
+    ): StepRecord? {
+        val next = expectedVersion + 1
+        val holds = if (change == StepChange.Start) limitHolds(payload) else emptyList()
+        val guarded = guard(connection, runId, lease)
+        val moved = connection.update(bumpRunSql, next, runId, expectedVersion) == 1
+        // Another worker can create the run between the two statements, under a lease that only a second look finds.
+        val row = if (guarded == null && moved) guard(connection, runId, lease) else guarded
+        val found = connection.query(selectStepSql, runId, step.id, step.version) { stepOf(runId, it) to it.getObject(7)?.let { _ -> it.getLong(7) } }
+            .singleOrNull()?.let { (record, epoch) -> record() to epoch }
+        val existing = found?.first
+        if (existing != null && repeats(existing, change, payload)) return existing
+        if (!moved) throw runConflict(connection, runId, expectedVersion)
+        when (existing) {
+            null -> Unit
+            is StepRecord.Started -> if (change == StepChange.Start) {
+                throw ExecutionConflictException(runId, ExecutionConflictReason.StepOutcomeUnknown, step = step)
+            } else if (change == StepChange.Fail && row != null && row.leased && found.second != lease?.grant?.epoch &&
+                writeLeaseLive(existing, leaseTime(connection))
+            ) {
+                // Only a failure can turn out wrong: what the starting worker sent may still land until this lease ends.
+                val until = writeLeaseEnd(existing)
+                throw ExecutionConflictException(runId, ExecutionConflictReason.StepRunning, null, null, step, null, false, until)
+            }
+            is StepRecord.Completed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepCompleted, step = step)
+            is StepRecord.Failed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepFailed, step = step)
+        }
+        if (change == StepChange.Start && storedStop(connection, runId)?.open == true) {
+            throw ExecutionConflictException(runId, ExecutionConflictReason.StopRequested, step = step)
+        }
+        val record = when (change) {
+            StepChange.Start -> StepRecord.Started(step, payload, next)
+            StepChange.Complete -> StepRecord.Completed(step, existing?.intent, payload, next)
+            StepChange.Fail -> StepRecord.Failed(step, existing?.intent, payload, next)
+        }
+        val stored = started ?: content.encode(encodeStepPayload(record), stepPlace(runId, step, "payload"))
+        val kept = stepColumns(record)
+        if (existing == null) {
+            val startEpoch: Any = if (row != null && row.leased) checkNotNull(lease).grant.epoch else NullInteger
+            connection.update(
+                insertStepSql, runId, step.id, step.version, stepStateColumn(record), next, stored, kept.tool,
+                kept.idempotencyKey, kept.outcome, output, timestampParameter(timeOn(connection)), startEpoch,
+            )
+        } else {
+            connection.update(
+                updateStepSql, stepStateColumn(record), next, stored, kept.tool, kept.idempotencyKey, kept.outcome, output, runId,
+                step.id, step.version,
+            )
+        }
+        val kind = when (change) {
+            StepChange.Start -> "step.started"
+            StepChange.Complete -> "step.completed"
+            StepChange.Fail -> "step.failed"
+        }
+        val ownerEnds = found?.second?.takeIf { row != null && row.leased }?.let { it == checkNotNull(lease).grant.epoch }
+        val used = if (change == StepChange.Start) usedApproval(connection, runId, payload) else null
+        val unused = if (change == StepChange.Fail && existing == null) expiredUnused(connection, runId, step) else null
+        val facts = listOfNotNull(
+            stepFact(kind, step, payload, next, ownerEnds),
+            used?.let { approvalFact("approval.used", step, it, next) },
+            unused?.let { approvalFact("approval.expired", step, it, next) },
+        )
+        hold(connection, runId, step, holds)
+        // A step on record is a started one here, so this change ends it.
+        if (existing != null) settle(connection, heldBy(existing.intent), used = change == StepChange.Complete)
+        records.record(connection, runId, facts, eventTime(connection), if (existing == null) WhenFull.Refuse else WhenFull.Record)
+        recheck(connection, runId, row)
+        return null
+    }
+
+    /** A started step as its row holds it, for the change that makes [version] of the run. */
+    private fun startedRow(runId: String, step: StepKey, intent: JsonElement, version: Long): String =
+        content.encode(encodeStepPayload(StepRecord.Started(step, intent, version)), stepPlace(runId, step, "payload"))
 
     override suspend fun <T> withRunLease(runId: String, block: suspend () -> T): T =
         runUnderLease(this, runId, leaseTiming, ::acquire, { renew(it) }, { release(it) }, block)
@@ -1379,14 +1459,19 @@ public class JdbcExecutionStore(
                 val until = Instant.ofEpochMilli(row.untilMs)
                 throw ExecutionConflictException(runId, ExecutionConflictReason.StepRunning, null, null, null, null, false, until)
             }
-            val epoch = checked(runId) { Math.addExact(row.epoch, 1L) }
-            connection.update(grantLeaseSql, epoch, nonce, checked(runId) { Math.addExact(now, leaseTiming.ttlMillis) }, now, runId)
-            if (run != null) {
-                val lost = if (row.nonce != null) listOf(storeFact("lease.lost", "epoch" to row.epoch)) else emptyList()
-                records.record(connection, runId, lost + storeFact("lease.acquired", "epoch" to epoch), now, WhenFull.Skip)
-            }
-            LeaseGrant(runId, epoch, nonce)
+            grantOn(connection, runId, row, nonce, now, recorded = run != null)
         }
+    }
+
+    /** Gives the lease of [runId], whose locked [row] is not live at [now], to [nonce]; [recorded] when the run is there. */
+    private fun grantOn(connection: Connection, runId: String, row: LeaseRow, nonce: String, now: Long, recorded: Boolean): LeaseGrant {
+        val epoch = checked(runId) { Math.addExact(row.epoch, 1L) }
+        connection.update(grantLeaseSql, epoch, nonce, checked(runId) { Math.addExact(now, leaseTiming.ttlMillis) }, now, runId)
+        if (recorded) {
+            val lost = if (row.nonce != null) listOf(storeFact("lease.lost", "epoch" to row.epoch)) else emptyList()
+            records.record(connection, runId, lost + storeFact("lease.acquired", "epoch" to epoch), now, WhenFull.Skip)
+        }
+        return LeaseGrant(runId, epoch, nonce)
     }
 
     /** Not on [dispatcher], whose threads the work under the lease may hold: runUnderLease calls it on threads for renewals. */
@@ -1397,9 +1482,13 @@ public class JdbcExecutionStore(
             if (row == null || row.nonce != grant.nonce || row.epoch != grant.epoch) throw noLiveLease(grant.runId)
             val now = observe(connection, grant.runId, row)
             if (now >= row.untilMs) throw noLiveLease(grant.runId)
-            val until = checked(grant.runId) { Math.addExact(now, leaseTiming.ttlMillis) }
-            if (connection.update(renewLeaseSql, until, now, grant.runId, grant.nonce, grant.epoch) != 1) throw noLiveLease(grant.runId)
+            renewOn(connection, grant, now)
         }
+    }
+
+    private fun renewOn(connection: Connection, grant: LeaseGrant, now: Long) {
+        val until = checked(grant.runId) { Math.addExact(now, leaseTiming.ttlMillis) }
+        if (connection.update(renewLeaseSql, until, now, grant.runId, grant.nonce, grant.epoch) != 1) throw noLiveLease(grant.runId)
     }
 
     private suspend fun release(grant: LeaseGrant): Unit = withContext(dispatcher) {
@@ -1531,6 +1620,15 @@ public class JdbcExecutionStore(
         if (observe(connection, runId, row) >= row.untilMs) throw noLiveLease(runId)
     }
 
+    /** [readLease], which makes the row of a run that is not there yet, in the mode of one created outside any lease. */
+    private fun lockedLease(connection: Connection, runId: String): LeaseRow {
+        while (true) {
+            connection.update(insertLegacyModeSql, runId)
+            // Null when the row that was there was deleted before this locked it.
+            readLease(connection, runId)?.let { return it }
+        }
+    }
+
     /** Locks and reads [runId]'s lease row; on SQLite a write comes first, so the transaction never upgrades a read lock. */
     private fun readLease(connection: Connection, runId: String): LeaseRow? {
         if (dialect == JdbcDialect.Sqlite) connection.update(lockLeaseSql, runId)
@@ -1565,6 +1663,52 @@ public class JdbcExecutionStore(
     private fun leaseTime(connection: Connection): Long =
         (connection.query(leaseTimeSql) { timestampOf(it, 1) }.singleOrNull()
             ?: throw SQLException("The database returned no readable time for: $leaseTimeSql")).toEpochMilli()
+
+    /**
+     * Run [runId] on the [connection] of a transaction this store does not end, for [transactionStep]. It is locked for the rest
+     * of that transaction by the row every change of a run locks first, and read after that: a call that comes while another one
+     * makes, changes or deletes the run waits for it and then sees all of what it did. No row that other runs share is locked.
+     */
+    internal inner class LockedRun(private val connection: Connection, private val runId: String) {
+        private val row: LeaseRow = lockedLease(connection, runId)
+
+        val stored: StoredRun? = storedOn(connection, runId)?.invoke()
+
+        /** Until when another worker holds the lease of the run; null when none does. */
+        val heldUntil: Instant? =
+            if (row.nonce != null && observe(connection, runId, row) < row.untilMs) Instant.ofEpochMilli(row.untilMs) else null
+
+        /** The lease this transaction took, which nobody else ever sees; null for a run that has none. */
+        private var lease: RunLeaseElement? = null
+
+        private var version: Long = stored?.run?.version ?: RunSnapshot.NO_VERSION
+
+        /** Makes the run when there is none, and starts [step] with [intent]. */
+        fun start(step: StepKey, intent: JsonElement) {
+            if (row.leased) {
+                val grant = grantOn(connection, runId, row, leaseTiming.newNonce(), observe(connection, runId, row), recorded = stored != null)
+                lease = RunLeaseElement(this@JdbcExecutionStore, runId, grant, null, leaseTiming, leaseTiming.timeSource.markNow())
+            }
+            if (stored == null) save(RunStatus.Running)
+            changeOn(connection, runId, step, StepChange.Start, intent, startedRow(runId, step, intent, version + 1), null, version, lease)
+            version++
+        }
+
+        /** Completes [step] with [result], finishes the run and gives up the lease. */
+        fun complete(step: StepKey, result: JsonElement) {
+            // The row is locked since the lease was taken, so nobody took it however long that is ago.
+            lease?.grant?.let { renewOn(connection, it, observe(connection, runId, row)) }
+            changeOn(connection, runId, step, StepChange.Complete, result, null, null, version, lease)
+            version++
+            save(RunStatus.Finished)
+            lease?.grant?.let { connection.update(releaseLeaseSql, runId, it.nonce, it.epoch) }
+        }
+
+        private fun save(status: RunStatus) {
+            val state = JsonObject(emptyMap())
+            version = saveOn(connection, runId, status, state, content.encode(encodeRunPayload(state), runPlace(runId, "payload")), version, lease)
+        }
+    }
 
     /** On PostgreSQL, bounds how long a lease transaction waits for a lock or a statement. */
     private fun boundRenewal(connection: Connection) {
@@ -1718,7 +1862,7 @@ public class JdbcExecutionStore(
     private fun readFailed(runId: String): (SQLException) -> Nothing =
         databaseFailed(runId, null, "while run '$runId' was read. Nothing was changed.")
 
-    private fun databaseFailed(runId: String, step: StepKey?, during: String): (SQLException) -> Nothing = { failure ->
+    internal fun databaseFailed(runId: String, step: StepKey?, during: String): (SQLException) -> Nothing = { failure ->
         val what = when {
             isConnectionLoss(failure) -> "The database connection was lost or could not be opened"
             isMissingTable(failure, dialect) ->
@@ -1733,7 +1877,7 @@ public class JdbcExecutionStore(
      * Every try of a change was aborted for contention: the change was not applied, as for any stale version. The message
      * tells the two apart by the version read here, which is the expected one when only other rows were contended for.
      */
-    private fun contention(runId: String, expectedVersion: Long?, failure: SQLException): Nothing {
+    internal fun contention(runId: String, expectedVersion: Long?, failure: SQLException): Nothing {
         val actual = transactions.readAfter(failure) { readRun(it, runId)?.version ?: RunSnapshot.NO_VERSION }
         throw ExecutionConflictException(runId, ExecutionConflictReason.StaleVersion, expectedVersion, actual)
             .apply { addSuppressed(failure) }
