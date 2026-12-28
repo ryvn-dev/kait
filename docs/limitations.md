@@ -1,7 +1,7 @@
 # Limitations
 
 <!-- first-screen:start -->
-The limits that most often change a design; details are below.
+The limits that most often change a design; details below.
 
 - `invoke` and `stream` cannot pause for a person or go on after a
   restart. The experimental `start`, `resume` and `durableStep` can.
@@ -18,13 +18,13 @@ The limits that most often change a design; details are below.
   several turns or a day; the second can be exceeded.
 - Kait runs no background job: call `finishExpiredTurns` to end expired
   turns, `recoverTurns` to resume those whose process stopped.
-- A turn started without an owner (`owner = null`) can be resumed by
-  anyone who can call `resume` with its run id.
+- A turn started with `owner = null` can be resumed by anyone who can
+  call `resume` with its run id.
 - Paused turns, their arguments and step results are plain JSON in
   the JDBC stores without a codec.
 - `RunRegistry` and `kaitRuns` know only the runs of their own process.
 - Kait has no embeddings and no vector store. Agents work together
-  only as child agents: one at a time, or several through the
+  only as child agents: one at a time, or several with the
   experimental `readChildren`, which only reads.
 <!-- first-screen:end -->
 
