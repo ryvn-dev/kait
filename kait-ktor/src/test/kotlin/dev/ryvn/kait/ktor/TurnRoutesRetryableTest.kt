@@ -190,7 +190,7 @@ private suspend fun HttpClient.resumeDuringTheWrite(desk: FlakyDesk, path: Strin
 
 class TurnRoutesRetryableTest {
     @Test
-    fun `a write running in another request is 409 step_running with the seconds left of its lease in Retry-After`() = testApplication {
+    fun `a turn at work in another request is 409 step_running with the seconds left of its run lease in Retry-After`() = testApplication {
         val desk = FlakyDesk(lease = 20.seconds)
         serve(desk)
 
@@ -202,17 +202,17 @@ class TurnRoutesRetryableTest {
         assertTrue(error.retryable(), error.toString())
         assertEquals(setOf("type", "message", "retryable", "code", "runId"), error.keys)
         val wait = refused.headers[HttpHeaders.RetryAfter]?.toInt()
-        assertTrue(wait in 1..20, "Retry-After was $wait")
+        assertTrue(wait in 21..30, "Retry-After was $wait: the run's lease lasts 30 seconds, whatever the write's own is")
     }
 
     @Test
-    fun `a write with the default lease asks for at most a minute`() = testApplication {
+    fun `a turn at work in a write with the default lease asks for at most 30 seconds`() = testApplication {
         val desk = FlakyDesk()
         serve(desk)
 
         val refused = client.resumeDuringTheWrite(desk)
 
-        assertEquals("60", refused.headers[HttpHeaders.RetryAfter])
+        assertTrue(refused.headers[HttpHeaders.RetryAfter]!!.toInt() in 1..30, refused.headers.toString())
     }
 
     @Test
