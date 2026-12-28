@@ -338,6 +338,12 @@ the approval, in the same change that records the decision:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/DecisionNote.kt#decision-note -->
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.decide
+
 agent.decide(runId, owner, ApprovalDecision.approve(approvalId, by = "manager-ann", note = "ticket 4711"))
 println(store.loadApproval(runId, approvalId)?.note)
 ```
@@ -772,6 +778,8 @@ unknown is refused, so that you reconcile it first:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/AbandonTurn.kt#abandon-turn -->
 ```kotlin
+import dev.ryvn.kait.core.finishRun
+
 store.finishRun(runId)
 ```
 
