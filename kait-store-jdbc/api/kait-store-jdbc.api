@@ -2,6 +2,8 @@ public final class dev/ryvn/kait/store/jdbc/JdbcConversationStore : dev/ryvn/kai
 	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;)V
 	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;I)V
 	public synthetic fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;ILdev/ryvn/kait/store/jdbc/StoredContentCodec;)V
+	public synthetic fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;ILdev/ryvn/kait/store/jdbc/StoredContentCodec;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun createSchema (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getDialect ()Ldev/ryvn/kait/store/jdbc/JdbcDialect;
@@ -24,6 +26,8 @@ public final class dev/ryvn/kait/store/jdbc/JdbcDialect : java/lang/Enum {
 public final class dev/ryvn/kait/store/jdbc/JdbcExecutionStore : dev/ryvn/kait/FileStoreProvider, dev/ryvn/kait/RunLeases, dev/ryvn/kait/RunRecords, dev/ryvn/kait/RunStops {
 	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;)V
 	public synthetic fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;Ldev/ryvn/kait/store/jdbc/StoredContentCodec;)V
+	public synthetic fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;Ldev/ryvn/kait/store/jdbc/StoredContentCodec;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun addToLimitTotal (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun appendRunEvent (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun approvalByReference (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -63,6 +67,8 @@ public final class dev/ryvn/kait/store/jdbc/JdbcExecutionStore : dev/ryvn/kait/F
 public final class dev/ryvn/kait/store/jdbc/JdbcFileStore : dev/ryvn/kait/FileStore {
 	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;)V
 	public synthetic fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;Ldev/ryvn/kait/store/jdbc/StoredContentCodec;)V
+	public synthetic fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;Ldev/ryvn/kait/store/jdbc/StoredContentCodec;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun createSchema (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun delete (Ljava/lang/String;Ljava/util/Set;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getDialect ()Ldev/ryvn/kait/store/jdbc/JdbcDialect;
@@ -71,5 +77,21 @@ public final class dev/ryvn/kait/store/jdbc/JdbcFileStore : dev/ryvn/kait/FileSt
 	public fun open (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun save (Ljava/lang/String;Ldev/ryvn/kait/FileContentPart;Lkotlin/jvm/functions/Function0;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun saved (Ljava/time/Instant;Ldev/ryvn/kait/SavedFile;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class dev/ryvn/kait/store/jdbc/StoredContentCodec {
+	public abstract fun decode ([BLdev/ryvn/kait/store/jdbc/StoredPlace;)[B
+	public abstract fun encode ([BLdev/ryvn/kait/store/jdbc/StoredPlace;)[B
+	public abstract fun getName ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/store/jdbc/StoredPlace {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColumn ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getKey ()Ljava/util/List;
+	public final fun getTable ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
