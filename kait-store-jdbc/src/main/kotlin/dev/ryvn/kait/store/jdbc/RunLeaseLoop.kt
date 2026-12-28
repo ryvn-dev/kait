@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ThreadContextElement
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -45,7 +46,8 @@ internal class LeaseGrant(val runId: String, val epoch: Long, val nonce: String)
 /**
  * The lease a coroutine runs under, for [store] and [runId]; [parent] is the lease of an enclosing withRunLease for
  * another run or store. Coroutines that escape the lease's block keep it in their context, so it records whether it
- * is still [active] and until when its holder may count it live.
+ * is still [active] and until when its holder may count it live. The thread that runs such a coroutine carries it too, for
+ * code that blocks there ([leaseOnThread]).
  */
 internal class RunLeaseElement(
     val store: Any,
@@ -54,7 +56,7 @@ internal class RunLeaseElement(
     private val parent: RunLeaseElement?,
     private val timing: LeaseTiming,
     renewedAt: ComparableTimeMark,
-) : AbstractCoroutineContextElement(Key) {
+) : AbstractCoroutineContextElement(Key), ThreadContextElement<RunLeaseElement?> {
     @Volatile
     var active: Boolean = true
 
@@ -71,8 +73,17 @@ internal class RunLeaseElement(
     fun find(store: Any, runId: String): RunLeaseElement? =
         if (this.store === store && this.runId == runId) this else parent?.find(store, runId)
 
+    override fun updateThreadContext(context: CoroutineContext): RunLeaseElement? = leaseOnThread.get().also { leaseOnThread.set(this) }
+
+    override fun restoreThreadContext(context: CoroutineContext, oldState: RunLeaseElement?) {
+        if (oldState == null) leaseOnThread.remove() else leaseOnThread.set(oldState)
+    }
+
     companion object Key : CoroutineContext.Key<RunLeaseElement>
 }
+
+/** The lease of the coroutine that runs on this thread, for code that blocks in it and is no coroutine itself. */
+internal val leaseOnThread = ThreadLocal<RunLeaseElement>()
 
 /** The lease of [runId] from [store] in the calling coroutine's context, live or not; null when there is none. */
 internal suspend fun leaseOf(store: Any, runId: String): RunLeaseElement? =

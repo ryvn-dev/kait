@@ -127,6 +127,7 @@ public fun <T> JdbcExecutionStore.transactionStepIn(
 ): WriteOutcome<T> {
     requireIds("transactionStepIn", runId, id)
     val call = TransactionStepCall(this, runId, id, boundTo, serializer, block)
+    if (leaseOnThread.get()?.find(this, runId) != null) return call.openAround()
     return try {
         requireOpenTransaction(connection)
         requireOwnTables(connection)

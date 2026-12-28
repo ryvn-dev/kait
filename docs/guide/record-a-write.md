@@ -270,6 +270,9 @@ The write comes first and the question second. Your code runs on another thread 
 caller is not there. When the timeout passes, that thread is interrupted. Answers are strings. `writes.runScope("order-42",
 steps -> ...)` gives the steps of a run, and `writes.finishRun("order-42")` ends it.
 
+A transaction step inside `runScope` takes a run id of its own, such as `"order-42-credit"`. Under the id of the scope it is
+`NotDone`, and nothing ran.
+
 ## Search it for a history that writes twice
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/RecordAWriteTest.kt#verify -->
