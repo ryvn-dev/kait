@@ -10,8 +10,8 @@ class. There are two kinds of tool:
 - A write tool ([`writeTool`](https://ryvn-dev.github.io/kait/api/kait-api/dev.ryvn.kait/-tools-builder/write-tool.html)) changes something outside the agent, such as an order or a booking. It needs a check that
   decides whether each call may run, and a decision about what happens when a call is repeated.
 
-Every snippet on this page compiles in the repository's build. Error codes are explained in
-the [error reference](../errors.md).
+Every snippet on this page compiles in the repository's build, and shows the imports that the ones above it do not. Error
+codes are explained in the [error reference](../errors.md).
 
 ## A read tool
 
@@ -125,6 +125,8 @@ list, return a `ToolContent` (experimental):
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ReturnedSources.kt#tool-content+note-tool+returned-sources -->
 ```kotlin
+import dev.ryvn.kait.ToolContent
+
 @Serializable
 data class NoteSearch(val words: String, val skip: Int = 0)
 
@@ -240,6 +242,9 @@ tool, so it sees the result first and can return another one:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/CheckedResult.kt#checked-result -->
 ```kotlin
+import dev.ryvn.kait.ToolResult
+import kotlinx.serialization.json.Json
+
 tools {
     readTool<City, Forecast>("forecast", "Tomorrow's forecast for a city") { city -> forecastFor(city.name) }
 }
@@ -393,8 +398,9 @@ class DeniedCallTest {
 
 ### Repeated calls and the idempotency key
 
-A call can reach your write function more than once: a retry, a repeated turn, or a model that asks twice. The
-idempotency key is how the system you write to recognises a repeat. Kait's core does not deduplicate execution itself.
+A call can reach your write function twice or more: after a retry, a timeout or a restart, in a repeated turn, or when
+the model asks again. Without a key the other system recognises, that is a duplicate write. The idempotency key is how
+the system you write to recognises a repeat. Kait's core does not deduplicate execution itself.
 
 The key you declare is computed at the gate and replaces the default key on `ToolCallRequest.idempotencyKey`. The
 handler always receives it as its third parameter, so your repository can deduplicate retries of the same logical write.
@@ -419,6 +425,11 @@ was, do not repeat the run. Ask the system it wrote to, by the idempotency key:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/RepeatedRun.kt#write-called -->
 ```kotlin
+import dev.ryvn.kait.KaitException
+import dev.ryvn.kait.WriteCallRecorder
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentLinkedQueue
+
 val writes = ConcurrentLinkedQueue<String>()
 val recorder = WriteCallRecorder { toolName, idempotencyKey -> writes += "$toolName ($idempotencyKey)" }
 return try {
@@ -555,6 +566,8 @@ contract true:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderToolsTest.kt#order-tools-card -->
 ```kotlin
+import kotlin.test.assertContains
+
 @Test
 fun `the order tools keep their contract`() {
     val tools = ToolsBuilder<Customer>().apply { orderTools(orders) }.build()
@@ -569,6 +582,9 @@ approver may change its arguments:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/OrderToolsTest.kt#order-tools-limit -->
 ```kotlin
+import dev.ryvn.kait.core.toolCallLimitMiddleware
+import dev.ryvn.kait.manifest
+
 @Test
 fun `the card of an agent's order tools names their limit`() {
     val agent = createAgent<Customer> {
@@ -727,6 +743,9 @@ Transport setup, OAuth, and tenant scoping stay with your application and the SD
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/ApprovedMcpTools.kt#approved-mcp-tools -->
 ```kotlin
+import dev.ryvn.kait.Tool
+import kotlin.time.Duration.Companion.minutes
+
 @OptIn(ExperimentalKaitApi::class)
 suspend fun approvedBookingTools(client: Client): List<Tool> = mcpTools<Staff>(
     client,
@@ -755,6 +774,8 @@ you name in `pins`, and only while the server describes each one with the text y
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/PinnedMcpTools.kt#pinned-mcp-tools -->
 ```kotlin
+import dev.ryvn.kait.mcp.pinnedMcpTools
+
 @OptIn(ExperimentalKaitApi::class)
 suspend fun reviewedBookingTools(client: Client): List<Tool> = pinnedMcpTools<Unit>(
     client,
