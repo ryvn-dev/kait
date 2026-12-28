@@ -244,7 +244,10 @@ version by itself and needs nothing here.
   consumer Kotlin below 2.5.0 on JDK 17 or with Maven
   (`preflight/maven-project` and `preflight/maven-consumer` use 2.5.0).
 - The BOM import and the serialization plugin of the `pom.xml` under
-  [With Maven](#with-maven): `preflight/maven-project` uses neither.
+  [With Maven](#with-maven), at each release: `preflight/maven-project`
+  uses neither. That `pom.xml` was run once by hand, on 2026-12-28 with
+  Maven 3.10.3 on JDK 21: `mvn test` took 0.3.0-alpha.1 from Maven
+  Central and passed with the program and two tests of the quickstart.
 - Running with kotlin-stdlib forced down to the declared 2.2.0, below
   what kotlinx-serialization and Ktor declare.
 - Other Gradle versions for consumers, Kotlin Multiplatform, Android.
