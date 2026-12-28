@@ -16,11 +16,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -41,6 +43,7 @@ import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -454,6 +457,60 @@ abstract class RunLeasesContract {
             val again = store.withRunLease(run) { conflict { store.completeStep(run, charge, result(loser), version(store, run)) } }
             assertEquals(ExecutionConflictReason.StepCompleted, again.reason)
         }
+    }
+
+    /** Runs [work] as an application does whose turn has one thread to run on, on a thread of this test. */
+    private val callersWithOneThread = mapOf<String, (suspend () -> Unit) -> Unit>(
+        "runBlocking" to { work -> runBlocking { work() } },
+        "own-dispatcher" to { work -> Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { runBlocking(it) { work() } } },
+        "unconfined" to { work -> runBlocking(Dispatchers.Unconfined) { work() } },
+    )
+
+    @Test
+    fun `work that blocks its caller's only thread for longer than the lease keeps the lease`() {
+        val store = leasedStore(ttlMillis = 3_000, renewMillis = 300, watchdogMillis = 2_900)
+        val second = secondStore()
+        val threads = Executors.newCachedThreadPool()
+        try {
+            val callers = callersWithOneThread.map { (run, caller) ->
+                run to threads.submit {
+                    caller {
+                        store.withRunLease(run) {
+                            val v = store.saveRun(run, RunStatus.Running, state, RunSnapshot.NO_VERSION)
+                            Thread.sleep(4_500)
+                            store.saveRun(run, RunStatus.Running, state, v)
+                        }
+                    }
+                }
+            }
+            Thread.sleep(3_800)
+            for (run in callersWithOneThread.keys) {
+                val refused = runBlocking { conflict { second.withRunLease(run) { } } }
+                assertEquals(ExecutionConflictReason.StepRunning, refused.reason, run)
+            }
+            for ((run, caller) in callers) {
+                caller.get()
+                assertEquals(1L, leaseEpoch(run), run)
+            }
+        } finally {
+            threads.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `a lease is renewed while other work blocks every thread of the shared dispatchers`() = runBlocking {
+        val store = leasedStore(ttlMillis = 3_000, renewMillis = 300, watchdogMillis = 2_900)
+        store.withRunLease("crowded") {
+            val v = store.saveRun("crowded", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+            val blocked = AtomicInteger()
+            val others = listOf(Dispatchers.Default to Runtime.getRuntime().availableProcessors().coerceAtLeast(2), Dispatchers.IO to 64)
+                .flatMap { (dispatcher, threads) -> List(threads) { launch(dispatcher) { blocked.incrementAndGet(); Thread.sleep(4_500) } } }
+            delay(3_800)
+            assertEquals(others.size, blocked.get(), "every thread is taken")
+            others.joinAll()
+            store.saveRun("crowded", RunStatus.Running, state, v)
+        }
+        assertEquals(1L, leaseEpoch("crowded"))
     }
 
     @Test

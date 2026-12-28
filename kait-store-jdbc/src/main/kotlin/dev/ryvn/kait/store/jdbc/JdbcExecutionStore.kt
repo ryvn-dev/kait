@@ -57,7 +57,8 @@ import javax.sql.DataSource
  * [StoreConnectionException] (KAIT-E143) with the driver's exception as its cause from every call that reads or changes
  * one run, and the runtime tries a call that records a step's outcome or a run event again; it is the driver's own
  * [SQLException] from the calls that name no run, from [withRunLease] and from the schema calls. A load is one
- * read transaction (repeatable read on PostgreSQL). Blocking calls run on [dispatcher] (default [Dispatchers.IO]);
+ * read transaction (repeatable read on PostgreSQL). Blocking calls run on [dispatcher] (default [Dispatchers.IO]), but
+ * for the renewals of a run lease, which run on threads of their own so that a busy dispatcher does not stop them;
  * the store's time ([now]), which approval expiry and a started step's [StepRecord.Started.startedAt] are read at,
  * is [clock] when one is passed, and otherwise the database's: one `SELECT CURRENT_TIMESTAMP` on PostgreSQL, so every
  * process over one server reads the server's time, and `SELECT strftime('%Y-%m-%d %H:%M:%f', 'now')` on SQLite, which
@@ -1345,7 +1346,8 @@ public class JdbcExecutionStore(
         }
     }
 
-    private suspend fun renew(grant: LeaseGrant): Unit = withContext(dispatcher) {
+    /** Not on [dispatcher], whose threads the work under the lease may hold: runUnderLease calls it on threads for renewals. */
+    private suspend fun renew(grant: LeaseGrant) {
         transactions.run { connection ->
             boundRenewal(connection)
             val row = readLease(connection, grant.runId)
