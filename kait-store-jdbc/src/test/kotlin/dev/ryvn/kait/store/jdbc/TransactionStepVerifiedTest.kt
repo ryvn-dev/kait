@@ -81,6 +81,16 @@ abstract class TransactionStepVerifiedTest : TransactionStepFixture() {
         }
     }
 
+    /** The same service on a database that stops it at each of its commits, those of the step's own table among them. */
+    @TestFactory
+    fun aStepInTheTransactionAnswersTheSameWhereverItIsStopped(): List<DynamicTest> = eachForm { form ->
+        verify({ stopping(newDataSource(), rows).let { Desk(form, steps(it), it) } }) {
+            call("debit") { it.debit("r1") }
+            call("the same request again") { it.debit("r1") }
+            invariant("the change is there one time") { assertEquals(1, changes("r1")) }
+        }
+    }
+
     /** The same service without a record finds nothing to look at when the answer to its commit is lost. */
     @Test
     fun withoutTheStepTheSecondChangeIsFound() {
