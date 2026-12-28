@@ -39,10 +39,18 @@ val result = agent.invoke("What's my name?", conversationId = "user-42") // reme
 | To | Remember |
 |---|---|
 | [Keep a conversation](#conversation-memory) | Pass the same `conversationId` on each call, and give the agent a checkpointer. |
+| [Delete a conversation](#deleting-a-conversation) | The messages go, the id stays: make it opaque. |
 | [Take several calls at once](#concurrent-calls-on-one-conversation) | One agent instance runs the calls of one conversation one after the other. |
 | [Run several agent instances](#two-agent-instances) | They race on the same history: route a conversation to one of them, or handle the conflict. |
 | [Pass who is calling](#typed-per-request-context) | Context is passed per call, and never stored in conversation history. |
 | [Take an id from the client](#an-id-from-the-client) | Namespace it under the authenticated user first. |
+
+## Deleting a conversation
+
+The experimental `JdbcConversationStore.deleteConversation(id)` deletes the messages of one conversation. A run that
+loaded the conversation before cannot bring it back: its save fails with KAIT-E124. The store keeps the id and the number
+of its last version for that, so choose ids that say nothing about a person. A turn (`start`) keeps messages in the
+execution store as well, until `deleteFinishedRuns` deletes its run.
 
 ## Concurrent calls on one conversation
 

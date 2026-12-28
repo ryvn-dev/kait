@@ -4,10 +4,16 @@ package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ConversationVersionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.Usage
 import dev.ryvn.kait.VersionedConversation
 import dev.ryvn.kait.VersionedConversation.Companion.NO_VERSION
+import dev.ryvn.kait.core.ConversationStoreCheckpointer
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
@@ -397,6 +403,88 @@ abstract class JdbcConversationVersionsTest {
         assertEquals(listOf(1L, 1L, 2L), versions)
         assertEquals(listOf(listOf("a", "2"), listOf("b", "1")), highWaterRows())
         assertEquals(before, Triple(markerRows(), highWaterRows(), conversationRows()))
+    }
+
+    @Test
+    fun `deleteConversation leaves an empty conversation that no earlier version can bring back, and a new one continues above it`(): Unit = runBlocking {
+        val store = created()
+        val first = store.save("desk", listOf(Message.User("one")), NO_VERSION)
+        val second = store.save("desk", listOf(Message.User("one"), Message.User("two")), first)
+        store.save("side", listOf(Message.User("kept")), NO_VERSION)
+
+        store.deleteConversation("desk")
+
+        assertEquals(VersionedConversation(emptyList(), NO_VERSION), store.load("desk"))
+        assertEquals(null to 2L, pair("desk"))
+        for (version in listOf(first, second)) {
+            val late = assertFailsWith<ConversationVersionConflictException> { store().save("desk", listOf(Message.User("late")), version) }
+            assertEquals("KAIT-E124", late.code)
+            assertEquals(NO_VERSION, late.actualVersion)
+        }
+        assertEquals(null to 2L, pair("desk"))
+        assertEquals(VersionedConversation(listOf(Message.User("kept")), 1), store.load("side"))
+        assertEquals(3, store.save("desk", listOf(Message.User("new")), NO_VERSION))
+    }
+
+    @Test
+    fun `deleteConversation of an id without a conversation changes nothing, also a second time`(): Unit = runBlocking {
+        val store = created()
+        store.save("desk", listOf(Message.User("one")), NO_VERSION)
+
+        store.deleteConversation("never seen")
+        assertEquals(null to null, pair("never seen"))
+        assertEquals(1L to 1L, pair("desk"))
+
+        repeat(2) { store.deleteConversation("desk") }
+        assertEquals(null to 1L, pair("desk"))
+    }
+
+    @Test
+    fun `a run that loaded the conversation before it was deleted does not bring it back`(): Unit = runBlocking {
+        val store = created()
+        store.save("desk", listOf(Message.User("one"), Message.Assistant("first answer")), NO_VERSION)
+        val agent = createAgent {
+            model = FakeModel {
+                store.deleteConversation("desk")
+                ModelResponse(Message.Assistant("second answer"), Usage(1, 1), FinishReason.Stop)
+            }
+            checkpointer = ConversationStoreCheckpointer(store)
+        }
+
+        assertFailsWith<ConversationVersionConflictException> { agent.invoke("two", conversationId = "desk") }
+
+        assertEquals(VersionedConversation(emptyList(), NO_VERSION), store.load("desk"))
+    }
+
+    @Test
+    fun `deleteConversation waits for a save under way and deletes what it wrote`(): Unit = runBlocking {
+        val store = created()
+        store.save("desk", listOf(Message.User("one")), NO_VERSION)
+        val saving = WatchedDataSource(newDataSource())
+        var deleting: Thread? = null
+        saving.after = { _, sql ->
+            if (deleting == null && sql.startsWith("UPDATE $tableName ")) deleting = thread { runBlocking { store().deleteConversation("desk") } }
+        }
+
+        val saved = store(saving.dataSource).save("desk", listOf(Message.User("two")), 1)
+        deleting!!.join(30_000)
+
+        assertEquals(2, saved)
+        assertEquals(null to 2L, pair("desk"))
+    }
+
+    @Test
+    fun `deleteConversation deletes nothing when the last version is not known`(): Unit = runBlocking {
+        val store = created()
+        store.save("desk", listOf(Message.User("one")), NO_VERSION)
+
+        for (damage in listOf("UPDATE $highWaterTable SET high = 0", "DELETE FROM $highWaterTable")) {
+            execute("$damage WHERE conversation_id = 'desk'")
+            val refused = assertFailsWith<KaitConfigurationException> { store.deleteConversation("desk") }
+            assertEquals("KAIT-E227", refused.code)
+            assertTrue("nothing was deleted" in refused.message!!, refused.message)
+            assertEquals(1L, stored("desk"))
+        }
     }
 
     private fun store(source: DataSource = newDataSource(), dispatcher: CoroutineDispatcher = Dispatchers.IO): JdbcConversationStore =
