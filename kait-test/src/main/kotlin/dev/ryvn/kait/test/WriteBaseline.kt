@@ -19,7 +19,6 @@ import kotlinx.serialization.json.putJsonArray
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import kotlin.time.Duration
 
 /** The version of the baseline file this library writes and reads. */
@@ -81,7 +80,7 @@ internal const val LAMBDAS_NOT_EXAMINED: String =
 /**
  * What one search covered. [configurations] are the documents the runs of the history without a fault recorded, the one of
  * the first run first; null with [unread] saying why when they could not be read. [nothing] says why nothing was searched,
- * when only replayed histories ran.
+ * when only replayed histories ran. [except] has for a rule what it does not look at: writes, or events of a sequence.
  */
 internal class Searched(
     val configurations: List<JsonObject>?,
@@ -92,6 +91,9 @@ internal class Searched(
     val seed: Long,
     val notSearched: List<String>,
     val nothing: String? = null,
+    val except: Map<String, Set<String>> = emptyMap(),
+    /** Whether the time ran out before the search was through, so that a fault it did not come to says nothing. */
+    val cut: Boolean = false,
 )
 
 /**
@@ -397,16 +399,8 @@ internal fun checkBaseline(path: Path, mode: BaselineMode, searched: Searched): 
 }
 
 private fun write(path: Path, text: String) {
-    val target = path.toAbsolutePath()
     try {
-        target.parent?.let { Files.createDirectories(it) }
-        val draft = Files.createTempFile(target.parent, target.fileName.toString(), ".tmp")
-        try {
-            Files.writeString(draft, text)
-            Files.move(draft, target, StandardCopyOption.REPLACE_EXISTING)
-        } finally {
-            Files.deleteIfExists(draft)
-        }
+        writeWhole(path, text)
     } catch (failure: IOException) {
         throw AssertionError("verifyWrites: the baseline could not be written to $path: $failure. Pass a path this process can write.")
     }
