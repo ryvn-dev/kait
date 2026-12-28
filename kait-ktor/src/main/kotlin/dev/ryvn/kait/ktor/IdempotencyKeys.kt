@@ -3,8 +3,9 @@
 package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.ExecutionConflictException
-import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.RunStops
@@ -48,7 +49,7 @@ internal data class KeyedRequest(val runId: String, val request: String) {
  * finished: it never changes, no job finds it to resume, and it goes when finished runs are deleted. Keys are given to it
  * scoped under their caller.
  */
-internal class IdempotencyKeys(private val store: ExecutionStore) {
+internal class IdempotencyKeys(private val store: RunLeases) {
     /** What [key] was first sent for; null for a new one. */
     suspend fun requestOf(key: String): KeyedRequest? = read(keyRecord(key))?.let(::requestIn)
 
@@ -77,7 +78,25 @@ internal class IdempotencyKeys(private val store: ExecutionStore) {
     suspend fun answer(answerId: String): KeptAnswer? =
         read(answerId)?.let { KeptAnswer(HttpStatusCode.fromValue(it.getValue("status").jsonPrimitive.int), it.text("body")) }
 
-    /** Keeps what turn [runId] ended with; an answer that is there stays. */
+    /**
+     * Runs [block], which runs turn [runId] and keeps what it ends with as [answerId], as the only request that does: the
+     * turn is finished before its answer is kept, and until then another request is refused as `StepRunning`, not told that
+     * the turn is over. `RunFinished` for [runId] says that the answer was kept, or was and is deleted.
+     */
+    suspend fun <T> holding(answerId: String, runId: String, block: suspend () -> T): T {
+        var held = false
+        return try {
+            store.withRunLease(answerId) {
+                held = true
+                block()
+            }
+        } catch (e: ExecutionConflictException) {
+            if (held || e.reason != ExecutionConflictReason.RunFinished && e.reason != ExecutionConflictReason.RunNotFound) throw e
+            throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished).also { it.addSuppressed(e) }
+        }
+    }
+
+    /** Keeps what turn [runId] ended with, inside [holding]. */
     suspend fun keep(answerId: String, runId: String, answer: KeptAnswer) {
         record(answerId) {
             put("runId", runId)
@@ -86,10 +105,11 @@ internal class IdempotencyKeys(private val store: ExecutionStore) {
         }
     }
 
-    /** The resumable stop that turn [runId] rests at; null for a turn that goes on, or that no such stop brought to rest. */
-    suspend fun stopAtRest(runId: String): StopRequest? =
-        (store as? RunStops)?.stopRequest(runId)
-            ?.takeIf { it.seen && it.resumable && store.loadRun(runId)?.run?.status == RunStatus.Waiting }
+    /** The stop that brought turn [runId] to rest or, when it is [finished], ended it; null when none did. */
+    suspend fun stopOf(runId: String, finished: Boolean): StopRequest? {
+        val stop = (store as? RunStops)?.stopRequest(runId)?.takeIf { it.seen && it.resumable != finished } ?: return null
+        return stop.takeIf { finished || store.loadRun(runId)?.run?.status == RunStatus.Waiting }
+    }
 
     private fun keyRecord(key: String): String = recordId("key", key)
 

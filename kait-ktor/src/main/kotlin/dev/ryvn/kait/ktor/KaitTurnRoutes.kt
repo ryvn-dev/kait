@@ -12,6 +12,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FailureRules
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.PendingApproval
+import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.StopRequest
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnEvent
@@ -42,10 +43,10 @@ import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeStringUtf8
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
@@ -98,13 +99,13 @@ import kotlinx.serialization.json.put
  *
  * With [idempotencyKeys], the agent's own execution store, the two start routes read the `Idempotency-Key` header: a
  * request sent again with its key gets the answer the turn ended with, goes on with a turn that is still open as a resume
- * does, and never starts a second one. While another request runs the turn it is 409 `turn_running` with `Retry-After`,
- * and a key sent with another request is 422 `idempotency_key_reused` (KAIT-E290). Keys belong to the principal and the
+ * does, and never starts a second one. While another request runs the turn or saves its answer it is 409 `turn_running` with
+ * `Retry-After`, and a key sent with another request is 422 `idempotency_key_reused` (KAIT-E290). Keys belong to the principal and the
  * tenant, and are kept with the answers until the store's finished runs are deleted. Null, the default, ignores the header.
  *
  * [context] is resolved per start and resume request. Registration throws KaitConfigurationException (KAIT-E226) when the plugin or
  * its principal resolver is missing, [path] or [approvalsPath] is invalid or the two are the same, or [idempotencyKeys] is
- * given for an agent whose execution store has no run leases.
+ * given and that store or the agent's execution store has no run leases.
  */
 @ExperimentalKaitApi
 public fun <C> Route.kaitTurns(
@@ -127,13 +128,13 @@ public fun <C> Route.kaitTurns(
         "kaitTurns path and approvalsPath must differ, so a run id never reads as an approval reference: pass " +
             "path = \"/turns\" and approvalsPath = \"/approvals\"."
     }
-    requireRegistration(idempotencyKeys == null || hasRunLeases(agent)) {
-        "kaitTurns(\"$path\") was given idempotencyKeys, but its agent has no execution store with run leases, so a " +
+    requireRegistration(idempotencyKeys == null || idempotencyKeys is RunLeases && hasRunLeases(agent)) {
+        "kaitTurns(\"$path\") was given idempotencyKeys, but that store or the execution store of its agent has no run leases, so a " +
             "repeated request could not tell a turn at work from one whose process is gone. Set executionStore = store in " +
             "createAgent { ... }, a JdbcExecutionStore or InMemoryExecutionStore, and pass the same store here: " +
             "idempotencyKeys = store. A store of yours that wraps one has to implement RunLeases and forward to it."
     }
-    val turns = TurnRoutes(agent, context, runtime, idempotencyKeys?.let(::IdempotencyKeys))
+    val turns = TurnRoutes(agent, context, runtime, (idempotencyKeys as? RunLeases)?.let(::IdempotencyKeys))
     post("$base/{runId}") { if (requireJsonBody(call)) turns.start(call, stream = false) }
     post("$base/{runId}/stream") { if (requireJsonBody(call)) turns.start(call, stream = true) }
     get("$base/{runId}/approvals") { turns.approvals(call) }
@@ -185,7 +186,7 @@ private fun referenceShaped(ref: String?): Boolean =
 /** Where a turn is in its store. */
 private enum class TurnProgress { NotStarted, Open, AwaitingDecision, Finished }
 
-/** What a start request with a key comes to. */
+/** What a start request with a key comes to before its turn runs. */
 private sealed interface KeyedStart {
     /** The answer is there. */
     class Answered(val answer: KeptAnswer) : KeyedStart
@@ -196,20 +197,24 @@ private sealed interface KeyedStart {
     /** The run id was used without this key, so the start refuses it as it does for a request without one. */
     object RunIdTaken : KeyedStart
 
-    /** The turn runs, which [resumes] when it began before, and its end is kept as [answerId]. */
-    class Run(val answerId: String, val resumes: Boolean) : KeyedStart
+    /** The turn may run, and its end is kept as [answerId]. */
+    class Run(val answerId: String) : KeyedStart
 }
 
 /**
  * Where the end of a turn that a request runs is kept: as [answerId], null for a turn started without a key. [ofRequest] says
- * that the request itself sent the key, so an answer another request kept meanwhile is its answer too.
+ * that the request itself sent the key, so it goes on with a turn that began before, and an answer that is there is its own.
  */
-private class KeptAs(val ofRequest: Boolean, val answerId: suspend () -> String?)
+private class KeptAs(val ofRequest: Boolean, val answerId: String?)
 
-private val notKept = KeptAs(ofRequest = false) { null }
+private val notKept = KeptAs(ofRequest = false, answerId = null)
 
-/** How long a repeated request waits for the answer of a turn that has finished and may be about to be kept. */
-private const val ANSWER_GRACE_MILLIS = 250L
+/** What a request that runs a turn answers: what the turn came to, or the answer kept for its key. */
+private sealed interface Outcome {
+    class Ran(val turn: Turn) : Outcome
+
+    class Kept(val answer: KeptAnswer) : Outcome
+}
 
 private class TurnRoutes<C>(
     private val agent: Agent<C>,
@@ -242,17 +247,11 @@ private class TurnRoutes<C>(
             is KeyedStart.Answered -> call.respondKept(next.answer, stream)
             KeyedStart.OtherRequest -> call.respondError(HttpStatusCode.UnprocessableEntity, idempotencyKeyReused())
             KeyedStart.RunIdTaken -> runTurn(call, turn, turnContext, stream, request, notKept)
-            is KeyedStart.Run -> {
-                val starts = request.takeUnless { next.resumes }
-                runTurn(call, turn, turnContext, stream, starts, KeptAs(ofRequest = true) { next.answerId })
-            }
+            is KeyedStart.Run -> runTurn(call, turn, turnContext, stream, request, KeptAs(ofRequest = true, next.answerId))
         }
     }
 
-    /**
-     * Records [request] of [turn] under [key], unless it is there, and says what it comes to. A turn that a resumable stop
-     * brought to rest stays there: only a resume wakes it, not a client that asks again.
-     */
+    /** Records [request] of [turn] under [key], unless it is there, and says what it comes to. */
     private suspend fun keyedStart(keys: IdempotencyKeys, key: String, turn: TurnCaller, request: Prepared.Ready): KeyedStart {
         val asked = KeyedRequest(turn.runId, request.request.message, request.conversationId)
         val known = keys.requestOf(key) ?: when (progressOf(turn)) {
@@ -262,18 +261,9 @@ private class TurnRoutes<C>(
         if (known != asked) return KeyedStart.OtherRequest
         val answerId = keys.answerId(key, asked)
         keys.answer(answerId)?.let { return KeyedStart.Answered(it) }
-        val progress = progressOf(turn)
-        if (!keys.link(turn.runId, answerId)) {
-            if (progress != TurnProgress.NotStarted) return KeyedStart.RunIdTaken
-            throw ExecutionConflictException(turn.runId, ExecutionConflictReason.StaleVersion)
-        }
-        if (progress == TurnProgress.Open) {
-            keys.stopAtRest(turn.runId)?.let {
-                return KeyedStart.Answered(KeptAnswer(HttpStatusCode.OK, stopJson(turn.clientRunId, "stopped", it).toString()))
-            }
-        }
-        if (progress == TurnProgress.Finished) delay(ANSWER_GRACE_MILLIS)
-        return KeyedStart.Run(answerId, resumes = progress != TurnProgress.NotStarted)
+        if (keys.link(turn.runId, answerId)) return KeyedStart.Run(answerId)
+        if (progressOf(turn) != TurnProgress.NotStarted) return KeyedStart.RunIdTaken
+        throw ExecutionConflictException(turn.runId, ExecutionConflictReason.StaleVersion)
     }
 
     private suspend fun progressOf(turn: TurnCaller): TurnProgress = try {
@@ -296,57 +286,138 @@ private class TurnRoutes<C>(
         request: Prepared.Ready?,
         kept: KeptAs,
     ) {
-        val onStart = request != null && !kept.ofRequest
+        val writes = WritesInRequest()
+        val errorOf = { error: Exception ->
+            turnHttpError(error, afterWrite = writes.called, onStart = request != null && !kept.ofRequest, runId = turn.runId)
+        }
         if (stream) {
-            val flow = if (request == null) {
-                agent.streamResume(turn.runId, turnContext, turn.owner)
-            } else {
-                agent.streamTurn(request.request.message, turnContext, turn.runId, request.conversationId, turn.owner)
+            return call.respondTurnSse(turn, writes, errorOf, kept) { send ->
+                outcomeOf(turn, turnContext, request, kept, errorOf, send)
             }
-            call.respondTurnSse(turn, flow, onStart, kept)
-        } else {
-            respondTurn(call, turn, onStart, kept) {
-                if (request == null) {
-                    agent.resume(turn.runId, turnContext, turn.owner)
-                } else {
-                    agent.start(request.request.message, turnContext, turn.runId, request.conversationId, turn.owner)
-                }
-            }
+        }
+        val outcome = try {
+            withContext(writes.recorder) { outcomeOf(turn, turnContext, request, kept, errorOf, progress = null) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val (status, error) = errorOf(e)
+            return call.respondFailure(e, status, error, turn.runId, turn.clientRunId)
+        }
+        when (outcome) {
+            is Outcome.Kept -> call.respondKept(outcome.answer, stream = false)
+            is Outcome.Ran -> call.respondJson(turnJson(turn.clientRunId, outcome.turn, runtime.exposeToolPayloads))
         }
     }
 
-    /** The answer another request with the same key kept before this one came to run [turn]: [failure] says it has finished. */
-    private suspend fun answeredMeanwhile(turn: TurnCaller, kept: KeptAs, failure: Throwable): KeptAnswer? {
-        if (!kept.ofRequest || failure !is ExecutionConflictException) return null
-        if (failure.reason != ExecutionConflictReason.RunFinished || failure.runId != turn.runId) return null
-        return kept.answerId()?.let { keys?.answer(it) }
+    /**
+     * Runs [turn] and returns what it came to. For a key, no other request with it runs the turn or is told that it is over
+     * from before the turn starts until its end is kept.
+     */
+    private suspend fun outcomeOf(
+        turn: TurnCaller,
+        turnContext: C,
+        request: Prepared.Ready?,
+        kept: KeptAs,
+        errorOf: (Exception) -> Pair<HttpStatusCode, KaitErrorResponse>,
+        progress: (suspend (String) -> Unit)?,
+    ): Outcome {
+        val answerId = kept.answerId
+        if (keys == null || answerId == null) return Outcome.Ran(agentTurn(turn, turnContext, request, progress))
+        return try {
+            keys.holding(answerId, turn.runId) {
+                val at = if (kept.ofRequest) progressOf(turn) else TurnProgress.Open
+                val stopped = if (kept.ofRequest) stoppedAt(turn, at) else null
+                if (stopped != null) return@holding Outcome.Kept(stopped)
+                try {
+                    val ended = agentTurn(turn, turnContext, request.takeIf { at == TurnProgress.NotStarted }, progress)
+                    keepEnd(turn, answerId, ended)
+                    Outcome.Ran(ended)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    keepFailure(turn, answerId, e, errorOf(e))
+                    throw e
+                }
+            }
+        } catch (e: ExecutionConflictException) {
+            val over = kept.ofRequest && e.reason == ExecutionConflictReason.RunFinished && e.runId == turn.runId
+            Outcome.Kept((if (over) keys.answer(answerId) else null) ?: throw e)
+        }
+    }
+
+    /**
+     * The answer of a turn that a stop ended, or that a resumable one brought to rest: only a resume wakes it, not a client
+     * that asks again.
+     */
+    private suspend fun stoppedAt(turn: TurnCaller, at: TurnProgress): KeptAnswer? {
+        if (at != TurnProgress.Open && at != TurnProgress.Finished) return null
+        val stop = keys?.stopOf(turn.runId, finished = at == TurnProgress.Finished) ?: return null
+        return KeptAnswer(HttpStatusCode.OK, stopJson(turn.clientRunId, "stopped", stop).toString())
+    }
+
+    /** The turn that [request] starts, or a resume without one, its events sent to [progress] as they come when it is given. */
+    private suspend fun agentTurn(
+        turn: TurnCaller,
+        turnContext: C,
+        request: Prepared.Ready?,
+        progress: (suspend (String) -> Unit)?,
+    ): Turn {
+        val message = request?.request?.message
+        if (progress == null) {
+            if (message == null) return agent.resume(turn.runId, turnContext, turn.owner)
+            return agent.start(message, turnContext, turn.runId, request.conversationId, turn.owner)
+        }
+        val events = if (message == null) {
+            agent.streamResume(turn.runId, turnContext, turn.owner)
+        } else {
+            agent.streamTurn(message, turnContext, turn.runId, request.conversationId, turn.owner)
+        }
+        var ended: Turn? = null
+        events.collect { item ->
+            when (item) {
+                is TurnEvent.Progress -> progress(item.event.toSse(runtime.exposeToolPayloads, eventIds = false))
+                is Turn -> ended = item
+            }
+        }
+        return checkNotNull(ended) { "The stream of a turn ended without what the turn came to." }
     }
 
     /**
      * Keeps [body] as the end of [turn]. The turn has ended whatever becomes of this, so a request that was cancelled
      * meanwhile still keeps it, and what the store throws is logged.
      */
-    private suspend fun keep(turn: TurnCaller, kept: KeptAs, status: HttpStatusCode, body: String, unless: suspend () -> Boolean = { false }) {
-        if (keys == null || kept === notKept) return
+    private suspend fun keep(
+        turn: TurnCaller,
+        answerId: String,
+        status: HttpStatusCode,
+        body: String,
+        unless: suspend () -> Boolean = { false },
+    ) {
         withContext(NonCancellable) {
             try {
-                kept.answerId()?.let { if (!unless()) keys.keep(it, turn.runId, KeptAnswer(status, body)) }
+                if (!unless()) keys?.keep(answerId, turn.runId, KeptAnswer(status, body))
             } catch (e: Exception) {
                 logAnswerNotKept(e, turn.runId)
             }
         }
     }
 
-    private suspend fun keepEnd(turn: TurnCaller, kept: KeptAs, end: Turn) {
+    private suspend fun keepEnd(turn: TurnCaller, answerId: String, end: Turn) {
         if (end is Turn.Completed || end is Turn.Stopped && !end.request.resumable) {
-            keep(turn, kept, HttpStatusCode.OK, turnJson(turn.clientRunId, end, runtime.exposeToolPayloads).toString())
+            keep(turn, answerId, HttpStatusCode.OK, turnJson(turn.clientRunId, end, runtime.exposeToolPayloads).toString())
         }
     }
 
-    /** Keeps the answer to [failure] when it finished [turn]; a turn it left open can still come to its answer. */
-    private suspend fun keepFailure(turn: TurnCaller, kept: KeptAs, failure: Exception, status: HttpStatusCode, body: KaitErrorResponse) {
+    /** Keeps [answer], the one to [failure], when that finished [turn]; a turn it left open can still come to its answer. */
+    private suspend fun keepFailure(
+        turn: TurnCaller,
+        answerId: String,
+        failure: Exception,
+        answer: Pair<HttpStatusCode, KaitErrorResponse>,
+    ) {
         if (FailureRules.keepsTurn(failure)) return
-        keep(turn, kept, status, kaitJson.encodeToString(body.inRun(turn.clientRunId))) { progressOf(turn) != TurnProgress.Finished }
+        val (status, body) = answer
+        keep(turn, answerId, status, kaitJson.encodeToString(body.inRun(turn.clientRunId))) { progressOf(turn) != TurnProgress.Finished }
     }
 
     suspend fun approvals(call: ApplicationCall) {
@@ -421,11 +492,16 @@ private class TurnRoutes<C>(
     suspend fun resume(call: ApplicationCall, stream: Boolean) {
         val turn = turnCaller(call) ?: return
         val turnContext = contextOf(call) ?: return
-        runTurn(call, turn, turnContext, stream, request = null, keptFor(turn))
+        val answerId = try {
+            keys?.answerIdOf(turn.runId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val (status, error) = turnHttpError(e, afterWrite = false, runId = turn.runId)
+            return call.respondFailure(e, status, error, turn.runId, turn.clientRunId)
+        }
+        runTurn(call, turn, turnContext, stream, request = null, KeptAs(ofRequest = false, answerId))
     }
-
-    private fun keptFor(turn: TurnCaller): KeptAs =
-        if (keys == null) notKept else KeptAs(ofRequest = false) { keys.answerIdOf(turn.runId) }
 
     suspend fun stop(call: ApplicationCall) {
         val turn = turnCaller(call) ?: return
@@ -438,9 +514,7 @@ private class TurnRoutes<C>(
             val (status, error) = turnHttpError(e, afterWrite = false, runId = turn.runId)
             return call.respondFailure(e, status, error, turn.runId, turn.clientRunId)
         }
-        val answer = stopJson(turn.clientRunId, if (request.seen) "stopped" else "stop_requested", request)
-        if (request.seen && !request.resumable) keep(turn, keptFor(turn), HttpStatusCode.OK, answer.toString())
-        call.respondJson(answer)
+        call.respondJson(stopJson(turn.clientRunId, if (request.seen) "stopped" else "stop_requested", request))
     }
 
     /** The request's authenticated principal, or null after answering 401 without one (anonymous included) or 500. */
@@ -509,45 +583,25 @@ private class TurnRoutes<C>(
         null
     }
 
-    private suspend fun respondTurn(
-        call: ApplicationCall,
+    /** Answers with the events that [run] sends and then the one of the outcome it returns. */
+    private suspend fun ApplicationCall.respondTurnSse(
         turn: TurnCaller,
-        onStart: Boolean,
+        writes: WritesInRequest,
+        errorOf: (Exception) -> Pair<HttpStatusCode, KaitErrorResponse>,
         kept: KeptAs,
-        run: suspend () -> Turn,
+        run: suspend (send: suspend (String) -> Unit) -> Outcome,
     ) {
-        val writes = WritesInRequest()
-        val end = try {
-            withContext(writes.recorder) { run().also { keepEnd(turn, kept, it) } }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            answeredMeanwhile(turn, kept, e)?.let { return call.respondKept(it, stream = false) }
-            val (status, error) = turnHttpError(e, afterWrite = writes.called, onStart = onStart, runId = turn.runId)
-            keepFailure(turn, kept, e, status, error)
-            return call.respondFailure(e, status, error, turn.runId, turn.clientRunId)
+        suspend fun sendTo(send: suspend (String) -> Unit) = when (val outcome = run(send)) {
+            is Outcome.Kept -> send(outcome.answer.toSse())
+            is Outcome.Ran -> send(sseEvent("turn", turnJson(turn.clientRunId, outcome.turn, runtime.exposeToolPayloads).toString()))
         }
-        call.respondJson(turnJson(turn.clientRunId, end, runtime.exposeToolPayloads))
-    }
-
-    private suspend fun ApplicationCall.respondTurnSse(turn: TurnCaller, flow: Flow<TurnEvent>, onStart: Boolean, kept: KeptAs) {
-        val events = flow.map { item ->
-            when (item) {
-                is TurnEvent.Progress -> item.event.toSse(runtime.exposeToolPayloads, eventIds = false)
-                is Turn -> {
-                    keepEnd(turn, kept, item)
-                    sseEvent("turn", turnJson(turn.clientRunId, item, runtime.exposeToolPayloads).toString())
-                }
-            }
-        }.catch { e -> emit(answeredMeanwhile(turn, kept, e)?.toSse() ?: throw e) }
+        // The lease of an answer runs the turn in a coroutine of its own, which only a channel may take events from.
+        val events = if (kept.answerId == null) flow { sendTo(::emit) } else channelFlow { sendTo(::send) }.buffer(Channel.RENDEZVOUS)
         respondSse {
             writeSseOf(
                 events,
                 runtime.heartbeatInterval,
-                { error, afterWrite ->
-                    turnHttpError(error, afterWrite, onStart, turn.runId)
-                        .also { (status, body) -> keepFailure(turn, kept, error, status, body) }
-                },
+                { error, _ -> errorOf(error) },
                 { null },
                 { it },
                 { chunk ->
@@ -556,6 +610,7 @@ private class TurnRoutes<C>(
                 },
                 turn.runId,
                 errorRunId = turn.clientRunId,
+                writes,
             )
         }
     }
