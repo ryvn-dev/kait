@@ -96,3 +96,8 @@ public final class dev/ryvn/kait/store/jdbc/StoredPlace {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/ryvn/kait/store/jdbc/TransactionStepKt {
+	public static final fun transactionStep (Ldev/ryvn/kait/store/jdbc/JdbcExecutionStore;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun transactionStepIn (Ldev/ryvn/kait/store/jdbc/JdbcExecutionStore;Ljava/sql/Connection;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/WriteOutcome;
+}
+

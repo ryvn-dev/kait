@@ -185,6 +185,12 @@ internal class RunRecordTables(tablePrefix: String, private val dialect: JdbcDia
                 ?: throw recordUnreadable(runId, "event $seq is not a JSON object")
             StoredRunEvent(seq, row.getLong(2), payload)
         }
+        // A hole before the last event is found when the events are replayed; here only the end can be missing.
+        val next = (stored.lastOrNull()?.seq ?: -1) + 1
+        if (next != head.nextSeq) {
+            val last = if (next == 0L) "missing" else "event ${next - 1}"
+            throw recordUnreadable(runId, "its next event would be ${head.nextSeq}, but its last stored one is $last")
+        }
         return head to stored
     }
 

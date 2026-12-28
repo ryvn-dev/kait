@@ -40,7 +40,9 @@ effect: a booking, a payment, a sent message.
 Without an agent, `store.runScope("booking-42") { }` opens a scope with
 the same steps, and `store.recordedWrite(...)` makes one write whose
 outcome comes back as a value
-([Record a write of your own code](guide/record-a-write.md)).
+([Record a write of your own code](guide/record-a-write.md)). A change
+in the database that holds the store's tables can be one commit with
+its record: [A step in your own transaction](#a-step-in-your-own-transaction).
 
 Open a store-backed run scope with a stable run id, then wrap each
 unit of work:
@@ -512,6 +514,29 @@ Without the first line the old version stays started, so the run cannot
 be finished and its record keeps asking you to reconcile it
 (`DurableReconcileTest`). Do this only when no tool, request or nested
 agent in the block writes anything.
+
+## A step in your own transaction
+
+`transactionStep` and `transactionStepIn` of `JdbcExecutionStore`
+write the record of a step in the transaction that makes the change,
+so a process that stops leaves both or neither. The step is never
+left started by a stop, and there is nothing to reconcile.
+[A change in your own database](guide/record-a-write.md#a-change-in-your-own-database)
+shows both, in plain JDBC and in Spring, with their rules.
+
+They are functions of the store and not of a run scope. Each takes a
+run id of its own, and that run holds this one step: with the run id
+of a scope that is open the change is not made.
+Called in the block of a `readStep` they are not refused, so do not
+do that. The rows are those of a finished run with one completed
+durable step, which `loadRun`, `runRecord` and `deleteFinishedRuns`
+treat as any other, and which a `durableStep` with the same ids and
+`boundTo` reads as its own.
+
+A deletion cannot come between a change and its record. It removes the
+rows of a run in one transaction, under the same lock that a step takes
+before it reads them. So a call that comes meanwhile waits, and then
+finds the whole record or none.
 
 ## Read steps
 

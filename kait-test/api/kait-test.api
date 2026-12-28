@@ -8,6 +8,7 @@ public final class dev/ryvn/kait/test/CountingSystem {
 	public static synthetic fun act$default (Ldev/ryvn/kait/test/CountingSystem;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun assertEffects (Ljava/lang/String;I)V
 	public final fun assertNoDuplicateEffects ()V
+	public final fun database (Ljavax/sql/DataSource;Ljava/lang/String;)Ljavax/sql/DataSource;
 	public final fun failNext (Ljava/lang/Throwable;Ljava/lang/String;)V
 	public static synthetic fun failNext$default (Ldev/ryvn/kait/test/CountingSystem;Ljava/lang/Throwable;Ljava/lang/String;ILjava/lang/Object;)V
 	public final fun find (Ljava/lang/String;)Ljava/lang/String;

@@ -29,6 +29,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
 import java.nio.file.Path
+import java.sql.SQLException
 import java.time.Clock
 import java.time.Instant
 import kotlin.time.Duration
@@ -68,7 +69,7 @@ internal class WriteHistory<A>(
     private val faults: List<PlannedFault>,
     private val clean: HistoryResult?,
     private val virtualTime: Boolean,
-) : StoreWatch, OutsideWatch {
+) : StoreWatch, OutsideWatch, CommitWatch {
     private class Over : Exception()
 
     /** A step of a run that was stored as started. */
@@ -699,6 +700,69 @@ internal class WriteHistory<A>(
         answer
     }
 
+    override val commits: CommitWatch get() = this
+
+    override fun checkAlive(): Unit = store.checkAlive()
+
+    override fun commit(keys: List<String>, carryOut: () -> Unit): Unit = synchronized(lock) {
+        store.checkAlive()
+        val at = arrive("commit")
+        if (misuse != null) store.stopNow("This history was given up")
+        val write = runningWrite()
+        val what = "the transaction with ${quoted(keys)}"
+        fun carriedOut() {
+            carryOut()
+            say("The application's database commits $what")
+            keys.forEach { rowTakesEffect(it, write) }
+        }
+        offer(at, FaultKind.Lost, FaultKind.Unsent, FaultKind.StopBefore, FaultKind.StopAfter)
+        when (faultAt(at, FaultKind.Lost, FaultKind.Unsent, FaultKind.StopBefore, FaultKind.StopAfter)) {
+            FaultKind.Lost -> {
+                carriedOut()
+                sayFault("The answer to the commit is lost: the application sees an SQLException")
+                throw SQLException("The connection dropped before the answer to the commit came.", "08007")
+            }
+            FaultKind.Unsent -> {
+                sayFault("The connection to the application's database breaks before $what is committed, which rolls it back: the application sees an SQLException")
+                throw SQLException("The connection dropped before the commit was sent.", "08006")
+            }
+            FaultKind.StopBefore -> {
+                stops("The process stops just before the application's database commits $what, which rolls it back")
+                store.stopNow("The process of this FaultyStore stopped before a commit in the application's database")
+            }
+            FaultKind.StopAfter -> {
+                carriedOut()
+                stops("The process stops right after that commit")
+                store.stopNow("The process of this FaultyStore stopped after a commit in the application's database")
+            }
+            else -> carriedOut()
+        }
+    }
+
+    /** A committed row with [key], made by [write] when a handler did it: no database drops the second one by its key. */
+    private fun rowTakesEffect(key: String, write: Write?) {
+        system.effect(key, "committed")
+        if (write == null) {
+            effectsOutsideWrites++
+        } else {
+            write.effects++
+            write.keys += key
+        }
+        made += Made(key, system.calls.size, steps.size, if (write == null) Origin(null, callName, callNumber) else Origin(write, write.run.place.call, write.run.callNumber))
+        val times = system.effects.count { it == key }
+        if (times > 1) {
+            breaks(
+                WriteRules.KEY_ONCE,
+                "a row with key \"$key\" was committed $times times" + if (write == null) "" else ", at last by $write",
+                "The change was made again after a commit that had gone through, which an exception or a stop hid. Record it in the same " +
+                    "transaction as the change, and look there first: transactionStep of kait-store-jdbc does both. A unique constraint on " +
+                    "the key refuses the second row too." + otherCallHint(),
+                rank = 0,
+            )
+        }
+        if (write?.end == "failed") failedButHappened(write)
+    }
+
     /** The write whose handler makes the outside call that comes now: one this call started and that has made none yet. */
     private fun runningWrite(): Write? {
         val here = writes.filter { it.callNumber == callNumber && it.end == null }
@@ -740,6 +804,7 @@ internal class WriteHistory<A>(
                     (if (key in askedTooEarly) TOO_EARLY else "The write was sent again although its first call may have gone through. Before a second " +
                         "attempt ask the outside system about the key, once the lease of the first is over.") +
                         (if (plan.keyLifetime == null) " If the real system drops a repeated key, say for how long: keyLifetime = 24.hours." else "") +
+                        (if (write == null) " If it is a row in the application's own database, which a rollback takes back, count it with system.database(...)." else "") +
                         otherCallHint()
                 },
                 rank = 0,

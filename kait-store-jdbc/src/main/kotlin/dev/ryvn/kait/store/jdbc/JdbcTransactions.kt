@@ -89,8 +89,8 @@ internal fun isMissingTable(failure: SQLException, dialect: JdbcDialect): Boolea
 /**
  * Runs store transactions on [dataSource]. A transaction that the database aborts because of another transaction
  * (PostgreSQL 40001 or 40P01, SQLite BUSY or LOCKED) is rolled back, its connection given back, and run again after
- * [contentionDelayMillis], store SQL only, at most [CONTENTION_ATTEMPTS] times in all; the caller's own code never
- * runs inside.
+ * [contentionDelayMillis], at most [CONTENTION_ATTEMPTS] times in all. What runs inside is store SQL only, but for the
+ * block of [transactionStep], which is made to run again.
  */
 @OptIn(ExperimentalKaitApi::class)
 internal class JdbcTransactions(private val dataSource: DataSource, private val dialect: JdbcDialect) {
@@ -163,6 +163,14 @@ internal class JdbcTransactions(private val dataSource: DataSource, private val 
             dataSource.connection.use(read)
         } catch (readFailure: SQLException) {
             failure.addSuppressed(readFailure)
+            null
+        }
+
+    /** Runs [read] on a connection of its own in auto-commit mode; null when that fails. */
+    fun <T> readOnOwn(read: (Connection) -> T): T? =
+        try {
+            dataSource.connection.use(read)
+        } catch (_: SQLException) {
             null
         }
 

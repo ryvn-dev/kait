@@ -89,6 +89,81 @@ The runs of writes that are not done yet are also in `store.listResumableRuns(..
 Keep finished runs as long as the same request can come again. Once `deleteFinishedRuns` removed a run, a repeated request
 finds no record, and its write is made again.
 
+## A change in your own database
+
+`recordedWrite` is for another system, so a stop between the write and its record leaves a question. When the write is a row
+of your own database, and the tables of a `JdbcExecutionStore` are in that database too, put both into one transaction. Then
+the row is there exactly when its record is, and there is no `find` and nothing to settle:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/OwnTransactionTest.kt#own-transaction -->
+```kotlin
+suspend fun credit(order: String, cents: Long): WriteOutcome<Int> =
+    store.transactionStep("credit-$order", "credit", boundTo = "$cents cents") { connection ->
+        connection.prepareStatement("INSERT INTO credits (order_id, cents) VALUES (?, ?)").use {
+            it.setString(1, order)
+            it.setLong(2, cents)
+            it.executeUpdate()
+        }
+    }
+```
+
+Kait opens the transaction, hands you its connection and commits. The outcomes are those above, and the run id and `boundTo`
+mean the same. A block that throws takes everything back and leaves no record, so the next call runs it again.
+
+Use `transactionStepIn` when the transaction is yours. Kait then writes the record on your connection, and never commits it or
+rolls it back:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/OwnTransactionTest.kt#callers-transaction -->
+```kotlin
+fun creditInYours(order: String, cents: Long): WriteOutcome<Int> = dataSource.connection.use { connection ->
+    connection.autoCommit = false
+    try {
+        val outcome = store.transactionStepIn(connection, "credit-$order", "credit", boundTo = "$cents cents") {
+            insertCredit(connection, order, cents)
+        }
+        connection.commit()
+        outcome
+    } catch (failure: Exception) {
+        connection.rollback()
+        throw failure
+    }
+}
+```
+
+In Spring the transaction of a `@Transactional` method is on the connection that `DataSourceUtils` returns:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/OwnTransactionTest.kt#spring -->
+```kotlin
+open class CreditService(private val dataSource: DataSource, private val jdbc: JdbcTemplate, private val store: JdbcExecutionStore) {
+    @Transactional(rollbackFor = [Exception::class]) // without it Spring commits after a checked exception
+    open fun credit(order: String, cents: Long): WriteOutcome<Int> {
+        val connection = DataSourceUtils.getConnection(dataSource) // the one this transaction is on
+        return store.transactionStepIn(connection, "credit-$order", "credit", boundTo = "$cents cents") {
+            jdbc.update("INSERT INTO credits (order_id, cents) VALUES (?, ?)", order, cents)
+        }
+    }
+}
+```
+
+Rules for both:
+
+- **One database.** The connection has to lead to the database, and the schema, that hold the store's tables. Call
+  `createSchema()` on the store at start-up: it is how the store knows its own tables from others with the same names. Another
+  database, missing tables, a connection in auto-commit mode and a read-only one are refused with KAIT-E257, before the block
+  runs.
+- **Only rows in the block.** A mail or a call to a bank is not taken back by a rollback. Use `recordedWrite` for those.
+- **The block can run again.** `transactionStep` repeats it, up to five times in all, when the database aborts the transaction
+  because of another one. `transactionStepIn` repeats nothing: run your whole transaction again.
+- **With `transactionStepIn`, roll back after any exception**, and believe `Done` only after your commit. A transaction that is
+  committed although the step threw can leave the step open, and later calls answer `Unknown`. Spring commits after a checked
+  exception, an `SQLException` among them, unless you say `rollbackFor`.
+- **Keep it short.** A second call of the same step waits until the first transaction ends.
+- **Keep the run** as long as the same request, or a turn that made the change, can come again. After `deleteFinishedRuns`
+  removed it, the change is made again.
+
+In a write tool, pass the key of the handler as the run id: `store.transactionStep(key, "credit", boundTo = ...)`. When a stop
+leaves the turn's own step started, `store.loadRun(key)` says whether the change happened: the run is there exactly when it did.
+
 ## Several steps in one run
 
 When one operation makes more than one write, open a run scope on the store. It has `durableStep`, `readStep` and
@@ -167,3 +242,28 @@ private fun WriteOutcome<String>.orThrow(): String = when (this) {
 [`verifyWrites`](verify.md) stops the application before and after each stored change, loses answers and repeats requests. A
 `find` that answers wrongly is one of the mistakes it finds. An outcome that is not known has to be reported, so the test
 throws on it.
+
+For a [change in your own database](#a-change-in-your-own-database) pass the application the data source that
+`system.database` returns. It counts a row when its transaction commits, so one that is rolled back is no write, and the
+search stops the process, breaks the connection and loses the answer at that commit:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/OwnTransactionTest.kt#verify-own -->
+```kotlin
+@Test
+fun `no credit is written twice`() = runBlocking {
+    lateinit var file: DataSource
+    verifyWrites(
+        createStore = { clock ->
+            file = newDatabase()
+            JdbcExecutionStore(file, JdbcDialect.Sqlite, clock = clock).also { it.createSchema() }
+        },
+        app = {
+            val counted = system.database(file, rows = "SELECT order_id FROM credits")
+            Credits(counted, JdbcExecutionStore(counted, JdbcDialect.Sqlite, clock = clock))
+        },
+    ) {
+        call("credit") { check(it.credit("42", cents = 1900) is WriteOutcome.Done) }
+        call("the same request again") { check(it.credit("42", cents = 1900) is WriteOutcome.Done) }
+    }
+}
+```

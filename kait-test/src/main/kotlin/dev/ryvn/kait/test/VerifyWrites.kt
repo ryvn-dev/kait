@@ -32,10 +32,11 @@ import kotlin.time.Duration
  * **What it tries.** First the scenario without a fault, which must succeed. Then every history with one fault: the
  * process stops before or after each stored change and starts again; the store is lost; an outside call loses its answer,
  * never arrives, takes effect after the caller was told it failed, or is never answered; the process stops during an
- * outside call; a question to the outside system fails; the clock passes a lease, an approval's expiry or [keyLifetime];
- * a caller repeats an answered call; a [FakeModel] asks once more for a write whose result it just got, and then goes on
- * with its script. Then histories with two of these. After the last call time passes, up to eight days:
- * `recover` runs and callers who got an exception try again.
+ * outside call; a question to the outside system fails; a commit in the application's own database
+ * ([CountingSystem.database]) fails, or loses its answer, or the process stops before or after it; the clock passes a lease,
+ * an approval's expiry or [keyLifetime]; a caller repeats an answered call; a [FakeModel] asks once more for a write whose
+ * result it just got, and then goes on with its script. Then histories with two of these. After the last call time passes, up
+ * to eight days: `recover` runs and callers who got an exception try again.
  *
  * **What it checks**, besides your own invariants:
  * - one idempotency key takes effect once;
@@ -242,6 +243,6 @@ public class WriteScenario<A> internal constructor() {
 
     private companion object {
         val nameForm = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N} _-]*")
-        val reserved = listOf("act", "find", "recover", "start-up") + StorePoint.entries.map { it.name }
+        val reserved = listOf("act", "commit", "find", "recover", "start-up") + StorePoint.entries.map { it.name }
     }
 }

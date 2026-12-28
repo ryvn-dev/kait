@@ -22,6 +22,8 @@ dokka = "2.3.1"
 mermaid = "12.3.0"
 koog = "1.4.0"
 opentelemetry = "1.69.1"
+# Only for the snippets of the docs; no published module depends on it.
+spring = "7.0.12"
 junit-jupiter = "5.10.1"
 junit-platform = "1.10.1"
 
@@ -52,6 +54,8 @@ langchain4j-core = { module = "dev.langchain4j:langchain4j-core", version.ref = 
 langchain4j-pgvector = { module = "dev.langchain4j:langchain4j-pgvector", version.ref = "langchain4j-pgvector" }
 pdfbox = { module = "org.apache.pdfbox:pdfbox", version.ref = "pdfbox" }
 postgresql = { module = "org.postgresql:postgresql", version.ref = "postgresql" }
+spring-context = { module = "org.springframework:spring-context", version.ref = "spring" }
+spring-jdbc = { module = "org.springframework:spring-jdbc", version.ref = "spring" }
 poi-ooxml = { module = "org.apache.poi:poi-ooxml", version.ref = "poi" }
 dokka-core = { module = "org.jetbrains.dokka:dokka-core", version.ref = "dokka" }
 dokka-base = { module = "org.jetbrains.dokka:dokka-base", version.ref = "dokka" }
