@@ -15,6 +15,9 @@ For a program that runs as it is, see [Approve a tool call before it runs](../re
 
 ## Start, decide, resume
 
+Each snippet on this page shows the imports that the ones above it do not. A later program may repeat them, so that it
+can be copied alone.
+
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/TurnShape.kt#turn-shape -->
 ```kotlin
 @file:OptIn(ExperimentalKaitApi::class)
@@ -159,6 +162,8 @@ turn pauses, keep its run id with its conversation, and look at it before you st
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/approval/NextMessage.kt#next-message -->
 ```kotlin
+import dev.ryvn.kait.pendingApprovals
+
 // waitingRun is the run id your application kept when the conversation's last turn paused, or null.
 if (waitingRun != null) {
     if (agent.pendingApprovals(waitingRun, owner).isNotEmpty()) return null // tell the user what still waits
