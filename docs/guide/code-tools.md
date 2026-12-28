@@ -116,8 +116,8 @@ file name over 97 bytes, or more bytes than `workSpace` is an error result, and 
 Without `onFile` you set nothing: each file of a program that succeeded is kept for the run with `toolFile`, as
 [Files](files.md) describes.
 
-- The result lists them in `result.files`, `agent.openFile(runId, id)` returns the bytes, and the model reads one line
-  for each beside the names the tool prints.
+- The result lists them in `result.files`, `agent.openFile(runId, id, owner)` returns the bytes, and the model reads
+  one line for each beside the names the tool prints.
 - The part's `id` is the file's `sha256`, and its name and media type are those of the `CodeFile`.
 - The agent's `maxFileBytes`, `maxFilesPerRun` and `maxFileBytesPerRun` hold beside the sandbox's 32 files and
   `workSpace`, the smaller of each pair: a file over one of them makes the call an error result that names the setting.

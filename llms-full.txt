@@ -599,7 +599,9 @@ experimental approval = requireApproval(principal, tenant,
 domainVersion, approvers, expiresIn, lease) and run the turn with
 agent.start(message, context, runId, conversationId, owner =
 TurnOwner(principal, tenant)) (owner required, KAIT-E222, and taken
-from the authenticated session: Kait authenticates no one): it returns
+from the authenticated session: Kait authenticates no one; start,
+streamTurn and openFile have no default for it, and owner = null, for a
+turn that belongs to no one, lets anyone with the run id resume it): it returns
 Turn.Completed, or Turn.AwaitingApproval with every approval the step
 waits for (reads of the step ran, no write did); agent.resume(runId,
 context, owner, ApprovalDecision.approve(id, by) or ApprovalDecision.reject(id,

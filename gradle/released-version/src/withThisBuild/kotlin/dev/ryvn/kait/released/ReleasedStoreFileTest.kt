@@ -51,6 +51,6 @@ class ReleasedStoreFileTest {
 
         val result = agent.invoke("Chart the sales")
 
-        assertContentEquals(chart, agent.openFile(result.runId, result.files.single().id)!!.use { it.readBytes() })
+        assertContentEquals(chart, agent.openFile(result.runId, result.files.single().id, owner = null)!!.use { it.readBytes() })
     }
 }

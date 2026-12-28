@@ -106,7 +106,7 @@ class WriteThatRunsAnAgentTest {
 
         assertUnknown(finished)
         assertTrue("'charge'" in finished.result && "charge:order-7" in finished.result, finished.result)
-        val thrown = runCatching { settling(saved = store) { inner.invoke("Bill").text }.start("Settle", "r1") }.exceptionOrNull()
+        val thrown = runCatching { settling(saved = store) { inner.invoke("Bill").text }.start("Settle", "r1", owner = null) }.exceptionOrNull()
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, assertIs<ExecutionConflictException>(thrown).reason)
         assertEquals(StepKey("tool-call:0:0", 0), store.loadRun("r1")!!.outcomeUnknown.single().step)
     }

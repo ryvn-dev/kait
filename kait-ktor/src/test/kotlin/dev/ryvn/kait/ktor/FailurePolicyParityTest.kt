@@ -100,7 +100,7 @@ class FailurePolicyParityTest {
             maxRetries = 0
             executionStore = store
         }
-        runCatching { agent.start("go", runId = "parity") }
+        runCatching { agent.start("go", runId = "parity", owner = null) }
         return store.finishes.get() == 0
     }
 
@@ -112,7 +112,7 @@ class FailurePolicyParityTest {
             maxRetries = 0
             executionStore = store
         }
-        runCatching { agent.start("go", runId = "parity") }
+        runCatching { agent.start("go", runId = "parity", owner = null) }
         return store.runRecord("parity").getValue("summary").jsonObject.getValue("next").jsonPrimitive.content
     }
 

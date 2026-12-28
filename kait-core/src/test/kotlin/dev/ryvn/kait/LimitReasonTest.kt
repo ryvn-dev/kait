@@ -53,7 +53,7 @@ class LimitReasonTest {
         for ((names, limit) in limits(why)) {
             val store = InMemoryExecutionStore()
             val agent = agent(limit, store)
-            val stopped = assertIs<KaitException>(assertFails { agent.start("go", "r1") })
+            val stopped = assertIs<KaitException>(assertFails { agent.start("go", "r1", owner = null) })
             assertEquals(RunOutcome.BudgetExceeded, stopped.outcome)
             assertTrue(stopped.message!!.endsWith(". The limit says: $why"), stopped.message)
             for (manifest in listOf(agent.manifest(), store.runConfigurations("r1").single()!!)) {
@@ -69,7 +69,7 @@ class LimitReasonTest {
             budgetMiddleware(maxTokens = 20, maxCost = 15.0, pricing = prices),
             budgetMiddleware(maxTokens = 20L, key = { "tokens/acme" }),
         )
-        suspend fun message(limit: AgentMiddleware<Unit>) = assertFails { agent(limit, InMemoryExecutionStore()).start("go", "r1") }.message!!
+        suspend fun message(limit: AgentMiddleware<Unit>) = assertFails { agent(limit, InMemoryExecutionStore()).start("go", "r1", owner = null) }.message!!
         for ((index, plain) in without.withIndex()) {
             for (because in listOf(null, " ")) {
                 val limit = limits(because).values.elementAt(index)

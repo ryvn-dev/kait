@@ -153,7 +153,7 @@ class ProviderRetryAfterTest {
             }
             executionStore = store
         }
-        agent.start("go", Unit, runId)
+        agent.start("go", Unit, runId, owner = null)
         val events = store.runRecord(runId)["events"]!!.jsonArray.map { it.jsonObject }
         return events.single { it["kind"]!!.jsonPrimitive.content == "retry.scheduled" }["source"]!!.jsonPrimitive.content
     }

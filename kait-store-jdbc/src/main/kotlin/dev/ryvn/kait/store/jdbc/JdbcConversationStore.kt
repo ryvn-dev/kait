@@ -27,7 +27,8 @@ public enum class JdbcDialect {
  * [ConversationStore] in one SQL table, a high-water table (`<tableName>_hwm`) and a schema marker
  * (`<tableName>_schema`) over plain JDBC. Each save is one transaction: it locks the conversation's high-water row,
  * compares the stored version with the expected one and writes the high-water version plus one to both tables, so a
- * conversation deleted with SQL and saved again continues from its last version and an earlier version never matches.
+ * conversation deleted, by [deleteConversation] or with SQL, and saved again continues from its last version and an
+ * earlier version never matches.
  * A save the database aborts for contention (PostgreSQL 40001 or 40P01, SQLite BUSY or LOCKED) is run again, store
  * SQL only, after a short, growing, jittered wait, at most five times in all, and then throws KAIT-E124. Blocking calls run on [dispatcher] (default
  * [Dispatchers.IO]); call [createSchema] at start-up; an invalid [tableName] throws [IllegalArgumentException].
@@ -144,6 +145,8 @@ public class JdbcConversationStore(
     private val selectHighSql =
         "SELECT high FROM $highWater WHERE conversation_id = ?" + if (dialect == JdbcDialect.PostgreSql) " FOR UPDATE" else ""
     private val raiseSql = "UPDATE $highWater SET high = ? WHERE conversation_id = ? AND high = ?"
+    private val lockHighSql = "UPDATE $highWater SET high = high WHERE conversation_id = ?"
+    private val deleteSql = "DELETE FROM $tableName WHERE conversation_id = ?"
     private val unmatchedVersionsSql =
         "SELECT count(*) FROM $tableName c LEFT JOIN $highWater h ON h.conversation_id = c.conversation_id " +
             "WHERE h.high IS NULL OR h.high <> c.version"
@@ -267,6 +270,31 @@ public class JdbcConversationStore(
         }
     }
 
+    /**
+     * Deletes the messages of [conversationId]; without such a conversation it changes nothing and throws nothing. The id
+     * stays in the high-water table with its last version, so make ids opaque: no name or address of a person. A run that
+     * loaded the conversation before cannot bring it back, also not once it was started anew: its save throws KAIT-E124.
+     * A run that loads after the delete, or loaded before the first save, starts it anew, above the last version. A turn
+     * keeps messages in the execution store too, until [JdbcExecutionStore.deleteFinishedRuns] deletes its run. A
+     * high-water row that does not match the stored version throws KAIT-E227 and nothing is deleted. Other failures throw
+     * the driver's [SQLException].
+     */
+    public suspend fun deleteConversation(conversationId: String) {
+        withContext(dispatcher) {
+            transactions.run(waitsForWriters = true) { connection ->
+                connection.update(lockHighSql, conversationId)
+                val stored = storedVersion(connection, conversationId)
+                if (stored != VersionedConversation.NO_VERSION) {
+                    val high = connection.query(selectHighSql, conversationId)
+                    if (high != stored) {
+                        throw untrustedVersion(conversationId, stored, high, "could hand out a version of it twice after a delete, and nothing was deleted")
+                    }
+                    connection.update(deleteSql, conversationId)
+                }
+            }
+        }
+    }
+
     /** The rule the in-memory stores trim by. */
     private fun newest(messages: List<Message>): List<Message> =
         messages.takeLast(maxMessages).dropWhile { it is Message.ToolOutput }
@@ -359,7 +387,12 @@ public class JdbcConversationStore(
             "below its conversation's last version.",
     )
 
-    private fun untrustedVersion(conversationId: String, stored: Long, high: Long?): KaitConfigurationException {
+    private fun untrustedVersion(
+        conversationId: String,
+        stored: Long,
+        high: Long?,
+        consequence: String = "cannot give it a version no earlier save had, and nothing was saved",
+    ): KaitConfigurationException {
         val state = if (stored == VersionedConversation.NO_VERSION) "is not stored" else "is stored at version $stored"
         val fix = if (high == Long.MAX_VALUE) {
             "It has used every version: save it under another conversation id."
@@ -370,7 +403,7 @@ public class JdbcConversationStore(
         return KaitConfigurationException(
             "KAIT-E227",
             "Conversation '$conversationId' $state, but its row in $highWater records version $high, so this store " +
-                "cannot give it a version no earlier save had, and nothing was saved. $fix",
+                "$consequence. $fix",
         )
     }
 }

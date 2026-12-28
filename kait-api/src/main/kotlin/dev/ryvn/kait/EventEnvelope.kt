@@ -60,7 +60,8 @@ public fun encodeAgentEvent(event: AgentEvent): JsonObject = buildJsonObject {
 /**
  * Experimental: decodes an event envelope written by [encodeAgentEvent].
  * Schema version 1 payloads, which carry no envelope fields, decode with
- * empty run and event ids and sequence 0.
+ * empty run and event ids and sequence 0. A tool outcome this version does not
+ * know, as a later one may write, decodes as [ToolCallOutcome.Unknown].
  */
 @ExperimentalKaitApi
 public fun decodeAgentEvent(envelope: JsonObject): AgentEvent {
@@ -90,9 +91,10 @@ public fun decodeAgentEvent(envelope: JsonObject): AgentEvent {
                 text("name"),
                 text("result"),
                 isError,
-                envelope["outcome"]?.jsonPrimitive?.contentOrNull
-                    ?.let { name -> ToolCallOutcome.entries.firstOrNull { it.name == name } }
-                    ?: if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed,
+                when (val name = envelope["outcome"]?.jsonPrimitive?.contentOrNull) {
+                    null -> if (isError) ToolCallOutcome.Failed else ToolCallOutcome.Completed
+                    else -> ToolCallOutcome.entries.firstOrNull { it.name == name } ?: ToolCallOutcome.Unknown
+                },
             )
         }
         "custom" -> AgentEvent.Custom(

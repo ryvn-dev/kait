@@ -386,8 +386,9 @@ public class AnswerRejectedException(
  *
  * - Misuse during a run: KAIT-E118 (blank idempotency key), E119 (a call changed after the gate), E120 (a handler
  *   called twice), E122 (reask misuse), E125 (`callModel` or a run scope port outside its run), E134 (an admitted call
- *   executed twice), E146 (a write in the block of a read step), E215 (an operation id reused for a different call),
- *   E218 (a `WriteRepeat.NewWrite` tool called outside a durable step of a scope with a store).
+ *   executed twice), E146 (a write in the block of a read step), E149 (an agent asked for a conversation by code of its own
+ *   run that holds it), E215 (an operation id reused for a different call), E218 (a `WriteRepeat.NewWrite` tool called
+ *   outside a durable step of a scope with a store).
  * - Durable and read steps: E132 (a recorded result that cannot be read, or a result that cannot be encoded), E133 (a
  *   record bound to other input than the call's `boundTo`, or of another kind of step), E254 (a turn step in the block
  *   of a durable step), E255 (the turn of a turn step continued or ended without that step).

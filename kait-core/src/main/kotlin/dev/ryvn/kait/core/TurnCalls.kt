@@ -29,6 +29,8 @@ internal class TurnCalls<C>(
     private val toolsByName: Map<String, Tool>,
     private val turnApprovals: TurnApprovals,
     private val children: Map<String, LoopAgent<C>> = emptyMap(),
+    /** KAIT-E149 when the caller runs inside a run that holds this conversation. */
+    private val requireNotHeld: suspend (conversationId: String?) -> Unit,
     private val configuration: () -> AgentConfiguration,
 ) {
     private val delegates: Boolean get() = children.isNotEmpty()
@@ -62,7 +64,7 @@ internal class TurnCalls<C>(
     }
 
     /** Checks that a new turn [runId] may start, before anything is written or leased, and returns its store. */
-    fun checkStart(conversationId: String?, runId: String, owner: TurnOwner?, call: String): ExecutionStore {
+    suspend fun checkStart(conversationId: String?, runId: String, owner: TurnOwner?, call: String): ExecutionStore {
         require(runId.isNotBlank()) {
             "$call needs a non-blank runId: pass a stable id for the turn, such as one derived from the request, to resume it by."
         }
@@ -86,6 +88,7 @@ internal class TurnCalls<C>(
                     "conversationId = null for a stateless run.",
             )
         }
+        requireNotHeld(conversationId)
         return store
     }
 
@@ -151,6 +154,7 @@ internal class TurnCalls<C>(
         val current = requireSameHistory(checkpointer, runId, checkpoint)
         requireSettledBindings(toolsByName, runId, checkpoint, context, stored)
         requireSameChildren(store, runId, checkpoint, owner, context)
+        requireNotHeld(checkpoint.conversationId())
         val rejections = turnApprovals.decide(store, runId, decisions)
         return TurnSession(
             durable, current.withRecordedEnds(stored), owner, configuration().hash, rejections, decoded.lineage,
@@ -188,8 +192,12 @@ internal class TurnCalls<C>(
 }
 
 /** The message and conversation the turn of [this] session was started with. */
-internal fun TurnSession.restoredInput(): Pair<String, String?> = when (val checkpoint = restored) {
-    is TurnCheckpoint.Started -> checkpoint.message to checkpoint.conversationId
-    is TurnCheckpoint.Progressed -> "" to checkpoint.progress.conversationId
-    null -> throw IllegalStateException("A resumed turn has the checkpoint it was resumed from.")
+internal fun TurnSession.restoredInput(): Pair<String, String?> {
+    val checkpoint = restored ?: throw IllegalStateException("A resumed turn has the checkpoint it was resumed from.")
+    return ((checkpoint as? TurnCheckpoint.Started)?.message ?: "") to checkpoint.conversationId()
+}
+
+private fun TurnCheckpoint.conversationId(): String? = when (this) {
+    is TurnCheckpoint.Started -> conversationId
+    is TurnCheckpoint.Progressed -> progress.conversationId
 }

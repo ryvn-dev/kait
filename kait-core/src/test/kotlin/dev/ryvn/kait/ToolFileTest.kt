@@ -68,7 +68,7 @@ class ToolFileTest {
 
         val chart = result.files.single()
         assertEquals(FileContentPart(sha(png), png.size.toLong(), "image/png", "chart.png", result.runId), chart)
-        assertContentEquals(png, agent.openFile(result.runId, chart.id)!!.use { it.readBytes() })
+        assertContentEquals(png, agent.openFile(result.runId, chart.id, owner = null)!!.use { it.readBytes() })
         val sent = outputs(script.requests.last()).single()
         assertEquals("A chart of sales by month.\n\n[file chart.png, image/png, ${png.size} bytes]", sent.text)
         assertEquals(listOf<ContentPart>(chart), sent.parts)
@@ -338,8 +338,8 @@ class ToolFileTest {
         val second = agent.invoke("Chart b", alice)
 
         assertEquals(ToolCallOutcome.Completed, second.toolCalls.single().outcome, "the finished run's file did not make room: ${second.toolCalls.single().content}")
-        assertNull(agent.openFile(first.runId, first.files.single().id))
-        assertNotNull(agent.openFile(second.runId, second.files.single().id)).close()
+        assertNull(agent.openFile(first.runId, first.files.single().id, owner = null))
+        assertNotNull(agent.openFile(second.runId, second.files.single().id, owner = null)).close()
     }
 
     @Test
@@ -368,7 +368,7 @@ class ToolFileTest {
         val agent = agent(script, store) { ToolContent("chart").withParts(listOf(toolFile(png))) }
         val chart = assertIs<Turn.Completed>(agent.start("Chart the sales", alice, "r1", owner = aliceOwner)).result.files.single()
 
-        val refused = assertFailsWith<KaitConfigurationException> { agent.openFile("r1", chart.id) }
+        val refused = assertFailsWith<KaitConfigurationException> { agent.openFile("r1", chart.id, owner = null) }
 
         assertEquals("KAIT-E222", refused.code)
         assertTrue("owner" in refused.message!!)
@@ -379,10 +379,10 @@ class ToolFileTest {
         val script = TurnScript(calls(draw("c1")), ModelResponse(Message.Assistant("done")), calls(draw("c2")))
         val agent = agent(script, store) { ToolContent("chart").withParts(listOf(toolFile(png))) }
         val invoked = agent.invoke("Chart the sales", alice)
-        val turn = assertIs<Turn.Completed>(agent.start("Chart the sales", alice, "r2")).result
+        val turn = assertIs<Turn.Completed>(agent.start("Chart the sales", alice, "r2", owner = null)).result
 
-        assertContentEquals(png, agent.openFile(invoked.runId, invoked.files.single().id)!!.use { it.readBytes() })
-        assertContentEquals(png, agent.openFile("r2", turn.files.single().id)!!.use { it.readBytes() })
+        assertContentEquals(png, agent.openFile(invoked.runId, invoked.files.single().id, owner = null)!!.use { it.readBytes() })
+        assertContentEquals(png, agent.openFile("r2", turn.files.single().id, owner = null)!!.use { it.readBytes() })
         assertNull(agent.openFile(invoked.runId, invoked.files.single().id, aliceOwner), "a run that names no owner is nobody's")
     }
 

@@ -223,7 +223,7 @@ internal class PayoutsApprovedTwice(private val store: ExecutionStore, private v
                     idempotencyKey = { payout, _ -> "pay-${payout.id}" },
                 ) { _, _, key -> system.act(key, "paid") }
             }
-        }.start("Pay $id.", runId = attempt)
+        }.start("Pay $id.", runId = attempt, owner = null)
         return "paid"
     }
 

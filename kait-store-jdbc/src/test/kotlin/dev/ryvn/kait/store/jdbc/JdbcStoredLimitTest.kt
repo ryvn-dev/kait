@@ -141,7 +141,7 @@ abstract class JdbcStoredLimitTest {
                     async {
                         val order = "$round-$process"
                         agent(MeetingStore(store(MAIN), arrived, together, arrivals = 2), refund(order, 60), key = "round-$round")
-                            .start("Refund it", Unit, "run-$order")
+                            .start("Refund it", Unit, "run-$order", owner = null)
                     }
                 }.map { it.await() }
             }
@@ -157,11 +157,11 @@ abstract class JdbcStoredLimitTest {
     fun `an unknown outcome keeps its hold for every process until a person reconciles it either way`(): Unit = runBlocking {
         for ((order, worker) in listOf("a" to store(MAIN), "b" to anHourAgo())) {
             assertFailsWith<ExecutionConflictException> {
-                agent(worker, refund(order, 40), pay = { throw IOException("the connection broke") }).start("Refund it", Unit, "run-$order")
+                agent(worker, refund(order, 40), pay = { throw IOException("the connection broke") }).start("Refund it", Unit, "run-$order", owner = null)
             }
         }
         assertEquals(LimitTotal(used = 0, held = 80), store(MAIN).limitTotal("refund-cents"))
-        val refused = assertIs<Turn.Completed>(agent(store(MAIN), refund("c", 40)).start("Refund it", Unit, "run-c"))
+        val refused = assertIs<Turn.Completed>(agent(store(MAIN), refund("c", 40)).start("Refund it", Unit, "run-c", owner = null))
         assertEquals(ToolCallOutcome.Rejected, refused.result.toolCalls.single().outcome)
 
         store(MAIN).reconcileCompleted("run-a", StepKey("tool-call:0:0", 0), "refunded")
@@ -169,7 +169,7 @@ abstract class JdbcStoredLimitTest {
         store(MAIN).reconcileFailed("run-b", StepKey("tool-call:0:0", 0), "not refunded")
         assertEquals(LimitTotal(used = 40, held = 0), store(MAIN).limitTotal("refund-cents"))
 
-        agent(store(MAIN), refund("d", 40)).start("Refund it", Unit, "run-d")
+        agent(store(MAIN), refund("d", 40)).start("Refund it", Unit, "run-d", owner = null)
         assertEquals(listOf("refund:d"), ran)
         assertEquals(LimitTotal(used = 80, held = 0), store(MAIN).limitTotal("refund-cents"))
     }
@@ -204,7 +204,7 @@ abstract class JdbcStoredLimitTest {
                     other = agent(store(MAIN), two, key = case, asks = true).start("Refund them", Unit, "two-$case", owner = owner)
                     counted += total()
                     throw IOException("the connection broke")
-                }).start("Refund it", Unit, "one-$case")
+                }).start("Refund it", Unit, "one-$case", owner = null)
             }
             assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason, case)
             counted += total()
@@ -250,7 +250,7 @@ abstract class JdbcStoredLimitTest {
         }
         val points = CrashTest.atEveryPoint(
             createStore = { clock -> store("${CRASHES}${tables.incrementAndGet()}", clock).also { it.createSchema(); opened = it } },
-            run = { agent(store, *replies, pay = { key -> system.act(key, "refunded") }).start("Refund them", Unit, "r1") },
+            run = { agent(store, *replies, pay = { key -> system.act(key, "refunded") }).start("Refund them", Unit, "r1", owner = null) },
             restart = {
                 checkCount("after the crash", system.effects)
                 recover(replies)
@@ -271,7 +271,7 @@ abstract class JdbcStoredLimitTest {
         while (true) {
             val again = agent(store, *replies, pay = { key -> system.act(key, "refunded") })
             try {
-                return if (store.loadRun("r1") == null) again.start("Refund them", Unit, "r1") else again.resume("r1", Unit, owner = null)
+                return if (store.loadRun("r1") == null) again.start("Refund them", Unit, "r1", owner = null) else again.resume("r1", Unit, owner = null)
             } catch (e: ExecutionConflictException) {
                 val step = e.step.takeIf { e.reason == ExecutionConflictReason.StepOutcomeUnknown } ?: throw e
                 val order = if (step.id == "tool-call:1:0") "d" else "abc"[step.id.last().digitToInt()].toString()

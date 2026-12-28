@@ -158,7 +158,7 @@ class VerifyWritesRulesTest {
         suspend fun ask(): String {
             val request = open ?: "r${requests.size + 1}".also { requests += it; open = it }
             try {
-                if (store.loadRun(request) == null) agent(request).start("Change.", runId = request) else agent(request).resume(request, owner = null)
+                if (store.loadRun(request) == null) agent(request).start("Change.", runId = request, owner = null) else agent(request).resume(request, owner = null)
             } catch (e: Exception) {
                 open = null
                 throw e

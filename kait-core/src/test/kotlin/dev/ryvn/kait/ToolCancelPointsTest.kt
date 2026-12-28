@@ -204,7 +204,7 @@ class ToolCancelPointsTest {
             }
         }
 
-        val seen = cut("lease") { agent.start("go", runId = "cut-lease") }
+        val seen = cut("lease") { agent.start("go", runId = "cut-lease", owner = null) }
         val stored = store.loadRun("cut-lease")!!
 
         assertEquals(AT_LEASE, seen + "\nrun ${stored.run.status}, step ${stored.stepRecord(StepKey("tool-call:0:0", 0))?.let { it::class.simpleName }}")

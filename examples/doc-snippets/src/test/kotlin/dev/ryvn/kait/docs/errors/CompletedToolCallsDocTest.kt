@@ -76,7 +76,7 @@ class CompletedToolCallsDocTest {
                 ) { _, _, _ -> "refunded" }
             }
         }
-        agent.start("Refund order 7", runId = "r1")
+        agent.start("Refund order 7", runId = "r1", owner = null)
 
         assertEquals(listOf(ToolCallOutcome.Completed), whatHappenedTo(store, "refund:7"))
         assertEquals(emptyList(), whatHappenedTo(store, "refund:8"))

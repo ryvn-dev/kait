@@ -65,7 +65,7 @@ suspend fun download(agent: SimpleAgent, response: OutputStream) {
     val result = agent.invoke("Chart the sales by month")
     // region read
     val chart = result.files.single() // 2: what the run made
-    agent.openFile(result.runId, chart.id)?.use { it.copyTo(response) } // 3: the bytes, or null
+    agent.openFile(result.runId, chart.id, owner = null)?.use { it.copyTo(response) } // 3: the bytes, or null
     // endregion
 }
 

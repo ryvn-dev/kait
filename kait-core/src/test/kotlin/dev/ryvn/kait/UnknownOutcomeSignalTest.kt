@@ -67,7 +67,7 @@ class UnknownOutcomeSignalTest {
 
     @Test
     fun `the turn that made the call says at once that it may still be in flight`() = runBlocking {
-        val conflict = assertFailsWith<ExecutionConflictException> { agent().start("Pay", Unit, "r1") }
+        val conflict = assertFailsWith<ExecutionConflictException> { agent().start("Pay", Unit, "r1", owner = null) }
 
         assertUnknown(conflict)
         assertTrue(conflict.startedHere)
@@ -78,7 +78,7 @@ class UnknownOutcomeSignalTest {
 
     @Test
     fun `another process gets the lease end, and after it no word of a call in flight`() = runBlocking {
-        assertFailsWith<ExecutionConflictException> { agent().start("Pay", Unit, "r1") }
+        assertFailsWith<ExecutionConflictException> { agent().start("Pay", Unit, "r1", owner = null) }
         val leaseUntil = recordedLease()
 
         val running = assertFailsWith<ExecutionConflictException> { agent().resume("r1", Unit, owner = null) }
@@ -98,7 +98,7 @@ class UnknownOutcomeSignalTest {
 
     @Test
     fun `a run that is not finished over a started step names the lease that may still be live`() = runBlocking {
-        assertFailsWith<ExecutionConflictException> { agent().start("Pay", Unit, "r1") }
+        assertFailsWith<ExecutionConflictException> { agent().start("Pay", Unit, "r1", owner = null) }
 
         val conflict = assertFailsWith<ExecutionConflictException> { store.finishRun("r1") }
 

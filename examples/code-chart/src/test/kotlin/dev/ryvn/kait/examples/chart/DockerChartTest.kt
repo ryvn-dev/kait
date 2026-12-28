@@ -27,7 +27,7 @@ internal class DockerChartTest {
         val (answer, opened) = chartSandbox(directory.resolve("results")).use { sandbox ->
             val agent = chartAgent(model, sandbox, sampleSheet(directory))
             val answer = agent.invoke("Chart the sales of each region.")
-            answer to answer.files.map { file -> agent.openFile(answer.runId, file.id)!!.use { it.readBytes() } }
+            answer to answer.files.map { file -> agent.openFile(answer.runId, file.id, owner = null)!!.use { it.readBytes() } }
         }
 
         // Holds the end of the program's stderr when it failed, so a missing /dev/shm or a refused exec shows here.

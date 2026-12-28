@@ -201,7 +201,8 @@ store does not have and a run started for another owner both throw
 and the same message, before anything is read from the run, recorded
 or run.
 
-A turn of an agent without such a tool may start with no owner, and then
+The parameter has no default, so a turn without an owner says so. A turn
+of an agent without such a tool may start with `owner = null`, and then
 has no owner check: anyone who can call `resume` with its run id goes on
 with it and gets the results it recorded. Pass an owner for every turn
 whose run id a user can name.

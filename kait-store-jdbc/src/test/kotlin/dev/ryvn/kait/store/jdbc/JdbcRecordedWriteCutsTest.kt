@@ -182,7 +182,7 @@ abstract class JdbcRecordedWriteCutsTest {
 
     private suspend fun dieAt(cut: Cut, runId: String, withHistory: Boolean = true) {
         val died = runCatching {
-            agent(DyingStore(executions(), cut), withHistory).start("Refund order 7", Unit, runId, conversationId = if (withHistory) "conversation-$runId" else null)
+            agent(DyingStore(executions(), cut), withHistory).start("Refund order 7", Unit, runId, conversationId = if (withHistory) "conversation-$runId" else null, owner = null)
         }.exceptionOrNull()
         assertIs<ProcessDied>(died, "the first process died at $cut")
     }

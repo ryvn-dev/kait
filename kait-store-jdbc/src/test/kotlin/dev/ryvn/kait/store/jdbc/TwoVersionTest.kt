@@ -645,7 +645,7 @@ abstract class TwoVersionTest {
             tools { readTool<Price>("look_up", "Looks up a price") { "900" } }
             middleware { wrapModelCall { request, next -> next(request.withTools(emptyList())) } }
         }
-        narrowed.start("Hello", runId = "narrowed")
+        narrowed.start("Hello", runId = "narrowed", owner = null)
         assertRecordRefused("narrowed")
         assertEquals(listOf<JsonObject?>(narrowed.manifest()), store.runConfigurations("narrowed"))
         val started = store.runRecord("narrowed").getValue("events").jsonArray.map { it.jsonObject }.single { it.text("kind") == "model.started" }

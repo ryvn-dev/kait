@@ -90,10 +90,10 @@ public object CrashTest {
      * ```
      * CrashTest.atEveryPoint(
      *     createStore = { clock -> InMemoryExecutionStore(clock = clock) },
-     *     run = { bookingAgent(store, system).start("Book a room", runId = "r1") },
+     *     run = { bookingAgent(store, system).start("Book a room", runId = "r1", owner = null) },
      *     restart = {
      *         val agent = bookingAgent(store, system)
-     *         if (store.loadRun("r1") == null) agent.start("Book a room", runId = "r1") else agent.resume("r1", owner = null)
+     *         if (store.loadRun("r1") == null) agent.start("Book a room", runId = "r1", owner = null) else agent.resume("r1", owner = null)
      *     },
      * ) { crash ->
      *     crash.system.assertNoDuplicateEffects()
