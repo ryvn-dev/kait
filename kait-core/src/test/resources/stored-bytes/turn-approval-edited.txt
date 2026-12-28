@@ -52,6 +52,7 @@ appendRunEvent r1 <id 15> {"v":1,"kind":"tool.proposed","data":{"call":"<id 16>"
 appendRunEvent r1 <id 18> {"v":1,"kind":"tool.moved","data":{"call":"<id 16>","traversal":"<id 17>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
 loadRun r1 -> Waiting version 6, steps [], approvals [Approved]
 now -> 2020-01-05T10:00:00Z
+now -> 2020-01-05T10:00:00Z
 loadRun r1 -> Waiting version 6, steps [], approvals [Approved]
 saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"calls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund"],"results":{},"declarations":["sha256:2ce0dc8561b775b7b1b5010f2dbbee1fd401a355c92986924e8cddd3572776bd"],"bindings":{"0":{"runId":"r1","stepId":"tool-call:0:0","stepVersion":0,"toolName":"book_after_approval","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","principal":"sam","tenant":"acme","domainVersion":"rates@1"}},"link":null,"unasked":[],"writeCalls":[0]} at 6 -> 7
 loadRun r1 -> Running version 7, steps [], approvals [Approved]
@@ -61,6 +62,7 @@ loadRun r1 -> Running version 7, steps [], approvals [Approved]
 appendRunEvent r1 <id 19> {"v":1,"kind":"tool.proposed","data":{"call":"<id 20>","traversal":"<id 21>","write":true,"ownStep":true,"step":0,"index":0},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
 appendRunEvent r1 <id 22> {"v":1,"kind":"tool.moved","data":{"call":"<id 20>","traversal":"<id 21>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
 loadRun r1 -> Running version 7, steps [], approvals [Approved]
+now -> 2020-01-05T10:00:00Z
 now -> 2020-01-05T10:00:00Z
 appendRunEvent r1 <id 23> {"v":1,"kind":"tool.moved","data":{"call":"<id 20>","traversal":"<id 21>","from":"AwaitingApproval","event":"ApprovalEdited","to":"Authorized"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
 now -> 2020-01-05T10:00:00Z

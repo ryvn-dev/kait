@@ -427,7 +427,9 @@ internal class ApprovalCalls(
                     "for it again if it is still wanted.",
             )
         }
-        val now = state.store.now()
+        var now = state.store.now()
+        val accepted = approval != null && approval.permits(binding, now) && accepts(approvers, approval)
+        if (accepted && approvers != null) now = state.store.now() // the rule may have taken a while
         val edit = approval?.takeIf {
             it.editedArguments != null && it.binding == requested && it.state == ApprovalState.Approved &&
                 now.isBefore(it.expiresAt)
@@ -449,7 +451,7 @@ internal class ApprovalCalls(
                     "the call act for another principal, tenant or domain version than the one approved, so it did " +
                     "not run. Ask for it again if it is still wanted.",
             )
-            approval != null && approval.permits(binding, now) && accepts(approvers, approval) -> Decision.Run(approval)
+            accepted && approval.permits(binding, now) -> Decision.Run(approval)
             expireUsed && approval != null && approval.binding == requested && !now.isBefore(approval.expiresAt) -> Decision.Settled(
                 expire(state, stored, step, requested.toolName, callId, approval.approvalId), OperationEvent.ApprovalExpired,
             )
@@ -518,7 +520,8 @@ internal class ApprovalCalls(
      * Records that the call is executing, at the point its handler is called, and returns the lease its handler runs
      * under, or null when the start was refused for a limit. Starting the step from the version this scope loaded is the
      * one write that uses the approval: of two processes that both found it valid, only one start succeeds. The approval
-     * is checked again here, at the store's time, since time passed while the middleware ran.
+     * is checked again here, since time passed while the middleware ran: the rule is asked first, and the store's time is
+     * read after it, so that an approval that expired while the rule was asked is not used.
      */
     private suspend fun start(
         state: DurableRunState,
@@ -532,13 +535,14 @@ internal class ApprovalCalls(
     ): LeaseDeadline? {
         state.loadOrCreate()
         state.recorder?.useConfiguration()
+        val accepted = accepts(approvers, approval)
         val now = state.store.now()
         if (!approval.permits(binding, now)) {
             throw ExecutionConflictException(
                 state.runId, ExecutionConflictReason.ApprovalExpired, step = step, approvalId = approval.approvalId,
             )
         }
-        if (!accepts(approvers, approval)) {
+        if (!accepted) {
             throw ExecutionConflictException(
                 state.runId, ExecutionConflictReason.ApproverRefused, step = step, approvalId = approval.approvalId,
             )

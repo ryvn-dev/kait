@@ -92,6 +92,7 @@ appendRunEvent r1 <id 36> {"v":1,"kind":"tool.proposed","data":{"call":"<id 37>"
 appendRunEvent r1 <id 39> {"v":1,"kind":"tool.moved","data":{"call":"<id 37>","traversal":"<id 38>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:tool-call:1:0@0"}} -> recorded
 loadRun r1 -> Waiting version 9, steps [], approvals [Approved]
 now -> 2020-01-05T10:00:00Z
+now -> 2020-01-05T10:00:00Z
 loadRun r1 -> Waiting version 9, steps [], approvals [Approved]
 saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"find_hotel","arguments":{"city":"Oslo"}}]},{"type":"dev.ryvn.kait.Message.ToolResult","toolCallId":"call_1","text":"Grand in Oslo","toolName":"find_hotel"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_2","name":"book_after_approval","arguments":{"hotel":"Grand"}}]}],"messageIds":[0,1,2,3],"discarded":[],"step":1,"reasksUsed":0,"inputTokens":20,"outputTokens":10,"providerAttempts":2,"limits":{},"settledFrom":0,"settled":[{"step":0,"index":0,"callId":"call_1","tool":"find_hotel","writes":false,"outcome":"completed","handler":"returned","stored":"stored","answered":"handler"}],"children":[],"calls":[{"id":"call_2","name":"book_after_approval","arguments":{"hotel":"Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund"],"results":{},"declarations":["sha256:2ce0dc8561b775b7b1b5010f2dbbee1fd401a355c92986924e8cddd3572776bd"],"bindings":{"0":{"runId":"r1","stepId":"tool-call:1:0","stepVersion":0,"toolName":"book_after_approval","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","principal":"sam","tenant":"acme","domainVersion":"rates@1"}},"link":null,"unasked":[],"writeCalls":[0]} at 9 -> 10
 loadRun r1 -> Running version 10, steps [], approvals [Approved]
@@ -101,6 +102,7 @@ loadRun r1 -> Running version 10, steps [], approvals [Approved]
 appendRunEvent r1 <id 40> {"v":1,"kind":"tool.proposed","data":{"call":"<id 41>","traversal":"<id 42>","write":true,"ownStep":true,"step":1,"index":0},"refs":{"op":"step:tool-call:1:0@0"}} -> recorded
 appendRunEvent r1 <id 43> {"v":1,"kind":"tool.moved","data":{"call":"<id 41>","traversal":"<id 42>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:tool-call:1:0@0"}} -> recorded
 loadRun r1 -> Running version 10, steps [], approvals [Approved]
+now -> 2020-01-05T10:00:00Z
 now -> 2020-01-05T10:00:00Z
 appendRunEvent r1 <id 44> {"v":1,"kind":"tool.moved","data":{"call":"<id 41>","traversal":"<id 42>","from":"AwaitingApproval","event":"ApprovalGranted","to":"Authorized"},"refs":{"op":"step:tool-call:1:0@0"}} -> recorded
 now -> 2020-01-05T10:00:00Z
