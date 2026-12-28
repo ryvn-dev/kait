@@ -348,6 +348,8 @@ and have callers load again.
   earlier version before the move. The order of the steps, and the one
   after which going back needs the backup:
   [Upgrading JDBC tables](compatibility.md#upgrading-jdbc-tables).
+- Encryption. Both stores write content as plain JSON. A `codec` of yours can encrypt it, while ids, idempotency keys
+  and states stay readable ([Encrypt stored text](guide/encrypt-stored-text.md), experimental).
 - Pools and retention. Bring your own `DataSource`, and delete finished
   runs from a job of your own
   ([Deleting finished runs](#deleting-finished-runs)). Delete one
