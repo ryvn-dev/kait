@@ -11,7 +11,7 @@ The built-in JSON and SSE routes map a run failure to an HTTP status and a struc
 | [KAIT codes](#kait-codes) | Status, error type and `retryable` of each code |
 | [After a write ran](#after-a-write-ran) | Why no failure is retryable any more |
 | [Requests refused before a run](#requests-refused-before-a-run) | 400, 401, 413, 415 and 500 |
-| [Turn routes](#turn-routes) | The reasons of KAIT-E126, and when to resume |
+| [Turn routes](#turn-routes) | The reasons of KAIT-E126, when to resume, and a request sent again with its key |
 | [Run routes](#run-routes) | KAIT-E128 to KAIT-E131 |
 
 ## Status or event
@@ -92,8 +92,8 @@ exception does, which names the limit: `budgetTotalTokens#1` for such a total. F
 A 429 carries a `Retry-After` header with the provider's delay (`RateLimitException.retryAfter`) rounded up to whole
 seconds. When the provider gave none, the 429 has no header, and clients use their own backoff. A 503 carries a
 `Retry-After` of 1 to 5 seconds, drawn for each answer so that clients refused together do not come back together. A
-retryable 409 `step_running` carries one of 1 to 60 seconds ([`StepRunning`](#steprunning)). The SSE `error` event, sent
-in a 200 response, has no header.
+retryable 409 `turn_running` or `step_running` carries one of 1 to 60 seconds ([`StepRunning`](#steprunning)). The SSE
+`error` event, sent in a 200 response, has no header.
 
 ### The `runId` field
 
@@ -168,7 +168,8 @@ The experimental turn routes (`kaitTurns`) map a failure as the JSON and SSE rou
 | `RunFinished` | 409 | run_finished | false |
 | `ApprovalExpired` | 409 | approval_expired | false |
 | `ApprovalDecided` | 409 | approval_decided | false |
-| `StepRunning` | 409 | step_running | true |
+| `StepRunning`, for a turn at work | 409 | turn_running | true |
+| `StepRunning`, for a write in the way | 409 | step_running | true |
 | `StepOutcomeUnknown` | 409 | unknown_outcome | false |
 | `StopRequested` | 409 | stop_requested | false |
 
@@ -187,24 +188,25 @@ neither missing nor finished.
 
 ### `StepRunning`
 
-`StepRunning` is the one retryable conflict. One of two leases stands in the way:
+`StepRunning` is the one retryable conflict. One of two leases stands in the way, and the error type says which:
 
-- **The lease of the run.** Another request is at work on this turn, whatever it waits for. The resume is refused before
-  the model is asked. This lease lasts 30 seconds and is renewed until that request ends
+- **`turn_running`: the lease of the run.** Another request is at work on this turn, whatever it waits for. This request
+  is refused before the model is asked. The lease lasts 30 seconds and is renewed until the other request ends
   ([Recovering turns](durable-steps.md#recovering-turns)).
-- **The lease of a write.** The process that ran the turn is gone, and a write it started has no recorded end. A later
-  resume never runs that write again. It answers with the write's result once recorded, or `unknown_outcome` once the
-  lease ended. [This lease](approval-in-the-loop.md#declaring-a-tool-that-needs-a-person) is by default the agent's run
-  timeout plus 30 seconds, or 10 minutes and 30 seconds for an agent without a run timeout. A turn without a run lease,
-  such as one that Kait 0.3 or earlier started, has only this one, also while the write still runs.
+- **`step_running`: the lease of a write.** The process that ran the turn is gone, and a write it started has no recorded
+  end. A later resume never runs that write again. It answers with the write's result once recorded, or
+  `unknown_outcome` once the lease ended.
+  [This lease](approval-in-the-loop.md#declaring-a-tool-that-needs-a-person) is by default the agent's run timeout plus
+  30 seconds, or 10 minutes and 30 seconds for an agent without a run timeout. A turn without a run lease, such as one
+  that Kait 0.3 or earlier started, has only this one, also while the write still runs.
 
 After a write ran in the same request, it is not retryable either, like every other row.
 
 The answer's `Retry-After` header is the time left until that lease ends, in whole seconds rounded up. It is at least 1
 and at most 60: at most 30 for the lease of a run, and at most 60 for the longer one of a write, because the write can be
 recorded long before its lease ends. The lease of a run at work is renewed, so a client that waits as the header says and
-resumes again may get `step_running` more than once. The lease ends on the execution store's clock and
-the route reads its own, so a difference between the two clocks moves the number. There is no header when the conflict
+asks again may get `turn_running` more than once. The lease ends on the execution store's clock and the route reads its
+own, so a difference between the two clocks moves the number. There is no header when the conflict
 has no lease end to read, as when a decision meets another worker that holds the run of a child agent.
 
 ### When a failure is retryable
@@ -225,6 +227,36 @@ has no lease end to read, as when a decision meets another worker that holds the
 - On a resume request, a failure that can pass keeps its `true`: repeating the resume goes on from the same state.
 - After a write ran in the request, nothing is retryable, and the message says a write ran, as for the JSON and SSE
   routes.
+
+### A start request sent again
+
+A client that lost the answer to `POST /turns/{runId}` cannot know whether the turn ran. With
+[`idempotencyKeys`](guide/ktor.md#when-a-client-asks-twice) it sends the same request again with the same `Idempotency-Key`
+header. No answer below starts a second turn (`SqliteIdempotencyKeyRoutesTest`, `PostgresIdempotencyKeyRoutesTest`):
+
+| The turn of the first request | The same request again gets |
+| --- | --- |
+| Completed, was stopped for good, or failed for good | The status and body it ended with, and the header `Idempotent-Replayed: true` |
+| Is at work in another request | 409 `turn_running` with `Retry-After` |
+| Waits for an approval | 200 with the approvals it waits for |
+| Was stopped by a resumable stop | 200 `stopped`. Only a resume wakes it. |
+| Lost its process, or failed in a way that can pass | The turn goes on from its stored state, as a resume does |
+| Ended, and its answer was not kept | 409 `run_finished` |
+
+The stream route answers the same as events: the kept answer is its `turn` or `error` event, in a 200 response.
+
+- **The key was sent with another request**: 422 `idempotency_key_reused` with code `KAIT-E290`, and nothing runs. The
+  route compares the run id, the `message` and the `conversationId`. Fields it does not read are not compared.
+- **The header is no key**: 400 `bad_request`, and nothing runs. A key is 1 to 255 printable ASCII characters, sent once.
+  Send it in double quotes, as the
+  [IETF draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) writes it, or without them
+  when it has no space, comma or double quote. Both forms are the same key.
+- **The run id was used without this key**: the answer of a request without a key, such as 409 `run_finished`.
+- **A failure of the first request that can pass** has `retryable: true`, because sending it again with its key is safe.
+
+An answer is not kept when the process stops between the end of the turn and the save of the answer, or when a job of
+yours finishes the turn with `agent.resume` or `recoverTurns` and not through the routes. The same request then gets 409
+`run_finished`: read the conversation for the answer.
 
 ### Requests the turn routes refuse
 

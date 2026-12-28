@@ -18,8 +18,10 @@ import kotlin.time.DurationUnit
 
 private val log = LoggerFactory.getLogger("dev.ryvn.kait.ktor.KaitRoutes")
 
-/** The longest wait asked for over a running write, which can end well before its lease does. */
-private const val MAX_STEP_WAIT_SECONDS = 60L
+/** The longest wait asked for over a lease: a running write can end well before its own does. */
+private const val MAX_LEASE_WAIT_SECONDS = 60L
+
+private val waitsForLease = setOf("turn_running", "step_running")
 
 /**
  * Logs [failure] at ERROR, with its cause, the run id when known and the body's type and code, when the routes answer it
@@ -42,9 +44,18 @@ internal fun logServerFault(problem: String, body: KaitErrorResponse) {
         .log("A Kait route answered 500: {}", problem)
 }
 
+/** Logs that the end of turn [runId] was not kept for its key: this request has the answer, a repeated one will not. */
+internal fun logAnswerNotKept(failure: Throwable, runId: String) {
+    log.atError()
+        .addKeyValue("runId", runId)
+        .setCause(failure)
+        .log("The answer of a turn was not kept for its Idempotency-Key")
+}
+
 /**
  * Answers [failure] as [status] and [body], logged by [logServerFault] with the store's [runId] first; the body names
- * [clientRunId] ([inRun]), and a 429, a 503 and a retryable `step_running` say when to retry ([retryAfterOf]).
+ * [clientRunId] ([inRun]), and a 429, a 503 and a retryable `turn_running` or `step_running` say when to retry
+ * ([retryAfterOf]).
  */
 internal suspend fun ApplicationCall.respondFailure(
     failure: Throwable,
@@ -69,8 +80,9 @@ internal fun KaitErrorResponse.inRun(runId: String?): KaitErrorResponse =
 /**
  * The `Retry-After` seconds of a [status] answer: for a 429 the provider's delay rounded up to whole seconds, none when
  * it gave none; for a 503, whose capacity frees as runs finish, 1 to 5 drawn evenly, so that clients refused together
- * do not come back together; for a retryable `step_running` what is left at [now] of the lease stored with the write,
- * 1 to [MAX_STEP_WAIT_SECONDS], none when the conflict carries no lease end.
+ * do not come back together; for a retryable `turn_running` or `step_running` what is left at [now] of the lease in the
+ * way, the run's or the one stored with the write, 1 to [MAX_LEASE_WAIT_SECONDS], none when the conflict carries no
+ * lease end.
  */
 internal fun retryAfterOf(
     failure: Throwable,
@@ -84,7 +96,7 @@ internal fun retryAfterOf(
         ?.let { ceil(it).toLong().coerceAtLeast(1).toString() }
     HttpStatusCode.ServiceUnavailable -> Random.nextInt(1, 6).toString()
     HttpStatusCode.Conflict -> (failure as? ExecutionConflictException)?.leaseUntil
-        ?.takeIf { body.error.type == "step_running" && body.error.retryable }
-        ?.let { Duration.between(now, it).plusNanos(999_999_999).seconds.coerceIn(1, MAX_STEP_WAIT_SECONDS).toString() }
+        ?.takeIf { body.error.type in waitsForLease && body.error.retryable }
+        ?.let { Duration.between(now, it).plusNanos(999_999_999).seconds.coerceIn(1, MAX_LEASE_WAIT_SECONDS).toString() }
     else -> null
 }

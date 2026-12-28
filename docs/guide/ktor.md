@@ -188,7 +188,7 @@ The client chooses the `runId`, and these routes serve the run's owner:
 | `POST /turns/{runId}/stop` | [asks the run to stop](../durable-steps.md#stopping-a-run), whichever instance runs it |
 
 - On a store with run leases, such as the two of Kait, a resume of a run that an instance is at work on gets 409
-  `step_running`, and one whose instance is gone goes on once its lease of 30 seconds ended
+  `turn_running`, and one whose instance is gone goes on once its lease of 30 seconds ended
   ([Recovering turns](../durable-steps.md#recovering-turns)). Of a run without a lease, such as one that Kait 0.3 or
   earlier started, the store does not tell a dead instance from a slow one: resume it only when you know that the
   instance is gone ([Runs and versions](../stores.md#runs-and-versions)).
@@ -197,6 +197,43 @@ The client chooses the `runId`, and these routes serve the run's owner:
   `agent.resume`. With `tenantOf` set, they are `runIdFor(principalId, runId, tenant)` and
   `turnOwnerFor(principalId, tenant)`. The whole job is in
   [Finish the runs a stopped instance left](../recipes/finish-stopped-runs.md).
+
+### When a client asks twice
+
+A client that lost the answer, to a timeout or a dropped connection, sends its request again. Pass the agent's own store
+as `idempotencyKeys` and that request gets the first answer, never a second turn:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/ktor/StoredRunsTest.kt#idempotency-keys -->
+```kotlin
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.ktor.kaitTurns
+import io.ktor.server.routing.Route
+
+fun Route.chatOnce(agent: SimpleAgent, store: ExecutionStore) {
+    kaitTurns(agent, context = { }, idempotencyKeys = store)
+}
+```
+
+The client makes one random key for each new request, and sends the same key when it sends that request again:
+
+```http
+POST /turns/run-1
+Idempotency-Key: "8e03978e-40d5-43e8-bc93-6894a57f9324"
+Content-Type: application/json
+
+{"message": "Book the room"}
+```
+
+- While the first request is still at work, the second gets 409 `turn_running` with a `Retry-After` header. Wait that long
+  and send it again.
+- A key sent with another message, `conversationId` or run id gets 422 `idempotency_key_reused` (`KAIT-E290`).
+- Keys belong to the principal, and to the tenant with `tenantOf`. Two users with the same key do not meet.
+- The key's record and the answer are finished runs in your store, the key as a hash and the answer as text. They go when
+  you [delete finished runs](../stores.md#deleting-finished-runs), and the key is new again after that.
+- Without `idempotencyKeys` the header is ignored. `kaitAgent` does not read it either.
+
+Every answer to a repeated request is in [Ktor error mapping](../ktor-errors.md#a-start-request-sent-again).
 
 The routes for approvals, the answers and who may call what are in
 [Approval turns over HTTP](../approval-in-the-loop.md#over-http-with-kait-ktor), and the failures in
@@ -253,9 +290,9 @@ The experimental run routes ([`kaitTurns`](#runs-that-are-stored) and [`kaitRuns
 [Ktor error mapping](../ktor-errors.md). On the built-in routes, once a write tool ran in the request, no failure is
 marked retryable. A route of your own has to say so itself (see [Writing your own route](#writing-your-own-route)).
 
-A 429 carries `Retry-After` when the provider gave a delay, and a 503 always does. So does a 409 `step_running`
-that knows when the lease in its way ends, which for a turn at work is the lease of its run
-([`StepRunning`](../ktor-errors.md#steprunning)). Once a run exists, the body names it
+A 429 carries `Retry-After` when the provider gave a delay, and a 503 always does. So does a 409 `turn_running`,
+for a turn at work in another request, and a 409 `step_running`, for a write in the way, when the route knows how long
+the wait can be ([`StepRunning`](../ktor-errors.md#steprunning)). Once a run exists, the body names it
 in `runId`. On the stream route every run failure, even one before any model call, arrives as the same body in the
 terminal `error` event of a `200` response, instead of `completed`.
 
