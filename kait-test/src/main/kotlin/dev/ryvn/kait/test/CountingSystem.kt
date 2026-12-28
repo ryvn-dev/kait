@@ -3,6 +3,7 @@ package dev.ryvn.kait.test
 import dev.ryvn.kait.ExperimentalKaitApi
 import kotlinx.coroutines.awaitCancellation
 import java.io.IOException
+import javax.sql.DataSource
 
 /**
  * Stand-in for the outside system a write tool talks to, such as a payment or booking service. Call [act] from the
@@ -15,6 +16,9 @@ import java.io.IOException
  * gets through counts, so a write that ran twice shows. The same business write under two different keys is one effect
  * of each key, which [assertNoDuplicateEffects] cannot see: check [effects] as a whole, or the keys with
  * [assertSameWriteKey].
+ *
+ * A write that is a row in the application's own database takes effect when its transaction commits, and not when it is made:
+ * give the application the data source that [database] returns, and do not call [act] for it.
  *
  * [failNext], [hangNext] and [loseNextAnswer] each change one later call, in the order they were asked for. Safe to
  * use from concurrent calls.
@@ -35,6 +39,7 @@ public class CountingSystem {
     private val called = mutableListOf<String>()
     private val done = mutableListOf<Pair<String, String>>()
     private val faults = mutableListOf<Fault>()
+    private val databases = HashMap<String, CountedDatabase>()
 
     /** Decides, in place of this object, what a call and a question come to; see [verifyWrites]. */
     @Volatile
@@ -73,6 +78,33 @@ public class CountingSystem {
      * took effect. This is how an application settles a write whose outcome it does not know.
      */
     public fun find(key: String): String? = watch.let { if (it == null) firstAnswer(key) else it.find(key) }
+
+    /**
+     * [source], the application's own database, with each committed row counted in [effects]. Give the result to the
+     * application in place of [source]. [rows] is a query that returns one key for each write, such as
+     * `SELECT order_id FROM refunds`: the key that must not be there twice. A row that is rolled back is no effect.
+     *
+     * Inside [verifyWrites] a commit that adds such rows is the event `commit`: the process stops before or after it, it fails
+     * and stores nothing, or it is carried out and its answer is lost. A step that Kait records in the same transaction
+     * (`transactionStep` in kait-store-jdbc) is stored or lost with it. Elsewhere the rows are only counted.
+     *
+     * Call it in the app block, with the same [rows] each time, and let the application write such rows through nothing else.
+     * Rows that were there before the first call are no effects. Each commit runs [rows] first, so keep the test's tables small.
+     */
+    public fun database(source: DataSource, rows: String): DataSource =
+        synchronized(lock) { databases.getOrPut(rows) { CountedDatabase(source, rows, commits) } }.dataSource()
+
+    private val commits = object : CommitWatch {
+        override fun checkAlive() {
+            watch?.commits?.checkAlive()
+        }
+
+        override fun commit(keys: List<String>, carryOut: () -> Unit) {
+            watch?.commits?.let { return it.commit(keys, carryOut) }
+            carryOut()
+            keys.forEach { effect(it, "committed") }
+        }
+    }
 
     internal fun firstAnswer(key: String): String? = synchronized(lock) { done.firstOrNull { it.first == key }?.second }
 
@@ -145,6 +177,9 @@ public class CountingSystem {
 
 /** What a search over whole runs makes of the calls to a [CountingSystem]. */
 internal interface OutsideWatch {
+    /** Decides what a commit in the application's own database comes to; null when each one goes through. */
+    val commits: CommitWatch? get() = null
+
     /** What a call of [CountingSystem.act] comes to: the answer the caller gets, or what it throws. */
     suspend fun act(key: String, answer: String): String
 

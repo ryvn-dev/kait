@@ -52,6 +52,9 @@ internal class WriteSearch<A>(
     private val notReached = mutableListOf<String>()
     private var cleanConfigurations: Configurations? = null
 
+    /** Whether commits in the application's own database are among the events. */
+    private var ownDatabase = false
+
     /** Why the test has to say keyLifetime; a counterexample with as many faults goes before it. */
     private var lifetimeUnsaid: String? = null
 
@@ -63,6 +66,7 @@ internal class WriteSearch<A>(
 
         val clean = history(emptyList(), null)
         cleanConfigurations = clean.configurations
+        ownDatabase = "commit#1" in clean.events
         clean.misuse?.let { return unusable(it) }
         clean.broken?.let { return counterexample(listOf(clean), "The search ended at this history.") }
         unusableScenario(clean)?.let { return unusable(it) }
@@ -198,9 +202,10 @@ internal class WriteSearch<A>(
             "took the event away. If another test keeps its files in ${folder!!.dir}, pass a folder of its own to each."
 
     private fun unusableScenario(clean: HistoryResult): String? = when {
-        clean.events.none { event -> StorePoint.entries.any { event.startsWith("${it.name}#") } } ->
+        !ownDatabase && clean.events.none { event -> StorePoint.entries.any { event.startsWith("${it.name}#") } } ->
             "the application stored nothing, so there is no point to stop at. Give its agent the store of the app block, " +
-                "executionStore = store, and run it with agent.start(...) in a call."
+                "executionStore = store, and run it with agent.start(...) in a call. A write into the application's own database " +
+                "is seen through system.database(...)."
         clean.effects.isEmpty() ->
             "no write took effect in the run without faults, so there is nothing to check. Let the write tool's handler call " +
                 "system.act(key) with the idempotency key it got, and let the calls include the person's approval."
@@ -363,7 +368,7 @@ internal class WriteSearch<A>(
         add("a real kill of the process: here finally blocks still run")
         add("two processes, or two calls, at the same time")
         add("an outside call that takes effect later than 60 seconds, or after the lease of its write")
-        add("faults of other systems than the store and `system`, such as the application's own database")
+        add("faults of other systems than the store and `system`${if (ownDatabase) "" else ", such as the application's own database"}")
         add(LAMBDAS_NOT_EXAMINED)
     }
 
