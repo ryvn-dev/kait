@@ -887,12 +887,15 @@ keep both sides' lines, and of two that disagree the true one. Otherwise restore
 ### KAIT-E259
 
 Content that a JDBC store's `codec` could not encode or decode, or that was written with a codec the store does not
-have; the content was not stored, or nothing was returned (`KaitConfigurationException`, experimental).
+have or looks as if it was; the content was not stored, or nothing was returned (`KaitConfigurationException`, experimental).
 
 **What to do:** The message names the table, the column and the row, and in most cases the codec. Pass the store, as `codec`, the
 codec the row was written with, with every key it has used ([Encrypt stored text](guide/encrypt-stored-text.md)). When
 the codec and its keys are right, the row was changed or moved: restore it from a backup. When it could not encode,
 read the cause and repair the codec; a write that had run by then has an unknown outcome (KAIT-E126).
+A note, a cut output or a file that 0.3 stored before any process had a codec of the name in the message is plain and
+only [looks encoded](guide/encrypt-stored-text.md#content-that-looks-encoded): put `kait-codec::` before it in its
+column, and it is read as it was written.
 
 ### KAIT-E260
 

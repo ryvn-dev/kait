@@ -17,7 +17,9 @@ These rules hold with a codec:
 - **Content that cannot be decoded is an error**,
   [KAIT-E259](../errors.md#kait-e259), never an empty value.
 - **Old rows need no migration.** A row written without a codec is read
-  as it is, and stays plain until it is written again.
+  as it is, and stays plain until it is written again. An old note, cut
+  output or file that itself [looks encoded](#content-that-looks-encoded)
+  is the exception: it is refused.
 
 ## At a glance
 
@@ -132,7 +134,8 @@ AesGcmCodec(keys = mapOf(1.toByte() to key), current = null)
 
 2. **When the last process without it has ended, set `current = 1`,**
    one process at a time. New rows are encrypted. Old rows are read as
-   they are, and a run that has both goes on.
+   they are, but for [one case](#content-that-looks-encoded), and a run
+   that has both goes on.
 
 A process that was left behind refuses the encrypted rows:
 
@@ -140,6 +143,15 @@ A process that was left behind refuses the encrypted rows:
 |---|---|
 | this version, without a codec, with one of another name, or with another key | [KAIT-E259](../errors.md#kait-e259) for the run, the approval, the conversation or the file; nothing changes |
 | 0.3.0-alpha.1 | [KAIT-E217](../errors.md#kait-e217), a payload that is not a JSON object; nothing changes. Read directly, its `stepOutput` and its file store return the encrypted text and bytes as they are |
+
+Clean-up from such a process changes no row it cannot read:
+
+| Call | What it does without the codec |
+|---|---|
+| `deleteFinishedRuns` | deletes finished runs by state and age, encrypted or not. When it comes to a started step without an end, or a child agent's run, that it cannot read, it throws KAIT-E259 and the call deletes nothing |
+| `deleteUnnamedFiles` | throws KAIT-E259 at a run it cannot read and keeps that run's files. Files of runs it went through before, and of runs that are gone, are deleted |
+| `deleteConversation`, `delete` of a file store | delete what you name by its id, encrypted or not |
+| `migrateSchema` | throws KAIT-E259 at a step without a tool or a key in its columns, and nothing changes |
 
 **Going back.** Set `current = null` again: nothing new is encrypted,
 and what is encrypted is still read. Keep the codec until
@@ -177,6 +189,51 @@ The names are those with the default prefix `kait_`.
 A text column then holds `kait-codec:`, the codec's name, `:` and the
 encrypted bytes in Base64, so it takes about a third more room.
 
+### Content that looks encoded
+
+A note, a cut output and a file are stored as they are, so one of them
+can look encoded by itself. The other columns hold JSON and cannot. The
+form is, for a note or an output, from its first character to its last:
+`kait-codec:`, a name of up to 64 letters, digits, `.`, `_` and `-`,
+`:` and Base64. For a file it is a part of 1 MiB that starts with
+`kait-codec:`, such a name and `:`.
+
+The store writes `kait-codec::` before content of that form, with a
+codec or without, and reads it back exactly. So no note and no output
+that this version writes can make a run unreadable. A process of
+0.3.0-alpha.1 returns such content with the prefix. A note or an output
+that already is `kait-codec::` and then that form gets one more. All
+other content is written, without a codec, byte for byte as
+0.3.0-alpha.1 writes it.
+
+**One case is refused** with [KAIT-E259](../errors.md#kait-e259), also if
+you never use a codec: a row of that form that 0.3.0-alpha.1 wrote. A
+run with such a note cannot be loaded. For a note or an output, someone
+must have typed, or a tool returned, exactly that form. Random bytes in
+a file have it less than once in 2^88 parts.
+
+Such a row looks the same as an encrypted one. When it has the name of
+the store's own codec, the store lets the codec decode it. The one above
+finds that it did not make those bytes and throws, as yours should, and
+the store throws KAIT-E259; nothing changes. A codec that does not check
+returns other content.
+
+The row is plain if it was stored before any process on these tables had
+a codec of the name in the message; `decided_at` of an approval,
+`updated_at` of a step and `saved_ms` of a file say when. Put the prefix
+before it, and it is read as it was written. For a note:
+
+```sql
+UPDATE kait_approvals SET note = 'kait-codec::' || note WHERE run_id = ? AND approval_id = ?;
+```
+
+Two more things follow from the form. A note or an output of
+0.3.0-alpha.1 that is `kait-codec::` and then that form is read without
+the first `kait-codec::`. And a note or an output that starts like the
+form and is not Base64 to its end, such as `kait-codec:aes-gcm:hello`,
+is plain for every store, also when it is an encrypted one that someone
+cut off.
+
 ## What stays readable
 
 The store searches, sorts and locks by these, or they come from your
@@ -192,7 +249,7 @@ code and not from a user or a model.
 | `kait_run_record_events` | `run_id`, `seq`, `event_id`, `at_ms`, `payload` | the run record: kinds of events, counts, tool names; no text |
 | `kait_run_record_aliases` | `run_id`, `kind`, `source_key`, `alias` | step ids, approval ids, ids of calls, and a hash of a tool's name and its idempotency key |
 | `kait_run_configs` | `config_id`, `payload`, `created_ms` | the agent as your code declares it: tool names, descriptions, limits |
-| `kait_limit_totals` | `limit_key`, `used`, `held` | the keys and the totals of your limits |
+| `kait_limit_totals` | `limit_key`, `used`, `held` | the keys and the totals of your limits: a limit on an amount of money shows the sum |
 | `kait_files` | `run_id`, `id`, `bytes`, `saved_ms` | the SHA-256 of a file's content, and its length |
 | `kait_file_chunks` | `run_id`, `id`, `at` | the same id |
 | `kait_conversations` | `conversation_id`, `version`, `updated_at` | the conversation id |

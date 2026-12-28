@@ -246,7 +246,7 @@ public class JdbcFileStore(
                 throw IOException("File $id could not be read from $chunks: ${failure.message}", failure)
             } ?: throw IOException("File $id is no longer kept: it was deleted while it was read.")
             chunk = try {
-                content.decode(stored, placeOf(runId, id, next))
+                content.decode(stored, minOf(CHUNK_BYTES.toLong(), bytes - next.toLong() * CHUNK_BYTES).toInt(), placeOf(runId, id, next))
             } catch (refused: KaitConfigurationException) {
                 throw IOException("File $id could not be read from $chunks: ${refused.message}", refused)
             }
