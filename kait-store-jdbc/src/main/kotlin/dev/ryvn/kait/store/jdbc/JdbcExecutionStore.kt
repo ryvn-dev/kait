@@ -103,7 +103,7 @@ import javax.sql.DataSource
  * the totals; delete the rows of periods that are over yourself.
  */
 @ExperimentalKaitApi
-public class JdbcExecutionStore(
+public class JdbcExecutionStore @JvmOverloads public constructor(
     private val dataSource: DataSource,
     /** SQL dialect of the database behind the data source. */
     public val dialect: JdbcDialect,
@@ -524,6 +524,14 @@ public class JdbcExecutionStore(
     /** [createSchema] for Java and for other code that blocks: the thread that calls waits until the tables are there. */
     @Throws(SQLException::class, InterruptedException::class)
     public fun createSchemaBlocking(): Unit = runBlocking { createSchema() }
+
+    /** [migrateSchema] for Java and for other code that blocks: the thread that calls waits until the tables are moved. */
+    @Throws(SQLException::class, InterruptedException::class)
+    public fun migrateSchemaBlocking(): Unit = runBlocking { migrateSchema() }
+
+    /** [deleteFinishedRuns] for Java and for other code that blocks: the thread that calls waits until the runs are gone. */
+    @Throws(SQLException::class, InterruptedException::class)
+    public fun deleteFinishedRunsBlocking(before: Instant, limit: Int): Int = runBlocking { deleteFinishedRuns(before, limit) }
 
     private fun createSchemaOn(connection: Connection) {
         transactions.lockForWriting(connection, marker)
