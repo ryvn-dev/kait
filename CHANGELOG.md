@@ -8,10 +8,23 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
-- The turn routes of `kait-ktor` say when to come back to a write that
-  still runs in another request: the retryable 409 `step_running` has a
-  `Retry-After` header with the seconds left of the lease stored with
-  that write, at least 1 and at most 60. It had no header.
+- `agent.recoverTurns { owner -> context }` (experimental) resumes the
+  turns whose process is gone and returns each as a `RecoveredTurn`. It
+  sends no open write again and settles none: it returns them for you to
+  reconcile. `StoredRun.turnOwner()` reads the owner a turn was started
+  for.
+- `leaseUntil` of KAIT-E126 `StepRunning` says when a run lease that
+  another worker holds ends, unless that worker renews it; it was null.
+- `oldToolResultsMiddleware(keepExchanges) { ... }` (experimental) sends
+  one line in place of the results of the tools in its block that are
+  older than the last `keepExchanges` exchanges. Stored conversations
+  keep the results. A write tool in the block is refused (KAIT-E216).
+- The turn routes of `kait-ktor` say when to come back to a turn that is
+  at work in another request: the retryable 409 `step_running` has a
+  `Retry-After` header with the seconds left of the lease in the way, at
+  least 1 and at most 60. For a turn at work that is the lease of its
+  run, at most 30 seconds; for a write whose process stopped, the lease
+  stored with that write. It had no header.
 - `searchMoves` has a parameter `withoutTools`: the names of tools the
   played model never calls, such as reads that no rule looks at, so
   that the budget goes to the other calls. The report names them, and
@@ -25,6 +38,14 @@ pre-release: the API may change in any 0.x version.
 
 ### Changed
 
+- `verifyWrites` has a new fault, `asked-again`, which is always on: a
+  `FakeModel` asks once more for a write whose result it just got, as a
+  model may. A write that gets another key the second time is now found
+  as a double write, so a test that passed can fail. When the key is the
+  same both times and the write is sent again, the search needs
+  `keyLifetime`, and without it fails with a text that names the
+  parameter. The clock does not pass that lifetime before the write of
+  the second ask starts.
 - `FakeModel` throws an `AssertionError` for a request its script has no
   reply for; it threw an `IllegalStateException`. A test that expects an
   `IllegalStateException` of the application no longer passes because its
@@ -33,6 +54,22 @@ pre-release: the API may change in any 0.x version.
   exhausted script itself has to expect an `AssertionError`.
   `verifyWrites` reports such a request as a scenario it cannot search,
   not as a broken rule.
+- Every new turn on a store with run leases runs under the lease of its
+  run; only the turns of an agent with child agents did. A second
+  `resume` of a turn at work gets KAIT-E126 `StepRunning` before the
+  model is asked.
+- `reconcileCompleted`, `reconcileFailed` and `finishRun` take the lease
+  of a leased run themselves when the caller holds none, and get
+  `StepRunning` while another worker holds it. For an open write whose
+  process stopped, `reconcileCompleted` is then accepted at once, as in
+  0.3; `reconcileFailed` gets `StepRunning` until the write's own lease
+  ends, and the message says when.
+- `FakeModel.requests` also holds the second ask of `verifyWrites` and
+  its result; the script and a handler do not see them.
+- The first line of a pass of `verifyWrites` and of `searchMoves` says
+  what was played, and which question the other of the two answers.
+- Run leases are renewed on threads apart from the work they guard, so a
+  call that blocks its caller's thread keeps its turn.
 - The refusal a model reads for a call over a limit over every run
   (`limitTotal`) says first that the call did not run and nothing was
   done, then the amount and the limit, and then to tell the user and
@@ -113,6 +150,11 @@ pre-release: the API may change in any 0.x version.
   unrelated interface had one of the same name. A class now takes only
   the members of the interfaces it implements, itself or through its
   supertypes.
+- The same check compared functions by name only, so an overload missing
+  from the text went unreported. It now counts the functions of each
+  name.
+- The test of the PDF chat example no longer fails at random: it looked
+  for digits that the random number in a search result can hold.
 - The changelog of 0.3.0-alpha.1 is corrected below in three places. It
   said that a call after approval is `Unknown` when the store took its
   start and then refused the run's status; since that version saves the
