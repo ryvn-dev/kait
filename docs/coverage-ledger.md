@@ -370,6 +370,13 @@ scenario closure.
       tables to 5 keeping every run. An enrolled run never enters a step started before (the JDBC classes).
     - Two JVMs leasing one run run its step once. A process killed after acquiring, after the start, after the effect or
       after the outcome is followed by one that runs an absent step once and never a started one (`TwoProcessTest`).
+    - Every new turn is leased: a second process that resumes a turn at work is refused before its model is asked, a turn
+      that waits for a person holds no lease, and `recoverTurns` goes on with the turns of a killed process, returns an
+      open write and never settles it. Two recovery jobs at once resume each turn once (`RecoverTurnsTest`,
+      `SqliteTurnResumeTest`, `PostgresTurnResumeTest`).
+    - A turn that 0.3.0-alpha.1 began without a lease ends on this build, and a leased turn of this build ends on
+      0.3.0-alpha.1 once its lease is over and not before (`SqliteNewestReleaseTurnsTest`,
+      `PostgresNewestReleaseTurnsTest`).
     - A plan in a run scope (a plan step, three researchers, an approval, two writes) is stopped before and after each
       change it stores, and each change is refused once: the next entry ends it with each write once
       (`InMemoryPlanThatWritesTest`, `SqlitePlanThatWritesTest`, `PostgresPlanThatWritesTest`). A JVM killed in the
