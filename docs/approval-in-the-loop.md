@@ -733,7 +733,9 @@ the turn, the state holds the messages of the last request in the same
 way. The step records hold each write's result text, or
 its failure or denial text, which carries the rejection's message; the approval records hold each binding, with the
 arguments as a hash, who decided and their note. A request to stop the
-run is kept beside it with who asked and why. Kait encrypts none of it.
+run is kept beside it with who asked and why. Kait encrypts none of it
+unless you give the JDBC store [a codec](guide/encrypt-stored-text.md);
+ids, idempotency keys and who decided stay readable then too.
 
 When the turn completes or fails for good, its run is marked
 `Finished` and its state is replaced by `kaitTurn`, `phase` and the

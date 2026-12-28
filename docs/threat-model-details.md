@@ -158,12 +158,14 @@ conversation.
 ## Data at rest and in logs
 
 - A paused turn is stored as plain JSON: the user's message, the history, the step's calls with their arguments, and
-  results it already has. Kait encrypts none of it. It is dropped when the turn completes or fails for good. A turn
+  results it already has. Kait encrypts none of it unless you give the JDBC stores
+  [a codec](guide/encrypt-stored-text.md). It is dropped when the turn completes or fails for good. A turn
   nobody resumes stays until you delete it.
 - Step records keep each write's result or failure text, and approval
   records keep who decided. Both stay with the run.
 - Conversation history is stored as the checkpointer you chose stores
-  it, unencrypted in the ones Kait ships.
+  it, unencrypted in the ones Kait ships unless you give
+  `JdbcConversationStore` a codec.
 - Kait logs through SLF4J. A failed tool call is logged with the tool's name and run id. Unless the handler threw
   `ToolException`, the exception your code threw is logged too. If your exceptions quote customer data, so does the log.
   `onToolError` replaces the default report.

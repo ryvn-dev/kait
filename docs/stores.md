@@ -348,11 +348,14 @@ and have callers load again.
   earlier version before the move. The order of the steps, and the one
   after which going back needs the backup:
   [Upgrading JDBC tables](compatibility.md#upgrading-jdbc-tables).
+- Encryption. Both stores write content as plain JSON. A `codec` of yours can encrypt it, while ids, idempotency keys
+  and states stay readable ([Encrypt stored text](guide/encrypt-stored-text.md), experimental).
 - Pools and retention. Bring your own `DataSource`, and delete finished
   runs from a job of your own
-  ([Deleting finished runs](#deleting-finished-runs)); delete or
-  expire conversation rows with SQL. Delete from the conversation
-  table only: the high-water row keeps the conversation's last version
+  ([Deleting finished runs](#deleting-finished-runs)). Delete one
+  conversation with `deleteConversation(id)`, which does nothing for an
+  id without one; expire many with SQL. With SQL, delete from the
+  conversation table only: the high-water row keeps the conversation's last version
   so that a conversation created again continues from it, and deleting
   or lowering it lets an old version match again. The high-water
   table has no expiry and keeps every conversation id.
@@ -1619,7 +1622,9 @@ keep the lease in their intent.
 runtime looks at the store object it was given and uses each one only if
 that object implements it. A class written as `ExecutionStore by inner` implements
 `ExecutionStore` and nothing else, whatever `inner` can do, and nothing
-fails when you pass it. It loses, silently:
+fails when you pass it. Without `RunLeases` Kait logs a WARN, once for
+each agent built, when the agent has a write tool; nothing tells of the
+rest. It loses:
 
 - without `RunLeases`, the check of the run's lease before a step's
   block, a tool's handler and each retry. A worker whose lease ended

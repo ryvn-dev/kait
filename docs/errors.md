@@ -414,6 +414,13 @@ retry policy, or returned a value that cannot be encoded; not run again (`ReadSt
 **What to do:** Fix the cause that the message and `failure` name, then raise the step's version. A read step has no
 outside effect, so there is nothing to ask another system.
 
+### KAIT-E149
+
+An agent was asked for a conversation by code of its own run that holds it, such as a tool or a hook, so the call would
+wait for its own caller; that call did nothing (`KaitConfigurationException`).
+
+**What to do:** Pass another `conversationId`, or none, for the call inside the run, or make it after the run has ended.
+
 ## Configuration and registration (KAIT-E2xx)
 
 ### KAIT-E207
@@ -876,6 +883,16 @@ over (`KaitConfigurationException`, kait-test, experimental).
 
 **What to do:** For a newer version, use the `kait-test` that wrote it or a newer one. After a merge, delete the marks,
 keep both sides' lines, and of two that disagree the true one. Otherwise restore the file from git.
+
+### KAIT-E259
+
+Content that a JDBC store's `codec` could not encode or decode, or that was written with a codec the store does not
+have; the content was not stored, or nothing was returned (`KaitConfigurationException`, experimental).
+
+**What to do:** The message names the table, the column and the row, and in most cases the codec. Pass the store, as `codec`, the
+codec the row was written with, with every key it has used ([Encrypt stored text](guide/encrypt-stored-text.md)). When
+the codec and its keys are right, the row was changed or moved: restore it from a backup. When it could not encode,
+read the cause and repair the codec; a write that had run by then has an unknown outcome (KAIT-E126).
 
 ### KAIT-E260
 

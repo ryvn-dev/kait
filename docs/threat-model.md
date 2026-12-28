@@ -94,7 +94,8 @@ Only your application can do the following:
 - Pass cancellation on to the remote request, or reconcile by the key
   before you act on an unknown outcome.
 - Restrict and encrypt the database. Whoever can write to it can approve
-  anything, and a paused turn is stored there as plain JSON.
+  anything, and a paused turn is stored there as plain JSON unless you
+  give the JDBC stores [a codec](guide/encrypt-stored-text.md).
 - Set TLS, rate limits, CORS and, with cookies, CSRF protection. Call
   `finishExpiredTurns` on a schedule: Kait does not sweep by itself.
 
@@ -115,8 +116,8 @@ Kait does not stop these today. [Limitations](limitations.md) describes each one
 - An approval rule that counts a turn's calls sees one tool in one turn,
   so two turns, or two tools, can each stay under the limit:
   [paused turns and approvals](limitations.md#paused-turns-and-approvals).
-- A paused turn's history, calls and arguments are stored unencrypted,
-  and one that is never resumed stays until you delete it:
+- A paused turn's history, calls and arguments are stored unencrypted
+  unless you give the JDBC stores a codec, and one that is never resumed stays until you delete it:
   [paused turns and approvals](limitations.md#paused-turns-and-approvals).
 - Processes on SQLite, or on a store given a `clock`, disagree about
   expiry and leases by the skew between their hosts:
