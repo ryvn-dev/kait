@@ -49,6 +49,11 @@ class ReadmeTest {
         val source = File("src/test/kotlin/dev/ryvn/kait/tools/sheets/ReadmeTest.kt").readText()
         val code = source.substringAfter("// region answer-about-upload\n").substringBefore("// endregion")
 
-        assertEquals(code, File("README.md").readText().substringAfter("#answer-about-upload -->\n```kotlin\n").substringBefore("```"))
+        val shown = File("README.md").readText().substringAfter("#answer-about-upload -->\n```kotlin\n").substringBefore("```")
+        // The README shows the imports its reader needs above the code.
+        val (imports, rest) = shown.lines().partition { it.startsWith("import ") }
+
+        assertEquals(code, rest.joinToString("\n").trimStart('\n'))
+        assertEquals(emptyList(), imports - source.lines().toSet())
     }
 }
