@@ -25,6 +25,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -118,6 +119,7 @@ public class JdbcExecutionStore(
 ) : RunLeases, RunRecords, RunStops, FileStoreProvider {
 
     /** A store that writes content as it is; pass `codec` to have it encrypted. */
+    @JvmOverloads
     public constructor(
         dataSource: DataSource,
         dialect: JdbcDialect,
@@ -518,6 +520,10 @@ public class JdbcExecutionStore(
             }
         }
     }
+
+    /** [createSchema] for Java and for other code that blocks: the thread that calls waits until the tables are there. */
+    @Throws(SQLException::class, InterruptedException::class)
+    public fun createSchemaBlocking(): Unit = runBlocking { createSchema() }
 
     private fun createSchemaOn(connection: Connection) {
         transactions.lockForWriting(connection, marker)
