@@ -616,7 +616,7 @@ private class TurnConflict(val status: HttpStatusCode, val type: String, val mes
 /** The reasons that say what became of the run they name, which is true of no other run. */
 private val ofOneRun = setOf(ExecutionConflictReason.RunFinished, ExecutionConflictReason.RunNotFound)
 
-private fun turnConflict(reason: ExecutionConflictReason): TurnConflict? = when (reason) {
+private fun turnConflict(conflict: ExecutionConflictException): TurnConflict? = when (conflict.reason) {
     ExecutionConflictReason.RunNotFound -> TurnConflict(
         HttpStatusCode.NotFound, "not_found",
         "No turn with this id is visible to you.", retryable = false,
@@ -639,10 +639,17 @@ private fun turnConflict(reason: ExecutionConflictReason): TurnConflict? = when 
         HttpStatusCode.Conflict, "approval_decided",
         "This approval was already decided otherwise, and this decision was not recorded.", retryable = false,
     )
-    ExecutionConflictReason.StepRunning -> TurnConflict(
-        HttpStatusCode.Conflict, "step_running",
-        "A write of this turn is still running in another request. Retry later; it never runs twice.", retryable = true,
-    )
+    ExecutionConflictReason.StepRunning -> if (conflict.step == null) {
+        TurnConflict(
+            HttpStatusCode.Conflict, "turn_running",
+            "This turn is still at work in another request. Ask again later; no write runs twice.", retryable = true,
+        )
+    } else {
+        TurnConflict(
+            HttpStatusCode.Conflict, "step_running",
+            "A write of this turn is still running in another request. Retry later; it never runs twice.", retryable = true,
+        )
+    }
     ExecutionConflictReason.StepOutcomeUnknown -> TurnConflict(
         HttpStatusCode.Conflict, "unknown_outcome",
         "A write of this turn may already have taken effect. Reconcile it by its idempotency key before acting again.",
@@ -670,7 +677,7 @@ internal fun turnHttpError(
 ): Pair<HttpStatusCode, KaitErrorResponse> {
     val conflict = (error as? ExecutionConflictException)
         ?.takeIf { runId == null || it.runId == runId || it.reason !in ofOneRun }
-        ?.let { turnConflict(it.reason) }
+        ?.let(::turnConflict)
     val (status, mapped) = if (conflict == null) {
         kaitHttpError(error)
     } else {

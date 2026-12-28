@@ -188,7 +188,7 @@ The client chooses the `runId`, and these routes serve the run's owner:
 | `POST /turns/{runId}/stop` | [asks the run to stop](../durable-steps.md#stopping-a-run), whichever instance runs it |
 
 - On a store with run leases, such as the two of Kait, a resume of a run that an instance is at work on gets 409
-  `step_running`, and one whose instance is gone goes on once its lease of 30 seconds ended
+  `turn_running`, and one whose instance is gone goes on once its lease of 30 seconds ended
   ([Recovering turns](../durable-steps.md#recovering-turns)). Of a run without a lease, such as one that Kait 0.3 or
   earlier started, the store does not tell a dead instance from a slow one: resume it only when you know that the
   instance is gone ([Runs and versions](../stores.md#runs-and-versions)).
@@ -253,9 +253,9 @@ The experimental run routes ([`kaitTurns`](#runs-that-are-stored) and [`kaitRuns
 [Ktor error mapping](../ktor-errors.md). On the built-in routes, once a write tool ran in the request, no failure is
 marked retryable. A route of your own has to say so itself (see [Writing your own route](#writing-your-own-route)).
 
-A 429 carries `Retry-After` when the provider gave a delay, and a 503 always does. So does a 409 `step_running`
-that knows when the lease in its way ends, which for a turn at work is the lease of its run
-([`StepRunning`](../ktor-errors.md#steprunning)). Once a run exists, the body names it
+A 429 carries `Retry-After` when the provider gave a delay, and a 503 always does. So does a 409 `turn_running`,
+for a turn at work in another request, and a 409 `step_running`, for a write in the way, when the route knows how long
+the wait can be ([`StepRunning`](../ktor-errors.md#steprunning)). Once a run exists, the body names it
 in `runId`. On the stream route every run failure, even one before any model call, arrives as the same body in the
 terminal `error` event of a `200` response, instead of `completed`.
 

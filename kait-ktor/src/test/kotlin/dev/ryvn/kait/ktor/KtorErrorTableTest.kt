@@ -6,6 +6,7 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolException
 import java.io.File
 import kotlin.test.Test
@@ -77,6 +78,17 @@ class KtorErrorTableTest {
             assertEquals(type, after.error.type, "$reason error type after a write")
             assertEquals(false, after.error.retryable, "$reason retryable after a write")
         }
+    }
+
+    @Test
+    fun `StepRunning is turn_running for a turn at work and step_running once it names the write in the way`() {
+        val rows = docLines().filter { it.startsWith("| `StepRunning`") }.map { line -> line.trim('|', ' ').split('|').map { it.trim() } }
+        fun typeOf(step: StepKey?): String {
+            val conflict = ExecutionConflictException("r1", ExecutionConflictReason.StepRunning, null, null, step, null, startedHere = false, null)
+            return turnHttpError(conflict, afterWrite = false).second.error.type
+        }
+        assertEquals(listOf(typeOf(null), typeOf(StepKey("book", 1))), rows.map { it[2] })
+        assertEquals(listOf("turn_running", "step_running"), rows.map { it[2] })
     }
 
     @Test

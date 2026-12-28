@@ -190,7 +190,7 @@ private suspend fun HttpClient.resumeDuringTheWrite(desk: FlakyDesk, path: Strin
 
 class TurnRoutesRetryableTest {
     @Test
-    fun `a turn at work in another request is 409 step_running with the seconds left of its run lease in Retry-After`() = testApplication {
+    fun `a turn at work in another request is 409 turn_running with the seconds left of its run lease in Retry-After`() = testApplication {
         val desk = FlakyDesk(lease = 20.seconds)
         serve(desk)
 
@@ -198,7 +198,7 @@ class TurnRoutesRetryableTest {
 
         val error = refused.json().error()
         assertEquals(HttpStatusCode.Conflict, refused.status)
-        assertEquals("step_running", error.text("type"))
+        assertEquals("turn_running", error.text("type"))
         assertTrue(error.retryable(), error.toString())
         assertEquals(setOf("type", "message", "retryable", "code", "runId"), error.keys)
         val wait = refused.headers[HttpHeaders.RetryAfter]?.toInt()
@@ -216,13 +216,13 @@ class TurnRoutesRetryableTest {
     }
 
     @Test
-    fun `the stream form answers step_running in its error event and has no Retry-After header`() = testApplication {
+    fun `the stream form answers turn_running in its error event and has no Retry-After header`() = testApplication {
         val desk = FlakyDesk()
         serve(desk)
 
         val refused = client.resumeDuringTheWrite(desk, "/turns/trip-1/resume/stream")
 
-        assertEquals("step_running", sseError(refused.bodyAsText()).text("type"))
+        assertEquals("turn_running", sseError(refused.bodyAsText()).text("type"))
         assertNull(refused.headers[HttpHeaders.RetryAfter])
     }
 

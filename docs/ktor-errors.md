@@ -92,8 +92,8 @@ exception does, which names the limit: `budgetTotalTokens#1` for such a total. F
 A 429 carries a `Retry-After` header with the provider's delay (`RateLimitException.retryAfter`) rounded up to whole
 seconds. When the provider gave none, the 429 has no header, and clients use their own backoff. A 503 carries a
 `Retry-After` of 1 to 5 seconds, drawn for each answer so that clients refused together do not come back together. A
-retryable 409 `step_running` carries one of 1 to 60 seconds ([`StepRunning`](#steprunning)). The SSE `error` event, sent
-in a 200 response, has no header.
+retryable 409 `turn_running` or `step_running` carries one of 1 to 60 seconds ([`StepRunning`](#steprunning)). The SSE
+`error` event, sent in a 200 response, has no header.
 
 ### The `runId` field
 
@@ -168,7 +168,8 @@ The experimental turn routes (`kaitTurns`) map a failure as the JSON and SSE rou
 | `RunFinished` | 409 | run_finished | false |
 | `ApprovalExpired` | 409 | approval_expired | false |
 | `ApprovalDecided` | 409 | approval_decided | false |
-| `StepRunning` | 409 | step_running | true |
+| `StepRunning`, for a turn at work | 409 | turn_running | true |
+| `StepRunning`, for a write in the way | 409 | step_running | true |
 | `StepOutcomeUnknown` | 409 | unknown_outcome | false |
 | `StopRequested` | 409 | stop_requested | false |
 
@@ -187,24 +188,25 @@ neither missing nor finished.
 
 ### `StepRunning`
 
-`StepRunning` is the one retryable conflict. One of two leases stands in the way:
+`StepRunning` is the one retryable conflict. One of two leases stands in the way, and the error type says which:
 
-- **The lease of the run.** Another request is at work on this turn, whatever it waits for. The resume is refused before
-  the model is asked. This lease lasts 30 seconds and is renewed until that request ends
+- **`turn_running`: the lease of the run.** Another request is at work on this turn, whatever it waits for. This request
+  is refused before the model is asked. The lease lasts 30 seconds and is renewed until the other request ends
   ([Recovering turns](durable-steps.md#recovering-turns)).
-- **The lease of a write.** The process that ran the turn is gone, and a write it started has no recorded end. A later
-  resume never runs that write again. It answers with the write's result once recorded, or `unknown_outcome` once the
-  lease ended. [This lease](approval-in-the-loop.md#declaring-a-tool-that-needs-a-person) is by default the agent's run
-  timeout plus 30 seconds, or 10 minutes and 30 seconds for an agent without a run timeout. A turn without a run lease,
-  such as one that Kait 0.3 or earlier started, has only this one, also while the write still runs.
+- **`step_running`: the lease of a write.** The process that ran the turn is gone, and a write it started has no recorded
+  end. A later resume never runs that write again. It answers with the write's result once recorded, or
+  `unknown_outcome` once the lease ended.
+  [This lease](approval-in-the-loop.md#declaring-a-tool-that-needs-a-person) is by default the agent's run timeout plus
+  30 seconds, or 10 minutes and 30 seconds for an agent without a run timeout. A turn without a run lease, such as one
+  that Kait 0.3 or earlier started, has only this one, also while the write still runs.
 
 After a write ran in the same request, it is not retryable either, like every other row.
 
 The answer's `Retry-After` header is the time left until that lease ends, in whole seconds rounded up. It is at least 1
 and at most 60: at most 30 for the lease of a run, and at most 60 for the longer one of a write, because the write can be
 recorded long before its lease ends. The lease of a run at work is renewed, so a client that waits as the header says and
-resumes again may get `step_running` more than once. The lease ends on the execution store's clock and
-the route reads its own, so a difference between the two clocks moves the number. There is no header when the conflict
+asks again may get `turn_running` more than once. The lease ends on the execution store's clock and the route reads its
+own, so a difference between the two clocks moves the number. There is no header when the conflict
 has no lease end to read, as when a decision meets another worker that holds the run of a child agent.
 
 ### When a failure is retryable
