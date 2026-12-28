@@ -136,50 +136,7 @@ internal class LoopRunScope<C>(
                 "would be recorded. Open the scope with runScope(executionStore, runId, context) " +
                 "using a stable run id.",
         )
-        val key = StepKey(id, version)
-        val bound = boundToHash(boundTo)
-        val element = DurableStepElement(state, key, currentCoroutineContext()[EffectWatch])
-        state.mutex.withLock {
-            val stored = state.loadOrCreate()
-            val record = stored.durableRecord(key)
-            if (record != null) {
-                val recorded = ((record.intent as? JsonObject)?.get("boundTo") as? JsonPrimitive)
-                    ?.takeIf { it.isString }?.content
-                if (recorded != bound) throw boundToConflict(state.runId, record, recorded, bound)
-            }
-            when (record) {
-                is StepRecord.Completed -> {
-                    state.checkLease()
-                    return recordedResult(state.runId, key, record.result, serializer)
-                }
-                is StepRecord.Failed -> throw DurableStepFailedException(state.runId, key, recordedMessage(record.error))
-                is StepRecord.Started -> {
-                    element.noteLeftStarted()
-                    throw ExecutionConflictException(
-                        state.runId,
-                        if (state.inFlight(key)) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown,
-                        expectedVersion = state.version, actualVersion = stored.run.version, step = key, approvalId = null,
-                        startedHere = state.startedHere(key), leaseUntil = leaseEnd(record),
-                    )
-                }
-                null -> Unit
-            }
-            state.recorder?.useConfiguration()
-            try {
-                state.startStep(key, durableStepIntent(id, version, bound))
-            } catch (e: Throwable) {
-                if (state.leftStarted(key, e)) element.noteLeftStarted()
-                throw e
-            }
-            state.enter(key)
-        }
-        try {
-            state.checkLease()
-            return runStarted(state, key, element, serializer, retry, block)
-        } finally {
-            state.leave(key)
-            if (!element.recorded) element.noteLeftStarted()
-        }
+        return state.durableStep(StepKey(id, version), boundTo, serializer, retry) { block() }
     }
 
     @ExperimentalKaitApi
@@ -198,10 +155,8 @@ internal class LoopRunScope<C>(
                 "stable run id.",
         )
         val key = StepKey(id, version)
-        return ReadStepCall(state, key, boundToHash(boundTo), serializer).run(retry) {
-            refusingWrites({ tool -> writeInReadStep(state.runId, key, "Write tool '$tool'") }) {
-                withContext(ReadStepElement(state, key)) { block() }
-            }
+        return state.readStep(key, boundTo, serializer, retry) {
+            refusingWrites({ tool -> writeInReadStep(state.runId, key, "Write tool '$tool'") }) { block() }
         }
     }
 
@@ -212,99 +167,6 @@ internal class LoopRunScope<C>(
     @ExperimentalKaitApi
     override suspend fun turnStep(id: String, version: Int, agent: Agent<C>, message: String, owner: TurnOwner): Turn =
         turnSteps.run(durable, StepKey(id, version), agent, message, owner)
-
-    /** Runs the block of step [key], which this scope just started, and records what it ended with when that is known. */
-    private suspend fun <T> runStarted(
-        state: DurableRunState,
-        key: StepKey,
-        element: DurableStepElement,
-        serializer: KSerializer<T>,
-        retry: ToolRetryPolicy,
-        block: suspend KaitRunScope<C>.() -> T,
-    ): T {
-        val result = attemptBlock(state, key, element, retry, block)
-        element.watch.unknownWrite?.let { throw unknownWriteInStep(state.runId, key, it) }
-        val encoded = try {
-            encodedResult(serializer, result)
-        } catch (e: Exception) {
-            throw unencodableResult(state.runId, key, serializer, e)
-        }
-        recordKnownEnd { state.mutex.withLock { state.completeStep(key, durableResultPayload(encoded)) } }
-        element.recorded = true
-        return result
-    }
-
-    /** Runs the block of step [key] until an attempt returns, or until [retry] or the failure ends it as [blockFailed] says. */
-    private suspend fun <T> attemptBlock(
-        state: DurableRunState,
-        key: StepKey,
-        element: DurableStepElement,
-        retry: ToolRetryPolicy,
-        block: suspend KaitRunScope<C>.() -> T,
-    ): T {
-        val policy = retry as? ToolRetryPolicy.Transient
-        val attempts = ToolAttempts(policy?.maxAttempts ?: 1)
-        val earlier = mutableListOf<Throwable>()
-        while (true) {
-            val attempt = attempts.enter()
-            val failure = try {
-                return withContext(element + element.watch) { block() }
-            } catch (e: Throwable) {
-                if (isFatal(e) || (e is CancellationException && !currentCoroutineContext().isActive)) throw e
-                e
-            }
-            val repeatable = policy != null && mayRepeat(failure, element)
-            val wait = policy?.takeIf { repeatable && attempts.remaining() }?.let { toolRetryDelay(it.initialBackoff, attempt) }
-            if (wait == null || outlivesRun(wait)) {
-                if (repeatable) logStepRetriesExhausted(state.runId, key, failure, attempt)
-                blockFailed(state, key, element, failure.after(earlier), afterOpenAttempt = earlier.isNotEmpty())
-            }
-            logStepRetry(state.runId, key, failure, attempt, wait)
-            earlier += failure
-            delay(wait)
-            state.leaseFailure()?.let { lost ->
-                throw unknownStepOutcome(state.runId, key, lost.after(earlier), element.watch.landedWrite, afterOpenAttempt = true)
-            }
-        }
-    }
-
-    /**
-     * Throws what the caller of step [key] gets for its block's last [failure]. The step is recorded failed only when the
-     * failure says nothing took effect and nothing else says it may have: no write in the block completed or ended
-     * unknown, and no earlier attempt failed without saying so ([afterOpenAttempt]). Otherwise it stays started.
-     */
-    private suspend fun blockFailed(
-        state: DurableRunState,
-        key: StepKey,
-        element: DurableStepElement,
-        failure: Throwable,
-        afterOpenAttempt: Boolean,
-    ): Nothing {
-        if (failure is KaitException && failure.outcome == RunOutcome.UnknownOutcome) throw failure
-        state.recorder?.stepThrew(key, failure)
-        element.watch.unknownWrite?.let { throw unknownWriteInStep(state.runId, key, it).apply { addSuppressed(failure) } }
-        val definite = definiteFailure(failure)
-        if (definite == null || element.watch.landedWrite != null || afterOpenAttempt) {
-            throw unknownStepOutcome(state.runId, key, failure, element.watch.landedWrite, afterOpenAttempt && definite != null)
-        }
-        val lost = try {
-            state.leaseFailure()
-        } catch (cancelled: CancellationException) {
-            cancelled.addSuppressed(failure)
-            throw cancelled
-        }
-        if (lost != null) {
-            failure.addSuppressed(lost)
-            throw failure
-        }
-        try {
-            recordKnownEnd { state.mutex.withLock { state.failStep(key, failurePayload(definite)) } }
-            element.recorded = true
-        } catch (storeFailure: Throwable) {
-            failure.addSuppressed(storeFailure)
-        }
-        throw failure
-    }
 
     @ExperimentalKaitApi
     override suspend fun callAfterApproval(
@@ -894,6 +756,161 @@ internal class DurableRunState(
         if (version == RunSnapshot.NO_VERSION) version = stored.run.version
         resting = stored.run.takeIf { it.status == RunStatus.Waiting }
         return stored
+    }
+
+    /**
+     * Runs [block] as durable step [key] on the input [boundTo], or gives back what the step ended with before: its start is
+     * recorded before the block and its end after it.
+     */
+    suspend fun <T> durableStep(
+        key: StepKey,
+        boundTo: JsonElement,
+        serializer: KSerializer<T>,
+        retry: ToolRetryPolicy,
+        block: suspend () -> T,
+    ): T {
+        val bound = boundToHash(boundTo)
+        val element = DurableStepElement(this, key, currentCoroutineContext()[EffectWatch])
+        mutex.withLock {
+            val stored = loadOrCreate()
+            val record = stored.durableRecord(key)
+            if (record != null) {
+                val recorded = ((record.intent as? JsonObject)?.get("boundTo") as? JsonPrimitive)
+                    ?.takeIf { it.isString }?.content
+                if (recorded != bound) throw boundToConflict(runId, record, recorded, bound)
+            }
+            when (record) {
+                is StepRecord.Completed -> {
+                    checkLease()
+                    return recordedResult(runId, key, record.result, serializer)
+                }
+                is StepRecord.Failed -> throw DurableStepFailedException(runId, key, recordedMessage(record.error))
+                is StepRecord.Started -> {
+                    element.noteLeftStarted()
+                    throw ExecutionConflictException(
+                        runId,
+                        if (inFlight(key)) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown,
+                        expectedVersion = version, actualVersion = stored.run.version, step = key, approvalId = null,
+                        startedHere = startedHere(key), leaseUntil = leaseEnd(record),
+                    )
+                }
+                null -> Unit
+            }
+            recorder?.useConfiguration()
+            try {
+                startStep(key, durableStepIntent(key.id, key.version, bound))
+            } catch (e: Throwable) {
+                if (leftStarted(key, e)) element.noteLeftStarted()
+                throw e
+            }
+            enter(key)
+        }
+        try {
+            checkLease()
+            return runStarted(key, element, serializer, retry, block)
+        } finally {
+            leave(key)
+            if (!element.recorded) element.noteLeftStarted()
+        }
+    }
+
+    /** Runs [block] as read step [key] on the input [boundTo], or gives back its recorded end; [ReadStepCall] says how. */
+    suspend fun <T> readStep(
+        key: StepKey,
+        boundTo: JsonElement,
+        serializer: KSerializer<T>,
+        retry: ToolRetryPolicy,
+        block: suspend () -> T,
+    ): T = ReadStepCall(this, key, boundToHash(boundTo), serializer).run(retry) { withContext(ReadStepElement(this, key)) { block() } }
+
+    /** Runs the block of step [key], which this call just started, and records what it ended with when that is known. */
+    private suspend fun <T> runStarted(
+        key: StepKey,
+        element: DurableStepElement,
+        serializer: KSerializer<T>,
+        retry: ToolRetryPolicy,
+        block: suspend () -> T,
+    ): T {
+        val result = attemptBlock(key, element, retry, block)
+        element.watch.unknownWrite?.let { throw unknownWriteInStep(runId, key, it) }
+        val encoded = try {
+            encodedResult(serializer, result)
+        } catch (e: Exception) {
+            throw unencodableResult(runId, key, serializer, e)
+        }
+        recordKnownEnd { mutex.withLock { completeStep(key, durableResultPayload(encoded)) } }
+        element.recorded = true
+        return result
+    }
+
+    /** Runs the block of step [key] until an attempt returns, or until [retry] or the failure ends it as [blockFailed] says. */
+    private suspend fun <T> attemptBlock(
+        key: StepKey,
+        element: DurableStepElement,
+        retry: ToolRetryPolicy,
+        block: suspend () -> T,
+    ): T {
+        val policy = retry as? ToolRetryPolicy.Transient
+        val attempts = ToolAttempts(policy?.maxAttempts ?: 1)
+        val earlier = mutableListOf<Throwable>()
+        while (true) {
+            val attempt = attempts.enter()
+            val failure = try {
+                return withContext(element + element.watch) { block() }
+            } catch (e: Throwable) {
+                if (isFatal(e) || (e is CancellationException && !currentCoroutineContext().isActive)) throw e
+                e
+            }
+            val repeatable = policy != null && mayRepeat(failure, element)
+            val wait = policy?.takeIf { repeatable && attempts.remaining() }?.let { toolRetryDelay(it.initialBackoff, attempt) }
+            if (wait == null || outlivesRun(wait)) {
+                if (repeatable) logStepRetriesExhausted(runId, key, failure, attempt)
+                blockFailed(key, element, failure.after(earlier), afterOpenAttempt = earlier.isNotEmpty())
+            }
+            logStepRetry(runId, key, failure, attempt, wait)
+            earlier += failure
+            delay(wait)
+            leaseFailure()?.let { lost ->
+                throw unknownStepOutcome(runId, key, lost.after(earlier), element.watch.landedWrite, afterOpenAttempt = true)
+            }
+        }
+    }
+
+    /**
+     * Throws what the caller of step [key] gets for its block's last [failure]. The step is recorded failed only when the
+     * failure says nothing took effect and nothing else says it may have: no write in the block completed or ended
+     * unknown, and no earlier attempt failed without saying so ([afterOpenAttempt]). Otherwise it stays started.
+     */
+    private suspend fun blockFailed(
+        key: StepKey,
+        element: DurableStepElement,
+        failure: Throwable,
+        afterOpenAttempt: Boolean,
+    ): Nothing {
+        if (failure is KaitException && failure.outcome == RunOutcome.UnknownOutcome) throw failure
+        recorder?.stepThrew(key, failure)
+        element.watch.unknownWrite?.let { throw unknownWriteInStep(runId, key, it).apply { addSuppressed(failure) } }
+        val definite = definiteFailure(failure)
+        if (definite == null || element.watch.landedWrite != null || afterOpenAttempt) {
+            throw unknownStepOutcome(runId, key, failure, element.watch.landedWrite, afterOpenAttempt && definite != null)
+        }
+        val lost = try {
+            leaseFailure()
+        } catch (cancelled: CancellationException) {
+            cancelled.addSuppressed(failure)
+            throw cancelled
+        }
+        if (lost != null) {
+            failure.addSuppressed(lost)
+            throw failure
+        }
+        try {
+            recordKnownEnd { mutex.withLock { failStep(key, failurePayload(definite)) } }
+            element.recorded = true
+        } catch (storeFailure: Throwable) {
+            failure.addSuppressed(storeFailure)
+        }
+        throw failure
     }
 }
 
