@@ -201,7 +201,7 @@ left started. [Durable steps](../durable-steps.md) has all their rules. On a sto
 ## From Java
 
 Two classes have the same functions for code that blocks. No coroutine and no serializer shows, and your code may throw checked
-exceptions. The choice is the one at the top of this page.
+exceptions: `SQLException` in a transaction step, any in `RecordedWrites`. The choice is the one at the top of this page.
 
 **Your own database:** `TransactionSteps`. The store is in that database:
 
