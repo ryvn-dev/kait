@@ -414,6 +414,7 @@ run, never on the instance.
 | `toolOutputLimitMiddleware(maxChars, perTool)` | `kait-middleware` | `onOverflow = Truncate` | truncated text with a notice, or an error result; a completed write stays successful |
 | `listenerMiddleware(listener)` | `kait-middleware` | none | observes only |
 | `toolSearchMiddleware { addAll(tools) }` (experimental) | `kait-middleware` | `maxResults = 5`, `ToolMatcher.Keywords` | a call to a tool that no search found does not run; [Many tools](guide/tool-search.md) |
+| `oldToolResultsMiddleware(keepExchanges) { readTool(...) }` (experimental) | `kait-middleware` | none: you pass `keepExchanges` | one line in place of each older result of those tools, in the request only; [Old tool results](guide/old-tool-results.md) |
 | `summarizationMiddleware(model, triggerTokens)` | `kait-middleware` | `keepMessages = 20`; at most `triggerTokens` of history in the summary request; the run's `maxRetries` and `modelCallTimeout` | older history replaced by one summary |
 
 ### Cost and content guardrails
