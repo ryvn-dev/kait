@@ -1,0 +1,55 @@
+# scope under a lease
+# scope under a lease: waits
+# decide
+# decide: Denied
+# scope under a lease
+# scope under a lease: done Rejected 'Error: tool call denied: approval '<id 1>' was denied'
+# scope
+# scope: waits
+# scope
+# scope: ExecutionConflictException KAIT-E126 Rejected: KAIT-E126: Approval '<id 2>' of run 's2' expired before it could be decided or used; nothing was applied. Request a new approval on current data, with a new expiresAt.
+
+kait_approvals run_id=s1 | approval_id=<id 1> | state=denied | run_version=3 | payload={"format":1,"stepId":"book","stepVersion":1,"toolName":"book_hotel","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","principal":"sam","tenant":"acme","domainVersion":"rates@1","expiresAt":"2020-01-05T10:30:00Z"} | decided_by=manager-ann | decided_at=2020-01-05T10:00:00Z | updated_at=<time> | reference=<reference> | edited_arguments=null | tenant=acme | principal=sam | expires_at=1578220200000 | note=null
+kait_approvals run_id=s2 | approval_id=<id 2> | state=pending | run_version=3 | payload={"format":1,"stepId":"book","stepVersion":1,"toolName":"book_hotel","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","principal":"sam","tenant":"acme","domainVersion":"rates@1","expiresAt":"2020-01-05T10:30:00Z"} | decided_by=null | decided_at=null | updated_at=<time> | reference=<reference> | edited_arguments=null | tenant=acme | principal=sam | expires_at=1578220200000 | note=null
+kait_run_configs config_id=<configuration 1> | payload=<document> | created_ms=1578218400000
+kait_run_leases run_id=s1 | mode=leased | created=1 | epoch=2 | nonce=null | until_ms=<time> | last_ms=<time>
+kait_run_leases run_id=s2 | mode=legacy | created=1 | epoch=0 | nonce=null | until_ms=0 | last_ms=0
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:book@1 | alias=o1
+kait_run_record_aliases run_id=s1 | kind=approval | source_key=<id 1> | alias=a1
+kait_run_record_aliases run_id=s2 | kind=op | source_key=step:book@1 | alias=o1
+kait_run_record_aliases run_id=s2 | kind=approval | source_key=<id 2> | alias=a1
+kait_run_record_events run_id=s1 | seq=0 | event_id=<id 3> | at_ms=1578218400000 | payload={"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+kait_run_record_events run_id=s1 | seq=1 | event_id=<id 4> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=s1 | seq=2 | event_id=<id 5> | at_ms=1578218400000 | payload={"kind":"tool.proposed","op":"o1","call":"<id 6>","traversal":"<id 7>","write":true,"ownStep":true}
+kait_run_record_events run_id=s1 | seq=3 | event_id=<id 8> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o1","call":"<id 6>","traversal":"<id 7>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+kait_run_record_events run_id=s1 | seq=4 | event_id=<id 9> | at_ms=1578218400000 | payload={"kind":"run.paused","version":2}
+kait_run_record_events run_id=s1 | seq=5 | event_id=<id 10> | at_ms=1578218400000 | payload={"kind":"approval.requested","op":"o1","approval":"a1","version":3}
+kait_run_record_events run_id=s1 | seq=6 | event_id=<id 11> | at_ms=1578218400000 | payload={"kind":"run.returned","version":3}
+kait_run_record_events run_id=s1 | seq=7 | event_id=<id 12> | at_ms=<time> | payload={"kind":"lease.released","epoch":1}
+kait_run_record_events run_id=s1 | seq=8 | event_id=<id 13> | at_ms=1578218400000 | payload={"kind":"approval.denied","op":"o1","approval":"a1","version":3}
+kait_run_record_events run_id=s1 | seq=9 | event_id=<id 14> | at_ms=<time> | payload={"kind":"lease.acquired","epoch":2}
+kait_run_record_events run_id=s1 | seq=10 | event_id=<id 15> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=s1 | seq=11 | event_id=<id 16> | at_ms=1578218400000 | payload={"kind":"tool.proposed","op":"o1","call":"<id 17>","traversal":"<id 18>","write":true,"ownStep":true}
+kait_run_record_events run_id=s1 | seq=12 | event_id=<id 19> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o1","call":"<id 17>","traversal":"<id 18>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+kait_run_record_events run_id=s1 | seq=13 | event_id=<id 20> | at_ms=1578218400000 | payload={"kind":"run.resumed","version":4}
+kait_run_record_events run_id=s1 | seq=14 | event_id=<id 21> | at_ms=1578218400000 | payload={"kind":"step.failed","op":"o1","version":5,"write":true}
+kait_run_record_events run_id=s1 | seq=15 | event_id=<id 22> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o1","call":"<id 17>","traversal":"<id 18>","from":"AwaitingApproval","event":"ApprovalDenied","to":"Rejected","outcome":"Rejected","reason":"approval"}
+kait_run_record_events run_id=s1 | seq=16 | event_id=<id 23> | at_ms=1578218400000 | payload={"kind":"run.returned","version":5}
+kait_run_record_events run_id=s1 | seq=17 | event_id=<id 24> | at_ms=<time> | payload={"kind":"lease.released","epoch":2}
+kait_run_record_events run_id=s2 | seq=0 | event_id=<id 25> | at_ms=1578218400000 | payload={"kind":"run.created","version":1,"status":"Running"}
+kait_run_record_events run_id=s2 | seq=1 | event_id=<id 26> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=s2 | seq=2 | event_id=<id 27> | at_ms=1578218400000 | payload={"kind":"tool.proposed","op":"o1","call":"<id 28>","traversal":"<id 29>","write":true,"ownStep":true}
+kait_run_record_events run_id=s2 | seq=3 | event_id=<id 30> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o1","call":"<id 28>","traversal":"<id 29>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+kait_run_record_events run_id=s2 | seq=4 | event_id=<id 31> | at_ms=1578218400000 | payload={"kind":"run.paused","version":2}
+kait_run_record_events run_id=s2 | seq=5 | event_id=<id 32> | at_ms=1578218400000 | payload={"kind":"approval.requested","op":"o1","approval":"a1","version":3}
+kait_run_record_events run_id=s2 | seq=6 | event_id=<id 33> | at_ms=1578218400000 | payload={"kind":"run.returned","version":3}
+kait_run_record_events run_id=s2 | seq=7 | event_id=<id 34> | at_ms=1578222000000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=s2 | seq=8 | event_id=<id 35> | at_ms=1578222000000 | payload={"kind":"tool.proposed","op":"o1","call":"<id 36>","traversal":"<id 37>","write":true,"ownStep":true}
+kait_run_record_events run_id=s2 | seq=9 | event_id=<id 38> | at_ms=1578222000000 | payload={"kind":"tool.moved","op":"o1","call":"<id 36>","traversal":"<id 37>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+kait_run_record_events run_id=s2 | seq=10 | event_id=<id 39> | at_ms=1578222000000 | payload={"kind":"tool.moved","op":"o1","call":"<id 36>","traversal":"<id 37>","from":"AwaitingApproval","event":"ApprovalExpired","to":"Expired","outcome":"Rejected","reason":"approval"}
+kait_run_record_events run_id=s2 | seq=11 | event_id=<id 40> | at_ms=1578222000000 | payload={"kind":"run.failed","version":3,"code":"KAIT-E126"}
+kait_run_record_heads run_id=s1 | record_id=<id 41> | next_seq=18 | coverage=fromCreation | sealed=0 | format=2 | move_table=2
+kait_run_record_heads run_id=s2 | record_id=<id 42> | next_seq=12 | coverage=fromCreation | sealed=0 | format=2 | move_table=2
+kait_runs run_id=s1 | version=5 | status=running | payload={"format":1,"state":{}} | updated_at=<time> | stop_request=null | stop_seen=null
+kait_runs run_id=s2 | version=3 | status=waiting | payload={"format":1,"state":{}} | updated_at=<time> | stop_request=null | stop_seen=null
+kait_steps run_id=s1 | step_id=book | step_version=1 | state=failed | run_version=5 | payload={"format":1,"error":{"v":1,"outcome":"rejected","text":"Error: tool call denied: approval '<id 1>' was denied","tool":"book_hotel"}} | updated_at=2020-01-05 10:00:00.000 | start_epoch=2 | tool=book_hotel | idempotency_key=null | outcome=rejected | output=null

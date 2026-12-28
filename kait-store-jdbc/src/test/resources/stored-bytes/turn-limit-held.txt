@@ -1,0 +1,102 @@
+# start
+# start: ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'tool-call:0:0' version 0 of run 'r1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. It was started here, by this start, resume or run scope, and got no answer to record, so the call may still be in flight and the other system still working on it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+# start
+# start: completed 'Done.'
+# reconcile
+# reconcile: kotlin.Unit
+# start
+# start: completed 'Done.'
+# resume
+# resume: completed 'Done.'
+
+kait_limit_totals limit_key=refunds/sam | used=60 | held=0
+kait_run_configs config_id=<configuration 1> | payload=<document> | created_ms=1578218400000
+kait_run_leases run_id=r1 | mode=leased | created=1 | epoch=3 | nonce=null | until_ms=<time> | last_ms=<time>
+kait_run_leases run_id=r2 | mode=leased | created=1 | epoch=1 | nonce=null | until_ms=<time> | last_ms=<time>
+kait_run_leases run_id=r3 | mode=leased | created=1 | epoch=1 | nonce=null | until_ms=<time> | last_ms=<time>
+kait_run_record_aliases run_id=r1 | kind=op | source_key=step:tool-call:0:0@0 | alias=o1
+kait_run_record_aliases run_id=r2 | kind=op | source_key=step:tool-call:0:0@0 | alias=o1
+kait_run_record_aliases run_id=r3 | kind=op | source_key=step:tool-call:0:0@0 | alias=o1
+kait_run_record_events run_id=r1 | seq=0 | event_id=<id 1> | at_ms=1578218400000 | payload={"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+kait_run_record_events run_id=r1 | seq=1 | event_id=<id 2> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=r1 | seq=2 | event_id=<id 3> | at_ms=1578218400000 | payload={"kind":"model.started","call":"<id 4>","step":0}
+kait_run_record_events run_id=r1 | seq=3 | event_id=<id 5> | at_ms=1578218400000 | payload={"kind":"run.checkpoint","version":2}
+kait_run_record_events run_id=r1 | seq=4 | event_id=<id 6> | at_ms=1578218400000 | payload={"kind":"attempt.started","call":"<id 4>","attemptId":"<id 7>","attempt":1,"target":"model"}
+kait_run_record_events run_id=r1 | seq=5 | event_id=<id 8> | at_ms=1578218400000 | payload={"kind":"attempt.completed","call":"<id 4>","attemptId":"<id 7>","attempt":1,"target":"model","durationMs":<measured>}
+kait_run_record_events run_id=r1 | seq=6 | event_id=<id 9> | at_ms=1578218400000 | payload={"kind":"model.completed","call":"<id 4>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1}
+kait_run_record_events run_id=r1 | seq=7 | event_id=<id 10> | at_ms=1578218400000 | payload={"kind":"run.checkpoint","version":3}
+kait_run_record_events run_id=r1 | seq=8 | event_id=<id 11> | at_ms=1578218400000 | payload={"kind":"tool.proposed","op":"o1","call":"<id 12>","traversal":"<id 13>","step":0,"index":0,"write":true,"ownStep":true}
+kait_run_record_events run_id=r1 | seq=9 | event_id=<id 14> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o1","call":"<id 12>","traversal":"<id 13>","from":"Proposed","event":"GateAllowed","to":"Authorized"}
+kait_run_record_events run_id=r1 | seq=10 | event_id=<id 15> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o1","call":"<id 12>","version":4,"write":true}
+kait_run_record_events run_id=r1 | seq=11 | event_id=<id 16> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o1","call":"<id 12>","traversal":"<id 13>","from":"Authorized","event":"HandlerCalled","to":"Executing"}
+kait_run_record_events run_id=r1 | seq=12 | event_id=<id 17> | at_ms=1578218400000 | payload={"kind":"attempt.started","call":"<id 12>","attemptId":"<id 18>","attempt":1,"target":"tool"}
+kait_run_record_events run_id=r1 | seq=13 | event_id=<id 19> | at_ms=1578218400000 | payload={"kind":"attempt.failed","call":"<id 12>","attemptId":"<id 18>","attempt":1,"target":"tool","code":"OTHER","durationMs":<measured>}
+kait_run_record_events run_id=r1 | seq=14 | event_id=<id 20> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o1","call":"<id 12>","traversal":"<id 13>","from":"Executing","event":"EndedUnknown","to":"Unknown","outcome":"Unknown"}
+kait_run_record_events run_id=r1 | seq=15 | event_id=<id 21> | at_ms=1578218400000 | payload={"kind":"model.started","call":"<id 22>","step":1}
+kait_run_record_events run_id=r1 | seq=16 | event_id=<id 23> | at_ms=1578218400000 | payload={"kind":"run.checkpoint","version":5}
+kait_run_record_events run_id=r1 | seq=17 | event_id=<id 24> | at_ms=1578218400000 | payload={"kind":"attempt.started","call":"<id 22>","attemptId":"<id 25>","attempt":1,"target":"model"}
+kait_run_record_events run_id=r1 | seq=18 | event_id=<id 26> | at_ms=1578218400000 | payload={"kind":"attempt.completed","call":"<id 22>","attemptId":"<id 25>","attempt":1,"target":"model","durationMs":<measured>}
+kait_run_record_events run_id=r1 | seq=19 | event_id=<id 27> | at_ms=1578218400000 | payload={"kind":"model.completed","call":"<id 22>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0}
+kait_run_record_events run_id=r1 | seq=20 | event_id=<id 28> | at_ms=1578218400000 | payload={"kind":"run.failed","version":5,"code":"KAIT-E126"}
+kait_run_record_events run_id=r1 | seq=21 | event_id=<id 29> | at_ms=<time> | payload={"kind":"lease.released","epoch":1}
+kait_run_record_events run_id=r2 | seq=0 | event_id=<id 30> | at_ms=1578218400000 | payload={"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+kait_run_record_events run_id=r2 | seq=1 | event_id=<id 31> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=r2 | seq=2 | event_id=<id 32> | at_ms=1578218400000 | payload={"kind":"model.started","call":"<id 33>","step":0}
+kait_run_record_events run_id=r2 | seq=3 | event_id=<id 34> | at_ms=1578218400000 | payload={"kind":"run.checkpoint","version":2}
+kait_run_record_events run_id=r2 | seq=4 | event_id=<id 35> | at_ms=1578218400000 | payload={"kind":"attempt.started","call":"<id 33>","attemptId":"<id 36>","attempt":1,"target":"model"}
+kait_run_record_events run_id=r2 | seq=5 | event_id=<id 37> | at_ms=1578218400000 | payload={"kind":"attempt.completed","call":"<id 33>","attemptId":"<id 36>","attempt":1,"target":"model","durationMs":<measured>}
+kait_run_record_events run_id=r2 | seq=6 | event_id=<id 38> | at_ms=1578218400000 | payload={"kind":"model.completed","call":"<id 33>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1}
+kait_run_record_events run_id=r2 | seq=7 | event_id=<id 39> | at_ms=1578218400000 | payload={"kind":"run.checkpoint","version":3}
+kait_run_record_events run_id=r2 | seq=8 | event_id=<id 40> | at_ms=1578218400000 | payload={"kind":"tool.proposed","op":"o1","call":"<id 41>","traversal":"<id 42>","step":0,"index":0,"write":true,"ownStep":true}
+kait_run_record_events run_id=r2 | seq=9 | event_id=<id 43> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o1","call":"<id 41>","traversal":"<id 42>","from":"Proposed","event":"GateAllowed","to":"Authorized"}
+kait_run_record_events run_id=r2 | seq=10 | event_id=<id 44> | at_ms=1578218400000 | payload={"kind":"step.failed","op":"o1","version":4,"write":true}
+kait_run_record_events run_id=r2 | seq=11 | event_id=<id 45> | at_ms=1578218400000 | payload={"kind":"tool.moved","op":"o1","call":"<id 41>","traversal":"<id 42>","from":"Authorized","event":"EndedRejected","to":"Denied","outcome":"Rejected","reason":"limit"}
+kait_run_record_events run_id=r2 | seq=12 | event_id=<id 46> | at_ms=1578218400000 | payload={"kind":"model.started","call":"<id 47>","step":1}
+kait_run_record_events run_id=r2 | seq=13 | event_id=<id 48> | at_ms=1578218400000 | payload={"kind":"run.checkpoint","version":5}
+kait_run_record_events run_id=r2 | seq=14 | event_id=<id 49> | at_ms=1578218400000 | payload={"kind":"attempt.started","call":"<id 47>","attemptId":"<id 50>","attempt":1,"target":"model"}
+kait_run_record_events run_id=r2 | seq=15 | event_id=<id 51> | at_ms=1578218400000 | payload={"kind":"attempt.completed","call":"<id 47>","attemptId":"<id 50>","attempt":1,"target":"model","durationMs":<measured>}
+kait_run_record_events run_id=r2 | seq=16 | event_id=<id 52> | at_ms=1578218400000 | payload={"kind":"model.completed","call":"<id 47>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0}
+kait_run_record_events run_id=r2 | seq=17 | event_id=<id 53> | at_ms=1578218400000 | payload={"kind":"run.finished","version":6,"openSteps":0,"by":"turn"}
+kait_run_record_events run_id=r1 | seq=22 | event_id=<id 54> | at_ms=<time> | payload={"kind":"lease.acquired","epoch":2}
+kait_run_record_events run_id=r1 | seq=23 | event_id=<id 55> | at_ms=1578222000000 | payload={"kind":"step.failed","op":"o1","version":6,"write":true,"by":"other"}
+kait_run_record_events run_id=r1 | seq=24 | event_id=<id 56> | at_ms=<time> | payload={"kind":"lease.released","epoch":2}
+kait_run_record_events run_id=r3 | seq=0 | event_id=<id 57> | at_ms=1578222000000 | payload={"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+kait_run_record_events run_id=r3 | seq=1 | event_id=<id 58> | at_ms=1578222000000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=r3 | seq=2 | event_id=<id 59> | at_ms=1578222000000 | payload={"kind":"model.started","call":"<id 60>","step":0}
+kait_run_record_events run_id=r3 | seq=3 | event_id=<id 61> | at_ms=1578222000000 | payload={"kind":"run.checkpoint","version":2}
+kait_run_record_events run_id=r3 | seq=4 | event_id=<id 62> | at_ms=1578222000000 | payload={"kind":"attempt.started","call":"<id 60>","attemptId":"<id 63>","attempt":1,"target":"model"}
+kait_run_record_events run_id=r3 | seq=5 | event_id=<id 64> | at_ms=1578222000000 | payload={"kind":"attempt.completed","call":"<id 60>","attemptId":"<id 63>","attempt":1,"target":"model","durationMs":<measured>}
+kait_run_record_events run_id=r3 | seq=6 | event_id=<id 65> | at_ms=1578222000000 | payload={"kind":"model.completed","call":"<id 60>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1}
+kait_run_record_events run_id=r3 | seq=7 | event_id=<id 66> | at_ms=1578222000000 | payload={"kind":"run.checkpoint","version":3}
+kait_run_record_events run_id=r3 | seq=8 | event_id=<id 67> | at_ms=1578222000000 | payload={"kind":"tool.proposed","op":"o1","call":"<id 68>","traversal":"<id 69>","step":0,"index":0,"write":true,"ownStep":true}
+kait_run_record_events run_id=r3 | seq=9 | event_id=<id 70> | at_ms=1578222000000 | payload={"kind":"tool.moved","op":"o1","call":"<id 68>","traversal":"<id 69>","from":"Proposed","event":"GateAllowed","to":"Authorized"}
+kait_run_record_events run_id=r3 | seq=10 | event_id=<id 71> | at_ms=1578222000000 | payload={"kind":"step.started","op":"o1","call":"<id 68>","version":4,"write":true}
+kait_run_record_events run_id=r3 | seq=11 | event_id=<id 72> | at_ms=1578222000000 | payload={"kind":"tool.moved","op":"o1","call":"<id 68>","traversal":"<id 69>","from":"Authorized","event":"HandlerCalled","to":"Executing"}
+kait_run_record_events run_id=r3 | seq=12 | event_id=<id 73> | at_ms=1578222000000 | payload={"kind":"attempt.started","call":"<id 68>","attemptId":"<id 74>","attempt":1,"target":"tool"}
+kait_run_record_events run_id=r3 | seq=13 | event_id=<id 75> | at_ms=1578222000000 | payload={"kind":"attempt.completed","call":"<id 68>","attemptId":"<id 74>","attempt":1,"target":"tool","durationMs":<measured>}
+kait_run_record_events run_id=r3 | seq=14 | event_id=<id 76> | at_ms=1578222000000 | payload={"kind":"step.completed","op":"o1","version":5,"write":true,"by":"owner"}
+kait_run_record_events run_id=r3 | seq=15 | event_id=<id 77> | at_ms=1578222000000 | payload={"kind":"tool.moved","op":"o1","call":"<id 68>","traversal":"<id 69>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"}
+kait_run_record_events run_id=r3 | seq=16 | event_id=<id 78> | at_ms=1578222000000 | payload={"kind":"model.started","call":"<id 79>","step":1}
+kait_run_record_events run_id=r3 | seq=17 | event_id=<id 80> | at_ms=1578222000000 | payload={"kind":"run.checkpoint","version":6}
+kait_run_record_events run_id=r3 | seq=18 | event_id=<id 81> | at_ms=1578222000000 | payload={"kind":"attempt.started","call":"<id 79>","attemptId":"<id 82>","attempt":1,"target":"model"}
+kait_run_record_events run_id=r3 | seq=19 | event_id=<id 83> | at_ms=1578222000000 | payload={"kind":"attempt.completed","call":"<id 79>","attemptId":"<id 82>","attempt":1,"target":"model","durationMs":<measured>}
+kait_run_record_events run_id=r3 | seq=20 | event_id=<id 84> | at_ms=1578222000000 | payload={"kind":"model.completed","call":"<id 79>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0}
+kait_run_record_events run_id=r3 | seq=21 | event_id=<id 85> | at_ms=1578222000000 | payload={"kind":"run.finished","version":7,"openSteps":0,"by":"turn"}
+kait_run_record_events run_id=r1 | seq=25 | event_id=<id 86> | at_ms=<time> | payload={"kind":"lease.acquired","epoch":3}
+kait_run_record_events run_id=r1 | seq=26 | event_id=<id 87> | at_ms=1578222000000 | payload={"kind":"tool.replayed","op":"o1","call":"<id 88>","outcome":"Failed"}
+kait_run_record_events run_id=r1 | seq=27 | event_id=<id 89> | at_ms=1578222000000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=r1 | seq=28 | event_id=<id 90> | at_ms=1578222000000 | payload={"kind":"model.started","call":"<id 91>","step":1}
+kait_run_record_events run_id=r1 | seq=29 | event_id=<id 92> | at_ms=1578222000000 | payload={"kind":"run.checkpoint","version":7}
+kait_run_record_events run_id=r1 | seq=30 | event_id=<id 93> | at_ms=1578222000000 | payload={"kind":"attempt.started","call":"<id 91>","attemptId":"<id 94>","attempt":1,"target":"model"}
+kait_run_record_events run_id=r1 | seq=31 | event_id=<id 95> | at_ms=1578222000000 | payload={"kind":"attempt.completed","call":"<id 91>","attemptId":"<id 94>","attempt":1,"target":"model","durationMs":<measured>}
+kait_run_record_events run_id=r1 | seq=32 | event_id=<id 96> | at_ms=1578222000000 | payload={"kind":"model.completed","call":"<id 91>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0}
+kait_run_record_events run_id=r1 | seq=33 | event_id=<id 97> | at_ms=1578222000000 | payload={"kind":"run.finished","version":8,"openSteps":0,"by":"turn"}
+kait_run_record_heads run_id=r1 | record_id=<id 98> | next_seq=34 | coverage=fromCreation | sealed=1 | format=2 | move_table=2
+kait_run_record_heads run_id=r2 | record_id=<id 99> | next_seq=18 | coverage=fromCreation | sealed=1 | format=2 | move_table=2
+kait_run_record_heads run_id=r3 | record_id=<id 100> | next_seq=22 | coverage=fromCreation | sealed=1 | format=2 | move_table=2
+kait_runs run_id=r1 | version=8 | status=finished | payload={"format":1,"state":{"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"phase":"finished","children":[],"notStarted":[]}} | updated_at=<time> | stop_request=null | stop_seen=null
+kait_runs run_id=r2 | version=6 | status=finished | payload={"format":1,"state":{"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"phase":"finished","children":[],"notStarted":[]}} | updated_at=<time> | stop_request=null | stop_seen=null
+kait_runs run_id=r3 | version=7 | status=finished | payload={"format":1,"state":{"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"phase":"finished","children":[],"notStarted":[]}} | updated_at=<time> | stop_request=null | stop_seen=null
+kait_steps run_id=r1 | step_id=tool-call:0:0 | step_version=0 | state=failed | run_version=6 | payload={"format":1,"intent":{"v":1,"tool":"refund","argumentsHash":"sha256:66f265f1305c08d4f7e33a0276819bcc940938d857bb81181bb0e5e37fcffe20","call":"<id 12>","idempotencyKey":"refund:a","limits":[{"name":"total:refund#1","key":"refunds/sam","amount":60,"max":100}],"owner":"<id 101>","leaseUntil":"2020-01-05T10:02:30Z"},"error":{"v":1,"outcome":"failed","text":"Nothing was refunded."}} | updated_at=<time> | start_epoch=1 | tool=refund | idempotency_key=refund:a | outcome=failed | output=null
+kait_steps run_id=r2 | step_id=tool-call:0:0 | step_version=0 | state=failed | run_version=4 | payload={"format":1,"error":{"v":1,"outcome":"rejected","text":"Error: tool call denied: the call did not run and nothing was done. It counts 60 toward a limit of 100 over every run, and less than 60 of the limit is left. Tell the user that it was not done. Do not call again with a smaller amount or with several smaller ones: every call counts toward the same limit.","tool":"refund"}} | updated_at=2020-01-05 10:00:00.000 | start_epoch=1 | tool=refund | idempotency_key=null | outcome=rejected | output=null
+kait_steps run_id=r3 | step_id=tool-call:0:0 | step_version=0 | state=completed | run_version=5 | payload={"format":1,"intent":{"v":1,"tool":"refund","argumentsHash":"sha256:be8222c791f4ad75b34e3b4b0a3cf3753cf5fb990ea989066440b41e3ddd6d3a","call":"<id 68>","idempotencyKey":"refund:c","limits":[{"name":"total:refund#1","key":"refunds/sam","amount":60,"max":100}],"owner":"<id 102>","leaseUntil":"2020-01-05T11:02:30Z"},"result":{"v":1,"outcome":"completed","text":"refunded c"}} | updated_at=<time> | start_epoch=1 | tool=refund | idempotency_key=refund:c | outcome=completed | output=null

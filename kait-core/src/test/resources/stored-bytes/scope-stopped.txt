@@ -1,0 +1,77 @@
+# scope under a lease
+withRunLease s1
+holds the lease of s1
+loadRun s1 -> none
+saveRun s1 Running {} at 0 -> 1
+appendRunEvent s1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+startStep s1 before@1 {"step":"before","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 1 -> 2
+checkRunLease s1 -> live
+requestStop s1 by ann for null, resumable true -> StopRequest(id=<id 2>, by=ann, reason=null, resumable=true, requestedAt=2020-01-05T10:00:00Z, seen=false)
+loadRun s1 -> Running version 2, steps [before@1 started], approvals []
+stopRequest s1 -> StopRequest(id=<id 2>, by=ann, reason=null, resumable=true, requestedAt=2020-01-05T10:00:00Z, seen=false)
+loadRun s1 -> Running version 2, steps [before@1 started], approvals []
+completeStep s1 before@1 {"v":1,"result":"paid"} at 2 -> 3
+# step after the request
+loadRun s1 -> Running version 3, steps [before@1 completed], approvals []
+startStep s1 after@1 {"step":"after","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 3 !! ExecutionConflictException KAIT-E126 Rejected: KAIT-E126: Step 'after' version 1 of run 's1' was not started, because someone asked for the run to stop, so nothing was recorded and the call did not run. runStop in kait-core says who asked, why and what the run did. After a resumable request, open or resume the run again to go on; after one that finishes the run, do new work under a new run id, also work that undoes earlier steps.
+stopRequest s1 -> StopRequest(id=<id 2>, by=ann, reason=null, resumable=true, requestedAt=2020-01-05T10:00:00Z, seen=false)
+# step after the request: ExecutionConflictException KAIT-E126 Rejected: KAIT-E126: Step 'after' version 1 of run 's1' was not started, because someone asked for the run to stop, so nothing was recorded and the call did not run. runStop in kait-core says who asked, why and what the run did. After a resumable request, open or resume the run again to go on; after one that finishes the run, do new work under a new run id, also work that undoes earlier steps.
+# read after the request
+loadRun s1 -> Running version 3, steps [before@1 completed], approvals []
+checkRunLease s1 -> live
+# read after the request: ExecutionConflictException KAIT-E126 Rejected: KAIT-E126: Step 'read' version 1 of run 's1' was not started, because someone asked for the run to stop, so nothing was recorded and the call did not run. runStop in kait-core says who asked, why and what the run did. After a resumable request, open or resume the run again to go on; after one that finishes the run, do new work under a new run id, also work that undoes earlier steps.
+loadRun s1 -> Running version 3, steps [before@1 completed], approvals []
+saveRun s1 Waiting {} at 3 -> 4
+appendRunEvent s1 <id 3> {"v":1,"kind":"run.returned","data":{"version":4},"refs":{}} -> recorded
+end of withRunLease s1 -> ended
+# scope under a lease: kotlin.Unit
+# scope under a lease
+withRunLease s1
+holds the lease of s1
+loadRun s1 -> Waiting version 4, steps [before@1 completed], approvals []
+appendRunEvent s1 <id 4> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+saveRun s1 Running {} at 4 -> 5
+startStep s1 after@1 {"step":"after","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 5 -> 6
+checkRunLease s1 -> live
+completeStep s1 after@1 {"v":1,"result":"paid"} at 6 -> 7
+loadRun s1 -> Running version 7, steps [before@1 completed, after@1 completed], approvals []
+saveRun s1 Waiting {} at 7 -> 8
+appendRunEvent s1 <id 5> {"v":1,"kind":"run.returned","data":{"version":8},"refs":{}} -> recorded
+end of withRunLease s1 -> ended
+# scope under a lease: paid
+
+run s1 Waiting version 8
+state {}
+step before@1 completed at 3
+  intent {"step":"before","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end {"v":1,"result":"paid"}
+  output null
+step after@1 completed at 7
+  intent {"step":"after","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end {"v":1,"result":"paid"}
+  output null
+stop StopRequest(id=<id 2>, by=ann, reason=null, resumable=true, requestedAt=2020-01-05T10:00:00Z, seen=true)
+lease 2
+record summary {"status":"paused","lastCode":null,"next":"resume","uncertain":[]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":false}
+record format 2
+record table 2
+record recordId "<id 6>"
+record coverage "fromCreation"
+record through 15
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"step.started","op":"o1","version":2,"write":true}
+event {"seq":3,"atMs":1578218400000,"kind":"run.stopRequested","ending":"resumable"}
+event {"seq":4,"atMs":1578218400000,"kind":"step.completed","op":"o1","version":3,"write":true,"by":"owner"}
+event {"seq":5,"atMs":1578218400000,"kind":"run.paused","version":4}
+event {"seq":6,"atMs":1578218400000,"kind":"run.returned","version":4}
+event {"seq":7,"atMs":1578218400000,"kind":"lease.released","epoch":1}
+event {"seq":8,"atMs":1578218400000,"kind":"lease.acquired","epoch":2}
+event {"seq":9,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":10,"atMs":1578218400000,"kind":"run.resumed","version":5}
+event {"seq":11,"atMs":1578218400000,"kind":"step.started","op":"o2","version":6,"write":true}
+event {"seq":12,"atMs":1578218400000,"kind":"step.completed","op":"o2","version":7,"write":true,"by":"owner"}
+event {"seq":13,"atMs":1578218400000,"kind":"run.paused","version":8}
+event {"seq":14,"atMs":1578218400000,"kind":"run.returned","version":8}
+event {"seq":15,"atMs":1578218400000,"kind":"lease.released","epoch":2}

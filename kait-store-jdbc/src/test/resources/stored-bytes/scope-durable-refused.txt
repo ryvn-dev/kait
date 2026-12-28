@@ -1,0 +1,42 @@
+# scope
+# other input
+# other input: KaitConfigurationException KAIT-E133 ConfigurationError: KAIT-E133: Durable step 'bound' version 1 of run 's1' is recorded for other input (recorded boundTo sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7, this call sha256:30c6b69309d7d75d7a33cc8b20b30cb3e21f40d2aeaf155af74d5004bfeb88e7), so the block did not run and no recorded result was returned. A step id and version are one piece of work on one input: for new input use a new step id or version, or a new run id. A record without boundTo was written by hand or by an earlier alpha, which this alpha does not migrate.
+# another type
+# another type: KaitConfigurationException KAIT-E132 ConfigurationError: KAIT-E132: Durable step 'bound' version 1 of run 's1' has a recorded result that cannot be read as kotlin.Long, so it was not returned and the step was not run again. durableStep records {"v":1,"result":<value>}, the value encoded by the step's serializer, and its result does not decode with the step's serializer. Record a reconciled result in that shape. A recorded result is final: correct it in the store itself. <- JsonDecodingException: Failed to parse literal '"paid"' as a long value at path: $.primitive
+JSON input: "paid"
+# no number
+# no number: KaitConfigurationException KAIT-E132 ConfigurationError: KAIT-E132: Durable step 'unencodable' version 1 of run 's1' returned a value that kotlin.Double cannot encode, so no result was recorded. The block ran and its effect may have happened, so the step stays started and is not run again (KAIT-E126 on the next call). Make the step return a value its serializer encodes, such as a finite number; then check the other system and record what you find with reconcileCompleted or reconcileFailed. <- JsonEncodingException: Unexpected special floating-point value NaN with key primitive. By default, non-finite floating point values are prohibited because they do not conform JSON specification.
+It is possible to deserialize them using 'JsonBuilder.allowSpecialFloatingPointValues = true'
+# no number again
+# no number again: ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'unencodable' version 1 of run 's1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. It was started here, by this start, resume or run scope, and got no answer to record, so the call may still be in flight and the other system still working on it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+# write in a read step
+# write in a read step: KaitConfigurationException KAIT-E146 ConfigurationError: KAIT-E146: Durable step 'inner' was called in the block of read step 'reading' version 1 of run 's1', so it did not run: a read step may run its block again, which would repeat the write. Call it after the read step, with what the read step returned; a write that must not be lost or repeated goes in a durableStep.
+# around a failing step
+# inner step
+# inner step: UnknownToolOutcomeException KAIT-E123 UnknownOutcome: KAIT-E123: Durable step 'inner' version 1 of run 's1' failed with java.io.IOException which does not say whether its effect happened, so its outcome is unknown. The step stays started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by your idempotency key, then record what it says with reconcileCompleted or reconcileFailed. Do not repeat the work under a new step id or version, unless the step has no outside effect. A block that knows nothing took effect throws ToolException, which records the step as failed. <- IOException: reset <- IOException: reset
+# around a failing step: UnknownToolOutcomeException KAIT-E123 UnknownOutcome: KAIT-E123: Durable step 'inner' outcome is unknown for intent 's1:inner@1', in durable step 'outer' version 1 of run 's1'. The block ended, but the step was not recorded: it stays started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by intent 's1:inner@1', then record what it says with reconcileCompleted or reconcileFailed. Do not retry under a new identity.
+# scope: kotlin.Unit
+
+kait_run_configs config_id=<configuration 1> | payload=<document> | created_ms=1578218400000
+kait_run_leases run_id=s1 | mode=legacy | created=1 | epoch=0 | nonce=null | until_ms=0 | last_ms=0
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:bound@1 | alias=o1
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:unencodable@1 | alias=o2
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:reading@1 | alias=o3
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:outer@1 | alias=o4
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:inner@1 | alias=o5
+kait_run_record_events run_id=s1 | seq=0 | event_id=<id 1> | at_ms=1578218400000 | payload={"kind":"run.created","version":1,"status":"Running"}
+kait_run_record_events run_id=s1 | seq=1 | event_id=<id 2> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=s1 | seq=2 | event_id=<id 3> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o1","version":2,"write":true}
+kait_run_record_events run_id=s1 | seq=3 | event_id=<id 4> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o1","version":3,"write":true}
+kait_run_record_events run_id=s1 | seq=4 | event_id=<id 5> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o2","version":4,"write":true}
+kait_run_record_events run_id=s1 | seq=5 | event_id=<id 6> | at_ms=1578218400000 | payload={"kind":"error.raised","op":"o3","code":"KAIT-E146","store":false}
+kait_run_record_events run_id=s1 | seq=6 | event_id=<id 7> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o4","version":5,"write":true}
+kait_run_record_events run_id=s1 | seq=7 | event_id=<id 8> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o5","version":6,"write":true}
+kait_run_record_events run_id=s1 | seq=8 | event_id=<id 9> | at_ms=1578218400000 | payload={"kind":"error.raised","op":"o5","code":"OTHER","store":false}
+kait_run_record_events run_id=s1 | seq=9 | event_id=<id 10> | at_ms=1578218400000 | payload={"kind":"run.returned","version":6}
+kait_run_record_heads run_id=s1 | record_id=<id 11> | next_seq=10 | coverage=fromCreation | sealed=0 | format=2 | move_table=2
+kait_runs run_id=s1 | version=6 | status=running | payload={"format":1,"state":{}} | updated_at=<time> | stop_request=null | stop_seen=null
+kait_steps run_id=s1 | step_id=bound | step_version=1 | state=completed | run_version=3 | payload={"format":1,"intent":{"step":"bound","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"},"result":{"v":1,"result":"paid"}} | updated_at=<time> | start_epoch=null | tool=null | idempotency_key=null | outcome=completed | output=null
+kait_steps run_id=s1 | step_id=unencodable | step_version=1 | state=started | run_version=4 | payload={"format":1,"intent":{"step":"unencodable","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}} | updated_at=2020-01-05 10:00:00.000 | start_epoch=null | tool=null | idempotency_key=null | outcome=null | output=null
+kait_steps run_id=s1 | step_id=outer | step_version=1 | state=started | run_version=5 | payload={"format":1,"intent":{"step":"outer","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}} | updated_at=2020-01-05 10:00:00.000 | start_epoch=null | tool=null | idempotency_key=null | outcome=null | output=null
+kait_steps run_id=s1 | step_id=inner | step_version=1 | state=started | run_version=6 | payload={"format":1,"intent":{"step":"inner","version":1,"boundTo":"sha256:316fc027f97f97c40a74c19f5b7f5684f7dd5e44b7bdd87a26eb70d30b0bb04d"}} | updated_at=2020-01-05 10:00:00.000 | start_epoch=null | tool=null | idempotency_key=null | outcome=null | output=null

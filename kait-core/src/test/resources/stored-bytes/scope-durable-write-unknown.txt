@@ -1,0 +1,46 @@
+# scope
+loadRun s1 -> none
+saveRun s1 Running {} at 0 -> 1
+appendRunEvent s1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+startStep s1 with a write@1 {"step":"with a write","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 1 -> 2
+checkRunLease s1 -> live
+appendRunEvent s1 <id 2> {"v":1,"kind":"tool.proposed","data":{"call":"<id 3>","traversal":"<id 4>","write":true,"ownStep":false,"step":0,"index":0},"refs":{"within":"step:with a write@1","op":"call:s1:with a write@1:0:0"}} -> recorded
+appendRunEvent s1 <id 5> {"v":1,"kind":"tool.moved","data":{"call":"<id 3>","traversal":"<id 4>","from":"Proposed","event":"GateAllowed","to":"Authorized"},"refs":{"op":"call:s1:with a write@1:0:0"}} -> recorded
+checkRunLease s1 -> live
+appendRunEvent s1 <id 6> {"v":1,"kind":"tool.moved","data":{"call":"<id 3>","traversal":"<id 4>","from":"Authorized","event":"HandlerCalled","to":"Executing"},"refs":{"key":"key:sha256:95c9751330dd665f9dd482e6f491bebd1835a865de5dafdb7d83d1efc18d4be7","op":"call:s1:with a write@1:0:0"}} -> recorded
+appendRunEvent s1 <id 7> {"v":1,"kind":"attempt.started","data":{"call":"<id 3>","attempt":1,"attemptId":"<id 8>","target":"tool"},"refs":{}} -> recorded
+appendRunEvent s1 <id 9> {"v":1,"kind":"attempt.failed","data":{"call":"<id 3>","attempt":1,"attemptId":"<id 8>","target":"tool","durationMs":<measured>,"code":"OTHER"},"refs":{}} -> recorded
+appendRunEvent s1 <id 10> {"v":1,"kind":"tool.moved","data":{"call":"<id 3>","traversal":"<id 4>","from":"Executing","event":"EndedUnknown","to":"Unknown","outcome":"Unknown"},"refs":{"op":"call:s1:with a write@1:0:0"}} -> recorded
+appendRunEvent s1 <id 11> {"v":1,"kind":"run.failed","data":{"version":2,"code":"KAIT-E123"},"refs":{}} -> recorded
+# scope: UnknownToolOutcomeException KAIT-E123 UnknownOutcome: KAIT-E123: Tool 'book_hotel' outcome is unknown for intent 'book:Grand', in durable step 'with a write' version 1 of run 's1'. The block ended, but the step was not recorded: it stays started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by intent 'book:Grand', then record what it says with reconcileCompleted or reconcileFailed. Do not retry under a new identity.
+# scope
+loadRun s1 -> Running version 2, steps [with a write@1 started], approvals []
+appendRunEvent s1 <id 12> {"v":1,"kind":"run.failed","data":{"version":2,"code":"KAIT-E126"},"refs":{}} -> recorded
+# scope: ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'with a write' version 1 of run 's1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. Kait cannot tell here who started it, or whether they still run it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+
+run s1 Running version 2
+state {}
+step with a write@1 started at 2
+  intent {"step":"with a write","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end null
+  output null
+stop null
+lease null
+record summary {"status":"incomplete","lastCode":"KAIT-E126","next":"reconcile","uncertain":["o1","o2"]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":false}
+record format 2
+record table 2
+record recordId "<id 13>"
+record coverage "fromCreation"
+record through 10
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"step.started","op":"o1","version":2,"write":true}
+event {"seq":3,"atMs":1578218400000,"kind":"tool.proposed","op":"o2","within":"o1","call":"<id 3>","traversal":"<id 4>","step":0,"index":0,"write":true,"ownStep":false}
+event {"seq":4,"atMs":1578218400000,"kind":"tool.moved","op":"o2","call":"<id 3>","traversal":"<id 4>","from":"Proposed","event":"GateAllowed","to":"Authorized"}
+event {"seq":5,"atMs":1578218400000,"kind":"tool.moved","op":"o2","key":"k1","call":"<id 3>","traversal":"<id 4>","from":"Authorized","event":"HandlerCalled","to":"Executing"}
+event {"seq":6,"atMs":1578218400000,"kind":"attempt.started","call":"<id 3>","attemptId":"<id 8>","attempt":1,"target":"tool"}
+event {"seq":7,"atMs":1578218400000,"kind":"attempt.failed","call":"<id 3>","attemptId":"<id 8>","attempt":1,"target":"tool","code":"OTHER","durationMs":<measured>}
+event {"seq":8,"atMs":1578218400000,"kind":"tool.moved","op":"o2","call":"<id 3>","traversal":"<id 4>","from":"Executing","event":"EndedUnknown","to":"Unknown","outcome":"Unknown"}
+event {"seq":9,"atMs":1578218400000,"kind":"run.failed","version":2,"code":"KAIT-E123"}
+event {"seq":10,"atMs":1578218400000,"kind":"run.failed","version":2,"code":"KAIT-E126"}

@@ -1,0 +1,120 @@
+# scope under a lease
+withRunLease s1
+holds the lease of s1
+# step a
+loadRun s1 -> none
+saveRun s1 Running {} at 0 -> 1
+appendRunEvent s1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+startStep s1 a@1 {"step":"a","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 1 -> 2
+checkRunLease s1 -> live
+appendRunEvent s1 <id 2> {"v":1,"kind":"error.raised","data":{"code":"OTHER","store":false},"refs":{"op":"step:a@1"}} -> recorded
+# step a: UnknownToolOutcomeException KAIT-E123 UnknownOutcome: KAIT-E123: Durable step 'a' version 1 of run 's1' failed with java.io.IOException which does not say whether its effect happened, so its outcome is unknown. The step stays started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by your idempotency key, then record what it says with reconcileCompleted or reconcileFailed. Do not repeat the work under a new step id or version, unless the step has no outside effect. A block that knows nothing took effect throws ToolException, which records the step as failed. <- IOException: reset <- IOException: reset
+# step b
+loadRun s1 -> Running version 2, steps [a@1 started], approvals []
+startStep s1 b@1 {"step":"b","version":1,"boundTo":"sha256:30c6b69309d7d75d7a33cc8b20b30cb3e21f40d2aeaf155af74d5004bfeb88e7"} at 2 -> 3
+checkRunLease s1 -> live
+appendRunEvent s1 <id 3> {"v":1,"kind":"error.raised","data":{"code":"OTHER","store":false},"refs":{"op":"step:b@1"}} -> recorded
+# step b: UnknownToolOutcomeException KAIT-E123 UnknownOutcome: KAIT-E123: Durable step 'b' version 1 of run 's1' failed with java.io.IOException which does not say whether its effect happened, so its outcome is unknown. The step stays started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by your idempotency key, then record what it says with reconcileCompleted or reconcileFailed. Do not repeat the work under a new step id or version, unless the step has no outside effect. A block that knows nothing took effect throws ToolException, which records the step as failed. <- IOException: reset <- IOException: reset
+# step c
+loadRun s1 -> Running version 3, steps [a@1 started, b@1 started], approvals []
+startStep s1 c@1 {"step":"c","version":1,"boundTo":"sha256:acc9f03f970a97d0bdd6945a55859df9958639e54aa571f586cf8b703a70bde0"} at 3 -> 4
+checkRunLease s1 -> live
+checkRunLease s1 -> live
+appendRunEvent s1 <id 4> {"v":1,"kind":"error.raised","data":{"code":"OTHER","store":false},"refs":{"op":"step:c@1"}} -> recorded
+# step c: UnknownToolOutcomeException KAIT-E123 UnknownOutcome: KAIT-E123: Durable step 'c' version 1 of run 's1' failed with java.io.IOException which does not say whether its effect happened, so its outcome is unknown. The step stays started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by your idempotency key, then record what it says with reconcileCompleted or reconcileFailed. Do not repeat the work under a new step id or version, unless the step has no outside effect. A block that knows nothing took effect throws ToolException, which records the step as failed. <- IOException: reset <- IOException: reset + IOException: reset <- IOException: reset
+appendRunEvent s1 <id 5> {"v":1,"kind":"run.returned","data":{"version":4},"refs":{}} -> recorded
+end of withRunLease s1 -> ended
+# scope under a lease: kotlin.Unit
+# scope under a lease
+withRunLease s1
+holds the lease of s1
+# step a
+loadRun s1 -> Running version 4, steps [a@1 started, b@1 started, c@1 started], approvals []
+# step a: ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'a' version 1 of run 's1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. Kait cannot tell here who started it, or whether they still run it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+# step b
+loadRun s1 -> Running version 4, steps [a@1 started, b@1 started, c@1 started], approvals []
+# step b: ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'b' version 1 of run 's1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. Kait cannot tell here who started it, or whether they still run it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+# step c
+loadRun s1 -> Running version 4, steps [a@1 started, b@1 started, c@1 started], approvals []
+# step c: ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'c' version 1 of run 's1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. Kait cannot tell here who started it, or whether they still run it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+appendRunEvent s1 <id 6> {"v":1,"kind":"run.returned","data":{"version":4},"refs":{}} -> recorded
+end of withRunLease s1 -> ended
+# scope under a lease: kotlin.Unit
+# reconcile a
+checkRunLease s1 !! ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 's1' was not changed: this coroutine holds no live lease of it from this store. The lease ended, was lost or taken over by another worker, the code runs outside withRunLease, or the run was created outside any lease and cannot be leased. Continue the run in a new withRunLease call, which reads what the store holds; a step a lost lease started stays started until it is reconciled.
+withRunLease s1
+holds the lease of s1
+loadRun s1 -> Running version 4, steps [a@1 started, b@1 started, c@1 started], approvals []
+completeStep s1 a@1 {"v":1,"result":"paid by hand"} at 4 -> 5
+end of withRunLease s1 -> ended
+# reconcile a: kotlin.Unit
+# reconcile b
+checkRunLease s1 !! ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 's1' was not changed: this coroutine holds no live lease of it from this store. The lease ended, was lost or taken over by another worker, the code runs outside withRunLease, or the run was created outside any lease and cannot be leased. Continue the run in a new withRunLease call, which reads what the store holds; a step a lost lease started stays started until it is reconciled.
+withRunLease s1
+holds the lease of s1
+loadRun s1 -> Running version 5, steps [b@1 started, c@1 started, a@1 completed], approvals []
+failStep s1 b@1 {"v":1,"type":"Reconciled","message":"Nothing was paid."} at 5 -> 6
+end of withRunLease s1 -> ended
+# reconcile b: kotlin.Unit
+# scope under a lease
+withRunLease s1
+holds the lease of s1
+# step a
+loadRun s1 -> Running version 6, steps [c@1 started, a@1 completed, b@1 failed], approvals []
+checkRunLease s1 -> live
+# step a: paid by hand
+# step b
+loadRun s1 -> Running version 6, steps [c@1 started, a@1 completed, b@1 failed], approvals []
+# step b: DurableStepFailedException KAIT-E127 ToolFailure: KAIT-E127: Durable step 'b' version 1 of run 's1' already failed: Nothing was paid. It is not run again. The block said nothing took effect or someone recorded a failure, and Kait does not know whether its effect happened: check the other system, then reconcile, asking it by your idempotency key before you run the work again.
+# step c
+loadRun s1 -> Running version 6, steps [c@1 started, a@1 completed, b@1 failed], approvals []
+# step c: ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'c' version 1 of run 's1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. Kait cannot tell here who started it, or whether they still run it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+appendRunEvent s1 <id 7> {"v":1,"kind":"run.returned","data":{"version":6},"refs":{}} -> recorded
+end of withRunLease s1 -> ended
+# scope under a lease: kotlin.Unit
+
+run s1 Running version 6
+state {}
+step c@1 started at 4
+  intent {"step":"c","version":1,"boundTo":"sha256:acc9f03f970a97d0bdd6945a55859df9958639e54aa571f586cf8b703a70bde0"}
+  end null
+  output null
+step a@1 completed at 5
+  intent {"step":"a","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end {"v":1,"result":"paid by hand"}
+  output null
+step b@1 failed at 6
+  intent {"step":"b","version":1,"boundTo":"sha256:30c6b69309d7d75d7a33cc8b20b30cb3e21f40d2aeaf155af74d5004bfeb88e7"}
+  end {"v":1,"type":"Reconciled","message":"Nothing was paid."}
+  output null
+stop null
+lease 5
+record summary {"status":"incomplete","lastCode":"OTHER","next":"reconcile","uncertain":["o3"]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":false}
+record format 2
+record table 2
+record recordId "<id 8>"
+record coverage "fromCreation"
+record through 21
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"step.started","op":"o1","version":2,"write":true}
+event {"seq":3,"atMs":1578218400000,"kind":"error.raised","op":"o1","code":"OTHER","store":false}
+event {"seq":4,"atMs":1578218400000,"kind":"step.started","op":"o2","version":3,"write":true}
+event {"seq":5,"atMs":1578218400000,"kind":"error.raised","op":"o2","code":"OTHER","store":false}
+event {"seq":6,"atMs":1578218400000,"kind":"step.started","op":"o3","version":4,"write":true}
+event {"seq":7,"atMs":1578218400000,"kind":"error.raised","op":"o3","code":"OTHER","store":false}
+event {"seq":8,"atMs":1578218400000,"kind":"run.returned","version":4}
+event {"seq":9,"atMs":1578218400000,"kind":"lease.released","epoch":1}
+event {"seq":10,"atMs":1578218400000,"kind":"lease.acquired","epoch":2}
+event {"seq":11,"atMs":1578218400000,"kind":"run.returned","version":4}
+event {"seq":12,"atMs":1578218400000,"kind":"lease.released","epoch":2}
+event {"seq":13,"atMs":1578218400000,"kind":"lease.acquired","epoch":3}
+event {"seq":14,"atMs":1578218400000,"kind":"step.completed","op":"o1","version":5,"write":true,"by":"other"}
+event {"seq":15,"atMs":1578218400000,"kind":"lease.released","epoch":3}
+event {"seq":16,"atMs":1578218400000,"kind":"lease.acquired","epoch":4}
+event {"seq":17,"atMs":1578218400000,"kind":"step.failed","op":"o2","version":6,"write":true,"by":"other"}
+event {"seq":18,"atMs":1578218400000,"kind":"lease.released","epoch":4}
+event {"seq":19,"atMs":1578218400000,"kind":"lease.acquired","epoch":5}
+event {"seq":20,"atMs":1578218400000,"kind":"run.returned","version":6}
+event {"seq":21,"atMs":1578218400000,"kind":"lease.released","epoch":5}

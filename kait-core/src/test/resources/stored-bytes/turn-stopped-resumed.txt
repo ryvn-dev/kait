@@ -1,0 +1,102 @@
+# start
+withRunLease r1
+holds the lease of r1
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"started","message":"Book the Grand","conversationId":null} at 0 -> 1
+appendRunEvent r1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+stopRequest r1 -> null
+appendRunEvent r1 <id 2> {"v":1,"kind":"model.started","data":{"call":"<id 3>","step":0},"refs":{}} -> recorded
+loadRun r1 -> Running version 1, steps [], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"model","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"}],"messageIds":[0],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":0,"outputTokens":0,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"prefix":[]} at 1 -> 2
+appendRunEvent r1 <id 4> {"v":1,"kind":"attempt.started","data":{"call":"<id 3>","attempt":1,"attemptId":"<id 5>","target":"model"},"refs":{}} -> recorded
+appendRunEvent r1 <id 6> {"v":1,"kind":"attempt.completed","data":{"call":"<id 3>","attempt":1,"attemptId":"<id 5>","target":"model","durationMs":<measured>},"refs":{}} -> recorded
+appendRunEvent r1 <id 7> {"v":1,"kind":"model.completed","data":{"call":"<id 3>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1},"refs":{}} -> recorded
+loadRun r1 -> Running version 2, steps [], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"book_hotel","arguments":{"hotel":"Grand"}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"calls":[{"id":"call_1","name":"book_hotel","arguments":{"hotel":"Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund"],"results":{},"declarations":["sha256:8b758d5f2850fa99d125095e3caa9f74114ddca9e327de67a5efae3bb8e3cc8e"],"bindings":{},"link":null,"unasked":[],"writeCalls":[0]} at 2 -> 3
+loadRun r1 -> Running version 3, steps [], approvals []
+appendRunEvent r1 <id 8> {"v":1,"kind":"tool.proposed","data":{"call":"<id 9>","traversal":"<id 10>","write":true,"ownStep":true,"step":0,"index":0},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+appendRunEvent r1 <id 11> {"v":1,"kind":"tool.moved","data":{"call":"<id 9>","traversal":"<id 10>","from":"Proposed","event":"GateAllowed","to":"Authorized"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+now -> 2020-01-05T10:00:00Z
+startStep r1 tool-call:0:0@0 {"v":1,"tool":"book_hotel","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","call":"<id 9>","idempotencyKey":"book:Grand","owner":"<id 12>","leaseUntil":"2020-01-05T10:02:30Z"} at 3 -> 4
+now -> 2020-01-05T10:00:00Z
+appendRunEvent r1 <id 13> {"v":1,"kind":"tool.moved","data":{"call":"<id 9>","traversal":"<id 10>","from":"Authorized","event":"HandlerCalled","to":"Executing"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+appendRunEvent r1 <id 14> {"v":1,"kind":"attempt.started","data":{"call":"<id 9>","attempt":1,"attemptId":"<id 15>","target":"tool"},"refs":{}} -> recorded
+requestStop r1 by ann for null, resumable true -> StopRequest(id=<id 16>, by=ann, reason=null, resumable=true, requestedAt=2020-01-05T10:00:00Z, seen=false)
+loadRun r1 -> Running version 4, steps [tool-call:0:0@0 started], approvals []
+stopRequest r1 -> StopRequest(id=<id 16>, by=ann, reason=null, resumable=true, requestedAt=2020-01-05T10:00:00Z, seen=false)
+loadRun r1 -> Running version 4, steps [tool-call:0:0@0 started], approvals []
+appendRunEvent r1 <id 17> {"v":1,"kind":"attempt.completed","data":{"call":"<id 9>","attempt":1,"attemptId":"<id 15>","target":"tool","durationMs":<measured>},"refs":{}} -> recorded
+completeStep r1 tool-call:0:0@0 {"v":1,"outcome":"completed","text":"booked Grand"} at 4 -> 5
+appendRunEvent r1 <id 18> {"v":1,"kind":"tool.moved","data":{"call":"<id 9>","traversal":"<id 10>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+stopRequest r1 -> StopRequest(id=<id 16>, by=ann, reason=null, resumable=true, requestedAt=2020-01-05T10:00:00Z, seen=false)
+now -> 2020-01-05T10:00:00Z
+loadRun r1 -> Running version 5, steps [tool-call:0:0@0 completed], approvals []
+saveRun r1 Waiting {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"stop":{"id":"<id 16>","ending":"resumable","step":1,"atMs":1578218400000},"phase":"model","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"book_hotel","arguments":{"hotel":"Grand"}}]},{"type":"dev.ryvn.kait.Message.ToolResult","toolCallId":"call_1","text":"booked Grand","toolName":"book_hotel"}],"messageIds":[0,1,2],"discarded":[],"step":1,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[{"step":0,"index":0,"callId":"call_1","tool":"book_hotel","writes":true,"outcome":"completed","handler":"returned","stored":"stored","answered":"handler","key":"book:Grand","arguments":{"hotel":"Grand"}}],"children":[],"prefix":[]} at 5 -> 6
+appendRunEvent r1 <id 19> {"v":1,"kind":"run.returned","data":{"version":6},"refs":{}} -> recorded
+end of withRunLease r1 -> ended
+# start: stopped, resumable true
+# resume
+loadRun r1 -> Waiting version 6, steps [tool-call:0:0@0 completed], approvals []
+withRunLease r1
+holds the lease of r1
+loadRun r1 -> Waiting version 6, steps [tool-call:0:0@0 completed], approvals []
+loadRun r1 -> Waiting version 6, steps [tool-call:0:0@0 completed], approvals []
+loadRun r1 -> Waiting version 6, steps [tool-call:0:0@0 completed], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"model","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"book_hotel","arguments":{"hotel":"Grand"}}]},{"type":"dev.ryvn.kait.Message.ToolResult","toolCallId":"call_1","text":"booked Grand","toolName":"book_hotel"}],"messageIds":[0,1,2],"discarded":[],"step":1,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[{"step":0,"index":0,"callId":"call_1","tool":"book_hotel","writes":true,"outcome":"completed","handler":"returned","stored":"stored","answered":"handler","key":"book:Grand","arguments":{"hotel":"Grand"}}],"children":[],"prefix":[]} at 6 -> 7
+appendRunEvent r1 <id 20> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+stopRequest r1 -> StopRequest(id=<id 16>, by=ann, reason=null, resumable=true, requestedAt=2020-01-05T10:00:00Z, seen=true)
+appendRunEvent r1 <id 21> {"v":1,"kind":"model.started","data":{"call":"<id 22>","step":1},"refs":{}} -> recorded
+loadRun r1 -> Running version 7, steps [tool-call:0:0@0 completed], approvals []
+saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"model","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"book_hotel","arguments":{"hotel":"Grand"}}]},{"type":"dev.ryvn.kait.Message.ToolResult","toolCallId":"call_1","text":"booked Grand","toolName":"book_hotel"}],"messageIds":[0,1,2],"discarded":[],"step":1,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":2,"limits":{},"settledFrom":0,"settled":[{"step":0,"index":0,"callId":"call_1","tool":"book_hotel","writes":true,"outcome":"completed","handler":"returned","stored":"stored","answered":"handler","key":"book:Grand","arguments":{"hotel":"Grand"}}],"children":[],"prefix":[]} at 7 -> 8
+appendRunEvent r1 <id 23> {"v":1,"kind":"attempt.started","data":{"call":"<id 22>","attempt":1,"attemptId":"<id 24>","target":"model"},"refs":{}} -> recorded
+appendRunEvent r1 <id 25> {"v":1,"kind":"attempt.completed","data":{"call":"<id 22>","attempt":1,"attemptId":"<id 24>","target":"model","durationMs":<measured>},"refs":{}} -> recorded
+appendRunEvent r1 <id 26> {"v":1,"kind":"model.completed","data":{"call":"<id 22>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0},"refs":{}} -> recorded
+loadRun r1 -> Running version 8, steps [tool-call:0:0@0 completed], approvals []
+loadRun r1 -> Running version 8, steps [tool-call:0:0@0 completed], approvals []
+saveRun r1 Finished {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"phase":"finished","children":[],"notStarted":[]} at 8 -> 9
+end of withRunLease r1 -> ended
+# resume: completed 'Done.'
+
+run r1 Finished version 9
+state {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"phase":"finished","children":[],"notStarted":[]}
+step tool-call:0:0@0 completed at 5
+  intent {"v":1,"tool":"book_hotel","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","call":"<id 9>","idempotencyKey":"book:Grand","owner":"<id 12>","leaseUntil":"2020-01-05T10:02:30Z"}
+  end {"v":1,"outcome":"completed","text":"booked Grand"}
+  output null
+stop StopRequest(id=<id 16>, by=ann, reason=null, resumable=true, requestedAt=2020-01-05T10:00:00Z, seen=true)
+lease 2
+record summary {"status":"finished","lastCode":null,"next":"done","uncertain":[]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":true}
+record format 2
+record table 2
+record recordId "<id 27>"
+record coverage "fromCreation"
+record through 28
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"model.started","call":"<id 3>","step":0}
+event {"seq":3,"atMs":1578218400000,"kind":"run.checkpoint","version":2}
+event {"seq":4,"atMs":1578218400000,"kind":"attempt.started","call":"<id 3>","attemptId":"<id 5>","attempt":1,"target":"model"}
+event {"seq":5,"atMs":1578218400000,"kind":"attempt.completed","call":"<id 3>","attemptId":"<id 5>","attempt":1,"target":"model","durationMs":<measured>}
+event {"seq":6,"atMs":1578218400000,"kind":"model.completed","call":"<id 3>","step":0,"inputTokens":10,"outputTokens":5,"toolCalls":1}
+event {"seq":7,"atMs":1578218400000,"kind":"run.checkpoint","version":3}
+event {"seq":8,"atMs":1578218400000,"kind":"tool.proposed","op":"o1","call":"<id 9>","traversal":"<id 10>","step":0,"index":0,"write":true,"ownStep":true}
+event {"seq":9,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 9>","traversal":"<id 10>","from":"Proposed","event":"GateAllowed","to":"Authorized"}
+event {"seq":10,"atMs":1578218400000,"kind":"step.started","op":"o1","call":"<id 9>","version":4,"write":true}
+event {"seq":11,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 9>","traversal":"<id 10>","from":"Authorized","event":"HandlerCalled","to":"Executing"}
+event {"seq":12,"atMs":1578218400000,"kind":"attempt.started","call":"<id 9>","attemptId":"<id 15>","attempt":1,"target":"tool"}
+event {"seq":13,"atMs":1578218400000,"kind":"run.stopRequested","ending":"resumable"}
+event {"seq":14,"atMs":1578218400000,"kind":"attempt.completed","call":"<id 9>","attemptId":"<id 15>","attempt":1,"target":"tool","durationMs":<measured>}
+event {"seq":15,"atMs":1578218400000,"kind":"step.completed","op":"o1","version":5,"write":true,"by":"owner"}
+event {"seq":16,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 9>","traversal":"<id 10>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"}
+event {"seq":17,"atMs":1578218400000,"kind":"run.paused","version":6}
+event {"seq":18,"atMs":1578218400000,"kind":"run.returned","version":6}
+event {"seq":19,"atMs":1578218400000,"kind":"lease.released","epoch":1}
+event {"seq":20,"atMs":1578218400000,"kind":"lease.acquired","epoch":2}
+event {"seq":21,"atMs":1578218400000,"kind":"run.resumed","version":7}
+event {"seq":22,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":23,"atMs":1578218400000,"kind":"model.started","call":"<id 22>","step":1}
+event {"seq":24,"atMs":1578218400000,"kind":"run.checkpoint","version":8}
+event {"seq":25,"atMs":1578218400000,"kind":"attempt.started","call":"<id 22>","attemptId":"<id 24>","attempt":1,"target":"model"}
+event {"seq":26,"atMs":1578218400000,"kind":"attempt.completed","call":"<id 22>","attemptId":"<id 24>","attempt":1,"target":"model","durationMs":<measured>}
+event {"seq":27,"atMs":1578218400000,"kind":"model.completed","call":"<id 22>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0}
+event {"seq":28,"atMs":1578218400000,"kind":"run.finished","version":9,"openSteps":0,"by":"turn"}

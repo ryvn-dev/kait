@@ -1,0 +1,99 @@
+# scope under a lease
+withRunLease s1
+holds the lease of s1
+loadRun s1 -> none
+saveRun s1 Running {} at 0 -> 1
+appendRunEvent s1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+startStep s1 plain@1 {"step":"plain","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 1 -> 2
+checkRunLease s1 -> live
+completeStep s1 plain@1 {"v":1,"result":"paid"} at 2 -> 3
+loadRun s1 -> Running version 3, steps [plain@1 completed], approvals []
+startStep s1 typed@2 {"step":"typed","version":2,"boundTo":"sha256:ef4dee07e9f324af3a5ee92a23f66235670f9ae22d83fadcb93e66da71792bc2"} at 3 -> 4
+checkRunLease s1 -> live
+completeStep s1 typed@2 {"v":1,"result":{"order":"a","amount":5}} at 4 -> 5
+loadRun s1 -> Running version 5, steps [plain@1 completed, typed@2 completed], approvals []
+startStep s1 with a write@1 {"step":"with a write","version":1,"boundTo":"sha256:30c6b69309d7d75d7a33cc8b20b30cb3e21f40d2aeaf155af74d5004bfeb88e7"} at 5 -> 6
+checkRunLease s1 -> live
+appendRunEvent s1 <id 2> {"v":1,"kind":"tool.proposed","data":{"call":"<id 3>","traversal":"<id 4>","write":true,"ownStep":false,"step":0,"index":0},"refs":{"within":"step:with a write@1","op":"call:s1:with a write@1:0:0"}} -> recorded
+appendRunEvent s1 <id 5> {"v":1,"kind":"tool.moved","data":{"call":"<id 3>","traversal":"<id 4>","from":"Proposed","event":"GateAllowed","to":"Authorized"},"refs":{"op":"call:s1:with a write@1:0:0"}} -> recorded
+checkRunLease s1 -> live
+appendRunEvent s1 <id 6> {"v":1,"kind":"tool.moved","data":{"call":"<id 3>","traversal":"<id 4>","from":"Authorized","event":"HandlerCalled","to":"Executing"},"refs":{"key":"key:sha256:95c9751330dd665f9dd482e6f491bebd1835a865de5dafdb7d83d1efc18d4be7","op":"call:s1:with a write@1:0:0"}} -> recorded
+appendRunEvent s1 <id 7> {"v":1,"kind":"attempt.started","data":{"call":"<id 3>","attempt":1,"attemptId":"<id 8>","target":"tool"},"refs":{}} -> recorded
+appendRunEvent s1 <id 9> {"v":1,"kind":"attempt.completed","data":{"call":"<id 3>","attempt":1,"attemptId":"<id 8>","target":"tool","durationMs":<measured>},"refs":{}} -> recorded
+appendRunEvent s1 <id 10> {"v":1,"kind":"tool.moved","data":{"call":"<id 3>","traversal":"<id 4>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"},"refs":{"op":"call:s1:with a write@1:0:0"}} -> recorded
+completeStep s1 with a write@1 {"v":1,"result":"booked Grand"} at 6 -> 7
+loadRun s1 -> Running version 7, steps [plain@1 completed, typed@2 completed, with a write@1 completed], approvals []
+startStep s1 in a child scope@1 {"step":"in a child scope","version":1,"boundTo":"sha256:acc9f03f970a97d0bdd6945a55859df9958639e54aa571f586cf8b703a70bde0"} at 7 -> 8
+checkRunLease s1 -> live
+completeStep s1 in a child scope@1 {"v":1,"result":"shipped"} at 8 -> 9
+appendRunEvent s1 <id 11> {"v":1,"kind":"run.returned","data":{"version":9},"refs":{}} -> recorded
+end of withRunLease s1 -> ended
+# scope under a lease: [paid, PinnedRefund(order=a, amount=5), booked Grand, shipped]
+# scope under a lease
+withRunLease s1
+holds the lease of s1
+loadRun s1 -> Running version 9, steps [plain@1 completed, typed@2 completed, with a write@1 completed, in a child scope@1 completed], approvals []
+checkRunLease s1 -> live
+loadRun s1 -> Running version 9, steps [plain@1 completed, typed@2 completed, with a write@1 completed, in a child scope@1 completed], approvals []
+checkRunLease s1 -> live
+loadRun s1 -> Running version 9, steps [plain@1 completed, typed@2 completed, with a write@1 completed, in a child scope@1 completed], approvals []
+checkRunLease s1 -> live
+loadRun s1 -> Running version 9, steps [plain@1 completed, typed@2 completed, with a write@1 completed, in a child scope@1 completed], approvals []
+checkRunLease s1 -> live
+appendRunEvent s1 <id 12> {"v":1,"kind":"run.returned","data":{"version":9},"refs":{}} -> recorded
+end of withRunLease s1 -> ended
+# scope under a lease: [paid, PinnedRefund(order=a, amount=5), booked Grand, shipped]
+# scope
+loadRun s1 -> Running version 9, steps [plain@1 completed, typed@2 completed, with a write@1 completed, in a child scope@1 completed], approvals []
+checkRunLease s1 !! ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 's1' was not changed: this coroutine holds no live lease of it from this store. The lease ended, was lost or taken over by another worker, the code runs outside withRunLease, or the run was created outside any lease and cannot be leased. Continue the run in a new withRunLease call, which reads what the store holds; a step a lost lease started stays started until it is reconciled.
+appendRunEvent s1 <id 13> {"v":1,"kind":"run.failed","data":{"version":9,"code":"KAIT-E126"},"refs":{}} !! ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 's1' was not changed: this coroutine holds no live lease of it from this store. The lease ended, was lost or taken over by another worker, the code runs outside withRunLease, or the run was created outside any lease and cannot be leased. Continue the run in a new withRunLease call, which reads what the store holds; a step a lost lease started stays started until it is reconciled.
+# scope: ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 's1' was not changed: this coroutine holds no live lease of it from this store. The lease ended, was lost or taken over by another worker, the code runs outside withRunLease, or the run was created outside any lease and cannot be leased. Continue the run in a new withRunLease call, which reads what the store holds; a step a lost lease started stays started until it is reconciled. + ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 's1' was not changed: this coroutine holds no live lease of it from this store. The lease ended, was lost or taken over by another worker, the code runs outside withRunLease, or the run was created outside any lease and cannot be leased. Continue the run in a new withRunLease call, which reads what the store holds; a step a lost lease started stays started until it is reconciled.
+
+run s1 Running version 9
+state {}
+step plain@1 completed at 3
+  intent {"step":"plain","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end {"v":1,"result":"paid"}
+  output null
+step typed@2 completed at 5
+  intent {"step":"typed","version":2,"boundTo":"sha256:ef4dee07e9f324af3a5ee92a23f66235670f9ae22d83fadcb93e66da71792bc2"}
+  end {"v":1,"result":{"order":"a","amount":5}}
+  output null
+step with a write@1 completed at 7
+  intent {"step":"with a write","version":1,"boundTo":"sha256:30c6b69309d7d75d7a33cc8b20b30cb3e21f40d2aeaf155af74d5004bfeb88e7"}
+  end {"v":1,"result":"booked Grand"}
+  output null
+step in a child scope@1 completed at 9
+  intent {"step":"in a child scope","version":1,"boundTo":"sha256:acc9f03f970a97d0bdd6945a55859df9958639e54aa571f586cf8b703a70bde0"}
+  end {"v":1,"result":"shipped"}
+  output null
+stop null
+lease 2
+record summary {"status":"returned","lastCode":null,"next":"done","uncertain":[]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":false}
+record format 2
+record table 2
+record recordId "<id 14>"
+record coverage "fromCreation"
+record through 20
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"step.started","op":"o1","version":2,"write":true}
+event {"seq":3,"atMs":1578218400000,"kind":"step.completed","op":"o1","version":3,"write":true,"by":"owner"}
+event {"seq":4,"atMs":1578218400000,"kind":"step.started","op":"o2","version":4,"write":true}
+event {"seq":5,"atMs":1578218400000,"kind":"step.completed","op":"o2","version":5,"write":true,"by":"owner"}
+event {"seq":6,"atMs":1578218400000,"kind":"step.started","op":"o3","version":6,"write":true}
+event {"seq":7,"atMs":1578218400000,"kind":"tool.proposed","op":"o4","within":"o3","call":"<id 3>","traversal":"<id 4>","step":0,"index":0,"write":true,"ownStep":false}
+event {"seq":8,"atMs":1578218400000,"kind":"tool.moved","op":"o4","call":"<id 3>","traversal":"<id 4>","from":"Proposed","event":"GateAllowed","to":"Authorized"}
+event {"seq":9,"atMs":1578218400000,"kind":"tool.moved","op":"o4","key":"k1","call":"<id 3>","traversal":"<id 4>","from":"Authorized","event":"HandlerCalled","to":"Executing"}
+event {"seq":10,"atMs":1578218400000,"kind":"attempt.started","call":"<id 3>","attemptId":"<id 8>","attempt":1,"target":"tool"}
+event {"seq":11,"atMs":1578218400000,"kind":"attempt.completed","call":"<id 3>","attemptId":"<id 8>","attempt":1,"target":"tool","durationMs":<measured>}
+event {"seq":12,"atMs":1578218400000,"kind":"tool.moved","op":"o4","call":"<id 3>","traversal":"<id 4>","from":"Executing","event":"EndedCompleted","to":"Confirmed","outcome":"Completed"}
+event {"seq":13,"atMs":1578218400000,"kind":"step.completed","op":"o3","version":7,"write":true,"by":"owner"}
+event {"seq":14,"atMs":1578218400000,"kind":"step.started","op":"o5","version":8,"write":true}
+event {"seq":15,"atMs":1578218400000,"kind":"step.completed","op":"o5","version":9,"write":true,"by":"owner"}
+event {"seq":16,"atMs":1578218400000,"kind":"run.returned","version":9}
+event {"seq":17,"atMs":1578218400000,"kind":"lease.released","epoch":1}
+event {"seq":18,"atMs":1578218400000,"kind":"lease.acquired","epoch":2}
+event {"seq":19,"atMs":1578218400000,"kind":"run.returned","version":9}
+event {"seq":20,"atMs":1578218400000,"kind":"lease.released","epoch":2}

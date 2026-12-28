@@ -497,7 +497,7 @@ never runs the write again.
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `recordedWrite()` and `settle()` read a step's record before anything
 runs, and `replay()` returns it.
-[`LoopRunScope.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt):
+[`DurableRunState.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/DurableRunState.kt):
 `durableStep()` does the same for a block, and `loadOrCreate()`
 answers a run that disappeared after this scope read it (finished and
 evicted, or deleted) with `RunNotFound` instead of creating it again
@@ -572,7 +572,7 @@ and once a middleware left the handler running.
 [`EffectWatch.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/EffectWatch.kt):
 `EffectWatch` sees the writes and durable steps that run inside a
 handler or a block.
-[`LoopRunScope.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt):
+[`DurableRunState.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/DurableRunState.kt):
 `blockFailed()` records a block's failure only when `definiteFailure()`
 finds an exception that says nothing took effect, and `leftStarted()`
 reads back an inner step whose start failed.
@@ -711,7 +711,7 @@ and `kait-store-jdbc`,
 numbers it one higher, every change to a leased run checks the lease
 before anything else, a step records the number of the lease it was
 started under, and `startStep()` refuses a step that is already there.
-[`LoopRunScope.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/LoopRunScope.kt):
+[`DurableRunState.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/DurableRunState.kt):
 `durableStep()` checks the lease after it records the start and before
 it enters the block or returns a recorded result, and `runStarted()`
 records no failure once the lease is lost.

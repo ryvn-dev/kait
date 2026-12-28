@@ -1,0 +1,33 @@
+# scope under a lease
+# step after the request
+# step after the request: ExecutionConflictException KAIT-E126 Rejected: KAIT-E126: Step 'after' version 1 of run 's1' was not started, because someone asked for the run to stop, so nothing was recorded and the call did not run. runStop in kait-core says who asked, why and what the run did. After a resumable request, open or resume the run again to go on; after one that finishes the run, do new work under a new run id, also work that undoes earlier steps.
+# read after the request
+# read after the request: ExecutionConflictException KAIT-E126 Rejected: KAIT-E126: Step 'read' version 1 of run 's1' was not started, because someone asked for the run to stop, so nothing was recorded and the call did not run. runStop in kait-core says who asked, why and what the run did. After a resumable request, open or resume the run again to go on; after one that finishes the run, do new work under a new run id, also work that undoes earlier steps.
+# scope under a lease: kotlin.Unit
+# scope under a lease
+# scope under a lease: paid
+
+kait_run_configs config_id=<configuration 1> | payload=<document> | created_ms=1578218400000
+kait_run_leases run_id=s1 | mode=leased | created=1 | epoch=2 | nonce=null | until_ms=<time> | last_ms=<time>
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:before@1 | alias=o1
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:after@1 | alias=o2
+kait_run_record_events run_id=s1 | seq=0 | event_id=<id 1> | at_ms=1578218400000 | payload={"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+kait_run_record_events run_id=s1 | seq=1 | event_id=<id 2> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=s1 | seq=2 | event_id=<id 3> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o1","version":2,"write":true}
+kait_run_record_events run_id=s1 | seq=3 | event_id=<id 4> | at_ms=1578218400000 | payload={"kind":"run.stopRequested","ending":"resumable"}
+kait_run_record_events run_id=s1 | seq=4 | event_id=<id 5> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o1","version":3,"write":true,"by":"owner"}
+kait_run_record_events run_id=s1 | seq=5 | event_id=<id 6> | at_ms=1578218400000 | payload={"kind":"run.paused","version":4}
+kait_run_record_events run_id=s1 | seq=6 | event_id=<id 7> | at_ms=1578218400000 | payload={"kind":"run.returned","version":4}
+kait_run_record_events run_id=s1 | seq=7 | event_id=<id 8> | at_ms=<time> | payload={"kind":"lease.released","epoch":1}
+kait_run_record_events run_id=s1 | seq=8 | event_id=<id 9> | at_ms=<time> | payload={"kind":"lease.acquired","epoch":2}
+kait_run_record_events run_id=s1 | seq=9 | event_id=<id 10> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=s1 | seq=10 | event_id=<id 11> | at_ms=1578218400000 | payload={"kind":"run.resumed","version":5}
+kait_run_record_events run_id=s1 | seq=11 | event_id=<id 12> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o2","version":6,"write":true}
+kait_run_record_events run_id=s1 | seq=12 | event_id=<id 13> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o2","version":7,"write":true,"by":"owner"}
+kait_run_record_events run_id=s1 | seq=13 | event_id=<id 14> | at_ms=1578218400000 | payload={"kind":"run.paused","version":8}
+kait_run_record_events run_id=s1 | seq=14 | event_id=<id 15> | at_ms=1578218400000 | payload={"kind":"run.returned","version":8}
+kait_run_record_events run_id=s1 | seq=15 | event_id=<id 16> | at_ms=<time> | payload={"kind":"lease.released","epoch":2}
+kait_run_record_heads run_id=s1 | record_id=<id 17> | next_seq=16 | coverage=fromCreation | sealed=0 | format=2 | move_table=2
+kait_runs run_id=s1 | version=8 | status=waiting | payload={"format":1,"state":{}} | updated_at=<time> | stop_request={"v":1,"id":"<id 18>","by":"ann","ending":"resumable","atMs":1578218400000} | stop_seen=<id 18>
+kait_steps run_id=s1 | step_id=before | step_version=1 | state=completed | run_version=3 | payload={"format":1,"intent":{"step":"before","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"},"result":{"v":1,"result":"paid"}} | updated_at=<time> | start_epoch=1 | tool=null | idempotency_key=null | outcome=completed | output=null
+kait_steps run_id=s1 | step_id=after | step_version=1 | state=completed | run_version=7 | payload={"format":1,"intent":{"step":"after","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"},"result":{"v":1,"result":"paid"}} | updated_at=<time> | start_epoch=2 | tool=null | idempotency_key=null | outcome=completed | output=null

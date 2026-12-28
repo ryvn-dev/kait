@@ -1,0 +1,81 @@
+# scope
+loadRun s1 -> none
+saveRun s1 Running {} at 0 -> 1
+appendRunEvent s1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+startStep s1 bound@1 {"step":"bound","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 1 -> 2
+checkRunLease s1 -> live
+completeStep s1 bound@1 {"v":1,"result":"paid"} at 2 -> 3
+# other input
+loadRun s1 -> Running version 3, steps [bound@1 completed], approvals []
+# other input: KaitConfigurationException KAIT-E133 ConfigurationError: KAIT-E133: Durable step 'bound' version 1 of run 's1' is recorded for other input (recorded boundTo sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7, this call sha256:30c6b69309d7d75d7a33cc8b20b30cb3e21f40d2aeaf155af74d5004bfeb88e7), so the block did not run and no recorded result was returned. A step id and version are one piece of work on one input: for new input use a new step id or version, or a new run id. A record without boundTo was written by hand or by an earlier alpha, which this alpha does not migrate.
+# another type
+loadRun s1 -> Running version 3, steps [bound@1 completed], approvals []
+checkRunLease s1 -> live
+# another type: KaitConfigurationException KAIT-E132 ConfigurationError: KAIT-E132: Durable step 'bound' version 1 of run 's1' has a recorded result that cannot be read as kotlin.Long, so it was not returned and the step was not run again. durableStep records {"v":1,"result":<value>}, the value encoded by the step's serializer, and its result does not decode with the step's serializer. Record a reconciled result in that shape. A recorded result is final: correct it in the store itself. <- JsonDecodingException: Failed to parse literal '"paid"' as a long value at path: $.primitive
+JSON input: "paid"
+# no number
+loadRun s1 -> Running version 3, steps [bound@1 completed], approvals []
+startStep s1 unencodable@1 {"step":"unencodable","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 3 -> 4
+checkRunLease s1 -> live
+# no number: KaitConfigurationException KAIT-E132 ConfigurationError: KAIT-E132: Durable step 'unencodable' version 1 of run 's1' returned a value that kotlin.Double cannot encode, so no result was recorded. The block ran and its effect may have happened, so the step stays started and is not run again (KAIT-E126 on the next call). Make the step return a value its serializer encodes, such as a finite number; then check the other system and record what you find with reconcileCompleted or reconcileFailed. <- JsonEncodingException: Unexpected special floating-point value NaN with key primitive. By default, non-finite floating point values are prohibited because they do not conform JSON specification.
+It is possible to deserialize them using 'JsonBuilder.allowSpecialFloatingPointValues = true'
+# no number again
+loadRun s1 -> Running version 4, steps [bound@1 completed, unencodable@1 started], approvals []
+# no number again: ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'unencodable' version 1 of run 's1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. It was started here, by this start, resume or run scope, and got no answer to record, so the call may still be in flight and the other system still working on it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+# write in a read step
+loadRun s1 -> Running version 4, steps [bound@1 completed, unencodable@1 started], approvals []
+checkRunLease s1 -> live
+stopRequest s1 -> null
+appendRunEvent s1 <id 2> {"v":1,"kind":"error.raised","data":{"code":"KAIT-E146","store":false},"refs":{"op":"step:reading@1"}} -> recorded
+# write in a read step: KaitConfigurationException KAIT-E146 ConfigurationError: KAIT-E146: Durable step 'inner' was called in the block of read step 'reading' version 1 of run 's1', so it did not run: a read step may run its block again, which would repeat the write. Call it after the read step, with what the read step returned; a write that must not be lost or repeated goes in a durableStep.
+# around a failing step
+loadRun s1 -> Running version 4, steps [bound@1 completed, unencodable@1 started], approvals []
+startStep s1 outer@1 {"step":"outer","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 4 -> 5
+checkRunLease s1 -> live
+# inner step
+loadRun s1 -> Running version 5, steps [bound@1 completed, unencodable@1 started, outer@1 started], approvals []
+startStep s1 inner@1 {"step":"inner","version":1,"boundTo":"sha256:316fc027f97f97c40a74c19f5b7f5684f7dd5e44b7bdd87a26eb70d30b0bb04d"} at 5 -> 6
+checkRunLease s1 -> live
+appendRunEvent s1 <id 3> {"v":1,"kind":"error.raised","data":{"code":"OTHER","store":false},"refs":{"op":"step:inner@1"}} -> recorded
+# inner step: UnknownToolOutcomeException KAIT-E123 UnknownOutcome: KAIT-E123: Durable step 'inner' version 1 of run 's1' failed with java.io.IOException which does not say whether its effect happened, so its outcome is unknown. The step stays started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by your idempotency key, then record what it says with reconcileCompleted or reconcileFailed. Do not repeat the work under a new step id or version, unless the step has no outside effect. A block that knows nothing took effect throws ToolException, which records the step as failed. <- IOException: reset <- IOException: reset
+# around a failing step: UnknownToolOutcomeException KAIT-E123 UnknownOutcome: KAIT-E123: Durable step 'inner' outcome is unknown for intent 's1:inner@1', in durable step 'outer' version 1 of run 's1'. The block ended, but the step was not recorded: it stays started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by intent 's1:inner@1', then record what it says with reconcileCompleted or reconcileFailed. Do not retry under a new identity.
+appendRunEvent s1 <id 4> {"v":1,"kind":"run.returned","data":{"version":6},"refs":{}} -> recorded
+# scope: kotlin.Unit
+
+run s1 Running version 6
+state {}
+step bound@1 completed at 3
+  intent {"step":"bound","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end {"v":1,"result":"paid"}
+  output null
+step unencodable@1 started at 4
+  intent {"step":"unencodable","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end null
+  output null
+step outer@1 started at 5
+  intent {"step":"outer","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end null
+  output null
+step inner@1 started at 6
+  intent {"step":"inner","version":1,"boundTo":"sha256:316fc027f97f97c40a74c19f5b7f5684f7dd5e44b7bdd87a26eb70d30b0bb04d"}
+  end null
+  output null
+stop null
+lease null
+record summary {"status":"incomplete","lastCode":"OTHER","next":"reconcile","uncertain":["o2","o4","o5"]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":false}
+record format 2
+record table 2
+record recordId "<id 5>"
+record coverage "fromCreation"
+record through 9
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"step.started","op":"o1","version":2,"write":true}
+event {"seq":3,"atMs":1578218400000,"kind":"step.completed","op":"o1","version":3,"write":true}
+event {"seq":4,"atMs":1578218400000,"kind":"step.started","op":"o2","version":4,"write":true}
+event {"seq":5,"atMs":1578218400000,"kind":"error.raised","op":"o3","code":"KAIT-E146","store":false}
+event {"seq":6,"atMs":1578218400000,"kind":"step.started","op":"o4","version":5,"write":true}
+event {"seq":7,"atMs":1578218400000,"kind":"step.started","op":"o5","version":6,"write":true}
+event {"seq":8,"atMs":1578218400000,"kind":"error.raised","op":"o5","code":"OTHER","store":false}
+event {"seq":9,"atMs":1578218400000,"kind":"run.returned","version":6}

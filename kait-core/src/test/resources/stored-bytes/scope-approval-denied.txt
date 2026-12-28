@@ -1,0 +1,115 @@
+# scope under a lease
+withRunLease s1
+holds the lease of s1
+loadRun s1 -> none
+saveRun s1 Running {} at 0 -> 1
+appendRunEvent s1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+appendRunEvent s1 <id 2> {"v":1,"kind":"tool.proposed","data":{"call":"<id 3>","traversal":"<id 4>","write":true,"ownStep":true},"refs":{"op":"step:book@1"}} -> recorded
+appendRunEvent s1 <id 5> {"v":1,"kind":"tool.moved","data":{"call":"<id 3>","traversal":"<id 4>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:book@1"}} -> recorded
+loadRun s1 -> Running version 1, steps [], approvals []
+now -> 2020-01-05T10:00:00Z
+saveRun s1 Waiting {} at 1 -> 2
+requestApproval s1 <id 6> ApprovalBinding(runId=s1, step=StepKey(id=book, version=1), toolName=book_hotel, argumentsHash=sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f, principal=sam, tenant=acme, domainVersion=rates@1) until 2020-01-05T10:30:00Z at 2 -> 3
+appendRunEvent s1 <id 7> {"v":1,"kind":"run.returned","data":{"version":3},"refs":{}} -> recorded
+end of withRunLease s1 -> ended
+# scope under a lease: waits
+# decide
+loadRun s1 -> Waiting version 3, steps [], approvals [Pending]
+decideApproval s1 <id 6> false by manager-ann -> ApprovalRecord(approvalId=<id 6>, binding=ApprovalBinding(runId=s1, step=StepKey(id=book, version=1), toolName=book_hotel, argumentsHash=sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f, principal=sam, tenant=acme, domainVersion=rates@1), expiresAt=2020-01-05T10:30:00Z, state=Denied, decidedBy=manager-ann, decidedAt=2020-01-05T10:00:00Z, editedArguments=null, note=null)
+# decide: Denied
+# scope under a lease
+withRunLease s1
+holds the lease of s1
+loadRun s1 -> Waiting version 3, steps [], approvals [Denied]
+appendRunEvent s1 <id 8> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+appendRunEvent s1 <id 9> {"v":1,"kind":"tool.proposed","data":{"call":"<id 10>","traversal":"<id 11>","write":true,"ownStep":true},"refs":{"op":"step:book@1"}} -> recorded
+appendRunEvent s1 <id 12> {"v":1,"kind":"tool.moved","data":{"call":"<id 10>","traversal":"<id 11>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:book@1"}} -> recorded
+loadRun s1 -> Waiting version 3, steps [], approvals [Denied]
+now -> 2020-01-05T10:00:00Z
+saveRun s1 Running {} at 3 -> 4
+failStep s1 book@1 {"v":1,"outcome":"rejected","text":"Error: tool call denied: approval '<id 6>' was denied","tool":"book_hotel"} at 4 -> 5
+appendRunEvent s1 <id 13> {"v":1,"kind":"tool.moved","data":{"call":"<id 10>","traversal":"<id 11>","from":"AwaitingApproval","event":"ApprovalDenied","to":"Rejected","outcome":"Rejected","reason":"approval"},"refs":{"op":"step:book@1"}} -> recorded
+appendRunEvent s1 <id 14> {"v":1,"kind":"run.returned","data":{"version":5},"refs":{}} -> recorded
+end of withRunLease s1 -> ended
+# scope under a lease: done Rejected 'Error: tool call denied: approval '<id 6>' was denied'
+# scope
+loadRun s2 -> none
+saveRun s2 Running {} at 0 -> 6
+appendRunEvent s2 <id 15> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+appendRunEvent s2 <id 16> {"v":1,"kind":"tool.proposed","data":{"call":"<id 17>","traversal":"<id 18>","write":true,"ownStep":true},"refs":{"op":"step:book@1"}} -> recorded
+appendRunEvent s2 <id 19> {"v":1,"kind":"tool.moved","data":{"call":"<id 17>","traversal":"<id 18>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:book@1"}} -> recorded
+loadRun s2 -> Running version 6, steps [], approvals []
+now -> 2020-01-05T10:00:00Z
+saveRun s2 Waiting {} at 6 -> 7
+requestApproval s2 <id 20> ApprovalBinding(runId=s2, step=StepKey(id=book, version=1), toolName=book_hotel, argumentsHash=sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f, principal=sam, tenant=acme, domainVersion=rates@1) until 2020-01-05T10:30:00Z at 7 -> 8
+appendRunEvent s2 <id 21> {"v":1,"kind":"run.returned","data":{"version":8},"refs":{}} -> recorded
+# scope: waits
+# scope
+loadRun s2 -> Waiting version 8, steps [], approvals [Expired]
+appendRunEvent s2 <id 22> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+appendRunEvent s2 <id 23> {"v":1,"kind":"tool.proposed","data":{"call":"<id 24>","traversal":"<id 25>","write":true,"ownStep":true},"refs":{"op":"step:book@1"}} -> recorded
+appendRunEvent s2 <id 26> {"v":1,"kind":"tool.moved","data":{"call":"<id 24>","traversal":"<id 25>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:book@1"}} -> recorded
+loadRun s2 -> Waiting version 8, steps [], approvals [Expired]
+now -> 2020-01-05T11:00:00Z
+appendRunEvent s2 <id 27> {"v":1,"kind":"tool.moved","data":{"call":"<id 24>","traversal":"<id 25>","from":"AwaitingApproval","event":"ApprovalExpired","to":"Expired","outcome":"Rejected","reason":"approval"},"refs":{"op":"step:book@1"}} -> recorded
+appendRunEvent s2 <id 28> {"v":1,"kind":"run.failed","data":{"version":8,"code":"KAIT-E126"},"refs":{}} -> recorded
+# scope: ExecutionConflictException KAIT-E126 Rejected: KAIT-E126: Approval '<id 20>' of run 's2' expired before it could be decided or used; nothing was applied. Request a new approval on current data, with a new expiresAt.
+
+run s1 Running version 5
+state {}
+step book@1 failed at 5
+  intent null
+  end {"v":1,"outcome":"rejected","text":"Error: tool call denied: approval '<id 6>' was denied","tool":"book_hotel"}
+  output null
+approval ApprovalRecord(approvalId=<id 6>, binding=ApprovalBinding(runId=s1, step=StepKey(id=book, version=1), toolName=book_hotel, argumentsHash=sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f, principal=sam, tenant=acme, domainVersion=rates@1), expiresAt=2020-01-05T10:30:00Z, state=Denied, decidedBy=manager-ann, decidedAt=2020-01-05T10:00:00Z, editedArguments=null, note=null)
+stop null
+lease 2
+record summary {"status":"returned","lastCode":null,"next":"done","uncertain":[]}
+record read {"atMs":1578222000000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":false}
+record format 2
+record table 2
+record recordId "<id 29>"
+record coverage "fromCreation"
+record through 17
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"tool.proposed","op":"o1","call":"<id 3>","traversal":"<id 4>","write":true,"ownStep":true}
+event {"seq":3,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 3>","traversal":"<id 4>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+event {"seq":4,"atMs":1578218400000,"kind":"run.paused","version":2}
+event {"seq":5,"atMs":1578218400000,"kind":"approval.requested","op":"o1","approval":"a1","version":3}
+event {"seq":6,"atMs":1578218400000,"kind":"run.returned","version":3}
+event {"seq":7,"atMs":1578218400000,"kind":"lease.released","epoch":1}
+event {"seq":8,"atMs":1578218400000,"kind":"approval.denied","op":"o1","approval":"a1","version":3}
+event {"seq":9,"atMs":1578218400000,"kind":"lease.acquired","epoch":2}
+event {"seq":10,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":11,"atMs":1578218400000,"kind":"tool.proposed","op":"o1","call":"<id 10>","traversal":"<id 11>","write":true,"ownStep":true}
+event {"seq":12,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 10>","traversal":"<id 11>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+event {"seq":13,"atMs":1578218400000,"kind":"run.resumed","version":4}
+event {"seq":14,"atMs":1578218400000,"kind":"step.failed","op":"o1","version":5,"write":true}
+event {"seq":15,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 10>","traversal":"<id 11>","from":"AwaitingApproval","event":"ApprovalDenied","to":"Rejected","outcome":"Rejected","reason":"approval"}
+event {"seq":16,"atMs":1578218400000,"kind":"run.returned","version":5}
+event {"seq":17,"atMs":1578218400000,"kind":"lease.released","epoch":2}
+run s2 Waiting version 8
+state {}
+approval ApprovalRecord(approvalId=<id 20>, binding=ApprovalBinding(runId=s2, step=StepKey(id=book, version=1), toolName=book_hotel, argumentsHash=sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f, principal=sam, tenant=acme, domainVersion=rates@1), expiresAt=2020-01-05T10:30:00Z, state=Expired, decidedBy=null, decidedAt=null, editedArguments=null, note=null)
+stop null
+lease null
+record summary {"status":"failed","lastCode":"KAIT-E126","next":"resume","uncertain":[]}
+record read {"atMs":1578222000000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":true,"runFinished":false}
+record format 2
+record table 2
+record recordId "<id 30>"
+record coverage "fromCreation"
+record through 11
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":6,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"tool.proposed","op":"o1","call":"<id 17>","traversal":"<id 18>","write":true,"ownStep":true}
+event {"seq":3,"atMs":1578218400000,"kind":"tool.moved","op":"o1","call":"<id 17>","traversal":"<id 18>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+event {"seq":4,"atMs":1578218400000,"kind":"run.paused","version":7}
+event {"seq":5,"atMs":1578218400000,"kind":"approval.requested","op":"o1","approval":"a1","version":8}
+event {"seq":6,"atMs":1578218400000,"kind":"run.returned","version":8}
+event {"seq":7,"atMs":1578222000000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":8,"atMs":1578222000000,"kind":"tool.proposed","op":"o1","call":"<id 24>","traversal":"<id 25>","write":true,"ownStep":true}
+event {"seq":9,"atMs":1578222000000,"kind":"tool.moved","op":"o1","call":"<id 24>","traversal":"<id 25>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"}
+event {"seq":10,"atMs":1578222000000,"kind":"tool.moved","op":"o1","call":"<id 24>","traversal":"<id 25>","from":"AwaitingApproval","event":"ApprovalExpired","to":"Expired","outcome":"Rejected","reason":"approval"}
+event {"seq":11,"atMs":1578222000000,"kind":"run.failed","version":8,"code":"KAIT-E126"}

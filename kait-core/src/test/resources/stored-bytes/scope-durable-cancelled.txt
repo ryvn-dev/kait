@@ -1,0 +1,42 @@
+# scope under a lease
+withRunLease s1
+holds the lease of s1
+loadRun s1 -> none
+saveRun s1 Running {} at 0 -> 1
+appendRunEvent s1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+startStep s1 slow@1 {"step":"slow","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 1 -> 2
+checkRunLease s1 -> live
+appendRunEvent s1 <id 2> {"v":1,"kind":"run.cancelled","data":{"version":2,"code":"CANCELLED"},"refs":{}} -> recorded
+end of withRunLease s1 !! JobCancellationException: StandaloneCoroutine was cancelled <- JobCancellationException: StandaloneCoroutine was cancelled
+# scope under a lease: cancelled
+# scope under a lease
+withRunLease s1
+holds the lease of s1
+loadRun s1 -> Running version 2, steps [slow@1 started], approvals []
+appendRunEvent s1 <id 3> {"v":1,"kind":"run.failed","data":{"version":2,"code":"KAIT-E126"},"refs":{}} -> recorded
+end of withRunLease s1 !! ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'slow' version 1 of run 's1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. Kait cannot tell here who started it, or whether they still run it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+# scope under a lease: ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'slow' version 1 of run 's1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. Kait cannot tell here who started it, or whether they still run it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.
+
+run s1 Running version 2
+state {}
+step slow@1 started at 2
+  intent {"step":"slow","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end null
+  output null
+stop null
+lease 2
+record summary {"status":"incomplete","lastCode":"KAIT-E126","next":"reconcile","uncertain":["o1"]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":false}
+record format 2
+record table 2
+record recordId "<id 4>"
+record coverage "fromCreation"
+record through 7
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"step.started","op":"o1","version":2,"write":true}
+event {"seq":3,"atMs":1578218400000,"kind":"run.cancelled","version":2,"code":"CANCELLED"}
+event {"seq":4,"atMs":1578218400000,"kind":"lease.released","epoch":1}
+event {"seq":5,"atMs":1578218400000,"kind":"lease.acquired","epoch":2}
+event {"seq":6,"atMs":1578218400000,"kind":"run.failed","version":2,"code":"KAIT-E126"}
+event {"seq":7,"atMs":1578218400000,"kind":"lease.released","epoch":2}

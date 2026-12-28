@@ -1,0 +1,24 @@
+# scope under a lease
+# branch b
+# branch b: found b
+# the step of branch a
+# the step of branch a: ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Step 'a' version 1 of run 's1' was started by a call still running in this process, or by another process whose lease on it has not ended, so its call may still be running; it was not started again and nothing was written. Resume the run after that call ended or the lease in the step's intent (leaseUntil) has passed: by then the step is recorded, or its outcome is unknown. If the other system confirms that the call took effect, reconcileCompleted is accepted now; reconcileFailed has to wait until that call or lease ended, because the call can still arrive.
+# branch a
+# branch a: paid a
+# scope under a lease: kotlin.Unit
+
+kait_run_configs config_id=<configuration 1> | payload=<document> | created_ms=1578218400000
+kait_run_leases run_id=s1 | mode=leased | created=1 | epoch=1 | nonce=null | until_ms=<time> | last_ms=<time>
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:a@1 | alias=o1
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:b@1 | alias=o2
+kait_run_record_events run_id=s1 | seq=0 | event_id=<id 1> | at_ms=1578218400000 | payload={"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+kait_run_record_events run_id=s1 | seq=1 | event_id=<id 2> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=s1 | seq=2 | event_id=<id 3> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o1","version":2,"write":true}
+kait_run_record_events run_id=s1 | seq=3 | event_id=<id 4> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o2","version":3,"write":false}
+kait_run_record_events run_id=s1 | seq=4 | event_id=<id 5> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o1","version":4,"write":true,"by":"owner"}
+kait_run_record_events run_id=s1 | seq=5 | event_id=<id 6> | at_ms=1578218400000 | payload={"kind":"run.returned","version":4}
+kait_run_record_events run_id=s1 | seq=6 | event_id=<id 7> | at_ms=<time> | payload={"kind":"lease.released","epoch":1}
+kait_run_record_heads run_id=s1 | record_id=<id 8> | next_seq=7 | coverage=fromCreation | sealed=0 | format=2 | move_table=2
+kait_runs run_id=s1 | version=4 | status=running | payload={"format":1,"state":{}} | updated_at=<time> | stop_request=null | stop_seen=null
+kait_steps run_id=s1 | step_id=a | step_version=1 | state=completed | run_version=4 | payload={"format":1,"intent":{"step":"a","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"},"result":{"v":1,"result":"paid a"}} | updated_at=<time> | start_epoch=1 | tool=null | idempotency_key=null | outcome=completed | output=null
+kait_steps run_id=s1 | step_id=b | step_version=1 | state=completed | run_version=3 | payload={"format":1,"result":{"v":1,"kind":"read","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7","result":"found b"}} | updated_at=2020-01-05 10:00:00.000 | start_epoch=1 | tool=null | idempotency_key=null | outcome=completed | output=null
