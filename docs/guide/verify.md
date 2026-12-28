@@ -5,7 +5,7 @@ calls, moves the clock, has the model ask twice, and looks for a history in whic
 reported wrongly. It answers one question: do the writes your script asks for stay right when something fails, or when
 the model asks for one of them again? It does not answer what happens when the model asks for something else, such as
 one amount in two parts: for that question use [`searchMoves`](search-moves.md), which plays the model. It is
-experimental. Every Kotlin snippet on this page compiles in the repository's build.
+experimental. Every Kotlin snippet on this page compiles in the repository's build, and shows the imports that the ones above it do not.
 
 Rules:
 
@@ -24,6 +24,19 @@ Rules:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#test -->
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.test.CrashTest
+import dev.ryvn.kait.test.CountingSystem
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
+import dev.ryvn.kait.test.verifyWrites
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.time.Duration.Companion.hours
+
 @Test
 fun `no payout is made twice`() = runTest {
     verifyWrites(
@@ -105,6 +118,8 @@ Leave the history in `replay` once the application is corrected. It runs first, 
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#replay -->
 ```kotlin
+import kotlin.test.assertTrue
+
 verifyWrites(
     createStore = { clock -> InMemoryExecutionStore(clock = clock) },
     app = { payouts() },
@@ -175,6 +190,8 @@ search covered in a file, and the test fails when that no longer matches:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#baseline -->
 ```kotlin
+import java.nio.file.Path
+
 verifyWrites(
     createStore = { clock -> InMemoryExecutionStore(clock = clock) },
     app = { payouts() },
@@ -247,6 +264,12 @@ your look at the clock, and you record a write that happened as failed.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/Payouts.kt#recover -->
 ```kotlin
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.core.reconcileCompleted
+import dev.ryvn.kait.core.reconcileFailed
+import dev.ryvn.kait.resume
+
 /** Runs when a process starts and on a timer. It throws while a payment is open whose outcome is unknown. */
 suspend fun recover() {
     val open = store.listResumableRuns(limit = 100).filterNot { goOn(it.runId) }.map { it.runId }
@@ -285,6 +308,16 @@ The application around it:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/Payouts.kt#application -->
 ```kotlin
+import dev.ryvn.kait.ApprovalDecision
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.pendingApprovals
+import dev.ryvn.kait.start
+
 class Payouts(private val store: ExecutionStore, private val bank: Bank, chatModel: ChatModel) {
     private val owner = TurnOwner(principal = "shop", tenant = "acme")
 
