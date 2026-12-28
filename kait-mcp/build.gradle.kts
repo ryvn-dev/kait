@@ -34,6 +34,8 @@ dependencies {
     testImplementation(project(":kait-test"))
     testImplementation(libs.kotlin.test.junit5)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.ktor.client.cio)
+    testImplementation(libs.ktor.server.cio)
 }
 
 // RunRecordsReplayExtension: every run record these tests leave replays.
