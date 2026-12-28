@@ -363,7 +363,11 @@ internal class WriteSearch<A>(
             val which = listOfNotNull("the kept histories".takeIf { kept.isNotEmpty() }, "the histories of replay".takeIf { replay.isNotEmpty() })
             return "Only ${which.joinToString(" and ")} were played, and nothing was searched ($nothing)."
         }
-        if (clean.stopsAtCommits) return playedStops(clean, singles)
+        if (clean.stopsAtCommits) return playedStops(clean, singles) + if (clean.toolWrites == 0) "" else " ${playedModel(clean, singles)}"
+        return playedModel(clean, singles)
+    }
+
+    private fun playedModel(clean: HistoryResult, singles: Int): String {
         if (clean.toolWrites == 0) return "The calls of the scenario were made in its order, and no tool call of a model stored a write. $OTHER_ORDERS"
         val ran = clean.candidates.take(singles).mapNotNull { clean.secondAsks[it.fault] }.toSet().size
         val twice = when (ran) {
