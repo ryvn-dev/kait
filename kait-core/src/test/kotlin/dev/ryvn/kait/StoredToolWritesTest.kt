@@ -19,7 +19,8 @@ import kotlin.test.assertTrue
 
 /** What the steps of a stored run say of the writes it made. */
 class StoredToolWritesTest {
-    private val store = InMemoryExecutionStore(clock = TestClock(at("10:00")))
+    private val clock = TestClock(at("10:00"))
+    private val store = InMemoryExecutionStore(clock = clock)
     private val desk = TurnDesk()
     private val alice = Customer("alice")
 
@@ -96,6 +97,7 @@ class StoredToolWritesTest {
         val unknown = writes().single()
         assertEquals(write("0:0", "note:alice:one", ToolCallOutcome.Unknown), unknown)
 
+        clock.passWriteLeases()
         store.reconcileCompleted(unknown.runId, unknown.step, "noted")
 
         assertEquals(listOf(unknown.withOutcome(ToolCallOutcome.Completed)), writes())

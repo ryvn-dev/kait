@@ -7,6 +7,8 @@ import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.finishRun
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -20,7 +22,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNull
+import kotlin.test.assertNotNull
 import kotlin.time.Duration.Companion.minutes
 
 @Serializable
@@ -133,15 +135,23 @@ class FinishRunTest {
     }
 
     @Test
-    fun `a leased run is finished under its lease and refused at once outside it`() = runTest {
-        store.withRunLease("order-7") { paid() }
+    fun `a leased run is finished under the caller's lease or under one of its own, and refused while another worker holds it`() = runTest {
+        for (run in listOf("order-7", "order-8")) store.withRunLease(run) { paid(runId = run) }
+        val held = CompletableDeferred<Unit>()
+        val leave = CompletableDeferred<Unit>()
+        val worker = async { store.withRunLease("order-7") { held.complete(Unit); leave.await() } }
+        held.await()
 
-        val outside = assertFailsWith<ExecutionConflictException> { store.finishRun("order-7") }
+        val refused = assertFailsWith<ExecutionConflictException> { store.finishRun("order-7") }
 
-        assertEquals(ExecutionConflictReason.StaleVersion, outside.reason)
-        assertNull(outside.expectedVersion)
-        store.withRunLease("order-7") { store.finishRun("order-7") }
-        assertEquals(RunStatus.Finished, store.loadRun("order-7")!!.run.status)
+        assertEquals(ExecutionConflictReason.StepRunning, refused.reason)
+        assertNotNull(refused.leaseUntil)
+        assertEquals(RunStatus.Running, store.loadRun("order-7")!!.run.status)
+        leave.complete(Unit)
+        worker.await()
+        repeat(2) { store.finishRun("order-7") }
+        store.withRunLease("order-8") { store.finishRun("order-8") }
+        for (run in listOf("order-7", "order-8")) assertEquals(RunStatus.Finished, store.loadRun(run)!!.run.status)
     }
 
     @Test

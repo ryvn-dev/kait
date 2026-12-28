@@ -101,9 +101,11 @@ class ExpiredTurnSweepTest {
     fun `a running turn, a turn with a call started, and a run that is not a turn are never finished`(): Unit = runBlocking {
         paused("running")
         val loaded = store.loadRun("running")!!.run
-        store.saveRun("running", RunStatus.Running, loaded.state, loaded.version)
+        store.withRunLease("running") { store.saveRun("running", RunStatus.Running, loaded.state, loaded.version) }
         paused("started")
-        store.startStep("started", StepKey("reconcile-me", 1), JsonObject(emptyMap()), store.loadRun("started")!!.run.version)
+        store.withRunLease("started") {
+            store.startStep("started", StepKey("reconcile-me", 1), JsonObject(emptyMap()), store.loadRun("started")!!.run.version)
+        }
         val plain = store.saveRun("plain", RunStatus.Waiting, buildJsonObject { put("label", "my run") }, RunSnapshot.NO_VERSION)
         store.requestApproval(
             "plain", "ap-1", ApprovalBinding("plain", StepKey("pay", 1), "pay", "h", "alice", "acme", "v1"), at("10:05"), plain,
@@ -122,12 +124,12 @@ class ExpiredTurnSweepTest {
         paused("r1")
         clock.set(at("10:40"))
         var moved = false
-        val racing = object : ExecutionStore by store {
+        val racing = object : RunLeases by store {
             override suspend fun loadRun(runId: String): StoredRun? {
                 val read = store.loadRun(runId) ?: return null
                 if (!moved) {
                     moved = true
-                    store.saveRun(runId, read.run.status, read.run.state, read.run.version)
+                    store.withRunLease(runId) { store.saveRun(runId, read.run.status, read.run.state, read.run.version) }
                 }
                 return read
             }

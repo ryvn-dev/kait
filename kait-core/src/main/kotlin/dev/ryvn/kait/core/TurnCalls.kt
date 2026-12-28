@@ -20,8 +20,8 @@ import kotlinx.coroutines.currentCoroutineContext
 /**
  * The turns kept in [executionStore], runs that can pause for a person: [checkStart] and [openTurn] create one, and
  * [resumeTurn] loads a paused one through [turnApprovals], checks that it resumes only as it paused and records the
- * decisions passed. An agent that [delegates] to child agents runs each of its turns under the run's lease. Each turn
- * names the agent's [configuration] by the hash of its manifest.
+ * decisions passed. Each new turn runs under the run's lease when the store keeps leases. Each turn names the agent's
+ * [configuration] by the hash of its manifest.
  */
 internal class TurnCalls<C>(
     private val executionStore: ExecutionStore?,
@@ -111,8 +111,8 @@ internal class TurnCalls<C>(
         return TurnSession(durable, null, owner, configuration().hash, lineage = lineage)
     }
 
-    /** True when a new turn of this agent runs under its run's lease: it delegates and its store keeps leases. */
-    fun leasesNewTurns(): Boolean = delegates && executionStore is RunLeases
+    /** True when a new turn runs under its run's lease: its store keeps leases. */
+    fun leasesNewTurns(): Boolean = executionStore is RunLeases
 
     /** A run its owner may resume, [stored] as it was read; [leased] says that its resume runs under its lease. */
     class OwnedTurn(val store: ExecutionStore, val stored: StoredRun, val leased: Boolean)

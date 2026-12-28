@@ -91,8 +91,10 @@ class NotEstablishedFaultsTest {
             }
         }
         till("no-store", "stop-in-flight@act#1", ONE_KEY_TWICE, kept = false) { keyed(it) }
-        till("new-write-each-time", "again@pay#1", TWO_KEYS) { system ->
-            writeTool<Payout>("pay", "Pays", { _, _ -> ToolDecision.Allow }, WriteRepeat.NewWrite) { _, _, key -> system.act(key, "paid") }
+        for (history in listOf("again@pay#1", "asked-again@model#1")) {
+            till("new-write-each-time", history, TWO_KEYS) { system ->
+                writeTool<Payout>("pay", "Pays", { _, _ -> ToolDecision.Allow }, WriteRepeat.NewWrite) { _, _, key -> system.act(key, "paid") }
+            }
         }
         till("key-lifetime", "again-later@pay#1", ONE_KEY_TWICE, keyLifetime = 24.hours) { keyed(it) }
         till(

@@ -16,6 +16,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Test
 import java.io.IOException
@@ -36,7 +37,8 @@ class UnsettledTurnTest {
 
     private val step = StepKey("tool-call:0:0", 0)
     private val owner = TurnOwner(principal = "alice", tenant = "acme")
-    private val store = InMemoryExecutionStore()
+    private val clock = TestClock(Instant.now())
+    private val store = InMemoryExecutionStore(clock = clock)
     private var payments = 0
 
     /** Every end the application's afterAgent hook was told of. */
@@ -130,6 +132,7 @@ class UnsettledTurnTest {
         assertEquals(emptyList(), history.load("t1"), "no answer is saved for a turn that did not end")
         assertIs<RunEnd.Failed>(ends.single())
 
+        clock.passWriteLeases()
         store.reconcileCompleted("r1", step, "paid order-7, receipt 42")
         val turn = assertIs<Turn.Completed>(paying.resume("r1", Unit, owner = null))
 
@@ -138,6 +141,24 @@ class UnsettledTurnTest {
         assertEquals(1, payments)
         assertEquals(RunStatus.Finished, stored().run.status)
         assertEquals("done", assertIs<Message.Assistant>(history.load("t1").last()).text)
+    }
+
+    @Test
+    fun `a write of a leased turn is reconciled once its own lease ended, and refused with that time before`() = runBlocking {
+        val paying = agent { throw IOException("connection reset") }
+        assertUnsettled(runCatching { paying.start("Pay", Unit, "r1", owner = null) }.exceptionOrNull())
+        val until = Instant.parse((stored().outcomeUnknown.single().intent.jsonObject).getValue("leaseUntil").jsonPrimitive.content)
+
+        for (reconcile in listOf<suspend () -> Unit>({ store.reconcileCompleted("r1", step, "paid") }, { store.reconcileFailed("r1", step, "not paid") })) {
+            val early = assertFailsWith<ExecutionConflictException> { reconcile() }
+            assertEquals(listOf(ExecutionConflictReason.StepRunning, step, until), listOf(early.reason, early.step, early.leaseUntil))
+        }
+        assertIs<StepRecord.Started>(stored().stepRecord(step))
+
+        clock.set(until)
+        store.reconcileCompleted("r1", step, "paid")
+        assertIs<StepRecord.Completed>(stored().stepRecord(step))
+        Unit
     }
 
     @Test
@@ -153,6 +174,7 @@ class UnsettledTurnTest {
         assertEquals(RunStatus.Running, stored().run.status)
 
         refusing = false
+        clock.passWriteLeases()
         store.reconcileFailed("r1", step, "the bank has no such payment")
         assertIs<Turn.Completed>(paying.resume("r1", Unit, owner = null))
         assertEquals("the bank has no such payment", read.last())
@@ -426,6 +448,7 @@ class UnsettledTurnTest {
         assertIs<StepRecord.Started>(stored().stepRecord(step))
         assertEquals(RunStatus.Running, stored().run.status)
         down = false
+        clock.passWriteLeases()
         store.reconcileFailed("r1", step, "the card was refused")
         assertIs<Turn.Completed>(paying.resume("r1", Unit, owner = null))
         assertEquals(1, payments)

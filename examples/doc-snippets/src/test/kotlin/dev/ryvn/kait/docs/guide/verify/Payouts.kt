@@ -79,9 +79,10 @@ class Payouts(private val store: ExecutionStore, private val bank: Bank, chatMod
                 agent.resume(id, owner)
                 return true
             } catch (e: ExecutionConflictException) {
-                val step = e.step ?: throw e
-                if (e.reason == ExecutionConflictReason.StepRunning) return false // its lease is not over
+                if (e.reason == ExecutionConflictReason.StepRunning) return false // another process has the run or the write
                 if (e.reason != ExecutionConflictReason.StepOutcomeUnknown) throw e
+                if (e.startedHere) return false // sent just now: the store takes its end only once the lease of the write is over
+                val step = e.step ?: throw e
                 val settled = !mayStillLand(e) // look at the time before you ask the bank
                 val answer = bank.find("pay-$id")
                 when {
@@ -96,7 +97,7 @@ class Payouts(private val store: ExecutionStore, private val bank: Bank, chatMod
     /** Whether the payment can still be made. This bank makes one within a minute of the request, or never. */
     private suspend fun mayStillLand(e: ExecutionConflictException): Boolean {
         val sentBefore = e.leaseUntil ?: return true
-        return e.startedHere || store.now() < sentBefore.plusSeconds(60)
+        return store.now() < sentBefore.plusSeconds(60)
     }
     // endregion
 }

@@ -325,8 +325,11 @@ class SettlementProductTest {
         }
     }
 
-    /** A turn whose model calls the tool of [case] once and then answers; [person] is asked about the write first. */
-    private fun watched(case: Case, person: Person, calls: Int = 1): Watched {
+    /**
+     * A turn whose model calls the tool of [case] once and then answers; [person] is asked about the write first. Without
+     * [leased] its store offers no leases, so another worker can go on with the run while this one is at work.
+     */
+    private fun watched(case: Case, person: Person, calls: Int = 1, leased: Boolean = true): Watched {
         val watched = Watched(FaultyStore(kept), case.tool, Heard(case.heard))
         watched.agent = createAgent {
             model = FakeModel { request ->
@@ -337,7 +340,7 @@ class SettlementProductTest {
             }
             maxRetries = 0
             case.limit?.let { timeout = it }
-            executionStore = watched.store
+            executionStore = if (leased) watched.store else object : RunRecords by watched.store {}
             tools {
                 book(case, person)
                 readTool<Room>("look", "Looks at a room.") { case.handler() }
@@ -945,6 +948,7 @@ class SettlementProductTest {
                 }
             }),
             person,
+            leased = false,
         )
         val started = slow.start()
         val slowEnd = if (person == Person.NotAsked) started else slow.resume(approval(assertIs<Turn.AwaitingApproval>(started).approvals.single().approvalId, person))
@@ -959,8 +963,9 @@ class SettlementProductTest {
 
     @Test
     fun `everyone tells the same of an approval that expired while a middleware held the call`() = runTest {
-        val case = Case(around = { _, handler ->
-            clock.now += JavaDuration.ofHours(1)
+        // It expires within the worker's lease: a worker that stood still for longer loses the run instead.
+        val case = Case(store = { clock.now += JavaDuration.ofMinutes(30).minusSeconds(10) }, around = { _, handler ->
+            clock.now += JavaDuration.ofSeconds(10)
             handler()
         })
         assertEquals(story(ToolCallOutcome.Rejected), ended(case, Person.Approves).told())

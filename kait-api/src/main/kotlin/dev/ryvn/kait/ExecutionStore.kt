@@ -62,9 +62,10 @@ public interface ExecutionStore {
 
     /**
      * Returns at most [limit] runs that are not [RunStatus.Finished], ordered by run id, after [afterRunId] when given;
-     * pass the last id of a page to get the next. A listed run may still be running in another process: the store
-     * records no owner, so a run whose process stopped and a run in progress look the same. Before you reconcile its
-     * started steps, know that the owner is gone or that [StepRecord.Started.startedAt] is older than your longest step.
+     * pass the last id of a page to get the next. A listed run may still be running in another process. Of a leased run
+     * ([RunLeases]) the lease tells: it cannot be taken while its worker lives. Of any other, a run whose process stopped
+     * and a run in progress look the same: before you reconcile its started steps, know that the owner is gone or that
+     * [StepRecord.Started.startedAt] is older than your longest step.
      */
     public suspend fun listResumableRuns(limit: Int, afterRunId: String? = null): List<RunSnapshot>
 
@@ -925,9 +926,11 @@ public class ExecutionConflictException(
      */
     public val startedHere: Boolean,
     /**
-     * End of the lease the start of [step] recorded, on the store's time ([ExecutionStore.now]); null when it recorded
-     * none or it was not read. The process that started the step calls the tool only before it. It bounds that process,
-     * not the other system, which may still be working on what was sent.
+     * End of the lease that stands in the way, on the store's time ([ExecutionStore.now]); null when it was not read or
+     * there is none. With a [step] it is the lease the start of that step recorded: the process that started the step
+     * calls the tool only before it, which bounds that process, not the other system, which may still be working on what
+     * was sent. Without one it is the run's own lease ([RunLeases]), which its worker keeps renewing while it lives: the
+     * run is free then only if that worker is gone.
      */
     public val leaseUntil: Instant?,
 ) : KaitException(
@@ -1072,8 +1075,9 @@ private fun conflictMessage(
                 "same decision again later: one recorded before counts as applied, and a worker's lease ends at most " +
                 "30 seconds after it stops renewing it."
         } else if (step == null) {
-            "Run '$runId' is held by another worker whose run lease has not ended; nothing was run or written. Try " +
-                "again later: a lease ends at most 30 seconds after its worker stops renewing it."
+            "Run '$runId' is held by another worker whose run lease has not ended; nothing was run or written. Try again " +
+                (leaseUntil?.let { "after $it on the store's clock, when the lease ends unless its worker renews it: " } ?: "later: ") +
+                "a lease ends at most 30 seconds after its worker stops renewing it."
         } else {
             "$stepName was started by a call still running in this process, or by another process whose lease on " +
                 "it has not ended, so its call may still be running; it was not started again and nothing was written. " +

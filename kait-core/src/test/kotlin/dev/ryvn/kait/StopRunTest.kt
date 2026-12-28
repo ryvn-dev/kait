@@ -9,6 +9,10 @@ import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.core.runStop
 import dev.ryvn.kait.core.stopRun
 import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -323,11 +327,29 @@ class StopRunTest {
         val turn = desk.agent(changing.store, needsPerson = setOf("c")).start("go", Unit, "r1", owner = deskOwner)
 
         if (changing.changes.size < at) return@eachChange false
-        if (turn is Turn.AwaitingApproval) assertEquals("run.returned", changing.changes[at - 1])
-        else assertTrue(assertIs<Turn.Stopped>(turn).request.seen)
+        if (turn is Turn.AwaitingApproval) {
+            // The turn waits already and gives its lease up only after this change, so the stop could not finish it yet.
+            assertEquals("run.returned", changing.changes[at - 1])
+            assertEquals(RunStatus.Waiting, status())
+            assertTrue(kept.stopRun("r1", by = "ada").stopped)
+        } else {
+            assertTrue(assertIs<Turn.Stopped>(turn).request.seen)
+        }
         assertEquals(RunStatus.Finished, status())
         assertFalse("c" in desk.ran)
         true
+    }
+
+    @Test
+    fun `a stop that meets a turn that just came to wait outlasts its lease and finishes it`() = runBlocking {
+        val asked = CompletableDeferred<Unit>()
+        val stopping = async(Dispatchers.Default) { asked.await(); kept.stopRun("r1", by = "ada") }
+        changing.before = { _, change -> if (change == "run.returned") { asked.complete(Unit); Thread.sleep(50) } }
+
+        assertIs<Turn.AwaitingApproval>(desk.agent(changing.store, needsPerson = setOf("c")).start("go", Unit, "r1", owner = deskOwner))
+
+        assertTrue(stopping.await().stopped)
+        assertEquals(RunStatus.Finished, status())
     }
 
     @Test

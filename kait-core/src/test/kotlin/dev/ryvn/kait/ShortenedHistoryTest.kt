@@ -82,7 +82,7 @@ class ShortenedHistoryTest {
         suspend fun rewrite(state: JsonObject? = null, change: (MutableMap<String, JsonElement>) -> Unit) {
             val stored = store.loadRun("r1")!!.run
             val fields = (state ?: stored.state.jsonObject).toMutableMap().also(change)
-            store.saveRun("r1", stored.status, JsonObject(fields), stored.version)
+            store.withRunLease("r1") { store.saveRun("r1", stored.status, JsonObject(fields), stored.version) }
         }
     }
 

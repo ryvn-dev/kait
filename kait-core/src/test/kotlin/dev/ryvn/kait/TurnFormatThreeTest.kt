@@ -24,7 +24,7 @@ class TurnFormatThreeTest {
     private val alice = Customer("alice")
 
     private suspend fun paused(script: TurnScript): String =
-        assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store).start("Book it", alice, "r1", owner = aliceOwner))
+        assertIs<Turn.AwaitingApproval>(desk.agent(script.model(), store.withoutLeases()).start("Book it", alice, "r1", owner = aliceOwner))
             .approvals.single().approvalId
 
     private suspend fun state(): JsonObject = store.loadRun("r1")!!.run.state.jsonObject
@@ -47,12 +47,12 @@ class TurnFormatThreeTest {
     }
 
     @Test
-    fun `a new turn writes format 6, unleased, with no child and no link`() = runBlocking {
-        paused(TurnScript(calls(book("c1"))))
+    fun `a new turn writes format 6, leased, with no child and no link`() = runBlocking {
+        desk.agent(TurnScript(calls(book("c1"))).model(), store).start("Book it", alice, "r1", owner = aliceOwner)
 
         val written = state()
         assertEquals(JsonPrimitive(6), written["kaitTurn"])
-        assertEquals(JsonPrimitive(false), written["leased"])
+        assertEquals(JsonPrimitive(true), written["leased"])
         assertEquals(JsonNull, written["child"])
         assertEquals(JsonNull, written["link"])
     }

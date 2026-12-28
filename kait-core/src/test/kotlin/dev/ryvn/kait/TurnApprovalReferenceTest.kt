@@ -54,7 +54,7 @@ class TurnApprovalReferenceTest {
         assertNull(desk.agent(script.model(), elsewhere).approvalByReference(reference))
         assertNull(desk.agent(script.model(), store).approvalByReference("not-a-reference"))
         val run = store.loadRun("r1")!!.run
-        store.saveRun("r1", RunStatus.Finished, run.state, run.version)
+        store.withRunLease("r1") { store.saveRun("r1", RunStatus.Finished, run.state, run.version) }
         repeat(store.maxRuns) { store.saveRun("filler-$it", RunStatus.Finished, JsonPrimitive("filler"), RunSnapshot.NO_VERSION) }
         assertNull(store.loadRun("r1"))
         assertNull(store.approvalByReference(reference))

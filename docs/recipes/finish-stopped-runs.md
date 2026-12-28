@@ -9,49 +9,33 @@ store (experimental) and finishes them. It looks up a refund that was cut off at
 
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ChatModel
-import dev.ryvn.kait.ExecutionConflictException
-import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
-import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.ToolDecision
-import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.core.RecoveredTurn
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.core.reconcileFailed
-import dev.ryvn.kait.core.toolWrites
-import dev.ryvn.kait.resume
-import kotlinx.coroutines.CancellationException
+import dev.ryvn.kait.core.recoverTurns
 import kotlinx.serialization.Serializable
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
 
 @Serializable
 data class Refund(val order: String, val cents: Long)
 
 class Staff(val user: String)
 
+/** What the bank says of one key: the [answer] it gave, or none, and then [closed] once no request under the key can still arrive. */
+class RefundState(val answer: String?, val closed: Boolean)
+
 /** Your client of the bank. */
 interface Bank {
     suspend fun refund(order: String, cents: Long, key: String): String
 
-    /** The answer the bank gave for [key], or null when it made no refund under it. */
-    suspend fun find(key: String): String?
-}
-
-/** Your own table, one row for each run, written before the call of `start`: run id, user, time of the last call. */
-interface Cases {
-    /**
-     * The user of run [runId], when its last call is older than [idleFor]; null otherwise. It sets the time in the same
-     * statement, so of two jobs one gets the run:
-     * `UPDATE cases SET last_call = now() WHERE run_id = ? AND last_call < now() - ? RETURNING staff_user`
-     */
-    suspend fun claim(runId: String, idleFor: Duration): String?
+    suspend fun find(key: String): RefundState
 }
 
 fun refundAgent(model: ChatModel, store: ExecutionStore, bank: Bank) = createAgent<Staff>(model) {
     executionStore = store
-    timeout = 2.minutes // no call of start or resume works longer than this
     tools {
         writeTool<Refund>(
             "refund",
@@ -62,100 +46,69 @@ fun refundAgent(model: ChatModel, store: ExecutionStore, bank: Bank) = createAge
     }
 }
 
-class StoppedRuns(
-    private val agent: Agent<Staff>,
-    private val store: ExecutionStore,
-    private val cases: Cases,
-    private val bank: Bank,
-) {
-    /** One pass over the store. Returns the runs it could not finish, each with the reason. */
-    suspend fun finishAll(): Map<String, Exception> {
-        val left = mutableMapOf<String, Exception>()
-        var after: String? = null
-        while (true) {
-            val page = store.listResumableRuns(limit = 100, afterRunId = after)
-            for (run in page) {
-                if (run.status != RunStatus.Running) continue // it waits for a person
-                val user = cases.claim(run.runId, idleFor = 5.minutes) ?: continue
-                try {
-                    finish(run.runId, user)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    left[run.runId] = e
-                }
-            }
-            after = page.lastOrNull()?.runId ?: return left
-        }
+/** One pass over the store, whose turns are all [agent]'s. */
+suspend fun finishStoppedTurns(agent: Agent<Staff>, store: ExecutionStore, bank: Bank): List<RecoveredTurn> {
+    val found = agent.recoverTurns(evenWithChangedAgent = true) { owner -> Staff(owner!!.principal) }
+    for (write in found.filterIsInstance<RecoveredTurn.NeedsAPerson>().flatMap { it.openWrites }) {
+        val refund = bank.find(write.idempotencyKey!!)
+        if (refund.answer != null) store.reconcileCompleted(write.runId, write.step, refund.answer)
+        else if (refund.closed) store.reconcileFailed(write.runId, write.step, "The bank made no refund.")
     }
-
-    private suspend fun finish(runId: String, user: String) {
-        while (true) {
-            try {
-                agent.resume(runId, context = Staff(user), owner = TurnOwner(principal = user, tenant = "acme"))
-                return
-            } catch (e: ExecutionConflictException) {
-                if (e.reason != ExecutionConflictReason.StepOutcomeUnknown || !reconcile(e)) throw e
-            }
-        }
-    }
-
-    /** Records what became of the write [e] names; false while nobody can know. */
-    private suspend fun reconcile(e: ExecutionConflictException): Boolean {
-        val write = store.loadRun(e.runId)?.toolWrites()?.find { it.step == e.step } ?: return false
-        val key = write.idempotencyKey ?: return false
-        // This bank makes a refund within a minute of the request, or never. Look at the time before you ask.
-        val sentBefore = e.leaseUntil
-        val settled = !e.startedHere && sentBefore != null && store.now() > sentBefore.plusSeconds(60)
-        val answer = bank.find(key)
-        when {
-            answer != null -> store.reconcileCompleted(e.runId, write.step, answer)
-            settled -> store.reconcileFailed(e.runId, write.step, "The bank made no refund.")
-            else -> return false
-        }
-        return true
-    }
+    return found
 }
 ```
 
-Call `finishAll()` when an instance starts and then every minute, on any number of instances.
+Call `finishStoppedTurns` when an instance starts and then every minute, on any number of instances. It needs no table of
+your own: who runs a turn and whom it belongs to are both in the store.
 
-- **Which runs.** `listResumableRuns` returns every run that is not finished, by run id. `Waiting` is a run that waits
-  for a person; `Running` is one that works, or whose process is gone.
-- **Which id.** Pass the listed `runId` to `resume` as it is. Behind the `kaitTurns` routes it is not the id the client
-  sent: write `turnRunIdFor(principalId, runId)` into your table, and take the owner from `turnOwnerFor(principalId)`
-  ([Ktor](../guide/ktor.md#runs-that-are-stored)).
-- **The user and the context.** The store does not keep the context. It compares the owner and does not tell it to you.
-  Both come from your own table, so write the row before you call `start`, and set `last_call` before each `resume` of your
-  own. Build the context as the user is now: a user who lost a right since then has lost it here too.
-- **A write that was cut off.** Kait does not run it again. While its lease runs, `resume` throws KAIT-E126 with
-  `StepRunning`, and after it with `StepOutcomeUnknown`. The bank knows the answer under the idempotency key.
-  `reconcileCompleted` records it as the result of the tool call, `reconcileFailed` records that there was none, and the
-  model reads either when the run goes on.
-- **"Not found" is not yet "not made".** A request sent just before the stop can still arrive. Take the time your own
-  system needs for the minute in the program.
-- A run in the returned map stays as it is, and a later pass takes it up again. Alert on one that stays there.
+What it returns for a run says what to do:
 
-## What it does not do
-
-Kait has no heartbeat for a turn. The store does not say which instance runs it, or whether that instance is alive, so
-this job goes by time alone: `idleFor` is longer than the agent's `timeout`. A process that was suspended, or a handler
-that does not stop when it is cancelled, can still be at work after that.
-
-If the run was alive after all, this is what happens to it:
-
-| The live call was | `resume` in the job | The live call |
+| Result | What happened | What to do |
 |---|---|---|
-| waiting for the model | asks the model again and finishes the run | throws KAIT-E126 when the model has answered; that answer is dropped and none of its tools runs |
-| inside a read | runs the read again and finishes the run | throws KAIT-E126 when the read has returned |
-| inside a write, under its lease | throws KAIT-E126 with `StepRunning` and changes nothing | goes on and returns the answer |
-| inside a write, after its lease | throws KAIT-E126 with `StepOutcomeUnknown` | its handler was cancelled at the end of the lease; what it had sent can still arrive |
+| `Resumed` | the instance that ran it is gone, and this job finished the run or brought it to an approval | send or store `turn`: the user who waited got no answer |
+| `StillRunning` | an instance is working on it, or a write it sent may still take effect | nothing; `until` is the earliest time to look again |
+| `NeedsAPerson` | nobody recorded whether a write of the run took effect | ask the other system, as the program does; a later pass goes on |
+| `Refused` | the run was not taken up, or its `resume` failed | alert on `error` when it stays; the run is not lost |
+
+- **How it knows that an instance is gone.** The instance that works on a run holds a lease of it, 30 seconds long, and
+  renews it every 10 seconds. A run is free when its instance gave the lease up or did not renew it for 30 seconds. The
+  lease is also what lets one of two jobs take a run ([Run leases](../durable-steps.md#run-leases)).
+- **The user and the context.** The store keeps the owner that `start` got and `recoverTurns` passes it on. It does not
+  keep the context. Build it as the user is now: a user who lost a right since then has lost it here too. When your
+  function throws, that run is `Refused` and the others go on.
+- **A write that was cut off.** Kait does not run it again. Its own lease is longer than the run's, the `timeout` of the
+  agent and 30 seconds, because a request already sent can still arrive; until then the run is `StillRunning`. After it,
+  the bank knows the answer under the idempotency key. `reconcileCompleted` records it as the result of the tool call,
+  `reconcileFailed` records that there was none, and the model reads either when the run goes on. When two instances
+  record the same write, the second gets KAIT-E126 and the first answer stays.
+- **"Not found" is not yet "not made".** Set `closed` only when no request under that key can still arrive: the bank says
+  so, or the time in which it handles a request has passed.
+- **One agent for one store.** `evenWithChangedAgent = true` lets a new release finish what the one before it left. Leave
+  it out when several agents share the store. Each run names the configuration it ran under, its model, tools, limits and
+  version of Kait, and a run of another configuration is then `Refused` with KAIT-E221.
+
+## When the instance was not gone
+
+A process that was suspended, or that lost its connection to the database, stops renewing its leases and is still there.
+This is what happens to its run:
+
+| The instance was | The job | The call of `start` in that instance |
+|---|---|---|
+| at work, and renewed the lease | gets `StillRunning` and asks no model | goes on and returns the answer |
+| suspended while it waited for the model, for more than 30 seconds | asks the model again and finishes the run | throws KAIT-E126 when the model has answered; that answer is dropped and none of its tools runs |
+| suspended inside a read, for more than 30 seconds | runs the read again and finishes the run | throws KAIT-E126 when the read has returned |
+| suspended inside a write | gets `StillRunning` until the lease of the write ends, then `NeedsAPerson` | its handler is cancelled at the end of that lease; what it had sent can still arrive |
 
 In each row the write starts once. The model can be asked twice and a read can run twice.
 
-- The job does not answer the user who waited: the run's answer is what `resume` returns. Send or store it there.
-- A row in your table without a run in the store is a call that stopped before `start` saved anything. The job does not
-  see it.
+## What it does not do
+
+- It does not take up a run that Kait 0.3 or earlier started. Such a run has no lease, so nothing tells whether it is at
+  work, and it is `Refused` with KAIT-E221. Once the processes on the old version are stopped, continue it with `resume`.
+- It leaves alone a run that waits for an approval and has no such write, and the run of a plan that you wrote with `runScope`: open the scope
+  again for that one.
+- A row in your own table without a run in the store is a call that stopped before `start` saved anything. The job does
+  not see it.
 
 The full pages are [Execution store](../stores.md#execution-store) and
 [Reconciling a started step](../durable-steps.md#reconciling-a-started-step). To let a test look for a stop your recovery

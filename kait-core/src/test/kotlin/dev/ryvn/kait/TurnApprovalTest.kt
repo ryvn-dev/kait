@@ -32,6 +32,15 @@ internal data class TurnNote(val text: String)
 
 internal class Customer(val principal: String)
 
+/** This store as one that keeps no leases, for a turn that is begun as Kait 0.3 and earlier began one: its run is never leased. */
+internal fun InMemoryExecutionStore.withoutLeases(): ExecutionStore = object : RunRecords by this {}
+
+/**
+ * Moves this clock past the lease of every write a turn started before it, as the time a person takes to ask the other system
+ * does: until then the write is its owner's, and reconciling it is refused.
+ */
+internal fun TestClock.passWriteLeases() = set(instant().plusSeconds(11 * 60))
+
 /** How an agent of [TurnDesk] declares its booking tool: needing a person, as a plain write, or not at all. */
 internal enum class BookingTool { NeedsPerson, Plain, Missing }
 
@@ -581,7 +590,7 @@ class TurnApprovalTest {
 }
 
 /** Completes [written] once a step start is stored, so a test can race a second resumer against the first. */
-internal class StartedSignal(private val store: ExecutionStore) : ExecutionStore by store {
+internal class StartedSignal(private val store: RunLeases) : RunLeases by store {
     val written = CompletableDeferred<Unit>()
 
     override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long =
@@ -589,7 +598,7 @@ internal class StartedSignal(private val store: ExecutionStore) : ExecutionStore
 }
 
 /** Stores a step start, then fails, as a process that stops right after recording that a write is executing. */
-internal class CrashAfterStart(private val store: ExecutionStore) : ExecutionStore by store {
+internal class CrashAfterStart(private val store: RunLeases) : RunLeases by store {
     override suspend fun startStep(runId: String, step: StepKey, intent: JsonElement, expectedVersion: Long): Long {
         store.startStep(runId, step, intent, expectedVersion)
         throw IllegalStateException("process stopped after recording the start")

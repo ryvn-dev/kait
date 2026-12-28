@@ -38,7 +38,7 @@ class TurnErrorsTest {
     private suspend fun damage(change: (MutableMap<String, JsonElement>) -> Unit) {
         val stored = store.loadRun("r1")!!.run
         val fields = stored.state.jsonObject.toMutableMap().also(change)
-        store.saveRun("r1", stored.status, JsonObject(fields), stored.version)
+        store.withRunLease("r1") { store.saveRun("r1", stored.status, JsonObject(fields), stored.version) }
     }
 
     @Test
@@ -74,7 +74,7 @@ class TurnErrorsTest {
             "declarations not a list" to { it["declarations"] = JsonPrimitive(3) },
         )
         for ((what, change) in damages) {
-            store.saveRun("r1", RunStatus.Waiting, good, store.loadRun("r1")!!.run.version)
+            store.withRunLease("r1") { store.saveRun("r1", RunStatus.Waiting, good, store.loadRun("r1")!!.run.version) }
             damage(change)
 
             val unreadable = assertFailsWith<KaitException>(what) {

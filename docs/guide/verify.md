@@ -54,8 +54,9 @@ The test says how to build the application on a store, what its callers do, and 
 ## A counterexample
 
 It comes as an AssertionError. The first line of its message says which rule broke, whether it is a rule of Kait or one
-of yours, and how to replay the history. This one is from the same application with one difference: `approve` asked the
-bank as soon as the outcome of a payment was unknown, did not look at `startedHere`, and took "not found" for "not paid":
+of yours, and how to replay the history. This one is from the same application with two differences: it ran on a store of
+its own that keeps no [run leases](../durable-steps.md#run-leases), and `approve` asked the bank as soon as the outcome of
+a payment was unknown, did not look at `startedHere`, and took "not found" for "not paid":
 
 ```text
 verifyWrites found a counterexample. Broken rule: A write stored as failed took no effect. This is a rule of Kait.
@@ -80,6 +81,10 @@ The history, late@act#1:
   [...]
   15. The write with key "pay-p1" takes effect.
 ```
+
+A store with run leases, such as the two of Kait, refuses step 9 with `StepRunning` until the lease of the write is over
+(`VerifyWritesTest`). What the outside system still does after that lease it cannot know, so the recovery has to
+([a recovery that passes](#a-recovery-that-passes)).
 
 Gradle prints only the class of a failed assertion unless you ask for more, and nothing of what a passing test prints:
 
@@ -231,7 +236,9 @@ no answer until the call can no longer land
 ([durable steps](../durable-steps.md#when-the-other-system-has-no-record-of-it)). The exception carries the two facts you
 need to decide:
 
-- `startedHere` is true when this very `start` or `resume` sent the call. That one throws `StepOutcomeUnknown` at once.
+- `startedHere` is true when this very `start` or `resume` sent the call. That one throws `StepOutcomeUnknown` at once,
+  before the store takes an end of the write: on a store with run leases `reconcileCompleted` and `reconcileFailed` throw
+  `StepRunning` until `leaseUntil`. So leave the write alone and come back.
 - `leaseUntil` is the last moment the call could be sent. A resume that finds the write already started throws
   `StepRunning` until then and `StepOutcomeUnknown` after. Add the longest time your outside system works on a request.
 
@@ -253,9 +260,10 @@ private suspend fun goOn(id: String): Boolean {
             agent.resume(id, owner)
             return true
         } catch (e: ExecutionConflictException) {
-            val step = e.step ?: throw e
-            if (e.reason == ExecutionConflictReason.StepRunning) return false // its lease is not over
+            if (e.reason == ExecutionConflictReason.StepRunning) return false // another process has the run or the write
             if (e.reason != ExecutionConflictReason.StepOutcomeUnknown) throw e
+            if (e.startedHere) return false // sent just now: the store takes its end only once the lease of the write is over
+            val step = e.step ?: throw e
             val settled = !mayStillLand(e) // look at the time before you ask the bank
             val answer = bank.find("pay-$id")
             when {
@@ -270,7 +278,7 @@ private suspend fun goOn(id: String): Boolean {
 /** Whether the payment can still be made. This bank makes one within a minute of the request, or never. */
 private suspend fun mayStillLand(e: ExecutionConflictException): Boolean {
     val sentBefore = e.leaseUntil ?: return true
-    return e.startedHere || store.now() < sentBefore.plusSeconds(60)
+    return store.now() < sentBefore.plusSeconds(60)
 }
 ```
 
@@ -404,7 +412,8 @@ it gets the result of a completed write, makes the same call under a new call id
 Nothing in the test changes for this. The steps of `byRound`, `byPrompt` and `ofSteps`, and a handler, are asked as if
 the second call had not been made; `FakeModel.requests` holds it. Another model double does not ask twice, and neither
 does a `FakeModel` that the run asks for no reply after the write. A write that failed, or whose outcome is unknown, is
-not asked for again, and neither is one whose key the outside system has forgotten by then.
+not asked for again, and neither is one whose key the outside system has forgotten by then. The write of the second call
+starts at once: a process that loses the turn there, and one that goes on with it after `keyLifetime`, are not searched.
 
 When the second call writes again, the test fails. When the key was the same both times and the test passes no
 `keyLifetime`, that is no counterexample: the search cannot tell whether the outside system still drops the repeated

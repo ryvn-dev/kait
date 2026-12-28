@@ -118,6 +118,17 @@ val writeReleasedClasspath = tasks.register("writeReleasedClasspath") {
 val releasedClasspath = configurations.consumable("releasedClasspath")
 artifacts { add(releasedClasspath.name, writeReleasedClasspath) }
 
+// The same for the newest release.
+val writeNewestReleasedClasspath = tasks.register("writeNewestReleasedClasspath") {
+    val classpath = files(newest.runtimeClasspath)
+    val list = layout.buildDirectory.file("newest-released-classpath.txt")
+    inputs.files(classpath).withPropertyName("classpath").withPathSensitivity(PathSensitivity.ABSOLUTE)
+    outputs.file(list)
+    doLast { list.get().asFile.writeText(classpath.asPath) }
+}
+val newestReleasedClasspath = configurations.consumable("newestReleasedClasspath")
+artifacts { add(newestReleasedClasspath.name, writeNewestReleasedClasspath) }
+
 tasks.register<JavaExec>("writeStoredRuns") {
     group = "verification"
     description = "Has the newest released version write a database of runs in every phase to kait-store-jdbc/src/test/resources/released/<version>, with what it reads of them and how it continues them. With KAIT_TEST_POSTGRES_URL set and pg_dump on the PATH it also writes a PostgreSQL dump. Run it once for a new release; the files are kept as written."

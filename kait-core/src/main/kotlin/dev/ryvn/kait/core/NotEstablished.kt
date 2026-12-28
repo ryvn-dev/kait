@@ -99,9 +99,9 @@ internal val openPoints: List<OpenPoint> = listOf(
     ) { agent -> agent.writes.names().takeIf { agent.executionStore == null } },
     OpenPoint(
         "new-write-each-time", Standing.Lost,
-        "Every call of these tools is a new write (WriteRepeat.NewWrite), so a request that arrives twice is carried out twice. " +
-            "Pass an idempotencyKey that is the same for the same request.",
-        listOf("again"),
+        "Every call of these tools is a new write (WriteRepeat.NewWrite), so a request that arrives twice, or a call the model " +
+            "makes twice, is carried out twice. Pass an idempotencyKey that is the same for the same request.",
+        listOf("again", "asked-again"),
     ) { agent -> agent.writes.filter { !it.hasKey }.names() },
     OpenPoint(
         "key-lifetime", Standing.CannotBeVerified,

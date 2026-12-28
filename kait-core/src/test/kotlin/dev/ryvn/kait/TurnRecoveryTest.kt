@@ -154,7 +154,7 @@ class TurnRecoveryTest {
 
         // The hotel reports that the booking was made.
         val made = buildJsonObject { put("v", 1); put("outcome", "completed"); put("text", "booked hotel-1") }
-        timed.completeStep("r1", write, made, timed.loadRun("r1")!!.run.version)
+        timed.withRunLease("r1") { timed.completeStep("r1", write, made, timed.loadRun("r1")!!.run.version) }
         val turn = assertIs<Turn.Completed>(agent().resume("r1", alice, aliceOwner))
 
         assertEquals("read: booked hotel-1", turn.result.text)

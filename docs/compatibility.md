@@ -341,7 +341,7 @@ stopping a run (`stopRun`, `runStop`, `RunStop`, `RunStops`, `StopRequest`,
 approval in the agent loop (`requireApproval`, `ToolApproval`,
 `Tool.approval`, `executionStore`, `start`, `resume`, `streamTurn`,
 `streamResume`, `decide`, `pendingApprovals`, `pendingApprovalsFor`,
-`decideAsApprover`, `approvalByReference`, `finishExpiredTurns`, `finishRun`, `reconcileCompleted`, `reconcileFailed`, `childAgent`, `Turn`, `TurnEvent`, `TurnOwner`,
+`decideAsApprover`, `approvalByReference`, `finishExpiredTurns`, `finishRun`, `reconcileCompleted`, `reconcileFailed`, `recoverTurns`, `RecoveredTurn`, `turnOwner`, `childAgent`, `Turn`, `TurnEvent`, `TurnOwner`,
 `PendingApproval`, `ApprovalDecision`, `WriteCallRecorder`); the
 conversation and execution stores and their record, conflict, and
 hash types, the in-memory and JDBC store implementations,

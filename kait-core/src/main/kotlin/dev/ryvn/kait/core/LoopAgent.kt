@@ -11,6 +11,8 @@ import dev.ryvn.kait.AgentSpec
 import dev.ryvn.kait.ApprovalDecision
 import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.Checkpointer
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FileStore
@@ -105,6 +107,9 @@ internal class LoopAgent<C>(
     private val configuration: AgentConfiguration by lazy { AgentConfiguration(manifest()) }
     private val turnCalls = TurnCalls(executionStore, checkpointer, toolsByName, turnApprovals, children) { configuration }
 
+    /** The hash each turn of this agent keeps of the configuration it runs under. */
+    internal val configurationHash: String get() = configuration.hash
+
     @ExperimentalKaitApi
     override fun manifest(): JsonObject = manifestIn(executionStore)
 
@@ -169,7 +174,7 @@ internal class LoopAgent<C>(
     override suspend fun start(message: String, context: C, runId: String, conversationId: String?, owner: TurnOwner?): Turn {
         val store = turnCalls.checkStart(conversationId, runId, owner, "start")
         val leased = turnCalls.leasesNewTurns()
-        return underLease(runId, leased) {
+        return underNewLease(runId, leased) {
             val turn = turnCalls.openTurn(store, message, conversationId, runId, owner, TurnLineage(leased, null))
             turnOf(turn, loop.run(message, conversationId, context, structured = null, emit = null, runIdOverride = runId, turn = turn))
         }
@@ -185,7 +190,7 @@ internal class LoopAgent<C>(
     ): Flow<TurnEvent> = flow {
         val store = turnCalls.checkStart(conversationId, runId, owner, "streamTurn")
         val leased = turnCalls.leasesNewTurns()
-        val turn = StreamedTurn({ body -> underLease(runId, leased, body) }) {
+        val turn = StreamedTurn({ body -> underNewLease(runId, leased, body) }) {
             turnCalls.openTurn(store, message, conversationId, runId, owner, TurnLineage(leased, null)) to (message to conversationId)
         }
         streamTurnOf(runId, turn, context)
@@ -221,8 +226,25 @@ internal class LoopAgent<C>(
     }
 
     /**
-     * Runs [block] under the lease of turn [runId] when it is [leased], a turn of a delegation: only this worker then
-     * changes the run and its child runs until the block returns.
+     * As [underLease], for a turn that is new. The lease of a finished run is refused as `RunNotFound` once the store
+     * dropped the run, and what a caller who starts a turn needs to hear is that the id was used.
+     */
+    private suspend fun <T> underNewLease(runId: String, leased: Boolean, block: suspend () -> T): T {
+        var held = false
+        return try {
+            underLease(runId, leased) {
+                held = true
+                block()
+            }
+        } catch (e: ExecutionConflictException) {
+            if (held || e.reason != ExecutionConflictReason.RunNotFound) throw e
+            throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished).also { it.addSuppressed(e) }
+        }
+    }
+
+    /**
+     * Runs [block] under the lease of turn [runId] when it is [leased]: only this worker then changes the run and its
+     * child runs until the block returns.
      */
     private suspend fun <T> underLease(runId: String, leased: Boolean, block: suspend () -> T): T {
         val store = executionStore

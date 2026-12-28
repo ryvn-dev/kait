@@ -456,12 +456,11 @@ internal class WriteHistory<A>(
             .toMap()
     }
 
-    private fun offerClock(at: Arrival) = offer(at, *deadlines().keys.toTypedArray())
+    private fun offerClock(at: Arrival, ends: Map<FaultKind, Instant> = deadlines()) = offer(at, *ends.keys.toTypedArray())
 
-    private fun moveClock(at: Arrival) {
-        val deadlines = deadlines()
-        val kind = faultAt(at, *deadlines.keys.toTypedArray()) ?: return
-        val passed = java.time.Duration.between(clock.instant(), deadlines.getValue(kind)).toKotlinDuration() + 1.seconds
+    private fun moveClock(at: Arrival, ends: Map<FaultKind, Instant> = deadlines()) {
+        val kind = faultAt(at, *ends.keys.toTypedArray()) ?: return
+        val passed = java.time.Duration.between(clock.instant(), ends.getValue(kind)).toKotlinDuration() + 1.seconds
         val what = when (kind) {
             FaultKind.LeaseOver -> "the lease of the started write is over"
             FaultKind.ApprovalOver -> "the approval has expired"
@@ -532,8 +531,11 @@ internal class WriteHistory<A>(
         if (misuse != null) return FaultyStore.Effect.StopBefore
         if (storeDown) return FaultyStore.Effect.Fail(null)
         if (change.point == StorePoint.StepStart || change.point == StorePoint.StepEnd || change.point == StorePoint.ApprovalDecision) {
-            offerClock(at)
-            moveClock(at)
+            // The model asks again at once, see [secondAsk], so the write it asks for starts while the key is known.
+            val atOnce = change.point == StorePoint.StepStart && change.step?.let { (change.runId to it.id) in askedAgain } == true
+            val ends = if (atOnce) deadlines() - FaultKind.KeyOver else deadlines()
+            offerClock(at, ends)
+            moveClock(at, ends)
         }
         offer(at, FaultKind.StopBefore, FaultKind.StopAfter, FaultKind.StoreDown)
         when (faultAt(at, FaultKind.StopBefore, FaultKind.StopAfter, FaultKind.StoreDown)) {

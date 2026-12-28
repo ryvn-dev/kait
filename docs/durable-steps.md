@@ -642,7 +642,11 @@ val booked = store.withRunLease("booking-42") {
   lease up when the block ends. A lease lasts 30 seconds on the
   store's time and is renewed every 10 seconds while the block runs;
   both are fixed. While another worker holds a live lease the call
-  throws KAIT-E126 `StepRunning` without a step, and nothing runs.
+  throws KAIT-E126 `StepRunning` without a step, and nothing runs;
+  `leaseUntil` of the exception is the end of that lease, on the store's
+  time, when the store read it.
+- `start` and `streamTurn` take it for a new turn, and `resume` for a
+  turn that has one ([Recovering turns](#recovering-turns)).
 - A run created inside a lease is leased for good. Every change to
   it, from `durableStep`, `callAfterApproval` or your own store
   call, is accepted only from a coroutine of a live lease of it;
@@ -675,15 +679,19 @@ val booked = store.withRunLease("booking-42") {
   took over. That is why a later lease reports such a step unknown
   instead of running it again.
 
-To reconcile a step another lease left started, take the lease and
-record what the other system confirmed, by your idempotency key,
-with `reconcileCompleted` or `reconcileFailed` inside it, as in steps 2 and 3 of
-[Reconciling a started step](#reconciling-a-started-step). The lease
+To reconcile a step another lease left started, record what the other
+system confirmed, by your idempotency key, with `reconcileCompleted` or
+`reconcileFailed`, as in steps 2 and 3 of
+[Reconciling a started step](#reconciling-a-started-step). Both take the
+lease themselves when the caller holds none, and throw `StepRunning`
+while another worker holds it. The lease
 answers step 1: the lease that started the step ended before yours
-began. For a step `callAfterApproval` started, the store refuses the
-record with `StepRunning` until the approval lease in its intent
-(`leaseUntil`) ended as well. The bounded model of this design and
-what it checks are in
+began. A write call of a turn, and a step `callAfterApproval` started,
+has a lease of its own in its intent (`leaseUntil`): the run timeout of
+the agent and 30 seconds, or the `lease` its approval sets. The store
+refuses the record with `StepRunning` until that ended as well, and the
+exception's `leaseUntil` says when, because a request already sent can
+still arrive. The bounded model of this design and what it checks are in
 [Verification](../verification/README.md).
 
 ## Finishing a run
@@ -705,10 +713,58 @@ a started step is refused with `StepOutcomeUnknown` and the step's name,
 because a finished run takes no record of what that step did: reconcile
 it first, or pass `evenWithStartedSteps = true` to give up on ever
 recording it. `reconcileCompleted` and `reconcileFailed` then throw
-KAIT-E126 `RunFinished`, which names the step. Finish a leased run
-inside `withRunLease`; outside one it is refused at once. Tested in
+KAIT-E126 `RunFinished`, which names the step. `finishRun` takes the
+lease of a leased run itself when the caller holds none; while another
+worker holds it, the call throws `StepRunning` with the end of that
+lease in `leaseUntil`. Tested in
 `FinishRunTest`. A run with a [turn step](#turn-steps) whose turn is
 still open is refused with KAIT-E255, which names that turn's run.
+
+## Recovering turns
+
+Experimental. On a store with [run leases](#run-leases) every new turn
+runs under the lease of its run, from `start` until it returns. So a
+second `resume` of a turn that is at work, from any process, throws
+KAIT-E126 `StepRunning` before it asks the model, and `leaseUntil` says
+when the lease ends unless its worker renews it. A turn that waits for a
+person holds no lease.
+
+`agent.recoverTurns { owner -> context }` (in `dev.ryvn.kait.core`)
+resumes the turns whose worker is gone, one after another, and returns
+what it found. Finished turns and turns that only wait for an approval
+are left out:
+
+| Result | When |
+|---|---|
+| `Resumed(turn)` | the lease was free: the turn went on, as with `resume` |
+| `StillRunning(until)` | a worker holds the turn, or a write that a stopped worker sent may still take effect |
+| `NeedsAPerson(openWrites)` | a write has no recorded end; it is neither sent again nor settled: [reconcile](#reconciling-a-started-step) it, and the next call goes on. A turn that went on after such a write and now waits for an approval is returned too |
+| `Refused(error)` | the turn ran under another configuration or without a lease (KAIT-E221), or its context or its `resume` failed |
+
+- Call it when the application starts and then from your scheduler, in
+  one instance or in all: of two calls at once, one resumes each turn.
+- `owner` is the `TurnOwner` that `start` got, which `StoredRun.turnOwner()`
+  reads too. The store keeps no context, so you build it.
+- Each turn keeps the hash of the configuration it runs under, which is
+  what `manifest()` returns. `recoverTurns` refuses a turn of another one,
+  because it may be another agent's on the same store. A release that
+  changes the model, the tools, the limits or the version of Kait changes
+  it too: when every turn of the store is this agent's, pass
+  `evenWithChangedAgent = true`. The instructions are not in it, so give
+  two agents that differ in nothing else a store each. `resume` alone
+  makes no such check for a turn that is at work.
+- A turn that Kait 0.3 or earlier started has no lease and is refused.
+  Continue it with `resume` once the process that ran it is gone.
+- A worker that cannot renew for 29 seconds, because it was suspended or
+  its connection pool gave it no connection, loses its turn: `start`
+  throws KAIT-E126, and a later `resume` goes on. A recorded step does
+  not run again; the model may be asked again. A handler that blocks the
+  one thread its caller runs on stops the renewals as well.
+- At most `limit` turns, by default 100, are taken up in one call.
+
+Tested in `RecoverTurnsTest`, `SqliteTurnResumeTest` and
+`PostgresTurnResumeTest`. A whole job is in
+[Finish the runs a stopped instance left](recipes/finish-stopped-runs.md).
 
 ## Stopping a run
 

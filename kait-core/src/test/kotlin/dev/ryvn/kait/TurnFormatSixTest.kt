@@ -61,7 +61,7 @@ class TurnFormatSixTest {
 
     private suspend fun rewrite(change: (JsonObject) -> JsonObject) {
         val stored = store.loadRun("r1")!!.run
-        store.saveRun("r1", stored.status, change(stored.state.jsonObject), stored.version)
+        store.withRunLease("r1") { store.saveRun("r1", stored.status, change(stored.state.jsonObject), stored.version) }
     }
 
     private fun JsonObject.word(key: String): String? = (get(key) as? JsonPrimitive)?.content
@@ -196,6 +196,7 @@ class TurnFormatSixTest {
         assertEquals(
             listOf("unknown", "outcomeUnknown", "handler", "note:alice:one"), unknown.words("outcome", "handler", "answered", "key"),
         )
+        clock.passWriteLeases()
         store.reconcileCompleted("r1", StepKey("tool-call:0:0", 0), "noted")
 
         assertIs<Turn.AwaitingApproval>(resume(desk.agent(script.model(), store)))
@@ -410,7 +411,7 @@ class TurnFormatSixTest {
             stops = false
             val stopped = store.loadRun("r1")!!.run
             assertEquals(phase, stopped.state.jsonObject.word("phase"))
-            store.saveRun("r1", stopped.status, asFormatFive(stopped.state.jsonObject), stopped.version)
+            store.withRunLease("r1") { store.saveRun("r1", stopped.status, asFormatFive(stopped.state.jsonObject), stopped.version) }
 
             assertIs<Turn.Completed>(agent().resume("r1", alice, aliceOwner))
 

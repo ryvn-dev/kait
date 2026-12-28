@@ -28,7 +28,10 @@ internal class WorkerDatabase(
     private val processes = mutableListOf<WorkerProcess>()
 
     fun process(build: Build, name: String, behindSeconds: Long = 0, mainClass: String = Worker::class.java.name): WorkerProcess =
-        WorkerProcess(build.classpath, database, name, directory, behindSeconds, mainClass).also(processes::add)
+        process(build.classpath, name, behindSeconds, mainClass)
+
+    fun process(classpath: String, name: String, behindSeconds: Long = 0, mainClass: String = Worker::class.java.name): WorkerProcess =
+        WorkerProcess(classpath, database, name, directory, behindSeconds, mainClass).also(processes::add)
 
     /** Processes to be killed one after the other, some of them always started ahead of the test that needs them. */
     fun victims(build: Build, mainClass: String = Worker::class.java.name): Iterator<WorkerProcess> = iterator {
