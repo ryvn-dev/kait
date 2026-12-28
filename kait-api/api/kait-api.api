@@ -348,7 +348,6 @@ public final class dev/ryvn/kait/AgentState {
 
 public final class dev/ryvn/kait/AgentTurnsKt {
 	public static final fun openFile (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun openFile$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun requestStop (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Ljava/lang/String;Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun requestStop$default (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ldev/ryvn/kait/TurnOwner;Ljava/lang/String;Ljava/lang/String;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun resume (Ldev/ryvn/kait/Agent;Ljava/lang/String;Ljava/lang/Object;Ldev/ryvn/kait/TurnOwner;[Ldev/ryvn/kait/ApprovalDecision;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
