@@ -100,7 +100,8 @@ class VerifyWritesTest {
 
         assertFalse(report.failed, report.text)
         assertContains(report.text, "\nverifyWrites: no counterexample found in ")
-        for (kind in FaultKind.entries - FaultKind.KeyOver) assertContains(report.text, " x ${kind.id}: ")
+        for (kind in FaultKind.entries - FaultKind.KeyOver - FaultKind.StopAfterAnswer) assertContains(report.text, " x ${kind.id}: ")
+        assertFalse("stop-after-answer" in report.text, "only an application that stops at its own commits has it: ${report.text}")
         // The rows of what is not established come first; the counts stand on the first screen after them.
         assertContains(report.text.substringAfter("\nverifyWrites: ").take(1500), "with two faults, seed 0")
         // The payout is not made where the approval expired or the call never arrived, and nowhere else.
