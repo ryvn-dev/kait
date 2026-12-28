@@ -6,6 +6,7 @@ import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.middleware.oldToolResultsMiddleware
 import dev.ryvn.kait.openai.openAi
 import dev.ryvn.kait.rag.Citation
 import dev.ryvn.kait.rag.InMemoryDocumentIndex
@@ -33,15 +34,17 @@ class CheckedAnswer(val text: String, val sources: List<Source>)
 class PdfChat(model: ChatModel) {
     private val index = InMemoryDocumentIndex()
     private val search = index.withPagesWithoutText()
-    // Every request carries the search results of the turns before it, so the conversation keeps its last 20 messages.
-    private val history = InMemoryCheckpointer(maxMessages = 20)
+    private val history = InMemoryCheckpointer()
     private val agent = createAgent<User> {
         this.model = model
         checkpointer = history
         systemPrompt = "Answer from the user's files only and cite every passage you use. Say so when they do not hold " +
             "the answer, and when it may be on a page without text.\n" + searchToolsPrompt(search)
-        tools {
-            searchTools(search, about = "the user's PDF files") { user -> scopeOf(user) }
+        // The history keeps every result; a request carries those of its last 6 questions, and one line for each older one.
+        middleware {
+            use(oldToolResultsMiddleware(keepExchanges = 6) {
+                searchTools(search, about = "the user's PDF files") { user -> scopeOf(user) }
+            })
         }
     }
 
