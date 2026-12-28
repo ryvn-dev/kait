@@ -858,6 +858,15 @@ baseline; it was not compared and not written over (`KaitConfigurationException`
 delete the file and write it again: run the test once with `KAIT_VERIFY_BASELINE=write`. For a file that is no baseline,
 pass the path of the baseline ([Keep what was searched as a file](guide/verify.md#keep-what-was-searched-as-a-file)).
 
+### KAIT-E258
+
+The file of promises of an application is of a newer version than this kait-test reads, holds an unfinished merge, has
+two lines that disagree about one fact, or cannot be read as a file of promises; it was not compared and not written
+over (`KaitConfigurationException`, kait-test, experimental).
+
+**What to do:** For a newer version, use the `kait-test` that wrote it or a newer one. After a merge, delete the marks,
+keep both sides' lines, and of two that disagree the true one. Otherwise restore the file from git.
+
 ### KAIT-E260
 
 The embedding store given to `LangChain4jDocumentIndex` refused a metadata filter or returned a segment outside it, so
