@@ -4,7 +4,11 @@ package dev.ryvn.kait.test.desk
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.start
 import dev.ryvn.kait.test.CrashTest
+import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.test.FakeStep
 import dev.ryvn.kait.test.WriteScenario
 import dev.ryvn.kait.test.verifyWritesIn
 import kotlinx.coroutines.test.runTest
@@ -199,6 +203,54 @@ class StoppedDesksTest {
             call("cancel") { it.cancel("b1") }
         }
         assertContains(report, "verifyWrites cannot search: after a stop the application still uses the database of the process that stopped.")
+    }
+
+    @Test
+    fun `a service that commits while it starts is stopped there too`() = runTest {
+        val app: suspend CrashTest.Process.() -> BookingDesk = {
+            val database = stopping(kept { newDatabase() })
+            database.connection.use { it.run("INSERT INTO bookings SELECT ?, 'booked' WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE id = 'b2')", "b2") }
+            BookingDesk(database)
+        }
+        val report = search(app, listOf("stop-after@commit#1 + stop-after@commit#2"), budget = 0) { call("cancel") { it.cancel("b2") } }
+        assertContains(report, "The history, stop-after@commit#1 + stop-after@commit#2:\n  1. The database carries out commit#1.\n  2. The process stops right after commit#1")
+        assertContains(search(app) { call("cancel") { it.cancel("b2") } }, "no counterexample found")
+    }
+
+    @Test
+    fun `a second restart block is refused`() = runTest {
+        val refused = assertFailsWith<IllegalArgumentException> {
+            search({ BookingDesk(stopping(kept { newDatabase() })) }) {
+                restart { BookingDesk(stopping(kept { newDatabase() })) }
+                restart { BookingDesk(stopping(kept { newDatabase() })) }
+            }
+        }
+        assertContains(refused.message.orEmpty(), "restart { } is there twice")
+    }
+
+    @Test
+    fun `in atEveryPoint a stop of the store ends the connections too`() = runTest {
+        val points = CrashTest.atEveryPoint(
+            createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+            run = {
+                stopping(kept { newDatabase() }, rows = "SELECT id FROM requests").connection.use { connection ->
+                    connection.autoCommit = false
+                    connection.run("INSERT INTO requests (id) VALUES (?)", "open")
+                    val agent = createAgent {
+                        model = FakeModel.byRound(FakeStep.reply("Noted."))
+                        executionStore = store
+                    }
+                    try {
+                        agent.start("Note it.", runId = "r1", owner = null)
+                        connection.commit()
+                    } finally {
+                        connection.rollback()
+                    }
+                }
+            },
+            restart = { stopping(kept { newDatabase() }, rows = "SELECT id FROM requests").connection.use { it.run("INSERT INTO requests (id) VALUES (?)", "again") } },
+        ) { crash -> assertEquals(listOf("again"), crash.system.effects, "${crash.point}") }
+        assertTrue(points.isNotEmpty())
     }
 
     // ---- What it asks of the scenario ----
