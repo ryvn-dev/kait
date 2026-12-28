@@ -142,8 +142,9 @@ class VerifyWritesTest {
     fun `under a lease the store refuses the end of a write that may still be in flight`() = runTest {
         val early: suspend CrashTest.Process.() -> Payouts = { PayoutsAskingTooEarly(store, system, leased = true) }
 
-        assertFalse(search(early, scenario = payouts).failed)
-        val report = search(early, replay = listOf("late@act#1"), budget = 0, scenario = payouts)
+        val searched = search(early, keyLifetime = Duration.INFINITE, scenario = payouts)
+        assertFalse(searched.failed, searched.text)
+        val report = search(early, keyLifetime = Duration.INFINITE, replay = listOf("late@act#1"), budget = 0, scenario = payouts)
         assertFalse(report.failed, report.text)
         val steps = historyIn(report.text).map { it.trim().substringAfter(". ") }
         val asked = steps.indexOf("The application asks the outside system about key \"pay-p1\": not found.")
