@@ -461,7 +461,7 @@ internal suspend fun writeSse(
 internal suspend fun <T> writeSseOf(
     flow: Flow<T>,
     heartbeatInterval: Duration?,
-    errorOf: (Exception, Boolean) -> Pair<HttpStatusCode, KaitErrorResponse>,
+    errorOf: suspend (Exception, Boolean) -> Pair<HttpStatusCode, KaitErrorResponse>,
     runIdOf: (T) -> String?,
     render: (T) -> String,
     write: suspend (String) -> Unit,

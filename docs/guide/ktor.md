@@ -198,6 +198,43 @@ The client chooses the `runId`, and these routes serve the run's owner:
   `turnOwnerFor(principalId, tenant)`. The whole job is in
   [Finish the runs a stopped instance left](../recipes/finish-stopped-runs.md).
 
+### When a client asks twice
+
+A client that lost the answer, to a timeout or a dropped connection, sends its request again. Pass the agent's own store
+as `idempotencyKeys` and that request gets the first answer, never a second turn:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/ktor/StoredRunsTest.kt#idempotency-keys -->
+```kotlin
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.ktor.kaitTurns
+import io.ktor.server.routing.Route
+
+fun Route.chatOnce(agent: SimpleAgent, store: ExecutionStore) {
+    kaitTurns(agent, context = { }, idempotencyKeys = store)
+}
+```
+
+The client makes one random key for each new request, and sends the same key when it sends that request again:
+
+```http
+POST /turns/run-1
+Idempotency-Key: "8e03978e-40d5-43e8-bc93-6894a57f9324"
+Content-Type: application/json
+
+{"message": "Book the room"}
+```
+
+- While the first request is still at work, the second gets 409 `turn_running` with a `Retry-After` header. Wait that long
+  and send it again.
+- A key sent with another message, `conversationId` or run id gets 422 `idempotency_key_reused` (`KAIT-E290`).
+- Keys belong to the principal, and to the tenant with `tenantOf`. Two users with the same key do not meet.
+- The key's record and the answer are finished runs in your store, the key as a hash and the answer as text. They go when
+  you [delete finished runs](../stores.md#deleting-finished-runs), and the key is new again after that.
+- Without `idempotencyKeys` the header is ignored. `kaitAgent` does not read it either.
+
+Every answer to a repeated request is in [Ktor error mapping](../ktor-errors.md#a-start-request-sent-again).
+
 The routes for approvals, the answers and who may call what are in
 [Approval turns over HTTP](../approval-in-the-loop.md#over-http-with-kait-ktor), and the failures in
 [Ktor error mapping](../ktor-errors.md#turn-routes).

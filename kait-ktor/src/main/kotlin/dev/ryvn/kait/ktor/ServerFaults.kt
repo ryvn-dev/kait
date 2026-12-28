@@ -44,6 +44,14 @@ internal fun logServerFault(problem: String, body: KaitErrorResponse) {
         .log("A Kait route answered 500: {}", problem)
 }
 
+/** Logs that the end of turn [runId] was not kept for its key: this request has the answer, a repeated one will not. */
+internal fun logAnswerNotKept(failure: Throwable, runId: String) {
+    log.atError()
+        .addKeyValue("runId", runId)
+        .setCause(failure)
+        .log("The answer of a turn was not kept for its Idempotency-Key")
+}
+
 /**
  * Answers [failure] as [status] and [body], logged by [logServerFault] with the store's [runId] first; the body names
  * [clientRunId] ([inRun]), and a 429, a 503 and a retryable `turn_running` or `step_running` say when to retry

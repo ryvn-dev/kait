@@ -11,7 +11,7 @@ The built-in JSON and SSE routes map a run failure to an HTTP status and a struc
 | [KAIT codes](#kait-codes) | Status, error type and `retryable` of each code |
 | [After a write ran](#after-a-write-ran) | Why no failure is retryable any more |
 | [Requests refused before a run](#requests-refused-before-a-run) | 400, 401, 413, 415 and 500 |
-| [Turn routes](#turn-routes) | The reasons of KAIT-E126, and when to resume |
+| [Turn routes](#turn-routes) | The reasons of KAIT-E126, when to resume, and a request sent again with its key |
 | [Run routes](#run-routes) | KAIT-E128 to KAIT-E131 |
 
 ## Status or event
@@ -227,6 +227,36 @@ has no lease end to read, as when a decision meets another worker that holds the
 - On a resume request, a failure that can pass keeps its `true`: repeating the resume goes on from the same state.
 - After a write ran in the request, nothing is retryable, and the message says a write ran, as for the JSON and SSE
   routes.
+
+### A start request sent again
+
+A client that lost the answer to `POST /turns/{runId}` cannot know whether the turn ran. With
+[`idempotencyKeys`](guide/ktor.md#when-a-client-asks-twice) it sends the same request again with the same `Idempotency-Key`
+header. No answer below starts a second turn (`SqliteIdempotencyKeyRoutesTest`, `PostgresIdempotencyKeyRoutesTest`):
+
+| The turn of the first request | The same request again gets |
+| --- | --- |
+| Completed, was stopped for good, or failed for good | The status and body it ended with, and the header `Idempotent-Replayed: true` |
+| Is at work in another request | 409 `turn_running` with `Retry-After` |
+| Waits for an approval | 200 with the approvals it waits for |
+| Was stopped by a resumable stop | 200 `stopped`. Only a resume wakes it. |
+| Lost its process, or failed in a way that can pass | The turn goes on from its stored state, as a resume does |
+| Ended, and its answer was not kept | 409 `run_finished` |
+
+The stream route answers the same as events: the kept answer is its `turn` or `error` event, in a 200 response.
+
+- **The key was sent with another request**: 422 `idempotency_key_reused` with code `KAIT-E290`, and nothing runs. The
+  route compares the run id, the `message` and the `conversationId`. Fields it does not read are not compared.
+- **The header is no key**: 400 `bad_request`, and nothing runs. A key is 1 to 255 printable ASCII characters, sent once.
+  Send it in double quotes, as the
+  [IETF draft](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/) writes it, or without them
+  when it has no space, comma or double quote. Both forms are the same key.
+- **The run id was used without this key**: the answer of a request without a key, such as 409 `run_finished`.
+- **A failure of the first request that can pass** has `retryable: true`, because sending it again with its key is safe.
+
+An answer is not kept when the process stops between the end of the turn and the save of the answer, or when a job of
+yours finishes the turn with `agent.resume` or `recoverTurns` and not through the routes. The same request then gets 409
+`run_finished`: read the conversation for the answer.
 
 ### Requests the turn routes refuse
 
