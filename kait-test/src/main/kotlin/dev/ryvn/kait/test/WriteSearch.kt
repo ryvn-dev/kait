@@ -47,6 +47,8 @@ internal class WriteSearch<A>(
     private var withFewerEffects = 0
     private val fewerWithOneFault = mutableListOf<PlannedFault>()
     private var withMoreEffects = 0
+    private var withOtherAnswers = 0
+    private val calledTheSame = sortedSetOf<String>()
     private var more: HistoryResult? = null
     private val replayed = mutableListOf<HistoryResult>()
     private val notReached = mutableListOf<String>()
@@ -84,7 +86,7 @@ internal class WriteSearch<A>(
         val again = history(emptyList(), clean)
         if (plan.effectsOnly) again.misuse?.let { return unusable(it) }
         if (again.events != clean.events) return unusable(notTheSame(clean, again))
-        unsteady = clean.answers.filter { (call, answer) -> again.answers[call]?.said != answer.said }.keys
+        unsteady = clean.answers.filter { (call, answer) -> again.answers[call]?.let { plan.isSame(call, answer, it) } != true }.keys
 
         for ((faults, one) in keptFaults.zip(kept)) {
             val result = history(faults, clean)
@@ -188,6 +190,10 @@ internal class WriteSearch<A>(
             withFewerEffects++
             if (faults.size == 1) fewerWithOneFault += faults
         }
+        if (result.broken.isEmpty() && result.calledTheSame.isNotEmpty()) {
+            withOtherAnswers++
+            calledTheSame += result.calledTheSame
+        }
         if (result.broken.isEmpty() && result.effects.size > clean.effects.size) {
             withMoreEffects++
             if (more == null) more = result
@@ -285,6 +291,7 @@ internal class WriteSearch<A>(
             appendLine("Found: ${broken.found.trimEnd('.')}.")
             told(shortest)?.let { appendLine(it) }
             appendLine("What to do: ${broken.advice}")
+            broken.accept?.let { appendLine(it) }
             folder?.changedSettings(cleanConfigurations?.documents)?.forEach { appendLine(it) }
             if (shortest.faults.isNotEmpty()) {
                 appendLine(
@@ -306,6 +313,7 @@ internal class WriteSearch<A>(
                 appendLine("Found: ${other.found.trimEnd('.')}.")
                 told(history)?.let { appendLine(it) }
                 appendLine("What to do: ${other.advice}")
+                other.accept?.let { appendLine(it) }
                 historyLines(history, history.steps.take(other.after)).forEach { appendLine(it) }
             }
             established(found.first()).forEach { appendLine(it) }
@@ -354,6 +362,12 @@ internal class WriteSearch<A>(
                         "key${if (plan.repeatable.isEmpty()) "" else ", but for what the scenario calls repeatable: ${plan.repeatable.joinToString()}"}. If one is too many, add ${plan.code.invariant}. To read one, run it alone with $REPLAY_VARIABLE: ${id(it)}.",
                 )
             }
+            if (withOtherAnswers > 0) {
+                appendLine(
+                    "In $withOtherAnswers of them a caller was told something else than without a stop, which sameAnswer of the scenario accepts: " +
+                        "${calledTheSame.joinToString { "\"$it\"" }}.",
+                )
+            }
             if (clean.effectsOutsideWrites > 0 && !withoutKait(clean)) {
                 appendLine("${clean.effectsOutsideWrites} effects came from outside any stored write; only their number and their keys were checked.")
             }
@@ -370,7 +384,11 @@ internal class WriteSearch<A>(
         val covered = Searched(
             clean.configurations?.documents, clean.configurations?.unread, rules.distinct(), kinds.keys.sorted().map { it.id },
             1 + kept.size + replay.size + singles + pairs, seed, notSearched((allSingles - singles) to (allPairs - pairs)), nothing,
-            except = mapOf(WriteRules.NOT_UNDER_TWO_KEYS to plan.repeatable), cut = endedEarly,
+            except = mapOf(
+                WriteRules.NOT_UNDER_TWO_KEYS to plan.repeatable,
+                WriteRules.STOP_CHANGES_NO_ANSWER to plan.sameAnswers.keys.map { "other answers of $it" }.toSet(),
+            ),
+            cut = endedEarly,
         )
         return SearchReport(false, text, histories, covered)
     }

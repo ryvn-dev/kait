@@ -9,6 +9,8 @@ import org.sqlite.SQLiteDataSource
 import java.io.File
 import javax.sql.DataSource
 import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertFailsWith
 
 // region test
 class BookingDeskTest {
@@ -33,3 +35,34 @@ class BookingDeskTest {
     }
 }
 // endregion
+
+/** The desk whose second answer is another one and as true. */
+class FrankDeskTest {
+    @Test
+    fun `another answer is a finding until the test says that it is as true`() = runTest {
+        val report = assertFailsWith<AssertionError> {
+            verifyEffects(app = { FrankDesk(stopping(kept { newDatabase() })) }) { call("cancel") { it.cancel("b1") } }
+        }.message.orEmpty()
+        assertContains(
+            report,
+            "If both answers are true, say so in the scenario: " +
+                "sameAnswer(\"cancel\") { _, repeat -> repeat == \"Booking b1 was already cancelled.\" }",
+        )
+        // region same-answer
+        verifyEffects(app = { FrankDesk(stopping(kept { newDatabase() })) }) {
+            call("cancel") { it.cancel("b1") }
+            sameAnswer("cancel") { _, repeat -> repeat == "Booking b1 was already cancelled." }
+        }
+        // endregion
+    }
+
+    private fun newDatabase(): DataSource = SQLiteDataSource().apply {
+        url = "jdbc:sqlite:${File.createTempFile("desk", ".db").apply { deleteOnExit() }}"
+        connection.use {
+            it.createStatement().use { row ->
+                row.executeUpdate("CREATE TABLE bookings (id TEXT PRIMARY KEY, status TEXT NOT NULL)")
+                row.executeUpdate("INSERT INTO bookings VALUES ('b1', 'booked')")
+            }
+        }
+    }
+}

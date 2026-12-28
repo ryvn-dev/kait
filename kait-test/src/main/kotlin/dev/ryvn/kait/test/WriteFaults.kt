@@ -58,7 +58,10 @@ internal class Candidate(val fault: PlannedFault, val position: Int, val sameAsB
  * One rule that a history broke. [advice] says what usually causes it and what to do; [after] counts the steps until
  * then; the report shows the rule with the lowest [rank] first.
  */
-internal class Broken(val rule: String, val found: String, val advice: String, val after: Int, val rank: Int)
+internal class Broken(val rule: String, val found: String, val advice: String, val after: Int, val rank: Int) {
+    /** How the test says that what was found is no fault; null when it cannot. */
+    var accept: String? = null
+}
 
 /** The configuration documents of a history's runs, or [unread], the reason there are none. */
 internal class Configurations(val documents: List<JsonObject>?, val unread: String?)
@@ -111,9 +114,11 @@ internal class HistoryResult(
     val gotDatabase: Boolean = false,
     /** The application at the end. */
     val app: Any? = null,
+    /** The calls that a stop gave another answer, which the scenario says is the same. */
+    val calledTheSame: Set<String> = emptySet(),
 ) {
-    /** [paused] when a run that the call worked on waited for a person. */
-    class Answer(val said: String, val writesEnded: Boolean, val paused: Boolean)
+    /** [said] is what the report prints and [text] the same without quotes; [paused] when a run that the call worked on waited for a person. */
+    class Answer(val said: String, val text: String, val writesEnded: Boolean, val paused: Boolean)
 
     /** The [nth] run that the call named [call] started, which is the same run in two histories whatever its id is. */
     data class RunPlace(val call: String, val nth: Int)

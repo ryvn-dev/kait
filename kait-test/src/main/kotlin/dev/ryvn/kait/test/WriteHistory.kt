@@ -53,6 +53,8 @@ internal class WritePlan<A>(
     val keep: Path? = null,
     val restart: (suspend HostProcess.() -> A)? = null,
     val code: TestCode = KotlinTestCode,
+    /** What the test says of two answers of a call that are not equal, by the name of the call. */
+    val sameAnswers: Map<String, (first: String, repeat: String) -> Boolean> = emptyMap(),
 ) {
     /** Whether this search reads no record of the application's writes; the application may keep one. */
     val effectsOnly: Boolean get() = createStore == null
@@ -62,6 +64,10 @@ internal class WritePlan<A>(
 
     /** What the test says that it does, to tell it from another test. */
     val inShort: String get() = "$entry with ${(calls.map { "call(\"${it.name}\")" } + invariants.map { "invariant(\"${it.rule}\")" }).joinToString()}"
+
+    /** Whether [first] and [repeat] tell a caller of [call] the same: equal answers do, and others when the test says so. */
+    fun isSame(call: String, first: Answer, repeat: Answer): Boolean =
+        first.said == repeat.said || sameAnswers[call]?.invoke(first.text, repeat.text) == true
 
     class Call<A>(val name: String, val block: suspend HostProcess.(A) -> Any?)
 
@@ -192,6 +198,10 @@ internal class WriteHistory<A>(
     private val answers = LinkedHashMap<String, Answer>()
     private val lastThrown = LinkedHashMap<String, Throwable?>()
     private val lastReturned = HashMap<String, String>()
+
+    /** What calls answered after a stop, when that is not what they answer without one: as a finding, and as the test allows it. */
+    private val toldOtherwise = LinkedHashMap<String, String>()
+    private val calledTheSame = mutableSetOf<String>()
     private var recoveries = 0
     private var busyRecoveries = 0
 
@@ -210,6 +220,7 @@ internal class WriteHistory<A>(
             settle(open)
             checkAnswered(open)
             checkEnd()
+            if (open.isEmpty()) sayHowToAccept()
         } catch (over: Over) {
             // The history ends here: the application cannot go on, or nothing can be said.
         }
@@ -219,6 +230,7 @@ internal class WriteHistory<A>(
             writes.map { it.step.id }.toSet(), answers, runs.values.map { it.place }.toSet(), asked,
             made.groupingBy { it.from.call }.eachCount(), writes.count { it.work.tool }, secondAsks, lifetimeUnsaid && broken.isEmpty(),
             if (clean == null) readConfigurations() else null, stopsAtCommits, system.countsRows, builtNothingNew, told(), gotDatabase, app,
+            calledTheSame,
         )
     }
 
@@ -1092,15 +1104,28 @@ internal class WriteHistory<A>(
     }
 
     /** Compares the first answer of a call after a stop with the one it gives without a stop. */
-    private fun checkTold(call: String, said: String) {
+    private fun checkTold(call: String, answer: Answer) {
         val usual = clean?.answers?.get(call) ?: return
-        if (!onlyStopped() || call in answers || call in unsteady || usual.said == said) return
+        if (!onlyStopped() || call in answers || call in unsteady || usual.said == answer.said) return
+        if (plan.isSame(call, usual, answer)) {
+            calledTheSame += call
+            return
+        }
+        toldOtherwise[call] = answer.text
         breaks(
             WriteRules.STOP_CHANGES_NO_ANSWER,
-            "After that \"$call\" was told $said. Without a stop it is told ${usual.said}",
-            whatWasLost() + " If the other answer says the same to the caller, let the call return what both have in common.",
+            "After that \"$call\" was told ${answer.said}. Without a stop it is told ${usual.said}",
+            whatWasLost(),
             rank = 1,
         )
+    }
+
+    /** Adds to the finding how the test accepts it, when what callers were told is all that a stop changed: both answers may be true. */
+    private fun sayHowToAccept() {
+        val only = broken.singleOrNull() ?: return
+        if (toldOtherwise.isEmpty() || system.effects.sorted() != clean?.effects?.sorted()) return
+        only.accept = "If both answers are true, say so in the scenario: " +
+            toldOtherwise.entries.joinToString(" and ") { (call, repeat) -> plan.code.sameAnswer(call, repeat) }
     }
 
     /** The calls that are still [open] at the end were refused each time, although all that went wrong is a stop. */
@@ -1142,11 +1167,12 @@ internal class WriteHistory<A>(
 
     private suspend fun checkAnswer(call: WritePlan.Call<A>, value: Any?) {
         val said = saying(value)
-        checkTold(call.name, said)
         val left = writes.filter { it.call == call.name && it.end == null }
-        if (call.name !in answers) answers[call.name] = Answer(said, left.isEmpty(), waitsForPerson(call.name))
+        val answer = Answer(said, value as? String ?: said, left.isEmpty(), call.name !in answers && waitsForPerson(call.name))
+        checkTold(call.name, answer)
+        answers.putIfAbsent(call.name, answer)
         val usual = clean?.answers?.get(call.name)
-        val open = left.firstOrNull { usual != null && usual.said == said && saysDone(usual, it) }
+        val open = left.firstOrNull { usual != null && plan.isSame(call.name, usual, answer) && saysDone(usual, it) }
         if (open != null) {
             breaks(
                 WriteRules.DONE_ONLY_WHEN_STORED,

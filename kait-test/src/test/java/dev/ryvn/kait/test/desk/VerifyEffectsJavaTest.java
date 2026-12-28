@@ -75,6 +75,19 @@ class VerifyEffectsJavaTest {
     }
 
     @Test
+    void anotherAnswerThatIsAsTrueIsAcceptedAsTheReportSays() {
+        var search = VerifyEffects.of(process -> new FrankDesk(database(process))).call("cancel", desk -> desk.cancel("b1"));
+        assertContains(
+            found(search),
+            "\nIf both answers are true, say so in the scenario: " +
+                ".sameAnswer(\"cancel\", (first, repeat) -> repeat.equals(\"Booking b1 was already cancelled.\"))\n");
+        var pass = passed(VerifyEffects.of(process -> new FrankDesk(database(process)))
+            .call("cancel", desk -> desk.cancel("b1"))
+            .sameAnswer("cancel", (first, repeat) -> repeat.equals("Booking b1 was already cancelled.")));
+        assertContains(pass, "which sameAnswer of the scenario accepts: \"cancel\".");
+    }
+
+    @Test
     void theLifetimeOfAKeyIsADurationOfJava() {
         VerifyEffects.App<RefundDesk> app = process -> new RefundDesk(
             database(process), (order, cents, key) -> process.getSystem().actBlocking(key, () -> "receipt for " + order));

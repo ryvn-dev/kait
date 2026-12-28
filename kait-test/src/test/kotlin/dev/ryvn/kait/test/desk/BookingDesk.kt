@@ -14,6 +14,16 @@ class BookingDesk(private val database: DataSource) {
     fun status(id: String): String = database.connection.use { it.statusOf(id) } ?: "unknown"
 }
 
+/** Tells a guest who asks again that it was done before, which is true and is not what the first answer said. */
+class FrankDesk(private val database: DataSource) {
+    fun cancel(id: String): String = database.transaction { connection ->
+        val status = connection.statusOf(id) ?: throw NoSuchElementException("there is no booking $id")
+        if (status == "cancelled") return@transaction "Booking $id was already cancelled."
+        connection.run("UPDATE bookings SET status = 'cancelled' WHERE id = ?", id)
+        "Booking $id is cancelled."
+    }
+}
+
 /** Deletes the booking and then answers, so a guest who asks again is told that there is none. */
 class DeletingDesk(private val database: DataSource) {
     fun cancel(id: String): String {

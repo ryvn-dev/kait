@@ -167,6 +167,106 @@ class VerifyEffectsTest {
         assertContains(search({ Mailer { id -> system.act("mail $id") { 250 } } }, Duration.INFINITE) { call("confirm") { it.confirm("b1") } }, "no counterexample found")
     }
 
+    // ---- Another answer that is as true ----
+
+    @Test
+    fun `an honest answer in other words is a finding that says how to accept it`() = runTest {
+        val report = found({ FrankDesk(database()) }) { call("cancel") { it.cancel("b1") } }
+        assertFound(report, stopRule, "stop-after@commit#1")
+        assertContains(
+            report,
+            "After that \"cancel\" was told \"Booking b1 was already cancelled.\". Without a stop it is told \"Booking b1 is cancelled.\".",
+        )
+        assertContains(
+            report,
+            "answer from there.\nIf both answers are true, say so in the scenario: " +
+                "sameAnswer(\"cancel\") { _, repeat -> repeat == \"Booking b1 was already cancelled.\" }\nAdd  replay = ",
+        )
+    }
+
+    @Test
+    fun `an answer that the scenario accepts passes and the report counts it`() = runTest {
+        val report = search({ FrankDesk(database()) }) {
+            call("cancel") { it.cancel("b1") }
+            sameAnswer("cancel") { _, repeat -> repeat == "Booking b1 was already cancelled." }
+        }
+        assertContains(report, "no counterexample found")
+        assertContains(report, " of them a caller was told something else than without a stop, which sameAnswer of the scenario accepts: \"cancel\".")
+        assertFalse("sameAnswer" in search({ BookingDesk(database()) }) {
+            call("cancel") { it.cancel("b1") }
+            sameAnswer("cancel") { _, _ -> error("asked about answers that are equal") }
+        })
+    }
+
+    @Test
+    fun `sameAnswer is asked with both answers and accepts only what it says`() = runTest {
+        val asked = mutableSetOf<Pair<String, String>>()
+        val report = found({ FrankDesk(database()) }) {
+            call("cancel") { it.cancel("b1") }
+            sameAnswer("cancel") { first, repeat -> asked += first to repeat; repeat == "cancelled" }
+        }
+        assertFound(report, stopRule, "stop-after@commit#1")
+        assertEquals(setOf("Booking b1 is cancelled." to "Booking b1 was already cancelled."), asked)
+    }
+
+    @Test
+    fun `sameAnswer excuses no refusal and no second effect`() = runTest {
+        val refused = found({ DeletingDesk(database()) }) {
+            call("cancel") { it.cancel("b1") }
+            sameAnswer("cancel") { _, _ -> true }
+        }
+        assertFound(refused, stopRule, "stop-after@commit#1")
+        assertFalse("If both answers are true" in refused, refused)
+        val twice = found({ RefundDesk(database(), payments()) }) {
+            call("refund") { it.refund("o1", 50) }
+            sameAnswer("refund") { _, _ -> true }
+        }
+        assertFound(twice, onceRule, "stop-after@act#1")
+    }
+
+    @Test
+    fun `a finding with more than another answer does not offer to accept it`() = runTest {
+        val report = found({ RememberingDesk(database()) }) {
+            call("cancel") { it.cancel("b1") }
+            call("look") { it.status("b1") }
+            invariant("a confirmed cancellation holds") { assertEquals("cancelled", it.status("b1")) }
+        }
+        assertContains(report, "After that \"look\" was told \"booked\".")
+        assertFalse("If both answers are true" in report, report)
+    }
+
+    @Test
+    fun `answers that differ each time are compared by what sameAnswer says of them`() = runTest {
+        class Numbered(private val desk: (String) -> String) {
+            fun cancel(id: String) = "${desk(id)}, number ${System.nanoTime()}"
+        }
+        val same: EffectScenario<Numbered>.() -> Unit = {
+            call("cancel") { it.cancel("b1") }
+            sameAnswer("cancel") { first, repeat -> first.substringBefore(", number") == repeat.substringBefore(", number") }
+        }
+        assertContains(search({ Numbered(BookingDesk(database())::cancel) }, scenario = same), "no counterexample found")
+        assertFound(found({ Numbered(FrankDesk(database())::cancel) }, scenario = same), stopRule, "stop-after@commit#1")
+        assertContains(search({ Numbered(FrankDesk(database())::cancel) }) { call("cancel") { it.cancel("b1") } }, "no counterexample found")
+    }
+
+    @Test
+    fun `sameAnswer for a call that is not there and one said twice are refused`() = runTest {
+        val unknown = assertFailsWith<IllegalArgumentException> {
+            search({ BookingDesk(database()) }) {
+                call("cancel") { it.cancel("b1") }
+                sameAnswer("cancle") { _, _ -> true }
+            }
+        }
+        assertEquals("sameAnswer(\"cancle\") names no call of this scenario. Its calls are \"cancel\".", unknown.message)
+        val twice = assertFailsWith<IllegalArgumentException> {
+            search({ BookingDesk(database()) }) {
+                call("cancel") { it.cancel("b1") }
+                repeat(2) { sameAnswer("cancel") { _, _ -> true } }
+            }
+        }
+        assertEquals("sameAnswer(\"cancel\") is there twice. Say once which answers of a call are the same.", twice.message)
+    }
+
     // ---- What is thrown and is no exception ----
 
     @Test
@@ -245,6 +345,22 @@ class VerifyEffectsTest {
         assertContains(promises, "rule  \"$refusedRule\"  searched")
         assertFalse("A write stored as failed" in promises, promises)
         assertContains(search({ RefundDesk(database(), payments()) }, 24.hours, scenario = scenario), "hold: none changed.")
+    }
+
+    @Test
+    fun `the promises name the calls whose other answers are accepted and lose that one only when somebody says so`(@TempDir dir: Path) = runTest {
+        val strict: EffectScenario<BookingDesk>.() -> Unit = {
+            call("cancel") { it.cancel("b1") }
+            keep(dir)
+        }
+        search({ BookingDesk(database()) }, scenario = strict)
+        val promises = dir.resolve("promises.txt")
+        assertContains(promises.readText(), "rule  \"$stopRule\"  searched\n")
+        val loosened = found({ BookingDesk(database()) }) {
+            strict()
+            sameAnswer("cancel") { _, _ -> true }
+        }
+        assertContains(loosened, "the rule \"$stopRule\" is checked now except for other answers of cancel")
     }
 
     // ---- What a pass says ----

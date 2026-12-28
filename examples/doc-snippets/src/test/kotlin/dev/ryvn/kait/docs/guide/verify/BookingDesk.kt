@@ -17,6 +17,15 @@ class BookingDesk(private val database: DataSource) {
 }
 // endregion
 
+/** The same desk with an answer of its own for a guest who asks again. */
+class FrankDesk(private val database: DataSource) {
+    fun cancel(id: String): String {
+        val before = BookingDesk(database).status(id)
+        BookingDesk(database).cancel(id)
+        return if (before == "cancelled") "Booking $id was already cancelled." else "Booking $id is cancelled."
+    }
+}
+
 private fun Connection.cancel(id: String) {
     prepareStatement("UPDATE bookings SET status = 'cancelled' WHERE id = ?").use {
         it.setString(1, id)
