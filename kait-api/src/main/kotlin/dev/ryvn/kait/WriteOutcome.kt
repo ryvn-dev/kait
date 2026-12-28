@@ -1,0 +1,104 @@
+package dev.ryvn.kait
+
+import java.time.Instant
+
+/**
+ * Experimental: what one recorded write came to, as a value rather than an exception, so that the text for a model or a
+ * customer never is the text of an error. `recordedWrite` in kait-core returns it. Handle all three cases: one that is
+ * [Unknown] is neither done nor failed.
+ */
+@ExperimentalKaitApi
+public sealed interface WriteOutcome<out T> {
+    /** The write took effect, and the store holds its answer: a later call with the same ids gets it without writing. */
+    @ExperimentalKaitApi
+    public class Done<out T>(
+        /** What the write returned, or what the other system said of it when it was asked. */
+        public val value: T,
+        /** True when an earlier call made the write and this one only got its answer. */
+        public val repeated: Boolean,
+    ) : WriteOutcome<T> {
+        override fun equals(other: Any?): Boolean = other is Done<*> && value == other.value && repeated == other.repeated
+
+        override fun hashCode(): Int = listOf(value, repeated).hashCode()
+
+        override fun toString(): String = "Done(value=$value, repeated=$repeated)"
+    }
+
+    /**
+     * Nothing took effect in this call: the write said so with a [ToolException], or the ids belong to other work, so that
+     * it did not run. After a [ToolException] a later call with the same ids tries again.
+     */
+    @ExperimentalKaitApi
+    public class NotDone(
+        /** Why, for a developer or a log. */
+        public val reason: String,
+        /** A sentence a model may read as the result of its call. */
+        public val forTheModel: String,
+    ) : WriteOutcome<Nothing> {
+        override fun equals(other: Any?): Boolean = other is NotDone && reason == other.reason && forTheModel == other.forTheModel
+
+        override fun hashCode(): Int = listOf(reason, forTheModel).hashCode()
+
+        override fun toString(): String = "NotDone(reason=$reason)"
+    }
+
+    /**
+     * The write began, and nobody can say yet whether it took effect. It is not made again under these ids. Do not make it
+     * under other ids: ask the other system by [key], and record what it says.
+     */
+    @ExperimentalKaitApi
+    public class Unknown(
+        /** The idempotency key the write was sent with. */
+        public val key: String,
+        /** Why it is not known. */
+        public val why: UnknownWhy,
+        /**
+         * When the write began, on the store's time; null when it had not begun, as while another worker is about to, and
+         * when the store cannot say.
+         */
+        public val since: Instant?,
+        /** Until when another worker holds this write at least; null when none does. A call after it finds out more. */
+        public val leaseUntil: Instant?,
+        /** A sentence a model may read as the result of its call. It holds no key and no code. */
+        public val forTheModel: String,
+    ) : WriteOutcome<Nothing> {
+        override fun equals(other: Any?): Boolean = other is Unknown && key == other.key && why == other.why &&
+            since == other.since && leaseUntil == other.leaseUntil && forTheModel == other.forTheModel
+
+        override fun hashCode(): Int = listOf(key, why, since, leaseUntil, forTheModel).hashCode()
+
+        override fun toString(): String = "Unknown(key=$key, why=$why, since=$since, leaseUntil=$leaseUntil)"
+    }
+}
+
+/** Experimental: why it is not known whether a write took effect. */
+@ExperimentalKaitApi
+public sealed interface UnknownWhy {
+    /** The write gave no answer, and the call was given no way to ask the other system. */
+    @ExperimentalKaitApi
+    public data object NoCheck : UnknownWhy
+
+    /**
+     * The other system was asked and knows nothing of the write. That does not say that it did not happen: a request can
+     * still be on its way.
+     */
+    @ExperimentalKaitApi
+    public data object NothingFound : UnknownWhy
+
+    /** The question to the other system failed itself, or what it answered could not be recorded. */
+    @ExperimentalKaitApi
+    public class CheckFailed(
+        /** What went wrong, with the message of the failure. */
+        public val message: String,
+    ) : UnknownWhy {
+        override fun equals(other: Any?): Boolean = other is CheckFailed && message == other.message
+
+        override fun hashCode(): Int = message.hashCode()
+
+        override fun toString(): String = "CheckFailed(message=$message)"
+    }
+
+    /** Another call of the same write is at work now, so the other system was not asked. */
+    @ExperimentalKaitApi
+    public data object StillRunning : UnknownWhy
+}
