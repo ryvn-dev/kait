@@ -3,6 +3,7 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.LimitTotal
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.RunSnapshot
@@ -11,7 +12,9 @@ import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.VersionedConversation
 import dev.ryvn.kait.Turn.Stopped as StoppedTurn
 import dev.ryvn.kait.canonicalArgumentsHash
+import dev.ryvn.kait.core.RecoveredTurn
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.recoverTurns
 import dev.ryvn.kait.core.runStop
 import dev.ryvn.kait.core.stopRun
 import dev.ryvn.kait.core.toolWrites
@@ -152,6 +155,23 @@ abstract class TwoVersionTest {
             turn.does(goesOn, "resume")
             turn.assertFinished(if (errand.delegated) "done: done: noted a" else "done: noted a", "note:${turn.run}:a")
         }
+    }
+
+    @Test
+    fun aTurnTheReleasedVersionBeganIsNotRecoveredByAJobAndEndsWithAResume(): Unit = runBlocking {
+        val turn = Turn(Errand.Note)
+        turn.killedIn(Released, "saved tools", "start")
+        val desk = Desk(store(), storage.database.conversations(storage.database.dataSource()), Outside(storage.database), "job", Stops({ null }) {})
+        val before = turn.view(Current)
+
+        for (even in listOf(false, true)) {
+            val found = desk.agentFor(Errand.Note).recoverTurns(evenWithChangedAgent = even) { Desk.PRINCIPAL }.single { it.runId == turn.run }
+            assertEquals("KAIT-E221", assertIs<KaitConfigurationException>(assertIs<RecoveredTurn.Refused>(found).error).code)
+        }
+        assertEquals(before, turn.view(Current), "a refused turn is left as it was")
+
+        turn.does(Current, "resume")
+        turn.assertFinished("done: noted a", "note:${turn.run}:a")
     }
 
     @TestFactory

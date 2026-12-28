@@ -107,6 +107,9 @@ internal class LoopAgent<C>(
     private val configuration: AgentConfiguration by lazy { AgentConfiguration(manifest()) }
     private val turnCalls = TurnCalls(executionStore, checkpointer, toolsByName, turnApprovals, children) { configuration }
 
+    /** The hash each turn of this agent keeps of the configuration it runs under. */
+    internal val configurationHash: String get() = configuration.hash
+
     @ExperimentalKaitApi
     override fun manifest(): JsonObject = manifestIn(executionStore)
 

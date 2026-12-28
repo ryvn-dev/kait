@@ -674,6 +674,9 @@ internal sealed interface TurnCheckpoint {
             return if (principal.isBlank() || tenant.isBlank()) null else TurnOwner(principal, tenant)
         }
 
+        /** The hash of the configuration a turn's [state] was saved under; null when it names none; read leniently. */
+        fun configOf(state: JsonElement): String? = (state as? JsonObject).textField("config")
+
         private fun encodeOwner(owner: TurnOwner?): JsonElement =
             owner?.let { buildJsonObject { put("principal", it.principal); put("tenant", it.tenant) } } ?: JsonNull
 

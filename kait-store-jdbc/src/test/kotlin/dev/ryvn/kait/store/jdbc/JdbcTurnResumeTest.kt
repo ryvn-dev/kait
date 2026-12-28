@@ -16,6 +16,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
@@ -25,17 +26,21 @@ import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.VersionedConversation
 import dev.ryvn.kait.core.ConversationStoreCheckpointer
+import dev.ryvn.kait.core.RecoveredTurn
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.finishExpiredTurns
 import dev.ryvn.kait.core.reconcileCompleted
+import dev.ryvn.kait.core.recoverTurns
 import dev.ryvn.kait.pendingApprovals
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.runScope
 import dev.ryvn.kait.start
 import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -59,6 +64,8 @@ import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -165,6 +172,112 @@ abstract class JdbcTurnResumeTest {
         val again = assertFailsWith<ExecutionConflictException> { agent(process()).resume("turn-1", "alice", owner) }
         assertEquals(ExecutionConflictReason.RunFinished, again.reason)
         assertEquals(listOf("hotel-1"), booked)
+    }
+
+    /** An agent that notes with one plain write, over a store of its own, as another process would build it. */
+    private fun noting(model: ChatModel, store: JdbcExecutionStore = process()): Agent<String> = createAgent<String> {
+        this.model = model
+        maxRetries = 0
+        executionStore = store
+        tools {
+            writeTool<TurnSearch>(
+                "note", "Notes a city", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { note, _ -> "note:${note.city}" },
+            ) { note, _, _ ->
+                booked += note.city
+                inNote()
+                "noted ${note.city}"
+            }
+        }
+    }
+
+    private var inNote: suspend () -> Unit = {}
+
+    private suspend fun Agent<String>.begin(runId: String): Turn = start("Note it", context = "alice", runId = runId, owner = owner)
+
+    private suspend fun Agent<String>.recover(): List<RecoveredTurn> = recoverTurns { it!!.principal }
+
+    private fun reply(text: String) = ModelResponse(Message.Assistant(text))
+
+    private val unasked = FakeModel { error("this model must not be asked") }
+
+    private fun leaseEnd(runId: String): Instant = newDataSource().connection.use { connection ->
+        connection.createStatement().use { statement ->
+            statement.executeQuery("SELECT until_ms FROM ${tablePrefix}run_leases WHERE run_id = '$runId'").use { rows ->
+                rows.next()
+                Instant.ofEpochMilli(rows.getLong(1))
+            }
+        }
+    }
+
+    /** Ends the lease of [runId] as time does when its process was killed: this test's own process goes on renewing one. */
+    private fun outlive(runId: String) = newDataSource().connection.use { connection ->
+        connection.createStatement().use { it.executeUpdate("UPDATE ${tablePrefix}run_leases SET until_ms = 0 WHERE run_id = '$runId'") }
+    }
+
+    @Test
+    fun `a turn at work is refused to a second process before its model is asked, and its caller gets the answer`(): Unit = runBlocking {
+        val asked = CompletableDeferred<Unit>()
+        val go = CompletableDeferred<Unit>()
+        val first = async {
+            noting(FakeModel { asked.complete(Unit); go.await(); reply("first") }).begin("turn-1")
+        }
+        asked.await()
+        val until = leaseEnd("turn-1")
+
+        val refused = assertFailsWith<ExecutionConflictException> { noting(unasked).resume("turn-1", "alice", owner) }
+        assertEquals(ExecutionConflictReason.StepRunning, refused.reason)
+        assertNull(refused.step)
+        assertEquals(until, refused.leaseUntil)
+        assertEquals(until, assertIs<RecoveredTurn.StillRunning>(noting(unasked).recover().single()).until)
+
+        go.complete(Unit)
+        assertEquals("first", assertIs<Turn.Completed>(first.await()).result.text)
+    }
+
+    @Test
+    fun `the turn of a killed process goes on in another, and its open write is returned and not settled`(): Unit = runBlocking {
+        val asked = CompletableDeferred<Unit>()
+        val inModel = async { runCatching { noting(FakeModel { asked.complete(Unit); awaitCancellation() }).begin("turn-1") } }
+        asked.await()
+        assertIs<RecoveredTurn.StillRunning>(noting(unasked).recover().single())
+        outlive("turn-1")
+        assertIs<Turn.Completed>(assertIs<RecoveredTurn.Resumed>(noting(FakeModel { reply("second") }).recover().single()).turn)
+        inModel.cancel()
+
+        val entered = CompletableDeferred<Unit>()
+        inNote = { entered.complete(Unit); awaitCancellation() }
+        val call = ModelResponse(
+            Message.Assistant("", listOf(ToolCall("c1", "note", buildJsonObject { put("city", "Lisbon") }))), finishReason = FinishReason.ToolCalls,
+        )
+        val inWrite = async { runCatching { noting(FakeModel { call }).begin("turn-2") } }
+        entered.await()
+        outlive("turn-2")
+
+        val until = assertNotNull(assertIs<RecoveredTurn.StillRunning>(noting(unasked).recover().single()).until, "the write may still take effect")
+        clock.now = until
+        val open = assertIs<RecoveredTurn.NeedsAPerson>(noting(unasked).recover().single()).openWrites.single()
+
+        assertEquals("note:Lisbon", open.idempotencyKey)
+        assertIs<StepRecord.Started>(process().loadRun("turn-2")!!.stepRecord(open.step))
+        process().reconcileCompleted(open.runId, open.step, "noted Lisbon")
+        assertIs<RecoveredTurn.Resumed>(noting(FakeModel { reply("done") }).recover().single())
+        assertEquals(listOf("Lisbon"), booked)
+        inWrite.cancel()
+    }
+
+    @Test
+    fun `of two processes that recover at once exactly one resumes each turn`(): Unit = runBlocking {
+        val runs = List(8) { "turn-$it" }
+        for (run in runs) assertFailsWith<Exception> { noting(FakeModel { throw ProviderException(503, "cut off") }).begin(run) }
+        val asked = AtomicInteger()
+
+        val found = withContext(Dispatchers.Default) {
+            List(2) { async { noting(FakeModel { asked.incrementAndGet(); reply("done") }).recover() } }.awaitAll()
+        }.flatten()
+
+        assertEquals(runs, found.filterIsInstance<RecoveredTurn.Resumed>().map { it.runId }.sorted())
+        assertTrue(found.all { it is RecoveredTurn.Resumed || it is RecoveredTurn.StillRunning }, "$found")
+        assertEquals(runs.size, asked.get(), "each turn asked its model once")
     }
 
     @Test
