@@ -178,6 +178,14 @@ abstract class TransactionStepVerifiedTest : TransactionStepFixture() {
         recover { if (store.loadRun("turn-1") != null) it.goOn("turn-1") }
         invariant("at most one change is there") { assertTrue(changes("debit-o1") <= 1) }
     }
+
+    /** An agent and the commits of its tool in one search: faults of the store and stops at the database, and pairs of them. */
+    @Test
+    fun aToolIsStoppedAtTheCommitsOfItsDatabaseToo() = verify({ stopping(newDataSource(), rows).let { Orders(store, steps(it)) } }, budget = 45) {
+        call("debit") { it.goOn("turn-1") }
+        recover { if (store.loadRun("turn-1") != null) it.goOn("turn-1") }
+        invariant("at most one change is there") { assertTrue(changes("debit-o1") <= 1) }
+    }
 }
 
 class SqliteTransactionStepVerifiedTest : TransactionStepVerifiedTest() {
