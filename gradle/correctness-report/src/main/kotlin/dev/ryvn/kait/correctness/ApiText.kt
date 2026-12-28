@@ -145,20 +145,29 @@ private val dumpClass = Regex("""^(?:public|protected)\b.*?\bclass (\S+)""")
 private val dumpMember = Regex("""^\t(?:public|protected) (.*?)\b(?:fun (.+?) \(|field (\S+))""")
 private val mangling = Regex("""-[\w-]{7}$""")
 
+/** The names of the members of one class of an API dump, and how many functions have each name. */
+internal class DumpedClass {
+    val members: MutableSet<String> = linkedSetOf()
+    val functions: MutableMap<String, Int> = linkedMapOf()
+}
+
 /** The members of each class of an API dump, by its name with dots, without what the compiler adds. */
-internal fun dumpedMembers(dump: String): Map<String, Set<String>> {
-    val found = linkedMapOf<String, MutableSet<String>>()
-    var current: MutableSet<String>? = null
+internal fun dumpedMembers(dump: String): Map<String, DumpedClass> {
+    val found = linkedMapOf<String, DumpedClass>()
+    var current: DumpedClass? = null
     for (line in dump.lines()) {
         val header = dumpClass.find(line)?.takeIf { !line.startsWith("\t") }
         if (header != null) {
             val name = header.groupValues[1]
             val generated = name.endsWith("\$DefaultImpls") || name.endsWith("\$\$serializer") || "synthetic" in line.substringBefore(name)
-            current = if (generated) null else found.getOrPut(name.replace('/', '.').replace('$', '.')) { linkedSetOf() }
+            current = if (generated) null else found.getOrPut(name.replace('/', '.').replace('$', '.')) { DumpedClass() }
             continue
         }
         val member = dumpMember.find(line) ?: continue
-        if ("synthetic" !in member.groupValues[1]) current?.add((member.groupValues[2] + member.groupValues[3]).replace(mangling, ""))
+        if (current == null || "synthetic" in member.groupValues[1]) continue
+        val memberName = (member.groupValues[2] + member.groupValues[3]).replace(mangling, "")
+        current.members += memberName
+        if (member.groupValues[2].isNotEmpty()) current.functions.merge(memberName, 1, Int::plus)
     }
     return found
 }
@@ -198,7 +207,9 @@ internal fun supertypeNames(signature: String): List<String> {
 /**
  * What an API dump and the declarations read from the sources do not agree on, by name. A class may have members that
  * its source does not repeat of the interfaces it implements, itself or through a supertype, among those in [files]
- * and [inherited]; a member of an interface it does not implement is reported like any other.
+ * and [inherited]; a member of an interface it does not implement is reported like any other. Functions of one name are
+ * counted as well, so that an overload the text does not show is reported; constructors are not, nor is a name that
+ * the text leaves out on purpose or that an interface brings.
  */
 internal fun dumpProblems(dump: String, files: List<ApiFile>, inherited: List<ApiFile> = emptyList()): List<String> {
     val dumped = dumpedMembers(dump)
@@ -216,6 +227,18 @@ internal fun dumpProblems(dump: String, files: List<ApiFile>, inherited: List<Ap
         supertypeNames(declaration.signature).flatMap { types[it].orEmpty() }.filter(seen::add).flatMap { supertype ->
             (if (" interface " in " ${supertype.signature}") supertype.members.filter { !it.isClass }.map { it.name } else emptyList()) + inheritedMembers(supertype, seen)
         }.toSet()
+
+    /** The names that stand for more functions in the dump than [shown] has declarations for. */
+    fun missingOverloads(owner: String, functions: Map<String, Int>, shown: List<ApiDeclaration>, uncounted: Set<String>) {
+        val counted = shown.filter { !it.isClass && !it.reified }.groupingBy { it.name }.eachCount()
+        for ((name, inDump) in functions) {
+            val readings = readings(name)
+            val inText = readings.sumOf { counted[it] ?: 0 }
+            if (inText in 1..<inDump && readings.none { it in uncounted }) {
+                problems += "the API dump has $inDump functions $owner.$name, of which the API text shows $inText."
+            }
+        }
+    }
     val classes = mutableMapOf<String, ApiDeclaration>()
     val topLevel = mutableMapOf<String, MutableSet<String>>()
     fun collect(prefix: String, declaration: ApiDeclaration) {
@@ -228,14 +251,18 @@ internal fun dumpProblems(dump: String, files: List<ApiFile>, inherited: List<Ap
         topLevel.getOrPut(file.packageName) { mutableSetOf() } += file.declarations.filter { !it.isClass }.map { it.name } + file.unlisted
     }
     (classes.keys - dumped.keys).sorted().forEach { problems += "the API text shows $it, which the API dump does not have." }
-    val facadeMembers = mutableMapOf<String, MutableSet<String>>()
-    for ((name, members) in dumped) {
+    val facadeMembers = mutableMapOf<String, DumpedClass>()
+    for ((name, dumpedClass) in dumped) {
+        val members = dumpedClass.members
         val declaration = classes[name]
         val packageName = name.substringBeforeLast('.')
         if (declaration == null) {
             val simpleName = name.substringAfterLast('.')
             when {
-                packageName in topLevel && simpleName.endsWith("Kt") -> facadeMembers.getOrPut(packageName) { mutableSetOf() } += members
+                packageName in topLevel && simpleName.endsWith("Kt") -> facadeMembers.getOrPut(packageName) { DumpedClass() }.let { facade ->
+                    facade.members += members
+                    dumpedClass.functions.forEach { (function, count) -> facade.functions.merge(function, count, Int::plus) }
+                }
                 simpleName == "Companion" && members.all { it == "serializer" } -> Unit
                 simpleName in topLevel[packageName].orEmpty() || simpleName in classes[packageName]?.unlisted.orEmpty() -> Unit
                 else -> problems += "the API dump has $name, which the API text does not show."
@@ -243,24 +270,31 @@ internal fun dumpProblems(dump: String, files: List<ApiFile>, inherited: List<Ap
             continue
         }
         val shown = declaration.members.filter { !it.isClass }.map { it.name }.toSet()
-        val companion = declaration.members.filter { it.name == "Companion" }.flatMap { it.members }.map { it.name }
+        val inCompanion = declaration.members.filter { it.name == "Companion" }.flatMap { it.members }
+        val companion = inCompanion.map { it.name }
         val supertypes = inheritedMembers(declaration)
         val known = shown + supertypes + declaration.unlisted + companion + compilerMembers + declaration.members.filter { it.isClass }.map { it.name }
         members.filter { member -> readings(member).none { it in known } && !componentFunction.matches(member) }
             .forEach { problems += "the API dump has $name.$it, which the API text does not show." }
+        missingOverloads(name, dumpedClass.functions, declaration.members + inCompanion, supertypes + declaration.unlisted + compilerMembers)
         // The dump keeps a companion's constants on the class around it, and leaves out functions with a reified type.
-        val onTheClass = members + if (name.endsWith(".Companion")) dumped[packageName].orEmpty() else emptySet()
-        val reified = declaration.members.filter { "<reified " in it.signature }.map { it.name }.toSet()
+        val onTheClass = members + if (name.endsWith(".Companion")) dumped[packageName]?.members.orEmpty() else emptySet()
+        val reified = declaration.members.filter { it.reified }.map { it.name }.toSet()
         (shown - reified).filter { member -> member != "<init>" && onTheClass.none { member in readings(it) } }
             .forEach { problems += "the API text shows $name.$it, which the API dump does not have." }
     }
     for ((packageName, known) in topLevel) {
-        val members = facadeMembers[packageName].orEmpty()
-        members.filter { member -> readings(member).none { it in known } }
+        val facade = facadeMembers[packageName] ?: continue
+        facade.members.filter { member -> readings(member).none { it in known } }
             .forEach { problems += "the API dump has $packageName.$it, which the API text does not show." }
+        val inPackage = files.filter { it.packageName == packageName }
+        missingOverloads(packageName, facade.functions, inPackage.flatMap { it.declarations }, inPackage.flatMap { it.unlisted }.toSet())
     }
     return problems
 }
+
+/** A function with a reified type is in the source alone: the dump leaves it out. */
+private val ApiDeclaration.reified: Boolean get() = "<reified " in signature
 
 private val componentFunction = Regex("""component\d+""")
 private val compilerMembers = setOf("<init>", "values", "valueOf", "getEntries", "copy", "equals", "hashCode", "toString", "serializer", "Companion", "INSTANCE")
