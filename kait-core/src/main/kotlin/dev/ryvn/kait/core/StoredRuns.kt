@@ -66,7 +66,7 @@ public class StoredRuns(private val store: ExecutionStore) {
      * neither, and when the store has no such run or step.
      */
     @Throws(InterruptedException::class)
-    public fun settledBy(runId: String, step: StepKey): SettledBy? = waiting { store.loadRun(runId)?.stepRecord(step)?.settledBy }
+    public fun settledBy(runId: String, step: StepKey): SettledBy? = waiting { store.loadRun(runId)?.settlerOf(step) }
 
     /**
      * Experimental: run [runId] with its steps and approvals, or null when the store does not have it. What a step holds, such as
