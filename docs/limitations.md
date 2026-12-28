@@ -164,6 +164,11 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   the request can still be on its way; a later `find` or a person
   settles it. A run holds one such write. After a `ToolException` the
   next call writes under a new idempotency key.
+- What a `find` of `recordedWrite` answered, that it knows nothing or
+  that it failed, is in the outcome of that call and in its WARN line,
+  and no store keeps it. `openWrites()` says `NoCheck` of such a write,
+  and after a restart only the log still has the answer; the next call
+  with a `find` asks again.
 - `transactionStep` and `transactionStepIn` are functions of
   `JdbcExecutionStore` alone, and the application's rows and the store's
   tables have to be in one database. A call to another system in the
@@ -177,7 +182,8 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   wrapped in `actBlocking` or `act`. A write that is not wrapped is not
   seen. It plays no call that never arrives or takes effect late, and no
   caller who has an answer and asks again. After a stop alone, another
-  true answer than the first one is a finding too.
+  true answer than the first one is a finding until `sameAnswer` of the
+  scenario accepts it, and what that accepts is not checked further.
 - `stopping` of `verifyEffects` and `verifyWrites` (experimental) stops
   a service at its commits, one caller after the other. It plays no
   commit that fails or loses its answer, no two callers at once, and no
@@ -187,9 +193,16 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
 - From Java, `RecordedWrites` and `TransactionSteps` block their thread
   and offer no `CompletableFuture`. The answers of `RecordedWrites` are
   strings, and it offers no retry of a step. Of the suspending functions
-  of the stores only `createSchema()` of `JdbcExecutionStore` has such a
-  form, `createSchemaBlocking()`; `migrateSchema()` and
-  `deleteFinishedRuns` have none.
+  of the JDBC stores `createSchema()`, `migrateSchema()`,
+  `deleteFinishedRuns` and `deleteConversation` have a blocking form,
+  such as `createSchemaBlocking()`. The others have none, nor do
+  `openWrites`, `reconcileCompleted` and `reconcileFailed`, so settling
+  an unknown write takes a few lines of Kotlin.
+- A `TransactionSteps.step` or `transactionStepIn` under the run id of a
+  scope that is open around it is `NotDone`. Called on a thread your own
+  code started inside the scope, or on another store object over the
+  same database, it is `Unknown` with `StillRunning` until the scope
+  ends. Nothing ran in either case.
 - Inside a durable step or approval call, a tool that ran but whose
   outcome was not recorded before a crash is an unknown outcome on
   resume; Kait throws KAIT-E126 instead of guessing, and the
@@ -351,7 +364,10 @@ when you call it
   missing: when the process stops, or the store fails, between the end of
   the turn and the save of its answer, and when `agent.resume` or
   `recoverTurns` finished the turn outside the routes. The same request
-  then gets 409 `run_finished`. A key is new again once the finished runs
+  then gets 409 `run_finished`. After a process stopped at the turn, an
+  equal request gets 409 `turn_running` first, for up to 30 seconds,
+  until the lease of that process ends; a turn that had not ended then
+  goes on. A key is new again once the finished runs
   are deleted. Its records are finished runs, so `listRuns` returns them
   too. `kaitAgent` and `kaitStructuredOutput` do not read the header.
 - A turn that pauses for a person (experimental `start`, `resume`,

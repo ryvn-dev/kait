@@ -44,10 +44,15 @@ pre-release: the API may change in any 0.x version.
   `TransactionSteps` has both for Java: a change may throw
   `SQLException`, and its answer is a string or of a class you pass. See
   `docs/guide/record-a-write.md`.
-- From Java, `new JdbcExecutionStore(dataSource, dialect)` and
-  `new ToolException(toolName, message)` compile without the arguments
-  that have defaults in Kotlin, and `createSchemaBlocking()` is
-  `createSchema()` for code that blocks.
+- From Java, `new JdbcExecutionStore(dataSource, dialect)`, the same of
+  `JdbcConversationStore` and `JdbcFileStore`, each with a codec behind
+  it, and `new ToolException(toolName, message)` compile without the
+  arguments that have defaults in Kotlin. For code that blocks the stores
+  have `createSchemaBlocking()`, `migrateSchemaBlocking()`,
+  `deleteFinishedRunsBlocking(before, limit)` and
+  `deleteConversationBlocking(id)`.
+- `WriteOutcome.fold(done, notDone, unknown)` (experimental) reads an
+  outcome from Java in one statement, on JDK 17 too.
 - `CountingSystem.database(source, rows)` in `kait-test` (experimental):
   `verifyWrites` counts a row of the application's own database when its
   transaction commits, and stops, fails or loses the answer there.
@@ -58,7 +63,9 @@ pre-release: the API may change in any 0.x version.
   after each answered call. It fails when a caller is then told something
   else than without a stop. `VerifyEffects` is the same for a test in
   Java, and its reports say in Java what to add to the test. `stopping`
-  works in `verifyWrites` too. See `docs/guide/verify.md`.
+  works in `verifyWrites` too. When another answer is as true as the
+  first one, `sameAnswer(call) { first, repeat -> ... }` accepts it, and
+  the report prints that line. See `docs/guide/verify.md`.
 - `docs/guide/langchain4j.md` searches a booking desk in Java that runs on
   LangChain4j, repairs what it finds in two ways and keeps the history.
 - `CountingSystem.actBlocking(key) { ... }` and `act(key) { ... }`
@@ -234,6 +241,9 @@ pre-release: the API may change in any 0.x version.
 ### Fixed
 
 - An MCP call ends at Kait's limits when its server hangs.
+- `verifyWrites` takes an `Error` that a call throws, such as that of
+  `TODO()`, for the outcome of that call, as it does an exception; it
+  ended the search. One that is fatal to the JVM still ends it.
 - `runRecord` of `JdbcExecutionStore` refuses a run record whose last
   events are missing, with KAIT-E228; it read it as a shorter record.
 - `decodeAgentEvent` reads an `outcome` name it does not know as

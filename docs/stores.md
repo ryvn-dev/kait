@@ -977,8 +977,11 @@ start-up: it runs the statements below in one transaction and checks
 the tables ([Schema checks](#schema-checks)). To manage them
 yourself, take them from `store.schema`, and still call
 `createSchema()`. From Java, open the store with
-`new JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)` and call
-`createSchemaBlocking()`. Each change is one transaction that starts with an
+`new JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)`, or with your
+codec as the third argument, and call `createSchemaBlocking()`.
+`migrateSchemaBlocking()` and `deleteFinishedRunsBlocking(before, limit)`
+are there too, and `JdbcConversationStore` and `JdbcFileStore` open the
+same way. Each change is one transaction that starts with an
 `UPDATE ... WHERE version = ?` on the run row; a change to a leased
 run first locks its row in `<prefix>run_leases`
 ([Run leases](#run-leases)).

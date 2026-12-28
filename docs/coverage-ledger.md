@@ -466,6 +466,10 @@ scenario closure.
       (`TransactionStepProcessesTest`).
     - From Java a transaction step takes a change that throws `SQLException`, and Java and Kotlin find each other's changes
       (`TransactionStepsJavaTest`, `TransactionStepTest`).
+    - A transaction step under the run id of the scope around it is refused by name, from Java and on a connection of the
+      caller, and is not reported as unknown (`TransactionStepsJavaTest`, `TransactionStepTest`).
+    - From Java each JDBC store opens with a data source and a dialect, takes a codec as the next argument, and makes, moves
+      and clears its tables without a coroutine (`JdbcStoresJavaTest`).
     - `verifyWrites` counts a row of the application's own database at its commit, so one that is rolled back is no write
       (`TransactionStepVerifiedTest`).
     - A service and a transaction step that are stopped before and after each commit of their database tell a caller who
@@ -635,6 +639,9 @@ scenario closure.
     - `verifyEffects` finds the same three without a store, a refund paid twice after a stop, and a caller who only gets
       errors although the refund was made. An honest "I could not" after a lost answer is no finding. A search that could
       play nothing fails and says what to do (`VerifyEffectsTest`).
+    - Another answer after a stop is a finding that says how to accept it. `sameAnswer` accepts what it names and excuses no
+      refusal and no second effect. An error that is not fatal to the JVM is the outcome of its call, and a fatal one ends
+      the search (`VerifyEffectsTest`).
     - A stop stays a stop behind a host that wraps what a tool throws, throws an error of its own, makes a text for the
       model of it or tries again (`WrappingHostTest`).
     - A wrapped call returns what its block returns, and one that throws is no effect (`WrappedCallTest`).
