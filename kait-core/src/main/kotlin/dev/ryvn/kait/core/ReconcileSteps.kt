@@ -1,5 +1,6 @@
 package dev.ryvn.kait.core
 
+import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
@@ -32,10 +33,19 @@ import kotlinx.serialization.serializer
  * the turn came to; once that run is gone, [result] is the answer the step returns.
  * A leased run is reconciled under its lease, which this call takes when the caller holds none: while another worker
  * holds it, nothing is recorded and KAIT-E126 is `StepRunning`, with the end of that lease in `leaseUntil`.
+ *
+ * Pass [by], who settled it, and [note], what they saw, to have them kept in the step's end with the store's time; read them
+ * with [settledBy]. Each is stored as given, 1 to 1000 characters on one line, through the store's content codec when it has
+ * one, for as long as the run is kept: put no secret there. No model reads them.
  */
 @ExperimentalKaitApi
-public suspend inline fun <reified T> ExecutionStore.reconcileCompleted(runId: String, step: StepKey, result: T): Unit =
-    reconcileCompleted(runId, step, result, serializer<T>())
+public suspend inline fun <reified T> ExecutionStore.reconcileCompleted(
+    runId: String,
+    step: StepKey,
+    result: T,
+    by: String? = null,
+    note: String? = null,
+): Unit = reconcileCompleted(runId, step, result, serializer<T>(), by, note)
 
 /** Experimental: [reconcileCompleted] with the [serializer] the step's `durableStep` call uses. */
 @ExperimentalKaitApi
@@ -44,15 +54,20 @@ public suspend fun <T> ExecutionStore.reconcileCompleted(
     step: StepKey,
     result: T,
     serializer: KSerializer<T>,
-): Unit = underOwnLease(runId) {
-    val started = startedStep(runId, step)
-    val encoded = encodedResult(serializer, result)
-    val payload = when (started.kind) {
-        StepKind.Durable -> durableResultPayload(encoded)
-        StepKind.Tool, StepKind.Turn -> toolStepPayload(ToolCallOutcome.Completed, textOf(encoded))
-        StepKind.Read -> throw neverStarted(step)
+    by: String? = null,
+    note: String? = null,
+) {
+    requireSettler(by, note)
+    underOwnLease(runId) {
+        val started = startedStep(runId, step)
+        val encoded = encodedResult(serializer, result)
+        val payload = when (started.kind) {
+            StepKind.Durable -> durableResultPayload(encoded)
+            StepKind.Tool, StepKind.Turn -> toolStepPayload(ToolCallOutcome.Completed, textOf(encoded))
+            StepKind.Read -> throw neverStarted(step)
+        }.settled(by, note) { now() }
+        recordOutcome(runId, step, "completed") { completeStep(runId, step, payload, started.runVersion) }
     }
-    recordOutcome(runId, step, "completed") { completeStep(runId, step, payload, started.runVersion) }
 }
 
 /**
@@ -68,17 +83,36 @@ public suspend fun <T> ExecutionStore.reconcileCompleted(
  * margin, or the `lease` its approval sets. In a leased run, which every new turn has on a store with leases, KAIT-E126 is
  * `StepRunning` before that, with the step and the time in `leaseUntil`; [reconcileCompleted] is accepted then too.
  *
- * What else it refuses is as for [reconcileCompleted].
+ * [reason] is for whoever made the call, a model included; [by] and [note] are for your records, as for [reconcileCompleted],
+ * and what else it refuses is as there.
  */
 @ExperimentalKaitApi
-public suspend fun ExecutionStore.reconcileFailed(runId: String, step: StepKey, reason: String): Unit = underOwnLease(runId) {
-    val started = startedStep(runId, step)
-    val payload = when (started.kind) {
-        StepKind.Durable, StepKind.Turn -> durableFailurePayload(RECONCILED, code = null, message = reason)
-        StepKind.Tool -> toolStepPayload(ToolCallOutcome.Failed, reason)
-        StepKind.Read -> throw neverStarted(step)
+public suspend fun ExecutionStore.reconcileFailed(
+    runId: String,
+    step: StepKey,
+    reason: String,
+    by: String? = null,
+    note: String? = null,
+) {
+    requireSettler(by, note)
+    underOwnLease(runId) {
+        val started = startedStep(runId, step)
+        val payload = when (started.kind) {
+            StepKind.Durable, StepKind.Turn -> durableFailurePayload(RECONCILED, code = null, message = reason)
+            StepKind.Tool -> toolStepPayload(ToolCallOutcome.Failed, reason)
+            StepKind.Read -> throw neverStarted(step)
+        }.settled(by, note) { now() }
+        recordOutcome(runId, step, "failed") { failStep(runId, step, payload, started.runVersion) }
     }
-    recordOutcome(runId, step, "failed") { failStep(runId, step, payload, started.runVersion) }
+}
+
+/** Checks who settled a step by the rule that [requireNote] has for the [note]. */
+private fun requireSettler(by: String?, note: String?) {
+    require(by == null || by.isNotBlank() && by.length <= ApprovalRecord.MAX_NOTE_LENGTH && by.none { it.isISOControl() }) {
+        "by must be text of 1 to ${ApprovalRecord.MAX_NOTE_LENGTH} characters on one line, with no control characters; got " +
+            "${by?.length} characters. Pass the name or the id of who settled it, or leave it out."
+    }
+    note?.let(::requireNote)
 }
 
 /** The failure type a step reconciled by [reconcileFailed] records, where the runtime records an exception's class. */
