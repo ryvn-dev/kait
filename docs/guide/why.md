@@ -9,6 +9,10 @@ The aim is an agent that people and coding agents can reason about. The followin
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/writetool/WriteTool.kt#agent -->
 ```kotlin
+import dev.ryvn.kait.ToolDecision
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.openAi
+
 val agent = createAgent<Caller> {
     model = openAi("gpt-6-luna", reasoningEffort = "none")
     tools {

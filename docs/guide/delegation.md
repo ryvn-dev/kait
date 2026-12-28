@@ -5,6 +5,8 @@ a tool. The other agent works on the task as a run of its own, with its own inst
 the call's result. A turn that stops half way is resumed with both runs as they were, and a write the child already made
 is not made again.
 
+Each snippet on this page shows the imports that the ones above it do not.
+
 <!-- snippet: examples/child-agent/src/main/kotlin/dev/ryvn/kait/examples/delegation/Delegation.kt#parent -->
 ```kotlin
 @file:OptIn(ExperimentalKaitApi::class)
@@ -116,6 +118,9 @@ warehouse's provider refuses the API key after the reservation was made. The tur
 
 <!-- snippet: examples/child-agent/src/main/kotlin/dev/ryvn/kait/examples/delegation/Delegation.kt#resume -->
 ```kotlin
+import dev.ryvn.kait.ProviderException
+import dev.ryvn.kait.resume
+
 val owner = TurnOwner(principal = customer.id, tenant = "acme") // from your authenticated session
 val turn = try {
     shop().start("Please reserve a lamp.", customer, runId = "order-42", owner = owner)

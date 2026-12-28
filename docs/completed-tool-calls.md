@@ -5,8 +5,12 @@ exception has it.
 
 ## Use it to decide whether to look first
 
+Each snippet on this page shows the imports that the ones above it do not.
+
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/errors/CompletedToolCalls.kt#step-limit -->
 ```kotlin
+import dev.ryvn.kait.MaxStepsExceededException
+
 val writeTools = setOf("refund")
 val answer = try {
     agent.invoke("Refund order 7").text
@@ -78,6 +82,10 @@ them: the tool, whether it writes, its outcome, whether its handler was called, 
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/errors/RunToolCalls.kt#every-write -->
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+
 val result = agent.invoke("Refund order 7")
 val answer = if (result.allWritesCompleted) {
     "Refunded."
@@ -112,6 +120,8 @@ run by the idempotency key of a write:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/errors/RunToolCalls.kt#by-key -->
 ```kotlin
+import dev.ryvn.kait.core.toolWrites
+
 val outcomes = store.listRuns(limit = 10, idempotencyKey = key).flatMap { run ->
     store.loadRun(run.runId)?.toolWrites().orEmpty().filter { it.idempotencyKey == key }.map { it.outcome }
 }

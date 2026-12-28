@@ -23,9 +23,12 @@ dependencies {
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/retrieval/VectorIndex.kt#vector-index -->
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
 import dev.langchain4j.data.segment.TextSegment
 import dev.langchain4j.model.embedding.EmbeddingModel
 import dev.langchain4j.store.embedding.EmbeddingStore
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.rag.DocumentPart
 import dev.ryvn.kait.rag.SearchScope
 import dev.ryvn.kait.rag.langchain4j.LangChain4jDocumentIndex

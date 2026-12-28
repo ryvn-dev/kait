@@ -6,10 +6,20 @@ answers and the choice of which were kept are in the execution store, so a resta
 
 ## In memory
 
+Each snippet on this page shows the imports that the ones above it do not.
+
 Every answer, by name. The first reviewer that fails cancels the others, and its failure is thrown:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/several/AskSeveralTest.kt#ask-all -->
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.SimpleAgent
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+
 suspend fun askAll(reviewers: Map<String, SimpleAgent>, question: String): Map<String, String> = coroutineScope {
     reviewers.map { (name, reviewer) -> async { name to reviewer.invoke(question).text } }.awaitAll().toMap()
 }
@@ -19,6 +29,9 @@ The first n answers; the reviewers that were not needed are cancelled:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/several/AskSeveralTest.kt#keep-first -->
 ```kotlin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+
 suspend fun askAndKeepFirst(n: Int, reviewers: Map<String, SimpleAgent>, question: String): Map<String, String> = coroutineScope {
     val answers = Channel<Pair<String, String>>(reviewers.size)
     val asked = reviewers.map { (name, reviewer) -> launch { answers.send(name to reviewer.invoke(question).text) } }
@@ -38,6 +51,12 @@ answer as a [read step](../durable-steps.md#read-steps) and then the keys that w
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/several/AskSeveralTest.kt#stored -->
 ```kotlin
+import dev.ryvn.kait.ExecutionStore
+import dev.ryvn.kait.runScope
+import dev.ryvn.kait.strategies.Keep
+import dev.ryvn.kait.strategies.readChildren
+import kotlin.time.Duration.Companion.seconds
+
 suspend fun reviewAndFile(
     desk: SimpleAgent,
     store: ExecutionStore,

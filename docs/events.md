@@ -117,11 +117,21 @@ different streams.
 
 ## Events from a run scope
 
+Each snippet from here to the end of the page shows the imports that the ones above it do not.
+
 An experimental `runScope` returns its block's value, not a flow. To receive what its ports do as they do it, pass
 `events`:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/runs/RunScopeEvents.kt#scope-events -->
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelPortRequest
+import dev.ryvn.kait.runScope
+import kotlinx.coroutines.flow.toList
+
 return agent.runScope(events = { event -> send(event) }) {
     model.stream(ModelPortRequest(listOf(Message.User("Draft a launch note."))))
         .toList()
@@ -192,6 +202,19 @@ runs anything.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/runs/RunObservation.kt#run-routes -->
 ```kotlin
+import dev.ryvn.kait.RunRegistry
+import dev.ryvn.kait.ktor.Kait
+import dev.ryvn.kait.ktor.kaitRuns
+import io.ktor.server.application.ApplicationStopping
+import io.ktor.server.application.install
+import io.ktor.server.auth.UserIdPrincipal
+import io.ktor.server.auth.authenticate
+import io.ktor.server.auth.principal
+import io.ktor.server.routing.routing
+import kotlinx.coroutines.runBlocking
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
 install(Kait) {
     principalId = { call -> call.principal<UserIdPrincipal>()?.name }
 }

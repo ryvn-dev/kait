@@ -5,8 +5,8 @@ import { dirname, join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { buildIndex } from '../src/index.js';
-import { builtHeadings, readPages } from '../src/pages.js';
+import { buildIndex, loadIndex } from '../src/index.js';
+import { builtHeadings, readPages, sectionsOf } from '../src/pages.js';
 import { createDocsHandler, READ_TOOL, SEARCH_TOOL, warmUp } from '../src/server.js';
 
 const BASE = 'https://docs.example/kait/';
@@ -179,6 +179,28 @@ test('a search finds the sections that have most of its words, when none has the
     assert.notEqual(result.isError, true);
     const addresses = result.content[0].text.split('\n\n').map(hit => hit.split('\n')[1]);
     assert.ok(addresses.includes(`${BASE}guide/tools/#write-tools`), result.content[0].text);
+});
+
+test('the pages about the tests of Kait come after the pages for its users', async () => {
+    const page = (path, markdown) => ({ address: BASE + path, title: /^# (.+)$/m.exec(markdown)[1], markdown, sections: sectionsOf(markdown) });
+    const index = loadIndex(
+        buildIndex(
+            [
+                page('coverage-ledger/', '# Coverage ledger\n\nA retry of a write, a retry after a restart, a retry of a write after a timeout, duplicate.'),
+                page('guide/tools/', '# Tools\n\nThis long page says many other things first, and then how a retry of a write works after a timeout.'),
+                page('guide/restart/', '# Go on later\n\nWhat a turn does after a restart.')
+            ],
+            BASE
+        )
+    );
+    const found = (query, limit = 5) => index.search(query, limit).map(hit => hit.address.slice(BASE.length));
+
+    assert.deepEqual(found('retry write timeout', 1), ['guide/tools/'], 'both have every word');
+    assert.deepEqual(found('duplicate after a restart', 1), ['guide/restart/'], 'only the ledger has every word');
+    assert.ok(found('retry write timeout').includes('coverage-ledger/'), 'the ledger is still found');
+    assert.deepEqual(found('duplicate'), ['coverage-ledger/'], 'a word that no other page has');
+    assert.equal(found('coverage ledger')[0], 'coverage-ledger/', 'a search that names the page');
+    assert.equal(found('coverage ledger retry')[0], 'coverage-ledger/', 'a search that names the page and a word in it');
 });
 
 test('a search that finds nothing says so and is no error', async () => {

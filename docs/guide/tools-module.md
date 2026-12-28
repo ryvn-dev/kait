@@ -6,8 +6,13 @@ directory, then replace the tickets with your service.
 
 ## What your users write
 
+Each snippet on this page shows the imports that the ones above it do not.
+
 <!-- snippet: examples/tools-module-template/src/test/kotlin/com/example/tickets/TicketToolsTest.kt#agent -->
 ```kotlin
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.core.createAgent
+
 class Employee(val email: String)
 
 fun supportAgent(model: ChatModel, tickets: Tickets) = createAgent<Employee> {
@@ -104,6 +109,9 @@ public fun <C> ToolsBuilder<C>.ticketTools(tickets: Tickets, userOf: (C) -> Stri
 
 <!-- snippet: examples/tools-module-template/src/main/kotlin/com/example/tickets/TicketTools.kt#contract -->
 ```kotlin
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolContract
+
 /** What the tools of [ticketTools] do, for `card` in a test. */
 @OptIn(ExperimentalKaitApi::class)
 public fun ticketToolsContract(): ToolContract = ToolContract(
@@ -120,6 +128,9 @@ missing, or is a write listed as a read, so one test keeps the lists true:
 
 <!-- snippet: examples/tools-module-template/src/test/kotlin/com/example/tickets/TicketToolsTest.kt#card -->
 ```kotlin
+import kotlin.test.Test
+import kotlin.test.assertContains
+
 @OptIn(ExperimentalKaitApi::class)
 @Test
 fun `the tools keep their contract`() {

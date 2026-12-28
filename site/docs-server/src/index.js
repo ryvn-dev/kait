@@ -12,6 +12,21 @@ const searchOptions = {
     searchOptions: { boost: { heading: 3, title: 2 }, prefix: true, combineWith: 'AND' }
 };
 
+/**
+ * The pages under "Evidence" in docs/README.md: they list what Kait's own tests check. They have nearly every word of the
+ * guides and the answer to no question about using Kait, so a search gives them after the other pages.
+ */
+const EVIDENCE = ['coverage-ledger/', 'acceptance-scenarios/'];
+
+const wordsOf = text => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** Whether `query` asks for the page of `hit` itself: it has the whole title, or no word that is not in title and heading. */
+function names(query, hit) {
+    const asked = wordsOf(query);
+    const named = wordsOf(`${hit.title} ${hit.heading}`);
+    return wordsOf(hit.title).every(word => asked.includes(word)) || asked.every(word => named.includes(word));
+}
+
 function summaryOf(text) {
     const plain = text
         .replace(/^#{1,6}\s+.*$/m, '')
@@ -54,6 +69,8 @@ export function loadIndex(data) {
     const search = MiniSearch.loadJS(data.search, searchOptions);
     const base = new URL(data.base);
     const pages = new Map(Object.entries(data.pages));
+    const evidence = new Set(EVIDENCE.map(path => data.base + path));
+    const isEvidence = hit => evidence.has(hit.address.split('#')[0]);
 
     return {
         base: data.base,
@@ -61,10 +78,14 @@ export function loadIndex(data) {
 
         /** The best sections for `query`, each with the address of its page and section. */
         search(query, limit) {
-            // Every word first: it is the precise answer. A question in whole sentences seldom has a section with all
-            // of its words, so then the sections with most of them are given, best first, and never "nothing".
-            let hits = search.search(query);
-            if (hits.length === 0) hits = search.search(query, { combineWith: 'OR' });
+            // Sections with every word first: they are the precise answer. A question in whole sentences seldom has
+            // one, or has it in a page about tests only, so the sections with most of the words follow, best first.
+            const every = search.search(query);
+            const some = every.length < limit || every.some(isEvidence) ? search.search(query, { combineWith: 'OR' }) : [];
+            const known = new Set(every.map(hit => hit.id));
+            const all = [...every, ...some.filter(hit => !known.has(hit.id))];
+            const last = hit => isEvidence(hit) && !names(query, hit);
+            const hits = [...all.filter(hit => !last(hit)), ...all.filter(last)];
             return hits
                 .slice(0, limit)
                 .map(hit => ({ title: hit.title, section: hit.heading, address: hit.address, summary: hit.summary }));

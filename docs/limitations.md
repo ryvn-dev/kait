@@ -37,7 +37,8 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
 
 - Retrieval is the experimental `kait-rag`: read tools
   with a scope for each caller, over an index of your own or a small
-  in-memory one that matches words ([guide](guide/retrieval.md)). The
+  in-memory one that finds the passages with any word of the query
+  ([guide](guide/retrieval.md)). The
   exact search takes literal text, not regular expressions. An index
   that ranks approximately can miss a passage without an error: a
   ranked search over a page marked `mayBeIncomplete` then says so when it

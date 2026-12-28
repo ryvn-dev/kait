@@ -31,6 +31,13 @@ dependencies {
 
 <!-- snippet: kait-tools-sheets/src/test/kotlin/dev/ryvn/kait/tools/sheets/ReadmeTest.kt#answer-about-upload -->
 ```kotlin
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.tools.sql.ReadOnlyDatabase
+import dev.ryvn.kait.tools.sql.sqlTools
+import java.nio.file.Path
+
 @OptIn(ExperimentalKaitApi::class)
 suspend fun answerAboutUpload(model: ChatModel, upload: Path, database: Path, question: String): String {
     val sheets = SheetFile.open(upload)

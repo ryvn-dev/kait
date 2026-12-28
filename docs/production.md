@@ -70,11 +70,17 @@ metered. Calling `callModel` after the run ended throws `KaitConfigurationExcept
 
 ## Advanced: middleware hooks
 
+Each Kotlin snippet from here to the end of the page shows the imports that the ones above it do not.
+
 Most applications never need middleware hooks. Use them when cross-cutting behaviour does not fit in ordinary Kotlin
 around the agent. They hook into every step of the agent loop as plain suspend lambdas:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/hooks/Hooks.kt#hooks -->
 ```kotlin
+import dev.ryvn.kait.Message
+import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.openai.openAi
+
 val agent = createAgent {
     model = openAi("gpt-6-luna")
     systemPrompt = "You are a helpful assistant."
@@ -161,6 +167,13 @@ override only what you need:
 
 <!-- snippet: kait-test/src/test/kotlin/dev/ryvn/kait/test/ReadmeExamplesTest.kt#audit-middleware -->
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.AgentMiddleware
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ModelRequest
+import dev.ryvn.kait.ModelResponse
+
 class AuditMiddleware : AgentMiddleware<Unit> {
     override suspend fun wrapModelCall(
         request: ModelRequest,
@@ -421,6 +434,11 @@ run, never on the instance.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/guardrails/Guardrails.kt#guardrails -->
 ```kotlin
+import dev.ryvn.kait.TokenPricing
+import dev.ryvn.kait.middleware.GuardrailResult
+import dev.ryvn.kait.middleware.inputGuardrailMiddleware
+import dev.ryvn.kait.middleware.outputGuardrailMiddleware
+
 val agent = createAgent {
     model = openAi("gpt-6-luna")
     systemPrompt = "You are a helpful assistant."
@@ -522,6 +540,10 @@ makes with the experimental `KaitRun.callModel` skips every `wrapModelCall` midd
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/ToolLimits.kt#tool-limits -->
 ```kotlin
+import dev.ryvn.kait.middleware.toolOutputLimitMiddleware
+import dev.ryvn.kait.middleware.toolTimeoutMiddleware
+import kotlin.time.Duration.Companion.seconds
+
 val agent = createAgent {
     model = openAi("gpt-6-luna", reasoningEffort = "none")
     tools {
@@ -579,6 +601,9 @@ the thread, run such a call in `runInterruptible(Dispatchers.IO)`:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/BlockingHandler.kt#interruptible-handler -->
 ```kotlin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
+
 fun invoiceAgent(chatModel: ChatModel, ledger: Ledger) = createAgent {
     model = chatModel
     tools {
@@ -671,6 +696,9 @@ then 200 to 400 ms, up to 2.5 to 5 s.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/tooling/ToolRetry.kt#tool-retry -->
 ```kotlin
+import dev.ryvn.kait.ToolRetryPolicy
+import kotlin.time.Duration.Companion.milliseconds
+
 val retryingAgent = createAgent {
     model = openAi("gpt-6-luna", reasoningEffort = "none")
     tools {
@@ -717,6 +745,12 @@ val retryingAgent = createAgent {
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/observability/Metrics.kt#metrics-listener -->
 ```kotlin
+import dev.ryvn.kait.middleware.AgentListener
+import dev.ryvn.kait.middleware.ModelCallRecord
+import dev.ryvn.kait.middleware.RunSummary
+import dev.ryvn.kait.middleware.ToolCallRecord
+import dev.ryvn.kait.middleware.listenerMiddleware
+
 class MetricsListener : AgentListener<Unit> {
     override suspend fun onModelCall(call: ModelCallRecord, context: Unit) {
         metrics.recordModelCall(call.duration, call.usage, failed = call.error != null)
@@ -816,6 +850,9 @@ The lines are:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/production/summary/Summarization.kt#summarizer -->
 ```kotlin
+import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.middleware.summarizationMiddleware
+
 val summarizer = openAi("gpt-6-luna")
 
 val agent = createAgent {
@@ -875,6 +912,9 @@ reply as cut off, and a call that a strategy of your own builds from a cut-off r
 [ends the run](guide/structured-output.md#how-the-reply-is-checked).
 
 ## When a write can run twice
+
+A duplicate write, such as a second refund or booking, comes from a tool that is called again: after a retry, a timeout,
+a restart, or a model that asks twice.
 
 Kait does not guarantee that a write tool runs at most once. It hands the handler an idempotency key
 (`writeTool(...) { input, context, key -> }`) so that the other system can tell a repeat from a new write. Only that
