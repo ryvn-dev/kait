@@ -30,6 +30,9 @@ interface Payments {
     suspend fun find(idempotencyKey: String): String?
 }
 
+/** A refund that was asked for, as the application's own table of orders has it. */
+data class Refund(val order: String, val cents: Long)
+
 class RefundDesk(private val store: ExecutionStore, private val payments: Payments) {
     // region write
     suspend fun refund(order: String, cents: Long): WriteOutcome<String> =
@@ -55,14 +58,8 @@ class RefundDesk(private val store: ExecutionStore, private val payments: Paymen
     // endregion
 
     // region recover
-    suspend fun recover() {
-        for (run in store.listResumableRuns(limit = 100)) {
-            val open = store.loadRun(run.runId)?.outcomeUnknown?.singleOrNull() ?: continue
-            val receipt = payments.find("${run.runId}:refund@${open.step.version}")
-            checkNotNull(receipt) { "The outcome of ${run.runId} is not known since ${open.startedAt}." }
-            store.reconcileCompleted(run.runId, open.step, receipt)
-        }
-    }
+    suspend fun recover(open: List<Refund>): List<WriteOutcome.Unknown> =
+        open.mapNotNull { refund(it.order, it.cents) as? WriteOutcome.Unknown }
     // endregion
 }
 
@@ -95,7 +92,7 @@ class RecordAWriteTest {
         ) {
             call("refund") { it.refund("42", cents = 1900).orThrow() }
             call("the same request again") { it.refund("42", cents = 1900).orThrow() }
-            recover { it.recover() }
+            recover { desk -> desk.recover(listOf(Refund("42", 1900))).forEach { error("not known: ${it.why}") } }
         }
     }
 
@@ -133,6 +130,12 @@ class RecordAWriteTest {
         assertEquals("Refunded, receipt R-8.", desk.answer("45", 1900))
         assertIs<WriteOutcome.Done<String>>(desk.refund("45", 1900))
         assertEquals(StepKey("refund", 1), store.loadRun("refund-45")!!.steps.single().step)
+        system.failNext(IOException("reset"))
+        desk.answer("46", 1900)
+        val left = desk.recover(listOf(Refund("46", 1900), Refund("45", 1900), Refund("47", 1900)))
+        assertEquals(listOf("refund-46:refund@1"), left.map { it.key }) // and the one after it was made
+        assertEquals("refund-47:refund@1", system.effects.last())
+        assertEquals(listOf("refund-43", "refund-46"), store.listResumableRuns(limit = 100).map { it.runId })
     }
 
     @Test

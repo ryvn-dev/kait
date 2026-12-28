@@ -75,20 +75,16 @@ suspend fun settle(order: String, receipt: String?) {
 After `reconcileCompleted` a call returns that answer. After `reconcileFailed` a call makes the write again, so record it only
 when the request can no longer arrive ([Reconciling a started step](../durable-steps.md#reconciling-a-started-step)).
 
-Writes that no request comes back for are found with `listResumableRuns`, at start-up and on a timer. The run of a write that
-is done is finished and is not listed:
+No request may come back for a write whose process stopped. So have a job call the function again, at start-up and on a timer,
+with the refunds that your own table has as asked for and not confirmed. It returns those that a person has to settle:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/RecordAWriteTest.kt#recover -->
 ```kotlin
-suspend fun recover() {
-    for (run in store.listResumableRuns(limit = 100)) {
-        val open = store.loadRun(run.runId)?.outcomeUnknown?.singleOrNull() ?: continue
-        val receipt = payments.find("${run.runId}:refund@${open.step.version}")
-        checkNotNull(receipt) { "The outcome of ${run.runId} is not known since ${open.startedAt}." }
-        store.reconcileCompleted(run.runId, open.step, receipt)
-    }
-}
+suspend fun recover(open: List<Refund>): List<WriteOutcome.Unknown> =
+    open.mapNotNull { refund(it.order, it.cents) as? WriteOutcome.Unknown }
 ```
+
+The runs of writes that are not done yet are also in `store.listResumableRuns(...)`, among the other open runs of that store.
 
 Keep finished runs as long as the same request can come again. Once `deleteFinishedRuns` removed a run, a repeated request
 finds no record, and its write is made again.
@@ -157,7 +153,7 @@ fun `no refund is made twice`() = runTest {
     ) {
         call("refund") { it.refund("42", cents = 1900).orThrow() }
         call("the same request again") { it.refund("42", cents = 1900).orThrow() }
-        recover { it.recover() }
+        recover { desk -> desk.recover(listOf(Refund("42", 1900))).forEach { error("not known: ${it.why}") } }
     }
 }
 
