@@ -336,10 +336,9 @@ store's `decideApproval` without a rule is checked only when the call
 starts. An approval that expires in the moment between the last check of
 its expiry and the start of the step: `start()` reads the store's time,
 asks the approver rule and then starts the step in a second store call,
-which does not look at the expiry, so the call still runs. Closing that
-window is planned. A step the model calls again with the same
-arguments under a new call is a new operation and needs its own
-approval. A tool's own transient retries of the one approved call run
+which does not look at the expiry, so the call still runs. A step the
+model calls again with the same arguments under a new call is a new
+operation and needs its own approval. A tool's own transient retries of the one approved call run
 under that approval with the same key.
 
 ### An approval with changed arguments permits only those arguments
@@ -693,8 +692,10 @@ the compare-and-set; `ExecutionStoreContract` is the test kit for it.
 Writes of `invoke` and `stream`, which are not recorded. The JDBC
 execution store numbers a run whose rows were deleted with SQL from 1
 again, so a writer still holding a version of the deleted run can
-match the new one (`JdbcExecutionStoreContract` pins this as current
-behaviour); delete runs only when no process holds them.
+match the new one when that is not leased (`JdbcExecutionStoreContract`
+pins this as current behaviour); a change of a leased run, as every new
+turn on this store is, also needs its live lease. Delete runs only when
+no process holds them.
 
 ### A leased run's started step is never entered again
 
@@ -759,9 +760,11 @@ clock.
 
 **Outside the guarantee.** The lease bounds the owner, not the call it
 sent, which may still be in flight when `StepOutcomeUnknown` is
-thrown. The runtime enforces the lease, not the
-store: a reconciler that writes a step record by hand can end a step
-its live owner is still running. A step started by 0.1.0-alpha.1 has
+thrown. The runtime enforces the lease. The store checks one thing, and
+only in a leased run: it refuses to record the call as failed from a
+later lease before this one ended. In any other run a reconciler that
+writes a step record by hand can end a step its live owner is still
+running. A step started by 0.1.0-alpha.1 has
 no lease and is unknown at once.
 
 ### The lease is the handler's deadline
