@@ -58,6 +58,10 @@ internal val storedFormats: List<StoredFormat> = listOf(
         "the version of the agent manifest", "kait-api/src/main/kotlin/dev/ryvn/kait/Manifest.kt", Regex("""put\("schemaVersion", (\d+)\)"""),
         Regex("""\bmanifest is schema version (\d+)"""), listOf("docs/guide/tools.md"),
     ),
+    StoredFormat(
+        "the version of a file of promises", "kait-test/src/main/kotlin/dev/ryvn/kait/test/Promises.kt", constant("PROMISES_VERSION"),
+        Regex("""\bkait-promises (\d+)"""), emptyList(),
+    ),
 )
 
 /**
