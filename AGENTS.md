@@ -223,11 +223,12 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   must compile and run verbatim against the current API. If you
   change the API, update the examples and the example tests in the
   same commit.
-- Every ```kotlin block in README.md, llms.txt, llms-full.txt, site/ and the pages
-  under docs/ has a marker on the line above, checked by
+- Every ```kotlin and ```java block in README.md, llms.txt, llms-full.txt, site/ and
+  the pages under docs/ has a marker on the line above, checked by
   `./gradlew checkDocSnippets` (part of `preflight`):
   `<!-- snippet: <path>#<region>[+<region>] -->` names a compiled file
-  under `examples/*/src/*/kotlin` or `*/src/test/kotlin` and its
+  under `examples/*/src/*/kotlin`, `proofs/*/src/*/kotlin` or
+  `*/src/test/kotlin`, or `java` in place of `kotlin` for Java, and its
   `// region <name>` ... `// endregion` parts (no `#`: the whole file
   without package and imports). The block must equal them, ignoring
   indentation; its `import` and `@file:` lines must be in that file or

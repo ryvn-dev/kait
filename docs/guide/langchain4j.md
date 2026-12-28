@@ -12,6 +12,7 @@ mistake that this page finds. It has three steps: find it, repair it, keep it. A
 
 The tool deletes the booking and says so:
 
+<!-- snippet: proofs/langchain4j-host/src/test/java/dev/ryvn/kait/proofs/langchain4j/DeletingBookingTools.java#tool -->
 ```java
 @Tool("Cancels a booking.")
 public String cancel(@P(name = "booking", value = "The id of the booking.") String booking) throws SQLException {
@@ -28,6 +29,7 @@ public String cancel(@P(name = "booking", value = "The id of the booking.") Stri
 The desk is an AI service with that tool: `AiServices.builder(BookingDesk.class).chatModel(model).tools(tools).build()`. The
 test needs `kait-test`, in the scope of the tests, and nothing else of Kait:
 
+<!-- snippet: proofs/langchain4j-host/src/test/java/dev/ryvn/kait/proofs/langchain4j/BookingDeskTest.java#test -->
 ```java
 class BookingDeskTest {
     @TempDir
@@ -61,6 +63,7 @@ class BookingDeskTest {
 A script takes the place of the model, so that every run is the same. This one decides by the last message alone and keeps no
 count, because it is built again after a stop:
 
+<!-- snippet: proofs/langchain4j-host/src/test/java/dev/ryvn/kait/proofs/langchain4j/ScriptedModel.java#model -->
 ```java
 class ScriptedModel implements ChatModel {
     @Override
@@ -99,6 +102,7 @@ There are two ways, and the same call passes the same search with each.
 
 **Keep the row.** The table gets a `status`, and the tool sets it. A repeat finds the row and gives the first answer:
 
+<!-- snippet: proofs/langchain4j-host/src/main/java/dev/ryvn/kait/proofs/langchain4j/BookingTools.java#tool -->
 ```java
 @Tool("Cancels a booking.")
 public String cancel(@P(name = "booking", value = "The id of the booking.") String booking) throws SQLException {
@@ -115,6 +119,7 @@ public String cancel(@P(name = "booking", value = "The id of the booking.") Stri
 **Delete the row and record it.** When the row has to go, store a record of the cancellation by the same commit. The tables of
 a `JdbcExecutionStore` are in the service's own database, and a repeat gets the recorded answer:
 
+<!-- snippet: proofs/langchain4j-host/src/main/java/dev/ryvn/kait/proofs/langchain4j/RecordedBookingTools.java#tool -->
 ```java
 @Tool("Cancels a booking.")
 public String cancel(@P(name = "booking", value = "The id of the booking.") String booking) throws SQLException {
@@ -152,6 +157,7 @@ private static String delete(Connection connection, String booking) {
 
 `createSchema()` is a suspending function of Kotlin, so Java opens the store like this, once at start-up. In production the clock is `null`:
 
+<!-- snippet: proofs/langchain4j-host/src/test/java/dev/ryvn/kait/proofs/langchain4j/RecordedBookingTest.java#store -->
 ```java
 var store = new JdbcExecutionStore(database, JdbcDialect.Sqlite, "kait_", process.getClock(), Dispatchers.getIO());
 BuildersKt.runBlocking(EmptyCoroutineContext.INSTANCE, (scope, next) -> store.createSchema(next));

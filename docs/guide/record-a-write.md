@@ -196,6 +196,7 @@ left started. [Durable steps](../durable-steps.md) has all their rules. On a sto
 
 `RecordedWrites` has the same functions for code that blocks. No coroutine shows, and your code may throw checked exceptions:
 
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/write/RefundService.java#java -->
 ```java
 class RefundService {
     private final RecordedWrites writes;

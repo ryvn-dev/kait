@@ -17,7 +17,6 @@ class StopInAToolTest {
     @TempDir
     Path folder;
 
-    // region stop
     @Test
     void whatAStoppedDeskSaysIsNoAnswer() {
         Set<String> returned = new HashSet<>();
@@ -31,5 +30,4 @@ class StopInAToolTest {
             .run(); // passes: nobody was told what the stopped desk said
         assertEquals(Set.of("Booking b1 is cancelled.", "The process stopped before", "The process stopped after"), returned);
     }
-    // endregion
 }

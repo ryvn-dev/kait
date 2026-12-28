@@ -3,13 +3,14 @@
 val docSnippetPages = files("README.md", "llms.txt", "llms-full.txt", "site/home.md", "site/llms-head.md") + fileTree("docs") { include("**/*.md") } +
     fileTree(rootDir) { include("kait*/README.md") }
 val docSnippetSources = fileTree(rootDir) {
-    include("examples/*/src/*/kotlin/**/*.kt", "*/src/test/kotlin/**/*.kt")
+    include("examples/*/src/*/kotlin/**/*.kt", "proofs/*/src/*/kotlin/**/*.kt", "*/src/test/kotlin/**/*.kt")
+    include("examples/*/src/*/java/**/*.java", "proofs/*/src/*/java/**/*.java", "*/src/test/java/**/*.java")
     exclude("**/build/**")
 }
 
 tasks.register("checkDocSnippets") {
     group = "verification"
-    description = "Checks that every Kotlin block in README.md, llms.txt, llms-full.txt, the pages under docs/, those in site/ and the READMEs of the modules matches a region of a compiled source file or is marked illustrative."
+    description = "Checks that every Kotlin and Java block in README.md, llms.txt, llms-full.txt, the pages under docs/, those in site/ and the READMEs of the modules matches a region of a compiled source file or is marked illustrative."
     inputs.files(docSnippetPages).withPropertyName("pages")
     inputs.files(docSnippetSources).withPropertyName("sources")
     val stamp = layout.buildDirectory.file("doc-snippets/checked.txt")
@@ -17,11 +18,13 @@ tasks.register("checkDocSnippets") {
     val root = rootDir
     val pages = docSnippetPages
     doLast {
-        val kotlinFence = Regex("^(\\s*)```(kotlin|kt|kts)(\\s.*)?$")
+        val codeFence = Regex("^\\s*```(kotlin|kt|kts|java)(\\s.*)?$")
         val anyFence = Regex("^\\s*```")
         val snippetMarker = Regex("^<!--\\s*snippet:\\s*([^#\\s]+)(?:#(\\S+))?\\s*-->$")
         val illustrativeMarker = Regex("^<!--\\s*illustrative:\\s*(\\S.*?)\\s*-->$")
-        val allowedPath = Regex("^(examples/[^/]+/src/(main|test)/kotlin/.+|[^/]+/src/test/kotlin/.+)\\.kt$")
+        val compiled = "^(?:(?:examples|proofs)/[^/]+/src/(?:main|test)|[^/]+/src/test)"
+        val kotlinPath = Regex("$compiled/kotlin/.+\\.kt$")
+        val javaPath = Regex("$compiled/java/.+\\.java$")
         val regionStart = Regex("^\\s*// region (\\S+)\\s*$")
         val regionEnd = Regex("^\\s*// endregion\\s*$")
         val problems = mutableListOf<String>()
@@ -68,7 +71,7 @@ tasks.register("checkDocSnippets") {
                 val line = lines[index]
                 val trimmed = line.trim()
                 if (snippetMarker.matches(trimmed) || illustrativeMarker.matches(trimmed)) {
-                    pendingMarker?.let { problems += "$name:${it.first + 1}: marker is not followed by a Kotlin block." }
+                    pendingMarker?.let { problems += "$name:${it.first + 1}: marker is not followed by a Kotlin or Java block." }
                     pendingMarker = index to trimmed
                     index++
                     continue
@@ -76,9 +79,9 @@ tasks.register("checkDocSnippets") {
                 if (trimmed.startsWith("<!--") && ("snippet" in trimmed || "illustrative" in trimmed)) {
                     problems += "$name:${index + 1}: malformed marker: $trimmed"
                 }
-                val fence = kotlinFence.matchEntire(line)
+                val fence = codeFence.matchEntire(line)
                 if (fence == null && anyFence.containsMatchIn(line)) {
-                    pendingMarker?.let { problems += "$name:${it.first + 1}: marker is followed by a non-Kotlin block." }
+                    pendingMarker?.let { problems += "$name:${it.first + 1}: marker is followed by a block that is neither Kotlin nor Java." }
                     pendingMarker = null
                     index++
                     while (index < lines.size && !anyFence.containsMatchIn(lines[index])) index++
@@ -87,13 +90,14 @@ tasks.register("checkDocSnippets") {
                 }
                 if (fence == null) {
                     if (trimmed.isNotEmpty()) {
-                        pendingMarker?.let { problems += "$name:${it.first + 1}: marker is not followed by a Kotlin block." }
+                        pendingMarker?.let { problems += "$name:${it.first + 1}: marker is not followed by a Kotlin or Java block." }
                         pendingMarker = null
                     }
                     index++
                     continue
                 }
                 val where = "$name:${index + 1}"
+                val java = fence.groupValues[1] == "java"
                 val body = mutableListOf<String>()
                 index++
                 while (index < lines.size && !anyFence.containsMatchIn(lines[index])) body += lines[index++]
@@ -101,7 +105,7 @@ tasks.register("checkDocSnippets") {
                 val marker = pendingMarker
                 pendingMarker = null
                 if (marker == null) {
-                    problems += "$where: Kotlin block has no `<!-- snippet: path#region -->` or `<!-- illustrative: reason -->` marker on the line above."
+                    problems += "$where: ${if (java) "Java" else "Kotlin"} block has no `<!-- snippet: path#region -->` or `<!-- illustrative: reason -->` marker on the line above."
                     continue
                 }
                 if (illustrativeMarker.matches(marker.second)) {
@@ -112,8 +116,9 @@ tasks.register("checkDocSnippets") {
                 val path = match.groupValues[1]
                 val regions = match.groupValues[2].split('+').filter { it.isNotEmpty() }
                 val source = root.resolve(path)
-                if (!allowedPath.matches(path) || !source.isFile) {
-                    problems += "$where: snippet source $path must be an existing .kt file under examples/*/src/{main,test}/kotlin or */src/test/kotlin."
+                if (!(if (java) javaPath else kotlinPath).matches(path) || !source.isFile) {
+                    val (extension, folder) = if (java) ".java" to "java" else ".kt" to "kotlin"
+                    problems += "$where: snippet source $path must be an existing $extension file under {examples,proofs}/*/src/{main,test}/$folder or */src/test/$folder."
                     continue
                 }
                 val block = dedent(body)
@@ -136,10 +141,10 @@ tasks.register("checkDocSnippets") {
                         "at block line ${header.size + at + 1}:\n    doc:    ${code.getOrNull(at) ?: "<end>"}\n    source: ${want.getOrNull(at) ?: "<end>"}"
                 }
             }
-            pendingMarker?.let { problems += "$name:${it.first + 1}: marker is not followed by a Kotlin block." }
+            pendingMarker?.let { problems += "$name:${it.first + 1}: marker is not followed by a Kotlin or Java block." }
         }
 
-        root.resolve("examples/doc-snippets/src").walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { file ->
+        root.resolve("examples/doc-snippets/src").walkTopDown().filter { it.isFile && it.extension in setOf("kt", "java") }.forEach { file ->
             val path = file.relativeTo(root).invariantSeparatorsPath
             file.readLines().mapNotNull { regionStart.matchEntire(it)?.groupValues?.get(1) }.forEach { region ->
                 if ("$path#$region" !in usedRegions) problems += "$path: region '$region' is not used by any documentation block."

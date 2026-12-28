@@ -15,10 +15,9 @@ Answer: yes. The guide page [Search a service on LangChain4j](../../docs/guide/l
 | `DeletedBookingTest` | The tool as it was first written: what the search reports, and that the kept history fails when it comes back. |
 | `RecordedBookingTest` | The search passes with the record in the same transaction, and fails with `RecordedWrites` around the deletion. |
 | `StopInAToolTest` | LangChain4j returns the text of a stop as an answer, and the search does not take it for one. |
-| `GuidePageTest` | Every Java block of the guide page is code of this proof. |
 
-The version of LangChain4j is pinned in `build.gradle.kts` of this proof only. The tests run offline, on SQLite, with a script
-in place of the model:
+Every Java block of the guide page is code of this proof, which `./gradlew checkDocSnippets` checks. The version of LangChain4j
+is pinned in `build.gradle.kts` of this proof only. The tests run offline, on SQLite, with a script in place of the model:
 
 ```bash
 ./gradlew --offline :proofs:langchain4j-host:check

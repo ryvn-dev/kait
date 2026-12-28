@@ -629,6 +629,7 @@ The history, stop-after@act#1:
 `VerifyEffects` is the same search with lambdas of Java. It blocks the thread of the test, and each lambda may throw a checked
 exception:
 
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/verify/BookingDeskJavaTest.java#java -->
 ```java
 @Test
 void aGuestWhoCancelsIsToldSoWhereverTheDeskStops() {

@@ -17,7 +17,6 @@ import dev.ryvn.kait.core.settledBy
 import dev.ryvn.kait.test.CountingSystem
 import dev.ryvn.kait.test.verifyWrites
 import kotlinx.coroutines.test.runTest
-import java.io.File
 import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -154,13 +153,5 @@ class RecordAWriteTest {
         }
         repeat(2) { assertEquals("parcel from shelf of 42", fulfil(store, warehouse, "42")) }
         assertEquals(listOf("shelf of 42", "parcel from shelf of 42"), made)
-    }
-
-    @Test
-    fun `the Java block of the page is the code of RefundService`() {
-        val root = generateSequence(File("").absoluteFile) { it.parentFile }.first { File(it, "settings.gradle.kts").isFile }
-        val page = File(root, "docs/guide/record-a-write.md").readText()
-        val service = File(root, "examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/write/RefundService.java").readText()
-        assertEquals(service.substringAfter("// region java\n").substringBefore("// endregion").trim(), page.substringAfter("```java\n").substringBefore("```").trim())
     }
 }
