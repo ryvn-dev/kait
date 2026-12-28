@@ -248,8 +248,8 @@ public final class dev/ryvn/kait/ktor/KaitStructuredRoutesKt {
 }
 
 public final class dev/ryvn/kait/ktor/KaitTurnRoutesKt {
-	public static final fun kaitTurns (Lio/ktor/server/routing/Route;Ldev/ryvn/kait/Agent;Lkotlin/jvm/functions/Function2;Ljava/lang/String;Ljava/lang/String;)V
-	public static synthetic fun kaitTurns$default (Lio/ktor/server/routing/Route;Ldev/ryvn/kait/Agent;Lkotlin/jvm/functions/Function2;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)V
+	public static final fun kaitTurns (Lio/ktor/server/routing/Route;Ldev/ryvn/kait/Agent;Lkotlin/jvm/functions/Function2;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/ExecutionStore;)V
+	public static synthetic fun kaitTurns$default (Lio/ktor/server/routing/Route;Ldev/ryvn/kait/Agent;Lkotlin/jvm/functions/Function2;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/ExecutionStore;ILjava/lang/Object;)V
 	public static final fun turnOwnerFor (Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/TurnOwner;
 	public static synthetic fun turnOwnerFor$default (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/TurnOwner;
 	public static final fun turnRunIdFor (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
