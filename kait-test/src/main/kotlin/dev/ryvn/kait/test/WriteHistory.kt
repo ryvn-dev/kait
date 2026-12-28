@@ -300,8 +300,9 @@ internal class WriteHistory<A>(
                 }
             }
             endIfOver()
-            say(if (stopsAtCommits && stopSaid) "A new process starts" else "The process stops while it starts")
+            if (!stopsAtCommits || !stopSaid) say("The process stops while it starts")
             advance(1.seconds)
+            say("A new process starts")
         }
     }
 
@@ -323,12 +324,12 @@ internal class WriteHistory<A>(
         throw Over()
     }
 
-    /** A new process comes up a second after the last one stopped. */
+    /** A new process comes up a second after the last one stopped; what it stores while it starts is listed after the line that says so. */
     private suspend fun restart() {
         if (!stopSaid) say("The process stops")
         advance(1.seconds)
-        newProcess()
         say("A new process starts")
+        newProcess()
     }
 
     /**
