@@ -17,6 +17,7 @@ java {
 
 // Where the released modules and the worker compiled against them lie, for the tests that start a JVM on them.
 val releasedClasspath = configurations.create("releasedClasspath") { isCanBeConsumed = false }
+val newestReleasedClasspath = configurations.create("newestReleasedClasspath") { isCanBeConsumed = false }
 
 dependencies {
     api(project(":kait-api"))
@@ -32,6 +33,7 @@ dependencies {
     testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.postgresql)
     releasedClasspath(project(path = ":released-version", configuration = "releasedClasspath"))
+    newestReleasedClasspath(project(path = ":released-version", configuration = "newestReleasedClasspath"))
 }
 
 // The tests read what the module logs through a capturing SLF4J provider; the published module binds none.
@@ -67,6 +69,9 @@ tasks.test {
     val released = files(releasedClasspath)
     inputs.files(released).withPropertyName("releasedClasspath").withPathSensitivity(PathSensitivity.NONE)
     jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dkait.released.classpath=${released.singleFile}") })
+    val newestReleased = files(newestReleasedClasspath)
+    inputs.files(newestReleased).withPropertyName("newestReleasedClasspath").withPathSensitivity(PathSensitivity.NONE)
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dkait.released.newest.classpath=${newestReleased.singleFile}") })
     inputs.property(
         "postgresContractEnabled",
         providers.environmentVariable("KAIT_TEST_POSTGRES_URL").map { it.isNotBlank() }.orElse(false),
