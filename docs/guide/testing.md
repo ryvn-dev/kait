@@ -60,6 +60,7 @@ class HelloAgentTest {
 | [Test a stored run](#start-and-resume-a-stored-run) | A resumed run asks the model only for the replies that are left. |
 | [Choose `runTest` or `runBlocking`](#runtest-or-runblocking) | The two searches need `runTest`; the SQL tools need `runBlocking`. |
 | [Test tools that write](#tools-that-write) | `verifyWrites` (experimental) stops the application at every change it stores. |
+| [Keep what a search found](#tools-that-write) | `keep(dir)` (experimental) plays it first in every run, and fails when an approval is taken out. |
 | [Test a store of your own](#a-store-of-your-own) | Run `ExecutionStoreContract` (experimental) against it. |
 
 ## A scripted tool call
@@ -319,6 +320,12 @@ stops the application at every change it stores, and loses or delays its outside
 
 To test what a model could do with your tools, [search the model's moves](search-moves.md): `searchMoves` (experimental)
 plays the model, with no script, and looks for a sequence of calls that breaks a rule of yours.
+
+`keep(dir)` in either keeps [what it found](verify.md#keep-a-found-history-as-a-test) and
+[what the agent promises](verify.md#keep-what-was-searched-as-a-file), such as the approval of a tool, as files in your
+repository. The test then fails when an approval is taken out, until somebody accepts that with a reason. For an agent
+without a search, or the one your application builds for production, `checkPromises(dir, agent)` compares the settings
+[alone](verify.md#check-the-agent-of-production).
 
 ## A store of your own
 
