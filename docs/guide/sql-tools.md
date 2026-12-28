@@ -24,12 +24,17 @@ dependencies {
 
 ### 2. Give the agent the tools
 
-Then give an agent the tools:
+Then give an agent the tools. Each snippet from here on shows the imports that the ones above it do not:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/sql/SqlGuideTest.kt#sales-agent -->
 ```kotlin
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.tools.sql.ReadOnlyDatabase
 import dev.ryvn.kait.tools.sql.sqlTools
+import java.nio.file.Path
 
 @OptIn(ExperimentalKaitApi::class)
 fun salesAgent(model: ChatModel, file: Path): SimpleAgent {
@@ -75,6 +80,10 @@ the model why: its text is the tool's error result.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/sql/SqlGuideTest.kt#workbook-agent -->
 ```kotlin
+import dev.ryvn.kait.Agent
+import dev.ryvn.kait.ToolException
+import kotlin.time.Duration.Companion.seconds
+
 class Uploader(val tenant: String)
 
 @OptIn(ExperimentalKaitApi::class)
