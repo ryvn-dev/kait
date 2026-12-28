@@ -10,8 +10,11 @@ import dev.ryvn.kait.start
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import io.ktor.client.HttpClient
+import io.ktor.http.HttpMethod
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.engine.embeddedServer
+import io.ktor.server.request.httpMethod
+import io.ktor.server.request.receiveText
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.client.ClientOptions
 import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpClientTransport
@@ -143,14 +146,24 @@ class McpCallTimeoutTest {
         Ended(began.elapsedNow(), read, store.loadRun("r1")!!.steps.singleOrNull())
     }
 
-    private suspend fun overHttp(takes: Duration, hangsOnceCalled: Boolean = false, block: suspend CoroutineScope.(url: String) -> Unit) {
+    /** An MCP server over HTTP on this machine and what it was [asked]: the MCP method of a request, or its HTTP method. */
+    private class Site(val url: String, val asked: List<String>)
+
+    private suspend fun overHttp(takes: Duration, hangsOnceCalled: Boolean = false, block: suspend CoroutineScope.(Site) -> Unit) {
         val hangs = AtomicBoolean()
+        val asked = CopyOnWriteArrayList<String>()
         val http = embeddedServer(ServerCIO, port = 0, host = "127.0.0.1") {
-            intercept(ApplicationCallPipeline.Plugins) { if (hangs.get()) awaitCancellation() }
+            intercept(ApplicationCallPipeline.Plugins) {
+                if (context.request.httpMethod == HttpMethod.Get) asked += "GET"
+                if (hangs.get()) {
+                    asked += Regex("\"method\":\"([^\"]+)\"").find(context.receiveText())?.groupValues?.get(1).orEmpty()
+                    awaitCancellation()
+                }
+            }
             mcpStreamableHttp { server(takes) { hangs.set(hangsOnceCalled) } }
         }.start(wait = false)
         try {
-            coroutineScope { block("http://127.0.0.1:${http.engine.resolvedConnectors().first().port}/mcp") }
+            coroutineScope { block(Site("http://127.0.0.1:${http.engine.resolvedConnectors().first().port}/mcp", asked)) }
         } finally {
             http.stop(0, 0)
         }
@@ -159,8 +172,10 @@ class McpCallTimeoutTest {
     private suspend fun HttpClient.connected(url: String): Client =
         Client(Implementation(name = "kait-test", version = "1.0.0")).also { it.connect(StreamableHttpClientTransport(this, url)) }
 
+    private suspend fun waitUntil(met: () -> Boolean) = withTimeout(30.seconds) { while (!met()) delay(20.milliseconds) }
+
     private suspend fun served(count: Int): List<String> {
-        withTimeout(30.seconds) { while (served.size < count) delay(20.milliseconds) }
+        waitUntil { served.size >= count }
         return served.sorted()
     }
 
@@ -199,10 +214,10 @@ class McpCallTimeoutTest {
         runBlocking<Unit>(Dispatchers.Default) {
             HttpClient(ClientCIO).use { default ->
                 HttpClient(ClientCIO) { engine { requestTimeout = 75_000 } }.use { longer ->
-                    overHttp(takes = 20.seconds) { url ->
-                        val write = async { call(default.connected(url), "book") }
-                        val read = async { call(default.connected(url), "search") }
-                        val waited = async { call(longer.connected(url), "book") }
+                    overHttp(takes = 20.seconds) { site ->
+                        val write = async { call(default.connected(site.url), "book") }
+                        val read = async { call(default.connected(site.url), "search") }
+                        val waited = async { call(longer.connected(site.url), "book") }
 
                         for (ended in listOf(write.await(), read.await())) {
                             assertTrue(ended.after >= 15.seconds && ended.after < 20.seconds, "${ended.after}")
@@ -224,8 +239,8 @@ class McpCallTimeoutTest {
     @Test
     fun `over HTTP too, a call ended by a limit of Kait or by its caller is cancelled on the server`() = runBlocking<Unit>(Dispatchers.Default) {
         HttpClient(ClientCIO).use { http ->
-            overHttp(takes = 20.seconds) { url ->
-                val ended = GivesUp.entries.map { by -> async { call(http.connected(url), "book", givesUp = by to 1.seconds) } }
+            overHttp(takes = 20.seconds) { site ->
+                val ended = GivesUp.entries.map { by -> async { call(http.connected(site.url), "book", givesUp = by to 1.seconds) } }
                 for (call in ended) assertIs<StepRecord.Started>(call.await().step)
                 assertEquals(List(4) { "book cancelled" }, served(4))
             }
@@ -233,22 +248,20 @@ class McpCallTimeoutTest {
     }
 
     @Test
-    fun `current behaviour - a server that stops answering holds a call past every limit of Kait, until the HTTP client gives up`() =
+    fun `a call to a server that stops answering ends at the limits of Kait, under an HTTP client without one`() =
         runBlocking<Unit>(Dispatchers.Default) {
-            HttpClient(ClientCIO) { engine { requestTimeout = 3_000 } }.use { http ->
-                val ended = GivesUp.entries.map { by ->
+            HttpClient(ClientCIO) { engine { requestTimeout = 0 } }.use { http ->
+                val calls = GivesUp.entries.flatMap { by -> listOf("book", "search").map { it to by } }.map { (tool, by) ->
                     async {
-                        lateinit var ended: Ended
-                        overHttp(takes = 20.seconds, hangsOnceCalled = true) { url ->
-                            ended = call(http.connected(url), "book", givesUp = by to 1.seconds)
+                        overHttp(takes = 20.seconds, hangsOnceCalled = true) { site ->
+                            val ended = call(http.connected(site.url), tool, givesUp = by to 1.seconds)
+                            assertTrue(ended.after >= 1.seconds && ended.after < 3.seconds, "$tool $by: ${ended.after}")
+                            if (tool == "book") assertIs<StepRecord.Started>(ended.step, "$by") else assertNull(ended.step, "$by")
+                            waitUntil { "notifications/cancelled" in site.asked }
                         }
-                        by to ended
                     }
                 }
-                for ((by, call) in ended.map { it.await() }) {
-                    assertTrue(call.after >= 3.5.seconds, "$by: ${call.after}")
-                    assertIs<StepRecord.Started>(call.step, "$by")
-                }
+                calls.forEach { it.await() }
             }
         }
 }

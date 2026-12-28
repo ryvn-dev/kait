@@ -22,6 +22,7 @@ import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.WriteRepeat
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.server.Server
+import io.modelcontextprotocol.kotlin.sdk.shared.DEFAULT_REQUEST_TIMEOUT
 import io.modelcontextprotocol.kotlin.sdk.shared.RequestOptions
 import io.modelcontextprotocol.kotlin.sdk.types.AudioContent
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolRequest
@@ -41,8 +42,13 @@ import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.ToolAnnotations
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -83,7 +89,7 @@ internal const val NEXT_META: String = "dev.ryvn.kait/next"
 private val UNKNOWN_OUTCOME = JsonPrimitive("unknown")
 
 private class ClientToolCaller(private val client: Client, callTimeout: Duration? = null) : McpToolCaller {
-    private val callOptions: RequestOptions? = callTimeout?.let { RequestOptions(timeout = validCallTimeout(it)) }
+    private val limit: Duration = callTimeout?.let(::validCallTimeout) ?: DEFAULT_REQUEST_TIMEOUT
 
     override suspend fun listTools(): List<McpTool> {
         val tools = mutableListOf<McpTool>()
@@ -134,16 +140,29 @@ private class ClientToolCaller(private val client: Client, callTimeout: Duration
         // Looked at before the SDK is called, and never read from what the SDK throws afterwards: only so is it a fact
         // Kait holds itself that this request was not sent.
         if (client.transport == null) throw NotConnected()
-        return client.callTool(
-            CallToolRequest(
-                CallToolRequestParams(
-                    name = name,
-                    arguments = JsonObject(arguments.mapValues { numbersAsWritten(it.value) }),
-                    meta = idempotencyKey?.let { key -> RequestMeta(buildJsonObject { put(IDEMPOTENCY_KEY_META, key) }) },
-                ),
+        val request = CallToolRequest(
+            CallToolRequestParams(
+                name = name,
+                arguments = JsonObject(arguments.mapValues { numbersAsWritten(it.value) }),
+                meta = idempotencyKey?.let { key -> RequestMeta(buildJsonObject { put(IDEMPOTENCY_KEY_META, key) }) },
             ),
-            callOptions,
         )
+        val context = currentCoroutineContext()
+        context.ensureActive()
+        // The SDK returns from a call it gave up only once its notifications/cancelled is sent, which a server that hangs
+        // never takes. So it runs beside the caller, which stops waiting by its own clock.
+        val call = CoroutineScope(context.minusKey(Job)).async(start = CoroutineStart.UNDISPATCHED) {
+            client.callTool(request, RequestOptions(timeout = limit))
+        }
+        try {
+            withTimeoutOrNull(limit) { call.await() }?.let { return it }
+        } catch (e: CancellationException) {
+            call.cancel(e)
+            throw e
+        }
+        val expired = "Request timed out"
+        call.cancel(CancellationException(expired))
+        throw McpException(RPCError.ErrorCode.REQUEST_TIMEOUT, expired)
     }
 }
 
@@ -211,7 +230,8 @@ private fun validCallTimeout(timeout: Duration): Duration {
  * from 1 millisecond to 24 hours, else [KaitConfigurationException] (KAIT-E216); null keeps the MCP SDK's own limit, 60
  * seconds. A read that runs over fails, and a write that runs over ends with an unknown outcome (KAIT-E123), because the
  * server may still carry it out. The agent's `toolCallTimeout` and run timeout still apply, and listing the tools keeps
- * the SDK's limit.
+ * the SDK's limit. At each of these limits, and when its caller is cancelled, the call ends at once, whether or not the
+ * server still answers, and the server is sent a cancellation.
  */
 @ExperimentalKaitApi
 public suspend fun <C> mcpTools(

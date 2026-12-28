@@ -181,9 +181,6 @@ not exist.
 - `McpCallTimeoutTest.kt`:
   `current behaviour - over HTTP the CIO engine ends a call of 20 seconds at 15, under a callTimeout of a minute`.
   Give the MCP client's `HttpClient` a request timeout above `callTimeout`.
-- `McpCallTimeoutTest.kt`:
-  `current behaviour - a server that stops answering holds a call past every limit of Kait, until the HTTP client gives up`.
-  So give that `HttpClient` a request timeout, never none.
 - `ResumedOperationIdTest.kt`:
   `current behaviour - a declared key reused for other arguments after a restart is passed on unchanged`.
 - `RunObservationTest.kt`:
