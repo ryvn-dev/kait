@@ -146,8 +146,10 @@ class StepKindTest {
         val alice = Customer("alice")
         val desk = TurnDesk()
         val written = StepKey("tool-call:0:0", 0)
-        suspend fun readAsWrite(runId: String) = desk.agent(FakeModel.scripted("unused"), store).runScope(store, runId, alice) {
-            readStep<String>(written.id, written.version, boundTo = "x") { "read" }
+        suspend fun readAsWrite(runId: String) = store.withRunLease(runId) {
+            desk.agent(FakeModel.scripted("unused"), store).runScope(store, runId, alice) {
+                readStep<String>(written.id, written.version, boundTo = "x") { "read" }
+            }
         }
 
         val plain = TurnScript(calls(book("c1")))

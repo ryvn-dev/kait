@@ -345,7 +345,7 @@ abstract class RunRecordsRuntimeContract {
         modelEntered.await()
         atModel.cancelAndJoin()
         val modelCut = store.runRecord("cut-model")
-        assertEquals("run.cancelled", kinds(modelCut).last(), kinds(modelCut).toString())
+        assertEquals(listOf("run.cancelled", "lease.released"), kinds(modelCut).takeLast(2), kinds(modelCut).toString())
         assertEquals("CANCELLED", text(summary(modelCut), "lastCode"))
         assertEquals("resume", text(summary(modelCut), "next"))
 
@@ -359,7 +359,7 @@ abstract class RunRecordsRuntimeContract {
         assertEquals(1, lookups.get(), "no attempt after the cut")
         val retryCut = store.runRecord("cut-retry")
         assertFalse(events(retryCut).any { text(it, "kind") == "attempt.started" && text(it, "attempt") == "2" })
-        assertEquals("run.cancelled", kinds(retryCut).last())
+        assertEquals(listOf("run.cancelled", "lease.released"), kinds(retryCut).takeLast(2))
 
         val hold = CompletableDeferred<Unit>()
         val atHandler = launch(Dispatchers.Default) {
@@ -828,7 +828,9 @@ abstract class RunRecordsRuntimeContract {
         )
         for ((runId, reconcile) in settling) {
             bookings.set(0)
-            val booking = bookingAgent(store, FakeModel.ofSteps(book(), FakeStep.reply("Booked."), FakeStep.reply("Settled."))) {
+            // As a turn begun without a lease, so it can be reconciled before the lease of the write's step ended.
+            val unleased = object : RunRecords by store {}
+            val booking = bookingAgent(unleased, FakeModel.ofSteps(book(), FakeStep.reply("Booked."), FakeStep.reply("Settled."))) {
                 throw IOException("reset")
             }
 
@@ -1479,7 +1481,7 @@ abstract class RunRecordsRuntimeContract {
             dying.assertEveryFaultFired()
             assertEquals(0, asked.get(), "the model was asked under a configuration nobody can name")
             val cut = store.runRecord("crash")
-            assertEquals(listOfNotNull("run.created", "config.used".takeIf { stored }), kinds(cut))
+            assertEquals(listOfNotNull("run.created", "config.used".takeIf { stored }, "lease.released"), kinds(cut))
             assertEquals("resume", next(cut))
             assertEquals(if (stored) 1 else 0, store.runConfigurations("crash").size, "a run that did nothing used nothing")
 
@@ -1505,7 +1507,7 @@ abstract class RunRecordsRuntimeContract {
 
         assertEquals("KAIT-E143", (failure as? KaitException)?.code, "$failure")
         assertEquals(0, asked.get())
-        assertEquals(listOf("run.created"), kinds(store.runRecord("down")))
+        assertEquals(listOf("run.created", "lease.released"), kinds(store.runRecord("down")))
 
         val losing = FaultyStore(store).apply { loseAnswer(StorePoint.RunEvent) }
         assertTrue(agent(losing as RunRecords, model).resume("down", Unit, owner) is Turn.Completed)

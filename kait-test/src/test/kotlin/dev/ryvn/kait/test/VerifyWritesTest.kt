@@ -139,6 +139,19 @@ class VerifyWritesTest {
     }
 
     @Test
+    fun `under a lease the store refuses the end of a write that may still be in flight`() = runTest {
+        val early: suspend CrashTest.Process.() -> Payouts = { PayoutsAskingTooEarly(store, system, leased = true) }
+
+        assertFalse(search(early, scenario = payouts).failed)
+        val report = search(early, replay = listOf("late@act#1"), budget = 0, scenario = payouts)
+        assertFalse(report.failed, report.text)
+        val steps = historyIn(report.text).map { it.trim().substringAfter(". ") }
+        val asked = steps.indexOf("The application asks the outside system about key \"pay-p1\": not found.")
+        assertTrue(steps[asked + 1].startsWith("\"approve\" throws ExecutionConflictException (StepRunning"), "$steps")
+        assertContains(steps, "The end of step \"tool-call:0:0\" of run \"p1\", completed, is stored.")
+    }
+
+    @Test
     fun `a payment made again after a restart is found`() = runTest {
         val report = found("One idempotency key takes effect once", { PayoutsPayingAgain(store, system) })
         assertContains(report.text, "key \"pay-p1\" took effect 2 times")
@@ -386,15 +399,13 @@ class VerifyWritesTest {
 
     @Test
     fun `an approval that expires before the start is stored leaves a payment that was never sent`() = runTest {
-        // The application sees StepOutcomeUnknown with startedHere at once, although its handler never ran, and later records "not paid".
+        // The worker stood still for that hour, so its lease of the run is over as well and the store refuses the start.
         val steps = replayed("approval-over@StepStart#1")
 
-        val start = steps.indexOf("The start of step \"tool-call:0:0\" of run \"p1\" is stored.")
-        assertEquals("1h 0m 1s pass: the approval has expired [approval-over@StepStart#1].", steps[start - 1])
-        assertTrue(steps[start + 1].startsWith("\"approve\" throws ExecutionConflictException (StepOutcomeUnknown, startedHere): "), "$steps")
-        assertContains(steps, "The application asks the outside system about key \"pay-p1\": not found.")
-        assertContains(steps, "The end of step \"tool-call:0:0\" of run \"p1\", failed, is stored.")
-        assertContains(steps, "The caller calls \"approve\" again, which returns \"not paid\".")
+        val over = steps.indexOf("1h 0m 1s pass: the approval has expired [approval-over@StepStart#1].")
+        assertTrue(steps[over + 1].startsWith("\"approve\" throws ExecutionConflictException (StaleVersion): "), "$steps")
+        assertFalse(steps.any { it.startsWith("The start of step") }, "$steps")
+        assertContains(steps, "The caller calls \"approve\" again, which returns \"not paid\".", "$steps")
     }
 
     // ---- The search itself ----

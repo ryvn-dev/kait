@@ -115,7 +115,7 @@ private suspend fun ExecutionStore.finishTurn(stored: StoredRun): Boolean {
         saveRun(runId, RunStatus.Finished, TurnCheckpoint.abandoned(stored, by = "expiry"), stored.run.version)
     }
     return try {
-        // A delegating turn is leased for good, so it is finished under its lease.
+        // A turn that was started under a lease is leased for good, so it is finished under one.
         if (this is RunLeases && TurnCheckpoint.isLeased(state)) withRunLease(runId) { finish() } else finish()
         true
     } catch (e: ExecutionConflictException) {

@@ -12,6 +12,7 @@ import dev.ryvn.kait.RunToolCall
 import dev.ryvn.kait.StopRequest
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.ToolCallOutcome
+import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -148,19 +149,27 @@ private suspend fun ExecutionStore.finishFromBelow(runId: String, below: Map<Str
 
 /**
  * Finishes run [runId] if it still waits, at the version read; true when it is finished then. One that is at work, or that has a
- * write to reconcile, is left to whoever continues it.
+ * write to reconcile, is left to whoever continues it. The worker of a turn that just came to wait gives up its lease right after
+ * it saved that, so a run that waits and is still held is tried a few times.
  */
 @OptIn(ExperimentalKaitApi::class)
-private suspend fun ExecutionStore.finishWaiting(runId: String): Boolean =
-    try {
-        finishAtRest(runId)
-    } catch (e: ExecutionConflictException) {
-        // Someone resumed it meanwhile and comes to the request.
-        if (e.reason !in setOf(ExecutionConflictReason.StaleVersion, ExecutionConflictReason.RunFinished, ExecutionConflictReason.StepRunning)) {
-            throw e
+private suspend fun ExecutionStore.finishWaiting(runId: String): Boolean {
+    val tries = ToolAttempts(FINISH_TRIES)
+    while (true) {
+        val attempt = tries.enter()
+        try {
+            return finishAtRest(runId)
+        } catch (e: ExecutionConflictException) {
+            when (e.reason) {
+                // Someone resumed it meanwhile and comes to the request.
+                ExecutionConflictReason.StaleVersion, ExecutionConflictReason.RunFinished -> return false
+                ExecutionConflictReason.StepRunning -> if (!tries.remaining()) return false
+                else -> throw e
+            }
         }
-        false
+        delay(retryDelay(FIRST_FINISH_WAIT, FINISH_WAIT_CAP, attempt))
     }
+}
 
 @OptIn(ExperimentalKaitApi::class)
 private suspend fun ExecutionStore.finishAtRest(runId: String): Boolean {

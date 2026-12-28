@@ -92,7 +92,7 @@ class ConditionalApprovalTest {
 
     private suspend fun rewrite(change: (MutableMap<String, JsonElement>) -> Unit) {
         val stored = store.loadRun("r1")!!.run
-        store.saveRun("r1", stored.status, JsonObject(stored.state.jsonObject.toMutableMap().also(change)), stored.version)
+        store.withRunLease("r1") { store.saveRun("r1", stored.status, JsonObject(stored.state.jsonObject.toMutableMap().also(change)), stored.version) }
     }
 
     @Test

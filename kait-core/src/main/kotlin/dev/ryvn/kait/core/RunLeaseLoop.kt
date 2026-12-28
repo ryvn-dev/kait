@@ -122,7 +122,8 @@ internal suspend fun <T> runUnderLease(
             val heartbeat = launch {
                 var next = requested + timing.renewEvery
                 while (true) {
-                    delay(next.elapsedNow().let { if (it.isNegative()) -it else Duration.ZERO })
+                    // Never longer than one interval, also where delays are skipped and the time source is not, as in runTest.
+                    delay((-next.elapsedNow()).coerceIn(Duration.ZERO, timing.renewEvery))
                     next += timing.renewEvery
                     if (!element.deadline.hasNotPassedNow()) return@launch
                     val startedAt = timing.timeSource.markNow()

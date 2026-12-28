@@ -33,7 +33,10 @@ import dev.ryvn.kait.toolFile
 import java.io.ByteArrayInputStream
 import java.security.MessageDigest
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /** A [Worker] process of this build whose application already uses what the released version does not have. */
@@ -108,10 +111,18 @@ private class NewestDesk(store: RunLeases, conversations: ConversationStore, out
         if (what == "saveFile" || what == "readFile") return file(what, runId)
         if (what == "plan" || what == "approvePlan") return plan(runId, approve = what == "approvePlan")
         if (what != "readStep") return super.does(what, runId)
-        val read = createAgent { model = FakeModel(emptyList()) }.runScope(store, runId) {
-            readStep<String>("reserve", 1, boundTo = "a") { "3 of a left" }
+        val read = owning(runId) {
+            createAgent { model = FakeModel(emptyList()) }.runScope(store, runId) {
+                readStep<String>("reserve", 1, boundTo = "a") { "3 of a left" }
+            }
         }
         return buildJsonObject { put("read", read) }
+    }
+
+    /** Runs [block] under the lease of [runId] when its turn was started under one, as this build starts every turn. */
+    private suspend fun <T> owning(runId: String, block: suspend () -> T): T {
+        val leased = store.loadRun(runId)?.run?.state?.jsonObject?.get("leased")?.jsonPrimitive?.boolean == true
+        return if (leased) store.withRunLease(runId) { block() } else block()
     }
 
     /** Saves a file of three chunk rows under the run, or reads it back; "kept" is whether its bytes are the ones saved. */
@@ -147,12 +158,14 @@ private class NewestDesk(store: RunLeases, conversations: ConversationStore, out
     /** Two branches under the id of that durable step: their rows are `reserve/x@1` and `reserve/y@1`, the kept keys `reserve@1`. */
     private suspend fun readChildren(runId: String): JsonObject {
         var asked = 0
-        val kept = createAgent { model = FakeModel(emptyList()) }.runScope(store, runId) {
-            readChildren<String>(
-                "reserve", 1, boundTo = "a",
-                "x" to { asked++; "3 of a at x" },
-                "y" to { asked++; "1 of a at y" },
-            )
+        val kept = owning(runId) {
+            createAgent { model = FakeModel(emptyList()) }.runScope(store, runId) {
+                readChildren<String>(
+                    "reserve", 1, boundTo = "a",
+                    "x" to { asked++; "3 of a at x" },
+                    "y" to { asked++; "1 of a at y" },
+                )
+            }
         }
         return buildJsonObject {
             put("kept", kept.entries.joinToString { "${it.key}: ${it.value}" })

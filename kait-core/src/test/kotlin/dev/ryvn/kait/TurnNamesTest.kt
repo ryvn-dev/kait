@@ -66,13 +66,14 @@ class TurnNamesTest {
         val script = TurnScript(calls(book("c1")))
         val id = paused(script)
         store.decideApproval("r1", id, approved = true, decidedBy = "manager-bob")
+        clock.set(at("10:30").minusSeconds(5))
         val slowMiddleware = object : AgentMiddleware<Customer> {
             override suspend fun wrapToolCall(
                 request: ToolCallRequest,
                 context: Customer,
                 handler: suspend (ToolCallRequest) -> ToolResult,
             ): ToolResult {
-                clock.set(at("10:31"))
+                clock.set(at("10:30").plusSeconds(5))
                 return handler(request)
             }
         }

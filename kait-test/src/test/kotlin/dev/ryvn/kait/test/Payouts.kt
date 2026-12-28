@@ -123,8 +123,15 @@ internal open class Payouts(
     }
 }
 
+/**
+ * [store] as one that keeps no leases. Under a lease the store itself refuses the end of an open write until the write's
+ * own lease ended, so an application that asks too early can record a wrong end only without one.
+ */
+private fun withoutLeases(store: ExecutionStore): ExecutionStore = object : ExecutionStore by store {}
+
 /** Asks the outside system at once when the outcome of a payment is unknown, and believes "not found". */
-internal class PayoutsAskingTooEarly(store: ExecutionStore, system: CountingSystem) : Payouts(store, system) {
+internal class PayoutsAskingTooEarly(store: ExecutionStore, system: CountingSystem, leased: Boolean = false) :
+    Payouts(if (leased) store else withoutLeases(store), system) {
     override suspend fun approve(id: String, by: String): String = try {
         super.approve(id, by)
     } catch (e: ExecutionConflictException) {
@@ -135,7 +142,7 @@ internal class PayoutsAskingTooEarly(store: ExecutionStore, system: CountingSyst
 }
 
 /** Asks about every unknown payment it meets while it recovers and does not look at `startedHere`: also about one it has just sent. */
-internal class PayoutsAskingAboutItsOwn(store: ExecutionStore, system: CountingSystem) : Payouts(store, system) {
+internal class PayoutsAskingAboutItsOwn(store: ExecutionStore, system: CountingSystem) : Payouts(withoutLeases(store), system) {
     override suspend fun goOn(id: String) {
         try {
             super.goOn(id)

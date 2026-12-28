@@ -182,9 +182,14 @@ class LeaseDeadlineTest {
         }
 
         assertEquals(startedAt + 60_000, bookings.cancelledAt)
-        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, second.reason)
+        assertEquals(ExecutionConflictReason.StepRunning, second.reason, "the owner's turn is still at work")
+        assertNull(second.step)
         answer.complete(Unit)
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, owner.await().reason)
+        val later = assertFailsWith<ExecutionConflictException> {
+            turnAgent(model, store, bookings).resume("r1", Customer("alice"), aliceOwner)
+        }
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, later.reason)
         val output = model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(output.isError)
         assertTrue("lease" in output.text && "unknown" in output.text, output.text)

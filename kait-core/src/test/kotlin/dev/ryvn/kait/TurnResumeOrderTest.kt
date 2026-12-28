@@ -209,7 +209,7 @@ class TurnResumeOrderTest {
         stoppedAt("completed", Kind.Plain, script, "r1")
         val stored = store.loadRun("r1")!!.run
         val calls = stored.state.toString().replace("\"hotel\":\"hotel-1\"", "\"hotel\":\"hotel-9\"")
-        store.saveRun("r1", stored.status, Json.parseToJsonElement(calls), stored.version)
+        store.withRunLease("r1") { store.saveRun("r1", stored.status, Json.parseToJsonElement(calls), stored.version) }
 
         val refused = assertFailsWith<ExecutionConflictException> { agent(Kind.Plain, script).resume("r1", alice, aliceOwner) }
 

@@ -156,6 +156,7 @@ class StoredLimitTest {
     fun `an unknown outcome keeps the hold until the write is reconciled as completed`() = runBlocking {
         leaveUnknown()
 
+        clock.passWriteLeases()
         store.reconcileCompleted("r1", StepKey("tool-call:0:0", 0), "refunded at the bank")
 
         assertEquals(LimitTotal(used = 60, held = 0), total())
@@ -166,6 +167,7 @@ class StoredLimitTest {
     fun `an unknown outcome gives the hold back once the write is reconciled as failed`() = runBlocking {
         leaveUnknown()
 
+        clock.passWriteLeases()
         store.reconcileFailed("r1", StepKey("tool-call:0:0", 0), "the bank has no such refund")
 
         assertEquals(LimitTotal(0, 0), total())
@@ -419,7 +421,7 @@ class StoredLimitTest {
         )
         for ((what, damaged) in damages) {
             val now = store.loadRun("r1")!!.run
-            store.saveRun("r1", RunStatus.Waiting, JsonObject(good.state.jsonObject + ("overLimit" to damaged)), now.version)
+            store.withRunLease("r1") { store.saveRun("r1", RunStatus.Waiting, JsonObject(good.state.jsonObject + ("overLimit" to damaged)), now.version) }
 
             val unreadable = assertFailsWith<KaitException>(what) { agent(script, asks = { false }).resume("r1", alice, aliceOwner) }
 

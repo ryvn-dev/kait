@@ -43,6 +43,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.io.IOException
 import java.time.Clock
+import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
@@ -112,6 +113,9 @@ abstract class JdbcStoredLimitTest {
         }
     }
 
+    /** The store of a worker that ran an hour ago, so that the lease of a write it left open has ended by now. */
+    private fun anHourAgo(): JdbcExecutionStore = store(MAIN, Clock.offset(Clock.systemUTC(), Duration.ofHours(-1)))
+
     /** Waits in [startStep] until [together] is complete, which the last of [arrivals] processes does. */
     private class MeetingStore(
         private val delegate: ExecutionStore,
@@ -153,7 +157,7 @@ abstract class JdbcStoredLimitTest {
     fun `an unknown outcome keeps its hold for every process until a person reconciles it either way`(): Unit = runBlocking {
         for (order in listOf("a", "b")) {
             assertFailsWith<ExecutionConflictException> {
-                agent(store(MAIN), refund(order, 40), pay = { throw IOException("the connection broke") }).start("Refund it", Unit, "run-$order")
+                agent(anHourAgo(), refund(order, 40), pay = { throw IOException("the connection broke") }).start("Refund it", Unit, "run-$order")
             }
         }
         assertEquals(LimitTotal(used = 0, held = 80), store(MAIN).limitTotal("refund-cents"))
@@ -195,7 +199,7 @@ abstract class JdbcStoredLimitTest {
 
             // The second process works on its two calls while the first one's call is at the outside system.
             val unknown = assertFailsWith<ExecutionConflictException>(case) {
-                agent(store(MAIN), refund("a-$case", 40), key = case, pay = {
+                agent(anHourAgo(), refund("a-$case", 40), key = case, pay = {
                     counted += total()
                     other = agent(store(MAIN), two, key = case, asks = true).start("Refund them", Unit, "two-$case", owner = owner)
                     counted += total()

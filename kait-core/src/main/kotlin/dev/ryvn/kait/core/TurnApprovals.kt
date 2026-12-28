@@ -195,7 +195,7 @@ internal class TurnApprovals(
         }
     }
 
-    /** Runs [block] under the lease of run [runId] when the run is leased, a root or child of a delegation; else as is. */
+    /** Runs [block] under the lease of run [runId] when the run is leased; else as is. */
     private suspend fun <T> underLease(store: ExecutionStore, runId: String, block: suspend () -> T): T {
         val state = store.loadRun(runId)?.run?.state
         return if (store is RunLeases && state != null && TurnCheckpoint.isLeased(state)) store.withRunLease(runId) { block() } else block()

@@ -41,8 +41,9 @@ class EvictedRunResumeTest {
         withTimeout(30.seconds) {
             val store = InMemoryExecutionStore(maxRuns = 2)
             val script = TurnScript(calls(book("c1")))
+            // Two resumes are in flight only for a turn that has no lease, as one that an earlier version started.
             val paused = assertIs<Turn.AwaitingApproval>(
-                desk.agent(script.model(), store).start("Book it", context = alice, runId = "r1", owner = aliceOwner),
+                desk.agent(script.model(), store.withoutLeases()).start("Book it", context = alice, runId = "r1", owner = aliceOwner),
             )
             store.decideApproval("r1", paused.approvals.single().approvalId, approved = true, decidedBy = "manager-bob")
             val hold = HoldBeforeHandler()

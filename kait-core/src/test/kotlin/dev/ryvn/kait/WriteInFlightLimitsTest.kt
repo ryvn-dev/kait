@@ -188,6 +188,7 @@ class WriteInFlightLimitsTest {
             val runId = "landed-$landed"
             fun agent() = desk(listOf(refund("r1"), refund("r2")), listOf(toolCallLimitMiddleware(1)))
             stopDuring("r1", agent(), runId)
+            clock.passWriteLeases()
             if (landed) store.reconcileCompleted(runId, step(0), "refunded") else store.reconcileFailed(runId, step(0), "not refunded")
 
             val resumed = runCatching { agent().resume(runId, Unit, owner) }.exceptionOrNull()
@@ -201,6 +202,7 @@ class WriteInFlightLimitsTest {
     fun `the tool call limit counts a write in flight after which the model had only answered`() = runBlocking<Unit> {
         val limit = listOf(toolCallLimitMiddleware<Unit>(1))
         assertUnknown(startOver(desk(listOf(refund("r1")), limit), "r1"))
+        clock.passWriteLeases()
         store.reconcileCompleted("r1", step(0), "refunded")
 
         val resumed = runCatching { desk(listOf(refund("r1"), refund("r2")), limit).resume("r1", Unit, owner) }.exceptionOrNull()
@@ -213,6 +215,7 @@ class WriteInFlightLimitsTest {
     fun `the tool call limit counts the writes before one in flight and that one, each once`() = runBlocking<Unit> {
         fun agent() = desk(listOf(refund("r1"), refund("r2"), refund("r3"), refund("r4")), listOf(toolCallLimitMiddleware(3)))
         stopDuring("r2", agent())
+        clock.passWriteLeases()
         store.reconcileCompleted("r1", step(1), "refunded")
 
         val resumed = runCatching { agent().resume("r1", Unit, owner) }.exceptionOrNull()
@@ -225,6 +228,7 @@ class WriteInFlightLimitsTest {
     fun `the tool call limit counts a write in flight that the turn went on after`() = runBlocking<Unit> {
         fun agent() = desk(listOf(refund("r1"), refund("r2"), refund("r3")), listOf(toolCallLimitMiddleware(2)))
         startOver(agent(), "r1")
+        clock.passWriteLeases()
         store.reconcileCompleted("r1", step(0), "refunded")
 
         val resumed = runCatching { agent().resume("r1", Unit, owner) }.exceptionOrNull()
@@ -243,6 +247,7 @@ class WriteInFlightLimitsTest {
             val id = assertIs<Turn.AwaitingApproval>(agent().start("Refund", Unit, runId, owner = owner)).approvals.single().approvalId
             if (approved) {
                 stopping("r1") { agent().resume(runId, Unit, owner, ApprovalDecision.approve(id, "manager")) }
+                clock.passWriteLeases()
                 store.reconcileCompleted(runId, step(0), "refunded")
                 assertIs<LimitExceededException>(runCatching { agent().resume(runId, Unit, owner) }.exceptionOrNull())
             } else {
@@ -261,6 +266,7 @@ class WriteInFlightLimitsTest {
         )
         val id = assertIs<Turn.AwaitingApproval>(agent().start("Refund", Unit, "r1", owner = owner)).approvals.single().approvalId
         stopping("r2") { agent().resume("r1", Unit, owner, ApprovalDecision.reject(id, "manager", "no")) }
+        clock.passWriteLeases()
         store.reconcileCompleted("r1", StepKey("tool-call:0:1", 0), "refunded")
 
         assertFailsWith<LimitExceededException> { agent().resume("r1", Unit, owner) }
@@ -273,6 +279,7 @@ class WriteInFlightLimitsTest {
     fun `a token budget keeps what the turn spent before a write in flight over the resume`() = runBlocking<Unit> {
         fun agent() = desk(listOf(refund("r1"), refund("r2")), listOf(budgetMiddleware(maxTokens = 150)))
         stopDuring("r1", agent())
+        clock.passWriteLeases()
         store.reconcileCompleted("r1", step(0), "refunded")
 
         assertFailsWith<BudgetExceededException> { agent().resume("r1", Unit, owner) }

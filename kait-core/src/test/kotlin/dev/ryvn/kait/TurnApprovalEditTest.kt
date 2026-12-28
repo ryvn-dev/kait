@@ -166,7 +166,7 @@ class TurnApprovalEditTest {
             put("argumentsHash", pending.binding.argumentsHash)
             put("approvalId", pending.approvalId)
         }
-        store.startStep("r1", pending.binding.step, intent, store.loadRun("r1")!!.run.version)
+        store.withRunLease("r1") { store.startStep("r1", pending.binding.step, intent, store.loadRun("r1")!!.run.version) }
 
         val refused = assertFailsWith<ExecutionConflictException> { agent(script).resume("r1", alice, aliceOwner) }
 

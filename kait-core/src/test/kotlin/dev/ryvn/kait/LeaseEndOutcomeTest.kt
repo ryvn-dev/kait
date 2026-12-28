@@ -106,7 +106,7 @@ class LeaseEndOutcomeTest {
         val second = assertFailsWith<ExecutionConflictException> {
             agent(model, store, 1.minutes, swallowing).resume("r1", Customer("alice"), aliceOwner)
         }
-        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, second.reason)
+        assertEquals(ExecutionConflictReason.StepRunning, second.reason, "the owner's turn is still at work")
         answer.complete(Unit)
         assertUnknownOutput(owner.await(), model)
         assertEquals(1, started.get())
@@ -136,7 +136,7 @@ class LeaseEndOutcomeTest {
             val second = assertFailsWith<ExecutionConflictException> {
                 agent(model, store, lease, blocking).resume("r1", Customer("alice"), aliceOwner)
             }
-            assertEquals(ExecutionConflictReason.StepOutcomeUnknown, second.reason)
+            assertEquals(ExecutionConflictReason.StepRunning, second.reason, "the owner's turn is still at work")
             answer.complete(Unit)
 
             assertUnknownOutput(owner.await(), model)

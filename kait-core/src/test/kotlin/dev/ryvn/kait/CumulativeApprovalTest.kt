@@ -224,6 +224,7 @@ class CumulativeApprovalTest {
         val pending = waiting(start(script)).single()
 
         assertEquals("120 in total", pending.because)
+        clock.passWriteLeases()
         store.reconcileFailed("r1", StepKey("tool-call:0:0", 0), "no refund was made")
         assertEquals("60 in total", agent(script).pendingApprovals("r1", aliceOwner).single().because)
         handler = { "refunded $it" }
@@ -237,6 +238,7 @@ class CumulativeApprovalTest {
         val script = TurnScript(calls(refund("a", 60)), calls(refund("b", 60)))
         waiting(start(script))
 
+        clock.passWriteLeases()
         store.reconcileCompleted("r1", StepKey("tool-call:0:0", 0), "refunded 60")
 
         assertEquals("120 in total", agent(script).pendingApprovals("r1", aliceOwner).single().because)

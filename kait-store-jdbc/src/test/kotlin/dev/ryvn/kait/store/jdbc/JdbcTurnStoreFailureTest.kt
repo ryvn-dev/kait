@@ -6,9 +6,11 @@ import dev.ryvn.kait.Agent
 import dev.ryvn.kait.ApprovalBinding
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
+import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
+import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
@@ -99,7 +101,7 @@ abstract class JdbcTurnStoreFailureTest {
         JdbcExecutionStore(source, dialect, tablePrefix, clock = clock, dispatcher = StandardTestDispatcher(testScheduler))
             .also { RunRecordsReplayExtension.advance = testScheduler::runCurrent }
 
-    private fun agent(store: JdbcExecutionStore, beforePaying: suspend () -> Unit = {}): Agent<Unit> = createAgent<Unit> {
+    private fun agent(store: ExecutionStore, beforePaying: suspend () -> Unit = {}): Agent<Unit> = createAgent<Unit> {
         model = FakeModel { request ->
             if (request.messages.any { it is Message.ToolOutput }) {
                 ModelResponse(Message.Assistant("done"))
@@ -202,7 +204,8 @@ abstract class JdbcTurnStoreFailureTest {
 
         launch {
             val worker = currentCoroutineContext().job
-            val overtaken = agent(JdbcExecutionStore(watched.dataSource, dialect, tablePrefix)) {
+            // A store without leases: only a turn that has none can be overtaken while its worker is at work.
+            val overtaken = agent(object : RunRecords by JdbcExecutionStore(watched.dataSource, dialect, tablePrefix) {}) {
                 assertIs<Turn.Completed>(agent(kept).resume("r1", Unit, owner = null))
                 watched.before = { _, statement ->
                     if (statement.startsWith("UPDATE ${tablePrefix}runs")) {
