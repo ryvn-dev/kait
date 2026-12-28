@@ -175,11 +175,12 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   their types and implementations, the run registry, the Ktor helpers
   (`conversationIdFor`/`writeAgentSse`/`kaitHttpError`/`kaitRuns`/
   `runIdFor`/`kaitTurns`/`turnOwnerFor`/`turnRunIdFor`/`tenantOf`), the MCP adapter,
-  `openTelemetryListener`, the SQL tools, `readChildren`/`Keep`, and the file
+  `openTelemetryListener`, the SQL tools, `readChildren`/`Keep`, the file
   stores (`FileContentPart`/`FileStore`/`SavedFile`/`InMemoryFileStore`/
   `JdbcFileStore`/`FileStoreContract`/`FileStoreProvider`/the builder's
   `fileStore` and file limits/`toolFile`/`ToolFiles`/`AgentResult.files`/
-  `Agent.openFile`/`deleteUnnamedFiles`). Do not add new public API without explicit visibility and return types.
+  `Agent.openFile`/`deleteUnnamedFiles`), and the codec of the JDBC
+  stores (`StoredContentCodec`/`StoredPlace`). Do not add new public API without explicit visibility and return types.
 - A public type that may gain fields is a plain class, not a data
   class: value `equals`, `hashCode` and `toString`, a constructor with
   only the base fields, a `withX(...)` for each of its properties
