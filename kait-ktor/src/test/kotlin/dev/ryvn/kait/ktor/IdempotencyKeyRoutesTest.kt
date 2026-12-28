@@ -3,6 +3,8 @@
 package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.Agent
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
@@ -385,6 +387,23 @@ abstract class IdempotencyKeyRoutes {
         assertEquals("1: Hello", first.json().text("text"))
         assertEquals("run_finished", again.error().text("type"))
         assertEquals(1, modelCalls.get())
+    }
+
+    @Test
+    fun `a key that a busy database did not take is 409 turn_running, to be sent again, and runs nothing`() = testApplication {
+        val busy = AtomicInteger(1)
+        beforeRecord = { id ->
+            if (id.startsWith("kait-idempotency-key:") && busy.getAndDecrement() > 0) {
+                throw ExecutionConflictException(id, ExecutionConflictReason.StaleVersion)
+            }
+        }
+        serve()
+
+        val refused = client.send("/turns/t1")
+
+        assertEquals(HttpStatusCode.Conflict to "turn_running", refused.status to refused.error().text("type"), refused.bodyAsText())
+        assertTrue(refused.error().getValue("retryable").jsonPrimitive.boolean)
+        assertEquals("1: Hello", client.send("/turns/t1").json().text("text"))
     }
 
     @Test

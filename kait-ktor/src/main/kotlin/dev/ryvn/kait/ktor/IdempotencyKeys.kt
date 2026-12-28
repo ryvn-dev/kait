@@ -127,7 +127,8 @@ internal class IdempotencyKeys(private val store: RunLeases) {
             store.saveRun(id, RunStatus.Finished, state, RunSnapshot.NO_VERSION)
             state
         } catch (e: ExecutionConflictException) {
-            read(id) ?: throw e
+            // With no record there, other changes kept the database from taking this one: nothing ran, so asking again is safe.
+            read(id) ?: throw ExecutionConflictException(id, ExecutionConflictReason.StepRunning).also { it.addSuppressed(e) }
         }
     }
 
