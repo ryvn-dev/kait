@@ -234,7 +234,7 @@ class VerifyWritesTest {
         suspend fun CrashTest.Process.book(agent: SimpleAgent) {
             while (true) {
                 try {
-                    if (store.loadRun("r1") == null) agent.start("Book", runId = "r1") else agent.resume("r1", owner = null)
+                    if (store.loadRun("r1") == null) agent.start("Book", runId = "r1", owner = null) else agent.resume("r1", owner = null)
                     return
                 } catch (e: ExecutionConflictException) {
                     if (e.reason == ExecutionConflictReason.RunFinished) return
@@ -471,7 +471,7 @@ class VerifyWritesTest {
         val report = search({
             bookingAgent(store, system, model = FakeModel.ofSteps(bookRooms("101"), FakeStep.reply("Booked."), FakeStep.reply("Booked.")))
         }, replay = listOf("stop-after@StepEnd#1"), budget = 0) {
-            call("book") { if (store.loadRun("r1") == null) it.start("Book", runId = "r1") else it.resume("r1", owner = null) }
+            call("book") { if (store.loadRun("r1") == null) it.start("Book", runId = "r1", owner = null) else it.resume("r1", owner = null) }
         }
 
         assertTrue(report.failed, report.text)
@@ -569,7 +569,7 @@ class VerifyWritesTest {
                         }
                     }
                 }
-            }) { call("refund") { it.start("Refund o1.", runId = "r1") } }
+            }) { call("refund") { it.start("Refund o1.", runId = "r1", owner = null) } }
         }
     }
 

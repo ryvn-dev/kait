@@ -133,7 +133,7 @@ class UnknownToolTextTest {
                 named("ant")
             }
         }
-        job = launch(start = CoroutineStart.LAZY) { agent(stops = true).start("go", "r1") }
+        job = launch(start = CoroutineStart.LAZY) { agent(stops = true).start("go", "r1", owner = null) }
         job.start()
         job.join()
         assertTrue(job.isCancelled && outputs.isEmpty(), "the turn ran past its tool step: $outputs")

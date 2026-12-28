@@ -54,7 +54,8 @@ class PayoutsTest {
             keyLifetime = 24.hours,
         ) {
             call("pay") { agent ->
-                if (store.loadRun("p1") == null) agent.start("Pay p1.", runId = "p1") else agent.resume("p1", owner = null)
+                if (store.loadRun("p1") == null) agent.start("Pay p1.", runId = "p1", owner = null)
+                else agent.resume("p1", owner = null)
             }
         }
     }
@@ -65,7 +66,9 @@ class PayoutsTest {
 - `idempotencyKey` names the payout: the same request gets the same key, also when the model asks for it twice. The
   tool's handler gets it as `key`. Hand it to the system you write to.
 - `keyLifetime` says for how long that system drops a repeated key. Look it up for yours.
-- A caller who asks again with the same run id goes on with the same payout.
+- A caller who asks again with the same run id goes on with the same payout. `owner = null` means no owner: anyone who
+  can call `resume` with this id can go on with it. [Who a turn belongs
+  to](approval-in-the-loop.md#who-a-turn-belongs-to) says when to name one.
 - `FakeModel` answers from a script: first it asks for the tool, then it says "Paid."
 
 ### 2. Write the build file

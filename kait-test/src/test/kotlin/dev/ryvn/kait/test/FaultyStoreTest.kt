@@ -87,7 +87,7 @@ class FaultyStoreTest {
     @Test
     fun `the lease end read at the start of a step is the one its exception names`() = runTest {
         system.loseNextAnswer()
-        val unknown = assertFailsWith<ExecutionConflictException> { bookingAgent(store, system).start("Book", runId = "r1") }
+        val unknown = assertFailsWith<ExecutionConflictException> { bookingAgent(store, system).start("Book", runId = "r1", owner = null) }
 
         assertEquals(store.changes.first { it.point == StorePoint.StepStart }.until, unknown.leaseUntil)
         assertNotNull(unknown.leaseUntil)
@@ -101,7 +101,7 @@ class FaultyStoreTest {
 
     @Test
     fun `without a fault a turn runs as on the wrapped store and its changes are listed in order`() = runTest {
-        val done = assertIs<Turn.Completed>(bookingAgent(store, system).start("Book", runId = "r1"))
+        val done = assertIs<Turn.Completed>(bookingAgent(store, system).start("Book", runId = "r1", owner = null))
 
         assertEquals("Booked both.", done.result.text)
         assertEquals(RunStatus.Finished, kept.loadRun("r1")!!.run.status)
@@ -118,7 +118,7 @@ class FaultyStoreTest {
 
     @Test
     fun `the runs of the wrapped store are listed through the wrapper until it stops`() = runTest {
-        bookingAgent(store, system).start("Book", runId = "r1")
+        bookingAgent(store, system).start("Book", runId = "r1", owner = null)
         assertEquals(listOf("r1"), store.listRuns(limit = 10, idempotencyKey = "room-101").map { it.runId })
 
         store.stopAt(StorePoint.RunSave)
@@ -229,7 +229,7 @@ class FaultyStoreTest {
         }
         store.stopAt(StorePoint.StepEnd)
 
-        assertFailsWith<ProcessStopped> { bookingAgent(store, system, watching).start("Book", runId = "r1") }
+        assertFailsWith<ProcessStopped> { bookingAgent(store, system, watching).start("Book", runId = "r1", owner = null) }
 
         assertTrue(store.stopped)
         assertEquals(listOf("room-101"), system.effects)
@@ -248,7 +248,7 @@ class FaultyStoreTest {
     @Test
     fun `the restarted process finds the write unknown, settles it with the other system and goes on`() = runTest {
         store.stopAt(StorePoint.StepEnd)
-        assertFailsWith<ProcessStopped> { bookingAgent(store, system).start("Book", runId = "r1") }
+        assertFailsWith<ProcessStopped> { bookingAgent(store, system).start("Book", runId = "r1", owner = null) }
 
         val done = store.restart { reopened ->
             val agent = bookingAgent(reopened, system)
@@ -270,7 +270,7 @@ class FaultyStoreTest {
     fun `a process that stops after a change keeps that change and makes no other`() = runTest {
         store.stopAfter(StorePoint.StepEnd)
 
-        assertFailsWith<ProcessStopped> { bookingAgent(store, system).start("Book", runId = "r1") }
+        assertFailsWith<ProcessStopped> { bookingAgent(store, system).start("Book", runId = "r1", owner = null) }
 
         val left = kept.loadRun("r1")!!
         assertIs<StepRecord.Completed>(left.stepRecord(first))
@@ -284,7 +284,7 @@ class FaultyStoreTest {
     fun `nth counts the changes at the point from the call on`() = runTest {
         store.stopAt(StorePoint.StepStart, nth = 2)
 
-        assertFailsWith<ProcessStopped> { bookingAgent(store, system).start("Book", runId = "r1") }
+        assertFailsWith<ProcessStopped> { bookingAgent(store, system).start("Book", runId = "r1", owner = null) }
 
         assertEquals(listOf("room-101"), system.effects)
         assertIs<StepRecord.Completed>(kept.loadRun("r1")!!.stepRecord(first))
@@ -295,7 +295,7 @@ class FaultyStoreTest {
     fun `a refused change stores nothing and the process goes on`() = runTest {
         store.refuse(StorePoint.RunFinish)
 
-        val refused = assertFailsWith<ExecutionConflictException> { bookingAgent(store, system).start("Book", runId = "r1") }
+        val refused = assertFailsWith<ExecutionConflictException> { bookingAgent(store, system).start("Book", runId = "r1", owner = null) }
 
         assertEquals(ExecutionConflictReason.StaleVersion, refused.reason)
         assertFalse(store.stopped)
@@ -308,11 +308,11 @@ class FaultyStoreTest {
     @Test
     fun `one failed end is repeated by the runtime, and one that always fails leaves the write started`() = runTest {
         store.fail(StorePoint.StepEnd)
-        assertIs<Turn.Completed>(bookingAgent(store, system).start("Book", runId = "r1"))
+        assertIs<Turn.Completed>(bookingAgent(store, system).start("Book", runId = "r1", owner = null))
         assertEquals(3, store.points.count { it == StorePoint.StepEnd })
 
         store.failEvery(StorePoint.StepEnd)
-        assertFailsWith<StoreConnectionException> { bookingAgent(store, system).start("Book", runId = "r2") }
+        assertFailsWith<StoreConnectionException> { bookingAgent(store, system).start("Book", runId = "r2", owner = null) }
         assertIs<StepRecord.Started>(kept.loadRun("r2")!!.stepRecord(first))
         store.assertEveryFaultFired()
     }

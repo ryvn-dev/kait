@@ -66,12 +66,16 @@ class PayoutsTest {
             keyLifetime = 24.hours,
         ) {
             call("pay") { agent ->
-                if (store.loadRun("p1") == null) agent.start("Pay p1.", runId = "p1") else agent.resume("p1", owner = null)
+                if (store.loadRun("p1") == null) agent.start("Pay p1.", runId = "p1", owner = null)
+                else agent.resume("p1", owner = null)
             }
         }
     }
 }
 ```
+
+`owner = null` means no owner: anyone who can call `resume` with this id can go on with the payout.
+[Who a turn belongs to](docs/approval-in-the-loop.md#who-a-turn-belongs-to) says when to name one.
 
 This is the whole `build.gradle.kts`:
 

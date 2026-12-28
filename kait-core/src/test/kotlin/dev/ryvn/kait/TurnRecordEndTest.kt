@@ -68,7 +68,7 @@ class TurnRecordEndTest {
         for ((events, status) in listOf(false to "failed", true to "incomplete")) {
             val store = FailingEnd(InMemoryExecutionStore(), events)
 
-            assertFailsWith<StoreConnectionException> { agent(store, FakeStep.reply("done")).start("Hi", "r1") }
+            assertFailsWith<StoreConnectionException> { agent(store, FakeStep.reply("done")).start("Hi", "r1", owner = null) }
 
             assertEquals(RunStatus.Running, store.loadRun("r1")!!.run.status)
             assertEquals(status to "resume", store.said(), "events fail: $events")
@@ -82,11 +82,11 @@ class TurnRecordEndTest {
     @Test
     fun `a turn that completes is recorded by the save that finishes it, and one that fails for good also by its failure`() = runBlocking {
         val completed = InMemoryExecutionStore()
-        assertIs<Turn.Completed>(agent(completed, FakeStep.reply("done")).start("Hi", "r1"))
+        assertIs<Turn.Completed>(agent(completed, FakeStep.reply("done")).start("Hi", "r1", owner = null))
         assertEquals(listOf("model.completed", "run.finished"), completed.kinds().takeLast(2))
 
         val failed = InMemoryExecutionStore()
-        assertFailsWith<ProviderException> { agent(failed, FakeStep.error(ProviderException(400, "bad request"))).start("Hi", "r1") }
+        assertFailsWith<ProviderException> { agent(failed, FakeStep.error(ProviderException(400, "bad request"))).start("Hi", "r1", owner = null) }
         assertEquals(listOf("run.failed", "run.finished"), failed.kinds().takeLast(2))
         assertEquals("finished" to "done", failed.said())
     }

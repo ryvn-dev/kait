@@ -254,7 +254,7 @@ class ChildAgentTest {
         assertEquals("KAIT-E216", code { shop.parent(store, chain) })
 
         val parent = shop.parent(store, shop.child(store))
-        assertEquals("KAIT-E222", assertFailsWith<KaitConfigurationException> { parent.start("Reserve", alice, "r1") }.code)
+        assertEquals("KAIT-E222", assertFailsWith<KaitConfigurationException> { parent.start("Reserve", alice, "r1", owner = null) }.code)
         assertEquals("KAIT-E135", assertFailsWith<KaitConfigurationException> { parent.invoke("Reserve", alice) }.code)
         assertEquals(emptyList(), shop.reserved)
 

@@ -109,9 +109,9 @@ class TurnErrorsTest {
         val agent = desk.agent(TurnScript().model(), null, booking = BookingTool.Plain)
 
         val codes = listOf(
-            assertFailsWith<KaitConfigurationException> { agent.start("Hi", context = alice, runId = "r1") },
+            assertFailsWith<KaitConfigurationException> { agent.start("Hi", context = alice, runId = "r1", owner = null) },
             assertFailsWith<KaitConfigurationException> { agent.resume("r1", alice, null) },
-            assertFailsWith<KaitConfigurationException> { agent.streamTurn("Hi", context = alice, runId = "r1").toList() },
+            assertFailsWith<KaitConfigurationException> { agent.streamTurn("Hi", context = alice, runId = "r1", owner = null).toList() },
             assertFailsWith<KaitConfigurationException> { agent.streamResume("r1", alice, null).toList() },
         ).map { it.code }
 

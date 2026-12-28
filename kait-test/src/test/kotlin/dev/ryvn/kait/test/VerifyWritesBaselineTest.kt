@@ -122,7 +122,7 @@ class VerifyWritesBaselineTest {
 
         private suspend fun audit(id: String) {
             val run = store.loadRun("audit-$id")
-            if (run == null) auditor.start("Note $id.", runId = "audit-$id") else if (run.run.status != RunStatus.Finished) auditor.resume("audit-$id", null)
+            if (run == null) auditor.start("Note $id.", runId = "audit-$id", owner = null) else if (run.run.status != RunStatus.Finished) auditor.resume("audit-$id", null)
         }
     }
 

@@ -270,7 +270,7 @@ class ToolCallTimeoutTest {
         val payments = Payments()
         val asked = calling("pay")
         val open = assertFailsWith<ExecutionConflictException> {
-            onTestClock { payer(payments, ToolRetryPolicy.Never, store, asked = asked) { 1.seconds }.start("go", "timed-write") }
+            onTestClock { payer(payments, ToolRetryPolicy.Never, store, asked = asked) { 1.seconds }.start("go", "timed-write", owner = null) }
         }
         val output = asked.toolOutput(open)
         assertTrue("KAIT-E123" in output.text, output.text)
@@ -345,7 +345,7 @@ class ToolCallTimeoutTest {
                     }
                 }
             }
-            run = launch(ToolAttemptClock(clock), start = CoroutineStart.LAZY) { agent.start("go", "left") }
+            run = launch(ToolAttemptClock(clock), start = CoroutineStart.LAZY) { agent.start("go", "left", owner = null) }
             run.join()
             return store.loadRun("left")!!.stepRecord(StepKey("tool-call:0:0", 0))
         }
@@ -386,7 +386,7 @@ class ToolCallTimeoutTest {
                 }
             }
         }
-        val output = asked.toolOutput(assertFailsWith<ExecutionConflictException> { onTestClock { agent.start("go", "raced") } })
+        val output = asked.toolOutput(assertFailsWith<ExecutionConflictException> { onTestClock { agent.start("go", "raced", owner = null) } })
         assertEquals(1, payments.keys.size)
         assertTrue("lease" in output.text && "unknown" in output.text && "toolCallTimeout" !in output.text, output.text)
     }

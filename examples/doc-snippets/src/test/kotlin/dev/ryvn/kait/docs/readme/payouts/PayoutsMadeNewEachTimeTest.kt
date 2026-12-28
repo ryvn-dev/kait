@@ -47,7 +47,8 @@ class PayoutsMadeNewEachTimeTest {
                 keyLifetime = 24.hours,
             ) {
                 call("pay") { agent ->
-                    if (store.loadRun("p1") == null) agent.start("Pay p1.", runId = "p1") else agent.resume("p1", owner = null)
+                    if (store.loadRun("p1") == null) agent.start("Pay p1.", runId = "p1", owner = null)
+                    else agent.resume("p1", owner = null)
                 }
             }
         }

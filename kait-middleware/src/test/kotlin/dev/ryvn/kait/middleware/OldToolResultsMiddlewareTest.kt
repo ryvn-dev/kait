@@ -267,11 +267,11 @@ class OldToolResultsMiddlewareTest {
                 },
             ) { executionStore = store }
 
-            for (about in listOf("a", "b", "c")) assertIs<Turn.Completed>(agent(stops = false).start(about, "r-$about", "chat"))
+            for (about in listOf("a", "b", "c")) assertIs<Turn.Completed>(agent(stops = false).start(about, "r-$about", "chat", owner = null))
             if (stopAt == null) {
-                assertIs<Turn.Completed>(agent(stops = false).start("d", "r-d", "chat"))
+                assertIs<Turn.Completed>(agent(stops = false).start("d", "r-d", "chat", owner = null))
             } else {
-                job = launch(start = CoroutineStart.LAZY) { agent(stops = true).start("d", "r-d", "chat") }
+                job = launch(start = CoroutineStart.LAZY) { agent(stops = true).start("d", "r-d", "chat", owner = null) }
                 job.start()
                 job.join()
                 assertTrue(job.isCancelled, stopAt)

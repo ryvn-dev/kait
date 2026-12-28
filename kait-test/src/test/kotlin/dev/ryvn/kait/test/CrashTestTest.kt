@@ -23,7 +23,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CrashTestTest {
-    private suspend fun CrashTest.Process.start(): Turn = bookingAgent(store, system).start("Book", runId = "r1")
+    private suspend fun CrashTest.Process.start(): Turn = bookingAgent(store, system).start("Book", runId = "r1", owner = null)
 
     private suspend fun CrashTest.Process.resumeOrStart(): Turn =
         if (store.loadRun("r1") == null) start() else bookingAgent(store, system).resume("r1", owner = null)
@@ -133,7 +133,7 @@ class CrashTestTest {
                     try {
                         resumeOrStart()
                     } catch (e: ExecutionConflictException) {
-                        bookingAgent(store, system).start("Book", runId = "r2")
+                        bookingAgent(store, system).start("Book", runId = "r2", owner = null)
                     }
                 },
             ) { crash -> crash.system.assertNoDuplicateEffects() }
@@ -168,7 +168,7 @@ class CrashTestTest {
     fun `a scenario that shows nothing fails instead of passing`() = runTest {
         val elsewhere = InMemoryExecutionStore()
         val unused = assertFailsWith<AssertionError> {
-            CrashTest.atEveryPoint({ InMemoryExecutionStore(clock = it) }, { bookingAgent(elsewhere, system).start("Book", runId = "r1") }, { }) { }
+            CrashTest.atEveryPoint({ InMemoryExecutionStore(clock = it) }, { bookingAgent(elsewhere, system).start("Book", runId = "r1", owner = null) }, { }) { }
         }
         assertTrue("executionStore = store" in unused.message.orEmpty(), unused.message)
 

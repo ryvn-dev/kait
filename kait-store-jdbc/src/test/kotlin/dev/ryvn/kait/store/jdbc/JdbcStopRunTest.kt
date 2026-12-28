@@ -193,7 +193,7 @@ abstract class JdbcStopRunTest {
                         before = shipped.size to asked.get()
                     }
                 }
-                val turn = shipper(worker, run).start("ship", Unit, run)
+                val turn = shipper(worker, run).start("ship", Unit, run, owner = null)
                 val (sent, requests) = before ?: break
                 assertEquals(sent, shipped.size, "a handler began after the stop before change $at")
                 assertTrue(asked.get() - requests <= 1, "the model was asked again after the stop before change $at")
@@ -224,7 +224,7 @@ abstract class JdbcStopRunTest {
             val worker = Watched(store()) { number -> if (number == at) together.complete(Unit) }
 
             withContext(Dispatchers.Default) {
-                val turn = async { shipper(worker, run).start("ship", Unit, run) }
+                val turn = async { shipper(worker, run).start("ship", Unit, run, owner = null) }
                 val stop = async {
                     together.await()
                     stopUnlessFinished(run, resumable = round % 2 == 0)

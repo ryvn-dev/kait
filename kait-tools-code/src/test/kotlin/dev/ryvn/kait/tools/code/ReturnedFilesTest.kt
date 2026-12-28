@@ -45,7 +45,7 @@ class ReturnedFilesTest {
         assertEquals(listOf("chart.png" to "image/png", "notes.txt" to "application/octet-stream"), result.files.map { it.name to it.mediaType })
         val chart = result.files.first()
         assertEquals(png.size.toLong(), chart.bytes)
-        assertContentEquals(png, agent.openFile(result.runId, chart.id)!!.use { it.readBytes() })
+        assertContentEquals(png, agent.openFile(result.runId, chart.id, owner = null)!!.use { it.readBytes() })
         assertContains(model.read(), "Files kept: chart.png")
         assertContains(model.read(), "[file chart.png, image/png, ${png.size} bytes]")
     }

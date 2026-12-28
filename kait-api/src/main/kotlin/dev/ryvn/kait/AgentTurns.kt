@@ -14,8 +14,8 @@ import java.io.InputStream
  * store, for the same [owner]. Needs the agent's execution store (KAIT-E220 without one), and an [owner] when the agent
  * has a tool declared with `requireApproval` or a child agent (KAIT-E222 without one); a [runId] already used throws
  * ExecutionConflictException (KAIT-E126). Kait does not authenticate anyone: [owner] must come from the application's
- * authenticated context. A turn started without an owner has no owner check, so anyone who can call [resume] with its
- * run id continues it and has its recorded results read back.
+ * authenticated context. It has no default: `owner = null` says that the turn belongs to no one, and then anyone who can
+ * call [resume] with its run id continues it and has its recorded results read back.
  *
  * Over a write whose outcome is unknown the model's answer after that write is neither returned nor saved. The turn
  * throws at once, while the other system may still be working on the call, so a first "not found" there is not yet an
@@ -28,7 +28,7 @@ public suspend fun <C> Agent<C>.start(
     context: C,
     runId: String,
     conversationId: String? = null,
-    owner: TurnOwner? = null,
+    owner: TurnOwner?,
 ): Turn = experimentalCalls.start(message, context, runId, conversationId, owner)
 
 /**
@@ -70,7 +70,7 @@ public fun <C> Agent<C>.streamTurn(
     context: C,
     runId: String,
     conversationId: String? = null,
-    owner: TurnOwner? = null,
+    owner: TurnOwner?,
 ): Flow<TurnEvent> = experimentalCalls.streamTurn(message, context, runId, conversationId, owner)
 
 /**
@@ -113,7 +113,7 @@ public suspend fun SimpleAgent.start(
     message: String,
     runId: String,
     conversationId: String? = null,
-    owner: TurnOwner? = null,
+    owner: TurnOwner?,
 ): Turn = experimentalCalls.start(message, Unit, runId, conversationId, owner)
 
 /**
@@ -130,7 +130,7 @@ public fun SimpleAgent.streamTurn(
     message: String,
     runId: String,
     conversationId: String? = null,
-    owner: TurnOwner? = null,
+    owner: TurnOwner?,
 ): Flow<TurnEvent> = experimentalCalls.streamTurn(message, Unit, runId, conversationId, owner)
 
 /** Experimental: the streaming form of [resume]; see the `Agent.streamResume` with a context. */
@@ -141,9 +141,10 @@ public fun SimpleAgent.streamResume(runId: String, owner: TurnOwner?, vararg dec
 /**
  * Experimental: opens file [id] of run [runId], a part of [AgentResult.files], for [owner]; close the stream. Null when
  * the file is no longer kept, was never there or belongs to a run of another owner: the three look alike. A turn started
- * with an owner is read only with that owner, and without one it is refused with KAIT-E222. A run that has no stored
- * owner, as one of `invoke` has none, is guarded by its run id alone: check your own caller before you pass one on.
+ * with an owner is read only with that owner, and with null it is refused with KAIT-E222. A run that has no stored
+ * owner, as one of `invoke` has none, is read with `owner = null` and guarded by its run id alone: check your own caller
+ * before you pass one on.
  */
 @ExperimentalKaitApi
-public suspend fun <C> Agent<C>.openFile(runId: String, id: String, owner: TurnOwner? = null): InputStream? =
+public suspend fun <C> Agent<C>.openFile(runId: String, id: String, owner: TurnOwner?): InputStream? =
     experimentalCalls.openFile(runId, id, owner)

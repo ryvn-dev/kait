@@ -42,7 +42,7 @@ class NotifyingStoreTest {
         createAgent {
             model = FakeModel.scripted("hello")
             executionStore = store
-        }.start("hi", runId = runId)
+        }.start("hi", runId = runId, owner = null)
 
     private suspend fun RunRecords.kinds(runId: String): Set<String> =
         runRecord(runId).getValue("events").jsonArray.map { it.jsonObject.getValue("kind").jsonPrimitive.content }.toSet()

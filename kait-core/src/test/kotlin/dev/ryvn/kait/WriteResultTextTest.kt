@@ -62,7 +62,7 @@ class WriteResultTextTest {
             val script = TurnScript(calls(call))
             val agent = agent(script, end, turn)
 
-            runCatching { if (turn) agent.start("Pay", alice, "r1") else agent.invoke("Pay", alice) }
+            runCatching { if (turn) agent.start("Pay", alice, "r1", owner = null) else agent.invoke("Pay", alice) }
 
             val read = script.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
             assertTrue(read.isError, name)

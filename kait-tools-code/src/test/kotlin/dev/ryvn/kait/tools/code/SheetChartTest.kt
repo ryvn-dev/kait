@@ -82,7 +82,7 @@ class SheetChartTest {
         assertEquals(Triple("chart.png", "image/png", png.size.toLong()), Triple(chart.name, chart.mediaType, chart.bytes))
         assertContentEquals(png, chat.openFile("run-1", chart.id, ann.owner)!!.use { it.readBytes() })
         assertNull(chat.openFile("run-1", chart.id, bob.owner), "another user's turn has no such file")
-        assertEquals("KAIT-E222", assertFailsWith<KaitException> { chat.openFile("run-1", chart.id) }.code)
+        assertEquals("KAIT-E222", assertFailsWith<KaitException> { chat.openFile("run-1", chart.id, owner = null) }.code)
     }
 
     @Test

@@ -197,7 +197,7 @@ class ToolSearchMiddlewareTest {
                     },
                 )()
             }
-            job = launch(start = CoroutineStart.LAZY) { agent(first = true).start("go", "r1") }
+            job = launch(start = CoroutineStart.LAZY) { agent(first = true).start("go", "r1", owner = null) }
             job.start()
             job.join()
             val before = requests.size
@@ -219,7 +219,7 @@ class ToolSearchMiddlewareTest {
                 repeat(4) { read("parcel_$it", "Looks at a parcel") }
             }()
         }
-        assertIs<Turn.Completed>(agent.start("go", "r1"))
+        assertIs<Turn.Completed>(agent.start("go", "r1", owner = null))
         val steps = store.runRecord("r1").getValue("events").jsonArray.map { it.jsonObject }
             .filter { it.getValue("kind").jsonPrimitive.content == "model.started" }
             .map { event -> event.getValue("offered").jsonArray.map { it.jsonPrimitive.content } }

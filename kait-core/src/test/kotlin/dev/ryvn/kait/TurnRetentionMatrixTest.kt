@@ -79,7 +79,7 @@ class TurnRetentionMatrixTest {
                 executionStore = store
             }
 
-            val thrown = runCatching { agent.start("go", runId = "turn-$name") }.exceptionOrNull()
+            val thrown = runCatching { agent.start("go", runId = "turn-$name", owner = null) }.exceptionOrNull()
 
             // Nobody cancelled the turn, so the model's own cancellation reaches the caller as the cause of a failure.
             if (failure is CancellationException) assertFalse(thrown is CancellationException, "$thrown")
@@ -98,7 +98,7 @@ class TurnRetentionMatrixTest {
             executionStore = store
         }
 
-        agent.start("go", runId = "turn-done")
+        agent.start("go", runId = "turn-done", owner = null)
 
         assertEquals(1, store.finishes.get())
         assertEquals(RunStatus.Finished, store.loadRun("turn-done")!!.run.status)

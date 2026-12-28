@@ -35,7 +35,7 @@ class TurnOwnerTest {
     @Test
     fun `an agent with a tool that needs a person starts a turn only for an owner`() = runBlocking {
         val missing = assertFailsWith<KaitConfigurationException> {
-            desk.agent(TurnScript(calls(book("c1"))).model(), store).start("Book it", context = alice, runId = "r1")
+            desk.agent(TurnScript(calls(book("c1"))).model(), store).start("Book it", context = alice, runId = "r1", owner = null)
         }
 
         assertEquals("KAIT-E222", missing.code)

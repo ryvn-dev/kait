@@ -81,7 +81,7 @@ suspend fun main() {
         for (file in answer.files) {
             // The name comes from the program, reduced by the module to letters, digits and `._-`.
             val chart = charts.resolve(file.name)
-            agent.openFile(answer.runId, file.id)?.use { Files.copy(it, chart, REPLACE_EXISTING) }
+            agent.openFile(answer.runId, file.id, owner = null)?.use { Files.copy(it, chart, REPLACE_EXISTING) }
             println("${file.mediaType}, ${file.bytes} bytes: $chart")
         }
         println(answer.text)

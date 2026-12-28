@@ -193,7 +193,7 @@ private class Till(private val store: ExecutionStore, private val kept: Boolean 
         if (kept) {
             var request = 1
             while (store.loadRun("p1-$request") != null) request++
-            agent.start("Pay p1.", runId = "p1-$request")
+            agent.start("Pay p1.", runId = "p1-$request", owner = null)
         } else {
             val noted = store.loadRun("p1")?.run
             if (noted?.status == RunStatus.Finished) return "asked"

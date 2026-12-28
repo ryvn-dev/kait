@@ -207,7 +207,7 @@ class ListenerCutOffToolTest {
                 wrapToolCall { request, handler -> handler(request).also { inner() } }
             }
         }
-        runCatching { agent.start("go", "r1") }
+        runCatching { agent.start("go", "r1", owner = null) }
         return heard.calls.single()
     }
 
@@ -328,7 +328,7 @@ class ListenerCutOffToolTest {
             kept.decideApproval("r1", waiting.approvalId, approved = true, decidedBy = "bob")
             runCatching { afterApproval() }
         } else {
-            runCatching { agent.start("go", "r1") }
+            runCatching { agent.start("go", "r1", owner = null) }
         }
         assertTrue(ended.isFailure, "$ended")
         assertIs<StepRecord.Started>(kept.loadRun("r1")!!.steps.single())

@@ -18,8 +18,11 @@ import dev.ryvn.kait.toolFile
 ToolContent("A chart of ${request.of}.").withParts(listOf(toolFile(draw(request)))) // 1: a tool hands the file over
 
 val chart = result.files.single() // 2: what the run made
-agent.openFile(result.runId, chart.id)?.use { it.copyTo(response) } // 3: the bytes, or null
+agent.openFile(result.runId, chart.id, owner = null)?.use { it.copyTo(response) } // 3: the bytes, or null
 ```
+
+`owner = null` means no owner: a run of `invoke` has none, so anyone who can call `openFile` with its run id gets the
+file. [Reading a file](#reading-a-file) has the call for a run that belongs to someone.
 
 These rules hold for every file:
 

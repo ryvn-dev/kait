@@ -137,7 +137,7 @@ class TurnStoreFailureTest {
             val failing = if (records) FailingRecordingStore(kept, fault) else FailingStore(kept, fault)
             val name = "$fault, records=$records"
 
-            val thrown = assertFailsWith<DriverFailure>(name) { agent(failing).start("Pay order-7", Unit, "r1") }
+            val thrown = assertFailsWith<DriverFailure>(name) { agent(failing).start("Pay order-7", Unit, "r1", owner = null) }
 
             assertEquals("the database was restarted", thrown.message, name)
             assertTrue(failing.failed, name)
@@ -157,7 +157,7 @@ class TurnStoreFailureTest {
             val kept = InMemoryExecutionStore(clock = clock)
             val failing = if (records) FailingRecordingStore(kept, Fault.StepEnd) else FailingStore(kept, Fault.StepEnd)
 
-            assertFailsWith<DriverFailure> { agent(failing).start("Pay order-7", Unit, "r1") }
+            assertFailsWith<DriverFailure> { agent(failing).start("Pay order-7", Unit, "r1", owner = null) }
 
             assertEquals(RunStatus.Running, kept.loadRun("r1")!!.run.status)
             assertIs<StepRecord.Started>(kept.loadRun("r1")!!.stepRecord(step))
@@ -198,7 +198,7 @@ class TurnStoreFailureTest {
             val asked = payingModel()
             val talking = agent(kept, ConversationStoreCheckpointer(history), asked)
 
-            val thrown = runCatching { talking.start("hello", Unit, "r1", conversationId = "c") }.exceptionOrNull()
+            val thrown = runCatching { talking.start("hello", Unit, "r1", conversationId = "c", owner = null) }.exceptionOrNull()
 
             if (atLoad) assertIs<DriverFailure>(thrown) else assertEquals("done", assertIs<CheckpointException>(thrown).result.text)
             assertEquals(RunStatus.Running, kept.loadRun("r1")!!.run.status, "atLoad=$atLoad")
@@ -218,7 +218,7 @@ class TurnStoreFailureTest {
             executionStore = kept
         }
 
-        assertFailsWith<DriverFailure> { failing.start("go", Unit, "r1") }
+        assertFailsWith<DriverFailure> { failing.start("go", Unit, "r1", owner = null) }
 
         assertEquals(RunStatus.Finished, kept.loadRun("r1")!!.run.status)
     }

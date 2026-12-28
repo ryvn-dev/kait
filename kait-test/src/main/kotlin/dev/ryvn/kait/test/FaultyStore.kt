@@ -66,7 +66,7 @@ public class ProcessStopped internal constructor(message: String) : VirtualMachi
  * ```
  * val store = FaultyStore(InMemoryExecutionStore(clock = clock))
  * store.stopAt(StorePoint.StepEnd)
- * assertFailsWith<ProcessStopped> { agent(store).start("Book a room", runId = "r1") }
+ * assertFailsWith<ProcessStopped> { agent(store).start("Book a room", runId = "r1", owner = null) }
  * store.restart { reopened -> agent(reopened).resume("r1", owner = null) }
  * ```
  *
