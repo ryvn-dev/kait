@@ -19,6 +19,7 @@ class BookingDeskTest {
     void aGuestWhoCancelsIsToldSoWhereverTheServiceStops() {
         VerifyEffects.of(process -> BookingDesk.open(new ScriptedModel(), new BookingTools(process.stopping(process.kept(() -> newDatabase(folder))))))
             .call("cancel", desk -> desk.chat("Please cancel my booking b1."))
+            .keep(Path.of("src/test/resources/kait/cancel-booking")) // commit this folder
             .run();
     }
 

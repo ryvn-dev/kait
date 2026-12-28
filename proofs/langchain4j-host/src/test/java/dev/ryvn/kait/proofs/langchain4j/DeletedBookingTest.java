@@ -1,7 +1,10 @@
 package dev.ryvn.kait.proofs.langchain4j;
 
 import dev.ryvn.kait.test.VerifyEffects;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -15,12 +18,28 @@ class DeletedBookingTest {
 
     @Test
     void aGuestWhoAsksAgainAfterAStopIsToldThatThereIsNoBooking() {
-        var search = VerifyEffects.of(process -> BookingDesk.open(
-                new ScriptedModel(), new DeletingBookingTools(process.stopping(process.kept(() -> BookingDeskTest.newDatabase(folder))))))
-            .call("cancel", desk -> desk.chat("Please cancel my booking b1."));
-        var report = assertThrows(AssertionError.class, search::run).getMessage();
+        var report = reportOf(search());
         assertTrue(report.contains("Broken rule: A stop changes nothing that a caller is told."), report);
         assertTrue(report.contains("Told at last: \"cancel\" was told \"There is no booking b1.\"."), report);
         assertTrue(report.contains("The history, stop-after@commit#1:"), report);
+    }
+
+    @Test
+    void theKeptHistoryFailsWhenTheFaultComesBack() throws IOException {
+        var kept = Path.of("src/test/resources/kait/cancel-booking");
+        var copy = Files.createDirectories(folder.resolve("cancel-booking/histories")).getParent(); // a folder belongs to one test
+        for (var file : List.of("promises.txt", "histories/a6be24b3.txt")) Files.copy(kept.resolve(file), copy.resolve(file));
+        var report = reportOf(search().keep(copy));
+        assertTrue(report.contains("It was played first, as every kept history is"), report);
+    }
+
+    private VerifyEffects<BookingDesk> search() {
+        return VerifyEffects.of(process -> BookingDesk.open(
+                new ScriptedModel(), new DeletingBookingTools(process.stopping(process.kept(() -> BookingDeskTest.newDatabase(folder))))))
+            .call("cancel", desk -> desk.chat("Please cancel my booking b1."));
+    }
+
+    private static String reportOf(VerifyEffects<BookingDesk> search) {
+        return assertThrows(AssertionError.class, search::run).getMessage();
     }
 }
