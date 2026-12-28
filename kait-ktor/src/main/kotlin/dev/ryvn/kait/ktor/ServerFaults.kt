@@ -4,7 +4,9 @@ package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.RateLimitException
+import dev.ryvn.kait.UnknownWhy
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
@@ -74,8 +76,28 @@ internal fun KaitErrorResponse.inRun(runId: String?): KaitErrorResponse =
     if (runId == null || error.type == "not_found" || error.code == "KAIT-E131") {
         this
     } else {
-        KaitErrorResponse(KaitError(error.type, error.message, error.retryable, error.code, runId))
+        KaitErrorResponse(error.with(runId = runId))
     }
+
+private val overAWrite = setOf("unknown_outcome", "step_running")
+
+/**
+ * [this] with why and since when the outcome of the write is unknown that [failure] tells of. It names neither the write's
+ * key nor what a failed check said, which are the application's.
+ */
+internal fun KaitErrorResponse.saying(failure: Throwable): KaitErrorResponse {
+    if (error.type !in overAWrite) return this
+    val unknown = (failure as? ExecutionConflictException)?.unknown
+        ?: (failure as? KaitException)?.toolCalls?.firstNotNullOfOrNull { it.unknown }
+        ?: return this
+    val why = when (unknown.why) {
+        UnknownWhy.NoCheck -> "no_check"
+        UnknownWhy.NothingFound -> "nothing_found"
+        is UnknownWhy.CheckFailed -> "check_failed"
+        UnknownWhy.StillRunning -> "still_running"
+    }
+    return KaitErrorResponse(error.with(why = why, since = unknown.since?.toString()))
+}
 
 /**
  * The `Retry-After` seconds of a [status] answer: for a 429 the provider's delay rounded up to whole seconds, none when

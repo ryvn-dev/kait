@@ -42,6 +42,12 @@ class ChatDtoWireFormatTest {
             Json.encodeToString(KaitErrorResponse(KaitError("bad_request", "no", false))),
         )
         assertEquals(
+            """{"error":{"type":"unknown_outcome","message":"m","retryable":false,"code":"KAIT-E126","runId":"r1","why":"no_check","since":"2020-01-05T10:00:00Z"}}""",
+            kaitJson.encodeToString(
+                KaitErrorResponse(KaitError("unknown_outcome", "m", false, "KAIT-E126", "r1", "no_check", "2020-01-05T10:00:00Z")),
+            ),
+        )
+        assertEquals(
             KaitErrorResponse(KaitError("bad_request", "no", false)),
             kaitJson.decodeFromString<KaitErrorResponse>(
                 """{"error":{"type":"bad_request","message":"no","retryable":false}}""",

@@ -90,19 +90,41 @@ public class KaitError internal constructor(
     @ExperimentalKaitApi
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     public val runId: String? = null,
+    /**
+     * Experimental: why it is not known whether a write took effect, for the types `unknown_outcome` and `step_running`:
+     * `no_check`, `nothing_found`, `check_failed` or `still_running`. Absent from the JSON when null. The write's idempotency
+     * key is never in an answer: the server has it.
+     */
+    @ExperimentalKaitApi
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    public val why: String? = null,
+    /** Experimental: when that write began, on the store's time, as an ISO 8601 instant; absent from the JSON when null. */
+    @ExperimentalKaitApi
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    public val since: String? = null,
 ) {
+    internal fun with(
+        message: String = this.message,
+        retryable: Boolean = this.retryable,
+        runId: String? = this.runId,
+        why: String? = this.why,
+        since: String? = this.since,
+    ): KaitError = KaitError(type, message, retryable, code, runId, why, since)
+
     override fun equals(other: Any?): Boolean =
         other is KaitError &&
             type == other.type &&
             message == other.message &&
             retryable == other.retryable &&
             code == other.code &&
-            runId == other.runId
+            runId == other.runId &&
+            why == other.why &&
+            since == other.since
 
-    override fun hashCode(): Int = listOf(type, message, retryable, code, runId).hashCode()
+    override fun hashCode(): Int = listOf(type, message, retryable, code, runId, why, since).hashCode()
 
     override fun toString(): String =
-        "KaitError(type=$type, message=$message, retryable=$retryable, code=$code, runId=$runId)"
+        "KaitError(type=$type, message=$message, retryable=$retryable, code=$code, runId=$runId, why=$why, since=$since)"
 }
 
 /** Structured error body: `{"error":{"type":...,"message":...,"retryable":...}}`. */

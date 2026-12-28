@@ -50,6 +50,8 @@ class ChatDtoValueTest {
                 "retryable" to KaitError("rate_limited", "slow down", false, "KAIT-E301"),
                 "code" to KaitError("rate_limited", "slow down", true, null),
                 "runId" to KaitError("rate_limited", "slow down", true, "KAIT-E301", "run-1"),
+                "why" to KaitError("rate_limited", "slow down", true, "KAIT-E301", why = "no_check"),
+                "since" to KaitError("rate_limited", "slow down", true, "KAIT-E301", since = "2020-01-05T10:00:00Z"),
             ),
         )
         assertValueContract(

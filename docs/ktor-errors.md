@@ -102,6 +102,22 @@ On the run and turn routes that is the run id from the path, and on `/chat/strea
 field is absent before any run exists, on a 404, on a start refused at capacity (KAIT-E131), and on a chat `POST`, whose
 run id the route learns only from a successful answer.
 
+### The `why` and `since` fields
+
+A body of type `unknown_outcome` or `step_running` also says why it is not known whether the write took effect and when it
+began, in two experimental fields. Each is absent when the server does not know it (`UnknownWriteHttpTest`).
+
+| `why` | What it says |
+| --- | --- |
+| `no_check` | the write gave no answer, and nobody asked the other system |
+| `nothing_found` | the other system was asked and knows nothing of it, which does not say that it did not happen |
+| `check_failed` | asking the other system failed |
+| `still_running` | the worker that started the write may still be making it |
+
+`since` is an instant such as `2026-01-05T10:00:00Z`. The body holds no idempotency key and nothing that a failed check
+said. Your own code reads them on the server, from `openWrites` or from the exception
+([Reconciling a started step](durable-steps.md#reconciling-a-started-step)). There is no route that settles a write.
+
 ### Every other code
 
 Every other KAIT code (KAIT-E107, KAIT-E118 to KAIT-E120, KAIT-E122, KAIT-E125, KAIT-E127, KAIT-E132 to KAIT-E135,
