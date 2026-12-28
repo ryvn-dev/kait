@@ -17,7 +17,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | shared |
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, tool search, old tool results, budget, the reason of a limit | `kait-middleware/src/test`, budget files and `LimitReasonTest` in `kait-core` | 280 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 233 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, a start sent again with its key, structured output | `kait-ktor/src/test` | 253 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, a start sent again with its key, structured output | `kait-ktor/src/test` | 256 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions, what a client is sent of a tool's content and the next call read back, the time limits of a call over HTTP | `kait-mcp/src/test` | 117 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts; the search over a model's moves on four small desks; histories and promises kept as files | `kait-test/src/test` | 337 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 253 |
@@ -42,7 +42,7 @@ events, 8 on what a store keeps beside a step's payload, 36 on what a run stores
 writes and steps without an agent, and 7 on a write whose outcome is unknown). The correctness report tool,
 `gradle/correctness-report`, has 52 tests of its own, 18 of them on the documentation checks and 16 on the API text. The
 store contracts in `kait-test/src/main` hold 90, `gradle/release-guard` 16, `gradle/released-version` 5 and
-`preflight/maven-consumer/src/contract` 1. The whole tree outside `proofs/` holds 4605 `@Test` annotations.
+`preflight/maven-consumer/src/contract` 1. The whole tree outside `proofs/` holds 4608 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
