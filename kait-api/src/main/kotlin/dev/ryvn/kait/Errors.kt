@@ -418,7 +418,8 @@ public class AnswerRejectedException(
  *   E250 (a key that cannot name a total).
  * - Tool search: E262 (a `ToolMatcher` that returned a tool it was not given).
  * - Document tools: E280 (an ability asked of kait-rag's `searchTools` that the index does not have).
- * - Tests: E256 (a baseline file of kait-test's `verifyWrites` that this version cannot read).
+ * - Tests: E256 (a baseline file of kait-test's `verifyWrites` that this version cannot read), E258 (a file of promises that
+ *   kait-test cannot read).
  */
 public class KaitConfigurationException(
     override val code: String,
