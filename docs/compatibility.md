@@ -247,7 +247,8 @@ version by itself and needs nothing here.
   [With Maven](#with-maven), at each release: `preflight/maven-project`
   uses neither. That `pom.xml` was run once by hand, on 2026-12-28 with
   Maven 3.10.3 on JDK 21: `mvn test` took 0.3.0-alpha.1 from Maven
-  Central and passed with the program and two tests of the quickstart.
+  Central, compiled the program of the quickstart and passed two of
+  its tests. The program itself was not run.
 - Running with kotlin-stdlib forced down to the declared 2.2.0, below
   what kotlinx-serialization and Ktor declare.
 - Other Gradle versions for consumers, Kotlin Multiplatform, Android.
