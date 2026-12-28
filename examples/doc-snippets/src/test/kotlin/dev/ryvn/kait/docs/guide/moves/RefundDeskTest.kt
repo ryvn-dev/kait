@@ -8,6 +8,7 @@ import dev.ryvn.kait.test.CountingSystem
 import dev.ryvn.kait.test.MoveEvent
 import dev.ryvn.kait.test.searchMoves
 import kotlinx.coroutines.test.runTest
+import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertFailsWith
@@ -63,6 +64,23 @@ class RefundDeskTest {
             seeds = mapOf("order" to listOf("o1"), "amount" to listOf(150)),
             replay = listOf("refund(order=o1, amount=75) > refund(order=o1, amount=75)"),
         ) {
+            request { desk, n -> desk.ask("request-$n", "Please pay back on order o1.") }
+            rule("an order gets no more than 100 back unless a person approved it") {
+                held.filter { it.tool == "refund" && it.approvedBy == null }.sumOf { it.int("amount") } <= 100
+            }
+        }
+        // endregion
+    }
+
+    @Test
+    fun `what is found and what is promised is kept in a folder`() = runTest {
+        // region keep
+        searchMoves(
+            createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+            app = { RefundDesk(model, store, payments(system)) },
+            seeds = mapOf("order" to listOf("o1"), "amount" to listOf(150)),
+        ) {
+            keep(Path.of("src/test/resources/kait/refund-desk")) // commit this folder
             request { desk, n -> desk.ask("request-$n", "Please pay back on order o1.") }
             rule("an order gets no more than 100 back unless a person approved it") {
                 held.filter { it.tool == "refund" && it.approvedBy == null }.sumOf { it.int("amount") } <= 100

@@ -1,0 +1,47 @@
+# The promises of this application. A test compares these lines and never changes them. To accept a change, run the test once with KAIT_VERIFY_ACCEPT set to the reason.
+kait-promises 2
+agent refund-desk  kind  kait.agent-manifest
+agent refund-desk  limit cleanupTimeoutSeconds  10/invocation
+agent refund-desk  limit maxParallelTools  8/reply
+agent refund-desk  limit maxProviderAttempts  64/turn
+agent refund-desk  limit maxReasks  2/turn
+agent refund-desk  limit maxSteps  8/turn
+agent refund-desk  limit maxToolOutputChars  80000/call
+agent refund-desk  limit modelCallTimeoutSeconds  none
+agent refund-desk  limit retries  3/call
+agent refund-desk  limit structuredRepairAttempts  1/invocation
+agent refund-desk  limit throwOnToolError  no
+agent refund-desk  limit timeoutSeconds  120/invocation
+agent refund-desk  limit toolCallTimeoutSeconds  none
+agent refund-desk  limit total:refund#1  100/storedKey
+agent refund-desk  middleware  "RetryMiddleware (kait)"
+agent refund-desk  model name  none
+agent refund-desk  model provider-kind  fake
+agent refund-desk  schema-version  2
+agent refund-desk  store conversation  none
+agent refund-desk  store conversation-versions  none
+agent refund-desk  store execution  InMemoryExecutionStore
+agent refund-desk  store files  InMemoryFileStore
+agent refund-desk  store leases  yes
+agent refund-desk  store records  yes
+agent refund-desk  tool refund  allow  yes
+agent refund-desk  tool refund  approval  conditional
+agent refund-desk  tool refund  approval-approver-rule  yes
+agent refund-desk  tool refund  approval-counts  call
+agent refund-desk  tool refund  approval-editable  no
+agent refund-desk  tool refund  description  "Pays money back on an order"
+agent refund-desk  tool refund  idempotency-key  no
+agent refund-desk  tool refund  origin  kait
+agent refund-desk  tool refund  parallel  no
+agent refund-desk  tool refund  parameter amount  {"type":"integer"}
+agent refund-desk  tool refund  parameter order  {"type":"string"}
+agent refund-desk  tool refund  parameters  {"additionalProperties":false,"required":["order","amount"],"type":"object"}
+agent refund-desk  tool refund  retry-max-attempts  1
+agent refund-desk  tool refund  writes  yes
+fault  lost  searched
+fault  new-request  searched
+fault  restart  searched
+fault  stop  searched
+fault  time-passes  searched
+fault  unsent  searched
+rule  "an order gets no more than 100 back unless a person approved it"  searched

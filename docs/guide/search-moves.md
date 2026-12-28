@@ -48,7 +48,7 @@ These rules hold for every search:
 | [Write the test](#what-you-write) | `model`, `store` and `system` of the `app` block go into your application; `n` of `request` is the number of the request. |
 | [Write a rule](#a-rule) | A sentence and a predicate over `held` and `writes`; `without` leaves events out. |
 | [Read a sequence that was found](#what-it-prints) | Numbered steps: the move, what the application answered, what the outside system holds. |
-| [Keep a sequence as a test](#keep-a-sequence-as-a-test) | Pass the line the report prints as `replay`: it fails while the rule is broken and passes once it holds. |
+| [Keep a sequence as a test](#keep-a-sequence-as-a-test) | `keep(dir)` writes it to a file and plays it first in every run: it fails while the rule is broken and passes once it holds. |
 | [Let time pass](#time-as-a-move) | "Time passes" is a move: past a lease, an approval's expiry, and with `keyLifetime` a key's lifetime. |
 | [Read a search that found nothing](#when-nothing-is-found) | The moves, the events, how many sequences of each length, and what is never tried. |
 | [Know what it does not tell you](#what-it-does-not-tell-you) | Nothing beyond the depth, the seeds and the moves it has. |
@@ -140,7 +140,33 @@ one or differs from it only in its values. After the sequence the report lists w
 
 ## Keep a sequence as a test
 
-A sequence that was found comes with the line to keep it by. Pass it as `replay`, and the search plays that sequence
+One line in the scenario names a folder in your repository, one for each test. Commit the folder:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDeskTest.kt#keep -->
+```kotlin
+searchMoves(
+    createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+    app = { RefundDesk(model, store, payments(system)) },
+    seeds = mapOf("order" to listOf("o1"), "amount" to listOf(150)),
+) {
+    keep(Path.of("src/test/resources/kait/refund-desk")) // commit this folder
+    request { desk, n -> desk.ask("request-$n", "Please pay back on order o1.") }
+    rule("an order gets no more than 100 back unless a person approved it") {
+        held.filter { it.tool == "refund" && it.approvedBy == null }.sumOf { it.int("amount") } <= 100
+    }
+}
+```
+
+It does here what [`keep` does for `verifyWrites`](verify.md#keep-a-found-history-as-a-test):
+
+- **A found sequence** is written to a file in `histories`. Every run plays these files first, and searches after them.
+- **`promises.txt`** has the [settings of the agent](verify.md#keep-what-was-searched-as-a-file), your rules and the events
+  that were tried. The test fails when one of them changes, and a rule that is `without` one more event is a looser
+  promise. `KAIT_VERIFY_ACCEPT` accepts a change, for a looser one with the reason.
+- **Where `CI` is set** nothing is written.
+- **`depth`, `budget`, `seeds` and `withoutTools`** are in no file. A smaller search passes, and its report says how small.
+
+Without a folder, a sequence that was found comes with the line to pass as `replay`. The search then plays that sequence
 and nothing else:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/moves/RefundDeskTest.kt#replay -->
