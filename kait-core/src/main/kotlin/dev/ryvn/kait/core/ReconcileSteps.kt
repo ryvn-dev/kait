@@ -107,6 +107,7 @@ public suspend fun ExecutionStore.reconcileFailed(
 }
 
 /** Checks who settled a step by the rule that [requireNote] has for the [note]. */
+@OptIn(ExperimentalKaitApi::class)
 private fun requireSettler(by: String?, note: String?) {
     require(by == null || by.isNotBlank() && by.length <= ApprovalRecord.MAX_NOTE_LENGTH && by.none { it.isISOControl() }) {
         "by must be text of 1 to ${ApprovalRecord.MAX_NOTE_LENGTH} characters on one line, with no control characters; got " +
