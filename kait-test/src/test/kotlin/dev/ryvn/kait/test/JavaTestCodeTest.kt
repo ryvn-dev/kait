@@ -6,6 +6,7 @@ import java.nio.file.Path
 import javax.tools.ToolProvider
 import kotlin.io.path.writeText
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** What a report asks a test in Java to add is given to the Java compiler as the report prints it. */
@@ -35,6 +36,7 @@ class JavaTestCodeTest {
                             ${JavaTestCode.replay("stop-after@commit#1")}
                             ${JavaTestCode.keyLifetime}
                             ${JavaTestCode.invariant}
+                            ${JavaTestCode.sameAnswer("request", "It said \"no\" to C:\\new for $5.\n\tAsk again.")}
                             .run();
                         VerifyEffects.of(process -> ${JavaTestCode.wrappedCall}).run();
                     }
@@ -49,5 +51,18 @@ class JavaTestCodeTest {
             compiler.getTask(said, manager, null, options, null, manager.getJavaFileObjects(source)).call()
         }
         assertTrue(files, "$said")
+    }
+
+    @Test
+    fun `an answer is printed as each language writes it and a long one by its beginning`() {
+        val said = "It said \"no\" to C:\\new for $5.\n"
+        assertEquals("sameAnswer(\"request\") { _, repeat -> repeat == \"It said \\\"no\\\" to C:\\\\new for \\$5.\\n\" }", KotlinTestCode.sameAnswer("request", said))
+        assertEquals(
+            ".sameAnswer(\"request\", (first, repeat) -> repeat.equals(\"It said \\\"no\\\" to C:\\\\new for $5.\\n\"))",
+            JavaTestCode.sameAnswer("request", said),
+        )
+        val long = "a".repeat(80)
+        assertEquals("sameAnswer(\"request\") { _, repeat -> repeat.startsWith(\"$long\") }", KotlinTestCode.sameAnswer("request", long + "b"))
+        assertEquals(".sameAnswer(\"request\", (first, repeat) -> repeat.startsWith(\"$long\"))", JavaTestCode.sameAnswer("request", long + "b"))
     }
 }

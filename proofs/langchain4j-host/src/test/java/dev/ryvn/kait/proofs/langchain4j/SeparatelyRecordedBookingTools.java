@@ -28,9 +28,7 @@ class SeparatelyRecordedBookingTools {
             "cancel-" + booking, "cancel", booking,
             key -> delete(booking),
             key -> exists(booking) ? null : "Booking " + booking + " is cancelled.");
-        if (outcome instanceof WriteOutcome.Done<String> done) return done.getValue();
-        if (outcome instanceof WriteOutcome.NotDone notDone) return notDone.getForTheModel();
-        return ((WriteOutcome.Unknown) outcome).getForTheModel();
+        return outcome.fold(done -> done.getValue(), notDone -> notDone.getForTheModel(), unknown -> unknown.getForTheModel());
     }
 
     private String delete(String booking) throws SQLException, ToolException {

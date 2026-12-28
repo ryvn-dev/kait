@@ -26,7 +26,20 @@ internal interface TestCode {
 
     /** How to add the replay of [history] to a test that calls [entry]. */
     fun addReplay(history: String, entry: String): String
+
+    /** How to say in the scenario that a caller of [call] who is told [repeat] after a stop is told the same as without one. */
+    fun sameAnswer(call: String, repeat: String): String
 }
+
+/** [text] between double quotes, as both languages write it but for a dollar sign. */
+private fun literal(text: String): String =
+    "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + "\""
+
+/** Whether an answer is [repeat], as the source of a test; of a long one its beginning. */
+private fun condition(repeat: String, equal: (String) -> String): String =
+    if (repeat.length <= LONGEST_LITERAL) equal(literal(repeat)) else "repeat.startsWith(${literal(repeat.take(LONGEST_LITERAL))})"
+
+private const val LONGEST_LITERAL = 80
 
 /** For a test that calls [verifyWrites] or [verifyEffects]. */
 internal object KotlinTestCode : TestCode {
@@ -47,6 +60,9 @@ internal object KotlinTestCode : TestCode {
     override fun replay(history: String): String = "replay = listOf(\"$history\")"
 
     override fun addReplay(history: String, entry: String): String = "Add  ${replay(history)}  to $entry(...)"
+
+    override fun sameAnswer(call: String, repeat: String): String =
+        "sameAnswer(\"$call\") { _, repeat -> ${condition(repeat) { "repeat == $it" }.replace("$", "\\$")} }"
 }
 
 /** For a test that calls [VerifyEffects]. */
@@ -68,4 +84,7 @@ internal object JavaTestCode : TestCode {
     override fun replay(history: String): String = ".replay(\"$history\")"
 
     override fun addReplay(history: String, entry: String): String = "Add  ${replay(history)}  before .run()"
+
+    override fun sameAnswer(call: String, repeat: String): String =
+        ".sameAnswer(\"$call\", (first, repeat) -> ${condition(repeat) { "repeat.equals($it)" }})"
 }

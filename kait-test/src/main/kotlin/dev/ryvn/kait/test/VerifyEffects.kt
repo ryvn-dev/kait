@@ -3,6 +3,7 @@ package dev.ryvn.kait.test
 import dev.ryvn.kait.ExperimentalKaitApi
 import kotlinx.coroutines.runBlocking
 import java.nio.file.Path
+import java.util.function.BiPredicate
 import kotlin.time.Duration
 import kotlin.time.toKotlinDuration
 
@@ -38,8 +39,8 @@ import kotlin.time.toKotlinDuration
  * **What it checks**, besides your own invariants:
  * - one key takes effect once, unless [keyLifetime] says that the outside system drops a repeat;
  * - a call that is made again after its writes took effect does not write again under another key;
- * - the first answer of a call is the one it gives without a stop, when stops are all that went wrong, and a call is not
- *   refused to the end because of one;
+ * - the first answer of a call is the one it gives without a stop, or one that [EffectScenario.sameAnswer] accepts, when stops
+ *   are all that went wrong, and a call is not refused to the end because of one;
  * - a call that is refused to the end, after an answer was lost, took no effect. A call that answers, in whatever words, that
  *   it could not do it, or does not know, breaks no rule then.
  *
@@ -111,6 +112,18 @@ public class EffectScenario<A> internal constructor(code: TestCode) {
     public fun invariant(rule: String, check: suspend HostProcess.(app: A) -> Unit): Unit = parts.invariant(rule, check)
 
     /**
+     * Says when two answers of the call named [call] tell its caller the same. Without it only equal ones do, and a caller who is
+     * told "was already cancelled" after a stop, in place of "is cancelled", is a finding. [same] is asked about answers that are
+     * not equal: `first` is the one without a stop, `repeat` the one after it, both as text; a value that is no string comes
+     * as its `toString()`.
+     *
+     * `sameAnswer("cancel") { _, repeat -> repeat == "Booking b1 was already cancelled." }`
+     *
+     * Accept only what is as true as the first answer: the search finds nothing in an answer that [same] accepts.
+     */
+    public fun sameAnswer(call: String, same: (first: String, repeat: String) -> Boolean): Unit = parts.sameAnswer(call, same)
+
+    /**
      * Keeps the histories this test finds, and which rules and faults it searched, as text files in the folder [dir], such as
      * `Path.of("src/test/resources/kait/bookings")`. Commit the folder, and give each test one of its own. Every run plays the
      * kept histories first and searches after them. It does what [WriteScenario.keep] does, without the settings of an agent.
@@ -172,6 +185,9 @@ public class VerifyEffects<A> private constructor(private val app: App<A>) {
 
     /** See [EffectScenario.invariant]. */
     public fun invariant(rule: String, check: Check<A>): VerifyEffects<A> = apply { scenario.invariant(rule) { check.check(this, it) } }
+
+    /** See [EffectScenario.sameAnswer]: `.sameAnswer("cancel", (first, repeat) -> repeat.equals("Booking b1 was already cancelled."))`. */
+    public fun sameAnswer(call: String, same: BiPredicate<String, String>): VerifyEffects<A> = apply { scenario.sameAnswer(call, same::test) }
 
     /** See [EffectScenario.keep]. */
     public fun keep(dir: Path): VerifyEffects<A> = apply { scenario.keep(dir) }

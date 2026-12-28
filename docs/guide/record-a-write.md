@@ -203,6 +203,10 @@ left started. [Durable steps](../durable-steps.md) has all their rules. On a sto
 Two classes have the same functions for code that blocks. No coroutine and no serializer shows, and your code may throw checked
 exceptions: `SQLException` in a transaction step, any in `RecordedWrites`. The choice is the one at the top of this page.
 
+`outcome.fold(...)` reads what comes back: it takes one function for each case, so none can be forgotten. From Java 21 a `switch`
+over `WriteOutcome.Done<String> done`, `WriteOutcome.NotDone notDone` and `WriteOutcome.Unknown unknown` does the same and needs
+no `default`.
+
 **Your own database:** `TransactionSteps`. The store is in that database:
 
 <!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/write/CreditDeskJavaTest.java#open -->
@@ -230,9 +234,7 @@ class CreditDesk {
                 return "Credited " + cents + " cents.";
             }
         });
-        if (outcome instanceof WriteOutcome.Done<String> done) return done.getValue();
-        if (outcome instanceof WriteOutcome.NotDone notDone) return notDone.getForTheModel();
-        return ((WriteOutcome.Unknown) outcome).getForTheModel();
+        return outcome.fold(done -> done.getValue(), notDone -> notDone.getForTheModel(), unknown -> unknown.getForTheModel());
     }
 }
 ```
@@ -259,16 +261,18 @@ class RefundService {
             "refund-" + order, "refund", cents + " cents",
             key -> payments.refund(order, cents, key), // makes the write
             key -> payments.find(key)); // asks for it later, null when the provider knows none
-        if (outcome instanceof WriteOutcome.Done<String> done) return "Refunded, receipt " + done.getValue() + ".";
-        if (outcome instanceof WriteOutcome.NotDone notDone) return notDone.getForTheModel();
-        return ((WriteOutcome.Unknown) outcome).getForTheModel();
+        return outcome.fold(
+            done -> "Refunded, receipt " + done.getValue() + ".", notDone -> notDone.getForTheModel(), unknown -> unknown.getForTheModel());
     }
 }
 ```
 
 The write comes first and the question second. Your code runs on another thread than the caller's, so an open transaction of the
 caller is not there. When the timeout passes, that thread is interrupted. Answers are strings. `writes.runScope("order-42",
-steps -> ...)` gives the steps of a run, and `writes.finishRun("order-42")` ends it.
+steps -> ...)` gives the steps of a run and throws what your code throws. `writes.finishRun("order-42")` ends the run.
+
+A transaction step inside `runScope` takes a run id of its own, such as `"order-42-credit"`. Under the id of the scope it is
+`NotDone`, and nothing ran.
 
 ## Search it for a history that writes twice
 

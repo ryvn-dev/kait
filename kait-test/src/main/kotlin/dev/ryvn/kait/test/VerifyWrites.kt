@@ -54,8 +54,9 @@ import kotlin.time.Duration
  * - a call does not give the answer it gives when all is done while the end of its write is not stored; an answer given
  *   while a run waits for a person is none, nor is one about another run that the call started and whose writes it made;
  * - a call ends although the outside system never answers;
- * - with [CrashTest.Process.stopping], the first answer of a call is the one it gives without a stop, when stops are all that
- *   went wrong. A call that is still refused after the eight days breaks this too.
+ * - with [CrashTest.Process.stopping], the first answer of a call is the one it gives without a stop, or one that
+ *   [WriteScenario.sameAnswer] accepts, when stops are all that went wrong. A call that is still refused after the eight days
+ *   breaks this too.
  *
  * **What it says.** It throws AssertionError with each broken rule, what to do, and its shortest history as numbered steps.
  * The first line of the message has the first rule, whether it is one of Kait or yours, and the replay.
@@ -208,6 +209,18 @@ public class WriteScenario<A> internal constructor() {
     }
 
     /**
+     * Says when two answers of the call named [call] tell its caller the same. Without it only equal ones do, and a caller who is
+     * told "was already cancelled" after a stop, in place of "is cancelled", is a finding. [same] is asked about answers that are
+     * not equal: `first` is the one without a stop, `repeat` the one after it, both as text; a value that is no string comes
+     * as its `toString()`.
+     *
+     * `sameAnswer("cancel") { _, repeat -> repeat == "Booking b1 was already cancelled." }`
+     *
+     * Accept only what is as true as the first answer: the search finds nothing in an answer that [same] accepts.
+     */
+    public fun sameAnswer(call: String, same: (first: String, repeat: String) -> Boolean): Unit = parts.sameAnswer(call, same)
+
+    /**
      * Keeps what this test finds, and what the application promises, as text files in the folder [dir], such as
      * `Path.of("src/test/resources/kait/payouts")`. Commit the folder, and give each test one of its own. A relative path is
      * taken from the directory the test runs in, with Gradle the project's.
@@ -270,6 +283,7 @@ internal class ScenarioParts<A>(private val entry: String, private val code: Tes
     private var recover: WritePlan.Call<A>? = null
     private var restart: (suspend HostProcess.() -> A)? = null
     private var keep: Path? = null
+    private val sameAnswers = LinkedHashMap<String, (String, String) -> Boolean>()
 
     fun call(name: String, block: suspend HostProcess.(A) -> Any?) {
         require(nameForm.matches(name) && name !in reserved) {
@@ -294,6 +308,11 @@ internal class ScenarioParts<A>(private val entry: String, private val code: Tes
         invariants += WritePlan.Invariant(rule, check)
     }
 
+    fun sameAnswer(call: String, same: (String, String) -> Boolean) {
+        require(call !in sameAnswers) { "sameAnswer(\"$call\") is there twice. Say once which answers of a call are the same." }
+        sameAnswers[call] = same
+    }
+
     fun keep(dir: Path) {
         require(keep == null) { "keep(...) is there twice. Keep the files of one $entry call in one folder." }
         keep = dir
@@ -309,7 +328,11 @@ internal class ScenarioParts<A>(private val entry: String, private val code: Tes
         require(calls.isNotEmpty()) {
             "$entry got no call. Say what a caller does: ${code.firstCall(entry)}."
         }
-        return WritePlan(createStore, app, keyLifetime, calls.toList(), recover, invariants.toList(), repeatable, baseline, keep, restart, code)
+        val names = calls.map { it.name }
+        sameAnswers.keys.firstOrNull { it !in names }?.let {
+            throw IllegalArgumentException("sameAnswer(\"$it\") names no call of this scenario. Its calls are ${names.joinToString { name -> "\"$name\"" }}.")
+        }
+        return WritePlan(createStore, app, keyLifetime, calls.toList(), recover, invariants.toList(), repeatable, baseline, keep, restart, code, sameAnswers.toMap())
     }
 
     private companion object {

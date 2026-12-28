@@ -128,9 +128,7 @@ gets the recorded answer:
 @Tool("Cancels a booking.")
 public String cancel(@P(name = "booking", value = "The id of the booking.") String booking) throws SQLException, InterruptedException {
     var outcome = steps.step("cancel-" + booking, "cancel", booking, connection -> delete(connection, booking));
-    if (outcome instanceof WriteOutcome.Done<String> done) return done.getValue();
-    if (outcome instanceof WriteOutcome.NotDone notDone) return notDone.getForTheModel();
-    return ((WriteOutcome.Unknown) outcome).getForTheModel();
+    return outcome.fold(done -> done.getValue(), notDone -> notDone.getForTheModel(), unknown -> unknown.getForTheModel());
 }
 
 private static String delete(Connection connection, String booking) throws SQLException, ToolException {
@@ -156,7 +154,7 @@ store.createSchemaBlocking();
 
 | | Keep the row | Record it |
 |---|---|---|
-| Lines of the tool, 10 before | 10 | 14 |
+| Lines of the tool, 10 before | 10 | 12 |
 | Kait in the service | no | `kait-store-jdbc` |
 | The database | one more column | the tables of the store, made by `createSchemaBlocking()` at start-up |
 | What it asks of you later | every other query has to leave cancelled bookings out | keep the records as long as the same request can come again; an id that is booked again needs another run id |

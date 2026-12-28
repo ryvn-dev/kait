@@ -86,6 +86,19 @@ class StoppedDesksTest {
     }
 
     @Test
+    fun `verifyWrites takes another answer for the same when the scenario says so`() = runTest {
+        val app: suspend CrashTest.Process.() -> FrankDesk = { FrankDesk(stopping(kept { newDatabase() })) }
+        val report = found(app) { call("cancel") { it.cancel("b1") } }
+        assertFound(report, "stop-after@commit#1")
+        assertContains(report, "say so in the scenario: sameAnswer(\"cancel\") { _, repeat -> repeat == \"Booking b1 was already cancelled.\" }")
+        val pass = search(app) {
+            call("cancel") { it.cancel("b1") }
+            sameAnswer("cancel") { _, repeat -> repeat == "Booking b1 was already cancelled." }
+        }
+        assertContains(pass, "verifyWrites: no counterexample found in ")
+    }
+
+    @Test
     fun `a desk that commits a claim before the work refuses the guest for ever`() = runTest {
         val report = found({ ClaimingDesk(stopping(kept { newDatabase() })) }) { call("cancel") { it.cancel("b1") } }
         assertFound(report, "stop-after@commit#1")

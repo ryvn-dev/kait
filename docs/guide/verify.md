@@ -273,7 +273,7 @@ accepted 2026-12-28 looser  agent payouts  tool pay  approval  always -> conditi
 |---|---|---|
 | An approval, an `allow` rule, an idempotency key, a limit or a restriction that is gone or weaker | looser | a reason |
 | More retries, a new tool that writes, a tool that no longer says that it writes | looser | a reason |
-| A rule, a fault or a kept history that is gone; a write that is now `repeatable` | looser | a reason |
+| A rule, a fault or a kept history that is gone; a write that is now `repeatable`; a call that now has a `sameAnswer` | looser | a reason |
 | The reverse of one of these, for a setting of an agent | tighter | `yes` |
 | Any other setting: a description, a schema, the model, the order of the middleware | other | `yes` |
 | A rule, a fault or a kept history that is new | no failure; the report names it | `yes` adds the line |
@@ -550,8 +550,22 @@ answer and asks again; two callers at once. Not rebuilt by app { }: static field
 ```
 
 An answer that is another one in each run, such as one with a time in it, is not compared, and that line names the call.
-When another answer says the same to the caller, such as "was cancelled before", let the call return what both have in
-common.
+
+**Another answer that is as true.** A desk may tell a guest who asks again "Booking b1 was already cancelled." The search
+cannot know that this is true, so it reports it, and the finding ends with the line that accepts it. Put that line into the
+scenario only when both answers are true:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/BookingDeskTest.kt#same-answer -->
+```kotlin
+verifyEffects(app = { FrankDesk(stopping(kept { newDatabase() })) }) {
+    call("cancel") { it.cancel("b1") }
+    sameAnswer("cancel") { _, repeat -> repeat == "Booking b1 was already cancelled." }
+}
+```
+
+It gets the answer without a stop and the one after it, when they are not equal. Name the answer you accept: `{ _, _ -> true }`
+also accepts "there is no booking b1". A call that is refused to the end, and a write made twice, stay findings. A pass says
+which calls got another answer that you accepted.
 
 `verifyWrites` takes `stopping(...)` in its app block too, for an application with an agent on a store of Kait and a
 database of its own.
@@ -602,6 +616,16 @@ class RefundDeskTest {
 }
 ```
 
+The block in this test stands in for the provider, so a real client that the service gets is not wrapped, and the search
+sees nothing of what it sends. Wrap the client you hand the service, behind the interface it takes; it is then called in every
+history, so point it at a test system:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/RefundDeskTest.kt#real-client -->
+```kotlin
+val client = PaymentClient("https://sandbox.payments.example")
+val payments = Payments { order, cents, key -> system.actBlocking(key) { client.refund(order, cents, key) } }
+```
+
 The search now stops the process before and after the wrapped call too, and lets the call take effect while its caller
 gets an `IOException` in place of the answer. Without `keyLifetime` every call counts, and it finds the stop between the
 refund and the row that notes it:
@@ -640,9 +664,10 @@ void aGuestWhoCancelsIsToldSoWhereverTheDeskStops() {
 }
 ```
 
-`restart`, `invariant`, `recover`, `keep`, `keyLifetime`, `replay` and `budget` are methods of it as well. A call without an
-answer returns `null`. `process.getSystem().actBlocking("refund o1 50", () -> payments.refund("o1", 50))` wraps a call that
-leaves the database. The report is the same, and what it asks you to add is Java, such as `.replay("stop-after@commit#1")`.
+`restart`, `invariant`, `recover`, `sameAnswer`, `keep`, `keyLifetime`, `replay` and `budget` are methods of it as well.
+A call without an answer returns `null`.
+`process.getSystem().actBlocking("refund o1 50", () -> payments.refund("o1", 50))` wraps a call that leaves the
+database. The report is the same, and what it asks you to add is Java, such as `.replay("stop-after@commit#1")`.
 
 ### When it cannot search
 
@@ -654,6 +679,9 @@ The test fails with `verifyEffects cannot search: ...` when a pass would say not
 | the database that `stopping(...)` gave saw no commit | The service uses another `DataSource`. Give it what `stopping(...)` returns, in a framework in place of the `DataSource` bean. |
 | the service does not start again after a stop | Build the service inside `app { }`, or say in `restart { }` how it starts again. |
 | after a stop the application still uses the database of the process that stopped | Call `stopping(...)` in each of `app { }` and `restart { }`, and build on its result all that uses the database. |
+
+An `OutOfMemoryError`, a `LinkageError` and any other error after which the JVM may not go on end the test as they are. Every
+other error that a call throws, such as that of `TODO()`, counts as an exception does.
 
 ## Adopting it in an existing application
 

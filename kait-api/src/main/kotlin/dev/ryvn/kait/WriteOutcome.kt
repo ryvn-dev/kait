@@ -1,6 +1,7 @@
 package dev.ryvn.kait
 
 import java.time.Instant
+import java.util.function.Function
 
 /**
  * Experimental: what one recorded write came to, as a value rather than an exception, so that the text for a model or a
@@ -9,6 +10,25 @@ import java.time.Instant
  */
 @ExperimentalKaitApi
 public sealed interface WriteOutcome<out T> {
+    /**
+     * Experimental: reads the outcome in Java, with a function for each case, and returns what the one that fits returns:
+     *
+     * ```java
+     * return outcome.fold(done -> done.getValue(), notDone -> notDone.getForTheModel(), unknown -> unknown.getForTheModel());
+     * ```
+     *
+     * From Java 21 a `switch` over the three cases does the same and needs no `default`. From Kotlin, use `when`.
+     */
+    public fun <R> fold(
+        done: Function<in Done<T>, out R>,
+        notDone: Function<in NotDone, out R>,
+        unknown: Function<in Unknown, out R>,
+    ): R = when (this) {
+        is Done -> done.apply(this)
+        is NotDone -> notDone.apply(this)
+        is Unknown -> unknown.apply(this)
+    }
+
     /** The write took effect, and the store holds its answer: a later call with the same ids gets it without writing. */
     @ExperimentalKaitApi
     public class Done<out T>(

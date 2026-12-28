@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.io.InputStream
@@ -32,7 +33,7 @@ import javax.sql.DataSource
  * stay readable. A row the codec cannot read fails the read with an [IOException] whose cause is KAIT-E259.
  */
 @ExperimentalKaitApi
-public class JdbcFileStore(
+public class JdbcFileStore @JvmOverloads public constructor(
     private val dataSource: DataSource,
     /** SQL dialect of the database behind the data source. */
     public val dialect: JdbcDialect,
@@ -45,6 +46,7 @@ public class JdbcFileStore(
 ) : FileStore {
 
     /** A store that writes files as they are; pass `codec` to have them encrypted. */
+    @JvmOverloads
     public constructor(
         dataSource: DataSource,
         dialect: JdbcDialect,
@@ -96,6 +98,10 @@ public class JdbcFileStore(
             }
         }
     }
+
+    /** [createSchema] for Java and for other code that blocks: the thread that calls waits until the tables are there. */
+    @Throws(SQLException::class, InterruptedException::class)
+    public fun createSchemaBlocking(): Unit = runBlocking { createSchema() }
 
     override suspend fun save(runId: String, file: FileContentPart, content: () -> InputStream) {
         val job = currentCoroutineContext().job

@@ -8,6 +8,7 @@ import dev.ryvn.kait.Message
 import dev.ryvn.kait.VersionedConversation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.sql.Connection
 import java.sql.SQLException
@@ -35,7 +36,7 @@ public enum class JdbcDialect {
  * With a `codec` ([StoredContentCodec]) the messages go through it, to be encrypted say; conversation ids stay readable.
  */
 @ExperimentalKaitApi
-public class JdbcConversationStore(
+public class JdbcConversationStore @JvmOverloads public constructor(
     private val dataSource: DataSource,
     /** SQL dialect of the database behind the data source. */
     public val dialect: JdbcDialect,
@@ -52,6 +53,7 @@ public class JdbcConversationStore(
 ) : ConversationStore {
 
     /** A store that writes messages as they are; pass `codec` to have them encrypted. */
+    @JvmOverloads
     public constructor(
         dataSource: DataSource,
         dialect: JdbcDialect,
@@ -61,6 +63,7 @@ public class JdbcConversationStore(
     ) : this(dataSource, dialect, tableName, dispatcher, maxMessages, null)
 
     /** A store that keeps every message; pass `maxMessages` to bound the row each save rewrites. */
+    @JvmOverloads
     public constructor(
         dataSource: DataSource,
         dialect: JdbcDialect,
@@ -244,6 +247,18 @@ public class JdbcConversationStore(
             }
         }
     }
+
+    /** [createSchema] for Java and for other code that blocks: the thread that calls waits until the tables are there. */
+    @Throws(SQLException::class, InterruptedException::class)
+    public fun createSchemaBlocking(): Unit = runBlocking { createSchema() }
+
+    /** [migrateSchema] for Java and for other code that blocks: the thread that calls waits until the tables are moved. */
+    @Throws(SQLException::class, InterruptedException::class)
+    public fun migrateSchemaBlocking(): Unit = runBlocking { migrateSchema() }
+
+    /** [deleteConversation] for Java and for other code that blocks: the thread that calls waits until the messages are gone. */
+    @Throws(SQLException::class, InterruptedException::class)
+    public fun deleteConversationBlocking(conversationId: String): Unit = runBlocking { deleteConversation(conversationId) }
 
     override suspend fun load(conversationId: String): VersionedConversation = withContext(dispatcher) {
         val stored = transactions.run { connection ->

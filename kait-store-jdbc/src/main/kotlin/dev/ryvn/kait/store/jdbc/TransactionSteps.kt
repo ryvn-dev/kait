@@ -8,6 +8,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializerOrNull
 import java.sql.Connection
 import java.sql.SQLException
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * Experimental: [transactionStep] and [transactionStepIn] on [store] for Java and for other code that blocks. From Kotlin, call
@@ -59,7 +60,9 @@ public class TransactionSteps(private val store: JdbcExecutionStore) {
     @Throws(SQLException::class, InterruptedException::class)
     public fun <T : Any> step(runId: String, id: String, boundTo: String, type: Class<T>, change: Change<T>): WriteOutcome<T> {
         val serializer = serializerOf(type)
-        return runBlocking { store.transactionStep(runId, id, boundTo, serializer, answering(id, change)) }
+        return runBlocking(leaseOnThread.get() ?: EmptyCoroutineContext) {
+            store.transactionStep(runId, id, boundTo, serializer, answering(id, change))
+        }
     }
 
     /**

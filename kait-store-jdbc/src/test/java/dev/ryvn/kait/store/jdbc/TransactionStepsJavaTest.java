@@ -9,11 +9,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.ryvn.kait.KaitConfigurationException;
 import dev.ryvn.kait.ToolException;
 import dev.ryvn.kait.WriteOutcome;
+import dev.ryvn.kait.core.RecordedWrites;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -174,6 +177,31 @@ class TransactionStepsJavaTest {
             assertEquals("KAIT-E257", autoCommit.getCode());
         }
         assertEquals(2, bookings());
+    }
+
+    @Test
+    void aStepUnderTheRunIdOfTheScopeAroundItIsRefusedAndSaysSo() throws Exception {
+        var store = new JdbcExecutionStore(database, JdbcDialect.Sqlite);
+        var writes = new RecordedWrites(store);
+        var inScope = new TransactionSteps(store);
+        List<WriteOutcome<String>> outcomes = new ArrayList<>();
+        writes.runScope("cancel-b1", scope -> outcomes.add(inScope.step("cancel-b1", "cancel", "b1", open -> delete(open, "b1"))));
+        writes.runScope("cancel-b1", scope -> {
+            try (var connection = database.getConnection()) {
+                connection.setAutoCommit(false);
+                outcomes.add(inScope.stepIn(connection, "cancel-b1", "cancel", "b1", open -> delete(open, "b1")));
+                connection.rollback();
+            }
+            return null;
+        });
+        for (var outcome : outcomes) {
+            var refused = assertInstanceOf(WriteOutcome.NotDone.class, outcome);
+            assertTrue(refused.getReason().startsWith("Run 'cancel-b1' is open around this call"), refused.getReason());
+        }
+        assertEquals(2, outcomes.size());
+        assertEquals(2, bookings());
+        assertEquals("b1 is cancelled", writes.runScope("order-1", scope -> done(cancel("b1"), false)));
+        assertEquals("b1 is cancelled", done(cancel("b1"), true));
     }
 
     @Test

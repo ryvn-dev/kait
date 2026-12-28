@@ -355,14 +355,22 @@ abstract class TransactionStepTest : TransactionStepFixture() {
         assertEquals(1L, assertDone(store.recordedWrite<Long>("r1", "debit", "1 cents") { error("made again") }, repeated = true))
     }
 
-    @Test
-    fun aRunThisCallHoldsAlreadyIsRefused(): Unit = runBlocking {
+    @TestFactory
+    fun aRunThisCallHoldsAlreadyIsRefused(): List<DynamicTest> = eachForm { form ->
         val store = store()
-        store.withRunLease("r1") {
-            val outcome = store.transactionStep<Long>("r1", "debit", "1 cents") { error("ran") }
-            assertContains(assertIs<WriteOutcome.NotDone>(outcome).reason, "is open around this call")
-            assertDone(store.transactionStep("r2", "debit", "1 cents") { debit(it, "r2") }, repeated = false)
+        suspend fun step(runId: String, block: (Connection) -> Long) = when (form) {
+            Form.KaitCommits -> store.transactionStep(runId, "debit", "1 cents", block)
+            Form.CallerCommits -> transaction { store.transactionStepIn(it, runId, "debit", "1 cents", block) }
         }
+        store.withRunLease("r1") {
+            store.withRunLease("other") {
+                val outcome = step("r1") { error("ran") }
+                assertContains(assertIs<WriteOutcome.NotDone>(outcome).reason, "is open around this call")
+                assertDone(step("r2") { debit(it, "r2") }, repeated = false)
+            }
+        }
+        assertNull(leaseOnThread.get())
+        assertDone(step("r1") { debit(it, "r1") }, repeated = false)
     }
 
     /** Nobody can take the lease while the transaction is open, so a block that outlasts it loses nothing. */

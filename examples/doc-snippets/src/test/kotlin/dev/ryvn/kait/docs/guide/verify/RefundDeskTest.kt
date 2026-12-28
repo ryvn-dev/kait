@@ -39,6 +39,36 @@ class RefundDeskTest {
 }
 // endregion
 
+/** A client of the provider, as an application makes it. This one sends nothing. */
+class PaymentClient(private val address: String) {
+    fun refund(order: String, cents: Int, key: String): String = "$address: receipt for $cents cents of $order under $key"
+}
+
+/** The desk with a client in place of the double: only a wrapped one is a point to stop at. */
+class RefundDeskWithAClientTest {
+    @Test
+    fun `a client is searched when it is wrapped and unseen when it is not`() = runTest {
+        val wrapped = assertFailsWith<AssertionError> {
+            verifyEffects(app = {
+                // region real-client
+                val client = PaymentClient("https://sandbox.payments.example")
+                val payments = Payments { order, cents, key -> system.actBlocking(key) { client.refund(order, cents, key) } }
+                // endregion
+                RefundDesk(stopping(kept { newDatabase() }), payments)
+            }) { call("refund") { it.refund("o1", cents = 5000) } }
+        }.message.orEmpty()
+        assertContains(wrapped, "The history, stop-after@act#1:")
+        verifyEffects(app = { RefundDesk(stopping(kept { newDatabase() }), PaymentClient("https://sandbox.payments.example")::refund) }) {
+            call("refund") { it.refund("o1", cents = 5000) }
+        }
+    }
+
+    private fun newDatabase(): DataSource = SQLiteDataSource().apply {
+        url = "jdbc:sqlite:${File.createTempFile("refunds", ".db").apply { deleteOnExit() }}"
+        connection.use { it.createStatement().use { row -> row.executeUpdate("CREATE TABLE refunds (order_id TEXT, receipt TEXT)") } }
+    }
+}
+
 /** The history of the guide: the same desk with a provider that drops no repeated key. */
 class RefundDeskReportTest {
     @Test

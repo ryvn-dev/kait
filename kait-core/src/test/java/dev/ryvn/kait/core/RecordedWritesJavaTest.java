@@ -47,9 +47,8 @@ class RecordedWritesJavaTest {
 
     /** What an application makes of an outcome. */
     private static String said(WriteOutcome<String> outcome) {
-        if (outcome instanceof WriteOutcome.Done<String> done) return done.getValue() + (done.getRepeated() ? " (again)" : "");
-        if (outcome instanceof WriteOutcome.NotDone notDone) return notDone.getForTheModel();
-        return ((WriteOutcome.Unknown) outcome).getForTheModel();
+        return outcome.fold(
+            done -> done.getValue() + (done.getRepeated() ? " (again)" : ""), WriteOutcome.NotDone::getForTheModel, WriteOutcome.Unknown::getForTheModel);
     }
 
     @Test
@@ -116,6 +115,34 @@ class RecordedWritesJavaTest {
         assertEquals("order-42 charged 3 shipped", writes.runScope("order-42", order, Duration.ofSeconds(30)));
         writes.finishRun("order-42");
         assertEquals(List.of("charge", "rate", "ship"), ran);
+    }
+
+    @Test
+    void whatTheCodeOfAScopeThrowsIsCaughtByItsClass() throws Exception {
+        try {
+            writes.runScope("order-42", steps -> {
+                throw new IOException("The warehouse is down.");
+            });
+            throw new AssertionError("no exception came");
+        } catch (IOException failure) {
+            assertEquals("The warehouse is down.", failure.getMessage());
+        }
+        String said = writes.runScope("order-42", steps -> {
+            try {
+                return steps.readStep("rate", 1, "42", () -> { throw new IOException("No rate."); });
+            } catch (IOException failure) {
+                return failure.getMessage();
+            }
+        }, Duration.ofSeconds(30));
+        assertEquals("No rate.", said);
+        String refused = writes.runScope("order-42", steps -> {
+            try {
+                return steps.durableStep("ship", 1, "42", () -> { throw new ToolException("ship", "The parcel is too heavy."); });
+            } catch (ToolException failure) {
+                return failure.getMessage();
+            }
+        });
+        assertEquals("KAIT-E104: The parcel is too heavy.", refused);
     }
 
     @Test
