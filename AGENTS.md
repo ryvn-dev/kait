@@ -314,6 +314,9 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   the experimental `toolSearchMiddleware { addAll(tools) }` (the model
   finds those tools with `search_tools` instead of reading all of them
   in every call; docs/guide/tool-search.md),
+  the experimental `oldToolResultsMiddleware(keepExchanges) { readTool... }`
+  (one line in place of those tools' older results, in the request only;
+  a write tool is refused; docs/guide/old-tool-results.md),
   `listenerMiddleware(AgentListener)` (observes only), and
   `summarizationMiddleware(model, triggerTokens)` (explicit model;
   no second compaction in a run while still over the trigger; its

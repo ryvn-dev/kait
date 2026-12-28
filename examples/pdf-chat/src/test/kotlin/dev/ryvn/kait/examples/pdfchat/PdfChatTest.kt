@@ -149,7 +149,8 @@ class PdfChatTest {
 
         val results = model.requests.last().messages.filterIsInstance<Message.ToolOutput>()
         assertEquals(2, results.size)
-        assertFalse(results.any { "merger" in it.text || "900" in it.text })
+        // Each result starts with a random hex number, which can hold "900" but no space.
+        assertFalse(results.any { "merger" in it.text || "900 euros" in it.text })
     }
 
     @Test

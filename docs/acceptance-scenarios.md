@@ -121,7 +121,7 @@ shows today; a test with a fake stands in where a gate has no daemon or no model
 | | Scenario | Tests | State today |
 |---|---|---|---|
 | A | A user uploads a workbook; it is stored; the assistant answers questions with read-only SQL it writes, and returns a chart drawn by code it writes. A restart loses nothing that was reported done. | `SheetChatTest`, `SheetChatRestartTest` (`examples/sheet-chat`), `SheetChartTest` (kait-tools-code) | Passes with a scripted model. The chart step runs against a fake `docker` command; `DockerSheetChartTest` draws a real chart and no gate runs it. |
-| B | A user uploads a PDF of 400 pages and asks 30 questions in one conversation; every answer names the page it came from. | `PdfChatTest`, `LongPdfChatTest` (`examples/pdf-chat`) | Passes with a scripted model. The example keeps the last 20 messages of a conversation, so the model request stops growing at turn 6. |
+| B | A user uploads a PDF of 400 pages and asks 30 questions in one conversation; every answer names the page it came from. | `PdfChatTest`, `LongPdfChatTest` (`examples/pdf-chat`) | Passes with a scripted model. A model request carries the search results of the last 6 questions, and one line for each older one. |
 
 ### Scenario A
 

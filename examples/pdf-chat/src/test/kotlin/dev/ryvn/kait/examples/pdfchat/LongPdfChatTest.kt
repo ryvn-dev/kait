@@ -100,8 +100,8 @@ class LongPdfChatTest {
 
     @Test
     fun `the thirtieth question on a file of 400 pages`() = runBlocking<Unit> {
-        var firstCitation = ""
-        val model = model { firstCitation }
+        var tenthCitation = ""
+        val model = model { tenthCitation }
         val chat = PdfChat(model)
         val file = longPdf()
 
@@ -126,23 +126,28 @@ class LongPdfChatTest {
             assertEquals(listOf("manual.pdf, page ${pages[at]}"), answer.sources.map { "${it.documentId}, ${it.locator}" }, "question ${at + 1}")
         }
 
-        // What bounds the request: the example's checkpointer keeps the last 20 messages, which is five earlier turns of four
-        // messages, so a request holds at most 6 search results of at most 8,000 characters (searchTools' maxChars).
-        // The bound is those plus 12,000 for the prompt, the tools, the schema, the questions and the answers.
-        assertEquals(6, closing.last().messages.filterIsInstance<Message.ToolOutput>().size)
-        assertTrue(sizes.max() < REQUEST_BOUND, "the largest request has ${sizes.max()} characters")
-        assertTrue(sizes[29] - sizes[5] < 2_000, "requests 6 to 30 grew: ${sizes.subList(5, 30)}")
+        // What bounds the request: it holds the search results of its last 6 questions, at most 8,000 characters each
+        // (searchTools' maxChars), and one line for each older one. The bound is those plus 12,000 for the prompt, the tools,
+        // the schema and the first questions and answers, and 1,000 for every question more.
+        assertEquals(List(30) { minOf(it + 1, 6) }, closing.map { request -> request.results().count { !it.leftOut() } })
+        assertEquals(20, closing.last().results().count { it.leftOut() }, "the checkpointer keeps 100 messages, which is 25 earlier questions")
+        sizes.forEachIndexed { at, size -> assertTrue(size < REQUEST_BOUND + 1_000 * maxOf(at - 5, 0), "request ${at + 1} has $size characters") }
 
-        // The first turn's search result has left the conversation, and no tool returned its page in this run.
-        val firstResult = closing.first().messages.filterIsInstance<Message.ToolOutput>().single().text
-        firstCitation = """{"passageId":"${answers.first().sources.single().passageId}","locator":"page ${pages.first()}"}"""
-        val refused = assertFailsWith<IllegalStateException> { chat.ask("Again: what is the service code of ${unit(pages.first())}?", ann, "chat-1") }
-        assertContains(refused.message!!, "page ${pages.first()}")
+        // The model still reads what it answered to question 10, but no tool returned that page in this run.
+        val tenth = closing[9].results().last().text
+        tenthCitation = """{"passageId":"${answers[9].sources.single().passageId}","locator":"page ${pages[9]}"}"""
+        val refused = assertFailsWith<IllegalStateException> { chat.ask("Again: what is the service code of ${unit(pages[9])}?", ann, "chat-1") }
+        assertContains(refused.message!!, "page ${pages[9]}")
         val again = model.requests.last()
         assertContains(again.question(), "Again")
-        assertEquals(5, again.messages.filterIsInstance<Message.ToolOutput>().size)
-        assertTrue(again.messages.none { it is Message.ToolOutput && it.text == firstResult }, "the first search result is still sent")
+        assertEquals(5, again.results().count { !it.leftOut() })
+        assertTrue(again.messages.any { it is Message.User && unit(pages[9]) in it.text && "Again" !in it.text }, "question 10 is no longer sent")
+        assertTrue(again.results().none { it.text == tenth }, "the search result of question 10 is still sent")
     }
+
+    private fun ModelRequest.results() = messages.filterIsInstance<Message.ToolOutput>()
+
+    private fun Message.ToolOutput.leftOut() = "no longer shown" in text
 
     private fun Message.ToolOutput.json() = Json.parseToJsonElement(text).jsonObject
 

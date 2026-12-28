@@ -28,17 +28,16 @@ these three about a file of 400 pages, and each answer cites its pages:
 `LongPdfChatTest` builds a file of 400 pages, each with one fact of its own, and asks 30 questions in one conversation,
 each about another page. Every answer names its page.
 
-Each turn's search result stays in the conversation, so every later request carries it again. The example bounds that
-with `InMemoryCheckpointer(maxMessages = 20)`: a request carries the search results of the five turns before it, each at
-most 8,000 characters, and stops growing at turn 6.
+The conversation keeps each search result, and without a bound every later request would carry them all again. The
+example puts its tools in `oldToolResultsMiddleware(keepExchanges = 6)`: a request carries the search results of the
+current question and the five before it, each at most 8,000 characters, and one line in place of each older one. The
+questions and answers stay, so from turn 7 on a request grows by a few hundred characters a turn.
 
-> **Warning:** The cost is that the model reads nothing of a turn older than those five, its question and its answer
-> included, and the stored conversation no longer holds it. An answer that cites a page from a search result that has
-> left the conversation is refused, as any page is that no search of the current turn returned.
+> **Warning:** The model can still read an old answer, but not the page it came from. An answer that cites a page from an
+> earlier question is refused, as any page is that no search of the current turn returned: the model has to search again.
 
-A store that keeps every message, as `JdbcConversationStore` does by default, sets no such bound: pass its
-`maxMessages`. To keep a summary of the older turns instead, at the price of a model call, add
-`summarizationMiddleware` ([Long conversations](../../docs/production.md#long-conversations)).
+The number of stored messages is bounded by the checkpointer, 100 in memory by default. What the middleware does and what
+it costs: [Old tool results](../../docs/guide/old-tool-results.md).
 
 The rules, the limits and what the text of a PDF can look like: [`kait-rag-pdf`](../../kait-rag-pdf/README.md). It and
 `kait-rag` are experimental, and on Maven Central from 0.3.0-alpha.1.

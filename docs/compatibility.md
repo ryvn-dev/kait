@@ -327,6 +327,7 @@ the limit on one tool (`toolCallLimitMiddleware(tool, maxToolCalls)`)
 and the reason of a limit (`because` of it and of `budgetMiddleware`,
 `BudgetExceededException.withReason`);
 tool search (`toolSearchMiddleware`, `ToolMatcher`);
+one line in place of old tool results (`oldToolResultsMiddleware`);
 the limits over every run (`limitTotal`, `ToolLimit`, `LimitClaim`,
 `LimitTotal`, `Tool.limits`, the `writeTool` overloads with `limits`,
 `Agent.limitClaims`, `budgetMiddleware(maxTokens, key)`,

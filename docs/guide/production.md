@@ -126,6 +126,8 @@ None of these is on unless you add it.
 - To know what a stopped run did, call `store.runRecord(runId)` (experimental) for a turn or run scope over an execution
   store. It says which writes may have taken effect and what to do next
   ([what happened to a run](../durable-steps.md#what-happened-to-this-run)).
+- When old tool results make up most of a conversation, add `oldToolResultsMiddleware` (experimental): the model reads one
+  line in place of each ([Old tool results](old-tool-results.md)).
 - When conversations get long, add `summarizationMiddleware`. It replaces older history with one summary from a model you
   pass ([rules](../production.md#long-conversations)).
 - For anything else at every step, use `beforeAgent`, `beforeModel`, `wrapModelCall`, `wrapToolCall`, `afterModel`,
