@@ -3,6 +3,8 @@
 package dev.ryvn.kait.ktor
 
 import dev.ryvn.kait.Agent
+import dev.ryvn.kait.ExecutionConflictException
+import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.FinishReason
@@ -11,6 +13,7 @@ import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.RateLimitException
+import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolDecision
@@ -145,7 +148,7 @@ abstract class IdempotencyKeyRoutes {
     }
 
     /** [store] whose records of keys call [before] with their id first. */
-    private fun recording(store: ExecutionStore, before: suspend (String) -> Unit): ExecutionStore = object : ExecutionStore by store {
+    private fun recording(store: JdbcExecutionStore, before: suspend (String) -> Unit): ExecutionStore = object : RunLeases by store {
         override suspend fun saveRun(runId: String, status: RunStatus, state: JsonElement, expectedVersion: Long): Long {
             before(runId)
             return store.saveRun(runId, status, state, expectedVersion)
@@ -265,16 +268,71 @@ abstract class IdempotencyKeyRoutes {
 
         val answers = coroutineScope { List(6) { async { client.send(if (it % 2 == 0) "/a/t1" else "/b/t1") } }.awaitAll() }
 
-        assertEquals(1, modelCalls.get())
+        val bodies = answers.map { "${it.status.value} ${it.bodyAsText()}" }
+        assertEquals(1, modelCalls.get(), bodies.toString())
         val answer = client.send("/a/t1").bodyAsText()
-        assertTrue(answers.any { it.status == HttpStatusCode.OK })
+        assertTrue(answers.any { it.status == HttpStatusCode.OK }, bodies.toString())
         for (each in answers) {
             if (each.status == HttpStatusCode.OK) {
                 assertEquals(answer, each.bodyAsText())
             } else {
-                assertEquals("turn_running", each.error().text("type"))
+                assertEquals("turn_running", each.error().text("type"), bodies.toString())
             }
         }
+    }
+
+    @Test
+    fun `equal requests between the end of the turn and the save of its answer are turn_running, never run_finished`() = testApplication {
+        val (first, meanwhile) = whileTheAnswerIsSaved { client.send("/turns/t1") }
+
+        assertStillAtWork(meanwhile)
+        val again = client.send("/turns/t1")
+        assertEquals(first.bodyAsText() to "true", again.bodyAsText() to again.replayed)
+        assertEquals(1, modelCalls.get())
+    }
+
+    @Test
+    fun `equal requests while a resume request saves the answer are turn_running, never run_finished`() = testApplication {
+        val (resumed, meanwhile) = whileTheAnswerIsSaved("Book") {
+            approve(client, client.send("/turns/t1", message = "Book"))
+            client.send("/turns/t1/resume", key = null)
+        }
+
+        assertStillAtWork(meanwhile)
+        val again = client.send("/turns/t1", message = "Book")
+        assertEquals(resumed.bodyAsText() to "true", again.bodyAsText() to again.replayed)
+        assertEquals(listOf("Oslo"), booked)
+    }
+
+    /** What [run] answers, and what the start request with [message] gets, as JSON and as a stream, while [run] saves its answer. */
+    private suspend fun ApplicationTestBuilder.whileTheAnswerIsSaved(
+        message: String = "Hello",
+        run: suspend () -> HttpResponse,
+    ): Pair<HttpResponse, List<HttpResponse>> {
+        val saving = CompletableDeferred<Unit>()
+        val asked = CompletableDeferred<Unit>()
+        beforeRecord = { id ->
+            if (id.startsWith("kait-idempotency-answer:")) {
+                saving.complete(Unit)
+                asked.await()
+            }
+        }
+        serve()
+        return coroutineScope {
+            val first = async { run() }
+            saving.await()
+            val meanwhile = listOf("/turns/t1", "/turns/t1/stream").map { client.send(it, message = message) }
+            asked.complete(Unit)
+            first.await() to meanwhile
+        }
+    }
+
+    private suspend fun assertStillAtWork(answers: List<HttpResponse>) {
+        val (json, stream) = answers
+        assertEquals(HttpStatusCode.Conflict to "turn_running", json.status to json.error().text("type"), json.bodyAsText())
+        assertTrue(json.error().getValue("retryable").jsonPrimitive.boolean)
+        assertTrue(json.headers[HttpHeaders.RetryAfter]!!.toInt() in 1..30, json.headers.toString())
+        assertContains(stream.bodyAsText(), "event: error\ndata: {\"error\":{\"type\":\"turn_running\"")
     }
 
     @Test
@@ -329,6 +387,23 @@ abstract class IdempotencyKeyRoutes {
         assertEquals("1: Hello", first.json().text("text"))
         assertEquals("run_finished", again.error().text("type"))
         assertEquals(1, modelCalls.get())
+    }
+
+    @Test
+    fun `a key that a busy database did not take is 409 turn_running, to be sent again, and runs nothing`() = testApplication {
+        val busy = AtomicInteger(1)
+        beforeRecord = { id ->
+            if (id.startsWith("kait-idempotency-key:") && busy.getAndDecrement() > 0) {
+                throw ExecutionConflictException(id, ExecutionConflictReason.StaleVersion)
+            }
+        }
+        serve()
+
+        val refused = client.send("/turns/t1")
+
+        assertEquals(HttpStatusCode.Conflict to "turn_running", refused.status to refused.error().text("type"), refused.bodyAsText())
+        assertTrue(refused.error().getValue("retryable").jsonPrimitive.boolean)
+        assertEquals("1: Hello", client.send("/turns/t1").json().text("text"))
     }
 
     @Test
@@ -669,12 +744,12 @@ class IdempotencyKeyHeaderTest {
     fun `keys for an agent whose store cannot tell a turn at work are refused when the route is registered`() {
         val leases = InMemoryExecutionStore()
         val noLeases = object : ExecutionStore by leases {}
-        for (store in listOf(null, noLeases)) {
+        for ((store, keys) in listOf(null to leases, noLeases to leases, leases to noLeases)) {
             val refused = assertFailsWith<KaitConfigurationException> {
                 testApplication {
                     application {
                         install(Kait) { principalId = { "alice" } }
-                        routing { kaitTurns(plain(store, AtomicInteger()), context = { }, idempotencyKeys = leases) }
+                        routing { kaitTurns(plain(store, AtomicInteger()), context = { }, idempotencyKeys = keys) }
                     }
                     startApplication()
                 }

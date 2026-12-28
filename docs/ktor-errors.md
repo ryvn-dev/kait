@@ -253,7 +253,7 @@ header. No answer below starts a second turn (`SqliteIdempotencyKeyRoutesTest`, 
 | The turn of the first request | The same request again gets |
 | --- | --- |
 | Completed, was stopped for good, or failed for good | The status and body it ended with, and the header `Idempotent-Replayed: true` |
-| Is at work in another request | 409 `turn_running` with `Retry-After` |
+| Is at work in another request, up to the save of its answer | 409 `turn_running` with `Retry-After` |
 | Waits for an approval | 200 with the approvals it waits for |
 | Was stopped by a resumable stop | 200 `stopped`. Only a resume wakes it. |
 | Lost its process, or failed in a way that can pass | The turn goes on from its stored state, as a resume does |
@@ -272,7 +272,8 @@ The stream route answers the same as events: the kept answer is its `turn` or `e
 
 An answer is not kept when the process stops between the end of the turn and the save of the answer, or when a job of
 yours finishes the turn with `agent.resume` or `recoverTurns` and not through the routes. The same request then gets 409
-`run_finished`: read the conversation for the answer.
+`run_finished`: read the conversation for the answer. After a process stopped there, it gets `turn_running` first, until
+the lease of that process ends, at most 30 seconds.
 
 ### Requests the turn routes refuse
 
