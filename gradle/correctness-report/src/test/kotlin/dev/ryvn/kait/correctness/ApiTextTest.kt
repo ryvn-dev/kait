@@ -278,6 +278,26 @@ class ApiTextTest {
     }
 
     @Test
+    fun `an overload the text does not show is a problem, although another function has its name`() {
+        val dump = "public final class demo/A {\n\tpublic fun <init> ()V\n\tpublic final fun go ()V\n\tpublic final fun go (I)V\n" +
+            "\tpublic static synthetic fun go\$default (Ldemo/A;IILjava/lang/Object;)V\n}\n" +
+            "public final class demo/DemoKt {\n\tpublic static final fun run ()V\n\tpublic static final fun run (I)V\n}\n"
+        fun problems(member: String, function: String) = dumpProblems(
+            dump,
+            listOf(publicApi("package demo\n\npublic class A {\n    public fun go() {}\n$member}\n\npublic fun run() {}\n$function")),
+        )
+        val member = "    public fun go(times: Int = 1) {}\n"
+        val function = "public fun run(times: Int) {}\n"
+
+        assertEquals(emptyList(), problems(member, function))
+        assertEquals(listOf("the API dump has 2 functions demo.A.go, of which the API text shows 1."), problems("", function))
+        assertEquals(listOf("the API dump has 2 functions demo.run, of which the API text shows 1."), problems(member, ""))
+        val reified = "    public inline fun <reified T> go(value: T) {}\n"
+        assertEquals(1, problems(reified, function).size, "a function with a reified type is not in the dump, so it does not stand for one that is")
+        assertEquals(emptyList(), problems("    @PublishedApi internal fun go(times: Int) {}\n", function), "a name the text leaves out on purpose")
+    }
+
+    @Test
     fun `a declaration only one of the sources and the API dump has is a problem`() {
         val dump = "public final class demo/A {\n\tpublic fun <init> ()V\n\tpublic final fun getSize ()I\n}\n"
         fun problems(source: String) = dumpProblems(dump, listOf(publicApi("package demo\n\n$source")))
