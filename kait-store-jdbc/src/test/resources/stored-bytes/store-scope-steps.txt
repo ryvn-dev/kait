@@ -1,0 +1,50 @@
+# scope of the store
+# other input
+# other input: KaitConfigurationException KAIT-E133 ConfigurationError: KAIT-E133: Durable step 'charge' version 1 of run 's1' is recorded for other input (recorded boundTo sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7, this call sha256:30c6b69309d7d75d7a33cc8b20b30cb3e21f40d2aeaf155af74d5004bfeb88e7), so the block did not run and no recorded result was returned. A step id and version are one piece of work on one input: for new input use a new step id or version, or a new run id. A record without boundTo was written by hand or by an earlier alpha, which this alpha does not migrate.
+# failing step
+# failing step: UnknownToolOutcomeException KAIT-E123 UnknownOutcome: KAIT-E123: Durable step 'ship' version 1 of run 's1' failed with java.io.IOException which does not say whether its effect happened, so its outcome is unknown. The step stays started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by your idempotency key, then record what it says with reconcileCompleted or reconcileFailed. Do not repeat the work under a new step id or version, unless the step has no outside effect. A block that knows nothing took effect throws ToolException, which records the step as failed. <- IOException: reset <- IOException: reset
+# scope of the store: kotlin.Unit
+# reconcile
+# reconcile: kotlin.Unit
+# scope of the store
+# other input
+# other input: KaitConfigurationException KAIT-E133 ConfigurationError: KAIT-E133: Durable step 'charge' version 1 of run 's1' is recorded for other input (recorded boundTo sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7, this call sha256:30c6b69309d7d75d7a33cc8b20b30cb3e21f40d2aeaf155af74d5004bfeb88e7), so the block did not run and no recorded result was returned. A step id and version are one piece of work on one input: for new input use a new step id or version, or a new run id. A record without boundTo was written by hand or by an earlier alpha, which this alpha does not migrate.
+# failing step
+# failing step: shipped by hand
+# scope of the store: kotlin.Unit
+# finish
+# finish: kotlin.Unit
+# scope of the store
+# other input
+# other input: KaitConfigurationException KAIT-E133 ConfigurationError: KAIT-E133: Durable step 'charge' version 1 of run 's1' is recorded for other input (recorded boundTo sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7, this call sha256:30c6b69309d7d75d7a33cc8b20b30cb3e21f40d2aeaf155af74d5004bfeb88e7), so the block did not run and no recorded result was returned. A step id and version are one piece of work on one input: for new input use a new step id or version, or a new run id. A record without boundTo was written by hand or by an earlier alpha, which this alpha does not migrate.
+# failing step
+# failing step: shipped by hand
+# scope of the store: kotlin.Unit
+
+kait_run_configs config_id=<configuration 1> | payload=<document> | created_ms=1578218400000
+kait_run_leases run_id=s1 | mode=leased | created=1 | epoch=4 | nonce=null | until_ms=<time> | last_ms=<time>
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:charge@1 | alias=o1
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:found@1 | alias=o2
+kait_run_record_aliases run_id=s1 | kind=op | source_key=step:ship@1 | alias=o3
+kait_run_record_events run_id=s1 | seq=0 | event_id=<id 1> | at_ms=1578218400000 | payload={"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+kait_run_record_events run_id=s1 | seq=1 | event_id=<id 2> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=s1 | seq=2 | event_id=<id 3> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o1","version":2,"write":true}
+kait_run_record_events run_id=s1 | seq=3 | event_id=<id 4> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o1","version":3,"write":true,"by":"owner"}
+kait_run_record_events run_id=s1 | seq=4 | event_id=<id 5> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o2","version":4,"write":false}
+kait_run_record_events run_id=s1 | seq=5 | event_id=<id 6> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o3","version":5,"write":true}
+kait_run_record_events run_id=s1 | seq=6 | event_id=<id 7> | at_ms=1578218400000 | payload={"kind":"error.raised","op":"o3","code":"OTHER","store":false}
+kait_run_record_events run_id=s1 | seq=7 | event_id=<id 8> | at_ms=1578218400000 | payload={"kind":"run.returned","version":5}
+kait_run_record_events run_id=s1 | seq=8 | event_id=<id 9> | at_ms=<time> | payload={"kind":"lease.released","epoch":1}
+kait_run_record_events run_id=s1 | seq=9 | event_id=<id 10> | at_ms=<time> | payload={"kind":"lease.acquired","epoch":2}
+kait_run_record_events run_id=s1 | seq=10 | event_id=<id 11> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o3","version":6,"write":true,"by":"other"}
+kait_run_record_events run_id=s1 | seq=11 | event_id=<id 12> | at_ms=<time> | payload={"kind":"lease.released","epoch":2}
+kait_run_record_events run_id=s1 | seq=12 | event_id=<id 13> | at_ms=<time> | payload={"kind":"lease.acquired","epoch":3}
+kait_run_record_events run_id=s1 | seq=13 | event_id=<id 14> | at_ms=1578218400000 | payload={"kind":"run.returned","version":6}
+kait_run_record_events run_id=s1 | seq=14 | event_id=<id 15> | at_ms=<time> | payload={"kind":"lease.released","epoch":3}
+kait_run_record_events run_id=s1 | seq=15 | event_id=<id 16> | at_ms=<time> | payload={"kind":"lease.acquired","epoch":4}
+kait_run_record_events run_id=s1 | seq=16 | event_id=<id 17> | at_ms=1578218400000 | payload={"kind":"run.finished","version":7,"openSteps":0,"by":"scope"}
+kait_run_record_heads run_id=s1 | record_id=<id 18> | next_seq=17 | coverage=fromCreation | sealed=1 | format=2 | move_table=2
+kait_runs run_id=s1 | version=7 | status=finished | payload={"format":1,"state":{}} | updated_at=<time> | stop_request=null | stop_seen=null
+kait_steps run_id=s1 | step_id=charge | step_version=1 | state=completed | run_version=3 | payload={"format":1,"intent":{"step":"charge","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"},"result":{"v":1,"result":"charged"}} | updated_at=<time> | start_epoch=1 | tool=null | idempotency_key=null | outcome=completed | output=null
+kait_steps run_id=s1 | step_id=found | step_version=1 | state=completed | run_version=4 | payload={"format":1,"result":{"v":1,"kind":"read","version":1,"boundTo":"sha256:59d7b3bb7f4f010782a03059951103c9d6c491da5a61ba5e843508548f65c8c1","result":{"city":"Oslo"}}} | updated_at=2020-01-05 10:00:00.000 | start_epoch=1 | tool=null | idempotency_key=null | outcome=completed | output=null
+kait_steps run_id=s1 | step_id=ship | step_version=1 | state=completed | run_version=6 | payload={"format":1,"intent":{"step":"ship","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"},"result":{"v":1,"result":"shipped by hand"}} | updated_at=<time> | start_epoch=1 | tool=null | idempotency_key=null | outcome=completed | output=null

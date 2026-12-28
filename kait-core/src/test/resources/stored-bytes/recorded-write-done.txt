@@ -1,0 +1,48 @@
+# recorded write
+withRunLease w1
+holds the lease of w1
+loadRun w1 -> none
+loadRun w1 -> none
+saveRun w1 Running {} at 0 -> 1
+appendRunEvent w1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+startStep w1 refund@1 {"step":"refund","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 1 -> 2
+checkRunLease w1 -> live
+completeStep w1 refund@1 {"v":1,"result":"refunded under w1:refund@1"} at 2 -> 3
+appendRunEvent w1 <id 2> {"v":1,"kind":"run.returned","data":{"version":3},"refs":{}} -> recorded
+checkRunLease w1 -> live
+loadRun w1 -> Running version 3, steps [refund@1 completed], approvals []
+saveRun w1 Finished {} at 3 -> 4
+end of withRunLease w1 -> ended
+# recorded write: Done(value=refunded under w1:refund@1, repeated=false)
+# recorded write
+withRunLease w1
+end of withRunLease w1 !! ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 'w1' is finished and is never changed again; this change was not applied. Use a new run id for new work.
+loadRun w1 -> Finished version 4, steps [refund@1 completed], approvals []
+# recorded write: Done(value=refunded under w1:refund@1, repeated=true)
+# recorded write
+withRunLease w1
+end of withRunLease w1 !! ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 'w1' is finished and is never changed again; this change was not applied. Use a new run id for new work.
+loadRun w1 -> Finished version 4, steps [refund@1 completed], approvals []
+# recorded write: NotDone(reason=Write 'refund' of run 'w1' was made before with other content (recorded boundTo sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7, this call sha256:30c6b69309d7d75d7a33cc8b20b30cb3e21f40d2aeaf155af74d5004bfeb88e7). It is done. A run id is one write on one content: for a new write pass a new run id, taken from the business operation and not from a request or a tool call. Nothing ran.)
+
+run w1 Finished version 4
+state {}
+step refund@1 completed at 3
+  intent {"step":"refund","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end {"v":1,"result":"refunded under w1:refund@1"}
+  output null
+stop null
+lease 1
+record summary {"status":"finished","lastCode":null,"next":"done","uncertain":[]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":true}
+record format 2
+record table 2
+record recordId "<id 3>"
+record coverage "fromCreation"
+record through 5
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"step.started","op":"o1","version":2,"write":true}
+event {"seq":3,"atMs":1578218400000,"kind":"step.completed","op":"o1","version":3,"write":true,"by":"owner"}
+event {"seq":4,"atMs":1578218400000,"kind":"run.returned","version":3}
+event {"seq":5,"atMs":1578218400000,"kind":"run.finished","version":4,"openSteps":0,"by":"scope"}

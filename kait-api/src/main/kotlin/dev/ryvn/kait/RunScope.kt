@@ -362,7 +362,7 @@ public abstract class KaitRunScope<C> {
     protected suspend fun <T> refusingWrites(
         refusal: (toolName: String) -> KaitConfigurationException,
         block: suspend () -> T,
-    ): T = withContext(WritesRefused(refusal)) { block() }
+    ): T = withoutWrites(refusal, block)
 
     /**
      * Experimental: calls tool [toolName] with [arguments] as durable step [id] at [version], only once a person approved
@@ -482,6 +482,16 @@ private class DeadlineResult<T>(val value: T)
 private class WritesRefused(val refusal: (toolName: String) -> KaitConfigurationException) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<WritesRefused>
 }
+
+/**
+ * Experimental runtime seam, not for applications: runs [block] so that no write tool runs in its coroutines, for a scope
+ * that is no [KaitRunScope]. [Tool.admit] and [ToolAdmission.Admitted.execute] answer each one with the [refusal] of its name.
+ */
+@ExperimentalKaitApi
+public suspend fun <T> withoutWrites(
+    refusal: (toolName: String) -> KaitConfigurationException,
+    block: suspend () -> T,
+): T = withContext(WritesRefused(refusal)) { block() }
 
 /** Why [tool] must not run in the current coroutine, a write in a block that has none; null when it may. */
 internal suspend fun writeRefusal(tool: Tool): KaitConfigurationException? =

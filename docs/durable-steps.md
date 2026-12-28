@@ -37,6 +37,11 @@ record instead of running the work again. It is the building block
 for work that must survive a restart without repeating an external
 effect: a booking, a payment, a sent message.
 
+Without an agent, `store.runScope("booking-42") { }` opens a scope with
+the same steps, and `store.recordedWrite(...)` makes one write whose
+outcome comes back as a value
+([Record a write of your own code](guide/record-a-write.md)).
+
 Open a store-backed run scope with a stable run id, then wrap each
 unit of work:
 

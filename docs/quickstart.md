@@ -297,6 +297,8 @@ class FirstAgentTest {
 
 - [Tools](guide/tools.md): read tools, and tools that change things
 - [Approval by a person](guide/approval.md): stop before a change until someone decides
+- [Record a write of your own code](guide/record-a-write.md): a refund or a booking that a repeated request does not make
+  again, in Kotlin or Java, without an agent
 - [Structured output](guide/structured-output.md): a data class back instead of text
 - [Memory and per-request context](guide/memory.md): a conversation over several turns
 - [Ktor](guide/ktor.md): serve an agent over HTTP

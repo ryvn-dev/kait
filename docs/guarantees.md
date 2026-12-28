@@ -495,7 +495,7 @@ never runs the write again.
 
 **Enforcement boundary.** `kait-core`,
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
-`recordedWrite()` and `settle()` read a step's record before anything
+`turnWrite()` and `settle()` read a step's record before anything
 runs, and `replay()` returns it.
 [`DurableRunState.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/DurableRunState.kt):
 `durableStep()` does the same for a block, and `loadOrCreate()`
@@ -675,7 +675,7 @@ and `kait-store-jdbc`,
 run created again under an evicted run's id never matches a version
 the evicted run had.
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
-`start()` and `recordedWrite()` record the start before the handler
+`start()` and `turnWrite()` record the start before the handler
 runs.
 
 **Verification boundary.** `ApprovalCallTest`, `TurnApprovalTest`,
@@ -746,7 +746,7 @@ would end over the call
 
 **Enforcement boundary.** `kait-core`,
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
-`start()` and `recordedWrite()` write `owner` and `leaseUntil` into
+`start()` and `turnWrite()` write `owner` and `leaseUntil` into
 the step's intent, `leaseFrom()` refuses to call the handler when the
 lease is already over, and `startedConflict()` tells `StepRunning`
 from `StepOutcomeUnknown`.
@@ -862,7 +862,7 @@ and the tool does not run.
 **Enforcement boundary.** `kait-core`,
 [`ApprovalCalls.kt`](../kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt):
 `requireBinding()` runs before `replay()`, `recorded()` compares a
-turn's call with the binding kept at the pause, and `recordedWrite()`
+turn's call with the binding kept at the pause, and `turnWrite()`
 compares the tool and arguments hash of a turn's plain write.
 
 **Verification boundary.** `ApprovalReplayBindingTest`,

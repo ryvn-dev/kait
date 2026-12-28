@@ -28,6 +28,8 @@ This index lists every page, by kind. If you are new here, start with the [quick
   states and tests what they do (experimental)
 - [Approval by a person](guide/approval.md): a turn that stops before a write until someone decides, over a limit or
   always (experimental)
+- [Record a write of your own code](guide/record-a-write.md): `recordedWrite` keeps one write on record without an agent or a
+  model, from Kotlin and from Java, and says when its outcome is not known (experimental)
 - [Structured output](guide/structured-output.md): a data class back instead of text
 - [Memory and per-request context](guide/memory.md): what an agent remembers between turns, and what your tools know
   about the caller

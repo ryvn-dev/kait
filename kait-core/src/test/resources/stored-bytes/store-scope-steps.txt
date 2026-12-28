@@ -1,0 +1,112 @@
+# scope of the store
+withRunLease s1
+holds the lease of s1
+loadRun s1 -> none
+saveRun s1 Running {} at 0 -> 1
+appendRunEvent s1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+startStep s1 charge@1 {"step":"charge","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 1 -> 2
+checkRunLease s1 -> live
+completeStep s1 charge@1 {"v":1,"result":"charged"} at 2 -> 3
+loadRun s1 -> Running version 3, steps [charge@1 completed], approvals []
+checkRunLease s1 -> live
+stopRequest s1 -> null
+completeStep s1 found@1 {"v":1,"kind":"read","version":1,"boundTo":"sha256:59d7b3bb7f4f010782a03059951103c9d6c491da5a61ba5e843508548f65c8c1","result":{"city":"Oslo"}} at 3 -> 4
+# other input
+loadRun s1 -> Running version 4, steps [charge@1 completed, found@1 completed], approvals []
+# other input: KaitConfigurationException KAIT-E133 ConfigurationError: KAIT-E133: Durable step 'charge' version 1 of run 's1' is recorded for other input (recorded boundTo sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7, this call sha256:30c6b69309d7d75d7a33cc8b20b30cb3e21f40d2aeaf155af74d5004bfeb88e7), so the block did not run and no recorded result was returned. A step id and version are one piece of work on one input: for new input use a new step id or version, or a new run id. A record without boundTo was written by hand or by an earlier alpha, which this alpha does not migrate.
+# failing step
+loadRun s1 -> Running version 4, steps [charge@1 completed, found@1 completed], approvals []
+startStep s1 ship@1 {"step":"ship","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 4 -> 5
+checkRunLease s1 -> live
+appendRunEvent s1 <id 2> {"v":1,"kind":"error.raised","data":{"code":"OTHER","store":false},"refs":{"op":"step:ship@1"}} -> recorded
+# failing step: UnknownToolOutcomeException KAIT-E123 UnknownOutcome: KAIT-E123: Durable step 'ship' version 1 of run 's1' failed with java.io.IOException which does not say whether its effect happened, so its outcome is unknown. The step stays started, and calling it again throws KAIT-E126 until it is reconciled. Ask the other system by your idempotency key, then record what it says with reconcileCompleted or reconcileFailed. Do not repeat the work under a new step id or version, unless the step has no outside effect. A block that knows nothing took effect throws ToolException, which records the step as failed. <- IOException: reset <- IOException: reset
+appendRunEvent s1 <id 3> {"v":1,"kind":"run.returned","data":{"version":5},"refs":{}} -> recorded
+end of withRunLease s1 -> ended
+# scope of the store: kotlin.Unit
+# reconcile
+checkRunLease s1 !! ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 's1' was not changed: this coroutine holds no live lease of it from this store. The lease ended, was lost or taken over by another worker, the code runs outside withRunLease, or the run was created outside any lease and cannot be leased. Continue the run in a new withRunLease call, which reads what the store holds; a step a lost lease started stays started until it is reconciled.
+withRunLease s1
+holds the lease of s1
+loadRun s1 -> Running version 5, steps [charge@1 completed, found@1 completed, ship@1 started], approvals []
+completeStep s1 ship@1 {"v":1,"result":"shipped by hand"} at 5 -> 6
+end of withRunLease s1 -> ended
+# reconcile: kotlin.Unit
+# scope of the store
+withRunLease s1
+holds the lease of s1
+loadRun s1 -> Running version 6, steps [charge@1 completed, found@1 completed, ship@1 completed], approvals []
+checkRunLease s1 -> live
+loadRun s1 -> Running version 6, steps [charge@1 completed, found@1 completed, ship@1 completed], approvals []
+checkRunLease s1 -> live
+# other input
+loadRun s1 -> Running version 6, steps [charge@1 completed, found@1 completed, ship@1 completed], approvals []
+# other input: KaitConfigurationException KAIT-E133 ConfigurationError: KAIT-E133: Durable step 'charge' version 1 of run 's1' is recorded for other input (recorded boundTo sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7, this call sha256:30c6b69309d7d75d7a33cc8b20b30cb3e21f40d2aeaf155af74d5004bfeb88e7), so the block did not run and no recorded result was returned. A step id and version are one piece of work on one input: for new input use a new step id or version, or a new run id. A record without boundTo was written by hand or by an earlier alpha, which this alpha does not migrate.
+# failing step
+loadRun s1 -> Running version 6, steps [charge@1 completed, found@1 completed, ship@1 completed], approvals []
+checkRunLease s1 -> live
+# failing step: shipped by hand
+appendRunEvent s1 <id 4> {"v":1,"kind":"run.returned","data":{"version":6},"refs":{}} -> recorded
+end of withRunLease s1 -> ended
+# scope of the store: kotlin.Unit
+# finish
+checkRunLease s1 !! ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 's1' was not changed: this coroutine holds no live lease of it from this store. The lease ended, was lost or taken over by another worker, the code runs outside withRunLease, or the run was created outside any lease and cannot be leased. Continue the run in a new withRunLease call, which reads what the store holds; a step a lost lease started stays started until it is reconciled.
+withRunLease s1
+holds the lease of s1
+loadRun s1 -> Running version 6, steps [charge@1 completed, found@1 completed, ship@1 completed], approvals []
+saveRun s1 Finished {} at 6 -> 7
+end of withRunLease s1 -> ended
+# finish: kotlin.Unit
+# scope of the store
+withRunLease s1
+end of withRunLease s1 !! ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 's1' is finished and is never changed again; this change was not applied. Use a new run id for new work.
+loadRun s1 -> Finished version 7, steps [charge@1 completed, found@1 completed, ship@1 completed], approvals []
+loadRun s1 -> Finished version 7, steps [charge@1 completed, found@1 completed, ship@1 completed], approvals []
+# other input
+loadRun s1 -> Finished version 7, steps [charge@1 completed, found@1 completed, ship@1 completed], approvals []
+# other input: KaitConfigurationException KAIT-E133 ConfigurationError: KAIT-E133: Durable step 'charge' version 1 of run 's1' is recorded for other input (recorded boundTo sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7, this call sha256:30c6b69309d7d75d7a33cc8b20b30cb3e21f40d2aeaf155af74d5004bfeb88e7), so the block did not run and no recorded result was returned. A step id and version are one piece of work on one input: for new input use a new step id or version, or a new run id. A record without boundTo was written by hand or by an earlier alpha, which this alpha does not migrate.
+# failing step
+loadRun s1 -> Finished version 7, steps [charge@1 completed, found@1 completed, ship@1 completed], approvals []
+# failing step: shipped by hand
+appendRunEvent s1 <id 5> {"v":1,"kind":"run.returned","data":{"version":7},"refs":{}} !! ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 's1' was not changed: this coroutine holds no live lease of it from this store. The lease ended, was lost or taken over by another worker, the code runs outside withRunLease, or the run was created outside any lease and cannot be leased. Continue the run in a new withRunLease call, which reads what the store holds; a step a lost lease started stays started until it is reconciled.
+# scope of the store: kotlin.Unit
+
+run s1 Finished version 7
+state {}
+step charge@1 completed at 3
+  intent {"step":"charge","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end {"v":1,"result":"charged"}
+  output null
+step found@1 completed at 4
+  intent null
+  end {"v":1,"kind":"read","version":1,"boundTo":"sha256:59d7b3bb7f4f010782a03059951103c9d6c491da5a61ba5e843508548f65c8c1","result":{"city":"Oslo"}}
+  output null
+step ship@1 completed at 6
+  intent {"step":"ship","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end {"v":1,"result":"shipped by hand"}
+  output null
+stop null
+lease 4
+record summary {"status":"finished","lastCode":"OTHER","next":"done","uncertain":[]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":true}
+record format 2
+record table 2
+record recordId "<id 6>"
+record coverage "fromCreation"
+record through 16
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"step.started","op":"o1","version":2,"write":true}
+event {"seq":3,"atMs":1578218400000,"kind":"step.completed","op":"o1","version":3,"write":true,"by":"owner"}
+event {"seq":4,"atMs":1578218400000,"kind":"step.completed","op":"o2","version":4,"write":false}
+event {"seq":5,"atMs":1578218400000,"kind":"step.started","op":"o3","version":5,"write":true}
+event {"seq":6,"atMs":1578218400000,"kind":"error.raised","op":"o3","code":"OTHER","store":false}
+event {"seq":7,"atMs":1578218400000,"kind":"run.returned","version":5}
+event {"seq":8,"atMs":1578218400000,"kind":"lease.released","epoch":1}
+event {"seq":9,"atMs":1578218400000,"kind":"lease.acquired","epoch":2}
+event {"seq":10,"atMs":1578218400000,"kind":"step.completed","op":"o3","version":6,"write":true,"by":"other"}
+event {"seq":11,"atMs":1578218400000,"kind":"lease.released","epoch":2}
+event {"seq":12,"atMs":1578218400000,"kind":"lease.acquired","epoch":3}
+event {"seq":13,"atMs":1578218400000,"kind":"run.returned","version":6}
+event {"seq":14,"atMs":1578218400000,"kind":"lease.released","epoch":3}
+event {"seq":15,"atMs":1578218400000,"kind":"lease.acquired","epoch":4}
+event {"seq":16,"atMs":1578218400000,"kind":"run.finished","version":7,"openSteps":0,"by":"scope"}

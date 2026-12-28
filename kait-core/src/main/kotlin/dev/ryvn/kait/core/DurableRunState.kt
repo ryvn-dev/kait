@@ -76,6 +76,10 @@ internal class DurableRunState(
 
     val mutex: Mutex = Mutex()
 
+    /** Set for a run that was found finished: it has no lease to check, and what it recorded is read back without one. */
+    @Volatile
+    var onlyRead: Boolean = false
+
     @Volatile
     var version: Long = RunSnapshot.NO_VERSION
 
@@ -382,7 +386,7 @@ internal class DurableRunState(
             }
             when (record) {
                 is StepRecord.Completed -> {
-                    checkLease()
+                    if (!onlyRead) checkLease()
                     return recordedResult(runId, key, record.result, serializer)
                 }
                 is StepRecord.Failed -> throw DurableStepFailedException(runId, key, recordedMessage(record.error))
@@ -395,7 +399,9 @@ internal class DurableRunState(
                         startedHere = startedHere(key), leaseUntil = leaseEnd(record),
                     )
                 }
-                null -> Unit
+                null -> if (onlyRead) {
+                    throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished, actualVersion = stored.run.version, step = key)
+                }
             }
             recorder?.useConfiguration()
             try {
@@ -597,7 +603,7 @@ private fun unknownStepOutcome(
     )
 
 /** The identity a step whose outcome is unknown is reported under, as an approved call of that step would be. */
-private fun stepIntentId(runId: String, step: StepKey): String = OperationId.ApprovalCall(runId, step).encoded
+internal fun stepIntentId(runId: String, step: StepKey): String = OperationId.ApprovalCall(runId, step).encoded
 
 private fun unknownWriteInStep(runId: String, step: StepKey, unknown: UnknownEffect): UnknownToolOutcomeException =
     UnknownToolOutcomeException(
@@ -632,7 +638,7 @@ private fun boundToConflict(runId: String, record: StepRecord, recorded: String?
 }
 
 @OptIn(ExperimentalKaitApi::class)
-private fun <T> recordedResult(runId: String, step: StepKey, payload: JsonElement, serializer: KSerializer<T>): T {
+internal fun <T> recordedResult(runId: String, step: StepKey, payload: JsonElement, serializer: KSerializer<T>): T {
     val result = (payload as? JsonObject)
         ?.takeIf { (it["v"] as? JsonPrimitive)?.let { v -> !v.isString && v.intOrNull == 1 } == true }
         ?.get("result")

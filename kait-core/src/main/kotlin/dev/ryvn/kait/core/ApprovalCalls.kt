@@ -284,7 +284,7 @@ internal class ApprovalCalls(
      * the start was refused for a limit. The other hook records the end of a call whose handler completed or said nothing
      * took effect.
      */
-    suspend fun recordedWrite(
+    suspend fun turnWrite(
         state: DurableRunState,
         call: ToolCall,
         step: StepKey,

@@ -151,6 +151,40 @@ public final class dev/ryvn/kait/core/ReconcileStepsKt {
 	public static final fun reconcileFailed (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class dev/ryvn/kait/core/RecordedWriteKt {
+	public static final fun recordedWrite-Tu6dINM (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;JLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun recordedWrite-Tu6dINM$default (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;JLkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/core/RecordedWrites {
+	public fun <init> (Ldev/ryvn/kait/ExecutionStore;)V
+	public final fun finishRun (Ljava/lang/String;)V
+	public final fun runScope (Ljava/lang/String;Ldev/ryvn/kait/core/RecordedWrites$Steps;)Ljava/lang/Object;
+	public final fun runScope (Ljava/lang/String;Ldev/ryvn/kait/core/RecordedWrites$Steps;Ljava/time/Duration;)Ljava/lang/Object;
+	public final fun write (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/core/RecordedWrites$Write;)Ldev/ryvn/kait/WriteOutcome;
+	public final fun write (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/core/RecordedWrites$Write;Ldev/ryvn/kait/core/RecordedWrites$Find;)Ldev/ryvn/kait/WriteOutcome;
+	public final fun write (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/core/RecordedWrites$Write;Ldev/ryvn/kait/core/RecordedWrites$Find;Ljava/time/Duration;)Ldev/ryvn/kait/WriteOutcome;
+}
+
+public abstract interface class dev/ryvn/kait/core/RecordedWrites$Find {
+	public abstract fun find (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/core/RecordedWrites$Scope {
+	public final fun durableStep (Ljava/lang/String;ILjava/lang/String;Ljava/util/concurrent/Callable;)Ljava/lang/String;
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun readStep (Ljava/lang/String;ILjava/lang/String;Ljava/util/concurrent/Callable;)Ljava/lang/String;
+	public final fun withDeadline (Ljava/time/Duration;Ljava/util/concurrent/Callable;)Ljava/lang/Object;
+}
+
+public abstract interface class dev/ryvn/kait/core/RecordedWrites$Steps {
+	public abstract fun run (Ldev/ryvn/kait/core/RecordedWrites$Scope;)Ljava/lang/Object;
+}
+
+public abstract interface class dev/ryvn/kait/core/RecordedWrites$Write {
+	public abstract fun write (Ljava/lang/String;)Ljava/lang/String;
+}
+
 public final class dev/ryvn/kait/core/RecoverTurnsKt {
 	public static final fun recoverTurns (Ldev/ryvn/kait/Agent;IZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun recoverTurns$default (Ldev/ryvn/kait/Agent;IZLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -228,6 +262,20 @@ public final class dev/ryvn/kait/core/StopRunKt {
 	public static final fun runStop (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun stopRun (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun stopRun$default (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/core/StoreRunScope {
+	public final fun durableStep (Ljava/lang/String;ILkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/KSerializer;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun durableStep$default (Ldev/ryvn/kait/core/StoreRunScope;Ljava/lang/String;ILkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/KSerializer;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun readStep (Ljava/lang/String;ILkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/KSerializer;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun readStep$default (Ldev/ryvn/kait/core/StoreRunScope;Ljava/lang/String;ILkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/KSerializer;Ldev/ryvn/kait/ToolRetryPolicy;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun withDeadline-KLykuaI (JLkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class dev/ryvn/kait/core/StoreRunScopeKt {
+	public static final fun runScope-1Y68eR8 (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun runScope-1Y68eR8$default (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;JLkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/core/StoredToolWritesKt {

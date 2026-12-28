@@ -1,0 +1,26 @@
+# recorded write
+# recorded write: NotDone(reason=The bank is closed.)
+# recorded write
+# recorded write: Done(value=refunded under w1:refund@2, repeated=false)
+
+kait_run_configs config_id=<configuration 1> | payload=<document> | created_ms=1578218400000
+kait_run_leases run_id=w1 | mode=leased | created=1 | epoch=2 | nonce=null | until_ms=<time> | last_ms=<time>
+kait_run_record_aliases run_id=w1 | kind=op | source_key=step:refund@1 | alias=o1
+kait_run_record_aliases run_id=w1 | kind=op | source_key=step:refund@2 | alias=o2
+kait_run_record_events run_id=w1 | seq=0 | event_id=<id 1> | at_ms=1578218400000 | payload={"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+kait_run_record_events run_id=w1 | seq=1 | event_id=<id 2> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=w1 | seq=2 | event_id=<id 3> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o1","version":2,"write":true}
+kait_run_record_events run_id=w1 | seq=3 | event_id=<id 4> | at_ms=1578218400000 | payload={"kind":"error.raised","op":"o1","code":"KAIT-E104","store":false}
+kait_run_record_events run_id=w1 | seq=4 | event_id=<id 5> | at_ms=1578218400000 | payload={"kind":"step.failed","op":"o1","version":3,"write":true,"by":"owner"}
+kait_run_record_events run_id=w1 | seq=5 | event_id=<id 6> | at_ms=1578218400000 | payload={"kind":"run.failed","version":3,"code":"KAIT-E104"}
+kait_run_record_events run_id=w1 | seq=6 | event_id=<id 7> | at_ms=<time> | payload={"kind":"lease.released","epoch":1}
+kait_run_record_events run_id=w1 | seq=7 | event_id=<id 8> | at_ms=<time> | payload={"kind":"lease.acquired","epoch":2}
+kait_run_record_events run_id=w1 | seq=8 | event_id=<id 9> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=w1 | seq=9 | event_id=<id 10> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o2","version":4,"write":true}
+kait_run_record_events run_id=w1 | seq=10 | event_id=<id 11> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o2","version":5,"write":true,"by":"owner"}
+kait_run_record_events run_id=w1 | seq=11 | event_id=<id 12> | at_ms=1578218400000 | payload={"kind":"run.returned","version":5}
+kait_run_record_events run_id=w1 | seq=12 | event_id=<id 13> | at_ms=1578218400000 | payload={"kind":"run.finished","version":6,"openSteps":0,"by":"scope"}
+kait_run_record_heads run_id=w1 | record_id=<id 14> | next_seq=13 | coverage=fromCreation | sealed=1 | format=2 | move_table=2
+kait_runs run_id=w1 | version=6 | status=finished | payload={"format":1,"state":{}} | updated_at=<time> | stop_request=null | stop_seen=null
+kait_steps run_id=w1 | step_id=refund | step_version=1 | state=failed | run_version=3 | payload={"format":1,"intent":{"step":"refund","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"},"error":{"v":1,"type":"dev.ryvn.kait.ToolException","code":"KAIT-E104","message":"KAIT-E104: The bank is closed."}} | updated_at=<time> | start_epoch=1 | tool=null | idempotency_key=null | outcome=failed | output=null
+kait_steps run_id=w1 | step_id=refund | step_version=2 | state=completed | run_version=5 | payload={"format":1,"intent":{"step":"refund","version":2,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"},"result":{"v":1,"result":"refunded under w1:refund@2"}} | updated_at=<time> | start_epoch=2 | tool=null | idempotency_key=null | outcome=completed | output=null
