@@ -27,7 +27,9 @@ import javax.sql.DataSource
  * the file is there with its last row or not at all. With the prefix of a [JdbcExecutionStore] on the same database
  * the tables are made by that store's `createSchema()` and `migrateSchema()`, and its `deleteFinishedRuns` deletes the
  * files of the runs it deletes; on its own, call [createSchema] at start-up. [open] reads each row of bytes on a connection of its own, so
- * a slow reader holds none; give it a pooled data source. `savedAt` is [clock]'s time on the host that saved.
+ * a slow reader holds none; give it a pooled data source. `savedAt` is [clock]'s time on the host that saved. With a
+ * `codec` ([StoredContentCodec]) the bytes go through it, row by row; a file's id, the SHA-256 of its bytes, and its length
+ * stay readable. A row the codec cannot read fails the read with an [IOException] whose cause is KAIT-E259.
  */
 @ExperimentalKaitApi
 public class JdbcFileStore(
@@ -38,7 +40,18 @@ public class JdbcFileStore(
     public val tablePrefix: String = "kait_",
     private val clock: Clock = Clock.systemUTC(),
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /** What the bytes of files go through, the one the [JdbcExecutionStore] on these tables has; null writes them as they are. */
+    codec: StoredContentCodec?,
 ) : FileStore {
+
+    /** A store that writes files as they are; pass `codec` to have them encrypted. */
+    public constructor(
+        dataSource: DataSource,
+        dialect: JdbcDialect,
+        tablePrefix: String = "kait_",
+        clock: Clock = Clock.systemUTC(),
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ) : this(dataSource, dialect, tablePrefix, clock, dispatcher, null)
 
     init {
         require(filePrefixPattern.matches(tablePrefix)) {
@@ -47,6 +60,7 @@ public class JdbcFileStore(
         }
     }
 
+    private val content = StoredContent(codec) { tablePrefix + it.table }
     private val transactions = JdbcTransactions(dataSource, dialect)
     private val tables = FileTables(tablePrefix, dialect, transactions)
     private val files = tables.files
@@ -118,8 +132,9 @@ public class JdbcFileStore(
                 digest.update(buffer, 0, read)
                 statement.setString(1, runId)
                 statement.setString(2, file.id)
-                statement.setInt(3, at++)
-                statement.setBytes(4, if (read == CHUNK_BYTES) buffer else buffer.copyOf(read))
+                statement.setInt(3, at)
+                statement.setBytes(4, this.content.encode(buffer, read, placeOf(runId, file.id, at)))
+                at++
                 statement.executeUpdate()
             }
         }
@@ -127,6 +142,8 @@ public class JdbcFileStore(
         val hash = digest.digest().joinToString("") { "%02x".format(it) }
         require(hash == file.id) { "The content has the SHA-256 $hash and the part names ${file.id}, so nothing was stored. Pass the bytes the part was made from." }
     }
+
+    private fun placeOf(runId: String, id: String, at: Int) = StoredPlace("file_chunks", "bytes", listOf(runId, id, at.toString()))
 
     private fun lengthRefused(file: FileContentPart): String =
         "The content of file ${file.id} is not the ${file.bytes} bytes its part names, so nothing was stored. Pass the bytes the part was made from."
@@ -216,7 +233,7 @@ public class JdbcFileStore(
         private fun fill(): Boolean {
             if (inChunk < chunk.size) return true
             if (served >= bytes) return false
-            chunk = try {
+            val stored = try {
                 dataSource.connection.use { connection ->
                     connection.prepareStatement(selectChunkSql).use { statement ->
                         statement.setString(1, runId)
@@ -228,6 +245,11 @@ public class JdbcFileStore(
             } catch (failure: SQLException) {
                 throw IOException("File $id could not be read from $chunks: ${failure.message}", failure)
             } ?: throw IOException("File $id is no longer kept: it was deleted while it was read.")
+            chunk = try {
+                content.decode(stored, placeOf(runId, id, next))
+            } catch (refused: KaitConfigurationException) {
+                throw IOException("File $id could not be read from $chunks: ${refused.message}", refused)
+            }
             next++
             inChunk = 0
             return chunk.isNotEmpty()

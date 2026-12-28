@@ -91,6 +91,11 @@ import javax.sql.DataSource
  * in the same way. A change locks these rows after the run, step and approval rows and before the head of the run
  * record, several of them in the order of their keys.
  *
+ * With a `codec` ([StoredContentCodec]) what users and models wrote goes through it, to be encrypted say: the payloads of
+ * runs, steps and approvals, a step's `output`, an approval's changed arguments and note, the request to stop and the
+ * content of files. Ids, tools, idempotency keys, states, outcomes, tenant, principal, approver, expiry and the keys of
+ * totals stay readable, and so do the run records and configurations. Rows of before are read as they are.
+ *
  * Nothing is deleted by itself: call [deleteFinishedRuns] from a job of your own to remove old finished runs. It leaves
  * the totals; delete the rows of periods that are over yourself.
  */
@@ -103,7 +108,21 @@ public class JdbcExecutionStore(
     public val tablePrefix: String = "kait_",
     private val clock: Clock? = null,
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    /**
+     * What stored content goes through, to be encrypted say. Give every process on these tables the same one, before the
+     * first of them writes with it; null and the constructor without this parameter write content as it is.
+     */
+    codec: StoredContentCodec?,
 ) : RunLeases, RunRecords, RunStops, FileStoreProvider {
+
+    /** A store that writes content as it is; pass `codec` to have it encrypted. */
+    public constructor(
+        dataSource: DataSource,
+        dialect: JdbcDialect,
+        tablePrefix: String = "kait_",
+        clock: Clock? = null,
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ) : this(dataSource, dialect, tablePrefix, clock, dispatcher, null)
 
     init {
         require(prefixPattern.matches(tablePrefix)) {
@@ -142,8 +161,8 @@ public class JdbcExecutionStore(
         val payload: StoredApprovalPayload,
         val decidedBy: String?,
         val decidedAt: Instant?,
-        val editedArguments: JsonObject?,
-        val note: String?,
+        val editedArguments: () -> JsonObject?,
+        val note: () -> String?,
     )
 
     private val runs = "${tablePrefix}runs"
@@ -153,11 +172,12 @@ public class JdbcExecutionStore(
     private val leases = "${tablePrefix}run_leases"
     private val configs = "${tablePrefix}run_configs"
     private val totals = "${tablePrefix}limit_totals"
+    private val content = StoredContent(codec) { tablePrefix + it.table }
     private val transactions = JdbcTransactions(dataSource, dialect)
     private val fileTables = FileTables(tablePrefix, dialect, transactions)
 
     /** The [JdbcFileStore] over this store's data source, dialect and prefix, whose tables [createSchema] makes. */
-    override val fileStore: FileStore by lazy { JdbcFileStore(dataSource, dialect, tablePrefix, dispatcher = dispatcher) }
+    override val fileStore: FileStore by lazy { JdbcFileStore(dataSource, dialect, tablePrefix, dispatcher = dispatcher, codec = codec) }
     private val records = RunRecordTables(tablePrefix, dialect, if (dialect == JdbcDialect.Sqlite) "INTEGER" else "BIGINT")
     private val fillStepSql = "UPDATE $steps SET tool = ?, idempotency_key = ?, outcome = ? WHERE run_id = ? AND step_id = ? AND step_version = ?"
     private val columns = records.columns + mapOf(
@@ -412,7 +432,7 @@ public class JdbcExecutionStore(
     private val holdTotalSql = "UPDATE $totals SET held = held + ? WHERE limit_key = ? AND used + held + ? <= ?"
     private val settleTotalSql = "UPDATE $totals SET used = used + ?, held = CASE WHEN held >= ? THEN held - ? ELSE 0 END WHERE limit_key = ?"
     private val addTotalSql = "UPDATE $totals SET used = CASE WHEN used > ? THEN $LARGEST_TOTAL ELSE used + ? END WHERE limit_key = ?"
-    private val selectStartedPayloadsSql = "SELECT payload FROM $steps WHERE run_id = ? AND state = '$STEP_STARTED'"
+    private val selectStartedPayloadsSql = "SELECT payload, step_id, step_version FROM $steps WHERE run_id = ? AND state = '$STEP_STARTED'"
     private val selectApprovalsSql =
         "SELECT approval_id, state, payload, decided_by, decided_at, edited_arguments, note FROM $approvals WHERE run_id = ? " +
             "ORDER BY run_version, approval_id"
@@ -582,7 +602,7 @@ public class JdbcExecutionStore(
             Triple(row.getString(1), row.getString(2), row.getString(3))
         }
         stored.forEach { (runId, approvalId, payload) ->
-            val approval = decodeApprovalPayload(approvals, runId, approvalId, payload)
+            val approval = readApprovalPayload(runId, approvalId, payload)
             connection.update(
                 fillApprovalSql, newReference(), approval.binding.tenant, approval.binding.principal,
                 approval.expiresAt.toEpochMilli(), runId, approvalId,
@@ -688,7 +708,8 @@ public class JdbcExecutionStore(
     private fun unfilledStep(row: ResultSet): UnfilledStep {
         val runId = row.getString(1)
         val step = StepKey(row.getString(2), row.getInt(3))
-        val read = stepColumns(decodeStepRecord(steps, runId, step, row.getString(4), row.getLong(5), row.getString(6)))
+        val payload = content.decode(row.getString(6), stepPlace(runId, step, "payload"))
+        val read = stepColumns(decodeStepRecord(steps, runId, step, row.getString(4), row.getLong(5), payload))
         val stored = StepColumns(row.getString(7), row.getString(8), row.getString(9))
         val found = StepColumns(stored.tool ?: read.tool, stored.idempotencyKey ?: read.idempotencyKey, stored.outcome ?: read.outcome)
         return UnfilledStep(runId, step, stored, found)
@@ -713,17 +734,21 @@ public class JdbcExecutionStore(
 
     override suspend fun loadRun(runId: String): StoredRun? {
         return withContext(dispatcher) {
-            transactions.run(consistentRead = true, failed = readFailed(runId)) { connection ->
+            val read = transactions.run(consistentRead = true, failed = readFailed(runId)) { connection ->
                 val run = readRun(connection, runId) ?: return@run null
                 val now = timeOn(connection)
                 val stepRecords = connection.query(selectStepsSql, runId) { row -> stepOf(runId, row) }
-                val approvalRecords = connection.query(selectApprovalsSql, runId) { row -> approvalOf(runId, row).toRecord(now) }
-                StoredRun(
-                    RunSnapshot(runId, run.status, decodeRunPayload(runs, runId, run.payload), run.version),
-                    stepRecords,
-                    approvalRecords,
-                )
+                val approvalRecords = connection.query(selectApprovalsSql, runId) { row -> approvalOf(runId, row) }
+                val stored = {
+                    StoredRun(
+                        RunSnapshot(runId, run.status, readRunPayload(runId, run.payload), run.version),
+                        stepRecords.map { it() },
+                        approvalRecords.map { it().toRecord(now) },
+                    )
+                }
+                stored
             }
+            read?.invoke()
         }
     }
 
@@ -733,14 +758,17 @@ public class JdbcExecutionStore(
             transactions.run { connection ->
                 if (afterRunId == null) connection.query(listFirstSql, limit, read = ::snapshotOf)
                 else connection.query(listAfterSql, afterRunId, limit, read = ::snapshotOf)
-            }
+            }.map { it() }
         }
     }
 
-    /** The run of a row that holds its id, version, status and payload. */
-    private fun snapshotOf(row: ResultSet): RunSnapshot {
+    /** The run of a row that holds its id, version, status and payload; read now and decoded by the call, once the connection is given back. */
+    private fun snapshotOf(row: ResultSet): () -> RunSnapshot {
         val runId = row.getString(1)
-        return RunSnapshot(runId, runStatusOf(runs, runId, row.getString(3)), decodeRunPayload(runs, runId, row.getString(4)), row.getLong(2))
+        val version = row.getLong(2)
+        val status = row.getString(3)
+        val payload = row.getString(4)
+        return { RunSnapshot(runId, runStatusOf(runs, runId, status), readRunPayload(runId, payload), version) }
     }
 
     override suspend fun listRuns(limit: Int, afterRunId: String?, status: RunStatus?, idempotencyKey: String?): List<RunSnapshot> {
@@ -748,7 +776,7 @@ public class JdbcExecutionStore(
         require(idempotencyKey == null || '\u0000' !in idempotencyKey) { "idempotencyKey must not hold a NUL character: no store finds a run by such a key." }
         val (sql, parameters) = listRunsQuery(limit, afterRunId, status, idempotencyKey)
         return withContext(dispatcher) {
-            transactions.run { connection -> connection.query(sql, *parameters.toTypedArray(), read = ::snapshotOf) }
+            transactions.run { connection -> connection.query(sql, *parameters.toTypedArray(), read = ::snapshotOf) }.map { it() }
         }
     }
 
@@ -774,10 +802,10 @@ public class JdbcExecutionStore(
         require(expectedVersion >= 0) {
             "expectedVersion must be RunSnapshot.NO_VERSION (0) or a version returned by the store; got $expectedVersion."
         }
-        val payload = encodeRunPayload(state)
         val next = expectedVersion + 1
         val lease = leaseOf(this, runId)
         return withContext(dispatcher) {
+            val payload = content.encode(encodeRunPayload(state), runPlace(runId, "payload"))
             transactions.run(contended = { contention(runId, expectedVersion, it) }, failed = changeFailed(runId, "it was saved")) { connection ->
                 if (expectedVersion == RunSnapshot.NO_VERSION) connection.update(insertLegacyModeSql, runId)
                 val row = guard(connection, runId, lease)
@@ -823,10 +851,11 @@ public class JdbcExecutionStore(
         changeStep(runId, step, StepChange.Fail, keptEnd(error), expectedVersion)
 
     override suspend fun stepOutput(runId: String, step: StepKey): String? = withContext(dispatcher) {
-        transactions.run(consistentRead = true, failed = readFailed(runId)) { connection ->
-            connection.query(selectOutputSql, runId, step.id, step.version) { it.getString(1) }.singleOrNull()
-                ?: connection.query(selectStepSql, runId, step.id, step.version) { stepOf(runId, it) }.singleOrNull()?.let(::textInEnd)
+        val (output, record) = transactions.run(consistentRead = true, failed = readFailed(runId)) { connection ->
+            val output = connection.query(selectOutputSql, runId, step.id, step.version) { it.getString(1) }.singleOrNull()
+            output to if (output != null) null else connection.query(selectStepSql, runId, step.id, step.version) { stepOf(runId, it) }.singleOrNull()
         }
+        output?.let { content.decode(it, stepPlace(runId, step, "output")) } ?: record?.let { textInEnd(it()) }
     }
 
     override suspend fun limitTotal(key: String): LimitTotal = withContext(dispatcher) {
@@ -887,10 +916,10 @@ public class JdbcExecutionStore(
         require(now().isBefore(expiresAt)) {
             "expiresAt $expiresAt is not in the future; pass the instant until which the approved data stays valid."
         }
-        val payload = encodeApprovalPayload(binding, expiresAt)
         val next = expectedVersion + 1
         val lease = leaseOf(this, runId)
         return withContext(dispatcher) {
+            val payload = content.encode(encodeApprovalPayload(binding, expiresAt), approvalPlace(runId, approvalId, "payload"))
             transactions.run(
                 contended = { contention(runId, expectedVersion, it) },
                 failed = changeFailed(runId, "approval '$approvalId' was requested"),
@@ -946,15 +975,16 @@ public class JdbcExecutionStore(
     ): ApprovalRecord? {
         require(decidedBy.isNotBlank()) { "decidedBy must name who decided, such as the approver's principal id." }
         val state = approvalStateColumn(if (approved) ApprovalState.Approved else ApprovalState.Denied)
-        val editedColumn = edited?.let(::encodeEditedArguments)
         val decision = withContext(dispatcher) {
+            val editedColumn = edited?.let { content.encode(encodeEditedArguments(it), approvalPlace(runId, approvalId, "edited_arguments")) }
+            val noteColumn = note?.let { content.encode(it, approvalPlace(runId, approvalId, "note")) }
             transactions.run(
                 contended = { contention(runId, null, it) },
                 failed = changeFailed(runId, "approval '$approvalId' was decided"),
             ) { connection ->
                 val now = timeOn(connection)
-                val decided = connection.update(decideApprovalSql, state, decidedBy, now.toString(), editedColumn, note, runId, approvalId) == 1
-                val row = connection.query(selectApprovalSql, runId, approvalId) { approvalOf(runId, it) }.singleOrNull()
+                val decided = connection.update(decideApprovalSql, state, decidedBy, now.toString(), editedColumn, noteColumn, runId, approvalId) == 1
+                val row = connection.query(selectApprovalSql, runId, approvalId) { approvalOf(runId, it) }.singleOrNull()?.invoke()
                     ?: return@run null
                 var runVersion: Long? = null
                 if (decided) {
@@ -984,7 +1014,8 @@ public class JdbcExecutionStore(
                     }
                     else -> {
                         recordDecision(if (approved) "approval.approved" else "approval.denied")
-                        Decision.Decided(row.toRecord(now))
+                        // The row has what this call wrote, so there is nothing to decode.
+                        Decision.Decided(row.toRecord(now, edited, note))
                     }
                 }
             }
@@ -1011,7 +1042,8 @@ public class JdbcExecutionStore(
                 }
                 val at = eventTime(connection)
                 val stored = asked.withRequestedAt(Instant.ofEpochMilli(at)).withSeen(resumable && status == RunStatus.Waiting)
-                connection.update(requestStopSql, encodeStopRequest(stored), stored.id.takeIf { stored.seen }, runId)
+                val column = content.encode(encodeStopRequest(stored), runPlace(runId, "stop_request"))
+                connection.update(requestStopSql, column, stored.id.takeIf { stored.seen }, runId)
                 // A full record must not keep a run from being stopped.
                 records.record(connection, runId, listOf(stored.fact()), at, WhenFull.Skip)
                 stored
@@ -1027,7 +1059,7 @@ public class JdbcExecutionStore(
         connection.query(selectStopSql, runId) { stopOf(runId, it) }.singleOrNull()
 
     private fun stopOf(runId: String, row: ResultSet): StopRequest? =
-        row.getString(1)?.let { decodeStopRequest(runs, runId, it, row.getString(2)) }
+        row.getString(1)?.let { decodeStopRequest(runs, runId, content.decode(it, runPlace(runId, "stop_request")), row.getString(2)) }
 
     /** Marks the request to stop [runId] as seen when the save of [status] with [state] came to it; the run's row is locked. */
     private fun markStopSeen(connection: Connection, runId: String, status: RunStatus, state: JsonElement) {
@@ -1038,10 +1070,10 @@ public class JdbcExecutionStore(
 
     override suspend fun loadApproval(runId: String, approvalId: String): ApprovalRecord? {
         return withContext(dispatcher) {
-            transactions.run(failed = readFailed(runId)) { connection ->
-                val now = timeOn(connection)
-                connection.query(selectApprovalSql, runId, approvalId) { approvalOf(runId, it) }.singleOrNull()?.toRecord(now)
+            val (now, row) = transactions.run(failed = readFailed(runId)) { connection ->
+                timeOn(connection) to connection.query(selectApprovalSql, runId, approvalId) { approvalOf(runId, it) }.singleOrNull()
             }
+            row?.invoke()?.toRecord(now)
         }
     }
 
@@ -1056,11 +1088,10 @@ public class JdbcExecutionStore(
     override suspend fun approvalByReference(reference: String): ApprovalRecord? {
         if (reference.isEmpty()) return null
         return withContext(dispatcher) {
-            transactions.run { connection ->
-                val now = timeOn(connection)
-                connection.query(selectApprovalByReferenceSql, reference) { row -> approvalOf(row.getString(8), row).toRecord(now) }
-                    .singleOrNull()
+            val (now, row) = transactions.run { connection ->
+                timeOn(connection) to connection.query(selectApprovalByReferenceSql, reference) { row -> approvalOf(row.getString(8), row) }.singleOrNull()
             }
+            row?.invoke()?.toRecord(now)
         }
     }
 
@@ -1093,10 +1124,10 @@ public class JdbcExecutionStore(
             "FROM $approvals a JOIN $runs r ON r.run_id = a.run_id WHERE $where " +
             "ORDER BY a.expires_at, a.run_id, a.approval_id LIMIT ?"
         return withContext(dispatcher) {
-            transactions.run(consistentRead = true) { connection ->
-                val now = timeOn(connection)
-                connection.query(sql, *parameters.toTypedArray()) { row -> approvalOf(row.getString(8), row).toRecord(now) }
+            val (now, rows) = transactions.run(consistentRead = true) { connection ->
+                timeOn(connection) to connection.query(sql, *parameters.toTypedArray()) { row -> approvalOf(row.getString(8), row) }
             }
+            rows.map { it().toRecord(now) }
         }
     }
 
@@ -1119,7 +1150,8 @@ public class JdbcExecutionStore(
      *
      * Deleting removes what keeps work from running twice: a deleted run id is a new run to the next `start` or
      * `runScope`, numbered from version 1 again. Choose [before] further back than the last retry or resume of a run
-     * can come. A database failure throws the driver's [SQLException], and then nothing was deleted. The files a
+     * can come. A database failure throws the driver's [SQLException], and then nothing was deleted; so does KAIT-E259 for
+     * a started step or a child agent's run that this store's `codec` cannot read, since it cannot tell what they hold. The files a
      * [JdbcFileStore] keeps for a deleted run under this prefix in this database go with it, in the same transaction.
      */
     public suspend fun deleteFinishedRuns(before: Instant, limit: Int): Int {
@@ -1161,7 +1193,8 @@ public class JdbcExecutionStore(
         if (lease?.nonce != null && maxOf(lease.lastMs, leaseTime(connection)) < lease.untilMs) return false
         if (awaitedByParent(connection, run)) return false
         if (connection.update(deleteFinishedSql, run.runId, cutoff) != 1) return false
-        connection.query(selectStartedPayloadsSql, run.runId) { it.getString(1) }.forEach { open += heldBy(startedIntent(it)) }
+        connection.query(selectStartedPayloadsSql, run.runId) { it.getString(1) to StepKey(it.getString(2), it.getInt(3)) }
+            .forEach { (payload, step) -> open += heldBy(startedIntent(content.decode(payload, stepPlace(run.runId, step, "payload")))) }
         connection.update(deleteStepsSql, run.runId)
         connection.update(deleteApprovalsSql, run.runId)
         records.drop(connection, run.runId)
@@ -1173,7 +1206,7 @@ public class JdbcExecutionStore(
     /** Whether [run] is a child agent's run whose parent is stored and not finished: a resume still reads it. */
     private fun awaitedByParent(connection: Connection, run: FinishedRow): Boolean {
         if (run.childPayload == null) return false
-        val state = decodeRunPayload(runs, run.runId, run.childPayload) as? JsonObject
+        val state = readRunPayload(run.runId, run.childPayload) as? JsonObject
         val child = state?.get("child") as? JsonObject
         val parentId = (child?.get("parentId") as? JsonPrimitive)?.content ?: return false
         val parent = connection.query(selectStatusSql, parentId) { it.getString(1) }.singleOrNull()
@@ -1218,6 +1251,7 @@ public class JdbcExecutionStore(
         requireRecordedVersion(expectedVersion)
         val payload = end.payload
         val holds = if (change == StepChange.Start) limitHolds(payload) else emptyList()
+        val payloadPlace = stepPlace(runId, step, "payload")
         val next = expectedVersion + 1
         val lease = leaseOf(this, runId)
         val failed = if (change == StepChange.Start) {
@@ -1226,6 +1260,13 @@ public class JdbcExecutionStore(
             recordFailed(runId, step)
         }
         return withContext(dispatcher) {
+            // The end of a step is stored with its start, so only a start and the text kept apart are encoded before the run is locked.
+            val started = if (change == StepChange.Start) {
+                content.encode(encodeStepPayload(StepRecord.Started(step, payload, next)), payloadPlace)
+            } else {
+                null
+            }
+            val output = end.output?.let { content.encode(it, stepPlace(runId, step, "output")) }
             transactions.run(
                 waitsForWriters = true,
                 contended = { contention(runId, expectedVersion, it) },
@@ -1236,7 +1277,7 @@ public class JdbcExecutionStore(
                 // Another worker can create the run between the two statements, under a lease that only a second look finds.
                 val row = if (guarded == null && moved) guard(connection, runId, lease) else guarded
                 val found = connection.query(selectStepSql, runId, step.id, step.version) { stepOf(runId, it) to it.getObject(7)?.let { _ -> it.getLong(7) } }
-                    .singleOrNull()
+                    .singleOrNull()?.let { (record, epoch) -> record() to epoch }
                 val existing = found?.first
                 if (existing != null && repeats(existing, change, payload)) {
                     connection.rollback()
@@ -1265,17 +1306,17 @@ public class JdbcExecutionStore(
                     StepChange.Complete -> StepRecord.Completed(step, existing?.intent, payload, next)
                     StepChange.Fail -> StepRecord.Failed(step, existing?.intent, payload, next)
                 }
-                val stored = encodeStepPayload(record)
+                val stored = started ?: content.encode(encodeStepPayload(record), payloadPlace)
                 val kept = stepColumns(record)
                 if (existing == null) {
                     val startEpoch: Any = if (row != null && row.leased) checkNotNull(lease).grant.epoch else NullInteger
                     connection.update(
                         insertStepSql, runId, step.id, step.version, stepStateColumn(record), next, stored, kept.tool,
-                        kept.idempotencyKey, kept.outcome, end.output, timestampParameter(timeOn(connection)), startEpoch,
+                        kept.idempotencyKey, kept.outcome, output, timestampParameter(timeOn(connection)), startEpoch,
                     )
                 } else {
                     connection.update(
-                        updateStepSql, stepStateColumn(record), next, stored, kept.tool, kept.idempotencyKey, kept.outcome, end.output, runId,
+                        updateStepSql, stepStateColumn(record), next, stored, kept.tool, kept.idempotencyKey, kept.outcome, output, runId,
                         step.id, step.version,
                     )
                 }
@@ -1375,24 +1416,29 @@ public class JdbcExecutionStore(
 
     override suspend fun runRecord(runId: String): JsonObject {
         val (read, live) = withContext(dispatcher) {
-            transactions.run(consistentRead = true, failed = readFailed(runId)) { connection ->
+            val stored = transactions.run(consistentRead = true, failed = readFailed(runId)) { connection ->
                 val status = connection.query(selectStatusSql, runId) { it.getString(1) }.singleOrNull() ?: throw runNotFound(runId)
                 val read = records.read(connection, runId) ?: throw recordUnreadable(runId, "the run has no row in ${records.heads}")
                 val leaseNow = leaseTime(connection)
                 val lease = connection.query(selectLeaseStateSql, runId) { Triple(it.getString(1), it.getLong(2), it.getLong(3)) }.singleOrNull()
                 val approvalNow = timeOn(connection)
-                val stepRecords = connection.query(selectStepsSql, runId) { row -> stepOf(runId, row) }
-                val asked = connection.query(selectApprovalsSql, runId) { row -> approvalOf(runId, row).toRecord(approvalNow) }
-                val live = RecordLiveness(
-                    leaseLive = lease != null && lease.first != null && maxOf(lease.third, leaseNow) < lease.second,
-                    stepLeaseLive = stepRecords.any { it is StepRecord.Started && writeLeaseLive(it, leaseNow) },
-                    awaitingDecision = asked.any { it.state == ApprovalState.Pending },
-                    runFinished = status == RUN_FINISHED,
-                    approvalExpired = expiredUndecided(asked, stepRecords),
-                    atMs = approvalNow.toEpochMilli(),
-                )
-                read to live
+                val stepRows = connection.query(selectStepsSql, runId) { row -> stepOf(runId, row) }
+                val approvalRows = connection.query(selectApprovalsSql, runId) { row -> approvalOf(runId, row) }
+                val decoded = {
+                    val stepRecords = stepRows.map { it() }
+                    val asked = approvalRows.map { it().toRecord(approvalNow) }
+                    read to RecordLiveness(
+                        leaseLive = lease != null && lease.first != null && maxOf(lease.third, leaseNow) < lease.second,
+                        stepLeaseLive = stepRecords.any { it is StepRecord.Started && writeLeaseLive(it, leaseNow) },
+                        awaitingDecision = asked.any { it.state == ApprovalState.Pending },
+                        runFinished = status == RUN_FINISHED,
+                        approvalExpired = expiredUndecided(asked, stepRecords),
+                        atMs = approvalNow.toEpochMilli(),
+                    )
+                }
+                decoded
             }
+            stored()
         }
         val (head, events) = read
         return runRecordJson(runId, head.recordId, head.coverage, events, live, head.format, head.table)
@@ -1454,7 +1500,7 @@ public class JdbcExecutionStore(
      * nothing used it in time.
      */
     private fun expiredUnused(connection: Connection, runId: String, step: StepKey): String? {
-        fun asked() = connection.query(selectApprovalsSql, runId) { approvalOf(runId, it) }.lastOrNull { it.payload.binding.step == step }
+        fun asked() = connection.query(selectApprovalsSql, runId) { approvalOf(runId, it) }.map { it() }.lastOrNull { it.payload.binding.step == step }
         val approval = asked()?.takeIf { !timeOn(connection).isBefore(it.payload.expiresAt) } ?: return null
         val pending = approval.state == ApprovalState.Pending
         if (pending && connection.update(expirePendingSql, runId, approval.approvalId) == 1) return approval.approvalId
@@ -1568,11 +1614,33 @@ public class JdbcExecutionStore(
             RunRow(row.getLong(1), runStatusOf(runs, runId, row.getString(2)), row.getString(3))
         }.singleOrNull()
 
-    private fun stepOf(runId: String, row: ResultSet): StepRecord =
-        when (val record = decodeStepRecord(steps, runId, StepKey(row.getString(1), row.getInt(2)), row.getString(3), row.getLong(4), row.getString(5))) {
-            is StepRecord.Started -> record.withStartedAt(timestampOf(row, 6))
-            else -> record
+    /** The step of [row], read now and decoded by the call, so that a read decodes once its connection is given back. */
+    private fun stepOf(runId: String, row: ResultSet): () -> StepRecord {
+        val step = StepKey(row.getString(1), row.getInt(2))
+        val state = row.getString(3)
+        val runVersion = row.getLong(4)
+        val payload = row.getString(5)
+        val at = timestampOf(row, 6)
+        return {
+            when (val record = decodeStepRecord(steps, runId, step, state, runVersion, content.decode(payload, stepPlace(runId, step, "payload")))) {
+                is StepRecord.Started -> record.withStartedAt(at)
+                else -> record
+            }
         }
+    }
+
+    private fun readRunPayload(runId: String, payload: String): JsonElement =
+        decodeRunPayload(runs, runId, content.decode(payload, runPlace(runId, "payload")))
+
+    private fun readApprovalPayload(runId: String, approvalId: String, payload: String): StoredApprovalPayload =
+        decodeApprovalPayload(approvals, runId, approvalId, content.decode(payload, approvalPlace(runId, approvalId, "payload")))
+
+    private fun runPlace(runId: String, column: String) = StoredPlace("runs", column, listOf(runId))
+
+    private fun stepPlace(runId: String, step: StepKey, column: String) =
+        StoredPlace("steps", column, listOf(runId, step.id, step.version.toString()))
+
+    private fun approvalPlace(runId: String, approvalId: String, column: String) = StoredPlace("approvals", column, listOf(runId, approvalId))
 
     /** A step's `updated_at`: TEXT in SQLite's `YYYY-MM-DD HH:MM:SS[.SSS]` form in UTC, a `TIMESTAMP WITH TIME ZONE` in PostgreSQL. */
     private fun timestampParameter(at: Instant): Any = when (dialect) {
@@ -1588,20 +1656,33 @@ public class JdbcExecutionStore(
         JdbcDialect.PostgreSql -> row.getObject(column, OffsetDateTime::class.java)?.toInstant()
     }
 
-    private fun approvalOf(runId: String, row: ResultSet): ApprovalRow {
+    /** The approval of [row], read now and decoded by the call, its changed arguments and its note only in [toRecord]. */
+    private fun approvalOf(runId: String, row: ResultSet): () -> ApprovalRow {
         val approvalId = row.getString(1)
-        return ApprovalRow(
-            approvalId,
-            approvalStateOf(approvals, runId, approvalId, row.getString(2)),
-            decodeApprovalPayload(approvals, runId, approvalId, row.getString(3)),
-            row.getString(4),
-            row.getString(5)?.let { decodeDecidedAt(approvals, runId, approvalId, it) },
-            row.getString(6)?.let { decodeEditedArguments(approvals, runId, approvalId, it) },
-            row.getString(7),
-        )
+        val state = row.getString(2)
+        val payload = row.getString(3)
+        val decidedBy = row.getString(4)
+        val decidedAt = row.getString(5)
+        val edited = row.getString(6)
+        val note = row.getString(7)
+        return {
+            ApprovalRow(
+                approvalId,
+                approvalStateOf(approvals, runId, approvalId, state),
+                readApprovalPayload(runId, approvalId, payload),
+                decidedBy,
+                decidedAt?.let { decodeDecidedAt(approvals, runId, approvalId, it) },
+                { edited?.let { decodeEditedArguments(approvals, runId, approvalId, content.decode(it, approvalPlace(runId, approvalId, "edited_arguments"))) } },
+                { note?.let { content.decode(it, approvalPlace(runId, approvalId, "note")) } },
+            )
+        }
     }
 
-    private fun ApprovalRow.toRecord(now: Instant): ApprovalRecord = ApprovalRecord(
+    private fun ApprovalRow.toRecord(
+        now: Instant,
+        editedArguments: JsonObject? = this.editedArguments(),
+        note: String? = this.note(),
+    ): ApprovalRecord = ApprovalRecord(
         approvalId,
         payload.binding,
         payload.expiresAt,
