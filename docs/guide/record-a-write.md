@@ -40,6 +40,9 @@ suspend fun answer(order: String, cents: Long): String = when (val outcome = ref
 }
 ```
 
+`forTheModel` is a sentence for a model. The one of `Unknown` tells it not to do the write again and to say that it is not
+confirmed yet. For a customer, write your own.
+
 | Outcome | When | The next call with the same ids |
 |---|---|---|
 | `Done` | the block returned, or `find` knew the write; `repeated` says that an earlier call made it | returns the stored answer |
@@ -65,12 +68,16 @@ records the answer:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/write/RecordAWriteTest.kt#settle -->
 ```kotlin
-suspend fun settle(order: String, receipt: String?) {
+suspend fun settle(order: String, receipt: String?, by: String) {
     val step = store.loadRun("refund-$order")?.outcomeUnknown?.singleOrNull()?.step ?: return
-    if (receipt != null) store.reconcileCompleted("refund-$order", step, receipt)
-    else store.reconcileFailed("refund-$order", step, "The bank has no such refund.")
+    if (receipt != null) store.reconcileCompleted("refund-$order", step, receipt, by = by)
+    else store.reconcileFailed("refund-$order", step, "The bank has no such refund.", by = by)
 }
 ```
+
+`by` and an optional `note` stay with the step and the time, and `settledBy` of the step reads them back. They are stored as
+given, so put no secret there. `store.openWrites()` lists every write of the store that waits for such an answer, with its
+key, the oldest first.
 
 After `reconcileCompleted` a call returns that answer. After `reconcileFailed` a call makes the write again, so record it only
 when the request can no longer arrive ([Reconciling a started step](../durable-steps.md#reconciling-a-started-step)).

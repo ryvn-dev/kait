@@ -181,7 +181,7 @@ The names are those with the default prefix `kait_`.
 | Table | Columns | What is in them |
 |---|---|---|
 | `kait_runs` | `payload`, `stop_request` | the state of a turn with its messages; who asked for a stop, and why |
-| `kait_steps` | `payload`, `output` | arguments, results and errors of calls; the whole text of an output that was cut |
+| `kait_steps` | `payload`, `output` | arguments, results and errors of calls; who settled an unknown write, and their note; the whole text of an output that was cut |
 | `kait_approvals` | `payload`, `edited_arguments`, `note` | what is asked for, an approver's changes, the note of the decision |
 | `kait_file_chunks` | `bytes` | the bytes of files |
 | `kait_conversations` | `payload` | the messages, summaries included |

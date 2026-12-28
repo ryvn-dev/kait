@@ -13,6 +13,7 @@ import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.core.reconcileFailed
 import dev.ryvn.kait.core.recordedWrite
 import dev.ryvn.kait.core.runScope
+import dev.ryvn.kait.core.settledBy
 import dev.ryvn.kait.test.CountingSystem
 import dev.ryvn.kait.test.verifyWrites
 import kotlinx.coroutines.test.runTest
@@ -50,10 +51,10 @@ class RefundDesk(private val store: ExecutionStore, private val payments: Paymen
     // endregion
 
     // region settle
-    suspend fun settle(order: String, receipt: String?) {
+    suspend fun settle(order: String, receipt: String?, by: String) {
         val step = store.loadRun("refund-$order")?.outcomeUnknown?.singleOrNull()?.step ?: return
-        if (receipt != null) store.reconcileCompleted("refund-$order", step, receipt)
-        else store.reconcileFailed("refund-$order", step, "The bank has no such refund.")
+        if (receipt != null) store.reconcileCompleted("refund-$order", step, receipt, by = by)
+        else store.reconcileFailed("refund-$order", step, "The bank has no such refund.", by = by)
     }
     // endregion
 
@@ -120,14 +121,19 @@ class RecordAWriteTest {
         system.failNext(ToolException("refund", "The order is closed."))
         assertEquals("This was not done: The order is closed.", desk.answer("43", 1900))
         system.failNext(IOException("reset"))
-        assertEquals("It is not known whether this was done.", desk.answer("44", 1900))
-        desk.settle("44", receipt = null)
+        assertEquals(
+            "It is not known whether this was done: it may have taken effect. Do not do it again. " +
+                "Say that it is not confirmed yet and has to be checked.",
+            desk.answer("44", 1900),
+        )
+        desk.settle("44", receipt = null, by = "ann@acme")
         assertEquals("Refunded, receipt R-7.", desk.answer("44", 1900))
         assertEquals(listOf("refund-42:refund@1", "refund-44:refund@2"), system.effects)
         system.failNext(IOException("reset"))
         desk.answer("45", 1900)
-        desk.settle("45", receipt = "R-8")
+        desk.settle("45", receipt = "R-8", by = "ann@acme")
         assertEquals("Refunded, receipt R-8.", desk.answer("45", 1900))
+        assertEquals("ann@acme", store.loadRun("refund-45")!!.steps.single().settledBy?.by)
         assertIs<WriteOutcome.Done<String>>(desk.refund("45", 1900))
         assertEquals(StepKey("refund", 1), store.loadRun("refund-45")!!.steps.single().step)
         system.failNext(IOException("reset"))

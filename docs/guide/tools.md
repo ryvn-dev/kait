@@ -660,7 +660,14 @@ if it reads that key. A tool exported with `kaitTools` does. Read calls send no 
 If the server is a Kait server too and the write may have taken effect there, its error result says so in `_meta`
 (`dev.ryvn.kait/outcome` = `unknown`). The write then ends as an unknown outcome (KAIT-E123) here as well, with the key
 that was sent as `intentId`. Any other error result of a write counts as failed. For that, Kait relies on what the
-server says (see [Limitations](../limitations.md#tools-and-concurrency)).
+server says (see [Limitations](../limitations.md#tools-and-concurrency)). MCP itself does not say that an error means that
+nothing happened. When a server can answer with an error after the write took effect, such as on a timeout of its own, pass
+the names of those writes: `mcpTools(client, unknownOnError = setOf("create_booking"))`. An error result of such a write
+leaves its outcome unknown, with the server's words in the exception and the log. A name that is no imported write is
+refused at setup (KAIT-E211).
+
+To [settle such a write](../durable-steps.md#reconciling-a-started-step), ask the server by the key it got. A stored turn
+and `openWrites` name the operation id, such as `run-7:0:0`: the server got `sha256:` and the hex SHA-256 of it.
 
 The model reads a result's text blocks, or its structured content when there is no text. Kait does not forward images,
 audio or resources. For each kind it leaves out, the text ends with a line such as `[image/png content not shown]` or

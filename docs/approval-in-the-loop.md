@@ -700,14 +700,16 @@ A turn does not end over a write without a known outcome. When the model
 has answered, or the turn has failed for good, while a write step of the
 run is still started, `start` and `resume` throw KAIT-E126 with reason
 `StepOutcomeUnknown`, which names that step (the failure, if there was
-one, is suppressed into it). They do so before the conversation is saved
+one, is suppressed into it). Its `unknown` has the key to ask the other
+system by, why the outcome is not known and since when. They do so before the conversation is saved
 and before `afterAgent` runs with a completed answer, at once and not at
 the end of the call's lease. The other system may still be working on the
 call then, so its "not found" is not yet an answer
 ([durable steps](durable-steps.md#when-the-other-system-has-no-record-of-it)).
 The turn keeps its state: reconcile the step
-([durable steps](durable-steps.md#reconciling-a-started-step)) and
-resume, and the model reads what you recorded (`UnsettledTurnTest`). So
+([durable steps](durable-steps.md#reconciling-a-started-step)), with
+`by` for the person who found it out, and resume. The model reads what
+you recorded, and not who did (`UnsettledTurnTest`). So
 a `Turn.Completed` never stands over a write whose outcome Kait does not
 know.
 
@@ -819,7 +821,7 @@ KAIT-E139 the turn is still open: resume it without that decision.
 | The approver rule | at `decideApproval` (through `resume`, `decide` or `decideAsApprover`), as the only check of `pendingApprovalsFor` and `decideAsApprover`, and again where the handler is called |
 | No decision across tenants on the `kaitTurns` routes: a decider of another tenant gets the 404 of a missing reference | the approver routes, from the tenant in the run id of the approval the store resolved the reference to, before the rule is asked; the owner's routes, by the tenant in the run id |
 | An `approvalRef` reveals nothing and names one approval: an unknown reference, another store's and one of the old form are the same 404 | the execution store, which issues 32 random bytes per approval and maps them back (`approvalReference`, `approvalByReference`); the approver routes, which resolve it before anything else |
-| Expiry | on the execution store's time, at the decision and where the handler is called |
+| Expiry | on the execution store's time, at the decision and where the handler is called, there read after the approver rule was asked |
 | A turn finished by `finishExpiredTurns` had no approval that could still let a call run, no resume holding it and no call with an unknown outcome | `finishExpiredTurns`, from `listApprovals` and `loadRun`, then one compare-and-set on the run's version |
 | A recorded result is returned only under a matching binding | where a call's step record is read |
 | A write whose start was recorded but not its end is never run again: `StepRunning` while its owner's lease is live, `StepOutcomeUnknown` after; the `start` or `resume` that made the call gets `StepOutcomeUnknown` at once | where a call's step record is read, and where a turn would end; never retried automatically |

@@ -265,7 +265,8 @@ earlier attempt failed some other way ends `Unknown`
 (`DurableStepNestedWriteTest`). An imported MCP write the server
 answers with `isError` is `Failed` on the server's word, unless the
 result is marked as unknown, as a tool exported with `kaitTools` marks a
-write that may have taken effect
+write that may have taken effect, or you named the write in
+`unknownOnError` of `mcpTools`
 ([limitations](limitations.md#tools-and-concurrency)).
 
 The step sees a write through the coroutine context its block runs
@@ -370,6 +371,78 @@ that end, for at most 5 seconds. The caller gets the cancellation or the
 run's timeout all the same (`CancelledBeforeRecordTest`).
 
 ## Reconciling a started step
+
+A write that was started and gave no answer has an unknown outcome. Kait keeps it so until somebody finds out: no
+resume, restart or second process makes it again or drops it. Whoever looks gets the same `WriteOutcome.Unknown`, with
+`key`, `why`, `since` and `leaseUntil` (`UnknownWritesOnAStore`):
+
+| Who looks | Where it is |
+|---|---|
+| the caller of `start`, `resume` or a run scope | `ExecutionConflictException.unknown`, and `unknown` of that call in `toolCalls` |
+| the caller of `callAfterApproval` | `ApprovalCall.Unknown.unknown` |
+| the caller of [`recordedWrite`](guide/record-a-write.md) | the outcome it returns |
+| a job, or a person with a list | `store.openWrites()`, over all runs, the oldest first |
+| a reader of one stored run | `unknown` of the call in `loadRun(runId)?.toolWrites()` |
+| a client of the Ktor routes | `why` and `since` of the [error body](ktor-errors.md#the-why-and-since-fields), without the key |
+
+Read it after a turn:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/UnknownWrites.kt#unknown-read -->
+```kotlin
+try {
+    agent.start("Pay order 7.", runId, owner = owner)
+} catch (e: ExecutionConflictException) {
+    val unknown = e.unknown ?: throw e
+    println("Not confirmed: ${unknown.key}, sent at ${unknown.since}, ${unknown.why}")
+}
+```
+
+List all that is open, for a person or a job that asks the other system by the key:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/UnknownWrites.kt#unknown-list -->
+```kotlin
+for (open in store.openWrites()) {
+    println("${open.unknown.since} ${open.toolName ?: open.step.id} ${open.unknown.key} of run ${open.runId}")
+}
+```
+
+Record what the other system says, and who found it out:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/UnknownWrites.kt#unknown-settle -->
+```kotlin
+store.reconcileCompleted(runId, step, "receipt 7", by = "ann@acme", note = "On the bank's list of today.")
+agent.resume(runId, owner) // the model reads "receipt 7" and the turn goes on
+```
+
+Or, once the request can no longer arrive, that nothing happened. A model that asks for the write again then gets it made:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/UnknownWrites.kt#unknown-settle-not-done -->
+```kotlin
+store.reconcileFailed(runId, step, "The bank has no such payment.", by = "ann@acme")
+```
+
+`by` and `note` are optional, 1 to 1000 characters on one line each. They stay in the step's end with the time, and
+`settledBy` of the `StepRecord` reads them back. No model reads them. Both are stored as you give them, through the
+[content codec](guide/encrypt-stored-text.md) when the store has one, for as long as the run is kept: put no secret there.
+The first answer recorded stands. Whoever records another one gets KAIT-E126 and has to ask the other system which is right.
+
+Until it is settled, the model reads this and nothing of the key or the code, which are in the exception and the log:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/UnknownWrites.kt#unknown-told -->
+```kotlin
+assertEquals(
+    "Error: It is not known whether this was done: it may have taken effect. Do not do it again. " +
+        "Say that it is not confirmed yet and has to be checked.",
+    model.requests.last().messages.filterIsInstance<Message.ToolOutput>().last().text,
+)
+```
+
+`why` is `StillRunning` while another worker may still be making the write, until the lease that its start recorded ends.
+After that, and for the caller that made the write itself, it is `NoCheck`. A `durableStep` records no lease and
+`toolWrites()` reads no clock, so there it is always `NoCheck`. That somebody asked and the other system knew nothing, or
+that asking failed, is said by the `recordedWrite` that asked and in its WARN log line. The store does not keep it.
+
+### Before you settle a step
 
 A Started step may belong to a process that is still running its
 block. Unless the run is leased ([Run leases](#run-leases)), the
@@ -1108,7 +1181,21 @@ explicitly. `durableStep` records:
 | failure (`failStep`) | `{"v":1,"type":"Turn" or "Stopped","code":<the KAIT-E code that ended the turn>,"message":<what took effect in it>}` |
 
 `reconcileCompleted` records the same result, and `reconcileFailed` the
-same failure with the type `Reconciled` and no code.
+same failure with the type `Reconciled` and no code. With `by` or `note`
+the end has one more field, `settled`:
+
+| End recorded by | Payload |
+|---|---|
+| `reconcileCompleted` of a durable step | `{"v":1,"result":<the encoded result>,"settled":{"by":<who>,"note":<their note>,"at":<the time>}}` |
+| `reconcileFailed` of a durable step or a turn step | `{"v":1,"type":"Reconciled","message":<the reason>,"settled":{"by":<who>,"note":<their note>,"at":<the time>}}` |
+| either, of a tool call; `reconcileCompleted` of a turn step | `{"v":1,"outcome":"completed" or "failed","text":<the answer or the reason>,"settled":{"by":<who>,"note":<their note>,"at":<the time>}}` |
+
+In `settled`, `at` is always there, on the store's time and as text such
+as `2026-01-05T10:00:00Z`; `by` and `note` are there when they were
+given. An end that was settled without either has no `settled`, and is
+byte for byte what earlier versions record. 0.3.0-alpha.1 reads an end
+with it as one without it (`SettledStepsNewestReleaseTest`).
+
 Only the exceptions that say nothing took effect are recorded
 ([When the block throws](#when-the-block-throws)), so the message is
 one you or Kait wrote, never a driver's or a client library's, which
