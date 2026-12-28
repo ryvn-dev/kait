@@ -21,9 +21,7 @@ public class RecordedBookingTools {
     @Tool("Cancels a booking.")
     public String cancel(@P(name = "booking", value = "The id of the booking.") String booking) throws SQLException, InterruptedException {
         var outcome = steps.step("cancel-" + booking, "cancel", booking, connection -> delete(connection, booking));
-        if (outcome instanceof WriteOutcome.Done<String> done) return done.getValue();
-        if (outcome instanceof WriteOutcome.NotDone notDone) return notDone.getForTheModel();
-        return ((WriteOutcome.Unknown) outcome).getForTheModel();
+        return outcome.fold(done -> done.getValue(), notDone -> notDone.getForTheModel(), unknown -> unknown.getForTheModel());
     }
 
     private static String delete(Connection connection, String booking) throws SQLException, ToolException {

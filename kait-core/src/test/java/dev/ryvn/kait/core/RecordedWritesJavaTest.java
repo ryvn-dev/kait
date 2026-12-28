@@ -47,9 +47,8 @@ class RecordedWritesJavaTest {
 
     /** What an application makes of an outcome. */
     private static String said(WriteOutcome<String> outcome) {
-        if (outcome instanceof WriteOutcome.Done<String> done) return done.getValue() + (done.getRepeated() ? " (again)" : "");
-        if (outcome instanceof WriteOutcome.NotDone notDone) return notDone.getForTheModel();
-        return ((WriteOutcome.Unknown) outcome).getForTheModel();
+        return outcome.fold(
+            done -> done.getValue() + (done.getRepeated() ? " (again)" : ""), WriteOutcome.NotDone::getForTheModel, WriteOutcome.Unknown::getForTheModel);
     }
 
     @Test

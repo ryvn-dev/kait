@@ -27,9 +27,8 @@ class RefundService {
             "refund-" + order, "refund", cents + " cents",
             key -> payments.refund(order, cents, key), // makes the write
             key -> payments.find(key)); // asks for it later, null when the provider knows none
-        if (outcome instanceof WriteOutcome.Done<String> done) return "Refunded, receipt " + done.getValue() + ".";
-        if (outcome instanceof WriteOutcome.NotDone notDone) return notDone.getForTheModel();
-        return ((WriteOutcome.Unknown) outcome).getForTheModel();
+        return outcome.fold(
+            done -> "Refunded, receipt " + done.getValue() + ".", notDone -> notDone.getForTheModel(), unknown -> unknown.getForTheModel());
     }
 }
 // endregion
