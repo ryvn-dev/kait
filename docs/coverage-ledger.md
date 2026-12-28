@@ -20,7 +20,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, structured output | `kait-ktor/src/test` | 226 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions, what a client is sent of a tool's content and the next call read back | `kait-mcp/src/test` | 106 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts; the search over a model's moves on four small desks | `kait-test/src/test` | 300 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 222 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 226 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the exact search with its count and excerpts, the list of documents, the read by place, and which of these tools an index gets; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 107 |
 | M | SQL tools: a connection that cannot write, limits on rows, characters and time, paging, tool descriptions, the tools' contract | `kait-tools-sql/src/test` | 38 |
@@ -32,13 +32,13 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | S | Index in a LangChain4j store: the whole scope as a filter on every read, a store that drops or refuses the filter, two tenants, a store that something else filled, metadata of another type, the window of a cursor, replacing and deleting, failures and cancellation, a page read by its place in order; `PassageSearchContract` on the in-memory store of LangChain4j; the contract and 15 scope tests on a PostgreSQL table with pgvector beside a tenant of thousands of passages, in each of the store's three metadata forms, only when `KAIT_TEST_PGVECTOR_URL` is set | `kait-rag-langchain4j/src/test` | 43 |
 
 Sections B, C and D share `kait-core/src/test` (1728 tests) and are split by file name rather than by module.
-`kait-store-jdbc` adds 283 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set.
+`kait-store-jdbc` adds 309 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set.
 
 Two contracts run in both `kait-core` and `kait-store-jdbc`: the run lease contract, `gradle/run-leases-contract` (20
 tests), and the run record contract, `gradle/run-records-contract` (72 tests: 18 on the store, 47 on the agent's own
 events and 7 on what a store keeps beside a step's payload). The correctness report tool, `gradle/correctness-report`,
 has 52 tests of its own, 18 of them on the documentation checks and 16 on the API text. The whole tree outside `proofs/`
-holds 4359 `@Test` annotations.
+holds 4389 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
@@ -209,6 +209,9 @@ scenario closure.
       decision; separate coroutines still wait for each other (`ConversationHeldByCallerTest`).
     - An agent with a write tool on a store without run leases logs one warning, and one on a store that forwards them none
       (`StoreWithoutLeasesTest`, `JdbcStoreLeaseWarningTest`).
+    - A codec for stored content: where text ends up, mixed rows, refusals, a failing codec, a 0.3.0-alpha.1 worker
+      (`StoredContentTest`, `SqliteStoredContentTest`, `PostgresStoredContentTest`); `testWithCodec` repeats the store
+      tests with one.
     - Two coroutines that call `ConversationStoreCheckpointer` directly after loading one version cannot both save
       (`ConversationStoreCheckpointerTest`).
     - A durable step is bound to its `boundTo`. A resumed call with other input, or a record without a binding,
