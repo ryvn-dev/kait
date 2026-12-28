@@ -1,3 +1,7 @@
+public final class dev/ryvn/kait/test/CheckPromisesKt {
+	public static final fun checkPromises (Ljava/nio/file/Path;[Ldev/ryvn/kait/Agent;)V
+}
+
 public final class dev/ryvn/kait/test/CountingSystem {
 	public fun <init> ()V
 	public final fun act (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -320,6 +324,7 @@ public final class dev/ryvn/kait/test/MoveProcess {
 
 public final class dev/ryvn/kait/test/MoveScenario {
 	public final fun approve (Lkotlin/jvm/functions/Function3;)V
+	public final fun keep (Ljava/nio/file/Path;)V
 	public final fun reject (Lkotlin/jvm/functions/Function4;)V
 	public final fun request (Lkotlin/jvm/functions/Function4;)V
 	public final fun rule (Ljava/lang/String;Ljava/util/Set;Lkotlin/jvm/functions/Function2;)V
@@ -383,6 +388,7 @@ public final class dev/ryvn/kait/test/WriteScenario {
 	public final fun baseline (Ljava/nio/file/Path;)V
 	public final fun call (Ljava/lang/String;Lkotlin/jvm/functions/Function3;)V
 	public final fun invariant (Ljava/lang/String;Lkotlin/jvm/functions/Function3;)V
+	public final fun keep (Ljava/nio/file/Path;)V
 	public final fun recover (Lkotlin/jvm/functions/Function3;)V
 	public final fun repeatable (Ljava/lang/String;)V
 }

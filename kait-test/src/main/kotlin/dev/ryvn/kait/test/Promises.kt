@@ -1,6 +1,7 @@
 package dev.ryvn.kait.test
 
 import dev.ryvn.kait.KaitConfigurationException
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -19,16 +20,22 @@ internal const val PROMISES_VERSION: Int = 2
 /** The environment variable that accepts changed promises; its value is the reason for those that get looser. */
 internal const val ACCEPT_VARIABLE: String = "KAIT_VERIFY_ACCEPT"
 
+/** The code of a kept file that cannot be used: one of promises, or one with a history. */
+internal const val KEPT_CODE: String = "KAIT-E258"
+
 /** Stands in a change for the side that does not have the fact. */
 internal const val ABSENT: String = "absent"
 
+private const val HEAD_BEGINS = "# The promises of this application."
 private const val HEAD =
-    "# The promises of this application. A test compares these lines and never changes them. To accept a change, run the test " +
+    "$HEAD_BEGINS A test compares these lines and never changes them. To accept a change, run the test " +
         "once with $ACCEPT_VARIABLE set to the reason."
 private const val VERSION_LINE = "kait-promises"
 private const val ACCEPTED = "accepted"
 private const val ARROW = "->"
 private const val BECAUSE = "because"
+private const val SEARCHED = "searched"
+private const val EXCEPT = "$SEARCHED except "
 
 /** The words a fact begins with. */
 private val subjects = setOf("agent", "fault", "history", "rule")
@@ -42,20 +49,51 @@ private val mergeMarks = listOf("<<<<<<<", "|||||||", "=======", ">>>>>>>")
 /**
  * What an application promises, as a committed file keeps it: [facts], the value of each under the words that name it, and
  * [accepted], the changes that made a promise looser with the reason given for each. Its text is the file, and the same
- * content gives the same text whatever order it came in.
+ * content gives the same text whatever order it came in. [comments] are the lines that a person wrote beside them, by the
+ * [places] they stand above, and [lines] has the number of each fact's line when they were read from a file.
  */
-internal class Promises(facts: Map<List<String>, String>, accepted: Collection<Accepted> = emptyList()) {
+internal class Promises(
+    facts: Map<List<String>, String>,
+    accepted: Collection<Accepted> = emptyList(),
+    private val comments: Map<String, List<String>> = emptyMap(),
+    private val lines: Map<List<String>, Int> = emptyMap(),
+) {
     val facts: Map<List<String>, String> = facts.entries.sortedBy { it.key.joinToString(" ") }.associate { it.toPair() }
     val accepted: List<Accepted> = accepted.distinctBy { it.toString() }.sortedBy { it.toString() }
+
+    /** What a comment can stand above: each line but the head, by the words that name it, and the end of the file. */
+    private val places: List<String> get() = listOf(VERSION_LINE) + facts.keys.map(::spaced) + accepted.map { it.toString() } + END
 
     /** How many times a promise was made looser. */
     val loosenings: Int get() = accepted.count { it.change.direction == PromiseDirection.Looser }
 
+    /** The number of the line that has [key], or the first line about it when it names an agent or a tool. */
+    fun lineOf(key: List<String>): Int? = lines[key] ?: lines.filterKeys { it.take(key.size) == key }.values.minOrNull()
+
+    /** These facts and accepted changes with the comments of [old]; one whose line is gone goes to the next line that is there. */
+    fun withCommentsOf(old: Promises): Promises {
+        val here = places.toSet()
+        val before = old.places
+        val carried = before.withIndex().filter { it.value in old.comments }
+            .groupBy({ (at, _) -> before.drop(at).first { it in here } }, { old.comments.getValue(it.value) })
+        return Promises(facts, accepted, carried.mapValues { it.value.flatten() })
+    }
+
     override fun toString(): String = buildString {
+        fun line(place: String, text: String) {
+            comments[place]?.forEach { appendLine(it) }
+            appendLine(text)
+        }
         appendLine(HEAD)
-        appendLine("$VERSION_LINE $PROMISES_VERSION")
-        facts.forEach { (key, value) -> appendLine(spaced(key + value)) }
-        accepted.forEach { appendLine(it) }
+        line(VERSION_LINE, "$VERSION_LINE $PROMISES_VERSION")
+        facts.forEach { (key, value) -> line(spaced(key), spaced(key + value)) }
+        accepted.forEach { line(it.toString(), it.toString()) }
+        comments[END]?.forEach { appendLine(it) }
+    }
+
+    companion object {
+        /** The place of a comment that stands below every line. */
+        const val END = ""
     }
 }
 
@@ -83,6 +121,10 @@ internal fun word(text: String): String =
 
 internal fun quoted(text: String): String = JsonPrimitive(text).toString()
 
+/** The text that [word] made one word of; a word that is no such text stays as it is. */
+internal fun plain(word: String): String =
+    if (!word.startsWith('"')) word else (runCatching { Json.parseToJsonElement(word) }.getOrNull() as? JsonPrimitive)?.content ?: word
+
 // ---- From a search ----
 
 /** The keys of a configuration that promise nothing: what follows from the rest, and the version of the library. */
@@ -96,12 +138,22 @@ internal fun promisesOf(agent: String, searched: Searched, histories: List<Strin
     val configurations = requireNotNull(searched.configurations) { "The configuration was not read, so there are no promises to compare. ${searched.unread.orEmpty()}" }
     require(searched.nothing == null) { "Nothing was searched (${searched.nothing}), so there are no promises to compare." }
     return Promises(
-        agentFacts(agent, configurations) +
-            searched.faults.associate { listOf("fault", word(it)) to "searched" } +
-            searched.rules.associate { listOf("rule", word(it)) to "searched" } +
-            histories.associate { listOf("history", word(it)) to "kept" },
+        agentFacts(agent, configurations) + searchFacts(searched, histories),
     )
 }
+
+/** What [searched] covered, without the settings of an agent, and the kept [histories]. */
+internal fun searchFacts(searched: Searched, histories: List<String>): Map<List<String>, String> =
+    searched.faults.associate { listOf("fault", word(it)) to SEARCHED } +
+        searched.rules.associate { rule ->
+            val except = searched.except[rule].orEmpty()
+            listOf("rule", word(rule)) to if (except.isEmpty()) SEARCHED else word(EXCEPT + except.sorted().joinToString())
+        } +
+        histories.associate { listOf("history", word(it)) to "kept" }
+
+/** What the [value] of a rule's line leaves out: the writes a rule of Kait does not look at, or the events a rule is without. */
+internal fun exceptions(value: String): Set<String> =
+    plain(value).substringAfter(EXCEPT, "").split(", ").filterTo(mutableSetOf()) { it.isNotEmpty() }
 
 /** The facts in the [configurations] of an application: the first agent is [agent], the others `agent/2`, `agent/3` and so on. */
 internal fun agentFacts(agent: String, configurations: List<JsonObject>): Map<List<String>, String> = buildMap {
@@ -209,6 +261,11 @@ internal fun parsePromises(text: String, file: String): Promises {
                 "the one that is true of the merged code; the test names it when it is the wrong one.",
         )
     }
+    val comments = mutableMapOf<Int, MutableList<String>>()
+    lines.filter { (_, line) -> line.startsWith("#") && !line.startsWith(HEAD_BEGINS) }.forEach { (at, line) ->
+        val below = lines.firstOrNull { (next, text) -> next > at && !text.startsWith("#") }?.first ?: Int.MAX_VALUE
+        comments.getOrPut(below) { mutableListOf() } += line
+    }
     val spoken = lines.filter { (_, line) -> !line.startsWith("#") }.map { (at, line) ->
         at to (words(line) ?: throw refused(file, "line $at has a quote that is not closed: ${short(line)}.", RESTORE))
     }
@@ -226,9 +283,13 @@ internal fun parsePromises(text: String, file: String): Promises {
     val facts = mutableMapOf<List<String>, String>()
     val lineOf = mutableMapOf<List<String>, Int>()
     val accepted = mutableListOf<Accepted>()
+    val placed = linkedMapOf<String, List<String>>()
+    fun place(at: Int, place: String) = comments[at]?.let { placed[place] = (placed[place].orEmpty() + it).distinct() }
+    heads.forEach { (at, _) -> place(at, VERSION_LINE) }
     for ((at, words) in rest) {
         if (words[0] == ACCEPTED) {
             accepted += acceptedIn(words) ?: throw refused(file, "line $at is no accepted change: ${short(spaced(words))}.", RESTORE)
+            place(at, accepted.last().toString())
             continue
         }
         val key = words.dropLast(1)
@@ -242,15 +303,17 @@ internal fun parsePromises(text: String, file: String): Promises {
                 "Keep the line that is true of the code and delete the other; the test names it when it is the wrong one.",
             )
         }
-        lineOf[key] = at
+        lineOf.putIfAbsent(key, at)
+        place(at, spaced(key))
     }
-    return Promises(facts, accepted)
+    place(Int.MAX_VALUE, Promises.END)
+    return Promises(facts, accepted, placed, lineOf)
 }
 
 private const val RESTORE = "Restore the file from git, or pass the folder that holds the promises of this test."
 
 private fun refused(file: String, what: String, todo: String, cause: Throwable? = null) =
-    KaitConfigurationException("KAIT-E258", "The promises in $file were not compared and not written over: $what $todo", cause)
+    KaitConfigurationException(KEPT_CODE, "The promises in $file were not compared and not written over: $what $todo", cause)
 
 private fun short(text: String): String = if (text.length <= 120) text else text.take(117) + "..."
 
@@ -293,17 +356,22 @@ private fun acceptedIn(words: List<String>): Accepted? {
 
 /** Writes [promises] to [path], over what is there. */
 internal fun writePromises(path: Path, promises: Promises) {
-    val target = path.toAbsolutePath()
     try {
-        target.parent?.let { Files.createDirectories(it) }
-        val draft = Files.createTempFile(target.parent, target.fileName.toString(), ".tmp")
-        try {
-            Files.writeString(draft, promises.toString())
-            Files.move(draft, target, StandardCopyOption.REPLACE_EXISTING)
-        } finally {
-            Files.deleteIfExists(draft)
-        }
+        writeWhole(path, promises.toString())
     } catch (failure: IOException) {
         throw AssertionError("The promises could not be written to $path: $failure. Pass a folder this process can write.")
+    }
+}
+
+/** Writes [text] to [path], over what is there, so that a reader finds the old file or the new one and no part of either. */
+internal fun writeWhole(path: Path, text: String) {
+    val target = path.toAbsolutePath()
+    target.parent?.let { Files.createDirectories(it) }
+    val draft = Files.createTempFile(target.parent, target.fileName.toString(), ".tmp")
+    try {
+        Files.writeString(draft, text)
+        Files.move(draft, target, StandardCopyOption.REPLACE_EXISTING)
+    } finally {
+        Files.deleteIfExists(draft)
     }
 }

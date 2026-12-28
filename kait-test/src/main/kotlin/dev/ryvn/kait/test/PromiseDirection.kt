@@ -26,7 +26,7 @@ internal class PromiseChange(val key: List<String>, val old: String?, val now: S
  * Looser is: an approval from `always` to `conditional` to `none`, or one that counts over a call and no longer over the
  * turn; an `allow` rule or an idempotency key that is gone; a tool that no longer says that it writes; a higher or removed
  * limit, more retries; a restriction that is gone; a new tool or agent that writes; a fault, a rule or a kept history that
- * is gone. The reverse of each is tighter, and everything else is other.
+ * is gone, and a rule with more exceptions. The reverse of each is tighter, and everything else is other.
  */
 internal fun promiseChanges(old: Promises, now: Promises): List<PromiseChange> {
     val before = old.facts
@@ -87,6 +87,15 @@ private fun holderChange(holder: List<String>, old: String?, now: String?): Prom
 }
 
 private fun directionOf(key: List<String>, old: String?, now: String?): PromiseDirection {
+    if (key[0] == "rule" && old != null && now != null) {
+        val (left, leaves) = exceptions(old) to exceptions(now)
+        return when {
+            left == leaves -> PromiseDirection.Other
+            leaves.containsAll(left) -> PromiseDirection.Looser
+            left.containsAll(leaves) -> PromiseDirection.Tighter
+            else -> PromiseDirection.Other
+        }
+    }
     val before = hold(key, old)
     val after = hold(key, now)
     return when {
@@ -124,12 +133,17 @@ private fun scopesDiffer(key: List<String>, old: String?, now: String?): Boolean
     return before.isNotEmpty() && after.isNotEmpty() && before != after
 }
 
+/** What the command to accept a looser promise has in the place of the reason. */
+internal const val REASON_GOES_HERE: String = "<who decided this, and why>"
+
 /** The words that say yes and no reason, in the form [reasonRefused] compares; `why` stands for a reason in many examples. */
-private val noReasons = setOf("yes", "true", "1", "ok", "why")
+private val noReasons = setOf("yes", "true", "1", "ok", "why", compared(REASON_GOES_HERE))
+
+private fun compared(reason: String): String = reason.lowercase().filter { it.isLetterOrDigit() }
 
 /** What is wrong with [reason] as the reason for a looser promise; null when a person can read one in it. */
 internal fun reasonRefused(reason: String?): String? {
-    val said = reason.orEmpty().lowercase().filter { it.isLetterOrDigit() }
+    val said = compared(reason.orEmpty())
     return when {
         reason == null -> "$ACCEPT_VARIABLE is not set"
         said.isEmpty() -> "$ACCEPT_VARIABLE is blank"
@@ -139,9 +153,9 @@ internal fun reasonRefused(reason: String?): String? {
 }
 
 /**
- * What the file holds once a person accepted, on [date], that these promises become [now]: the facts of [now], and with each
- * one that got looser the [reason]. Throws IllegalArgumentException when one got looser and [reason] is none; a change that
- * is tighter or other needs no reason.
+ * What the file holds once a person accepted, on [date], that these promises become [now]: the facts of [now], with each
+ * one that got looser the [reason], and the comments that were there. Throws IllegalArgumentException when one got looser
+ * and [reason] is none; a change that is tighter or other needs no reason.
  */
 internal fun Promises.accepting(now: Promises, date: LocalDate, reason: String?): Promises {
     val looser = promiseChanges(this, now).filter { it.direction == PromiseDirection.Looser }
@@ -153,5 +167,5 @@ internal fun Promises.accepting(now: Promises, date: LocalDate, reason: String?)
             append("Set $ACCEPT_VARIABLE to a sentence that says who decided this and why; the file keeps it for the review. If nobody decided it, undo the change.")
         }
     }
-    return Promises(now.facts, accepted + looser.map { Accepted(date, it, quoted(reason.orEmpty().trim())) })
+    return Promises(now.facts, accepted + looser.map { Accepted(date, it, quoted(reason.orEmpty().trim())) }).withCommentsOf(this)
 }

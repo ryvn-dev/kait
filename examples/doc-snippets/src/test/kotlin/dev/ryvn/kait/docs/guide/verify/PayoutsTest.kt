@@ -6,10 +6,12 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.openai.openAi
 import dev.ryvn.kait.test.CrashTest
 import dev.ryvn.kait.test.CountingSystem
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import dev.ryvn.kait.test.checkPromises
 import dev.ryvn.kait.test.verifyWrites
 import kotlinx.coroutines.test.runTest
 import java.io.IOException
@@ -99,8 +101,8 @@ class PayoutsTest {
     }
 
     @Test
-    fun `what the search covers is kept as a file`() = runTest {
-        // region baseline
+    fun `what is found and what is promised is kept in a folder`() = runTest {
+        // region keep
         verifyWrites(
             createStore = { clock -> InMemoryExecutionStore(clock = clock) },
             app = { payouts() },
@@ -109,8 +111,16 @@ class PayoutsTest {
             call("request") { it.request("p1") }
             call("approve") { it.approve("p1", by = "ann") }
             recover { it.recover() }
-            baseline(Path.of("kait-verify.json")) // compared when the file is there; written on request
+            keep(Path.of("src/test/resources/kait/payouts")) // commit this folder
         }
         // endregion
     }
+
+    // region check-promises
+    @Test
+    fun `the payouts of production keep the promises that were searched`() {
+        val production = Payouts(InMemoryExecutionStore(), bank(CountingSystem()), openAi("gpt-6-luna"))
+        checkPromises(Path.of("src/test/resources/kait/payouts"), production.agent)
+    }
+    // endregion
 }

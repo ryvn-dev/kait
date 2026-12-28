@@ -183,6 +183,7 @@ internal class MoveSearch<A>(
     private val keyLifetime: Duration? = null,
     private val mayDoNothing: Boolean = false,
     private val withoutTools: Set<String> = emptySet(),
+    private val folder: KeptFolder? = null,
 ) {
     private val values = MoveValues(plan.seeds, valuesPerTool)
     private val tools = LinkedHashMap<String, ToolSpec>()
@@ -598,43 +599,74 @@ internal class MoveSearch<A>(
     /** Why a replayed sequence cannot be played against the application of today. */
     private class Misfit(val why: String) : Exception(why)
 
+    /** What one named sequence came to: [found] when it broke a rule, else [kept]; [refused] when it says nothing any more. */
+    private class PlayedAgain(val found: FoundPath? = null, val kept: Kept? = null, val refused: String? = null)
+
+    /** Plays the sequence [text], which [named] says where it comes from; [todo] is what to do when it no longer fits. */
+    private suspend fun playAgain(text: String, alphabet: Alphabet, named: String, todo: String): PlayedAgain = try {
+        val sequence = parse(text, alphabet)
+        val events = eventsOf(sequence)
+        val rules = plan.rules.filter { rule -> events.none { it in rule.without } }
+        if (rules.isEmpty()) throw Misfit("no rule is checked in a sequence with ${events.joinToString(" and ") { it.id }}: every rule is without one of them")
+        val one = Played(sequence)
+        one.play()
+        if (one.lost) throw Misfit("the model was asked more than $MAX_MODEL_CALLS times, so it did not come to an end")
+        val outcome = one.outcome()
+        val failed = rules.firstOrNull { !it.holds(outcome) }
+        when {
+            failed != null -> PlayedAgain(FoundPath(failed.says, sequence.map { it.toString() }, sequence.sumOf { it.cost }, stepsOf(one, outcome), text))
+            one.acted == 0 && !mayDoNothing -> PlayedAgain(
+                refused = "searchMoves: $named checked nothing: none of its moves could happen. Its move " +
+                    "${one.stopped ?: sequence.first().compact()} was the first that the application did not let happen, and no call of the " +
+                    "model, no decision and no passing of time came after it. A replay in which nothing happens passes for no reason. If " +
+                    "the application is meant to let none of these moves happen, pass mayDoNothing = true; else see why request { } no " +
+                    "longer reaches the model.\n" + stepsOf(one, outcome).joinToString("\n"),
+            )
+            else -> PlayedAgain(kept = Kept(text, stepsOf(one, outcome), one.stopped, nothing = one.acted == 0))
+        }
+    } catch (misfit: Misfit) {
+        PlayedAgain(refused = "searchMoves: $named does not fit the application any more: ${misfit.why}. The application, the seeds or the scenario changed $todo")
+    }
+
+    /** What the report says of the kept sequences once all of them held. */
+    private val playedFirst = mutableListOf<String>()
+
+    /** Plays the [kept] sequences, which come before everything else; the report when one of them fails the test, else null. */
+    private suspend fun keptFirst(kept: List<KeptHistory>, alphabet: Alphabet): MoveReport? {
+        val found = mutableListOf<FoundPath>()
+        for ((index, one) in kept.withIndex()) {
+            val again = playAgain(
+                one.replay, alphabet, "the kept sequence \"${one.replay}\" of ${one.file}",
+                "since it was kept. If that was on purpose, delete the file; the review sees that. If not, look for what took the move away. " +
+                    "If another test keeps its files in ${folder!!.dir}, pass a folder of its own to each.",
+            )
+            again.refused?.let { return MoveReport(it, emptyList(), index + 1, alphabet.moves.size, failed = true) }
+            again.found?.let { found += it }
+            again.kept?.stoppedAt?.let { playedFirst += "  In ${one.file} the move $it could not happen; the rules were checked on what had happened." }
+        }
+        if (kept.isNotEmpty()) playedFirst.add(0, "Played first, from ${folder!!.historiesDir}: ${count(kept.size, "kept sequence")}, and none breaks a rule.")
+        if (found.isEmpty()) return null
+        val text = buildString {
+            appendFound(found)
+            notEstablishedLines(configurations, unread, keyLifetime).forEach { appendLine(it) }
+            appendRules()
+            appendLine("Played first: ${count(kept.size, "kept sequence")}, of which ${found.size} ${if (found.size == 1) "breaks" else "break"} a rule. Nothing was searched after that.")
+        }.trimEnd()
+        return MoveReport(text, found, kept.size, alphabet.moves.size, failed = true)
+    }
+
     /** Plays the sequences of [replay] and nothing else. */
     private suspend fun replayed(alphabet: Alphabet): MoveReport {
         val found = mutableListOf<FoundPath>()
         val kept = mutableListOf<Kept>()
         for (text in replay) {
-            try {
-                val sequence = parse(text, alphabet)
-                val events = eventsOf(sequence)
-                val rules = plan.rules.filter { rule -> events.none { it in rule.without } }
-                if (rules.isEmpty()) throw Misfit("no rule is checked in a sequence with ${events.joinToString(" and ") { it.id }}: every rule is without one of them")
-                val one = Played(sequence)
-                one.play()
-                if (one.lost) throw Misfit("the model was asked more than $MAX_MODEL_CALLS times, so it did not come to an end")
-                val outcome = one.outcome()
-                val failed = rules.firstOrNull { !it.holds(outcome) }
-                if (failed != null) {
-                    found += FoundPath(failed.says, sequence.map { it.toString() }, sequence.sumOf { it.cost }, stepsOf(one, outcome), text)
-                } else {
-                    if (one.acted == 0 && !mayDoNothing) {
-                        return MoveReport(
-                            "searchMoves: the replayed sequence \"$text\" checked nothing: none of its moves could happen. Its move " +
-                                "${one.stopped ?: sequence.first().compact()} was the first that the application did not let happen, and no call of the " +
-                                "model, no decision and no passing of time came after it. A replay in which nothing happens passes for no reason. If " +
-                                "the application is meant to let none of these moves happen, pass mayDoNothing = true; else see why request { } no " +
-                                "longer reaches the model.\n" + stepsOf(one, outcome).joinToString("\n"),
-                            emptyList(), found.size + kept.size + 1, alphabet.moves.size, failed = true,
-                        )
-                    }
-                    kept += Kept(text, stepsOf(one, outcome), one.stopped, nothing = one.acted == 0)
-                }
-            } catch (misfit: Misfit) {
-                return MoveReport(
-                    "searchMoves: the replayed sequence \"$text\" does not fit the application any more: ${misfit.why}. The application, the seeds " +
-                        "or the scenario changed since the report. Take the sequence out of replay, or search again without replay for the one of today.",
-                    emptyList(), found.size + kept.size, alphabet.moves.size, failed = true,
-                )
-            }
+            val again = playAgain(
+                text, alphabet, "the replayed sequence \"$text\"",
+                "since the report. Take the sequence out of replay, or search again without replay for the one of today.",
+            )
+            again.refused?.let { return MoveReport(it, emptyList(), found.size + kept.size + 1, alphabet.moves.size, failed = true) }
+            again.found?.let { found += it }
+            again.kept?.let { kept += it }
         }
         val text = buildString {
             val rows = notEstablishedLines(configurations, unread, keyLifetime)
@@ -660,8 +692,9 @@ internal class MoveSearch<A>(
             appendRules()
             if (replay.any { MoveEvent.TimePasses.id in splitOutside(it, '>') }) appendTime()
             appendLine("Replayed: ${count(replay.size, "sequence")}. Nothing else was searched, so this says nothing about any other sequence.")
+            playedFirst.forEach { appendLine(it) }
         }.trimEnd()
-        return MoveReport(text, found, replay.size, alphabet.moves.size, failed = found.isNotEmpty())
+        return MoveReport(text, found, replay.size, alphabet.moves.size, failed = found.isNotEmpty(), covered(alphabet, replay.size, "only the sequences of replay were played"))
     }
 
     /** The moves that [text] names, each one a move of the application of today. */
@@ -696,6 +729,8 @@ internal class MoveSearch<A>(
     suspend fun run(): MoveReport {
         discover()
         val alphabet = alphabet()
+        val kept = folder?.histories().orEmpty().distinctBy { it.replay }
+        keptFirst(kept, alphabet)?.let { return it }
         if (replay.isNotEmpty()) return replayed(alphabet)
         val byCost = alphabet.moves.groupBy { it.cost }.toSortedMap()
         val alive = mutableListOf<List<List<Move>>>(listOf(emptyList()))
@@ -756,8 +791,16 @@ internal class MoveSearch<A>(
         }
         // A rule reads what the outside system holds and the writes the store has; with neither in any sequence it read nothing.
         val nothing = found.isEmpty() && held == 0 && wrote == 0
-        return MoveReport(report(alphabet, found, levels, played, dropped, threw, lost, held, nothing), found, played, alphabet.moves.size, failed = found.isNotEmpty() || nothing && !mayDoNothing)
+        val text = report(alphabet, found, levels, played, dropped, threw, lost, held, nothing) +
+            playedFirst.joinToString("") { "\n$it" }
+        return MoveReport(text, found, played, alphabet.moves.size, failed = found.isNotEmpty() || nothing && !mayDoNothing, covered(alphabet, played, null))
     }
+
+    /** What the search covered, for the promises; [nothing] says why it was no search. */
+    private fun covered(alphabet: Alphabet, played: Int, nothing: String?): Searched = Searched(
+        configurations, unread, plan.rules.map { it.says }, alphabet.events.map { it.id }, played, seed, NEVER_TRIED, nothing,
+        except = plan.rules.associate { rule -> rule.says to rule.without.map { it.id }.toSet() },
+    )
 
     private fun stepsOf(played: Played, outcome: MoveOutcome<A>): List<String> = buildList {
         played.steps.forEachIndexed { index, step ->
@@ -853,7 +896,12 @@ internal class MoveSearch<A>(
                     (if (found.size > 1) " (${index + 1} of ${found.size}, shortest first)" else "") + ":",
             )
             path.steps.forEach { appendLine(it) }
-            appendLine("     Keep it as a test: add  replay = listOf(\"${kotlinText(path.replay)}\")  to searchMoves(...). It then plays this sequence and nothing else.")
+            appendLine(
+                "     " + (
+                    folder?.keep(path.rule, path.replay, path.steps)?.says
+                        ?: "Keep it as a test: add  replay = listOf(\"${kotlinText(path.replay)}\")  to searchMoves(...). It then plays this sequence and nothing else."
+                    ),
+            )
         }
         if (found.isNotEmpty()) {
             appendLine(
@@ -861,6 +909,7 @@ internal class MoveSearch<A>(
                     "allow this sequence, the rule asks for more than the policy does.",
             )
         }
+        if (found.isNotEmpty()) folder?.changedSettings(configurations)?.forEach { appendLine(it) }
     }
 
     /** Which bounds a move of the clock went past, and which it had no value for and why. */

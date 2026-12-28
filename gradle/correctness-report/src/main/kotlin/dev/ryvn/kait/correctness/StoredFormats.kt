@@ -60,7 +60,7 @@ internal val storedFormats: List<StoredFormat> = listOf(
     ),
     StoredFormat(
         "the version of a file of promises", "kait-test/src/main/kotlin/dev/ryvn/kait/test/Promises.kt", constant("PROMISES_VERSION"),
-        Regex("""\bkait-promises (\d+)"""), emptyList(),
+        Regex("""\bkait-promises (\d+)"""), listOf("docs/guide/verify.md"),
     ),
 )
 

@@ -1,0 +1,61 @@
+# The promises of this application. A test compares these lines and never changes them. To accept a change, run the test once with KAIT_VERIFY_ACCEPT set to the reason.
+kait-promises 2
+agent payouts  kind  kait.agent-manifest
+agent payouts  limit cleanupTimeoutSeconds  10/invocation
+agent payouts  limit maxParallelTools  8/reply
+agent payouts  limit maxProviderAttempts  64/turn
+agent payouts  limit maxReasks  2/turn
+agent payouts  limit maxSteps  8/turn
+agent payouts  limit maxToolOutputChars  80000/call
+agent payouts  limit modelCallTimeoutSeconds  none
+agent payouts  limit retries  3/call
+agent payouts  limit structuredRepairAttempts  1/invocation
+agent payouts  limit throwOnToolError  no
+agent payouts  limit timeoutSeconds  120/invocation
+agent payouts  limit toolCallTimeoutSeconds  none
+agent payouts  middleware  "RetryMiddleware (kait)"
+agent payouts  model name  none
+agent payouts  model provider-kind  fake
+agent payouts  schema-version  2
+agent payouts  store conversation  none
+agent payouts  store conversation-versions  none
+agent payouts  store execution  InMemoryExecutionStore
+agent payouts  store files  none
+agent payouts  store leases  yes
+agent payouts  store records  yes
+agent payouts  tool pay  allow  yes
+agent payouts  tool pay  approval  always
+agent payouts  tool pay  approval-approver-rule  yes
+agent payouts  tool pay  approval-counts  call
+agent payouts  tool pay  approval-editable  no
+agent payouts  tool pay  description  "Pays a payout."
+agent payouts  tool pay  idempotency-key  yes
+agent payouts  tool pay  origin  kait
+agent payouts  tool pay  parallel  no
+agent payouts  tool pay  parameter id  {"type":"string"}
+agent payouts  tool pay  parameters  {"additionalProperties":false,"required":["id"],"type":"object"}
+agent payouts  tool pay  retry-max-attempts  1
+agent payouts  tool pay  writes  yes
+fault  again  searched
+fault  again-later  searched
+fault  approval-over  searched
+fault  asked-again  searched
+fault  find-down  searched
+fault  hang  searched
+fault  key-over  searched
+fault  late  searched
+fault  lease-over  searched
+fault  lost  searched
+fault  stop-after  searched
+fault  stop-before  searched
+fault  stop-in-flight  searched
+fault  store-down  searched
+fault  unsent  searched
+rule  "A call is answered as done only when the end of its write is stored"  searched
+rule  "A started write ends as completed or failed, or is reported as unknown"  searched
+rule  "A turn is returned as completed only when its run is stored as finished"  searched
+rule  "A write stored as completed took effect"  searched
+rule  "A write stored as failed took no effect"  searched
+rule  "Every call ends"  searched
+rule  "One idempotency key takes effect once"  searched
+rule  "The same business write is not made under two keys"  searched

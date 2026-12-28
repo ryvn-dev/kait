@@ -49,7 +49,11 @@ internal class WritePlan<A>(
     val invariants: List<Invariant<A>>,
     val repeatable: Set<String> = emptySet(),
     val baseline: Path? = null,
+    val keep: Path? = null,
 ) {
+    /** What the test says that it does, to tell it from another test. */
+    val inShort: String get() = "$VERIFY_WRITES with ${(calls.map { "call(\"${it.name}\")" } + invariants.map { "invariant(\"${it.rule}\")" }).joinToString()}"
+
     class Call<A>(val name: String, val block: suspend CrashTest.Process.(A) -> Any?)
 
     class Invariant<A>(val rule: String, val check: suspend CrashTest.Process.(A) -> Unit)
