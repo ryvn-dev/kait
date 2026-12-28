@@ -105,7 +105,7 @@ internal class LoopAgent<C>(
     private val turnApprovals: TurnApprovals =
         TurnApprovals(executionStore, toolsByName, ::inputError, ::pendingApproval, ::approvalReason) { name -> children[name]?.turnApprovals }
     private val configuration: AgentConfiguration by lazy { AgentConfiguration(manifest()) }
-    private val turnCalls = TurnCalls(executionStore, checkpointer, toolsByName, turnApprovals, children) { configuration }
+    private val turnCalls = TurnCalls(executionStore, checkpointer, toolsByName, turnApprovals, children, loop::requireNotHeld) { configuration }
 
     /** The hash each turn of this agent keeps of the configuration it runs under. */
     internal val configurationHash: String get() = configuration.hash

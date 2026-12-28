@@ -140,6 +140,11 @@ internal class RunLoop<C>(
         return StructuredResult<T>(value, result.usage).withRunId(result.runId)
     }
 
+    /** KAIT-E149 when the calling code runs inside a run of this agent that holds [conversationId]. */
+    suspend fun requireNotHeld(conversationId: String?) {
+        if (conversationId != null && checkpointer != null) threadLocks.requireNotHeld(conversationId)
+    }
+
     suspend fun run(
         message: String,
         conversationId: String?,
@@ -982,9 +987,13 @@ private class ThreadLocks {
 
     private val entries = HashMap<String, Entry>()
 
+    suspend fun requireNotHeld(conversationId: String) {
+        if (currentCoroutineContext()[HeldConversation]?.holds(this, conversationId) == true) throw heldByCaller(conversationId)
+    }
+
     suspend fun <T> withLock(conversationId: String, block: suspend () -> T): T {
+        requireNotHeld(conversationId)
         val outer = currentCoroutineContext()[HeldConversation]
-        if (outer?.holds(this, conversationId) == true) throw heldByCaller(conversationId)
         val entry = synchronized(entries) {
             entries.getOrPut(conversationId) { Entry() }.also { it.refs++ }
         }

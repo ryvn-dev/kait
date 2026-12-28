@@ -71,6 +71,36 @@ class ConversationHeldByCallerTest {
     }
 
     @Test
+    fun `a refused start stores no turn, and a refused resume records no decision`() = runTest {
+        val store = InMemoryExecutionStore()
+        val alice = Customer("alice")
+        val desk = TurnDesk()
+        val agent = desk.agent(
+            TurnScript(calls(book("c1")), calls(note("c2", "late"))).model(), store,
+            checkpointer = ConversationStoreCheckpointer(InMemoryConversationStore()),
+        )
+        val paused = assertIs<Turn.AwaitingApproval>(agent.start("Book it", alice, "paused", "desk", aliceOwner))
+        val approve = ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager-bob")
+        val codes = mutableListOf<String>()
+        desk.onNote = {
+            codes += refused { agent.start("inner", alice, "new-1", "desk", aliceOwner) }.code
+            codes += refused { agent.streamTurn("inner", alice, "new-2", "desk", aliceOwner).toList() }.code
+            codes += refused { agent.resume("paused", alice, aliceOwner, approve) }.code
+            codes += refused { agent.streamResume("paused", alice, aliceOwner, approve).toList() }.code
+        }
+
+        agent.invoke("Note it", alice, conversationId = "desk")
+
+        assertEquals(List(4) { "KAIT-E149" }, codes)
+        assertNull(store.loadRun("new-1"))
+        assertNull(store.loadRun("new-2"))
+        val stored = store.loadRun("paused")!!
+        assertEquals(RunStatus.Waiting, stored.run.status)
+        assertEquals(ApprovalState.Pending, stored.approvals.single().state)
+        assertEquals(listOf("note late"), desk.ops)
+    }
+
+    @Test
     fun `the refusal reaches a coroutine the tool started and an agent in between`() = runTest {
         lateinit var outer: SimpleAgent
         var refusal: KaitConfigurationException? = null
