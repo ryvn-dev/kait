@@ -1092,8 +1092,8 @@ evicted run's versions (`EvictedRunResumeTest`).
 ### JDBC conversation versions survive SQL deletion
 
 **Guarantee.** `JdbcConversationStore` never hands out a version twice
-for one conversation id, also after the conversation's row is deleted
-with SQL: a conversation created again continues from its last version,
+for one conversation id, also after the conversation's row is deleted,
+by `deleteConversation` or with SQL: a conversation created again continues from its last version,
 so a writer holding a version from before the delete gets KAIT-E124
 instead of overwriting the new conversation, and a save that fails or
 is cut before its commit leaves no version behind.
