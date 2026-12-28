@@ -83,7 +83,7 @@ suspend fun settle(order: String, receipt: String?, by: String) {
 
 `by` and an optional `note` stay with the step and the time, and `settledBy` of the step reads them back. They are stored as
 given, so put no secret there. `store.openWrites()` lists every write of the store that waits for such an answer, with its
-key, the oldest first.
+key, the oldest first. Java has [the same calls](#settle-a-write-from-java).
 
 After `reconcileCompleted` a call returns that answer. After `reconcileFailed` a call makes the write again, so record it only
 when the request can no longer arrive ([Reconciling a started step](../durable-steps.md#reconciling-a-started-step)).
@@ -200,7 +200,7 @@ left started. [Durable steps](../durable-steps.md) has all their rules. On a sto
 
 ## From Java
 
-Two classes have the same functions for code that blocks. No coroutine and no serializer shows, and your code may throw checked
+Two classes have the same functions for code that blocks, and a third [settles a write](#settle-a-write-from-java). No coroutine and no serializer shows, and your code may throw checked
 exceptions: `SQLException` in a transaction step, any in `RecordedWrites`. The choice is the one at the top of this page.
 
 `outcome.fold(...)` reads what comes back: it takes one function for each case, so none can be forgotten. From Java 21 a `switch`
@@ -273,6 +273,51 @@ steps -> ...)` gives the steps of a run and throws what your code throws. `write
 
 A transaction step inside `runScope` takes a run id of its own, such as `"order-42-credit"`. Under the id of the scope it is
 `NotDone`, and nothing ran.
+
+### Settle a write from Java
+
+`StoredRuns` is for the person or the job that looks after open writes. It takes any execution store and lists the writes of
+agents and durable steps too:
+
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/write/SettleAWriteJavaTest.java#settle -->
+```java
+@Test
+void annSettlesARefundWhoseAnswerWasLost() throws Exception {
+    var writes = new RecordedWrites(store);
+    var runs = new StoredRuns(store);
+    writes.write("refund-42", "refund", "1900 cents", key -> { throw new IOException("Connection reset"); });
+
+    OpenWrite open = runs.openWrites().get(0); // the oldest; its key is what to ask the bank by
+    assertEquals("refund-42:refund@1", open.getUnknown().getKey());
+    runs.reconcileCompleted(open.getRunId(), open.getStep(), "receipt 7", "ann", "On the bank's list of today.");
+
+    var again = writes.write("refund-42", "refund", "1900 cents", key -> "a second refund"); // does not run
+    assertEquals(new WriteOutcome.Done<>("receipt 7", true), again);
+    assertEquals("ann", runs.settledBy("refund-42", open.getStep()).getBy());
+}
+```
+
+Each open write has its run, step and tool, and `getUnknown()` has the key, why the outcome is not known and since when. When the
+write did not happen, call `runs.reconcileFailed(runId, step, reason, by, note)`: the next call then makes it again. The note may
+be null. A page that gets the ids back from a form makes the step with `new StepKey("refund", 1)`.
+
+The first answer stands. Another one is refused, and the exception says why:
+
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/write/SettleAWriteJavaTest.java#refused -->
+```java
+try {
+    runs.reconcileFailed("refund-42", step, "The bank has no such refund.", "bob", null);
+} catch (ExecutionConflictException refused) {
+    said = refused.getReason() + ", settled by " + runs.settledBy("refund-42", step).getBy();
+}
+```
+
+For an operator's page, `runs.listRuns(50)` lists the runs, `runs.loadRun(runId)` returns one with its steps, and
+`runs.runRecord(runId)` tells as JSON text what happened in it and what to do next. When the database fails, these calls throw
+its `SQLException` or Kait's KAIT-E143 without declaring it, so catch `Exception` for that.
+
+The answer you record is a string, as `RecordedWrites` and tools have it. Settle a durable step of Kotlin code that returns
+another type from Kotlin.
 
 ## Search it for a history that writes twice
 

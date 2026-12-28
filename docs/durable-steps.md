@@ -427,6 +427,7 @@ store.reconcileFailed(runId, step, "The bank has no such payment.", by = "ann@ac
 `settledBy` of the `StepRecord` reads them back. No model reads them. Both are stored as you give them, through the
 [content codec](guide/encrypt-stored-text.md) when the store has one, for as long as the run is kept: put no secret there.
 The first answer recorded stands. Whoever records another one gets KAIT-E126 and has to ask the other system which is right.
+From Java, use [`StoredRuns`](guide/record-a-write.md#settle-a-write-from-java).
 
 Until it is settled, the model reads this and nothing of the key or the code, which are in the exception and the log:
 
