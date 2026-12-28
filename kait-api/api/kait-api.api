@@ -1318,6 +1318,10 @@ public final class dev/ryvn/kait/RunRegistry {
 	public static synthetic fun start$default (Ldev/ryvn/kait/RunRegistry;Ljava/lang/String;Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
+public final class dev/ryvn/kait/RunScopeKt {
+	public static final fun withoutWrites (Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class dev/ryvn/kait/RunSnapshot {
 	public static final field Companion Ldev/ryvn/kait/RunSnapshot$Companion;
 	public static final field NO_VERSION J
@@ -2044,6 +2048,38 @@ public final class dev/ryvn/kait/UnknownToolOutcomeException : dev/ryvn/kait/Kai
 	public final fun getToolName ()Ljava/lang/String;
 }
 
+public abstract interface class dev/ryvn/kait/UnknownWhy {
+}
+
+public final class dev/ryvn/kait/UnknownWhy$CheckFailed : dev/ryvn/kait/UnknownWhy {
+	public fun <init> (Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMessage ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/UnknownWhy$NoCheck : dev/ryvn/kait/UnknownWhy {
+	public static final field INSTANCE Ldev/ryvn/kait/UnknownWhy$NoCheck;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/UnknownWhy$NothingFound : dev/ryvn/kait/UnknownWhy {
+	public static final field INSTANCE Ldev/ryvn/kait/UnknownWhy$NothingFound;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/UnknownWhy$StillRunning : dev/ryvn/kait/UnknownWhy {
+	public static final field INSTANCE Ldev/ryvn/kait/UnknownWhy$StillRunning;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/ryvn/kait/Usage {
 	public static final field Companion Ldev/ryvn/kait/Usage$Companion;
 	public fun <init> ()V
@@ -2100,6 +2136,39 @@ public final class dev/ryvn/kait/WriteCallRecorder : kotlin/coroutines/AbstractC
 }
 
 public final class dev/ryvn/kait/WriteCallRecorder$Key : kotlin/coroutines/CoroutineContext$Key {
+}
+
+public abstract interface class dev/ryvn/kait/WriteOutcome {
+}
+
+public final class dev/ryvn/kait/WriteOutcome$Done : dev/ryvn/kait/WriteOutcome {
+	public fun <init> (Ljava/lang/Object;Z)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRepeated ()Z
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/WriteOutcome$NotDone : dev/ryvn/kait/WriteOutcome {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getForTheModel ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/WriteOutcome$Unknown : dev/ryvn/kait/WriteOutcome {
+	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/UnknownWhy;Ljava/time/Instant;Ljava/time/Instant;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getForTheModel ()Ljava/lang/String;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getLeaseUntil ()Ljava/time/Instant;
+	public final fun getSince ()Ljava/time/Instant;
+	public final fun getWhy ()Ldev/ryvn/kait/UnknownWhy;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class dev/ryvn/kait/WriteRepeat {
