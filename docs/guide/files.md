@@ -2,11 +2,19 @@
 
 A tool can make a file: a chart, a report, a spreadsheet. With Kait
 (experimental) the tool hands the file over, the model reads one line
-about it, and your application reads the bytes after the run. Three
-lines, and nothing to set:
+about it, and your application reads the bytes after the run. Each
+snippet on this page shows the imports that the ones above it do not.
+Three lines, and nothing to set:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/files/FilesGuideTest.kt#hand-over+read -->
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.ToolContent
+import dev.ryvn.kait.openFile
+import dev.ryvn.kait.toolFile
+
 ToolContent("A chart of ${request.of}.").withParts(listOf(toolFile(draw(request)))) // 1: a tool hands the file over
 
 val chart = result.files.single() // 2: what the run made
@@ -44,6 +52,11 @@ handler returns in its `ToolContent`:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/files/FilesGuideTest.kt#chart-agent -->
 ```kotlin
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.core.createAgent
+import kotlinx.serialization.Serializable
+
 @Serializable
 class ChartRequest(val of: String)
 
@@ -133,6 +146,14 @@ A turn started with an owner is read with that owner, as `resume` is:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/files/FilesGuideTest.kt#stored -->
 ```kotlin
+import dev.ryvn.kait.Turn
+import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.start
+import dev.ryvn.kait.store.jdbc.JdbcDialect
+import dev.ryvn.kait.store.jdbc.JdbcExecutionStore
+import java.io.OutputStream
+import javax.sql.DataSource
+
 fun storedChartAgent(model: ChatModel, dataSource: DataSource, draw: (ChartRequest) -> ByteArray): SimpleAgent = createAgent {
     this.model = model
     executionStore = JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)
@@ -220,6 +241,10 @@ with any store that is not in memory:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/files/FilesGuideTest.kt#clean-up -->
 ```kotlin
+import dev.ryvn.kait.core.deleteUnnamedFiles
+import java.time.Duration
+import java.time.Instant
+
 val before = Instant.now().minus(Duration.ofDays(30))
 do {
     val runs = store.deleteFinishedRuns(before, limit = 500)
