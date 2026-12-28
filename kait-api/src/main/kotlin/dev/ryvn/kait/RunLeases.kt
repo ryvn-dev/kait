@@ -37,7 +37,8 @@ public interface RunLeases : ExecutionStore {
      * took it. Only coroutines of [block] may change the run, and only until the lease is given up or lost.
      *
      * Throws [ExecutionConflictException] (KAIT-E126) with [ExecutionConflictReason.StepRunning] while another worker
-     * holds a live lease of the run, [ExecutionConflictReason.RunFinished] for a finished run,
+     * holds a live lease of the run, with the end of that lease in [ExecutionConflictException.leaseUntil] when the store
+     * read it, [ExecutionConflictReason.RunFinished] for a finished run,
      * [ExecutionConflictReason.RunNotFound] for a leased run the store no longer has, and
      * [ExecutionConflictReason.StaleVersion] for a run created outside any lease, or when the lease was lost while
      * [block] ran; in that case [block] was cancelled, the steps it started stay started, and the renewal failure is

@@ -486,7 +486,7 @@ public class InMemoryExecutionStore(
         }
         if (run?.snapshot?.status == RunStatus.Finished) throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished)
         val now = observe(row)
-        if (row.nonce != null && now < row.untilMs) throw leaseHeld(runId)
+        if (row.nonce != null && now < row.untilMs) throw leaseHeld(runId, row.untilMs)
         val lost = row.nonce != null
         val previous = row.epoch
         row.epoch = Math.addExact(row.epoch, 1L)

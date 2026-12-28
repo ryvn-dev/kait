@@ -16,6 +16,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -80,9 +81,11 @@ internal suspend fun leaseOf(store: Any, runId: String): RunLeaseElement? =
 internal fun noLiveLease(runId: String): ExecutionConflictException =
     ExecutionConflictException(runId, ExecutionConflictReason.StaleVersion)
 
-/** The refusal of a lease while another worker holds a live one. */
-internal fun leaseHeld(runId: String): ExecutionConflictException =
-    ExecutionConflictException(runId, ExecutionConflictReason.StepRunning)
+/** The refusal of a lease while another worker holds a live one, which ends at [untilMs] unless it is renewed. */
+internal fun leaseHeld(runId: String, untilMs: Long): ExecutionConflictException = ExecutionConflictException(
+    runId, ExecutionConflictReason.StepRunning, expectedVersion = null, actualVersion = null, step = null, approvalId = null,
+    startedHere = false, leaseUntil = Instant.ofEpochMilli(untilMs),
+)
 
 /**
  * Runs [block] under a lease of [runId] from [store]: [acquire] takes it with a nonce drawn before the lease's time

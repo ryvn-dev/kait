@@ -115,9 +115,13 @@ abstract class RunLeasesContract {
             }
         }
         inside.await()
+        val before = leaseEnd("race")
         val refused = conflict { second.withRunLease("race") { bodies.incrementAndGet() } }
         assertEquals(ExecutionConflictReason.StepRunning, refused.reason)
         assertNull(refused.step)
+        val until = refused.leaseUntil!!
+        assertTrue(until.toEpochMilli() in before..leaseEnd("race"), "the end of the lease, which a renewal may have moved meanwhile")
+        assertTrue(until.toString() in refused.message!!, refused.message)
         assertEquals(1L, leaseEpoch("race"))
         leave.complete(Unit)
         holder.await()

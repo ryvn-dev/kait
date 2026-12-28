@@ -1320,7 +1320,10 @@ public class JdbcExecutionStore(
             if (row.created && run == null) throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
             if (run?.status == RunStatus.Finished) throw ExecutionConflictException(runId, ExecutionConflictReason.RunFinished)
             val now = observe(connection, runId, row)
-            if (row.nonce != null && now < row.untilMs) throw leaseHeld(runId)
+            if (row.nonce != null && now < row.untilMs) {
+                val until = Instant.ofEpochMilli(row.untilMs)
+                throw ExecutionConflictException(runId, ExecutionConflictReason.StepRunning, null, null, null, null, false, until)
+            }
             val epoch = checked(runId) { Math.addExact(row.epoch, 1L) }
             connection.update(grantLeaseSql, epoch, nonce, checked(runId) { Math.addExact(now, leaseTiming.ttlMillis) }, now, runId)
             if (run != null) {
