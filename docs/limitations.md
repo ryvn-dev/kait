@@ -195,9 +195,11 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   strings, and it offers no retry of a step. Of the suspending functions
   of the JDBC stores `createSchema()`, `migrateSchema()`,
   `deleteFinishedRuns` and `deleteConversation` have a blocking form,
-  such as `createSchemaBlocking()`. The others have none, nor do
-  `openWrites`, `reconcileCompleted` and `reconcileFailed`, so settling
-  an unknown write takes a few lines of Kotlin.
+  such as `createSchemaBlocking()`. The others have none. `StoredRuns`
+  lists and settles unknown writes and reads runs, and it records an
+  answer as a string: settling a durable step of Kotlin code that returns
+  another type takes a few lines of Kotlin. An error of the database is
+  not declared by its calls, so Java catches it as `Exception`.
 - A `TransactionSteps.step` or `transactionStepIn` under the run id of a
   scope that is open around it is `NotDone`. Called on a thread your own
   code started inside the scope, or on another store object over the

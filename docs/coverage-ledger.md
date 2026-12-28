@@ -468,6 +468,8 @@ scenario closure.
       (`TransactionStepsJavaTest`, `TransactionStepTest`).
     - A transaction step under the run id of the scope around it is refused by name, from Java and on a connection of the
       caller, and is not reported as unknown (`TransactionStepsJavaTest`, `TransactionStepTest`).
+    - From Java an unknown write is listed, settled once with who said so, and read back, and a second, different answer
+      is refused with an exception that Java can catch by its class (`StoredRunsJavaTest`, `SettleAWriteJavaTest`).
     - From Java each JDBC store opens with a data source and a dialect, takes a codec as the next argument, and makes, moves
       and clears its tables without a coroutine (`JdbcStoresJavaTest`).
     - `verifyWrites` counts a row of the application's own database at its commit, so one that is rolled back is no write

@@ -53,6 +53,10 @@ pre-release: the API may change in any 0.x version.
   `deleteConversationBlocking(id)`.
 - `WriteOutcome.fold(done, notDone, unknown)` (experimental) reads an
   outcome from Java in one statement, on JDK 17 too.
+- `StoredRuns` (experimental) is for an operator's code in Java: it lists
+  the writes whose outcome is not known, settles one as done or not done
+  with who and a note, reads back who settled it, and reads runs and
+  their records. See `docs/guide/record-a-write.md`.
 - `CountingSystem.database(source, rows)` in `kait-test` (experimental):
   `verifyWrites` counts a row of the application's own database when its
   transaction commits, and stops, fails or loses the answer there.
