@@ -1,10 +1,15 @@
 # Code tools
 
 `kait-tools-code` (experimental) gives the model one tool, `run_python`: it runs a Python program the model wrote in a
-new Docker container and returns what the program printed and the files it wrote.
+new Docker container and returns what the program printed and the files it wrote. Each snippet on this page shows the
+imports that the ones above it do not.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/code/CodeGuide.kt#calculator -->
 ```kotlin
+import dev.ryvn.kait.ChatModel
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.tools.code.CodeSandbox
 import dev.ryvn.kait.tools.code.codeTools
 
@@ -71,6 +76,13 @@ run:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/code/CodeGuide.kt#chart-agent -->
 ```kotlin
+import dev.ryvn.kait.Agent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+
 class Caller(val sheet: Path, val charts: Path)
 
 @OptIn(ExperimentalKaitApi::class)
