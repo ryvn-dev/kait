@@ -45,11 +45,17 @@ pre-release: the API may change in any 0.x version.
 - `CountingSystem.database(source, rows)` in `kait-test` (experimental):
   `verifyWrites` counts a row of the application's own database when its
   transaction commits, and stops, fails or loses the answer there.
-- `stopping(source)` in the app block of `verifyWrites`, with `kept { }`
-  and `restart { }` in its scenario (experimental), stops a service that
-  has a database and no agent before and after each commit, and after
-  each answered call. It fails when a caller is then told something else
-  than without a stop. See `docs/guide/verify.md`.
+- `verifyEffects` in `kait-test` (experimental) searches a service that
+  keeps no record Kait reads, on any framework and without a store. With
+  `stopping(source)`, `kept { }` and `restart { }` it stops the service
+  before and after each commit of its database, and after each answered
+  call. It fails when a caller is then told something else than without a
+  stop. `VerifyEffects` is the same for a test in Java. `stopping` works
+  in `verifyWrites` too. See `docs/guide/verify.md`.
+- `CountingSystem.actBlocking(key) { ... }` and `act(key) { ... }`
+  (experimental) wrap one call that your test makes, such as a payment,
+  and return what it returns. `verifyEffects` and `verifyWrites` stop the
+  process before and after it, and lose its answer.
 - `keep(dir)` in `verifyWrites` and `searchMoves`, and `checkPromises`
   (experimental), keep found histories and the agent's promises as files;
   `KAIT_VERIFY_ACCEPT` accepts a change. See `docs/guide/verify.md`.

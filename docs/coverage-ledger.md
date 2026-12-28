@@ -19,8 +19,8 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 233 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, a start sent again with its key, structured output | `kait-ktor/src/test` | 256 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions, what a client is sent of a tool's content and the next call read back, the time limits of a call over HTTP | `kait-mcp/src/test` | 117 |
-| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts; the search over a model's moves on four small desks; histories and promises kept as files; a service without an agent stopped at each commit of its database | `kait-test/src/test` | 364 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 254 |
+| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts; the search over a model's moves on four small desks; histories and promises kept as files; a service without an agent stopped at each commit of its database and at each wrapped call | `kait-test/src/test` | 394 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 259 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the exact search with its count and excerpts, the list of documents, the read by place, and which of these tools an index gets; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 107 |
 | M | SQL tools: a connection that cannot write, limits on rows, characters and time, paging, tool descriptions, the tools' contract | `kait-tools-sql/src/test` | 38 |
@@ -42,7 +42,7 @@ events, 8 on what a store keeps beside a step's payload, 36 on what a run stores
 writes and steps without an agent, and 7 on a write whose outcome is unknown). The correctness report tool,
 `gradle/correctness-report`, has 52 tests of its own, 18 of them on the documentation checks and 16 on the API text. The
 store contracts in `kait-test/src/main` hold 90, `gradle/release-guard` 16, `gradle/released-version` 5 and
-`preflight/maven-consumer/src/contract` 1. The whole tree outside `proofs/` holds 4641 `@Test` annotations.
+`preflight/maven-consumer/src/contract` 1. The whole tree outside `proofs/` holds 4676 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
@@ -630,6 +630,12 @@ scenario closure.
     - Three faults in a desk without an agent are found by what the guest who asks again is told: a row deleted before the
       answer, a claim committed before the work, a change kept in memory. The repaired desk passes, each history replays
       from its text, and a report has every rule that broke (`StoppedDesksTest`).
+    - `verifyEffects` finds the same three without a store, a refund paid twice after a stop, and a caller who only gets
+      errors although the refund was made. An honest "I could not" after a lost answer is no finding. A search that could
+      play nothing fails and says what to do (`VerifyEffectsTest`).
+    - A stop stays a stop behind a host that wraps what a tool throws, throws an error of its own, makes a text for the
+      model of it or tries again (`WrappingHostTest`).
+    - A wrapped call returns what its block returns, and one that throws is no effect (`WrappedCallTest`).
 - J:
     - README and production examples compile and run verbatim, and the Kotlin blocks of the llms files equal compiled
       sources.

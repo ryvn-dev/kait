@@ -172,12 +172,18 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   A connection to another database that has tables of the same names is
   recognized only by a store object whose `createSchema()` ran, and never
   for a SQLite database in memory.
-- `stopping` of `verifyWrites` (experimental) stops a service at its
-  commits, one caller after the other. It plays no commit that fails or
-  loses its answer, no two callers at once, and no stop within a batch
-  in auto-commit mode, and it does not end the JVM: static fields and
-  `finally` blocks outlive the stop. It sees JDBC alone, through the
-  data source that the test wrapped.
+- `verifyEffects` (experimental) reads no record of the service: it
+  compares what callers are told and counts the calls that the test
+  wrapped in `actBlocking` or `act`. A write that is not wrapped is not
+  seen. It plays no call that never arrives or takes effect late, and no
+  caller who has an answer and asks again. After a stop alone, another
+  true answer than the first one is a finding too.
+- `stopping` of `verifyEffects` and `verifyWrites` (experimental) stops
+  a service at its commits, one caller after the other. It plays no
+  commit that fails or loses its answer, no two callers at once, and no
+  stop within a batch in auto-commit mode, and it does not end the JVM:
+  static fields and `finally` blocks outlive the stop. It sees JDBC
+  alone, through the data source that the test wrapped.
 - From Java, `RecordedWrites` blocks its thread, its answers are strings,
   and it offers no retry of a step and no `CompletableFuture`. The other
   suspending functions, `createSchema()` of the JDBC stores among them,
