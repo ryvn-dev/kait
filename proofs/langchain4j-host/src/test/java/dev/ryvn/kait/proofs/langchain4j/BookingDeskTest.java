@@ -17,17 +17,17 @@ class BookingDeskTest {
 
     @Test
     void aGuestWhoCancelsIsToldSoWhereverTheServiceStops() {
-        VerifyEffects.of(process -> BookingDesk.open(new ScriptedModel(), new BookingTools(process.stopping(process.kept(this::newDatabase)))))
+        VerifyEffects.of(process -> BookingDesk.open(new ScriptedModel(), new BookingTools(process.stopping(process.kept(() -> newDatabase(folder))))))
             .call("cancel", desk -> desk.chat("Please cancel my booking b1."))
             .run();
     }
 
-    private DataSource newDatabase() throws IOException, SQLException {
+    static DataSource newDatabase(Path folder) throws IOException, SQLException {
         var database = new SQLiteDataSource();
         database.setUrl("jdbc:sqlite:" + Files.createTempFile(folder, "desk", ".db"));
         try (var connection = database.getConnection(); var statement = connection.createStatement()) {
-            statement.executeUpdate("CREATE TABLE bookings (id TEXT PRIMARY KEY, guest TEXT NOT NULL)");
-            statement.executeUpdate("INSERT INTO bookings VALUES ('b1', 'Ada')");
+            statement.executeUpdate("CREATE TABLE bookings (id TEXT PRIMARY KEY, guest TEXT NOT NULL, status TEXT NOT NULL)");
+            statement.executeUpdate("INSERT INTO bookings VALUES ('b1', 'Ada', 'booked')");
         }
         return database;
     }
