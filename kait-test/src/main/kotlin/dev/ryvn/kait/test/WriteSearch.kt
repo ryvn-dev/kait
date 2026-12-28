@@ -382,7 +382,7 @@ internal class WriteSearch<A>(
             val which = listOfNotNull("the kept histories".takeIf { kept.isNotEmpty() }, "the histories of replay".takeIf { replay.isNotEmpty() })
             return "Only ${which.joinToString(" and ")} were played, and nothing was searched ($nothing)."
         }
-        if (plan.effectsOnly) return "${plan.entry}, effects only: this service keeps no record that Kait reads. ${playedEffects(clean, singles)}"
+        if (plan.effectsOnly) return "${plan.entry}, effects only: no record of the service was read. ${playedEffects(clean, singles)}"
         if (clean.stopsAtCommits) return playedStops(clean, singles) + if (clean.toolWrites == 0) "" else " ${playedModel(clean, singles)}"
         return playedModel(clean, singles)
     }

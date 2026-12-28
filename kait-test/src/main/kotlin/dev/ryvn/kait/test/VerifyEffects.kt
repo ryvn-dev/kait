@@ -7,8 +7,9 @@ import kotlin.time.Duration
 import kotlin.time.toKotlinDuration
 
 /**
- * Searches for a history in which your service writes twice, or tells a caller something else because it was stopped. It is
- * for a service that keeps no record that Kait reads: a database of its own, or calls to other systems, and any framework.
+ * Searches for a history in which your service writes twice, or tells a caller something else because it was stopped. It goes
+ * by what takes effect and what callers are told, and reads no record: the service has a database of its own, or calls other
+ * systems, on any framework.
  *
  * ```
  * @Test

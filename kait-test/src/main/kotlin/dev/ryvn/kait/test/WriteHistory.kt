@@ -54,7 +54,7 @@ internal class WritePlan<A>(
     val restart: (suspend HostProcess.() -> A)? = null,
     val code: TestCode = KotlinTestCode,
 ) {
-    /** Whether the application keeps no record of its writes that this search reads. */
+    /** Whether this search reads no record of the application's writes; the application may keep one. */
     val effectsOnly: Boolean get() = createStore == null
 
     /** The function that the test calls. */
