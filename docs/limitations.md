@@ -20,8 +20,8 @@ The limits that most often change a design; details are below.
   turns, `recoverTurns` to resume those whose process stopped.
 - A turn started without an owner (`owner = null`) can be resumed by
   anyone who can call `resume` with its run id.
-- Paused turns, their arguments and step results are stored as plain
-  JSON; Kait encrypts none of it.
+- Paused turns, their arguments and step results are plain JSON in
+  the JDBC stores unless you pass a codec.
 - `RunRegistry` and `kaitRuns` know only the runs of their own process.
 - Kait has no embeddings and no vector store. Agents work together
   only as child agents: one at a time, or several through the
@@ -408,7 +408,9 @@ when you call it
   (`TurnRecordedWriteTest`).
 - A paused turn's run state holds its history, the step's calls and
   their arguments in plain JSON, and its step records hold result and
-  denial texts; Kait encrypts none of it. The state is dropped when
+  denial texts; Kait encrypts none of it unless you give the JDBC
+  stores a codec, and ids and idempotency keys stay readable then too
+  ([Encrypt stored text](guide/encrypt-stored-text.md)). The state is dropped when
   the turn completes or fails for good, but a turn that is never
   resumed keeps it until the application deletes it, and the approval
   and step records always stay (`TurnDataTest`). Content parts of your
