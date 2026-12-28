@@ -359,7 +359,7 @@ crash tests of `kait-test` (`FakeStep.toolCalls`, `FakeModel.byRound`,
 registry (`RunRegistry` and its conflict, gap, and cancellation
 exceptions); the Ktor helpers (`conversationIdFor`, `writeAgentSse`,
 `kaitHttpError`, `kaitRuns`, `runIdFor`, `kaitTurns`, `turnOwnerFor`, `turnRunIdFor`, `tenantOf`); the MCP adapter
-(`mcpTools`, `pinnedMcpTools`, `Server.kaitTools`);
+(`mcpTools`, `pinnedMcpTools`, `Server.kaitTools`, `HttpClientConfig.kaitMcpTimeouts`);
 `openTelemetryListener` in kait-otel; `sqlTools`, `sqlToolsContract` and
 `ReadOnlyDatabase` in kait-tools-sql; `readChildren` and `Keep` in kait-strategies; `codeTools`, `codeToolsContract`,
 `CodeSandbox` and `CodeFile` in kait-tools-code; and all of kait-rag,

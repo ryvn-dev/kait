@@ -1,6 +1,7 @@
 package dev.ryvn.kait.mcp
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolDecision
@@ -10,6 +11,13 @@ import dev.ryvn.kait.start
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.HttpTimeoutCapability
+import io.ktor.client.plugins.HttpTimeoutConfig
+import io.ktor.client.plugins.sse.SSE
+import io.ktor.client.request.HttpSendPipeline
+import io.ktor.client.request.get
 import io.ktor.http.HttpMethod
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.engine.embeddedServer
@@ -26,6 +34,7 @@ import io.modelcontextprotocol.kotlin.sdk.shared.TransportSendOptions
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolResult
 import io.modelcontextprotocol.kotlin.sdk.types.Implementation
 import io.modelcontextprotocol.kotlin.sdk.types.JSONRPCMessage
+import io.modelcontextprotocol.kotlin.sdk.types.McpException
 import io.modelcontextprotocol.kotlin.sdk.types.McpJson
 import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
@@ -50,10 +59,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -210,22 +221,23 @@ class McpCallTimeoutTest {
 
     // In real time, because Ktor's timer runs in GlobalScope.
     @Test
-    fun `current behaviour - over HTTP the CIO engine ends a call of 20 seconds at 15, under a callTimeout of a minute`() =
+    fun `current behaviour - over HTTP the CIO engine ends a call of 20 seconds at 15, unless the client has kaitMcpTimeouts`() =
         runBlocking<Unit>(Dispatchers.Default) {
             HttpClient(ClientCIO).use { default ->
-                HttpClient(ClientCIO) { engine { requestTimeout = 75_000 } }.use { longer ->
+                HttpClient(ClientCIO) { kaitMcpTimeouts(longest = 60.seconds) }.use { raised ->
                     overHttp(takes = 20.seconds) { site ->
                         val write = async { call(default.connected(site.url), "book") }
                         val read = async { call(default.connected(site.url), "search") }
-                        val waited = async { call(longer.connected(site.url), "book") }
+                        val waited = async { call(raised.connected(site.url), "book") }
 
-                        for (ended in listOf(write.await(), read.await())) {
+                        val said = "The HTTP client of the MCP connection ended the call at its own time limit, before callTimeout " +
+                            "(1m). Build that HttpClient with kaitMcpTimeouts(longest = callTimeout)."
+                        for ((ended, code) in listOf(write.await() to "KAIT-E123", read.await() to "KAIT-E104: MCP tool 'search' failed.")) {
                             assertTrue(ended.after >= 15.seconds && ended.after < 20.seconds, "${ended.after}")
-                            assertTrue("""MCP error -32603: "Error while sending message: Request timeout has expired""" in ended.read!!.text, ended.read.text)
+                            val text = ended.read!!.text
+                            assertTrue(code in text && text.endsWith(said) && site.url !in text, text)
                         }
-                        assertTrue("KAIT-E123" in write.await().read!!.text)
                         assertIs<StepRecord.Started>(write.await().step)
-                        assertTrue("KAIT-E104" in read.await().read!!.text)
 
                         assertEquals("result of book", waited.await().read?.text)
                         assertIs<StepRecord.Completed>(waited.await().step)
@@ -262,6 +274,51 @@ class McpCallTimeoutTest {
                     }
                 }
                 calls.forEach { it.await() }
+            }
+        }
+
+    @Test
+    fun `kaitMcpTimeouts raises the limits of a client and keeps longer ones`() = runBlocking<Unit> {
+        suspend fun limits(configure: HttpClientConfig<*>.() -> Unit): Pair<Long?, Long?> {
+            var seen: HttpTimeoutConfig? = null
+            HttpClient(ClientCIO, configure).use { http ->
+                http.sendPipeline.intercept(HttpSendPipeline.Before) {
+                    seen = context.getCapabilityOrNull(HttpTimeoutCapability)
+                    throw CancellationException("the request is not sent")
+                }
+                assertFailsWith<CancellationException> { http.get("http://127.0.0.1/") }
+            }
+            return seen?.requestTimeoutMillis to seen?.socketTimeoutMillis
+        }
+
+        assertEquals(75_000L to 75_000L, limits { kaitMcpTimeouts(longest = 60.seconds) })
+        assertEquals(75_000L to 90_000L, limits {
+            install(HttpTimeout) { requestTimeoutMillis = 5_000; socketTimeoutMillis = 90_000 }
+            kaitMcpTimeouts(longest = 60.seconds)
+        })
+        for (bad in listOf(Duration.ZERO, (-1).seconds, 25.hours, Duration.INFINITE)) {
+            val error = assertFailsWith<KaitConfigurationException> { HttpClient(ClientCIO) { kaitMcpTimeouts(longest = bad) } }
+            assertTrue(error.code == "KAIT-E216" && "but was $bad" in error.message!!, error.message)
+        }
+    }
+
+    @Test
+    fun `with raised limits a request to a server that hangs still ends, and a silent stream is opened again`() =
+        runBlocking<Unit>(Dispatchers.Default) {
+            HttpClient(ClientCIO) {
+                install(SSE)
+                limitsOver(longest = 1.seconds, margin = 1.seconds)
+            }.use { http ->
+                overHttp(takes = 100.milliseconds) { site ->
+                    val client = http.connected(site.url)
+                    waitUntil { site.asked.count { it == "GET" } >= 2 }
+                    assertEquals("result of search", call(client, "search").read?.text)
+                }
+                overHttp(takes = 20.seconds, hangsOnceCalled = true) { site ->
+                    val began = TimeSource.Monotonic.markNow()
+                    val error = assertFailsWith<McpException> { http.connected(site.url).callTool("book", emptyMap()) }
+                    assertTrue(error.isHttpClientLimit() && began.elapsedNow() < 10.seconds, "$error")
+                }
             }
         }
 }
