@@ -94,7 +94,8 @@ import javax.sql.DataSource
  * With a `codec` ([StoredContentCodec]) what users and models wrote goes through it, to be encrypted say: the payloads of
  * runs, steps and approvals, a step's `output`, an approval's changed arguments and note, the request to stop and the
  * content of files. Ids, tools, idempotency keys, states, outcomes, tenant, principal, approver, expiry and the keys of
- * totals stay readable, and so do the run records and configurations. Rows of before are read as they are.
+ * totals stay readable, and so do the run records and configurations. Rows of before are read as they are, but for a
+ * note, a cut output or a file that itself looks encoded, which is KAIT-E259, as it is without a codec.
  *
  * Nothing is deleted by itself: call [deleteFinishedRuns] from a job of your own to remove old finished runs. It leaves
  * the totals; delete the rows of periods that are over yourself.

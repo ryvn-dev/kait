@@ -53,7 +53,7 @@ class StoredContentTest {
         }
         assertSame(bytes, plain.encode(bytes, 3, place))
         assertContentEquals(byteArrayOf(1, 2), plain.encode(bytes, 2, place))
-        assertSame(bytes, plain.decode(bytes, place))
+        assertSame(bytes, plain.decode(bytes, 3, place))
     }
 
     @Test
@@ -68,44 +68,95 @@ class StoredContentTest {
         val buffer = byteArrayOf(0, -1, 7, 9)
         val stored = sealed.encode(buffer, 3, place)
         assertTrue(String(stored, Charsets.ISO_8859_1).startsWith("kait-codec:scrambled:"))
-        assertContentEquals(byteArrayOf(0, -1, 7), sealed.decode(stored, place))
+        assertContentEquals(byteArrayOf(0, -1, 7), sealed.decode(stored, 3, place))
         assertContentEquals(byteArrayOf(0, -1, 7, 9), buffer, "the buffer of a file is used again")
     }
 
     @Test
     fun `content written before a codec was set is read as it is`() {
         assertEquals("{\"format\":1}", content(scrambled).decode("{\"format\":1}", place))
-        assertContentEquals("a file".toByteArray(), content(scrambled).decode("a file".toByteArray(), place))
+        assertContentEquals("a file".toByteArray(), content(scrambled).decode("a file".toByteArray(), 6, place))
+    }
+
+    /** Text that starts as encoded content does and has not its whole form. */
+    private val almost = listOf(
+        "kait-codec:", "kait-codec: a note", "kait-codec::", "kait-codec::a note", "kait-codec:x", "kait-codec:not a name:eA==",
+        "kait-codec:${"n".repeat(65)}:eA==", "kait-codec:x:a note", "kait-codec:x:eA=", "kait-codec:x:eA==\n", "kait-codec:x:====",
+        "kait-codec:x:e-_=", "kait-codec::kait-codec:x:a note",
+    )
+    private val whole = listOf("kait-codec:x:", "kait-codec:x:eA==", "kait-codec:x:eHg=", "kait-codec:x:eHh4", "kait-codec:x:eHh4eHh4eA==")
+
+    @Test
+    fun `without a codec content that starts with the marker is stored as it is`() {
+        val plain = content(null)
+        for (text in almost + whole + whole.map { "kait-codec::$it" }) {
+            assertEquals(text, plain.encode(text, place))
+            assertEquals(text, String(plain.encode(text.toByteArray(), text.length, place)))
+        }
     }
 
     @Test
-    fun `a codec that encodes nothing stores content as it is and reads what it encoded before`() {
-        val reading = content(codec(encode = { null }))
-        val before = content(codec()).encode("old", place)
-        assertEquals("new", reading.encode("new", place))
-        assertEquals("kait-codec::kait-codec:x", reading.encode("kait-codec:x", place))
-        assertContentEquals(byteArrayOf(1, 2), reading.encode(byteArrayOf(1, 2, 3), 2, place))
-        assertEquals("old", reading.decode(before, place))
+    fun `plain text that starts with the marker is read as it is, but for the whole form of encoded text`() {
+        for (reader in listOf(content(null), content(scrambled))) {
+            for (text in almost) assertEquals(text, reader.decode(text, place))
+            for (text in whole) assertTrue("codec 'x'" in refused { reader.decode(text, place) }.message!!)
+        }
+        for (text in whole) assertEquals("kait-codec::$text", content(null).decode("kait-codec::$text", place))
     }
 
     @Test
-    fun `content that looks as if it went through a codec is read back as it was written`() {
-        for (text in listOf("kait-codec:", "kait-codec:x:eA==", "kait-codec::", "kait-codec:scrambled:")) {
-            val stored = content(null).encode(text, place)
-            assertEquals("kait-codec::$text", stored)
-            val storedBytes = content(null).encode(text.toByteArray(), text.length, place)
-            for (reader in listOf(content(null), content(scrambled))) {
-                assertEquals(text, reader.decode(stored, place))
-                assertEquals(text, String(reader.decode(storedBytes, place)))
+    fun `plain bytes that start with the marker are read as they are, but for those with the name of a codec`() {
+        val named = Regex("kait-codec:[A-Za-z0-9._-]{1,64}:")
+        for (reader in listOf(content(null), content(scrambled))) {
+            for (text in almost + whole) {
+                val bytes = text.toByteArray()
+                if (named.matchesAt(text, 0)) {
+                    refused { reader.decode(bytes, bytes.size, place) }
+                } else {
+                    assertEquals(text, String(reader.decode(bytes, bytes.size, place)))
+                }
+                val twice = "kait-codec::$text".toByteArray()
+                assertEquals("kait-codec::$text", String(reader.decode(twice, twice.size, place)), "its length says that it is all content")
+                assertEquals(text, String(reader.decode(twice, bytes.size, place)), "its length says that the store wrote the prefix")
             }
         }
+    }
+
+    @Test
+    fun `content of the store's own codec that was cut off is not taken for plain`() {
+        val stored = content(scrambled).encode("secret", place)
+        for (cut in 1..4) {
+            refused { content(scrambled).decode(stored.dropLast(cut), place) }
+            refused { content(scrambled).decode(stored.toByteArray().let { it.copyOf(it.size - 24 - cut) }, 6, place) }
+        }
+        refused { content(scrambled).decode("kait-codec:scrambled:a note", place) }
+    }
+
+    @Test
+    fun `what a codec leaves as it is comes back as it was, whatever it looks like`() {
+        val reading = content(codec(encode = { null }))
+        val before = content(codec()).encode("old", place)
+        assertEquals("old", reading.decode(before, place))
+        assertEquals("new", reading.encode("new", place))
+        assertContentEquals(byteArrayOf(1, 2), reading.encode(byteArrayOf(1, 2, 3), 2, place))
+        val own = listOf("kait-codec:scrambled:", "kait-codec:scrambled:eA==", "kait-codec:scrambled:a note")
+        for (text in almost + whole + own + (whole + own).flatMap { listOf("kait-codec::$it", "kait-codec::kait-codec::$it") }) {
+            val stored = reading.encode(text, place)
+            assertEquals(text, reading.decode(stored, place))
+            val bytes = text.toByteArray()
+            assertEquals(text, String(reading.decode(reading.encode(bytes, bytes.size, place), bytes.size, place)))
+        }
+        for (text in almost) assertEquals(text, reading.encode(text, place), "it needs no second marker")
+        assertEquals("kait-codec::kait-codec:x:eA==", reading.encode("kait-codec:x:eA==", place))
+        val deep = "kait-codec::".repeat(80_000) + "kait-codec:x:eA=="
+        assertEquals(deep, reading.decode(reading.encode(deep, place), place))
     }
 
     @Test
     fun `content of a codec is refused by a store without one and by one with another`() {
         val stored = content(scrambled).encode("secret", place)
         val storedBytes = content(scrambled).encode("secret".toByteArray(), 6, place)
-        for (read in listOf({ c: StoredContent -> c.decode(stored, place).length }, { c: StoredContent -> c.decode(storedBytes, place).size })) {
+        for (read in listOf({ c: StoredContent -> c.decode(stored, place).length }, { c: StoredContent -> c.decode(storedBytes, 6, place).size })) {
             val none = refused { read(content(null)) }
             assertTrue("codec 'scrambled'" in none.message!! && "has no codec" in none.message!!, none.message)
             val other = refused { read(content(ScramblingCodec("aes-2"))) }
@@ -132,10 +183,15 @@ class StoredContentTest {
     }
 
     @Test
-    fun `a marker without the name of a codec is refused`() {
-        for (stored in listOf("kait-codec:", "kait-codec:no end", "kait-codec:not a name:eA==", "kait-codec:${"n".repeat(65)}:eA==")) {
-            refused { content(scrambled).decode(stored, place) }
-            refused { content(scrambled).decode(stored.toByteArray(), place) }
+    fun `text and bytes come back exactly`() {
+        val texts = listOf(
+            "0.1234567890123456789012345678901234567890", "-9223372036854775808", "18446744073709551616", "1E+400", "1.10", "-0.0",
+            "Zürich", "Zu\u0308rich", "金額 ¥1,234", "שלום", "👩\u200d👩\u200d👧", "\u2028\u00a0\ufeff", "a\tb\r\nc", " ",
+        )
+        for (sealed in listOf(content(null), content(scrambled), content(codec(encode = { null })))) {
+            for (text in texts) assertEquals(text, sealed.decode(sealed.encode(text, place), place))
+            val bytes = ByteArray(256) { it.toByte() }
+            assertContentEquals(bytes, sealed.decode(sealed.encode(bytes, 256, place), 256, place))
         }
     }
 

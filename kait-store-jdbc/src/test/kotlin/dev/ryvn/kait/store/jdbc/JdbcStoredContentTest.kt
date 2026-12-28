@@ -23,11 +23,13 @@ import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.VersionedConversation
 import dev.ryvn.kait.core.ConversationStoreCheckpointer
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.deleteUnnamedFiles
 import dev.ryvn.kait.core.stopRun
 import dev.ryvn.kait.middleware.summarizationMiddleware
 import dev.ryvn.kait.released.Desk
 import dev.ryvn.kait.released.Errand
 import dev.ryvn.kait.released.Outside
+import dev.ryvn.kait.released.PlainContent
 import dev.ryvn.kait.released.Stops
 import dev.ryvn.kait.released.WorkerProcess
 import dev.ryvn.kait.resume
@@ -37,6 +39,7 @@ import dev.ryvn.kait.test.FakeStep
 import dev.ryvn.kait.toolFile
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -163,6 +166,13 @@ abstract class JdbcStoredContentTest {
         assertEquals(marks.mapValues { (field, _) -> readable[field].orEmpty().toSortedSet().toSet() }.toString(), found.toString())
         val undocumented = found.values.flatten().toSet() - staysReadable
         assertEquals(emptySet(), undocumented, "columns with text of the application that the page does not list as readable")
+        assertAllEncoded(columns)
+    }
+
+    private fun assertAllEncoded(columns: Map<String, List<String>>) {
+        for (column in throughTheCodec) {
+            for (value in columns.getValue(column)) assertTrue(value.startsWith("kait-codec:scrambled:"), "$column holds plain content: $value")
+        }
     }
 
     @Test
@@ -314,7 +324,94 @@ abstract class JdbcStoredContentTest {
         assertTrue("steps.output" in codec.encoded, "a cut output was kept: ${codec.encoded}")
     }
 
+    @Serializable
+    private data class Transfer(val cents: Long, val urgent: Boolean, val code: String)
+
+    @Test
+    fun `a number, a yes or no and a short text of a call or a message are readable in no column but a limit's total`(): Unit = runBlocking {
+        fun transfer(cents: Long) = buildJsonObject { put("cents", cents); put("urgent", true); put("code", "z~") }
+        val answers = FakeModel.ofSteps(
+            FakeStep.toolCall("quote", transfer(918273645)), FakeStep.toolCall("send", transfer(918273645)), FakeStep.reply("918273645 z~"),
+        )
+        val agent = createAgent {
+            model = answers
+            maxRetries = 0
+            executionStore = executions(codec)
+            checkpointer = ConversationStoreCheckpointer(conversations(codec))
+            tools {
+                readTool<Transfer, Transfer>("quote", "Quote") { it }
+                writeTool<Transfer, Transfer>(
+                    "send", "Send",
+                    allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { _, _ -> "k1" },
+                    approval = requireApproval(
+                        principal = { _, _ -> "alice" }, tenant = { _, _ -> "acme" }, domainVersion = { _, _ -> "1" },
+                        approvers = { _, _ -> true }, expiresIn = 1.hours, editable = true,
+                    ),
+                    limits = listOf(limitTotal(max = 2_000_000_000, key = { _, _ -> "all" }, amount = { sent, _ -> sent.cents }, because = "a limit")),
+                ) { sent, _, _ -> sent }
+            }
+        }
+        val asked = assertIs<Turn.AwaitingApproval>(agent.start("send 918273645 z~", "turn", "talk", owner))
+        val changed = ApprovalDecision.approve(asked.approvals.single().approvalId, "ann", transfer(918273646), "918273645 z~")
+        assertIs<Turn.Completed>(agent.resume("turn", owner, changed))
+
+        val columns = everyColumn()
+        fun holding(text: Regex) = columns.filterValues { values -> values.any(text::containsMatchIn) }.keys
+        assertEquals(setOf("limit_totals.used"), holding(Regex("91827364[56]")))
+        assertEquals(emptySet(), holding(Regex("z~")) + holding(Regex("urgent\\W+true")))
+        assertAllEncoded(columns)
+        val filled = throughTheCodec.filter { columns.getValue(it).isNotEmpty() }.toSortedSet()
+        assertEquals("[approvals.edited_arguments, approvals.note, approvals.payload, conversations.payload, runs.payload, steps.payload]", "$filled")
+    }
+
+    @Test
+    fun `decimals, large numbers and text of any script come back exactly from every column`(): Unit = runBlocking {
+        val text = "0.10 Zu\u0308rich \u91d1\u984d \u05e9\u05dc\u05d5\u05dd \ud83d\udc69\u200d\ud83d\udc67 \u2028\ufeff"
+        val json = """{"decimal":0.1234567890123456789012345678901234567890,"scale":1.10,"largest":9223372036854775807,""" +
+            """"least":-9223372036854775808,"beyond":18446744073709551616,"exponent":1E+400,"text":"$text"}"""
+        val values = Json.parseToJsonElement(json).jsonObject
+        assertEquals(json, values.toString())
+        for ((run, through) in listOf("plain" to null, "sealed" to codec, "left" to leaving("scrambled"))) {
+            val store = executions(through)
+            var version = store.saveRun(run, RunStatus.Running, values, RunSnapshot.NO_VERSION)
+            val binding = ApprovalBinding(run, StepKey("a", 1), "pay", text, "alice", "acme", text)
+            version = store.requestApproval(run, "a1", binding, Instant.now().plusSeconds(600), version)
+            store.decideApproval(run, "a1", true, "ann", text, values)
+            val end = buildJsonObject {
+                put("v", 1); put("outcome", "completed"); put("text", "cut"); put("values", values)
+                putJsonObject("full") { put("length", json.length); put("sha256", sha256(json.toByteArray())); put("text", json) }
+            }
+            version = store.completeStep(run, StepKey("ends", 1), end, store.startStep(run, StepKey("ends", 1), values, version))
+            store.failStep(run, StepKey("fails", 1), values, store.startStep(run, StepKey("fails", 1), values, version))
+            store.requestStop(run, "bob", text, resumable = true)
+            val bytes = json.toByteArray()
+            store.fileStore.save(run, FileContentPart(sha256(bytes), bytes.size.toLong(), "text/plain")) { bytes.inputStream() }
+            val messages = listOf(Message.User(text), Message.Assistant(text, listOf(ToolCall("c1", "pay", values))), Message.ToolOutput("c1", json))
+            conversations(through).save(run, messages, VersionedConversation.NO_VERSION)
+
+            val stored = store.loadRun(run)!!
+            assertEquals(json, stored.run.state.toString(), run)
+            val completed = stored.steps.filterIsInstance<StepRecord.Completed>().single()
+            val failed = stored.steps.filterIsInstance<StepRecord.Failed>().single()
+            assertEquals(listOf(json, json, json, json), listOf(completed.intent, (completed.result as JsonObject)["values"], failed.intent, failed.error).map { "$it" }, run)
+            assertEquals(json, store.stepOutput(run, StepKey("ends", 1)), run)
+            val approval = store.loadApproval(run, "a1")!!
+            assertEquals(listOf(text, json, text, text), listOf(approval.note, "${approval.editedArguments}", approval.binding.argumentsHash, approval.binding.domainVersion), run)
+            assertEquals(text, store.stopRequest(run)!!.reason, run)
+            assertContentEquals(bytes, store.fileStore.open(run, sha256(bytes))!!.use { it.readBytes() }, run)
+            val loaded = conversations(through).load(run).messages
+            assertEquals(messages, loaded, run)
+            assertEquals(json, "${(loaded[1] as Message.Assistant).toolCalls.single().arguments}", run)
+        }
+    }
+
     // Old rows, other codecs, other versions
+
+    /** [codec] under [name], which reads what it made and leaves new content as it is. */
+    private fun leaving(name: String): StoredContentCodec = object : StoredContentCodec by codec {
+        override val name = name
+        override fun encode(content: ByteArray, place: StoredPlace): ByteArray? = null
+    }
 
     private fun desk(codec: StoredContentCodec?, clock: Clock? = null) = Desk(
         executions(codec, clock = clock), conversations(codec), Outside(storage.database), "here", Stops({ null }) {},
@@ -482,19 +579,135 @@ abstract class JdbcStoredContentTest {
         assertEquals(JsonPrimitive("r2"), store.loadRun("r2")!!.run.state)
     }
 
+    private fun last(name: String): WorkerProcess = storage.process(
+        File(System.getProperty("kait.released.newest.classpath")).readText(), name, mainClass = PlainContent::class.java.name,
+    )
+
+    /** What [run] left in the columns of content, but for the time and the random id of its stop request. */
+    private fun kept(run: String): List<String> = listOf(
+        "SELECT payload FROM kait_runs", "SELECT stop_request FROM kait_runs", "SELECT payload FROM kait_steps", "SELECT output FROM kait_steps",
+        "SELECT payload FROM kait_approvals", "SELECT edited_arguments FROM kait_approvals", "SELECT note FROM kait_approvals",
+        "SELECT bytes FROM kait_file_chunks", "SELECT payload FROM kait_conversations",
+    ).map { sql ->
+        val value = column(sql + (if ("conversations" in sql) " WHERE conversation_id = '$run'" else " WHERE run_id = '$run'")).single()!!
+        value.replace(run, "RUN").let { if ("stop_request" in sql) it.replace(Regex(""""(id|atMs)":("[^"]*"|\d+)"""), "$1") else it }
+    }
+
+    private fun answers(note: String, output: String = note, file: String = note) =
+        buildJsonObject { put("note", note); put("output", output); put("file", file) }
+
     @Test
-    fun `a store without a codec keeps notes, outputs and files that look like encoded content`(): Unit = runBlocking {
-        val looks = "kait-codec:scrambled:eA=="
-        val store = executions(null)
-        val version = store.saveRun("r1", RunStatus.Running, JsonNull, RunSnapshot.NO_VERSION)
-        val binding = ApprovalBinding("r1", StepKey("a", 1), "pay", "h", "alice", "acme", "1")
-        store.requestApproval("r1", "a1", binding, Instant.now().plusSeconds(600), version)
-        store.decideApproval("r1", "a1", true, "ann", looks)
-        val bytes = looks.toByteArray()
-        store.fileStore.save("r1", FileContentPart(sha256(bytes), bytes.size.toLong(), "text/plain")) { bytes.inputStream() }
-        for (reader in listOf(executions(null), executions(codec))) {
-            assertEquals(looks, reader.loadApproval("r1", "a1")!!.note)
-            assertContentEquals(bytes, reader.fileStore.open("r1", sha256(bytes))!!.use { it.readBytes() })
+    fun `without a codec content is written and read as the last release does it, but for the whole form of encoded content`(): Unit = runBlocking {
+        val refused = "KAIT-E259"
+        val last = last("last")
+        // What a store without a codec answers for each text, and what one with the codec does.
+        val cases = listOf("a note", "kait-codec:", "kait-codec: a note", "kait-codec::", "kait-codec::a note").map { Triple(it, answers(it), answers(it)) } + listOf(
+            Triple("kait-codec:x:a note", answers("kait-codec:x:a note", file = refused), answers("kait-codec:x:a note", file = refused)),
+            Triple("kait-codec:x:eA==", answers(refused), answers(refused)),
+            Triple("kait-codec::kait-codec:x:eA==", answers("kait-codec::kait-codec:x:eA=="), answers("kait-codec:x:eA==", file = "kait-codec::kait-codec:x:eA==")),
+            Triple("kait-codec:scrambled:a note", answers("kait-codec:scrambled:a note", file = refused), answers(refused)),
+        )
+        for ((index, case) in cases.withIndex()) {
+            val (text, without, with) = case
+            val file = PlainContent.sha256(text)
+            last.must("write", "old-$index", "note" to text, "text" to text)
+            PlainContent.write(executions(null), storage.database, "new-$index", text, text)
+            assertEquals(kept("old-$index"), kept("new-$index"), text)
+            for (run in listOf("old-$index", "new-$index")) {
+                assertEquals(answers(text), last.must("read", run, "file" to file), text)
+                assertEquals(without, PlainContent.read(executions(null), run, file), text)
+                assertEquals(with, PlainContent.read(executions(codec), run, file), text)
+                // A run is loaded with its notes.
+                for ((store, answer) in listOf(executions(null) to without, executions(codec) to with)) {
+                    if (answer.text("note") == refused) {
+                        assertEquals(refused, assertFailsWith<KaitConfigurationException> { store.loadRun(run) }.code, text)
+                    } else {
+                        assertEquals(text, (store.loadRun(run)!!.steps.single().intent as JsonObject)["arguments"]!!.jsonPrimitive.content)
+                    }
+                }
+                assertEquals(text, executions(codec).stopRequest(run)!!.reason)
+                assertEquals(listOf(Message.User(text)), conversations(codec).load(run).messages)
+            }
+        }
+    }
+
+    @Test
+    fun `the last release reads encrypted outputs and files as they are, and refuses the rest`(): Unit = runBlocking {
+        val last = last("last")
+        val file = PlainContent.sha256("secret")
+        PlainContent.write(executions(codec), storage.database, "sealed", "secret", "secret")
+        val answer = last.must("read", "sealed", "file" to file)
+        assertEquals("KAIT-E217", answer.text("note"))
+        for (field in listOf("output", "file")) assertTrue(answer.text(field)!!.startsWith("kait-codec:scrambled:"), "$answer")
+
+        // Content that a codec left as it is: the second marker is seen by who has no codec, and only on content of the whole form.
+        val whole = "kait-codec:x:eA=="
+        for (text in listOf(whole, "kait-codec:x", "secret")) {
+            val run = "left-${text.length}"
+            PlainContent.write(executions(leaving("scrambled")), storage.database, run, text, text)
+            val seen = answers(if (text == whole) "kait-codec::$whole" else text)
+            assertEquals(seen, last.must("read", run, "file" to PlainContent.sha256(text)))
+            assertEquals(answers(seen.text("note")!!, file = text), PlainContent.read(executions(null), run, PlainContent.sha256(text)))
+            assertEquals(answers(text), PlainContent.read(executions(codec), run, PlainContent.sha256(text)))
+        }
+    }
+
+    @Test
+    fun `no clean-up changes a row it cannot decode, and each deletes only what it was asked to`(): Unit = runBlocking {
+        val soon = Instant.now().plusSeconds(60)
+        val names = listOf("none" to null, "other" to ScramblingCodec("other"), "left" to leaving("other"))
+        for ((name, blind) in names) {
+            val store = executions(codec)
+            val file = PlainContent.sha256("a file")
+            val part = FileContentPart(file, 6, "text/plain")
+            suspend fun run(id: String, state: JsonObject = JsonObject(emptyMap()), open: Boolean = false, status: RunStatus = RunStatus.Finished) {
+                var version = store.saveRun(id, RunStatus.Running, state, RunSnapshot.NO_VERSION)
+                version = store.startStep(id, StepKey("s", 1), JsonNull, version)
+                if (!open) version = store.completeStep(id, StepKey("s", 1), JsonNull, version)
+                if (status != RunStatus.Running) store.saveRun(id, status, state, version)
+                store.fileStore.save(id, part) { "a file".byteInputStream() }
+            }
+            run("going", status = RunStatus.Running)
+            run("over")
+            run("open", open = true)
+            conversations(codec).save("c1", listOf(Message.User("hello")), VersionedConversation.NO_VERSION)
+            conversations(codec).save("c2", listOf(Message.User("hello")), VersionedConversation.NO_VERSION)
+            val before = everyColumn()
+            suspend fun refused(what: String, call: suspend () -> Unit) {
+                val refusal = assertFailsWith<KaitConfigurationException>("$what, $name") { call() }
+                assertEquals("KAIT-E259", refusal.code, "$what, $name")
+                assertEquals(before, everyColumn(), "$what, $name")
+            }
+
+            executions(blind).createSchema()
+            conversations(blind).createSchema()
+            conversations(blind).migrateSchema()
+            assertEquals(3, executions(blind).fileStore.saved(soon, null, 10).size)
+            assertEquals(before, everyColumn(), name)
+            // It fills empty columns of a step from what the step holds.
+            refused("migrateSchema") { executions(blind).migrateSchema() }
+            // It reads which files a run names, and so deletes none of a run it cannot read.
+            refused("deleteUnnamedFiles") { deleteUnnamedFiles(executions(blind), executions(blind).fileStore, soon) }
+            // It reads what a started step holds, and so deletes no run in a call that comes to one.
+            refused("deleteFinishedRuns") { executions(blind).deleteFinishedRuns(soon, 10) }
+
+            // Finished runs without a started step, by state and age, whatever their content.
+            storage.database.update("DELETE FROM ${storage.database.prefix}steps WHERE run_id = 'open'")
+            assertEquals(2, executions(blind).deleteFinishedRuns(soon, 10), name)
+            assertEquals(listOf("going"), column("SELECT run_id FROM kait_runs"), name)
+            assertEquals(listOf("going"), column("SELECT run_id FROM kait_files"), name)
+            // One conversation and one file, by their ids.
+            conversations(blind).deleteConversation("c1")
+            assertEquals(listOf("c2"), column("SELECT conversation_id FROM kait_conversations"), name)
+            assertEquals(0, executions(blind).fileStore.delete("going", setOf(sha256("another".toByteArray()))), name)
+            assertEquals(listOf(Message.User("hello")), conversations(codec).load("c2").messages, name)
+            assertEquals("a file", store.fileStore.open("going", file)!!.use { String(it.readBytes()) }, name)
+            assertEquals(1, store.loadRun("going")!!.steps.size, name)
+            assertEquals(1, executions(blind).fileStore.delete("going"), name)
+            assertEquals(1, store.loadRun("going")!!.steps.size, name)
+
+            conversations(codec).deleteConversation("c2")
+            for (table in listOf("runs", "steps", "conversations_hwm")) storage.database.update("DELETE FROM ${storage.database.prefix}$table")
         }
     }
 

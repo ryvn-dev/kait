@@ -45,6 +45,8 @@ kotlin.sourceSets.named("test") {
     kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/run-records-contract/kotlin"))
     // The worker of :released-version, compiled here against this build: each version runs what was compiled for it.
     kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/released-version/src/main/kotlin"))
+    // Writes plain content with this build's store, as the newest release does in a process of its own.
+    kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/released-version/src/newest/kotlin"))
 }
 sourceSets.named("test") { resources.srcDir(rootProject.layout.projectDirectory.dir("gradle/test-logging/resources")) }
 

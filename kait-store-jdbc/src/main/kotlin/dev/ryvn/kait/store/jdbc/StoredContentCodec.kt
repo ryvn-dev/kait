@@ -19,7 +19,8 @@ import java.util.Base64
  * The store works on what [decode] returned, so its leases, limits, approvals and repeats are the same with a codec as
  * without one, and [encode] may return other bytes each time for the same content. What is written carries [name]; content without a
  * name was written without a codec and is read as it is. A name that is not this codec's, and an exception of either
- * function, is [KaitConfigurationException] KAIT-E259: nothing was written, or nothing is returned.
+ * function, is [KaitConfigurationException] KAIT-E259: nothing was written, or nothing is returned. So is a plain note,
+ * cut output or file that has the form of encoded content by itself, which that page describes.
  *
  * Both functions run on the store's dispatcher, several at once, and some of the calls while a transaction holds the
  * run's row and a connection: the end of a step, whose content has the step's recorded start in it, a decision, a stop
@@ -78,9 +79,10 @@ public class StoredPlace internal constructor(
  * The one way content goes into a column and comes out of it: through [codec] when there is one, and as it is otherwise.
  * [tableOf] is the name of a place's table in the database.
  *
- * Encoded content is `kait-codec:<name>:` and what the codec made, in Base64 where the column holds text. Content that
- * starts like that by itself and is stored as it is, a note or an uploaded file say, gets the marker with no
- * name before it, so that no one's content is ever taken for encoded.
+ * Encoded content is `kait-codec:<name>:` and what the codec made, in Base64 where the column holds text. A note, a cut
+ * output or a file can look like that by itself. Without a codec it is stored as it is and read as it is, unless it has
+ * that whole form: then it is refused, since it may be encoded. A store with a codec writes `kait-codec::` before
+ * content that its codec left as it is and that it would otherwise not read back.
  */
 internal class StoredContent(private val codec: StoredContentCodec?, private val tableOf: (StoredPlace) -> String) {
     private val name: String? = codec?.name?.also {
@@ -94,24 +96,23 @@ internal class StoredContent(private val codec: StoredContentCodec?, private val
         val encoded = codec?.let { encoded(it, content.toByteArray(), place) }
         return when {
             encoded != null -> "$MARKER$name:" + Base64.getEncoder().encodeToString(encoded)
-            content.startsWith(MARKER) -> "$MARKER:$content"
+            codec != null && looksEncoded(content) -> ESCAPE + content
             else -> content
         }
     }
 
     fun decode(stored: String, place: StoredPlace): String {
         if (!stored.startsWith(MARKER)) return stored
-        val end = stored.indexOf(':', MARKER.length)
-        val writtenWith = if (end < 0) null else stored.substring(MARKER.length, end)
-        if (writtenWith == "") return stored.substring(end + 1)
+        if (codec != null && stored.startsWith(ESCAPE) && looksEncoded(stored)) return stored.substring(ESCAPE.length)
+        val writtenWith = codecIn(stored) ?: return stored
+        val start = MARKER.length + writtenWith.length + 1
+        val whole = isBase64(stored, start)
+        if (!whole && writtenWith != name) return stored
         val reader = readerOf(writtenWith, place)
-        val bytes = try {
-            Base64.getDecoder().decode(stored.substring(end + 1))
-        } catch (malformed: IllegalArgumentException) {
-            throw refused(place, "is cut off or was changed: what follows the name of the codec is not Base64", malformed)
-        }
+        if (!whole) throw refused(place, "is cut off or was changed: what follows the name of the codec is not Base64")
         return try {
-            Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(decoded(reader, bytes, place))).toString()
+            val bytes = decoded(reader, Base64.getDecoder().decode(stored.substring(start)), place)
+            Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
         } catch (malformed: CharacterCodingException) {
             throw refused(place, "was decoded by codec '$name' to bytes that are not text, so it has another key or a defect", malformed)
         }
@@ -122,27 +123,42 @@ internal class StoredContent(private val codec: StoredContentCodec?, private val
         val encoded = codec?.let { encoded(it, buffer.copyOf(length), place) }
         return when {
             encoded != null -> "$MARKER$name:".toByteArray() + encoded
-            length >= markerBytes.size && markerBytes.indices.all { buffer[it] == markerBytes[it] } ->
-                "$MARKER:".toByteArray() + buffer.copyOf(length)
+            codec != null && looksEncoded(buffer, length) -> ESCAPE.toByteArray() + buffer.copyOf(length)
             length == buffer.size -> buffer
             else -> buffer.copyOf(length)
         }
     }
 
-    fun decode(stored: ByteArray, place: StoredPlace): ByteArray {
-        if (stored.size < markerBytes.size || markerBytes.indices.any { stored[it] != markerBytes[it] }) return stored
-        val end = (markerBytes.size until minOf(stored.size, markerBytes.size + LONGEST_NAME + 1)).firstOrNull { stored[it] == ':'.code.toByte() }
-        val writtenWith = end?.let { String(stored, markerBytes.size, it - markerBytes.size, Charsets.UTF_8) }
-        if (writtenWith == "") return stored.copyOfRange(end + 1, stored.size)
-        return decoded(readerOf(writtenWith, place), stored.copyOfRange(checkNotNull(end) + 1, stored.size), place)
+    /** The content of [stored], which is [length] bytes long: that tells a `kait-codec::` before it from one of its own. */
+    fun decode(stored: ByteArray, length: Int, place: StoredPlace): ByteArray {
+        val start = startOf(stored, 0, stored.size)
+        if (!start.startsWith(MARKER)) return stored
+        if (start.startsWith(ESCAPE) && stored.size == length + ESCAPE.length) return stored.copyOfRange(ESCAPE.length, stored.size)
+        val writtenWith = codecIn(start) ?: return stored
+        return decoded(readerOf(writtenWith, place), stored.copyOfRange(MARKER.length + writtenWith.length + 1, stored.size), place)
     }
 
-    private fun readerOf(writtenWith: String?, place: StoredPlace): StoredContentCodec {
-        if (writtenWith == null || !codecName.matches(writtenWith)) {
-            throw refused(place, "starts as content that went through a codec does, and has no name of one")
-        }
+    /** Whether [content], stored as it is, would be read as encoded: it has that form, or that form after `kait-codec::`. */
+    private fun looksEncoded(content: String): Boolean {
+        var at = 0
+        while (content.startsWith(ESCAPE, at)) at += ESCAPE.length
+        val writtenWith = codecIn(content, at) ?: return false
+        return writtenWith == name || isBase64(content, at + MARKER.length + writtenWith.length + 1)
+    }
+
+    private fun looksEncoded(content: ByteArray, length: Int): Boolean {
+        var at = 0
+        while (startOf(content, at, length).startsWith(ESCAPE)) at += ESCAPE.length
+        return codecIn(startOf(content, at, length)) != null
+    }
+
+    private fun readerOf(writtenWith: String, place: StoredPlace): StoredContentCodec {
         if (codec == null) {
-            throw refused(place, "was written with codec '$writtenWith', and this store has no codec. Pass that codec to the store as `codec`")
+            throw refused(
+                place,
+                "was written with codec '$writtenWith', or is plain and looks as if it was, and this store has no codec. Pass that " +
+                    "codec to the store as `codec`",
+            )
         }
         if (writtenWith != name) {
             throw refused(
@@ -191,8 +207,24 @@ internal class StoredContent(private val codec: StoredContentCodec?, private val
 
     private companion object {
         const val MARKER = "kait-codec:"
+        const val ESCAPE = "$MARKER:"
         const val LONGEST_NAME = 64
-        val markerBytes = MARKER.toByteArray()
         val codecName = Regex("[A-Za-z0-9._-]{1,$LONGEST_NAME}")
+        val namedMarker = Regex("$MARKER($codecName):")
+
+        /** The name in `kait-codec:<name>:` at [at], or null when that is not there. */
+        fun codecIn(text: String, at: Int = 0): String? = namedMarker.matchAt(text, at)?.groupValues?.get(1)
+
+        /** As much of [bytes] from [at], and before [end], as a marker with a name can take, one character for each byte. */
+        fun startOf(bytes: ByteArray, at: Int, end: Int): String =
+            String(bytes, at, minOf(end - at, MARKER.length + LONGEST_NAME + 1), Charsets.ISO_8859_1)
+
+        /** Whether [text] from [start] is what the encoder writes, with its padding. */
+        fun isBase64(text: String, start: Int): Boolean {
+            if ((text.length - start) % 4 != 0) return false
+            var end = text.length
+            while (end > start && end > text.length - 2 && text[end - 1] == '=') end--
+            return (start until end).all { text[it] in 'A'..'Z' || text[it] in 'a'..'z' || text[it] in '0'..'9' || text[it] == '+' || text[it] == '/' }
+        }
     }
 }
