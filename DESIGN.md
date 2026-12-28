@@ -362,6 +362,7 @@ every other artifact has its own subpackage
   | KAIT-E146 | A write in the block of a read step, which may run again: a write tool or child agent called there by any path, `durableStep` or `callAfterApproval`; it did not run and its allow check was not asked (`KaitConfigurationException`, experimental) |
   | KAIT-E147 | The block of a read step ended and the store refused or failed to record how: done, not stored, and it may run again; no result returned, and a turn keeps its state (`ReadStepNotStoredException`, experimental) |
   | KAIT-E148 | Read step recorded as failed: its block threw `ToolException` or `ToolDeniedException`, failed on every attempt of its retry policy, or returned a value that cannot be encoded; not run again (`ReadStepFailedException`, experimental) |
+  | KAIT-E149 | An agent was asked for a conversation by code of its own run that holds it, such as a tool or a hook, so the call would wait for its own caller; that call did nothing (`KaitConfigurationException`) |
   | KAIT-E207 | Non-object or unsupported schema root for tool input / structured output |
   | KAIT-E209 | Write tool declares tool retry with `repeat = WriteRepeat.NewWrite` |
   | KAIT-E210 | conversationId passed without a checkpointer; history would be lost. Also `callAfterApproval` or `durableStep` in a run scope without an execution store (experimental) |
