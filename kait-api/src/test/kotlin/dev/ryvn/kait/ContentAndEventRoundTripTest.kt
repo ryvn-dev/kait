@@ -123,6 +123,39 @@ class ContentAndEventRoundTripTest {
         assertEquals(ToolCallOutcome.Completed, completed.outcome)
     }
 
+    private fun finished(isError: Boolean, outcome: String?): ToolCallOutcome =
+        assertIs<AgentEvent.ToolFinished>(
+            decodeAgentEvent(buildJsonObject {
+                put("schemaVersion", 2)
+                put("type", "tool_finished")
+                put("id", "call-1")
+                put("name", "book")
+                put("result", "text")
+                put("isError", isError)
+                if (outcome != null) put("outcome", outcome)
+            }),
+        ).outcome
+
+    @Test
+    fun `every outcome this version knows decodes as itself, whatever isError says`() {
+        for (outcome in ToolCallOutcome.entries) {
+            assertEquals(listOf(outcome, outcome), listOf(false, true).map { finished(it, outcome.name) })
+        }
+    }
+
+    @Test
+    fun `an outcome this version does not know decodes as Unknown, never as Completed`() {
+        for (name in listOf("Deferred", "completed", "")) {
+            assertEquals(listOf(ToolCallOutcome.Unknown, ToolCallOutcome.Unknown), listOf(false, true).map { finished(it, name) }, "'$name'")
+        }
+    }
+
+    @Test
+    fun `an event without an outcome is told by isError`() {
+        assertEquals(ToolCallOutcome.Completed, finished(isError = false, outcome = null))
+        assertEquals(ToolCallOutcome.Failed, finished(isError = true, outcome = null))
+    }
+
     @Test
     fun `schema version zero fails instead of being guessed at`() {
         val error = assertFailsWith<IllegalArgumentException> {

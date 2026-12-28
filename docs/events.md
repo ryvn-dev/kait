@@ -316,7 +316,8 @@ The experimental `encodeAgentEvent` / `decodeAgentEvent` pair converts an event 
 
 `type` is one of `token`, `tool_started`, `tool_finished`, `custom`, `completed`, with the event's own fields beside the
 envelope. An unknown `type` decodes as `AgentEvent.Custom` carrying the whole payload, so a newer producer's event kind
-survives an older reader instead of being dropped.
+survives an older reader instead of being dropped. An unknown `outcome` of a `tool_finished` decodes as `Unknown`, never
+as `Completed`.
 
 ### Schema versions
 
