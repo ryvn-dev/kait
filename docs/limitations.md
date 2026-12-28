@@ -21,7 +21,7 @@ The limits that most often change a design; details are below.
 - A turn started without an owner (`owner = null`) can be resumed by
   anyone who can call `resume` with its run id.
 - Paused turns, their arguments and step results are plain JSON in
-  the JDBC stores unless you pass a codec.
+  the JDBC stores without a codec.
 - `RunRegistry` and `kaitRuns` know only the runs of their own process.
 - Kait has no embeddings and no vector store. Agents work together
   only as child agents: one at a time, or several through the
