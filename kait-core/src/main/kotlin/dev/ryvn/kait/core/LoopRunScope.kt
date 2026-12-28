@@ -635,10 +635,32 @@ internal class DurableRunState(
     suspend fun stopRequestOf(run: String): StopRequest? = stops?.let { stops -> storeFailures.noting { stops.stopRequest(run) } }
 
     /**
+     * Runs [block], the body of a run scope over this run. Once it ended, the run comes to rest where it has to
+     * ([restAfterScope]) and its record says how the scope ended.
+     */
+    suspend fun <T> asScope(block: suspend () -> T): T {
+        val returned = try {
+            block().also { restAfterScope() }
+        } catch (e: Throwable) {
+            if (e !is CancellationException && !isFatal(e)) {
+                try {
+                    restAfterScope()
+                } catch (unsaved: Exception) {
+                    if (unsaved !== e) e.addSuppressed(unsaved)
+                }
+            }
+            recorder?.exit(version, e)
+            throw e
+        }
+        recorder?.exit(version, null)
+        return returned
+    }
+
+    /**
      * Brings the run to rest at the end of a scope, its state as it is: when it came to a request to stop from which it can
      * go on, when the scope found it at rest and only made steps in it, and when a turn step of it waits or was stopped.
      */
-    suspend fun restAfterScope() {
+    private suspend fun restAfterScope() {
         val asked = stopping?.resumable == true
         if (!asked && !woken) return
         try {
