@@ -22,6 +22,8 @@ import dev.ryvn.kait.released.Database
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.runScope
 import dev.ryvn.kait.start
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,6 +39,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.sqlite.SQLiteDataSource
 import java.io.File
@@ -61,6 +64,7 @@ data class LossyPayment(val order: String)
  * The outcome of a durable step or an approved call recorded over a connection that is lost while it is written: the
  * runtime writes it again on a new connection, and says so when no connection comes back.
  */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcConnectionLossTest {
     protected abstract val dialect: JdbcDialect
 

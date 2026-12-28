@@ -9,15 +9,19 @@ import dev.ryvn.kait.Message
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.VersionedConversation
 import dev.ryvn.kait.core.InMemoryConversationStore
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcConversationStore
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
+import org.junit.jupiter.api.Tag
 import javax.sql.DataSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcConversationStoreContract : ConversationStoreContract() {
 
     protected abstract val dialect: JdbcDialect

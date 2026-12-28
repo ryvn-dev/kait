@@ -10,10 +10,14 @@ import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.records.StepColumnsContract
 import dev.ryvn.kait.released.Database
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
+import dev.ryvn.kait.store.jdbc.undertest.plainText
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.sqlite.SQLiteDataSource
 import java.io.File
@@ -29,6 +33,7 @@ import kotlin.test.assertFalse
  * migrateSchema fills the columns of the steps stored before, once from version 6 and again after the last process of
  * that version ended.
  */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcStepColumnsTest : StepColumnsContract() {
     protected abstract val dialect: JdbcDialect
 
@@ -49,10 +54,14 @@ abstract class JdbcStepColumnsTest : StepColumnsContract() {
         rows("SELECT step_id, tool, idempotency_key, outcome FROM ${tablePrefix}steps WHERE run_id = '$runId'").associate { it[0]!! to it.drop(1) }
 
     override fun stepOutputs(runId: String): Map<String, String?> {
-        for ((payload, output) in rows("SELECT payload, output FROM ${tablePrefix}steps WHERE run_id = '$runId' AND output IS NOT NULL")) {
-            assertFalse(output!! in payload!!, "the payload holds the text its column has")
+        val stored = rows("SELECT step_id, payload, output FROM ${tablePrefix}steps WHERE run_id = '$runId' AND step_version = 1")
+        return stored.associate { (step, payload, column) ->
+            val output = column?.let { plainText(it, "steps", "output", runId, step!!, "1") }
+            if (output != null) {
+                assertFalse(output in plainText(payload!!, "steps", "payload", runId, step!!, "1"), "the payload holds the text its column has")
+            }
+            step!! to output
         }
-        return rows("SELECT step_id, output FROM ${tablePrefix}steps WHERE run_id = '$runId'").associate { it[0]!! to it[1] }
     }
 
     @Test

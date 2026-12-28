@@ -8,6 +8,8 @@ import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.released.Database
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import dev.ryvn.kait.test.CountingSystem
 import dev.ryvn.kait.test.CrashTest
 import dev.ryvn.kait.test.StorePoint
@@ -19,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.sqlite.SQLiteDataSource
@@ -125,6 +128,7 @@ class InMemoryPlanThatWritesTest : PlanThatWritesTest() {
     }
 }
 
+@Tag(ALSO_WITH_CODEC)
 class SqlitePlanThatWritesTest : PlanThatWritesTest() {
     private val directory: File = Files.createTempDirectory("kait-plan-that-writes").toFile()
     private var stores = 0
@@ -148,6 +152,7 @@ class SqlitePlanThatWritesTest : PlanThatWritesTest() {
     }
 }
 
+@Tag(ALSO_WITH_CODEC)
 class PostgresPlanThatWritesTest : PlanThatWritesTest() {
     private val prefixes = mutableListOf<String>()
     private var connections: KeptConnections? = null

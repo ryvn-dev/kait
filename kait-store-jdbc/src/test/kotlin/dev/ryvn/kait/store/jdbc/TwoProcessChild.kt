@@ -12,6 +12,7 @@ import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.WriteRepeat
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.runScope
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable

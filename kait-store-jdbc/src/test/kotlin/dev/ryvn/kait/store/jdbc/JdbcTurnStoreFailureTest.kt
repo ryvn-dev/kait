@@ -25,6 +25,8 @@ import dev.ryvn.kait.records.RunRecordsReplayExtension
 import dev.ryvn.kait.released.Database
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -44,6 +46,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.sqlite.SQLiteDataSource
 import java.io.File
@@ -66,6 +69,7 @@ data class StorePayment(val order: String)
  * A database that fails in one call of a turn, by losing the connection or in any other way: the store names the
  * failure by its own exception with the driver's as the cause, and the turn keeps its state, so a resume ends it.
  */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcTurnStoreFailureTest {
     protected abstract val dialect: JdbcDialect
 

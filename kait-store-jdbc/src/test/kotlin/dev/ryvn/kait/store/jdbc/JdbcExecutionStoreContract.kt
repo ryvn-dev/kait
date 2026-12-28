@@ -15,6 +15,9 @@ import dev.ryvn.kait.RunStops
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.released.Database
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
+import dev.ryvn.kait.store.jdbc.undertest.plainText
 import dev.ryvn.kait.test.ExecutionStoreContract
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -24,6 +27,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.lang.reflect.Proxy
 import java.sql.SQLException
@@ -41,6 +45,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
 
     protected abstract val dialect: JdbcDialect
@@ -159,11 +164,9 @@ abstract class JdbcExecutionStoreContract : ExecutionStoreContract() {
         version = jdbcStore.startStep("r1", StepKey("book", 2), JsonPrimitive("intent"), version)
         jdbcStore.requestApproval("r1", "ap-1", binding("r1"), Instant.now().plusSeconds(600), version)
 
-        val payloads = listOf(
-            raw("SELECT status, payload FROM ${tablePrefix}runs WHERE run_id = 'r1'"),
-            raw("SELECT state, payload FROM ${tablePrefix}steps WHERE run_id = 'r1'"),
-            raw("SELECT state, payload FROM ${tablePrefix}approvals WHERE run_id = 'r1'"),
-        )
+        fun stored(table: String, state: String, vararg key: String) =
+            raw("SELECT $state, payload FROM $tablePrefix$table WHERE run_id = 'r1'").let { it.first to plainText(it.second, table, "payload", *key) }
+        val payloads = listOf(stored("runs", "status", "r1"), stored("steps", "state", "r1", "book", "2"), stored("approvals", "state", "r1", "ap-1"))
 
         assertEquals(listOf("running", "started", "pending"), payloads.map { it.first })
         payloads.forEach { (_, payload) ->

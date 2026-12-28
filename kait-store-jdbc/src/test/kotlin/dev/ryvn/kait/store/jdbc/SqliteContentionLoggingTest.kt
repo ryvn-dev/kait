@@ -6,6 +6,8 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import dev.ryvn.kait.testlogging.CapturedLogs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -16,6 +18,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.slf4j.event.Level
 import org.sqlite.SQLiteDataSource
@@ -28,6 +31,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /** A store transaction the database aborts because another writer holds the lock is logged, once per abort. */
+@Tag(ALSO_WITH_CODEC)
 class SqliteContentionLoggingTest {
     private val directory: File = Files.createTempDirectory("kait-sqlite-contention-log").toFile()
     private val databaseUrl = "jdbc:sqlite:${File(directory, "locked.db").path}"

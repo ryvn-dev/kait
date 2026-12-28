@@ -22,6 +22,9 @@ import dev.ryvn.kait.core.ConversationStoreCheckpointer
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcConversationStore
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +38,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
@@ -49,6 +53,7 @@ import kotlin.time.Duration.Companion.seconds
  * A turn's recorded write (a write tool that needs no person) cut in one process at each boundary of its call, then
  * resumed by another process over the same database: the write runs at most once.
  */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcRecordedWriteCutsTest {
 
     protected abstract val dialect: JdbcDialect

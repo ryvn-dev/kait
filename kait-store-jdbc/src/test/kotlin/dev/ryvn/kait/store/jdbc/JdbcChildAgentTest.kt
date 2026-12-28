@@ -34,6 +34,9 @@ import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.pendingApprovals
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcConversationStore
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -53,6 +56,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -74,6 +78,7 @@ import kotlin.time.Duration.Companion.minutes
  * A parent turn that hands its step to a child agent, kept in a database: a crash after any write, a parent that lost
  * its lease and an approval decided in another process each leave the child's write run once.
  */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcChildAgentTest {
 
     protected abstract val dialect: JdbcDialect

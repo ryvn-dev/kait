@@ -13,6 +13,10 @@ import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.released.Database
 import dev.ryvn.kait.runScope
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.CODEC_PROPERTY
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
+import dev.ryvn.kait.store.jdbc.undertest.codecUnderTest
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -21,6 +25,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import org.postgresql.ds.PGSimpleDataSource
@@ -37,6 +42,7 @@ import kotlin.test.fail
 
 /** Two JVMs share one database; each child runs [TwoProcessChild] with the classpath of this test. */
 @Timeout(value = 300, unit = TimeUnit.SECONDS)
+@Tag(ALSO_WITH_CODEC)
 abstract class TwoProcessTest {
 
     protected abstract val dialect: JdbcDialect
@@ -242,7 +248,7 @@ abstract class TwoProcessTest {
         val log = File(directory, "$proc-${mode.name}.log")
         val java = File(System.getProperty("java.home"), "bin/java").path
         val process = ProcessBuilder(
-            java, "-cp", childClasspath(), TwoProcessChild::class.java.name,
+            java, "-D$CODEC_PROPERTY=${codecUnderTest != null}", "-cp", childClasspath(), TwoProcessChild::class.java.name,
             dialect.name, sqliteFile, prefix, proc, runs.toString(), mode.name,
         ).redirectErrorStream(true).redirectOutput(log).start()
         return process to log
