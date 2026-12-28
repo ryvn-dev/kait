@@ -41,6 +41,9 @@ abstract class TransactionStepWhileDeletedTest : TransactionStepFixture() {
                 statements.indices.map { at ->
                     val end = if (commits) "is committed" else "is rolled back"
                     DynamicTest.dynamicTest("$form, held before ${at + 1} ${statements[at].take(40)}, which $end") {
+                        // Tables of its own: a deletion takes the oldest finished run, which has to be the one asked for again.
+                        dropTables()
+                        createTables()
                         heldAt(at, commits, form)
                     }
                 }
@@ -59,7 +62,7 @@ abstract class TransactionStepWhileDeletedTest : TransactionStepFixture() {
     }
 
     private fun heldAt(at: Int, commits: Boolean, form: Form) = runBlocking {
-        val run = "run-$form-$at-$commits"
+        val run = "r1"
         assertEquals(1L, assertDone(form.step(run), repeated = false))
         val held = CompletableDeferred<Unit>()
         val go = CountDownLatch(1)
@@ -88,6 +91,7 @@ abstract class TransactionStepWhileDeletedTest : TransactionStepFixture() {
         val deleted = withTimeout(30.seconds) { deletion.await() }
         val outcome = withTimeout(30.seconds) { again.await() }
         if (commits) assertEquals(1, deleted.getOrThrow()) else assertTrue(deleted.isFailure)
+        assertEquals(!commits || !(outcome as WriteOutcome.Done).repeated, store().loadRun(run) != null, "the deletion was of another run")
 
         if (!commits || answeredBefore) {
             assertEquals(1L, assertDone(outcome, repeated = true))
