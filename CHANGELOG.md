@@ -8,6 +8,17 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- A codec for stored content, to encrypt it (experimental):
+  `JdbcExecutionStore`, `JdbcConversationStore` and `JdbcFileStore` take
+  `codec`, a `StoredContentCodec` of yours, and pass the messages,
+  arguments, results, notes, stop requests and files they store through
+  it. Kait has no cipher; `docs/guide/encrypt-stored-text.md` has a
+  tested one of the JDK (AES-GCM), and lists the columns that stay
+  readable, idempotency keys among them. Rows from before are read as
+  they are, and without a codec nothing changes, but for a note, a cut
+  output or a file that itself starts with `kait-codec:`. Content that
+  cannot be decoded is KAIT-E259. A 0.3 process cannot read encrypted
+  rows (KAIT-E217).
 - `agent.recoverTurns { owner -> context }` (experimental) resumes the
   turns whose process is gone and returns each as a `RecoveredTurn`. It
   sends no open write again and settles none: it returns them for you to
