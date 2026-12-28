@@ -410,7 +410,12 @@ when you call it
   their arguments in plain JSON, and its step records hold result and
   denial texts; Kait encrypts none of it unless you give the JDBC
   stores a codec, and ids and idempotency keys stay readable then too
-  ([Encrypt stored text](guide/encrypt-stored-text.md)). The state is dropped when
+  ([Encrypt stored text](guide/encrypt-stored-text.md)). With a codec or
+  without, a note, a cut output or a file that itself looks encoded, as
+  `kait-codec:x:eA==` does, is refused with KAIT-E259, and a run
+  with such a note cannot be loaded
+  ([the exact form](guide/encrypt-stored-text.md#content-that-looks-encoded),
+  `StoredContentTest`). The state is dropped when
   the turn completes or fails for good, but a turn that is never
   resumed keeps it until the application deletes it, and the approval
   and step records always stay (`TurnDataTest`). Content parts of your

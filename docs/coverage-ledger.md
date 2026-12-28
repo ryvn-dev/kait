@@ -209,9 +209,10 @@ scenario closure.
       decision; separate coroutines still wait for each other (`ConversationHeldByCallerTest`).
     - An agent with a write tool on a store without run leases logs one warning, and one on a store that forwards them none
       (`StoreWithoutLeasesTest`, `JdbcStoreLeaseWarningTest`).
-    - A codec for stored content: where text ends up, mixed rows, refusals, a failing codec, a 0.3.0-alpha.1 worker
-      (`StoredContentTest`, `SqliteStoredContentTest`, `PostgresStoredContentTest`); `testWithCodec` repeats the store
-      tests with one.
+    - A codec for stored content: where text and numbers end up, mixed rows, exact values, refusals, clean-up without the
+      codec, a failing codec, a 0.3.0-alpha.1 worker, and plain content that starts with the marker, written byte for
+      byte as 0.3.0-alpha.1 writes it (`StoredContentTest`, `SqliteStoredContentTest`, `PostgresStoredContentTest`);
+      `testWithCodec` repeats the store tests with one.
     - Two coroutines that call `ConversationStoreCheckpointer` directly after loading one version cannot both save
       (`ConversationStoreCheckpointerTest`).
     - A durable step is bound to its `boundTo`. A resumed call with other input, or a record without a binding,
