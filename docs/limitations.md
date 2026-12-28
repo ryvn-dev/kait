@@ -471,11 +471,10 @@ when you call it
   The two differ only for a store given a `clock`, by the difference
   between that clock and the database's.
 - An approval's expiry is last checked immediately before its call's
-  step is started, and the start is a second store call that does not
-  check it again. An approval that expires between the two, while the
-  approver rule is asked and the store takes the start, still lets its
-  call run. Keep an approver rule fast, and where the instant matters
-  have the system the write calls check it too.
+  step is started, after the approver rule was asked, and the start is a
+  second store call that does not check it again. An approval that
+  expires while the store takes the start still lets its call run. Where
+  the instant matters, have the system the write calls check it too.
 - The arguments of an approval and the `boundTo` of a durable step are
   compared by a hash of their UTF-8 text. Half of a surrogate pair, which
   is not valid Unicode, becomes `?` there, so two values that differ only
@@ -620,25 +619,25 @@ when you call it
   reconciles of this run counts as such a record for the first of them.
 - That resume finds the step of a result by counting the model's answers
   back from the last one. After a hook removed or added an answer in the
-  middle of the history, an earlier result can keep its old text, unless
-  that text names the key the write was recorded under. It can also read
-  the end of the same call made in a neighbouring step.
+  middle of the history, an earlier result can keep its old text. It can
+  also read the end of the same call made in a neighbouring step.
 - When two calls of one reply share an id, as from a server that sends
-  none, that resume finds a write you reconciled only by the key in the
-  text the model read. A result whose text names no key of the step,
-  because the tool threw `UnknownToolOutcomeException` with a key of its
-  own or a hook replaced the text, stays as the model was told.
+  none, that resume tells their results apart by their order. After a
+  hook removed or added one of them, a write you reconciled can stay as
+  the model was told.
 - An imported MCP write that the server answers with `isError` is
   reported `Failed`, on the server's word, so the model may call it
-  again under a new key. It is `Unknown` when the call throws (a lost
+  again under a new key, unless `unknownOnError` of `mcpTools` names the
+  tool. It is `Unknown` when the call throws (a lost
   connection, say; `McpImportEdgeTest`), or when the result's `_meta`
   has `dev.ryvn.kait/outcome` = `unknown`, which a tool exported with
   `Server.kaitTools` sends for a write that may have taken effect. That
   mark is a convention of Kait. MCP does not define `isError` as
   "nothing happened", and a server that uses the MCP Kotlin SDK directly
   sends it for nearly every exception of its tool, one after the effect
-  included. So ask the other system before you repeat a write that
-  another server answered with `isError`.
+  included. So name the writes of such a server in `unknownOnError`, or
+  ask the other system before you repeat a write that it answered with
+  `isError`.
 - The result of `invoke` does not say whether a write ran, and neither
   does the exception it throws. Before you repeat a failed `invoke`, ask
   a `WriteCallRecorder` in the coroutine context

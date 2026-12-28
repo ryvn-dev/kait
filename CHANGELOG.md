@@ -8,6 +8,24 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- `store.openWrites()` (experimental) lists every write that was started
+  and has no recorded end, over all runs, the oldest first: its run,
+  step, tool, owner and idempotency key, why its outcome is not known
+  and since when.
+- `unknown` (experimental) of `ExecutionConflictException` and of a call
+  in `toolCalls` and `toolWrites()` is the `WriteOutcome.Unknown` of a
+  write that may have taken effect, the type `recordedWrite` returns.
+- `reconcileCompleted` and `reconcileFailed` take `by` and `note`: who
+  settled a write, and what they saw. Both stay in the step's end with
+  the time, and `StepRecord.settledBy` (experimental) reads them back. A
+  0.3 process reads such a step and ignores them. Code compiled against
+  either function has to be compiled again.
+- `mcpTools` and `pinnedMcpTools` take `unknownOnError` (experimental):
+  the write tools whose `isError` answer leaves the outcome unknown. The
+  default names none, so such an answer is `Failed`, as before. Compiled
+  code that calls either has to be compiled again.
+- The error body of the `kait-ktor` routes has `why` and `since` for a
+  write whose outcome is unknown.
 - `store.recordedWrite(runId, id, boundTo, find) { key -> ... }`
   (experimental) makes one write of your own code, such as a refund, and
   keeps it on record in an execution store, without an agent or a model.
@@ -96,6 +114,20 @@ pre-release: the API may change in any 0.x version.
 
 ### Changed
 
+- `ApprovalCall` (experimental) has a third case, `Unknown`, for a write
+  that may have taken effect; it was `Done` with the outcome `Unknown`.
+  An exhaustive `when` over it no longer compiles. Add
+  `is ApprovalCall.Unknown -> "It is being checked."`, and do not make
+  the call again.
+- The model reads one sentence for a write whose outcome is unknown: that
+  it may have taken effect, not to do it again, and to say that it has to
+  be checked. It used to read the KAIT code, the idempotency key and what
+  a developer does next; these are in the log, in `onToolError` and in
+  `unknown`. A write tool exported over MCP says the same. A test that
+  compares the old text has to change.
+- `callAfterApproval` and a resumed turn ask the approver rule first and
+  read the store's time after it, so an approval that expires while the
+  rule is asked is no longer used.
 - `start`, `streamTurn` and `openFile` (experimental) have no default for
   `owner`: a call without one no longer compiles. Pass the owner, or
   `owner = null` for none, which is what leaving it out meant. Compiled

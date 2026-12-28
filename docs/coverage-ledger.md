@@ -236,6 +236,11 @@ scenario closure.
       kinds, and records written by 0.2.0-alpha.2 are read as before (`StepKindTest`).
     - `reconcileCompleted` and `reconcileFailed` record a started step's outcome as the runtime does and refuse any
       other step (`ReconcileStepsTest`).
+    - An unknown write stays unknown over a resume, a restart and a second process, is listed by `openWrites`, and is
+      settled once, as done or not done, with who said so; a second, different answer is refused
+      (`UnknownWritesOnAStore`, on the in-memory store, SQLite and PostgreSQL). 0.3.0-alpha.1 reads a step settled with
+      `by` and `note`, and refuses it whole under a codec (`SqliteSettledStepsNewestReleaseTest`,
+      `PostgresSettledStepsNewestReleaseTest`).
     - `finishRun` ends a run, refuses one with a started step, and leaves a finished one as it is (`FinishRunTest`).
     - `deleteFinishedRuns` leaves no row of a finished run in any table and touches no other run
       (`SqliteFinishedRunsTest`, `PostgresFinishedRunsTest`), and keeps a finished child of a run that can still be

@@ -759,6 +759,10 @@ returned and not recorded. Then, by the step's approval:
 - Approved by a decider the call's approver rule refuses (see
   below): not used; a new pending approval is requested and `Waiting`
   returns it.
+- The tool was called and may have taken effect without an answer:
+  `ApprovalCall.Unknown`, with the key to ask the other system by. A
+  later call of the step throws `ExecutionConflictException` with the
+  same `unknown`, until you [settle the step](durable-steps.md#reconciling-a-started-step).
 - Approved and `permits` this call at the store's time
   (`ExecutionStore.now()`): the call goes through the `wrapToolCall`
   middleware, and where the tool's handler is called the approval is

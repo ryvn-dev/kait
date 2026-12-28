@@ -177,7 +177,8 @@ a durable step, `toolName` is the step id: reconcile the step, and throw `ToolEx
 nothing took effect. In a run with an execution store,
 [`runRecord(runId)`](durable-steps.md#what-happened-to-this-run) lists every write whose outcome is unknown and says
 what to do next. See [durable steps](durable-steps.md#when-the-block-throws). Before you release,
-[`verifyWrites`](guide/verify.md) in `kait-test` searches this write under stops, lost replies and repeats.
+[`verifyWrites`](guide/verify.md) in `kait-test` searches this write under stops, lost replies and repeats. The model
+reads only `forTheModel`: that it is not known, not to do it again, and to say that it has to be checked.
 
 ### KAIT-E124
 
@@ -215,7 +216,9 @@ it when a reconciler recorded the step first, though the owner's effect happened
 [`runRecord(runId)`](durable-steps.md#what-happened-to-this-run) says what the run did and what to do next. For
 `StepOutcomeUnknown`, do not repeat the call under a new step id or version: ask the other system by your idempotency
 key, [reconcile the step](durable-steps.md#reconciling-a-started-step), then `resume` the turn or open the scope
-again. The process that made the call can get it at once (`startedHere` is true on the exception), while the other
+again. `unknown` on the exception has that key, why the outcome is not known and since when. Who reconciles a step that
+somebody else settled already gets this code too, and the first answer stands. The process that made the call can get
+it at once (`startedHere` is true on the exception), while the other
 system may still be working on the call: a "not found" is then
 [not yet an answer](durable-steps.md#when-the-other-system-has-no-record-of-it), so never record "not sent" on the
 first one. A `resume` over a write of an earlier model step without a recorded end is refused before any model or tool
@@ -450,6 +453,8 @@ External side-effecting tool registered without allow or without an idempotency 
 (`writes = false`, or `readOnly` in `mcpTools`) registered with an approval (`KaitConfigurationException`).
 
 **What to do:** Pass an `allow` check and either an `idempotencyKey` function or `repeat = WriteRepeat.NewWrite`.
+When the message names `unknownOnError` of `mcpTools`, that set has a tool that is no imported write: correct the name,
+or take the tool out of `readOnly` if it writes.
 
 ### KAIT-E212
 
