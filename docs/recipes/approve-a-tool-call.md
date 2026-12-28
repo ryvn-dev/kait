@@ -2,7 +2,8 @@
 
 With human approval (experimental), the model asks for a write, the run stops, and a person says yes or no before the
 tool runs. Give the write tool an `approval`, give the agent an `executionStore`, and call `start` and `resume` instead
-of `invoke`.
+of `invoke`. As written here, every call of the tool waits. To ask for some calls only, such as refunds over a limit, add
+[`onlyWhen`](#ask-only-over-a-limit).
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/recipes/approval/ApproveToolCall.kt -->
 ```kotlin
@@ -86,8 +87,29 @@ suspend fun main() {
 - `InMemoryExecutionStore` forgets the stopped run when the process ends. With a
   [`JdbcExecutionStore`](../stores.md#execution-store), the decision and `resume` can come from another process, days
   later if `expiresIn` allows it: [a test of that restart](../stores.md#a-restart-in-a-test).
-- To ask only for some calls, such as refunds over a limit, add
-  [`onlyWhen`](../guide/approval.md#ask-for-some-calls-only).
+
+## Ask only over a limit
+
+Add `onlyWhen` to `requireApproval`. This one asks when the refunds of one turn come to more than 100.00 together, so an
+amount split over several calls is counted too, and `because` tells the person why they are asked:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/recipes/approval/AskOverALimit.kt#over-a-limit -->
+```kotlin
+approval = requireApproval(
+    principal = { _, staff -> staff.user },
+    tenant = { _, _ -> "acme" },
+    domainVersion = { _, _ -> "refund-policy@7" },
+    approvers = { _, decidedBy -> decidedBy.startsWith("manager-") },
+    expiresIn = 30.minutes,
+    because = { refund, earlier -> "Refunds in this turn come to ${(earlier + refund).sumOf { it.cents }} cents." },
+    onlyWhen = { refund, _, earlier -> (earlier + refund).sumOf { it.cents } > 10_000 },
+),
+```
+
+It needs no import that the program above does not have. When each call can be judged alone, use `onlyWhen` without
+`earlier` and leave out `because`: [ask for some calls only](../guide/approval.md#ask-for-some-calls-only).
+
+## More
 
 Over HTTP, `kait-ktor` has [routes for all of this](../approval-in-the-loop.md#over-http-with-kait-ktor).
 
