@@ -334,8 +334,8 @@ comes from the application, and so does the rule: one that accepts
 everyone lets the requester approve. A decision recorded with the
 store's `decideApproval` without a rule is checked only when the call
 starts. An approval that expires in the moment between the last check of
-its expiry and the start of the step: `start()` reads the store's time,
-asks the approver rule and then starts the step in a second store call,
+its expiry and the start of the step: `start()` asks the approver rule,
+reads the store's time and then starts the step in a second store call,
 which does not look at the expiry, so the call still runs. A step the
 model calls again with the same arguments under a new call is a new
 operation and needs its own approval. A tool's own transient retries of the one approved call run
@@ -591,7 +591,9 @@ try got through.
 `StoreChangeOnceTest`, `LeftBehindWriteTest`,
 `WriteThatRunsAnAgentTest`, `InnerStepLeftStartedTest`,
 `CancelledBeforeRecordTest`, `ListenerCutOffToolTest`,
-`SqliteConnectionLossTest`, `PostgresConnectionLossTest`.
+`SqliteConnectionLossTest`, `PostgresConnectionLossTest`,
+`InMemoryRecordedWritesTest`, `SqliteRecordedWritesTest`,
+`PostgresRecordedWritesTest`.
 
 **Evidence level.** Tested; rests on: store compare-and-set, idempotent
 downstream.

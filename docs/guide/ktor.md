@@ -275,7 +275,8 @@ types:
 - 401: `unauthorized`
 - 403: `tool_denied`
 - 409: `unknown_outcome` and `conversation_version_conflict`. Both are not retryable: a write may already have happened,
-  or another turn was saved first, so reconcile or reload before sending again.
+  or another turn was saved first, so reconcile or reload before sending again. For a write, `why` and `since` of the
+  body say [what is known of it](../ktor-errors.md#the-why-and-since-fields).
 - 422: `limit_exceeded`, `budget_exceeded`, `guardrail_tripwire`, `model_refusal`, `answer_rejected`. A token budget over
   every run of a key that is used up is `limit_exceeded`, not `budget_exceeded`
   ([Limits and budgets](../ktor-errors.md#limits-and-budgets)).

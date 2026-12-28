@@ -39,8 +39,11 @@ class StoredToolWritesTest {
     private suspend fun writes(runId: String = "r1"): List<RunToolCall> =
         store.loadRun(runId)!!.toolWrites().map { it.withContent(null) }
 
+    /** A write of run r1 as the list has it; one that is unknown began at ten o'clock and has the lease of an agent's plain write. */
     private fun write(at: String, key: String?, outcome: ToolCallOutcome = ToolCallOutcome.Completed, called: Boolean = true, tool: String = "add_note") =
-        RunToolCall("r1", StepKey("tool-call:$at", 0), tool, writes = true, outcome, called).withIdempotencyKey(key)
+        RunToolCall("r1", StepKey("tool-call:$at", 0), tool, writes = true, outcome, called).withIdempotencyKey(key).withUnknown(
+            key?.takeIf { outcome == ToolCallOutcome.Unknown }?.let { WriteOutcome.Unknown(it, UnknownWhy.NoCheck, at("10:00"), at("10:00").plusSeconds(150)) },
+        )
 
     @Test
     fun `the steps of a stored run say which writes it made and how each ended`() = runBlocking {

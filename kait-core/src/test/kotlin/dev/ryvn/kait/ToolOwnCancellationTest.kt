@@ -80,7 +80,7 @@ class ToolOwnCancellationTest {
         val events = agent(runs, steps = calling("charge")).stream("charge o-1").toList()
         val finished = events.filterIsInstance<AgentEvent.ToolFinished>().single()
         assertEquals(ToolCallOutcome.Unknown, finished.outcome)
-        assertTrue("KAIT-E123" in finished.result && "charge-o-1" in finished.result, finished.result)
+        assertEquals(TOLD_UNKNOWN, finished.result)
         assertEquals("done", events.filterIsInstance<AgentEvent.Completed>().single().text)
         assertEquals(1, runs.get())
     }
@@ -108,7 +108,7 @@ class ToolOwnCancellationTest {
             assertTrue(read.isError)
             val write = tools.call(ToolCall("w1", "charge", arguments), step = 0, index = 1)
             assertEquals(ToolCallOutcome.Unknown, write.outcome)
-            assertTrue("charge-o-1" in write.text, write.text)
+            assertEquals(TOLD_UNKNOWN, write.text)
         }
         assertEquals(2, runs.get())
     }

@@ -236,6 +236,11 @@ private fun validCallTimeout(timeout: Duration): Duration {
  * the SDK's limit. At each of these limits, and when its caller is cancelled, the call ends at once, whether or not the
  * server still answers, and the server is sent a cancellation. An HTTP client can have a shorter limit of its own, 15
  * seconds on Ktor's CIO engine: build it with [kaitMcpTimeouts].
+ *
+ * MCP does not say that an error result means that nothing happened. By default Kait takes it so, and the write ends
+ * failed. Name in [unknownOnError] the writes of a server that can answer with an error after the write took effect: each
+ * such result then leaves the outcome unknown (KAIT-E123), with the server's words in the exception. A name that is not an
+ * imported write throws [KaitConfigurationException] (KAIT-E211).
  */
 @ExperimentalKaitApi
 public suspend fun <C> mcpTools(
@@ -244,15 +249,17 @@ public suspend fun <C> mcpTools(
     readOnly: Set<String> = emptySet(),
     approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)? = null,
     callTimeout: Duration? = null,
+    unknownOnError: Set<String> = emptySet(),
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
         { name, _, _ -> notApproved(name) },
-): List<Tool> = mcpTools(ClientToolCaller(client, callTimeout), expose, readOnly, approval, allow)
+): List<Tool> = mcpTools(ClientToolCaller(client, callTimeout), expose, readOnly, approval, unknownOnError, allow)
 
 internal suspend fun <C> mcpTools(
     caller: McpToolCaller,
     expose: Set<String>?,
     readOnly: Set<String>,
     approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)? = null,
+    unknownOnError: Set<String> = emptySet(),
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision,
 ): List<Tool> {
     val discovered = caller.listTools()
@@ -262,7 +269,7 @@ internal suspend fun <C> mcpTools(
         "MCP server does not offer tool(s) ${missing.sorted()}; " +
             "available: ${discovered.map { it.name }.sorted()}. Fix expose or the server."
     }
-    return register(caller, selected, readOnly, approval, allow)
+    return register(caller, selected, readOnly, approval, unknownOnError.toSet(), allow)
 }
 
 /**
@@ -281,7 +288,7 @@ internal suspend fun <C> mcpTools(
  * A pin is not an approval: a tool outside [readOnly] stays a write tool gated by [allow], which denies by default.
  * A pin covers the description only, not the tool's input schema, what the server does when called, or a change the
  * server makes after this call; call this again to check again, and tools imported earlier stay as they were. Names,
- * pagination, idempotency keys, remote errors, [approval] and [callTimeout] are as in [mcpTools].
+ * pagination, idempotency keys, remote errors, [approval], [callTimeout] and [unknownOnError] are as in [mcpTools].
  */
 @ExperimentalKaitApi
 public suspend fun <C> pinnedMcpTools(
@@ -290,21 +297,23 @@ public suspend fun <C> pinnedMcpTools(
     readOnly: Set<String> = emptySet(),
     approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)? = null,
     callTimeout: Duration? = null,
+    unknownOnError: Set<String> = emptySet(),
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision =
         { name, _, _ -> notApproved(name) },
-): List<Tool> = pinnedMcpTools(ClientToolCaller(client, callTimeout), pins, readOnly, approval, allow)
+): List<Tool> = pinnedMcpTools(ClientToolCaller(client, callTimeout), pins, readOnly, approval, unknownOnError, allow)
 
 internal suspend fun <C> pinnedMcpTools(
     caller: McpToolCaller,
     pins: Map<String, String>,
     readOnly: Set<String>,
     approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)? = null,
+    unknownOnError: Set<String> = emptySet(),
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision,
 ): List<Tool> {
     val declaredReadOnly = readOnly.toSet()
     val reviewed = DescriptionPins(pins.toMap(), declaredReadOnly)
     val selected = reviewed.select(caller.listTools().toList())
-    return register(caller, selected, declaredReadOnly, approval, allow)
+    return register(caller, selected, declaredReadOnly, approval, unknownOnError.toSet(), allow)
 }
 
 private fun notApproved(name: String): ToolDecision = ToolDecision.Deny(
@@ -347,8 +356,18 @@ private fun <C> register(
     selected: List<McpTool>,
     readOnly: Set<String>,
     approval: (ToolsBuilder<C>.(toolName: String) -> ToolApproval<JsonObject, C>?)?,
+    unknownOnError: Set<String>,
     allow: suspend (name: String, arguments: JsonObject, context: C) -> ToolDecision,
 ): List<Tool> {
+    val importedWrites = selected.map { it.name }.toSet() - readOnly
+    val noWrites = unknownOnError - importedWrites
+    if (noWrites.isNotEmpty()) {
+        throw KaitConfigurationException(
+            "KAIT-E211",
+            "unknownOnError names ${noWrites.sorted()}, which are no imported writes, so no tool was imported. The imported writes " +
+                "are ${importedWrites.sorted()}: correct the name, or take it out of readOnly if the tool writes.",
+        )
+    }
     val builder = ToolsBuilder<C>()
     for (remote in selected) importing(remote.name) {
         val writes = remote.name !in readOnly
@@ -385,7 +404,12 @@ private fun <C> register(
             }
             if (result.isError == true) {
                 if (sent != null && result.meta?.get(OUTCOME_META) == UNKNOWN_OUTCOME) throw UnknownToolOutcomeException(remote.name, sent)
-                throw ToolException(remote.name, result.modelText(ifNone = "MCP tool '${remote.name}' reported an error."))
+                val said = result.modelText(ifNone = "MCP tool '${remote.name}' reported an error.")
+                if (sent != null && remote.name in unknownOnError) {
+                    val unknown = UnknownToolOutcomeException(remote.name, sent).message
+                    throw UnknownToolOutcomeException(remote.name, sent, "$unknown The server answered with an error: ${quoted(said)}.")
+                }
+                throw ToolException(remote.name, said)
             }
             // The server names the call, and only one of the tool that answered is taken: a result does not send the model to another tool in Kait's words.
             val next = result.nextCall()?.takeIf { it.toolName == remote.name }
@@ -515,8 +539,8 @@ private inline fun importing(name: String, register: () -> Unit) {
  * result. Any other exception returns the fixed text
  * `Tool '<name>' failed.`, with the code of a [KaitException] and never its
  * message, which can carry a host, a path or a provider's text; for a write
- * whose handler started, the text says that no result was recorded and that
- * it may have taken effect, and the result's `_meta` has
+ * whose handler started, the text is the sentence an agent's model reads of
+ * such a write, without the code, and the result's `_meta` has
  * `dev.ryvn.kait/outcome` = `unknown`, a Kait convention, not part of MCP,
  * by which [mcpTools] keeps the write unknown on its side. Arguments
  * over 1048576 characters or 64 levels of nesting are refused (KAIT-E142).
@@ -560,7 +584,7 @@ public fun <C> Server.kaitTools(context: C, block: ToolsBuilder<C>.() -> Unit) {
                 val code = (e as? KaitException)?.let { " (${it.code})" }.orEmpty()
                 val text = when {
                     explained -> e.message
-                    unknown -> "No result was recorded for this tool call. Tool '${tool.name}' may have taken effect$code."
+                    unknown -> UnknownToolOutcomeException(tool.name, "").forTheModel
                     else -> "Tool '${tool.name}' failed$code."
                 }
                 CallToolResult(

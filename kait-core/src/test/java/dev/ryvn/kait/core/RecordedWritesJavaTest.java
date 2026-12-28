@@ -69,7 +69,7 @@ class RecordedWritesJavaTest {
         assertEquals("refund-42:refund@1", open.getKey());
         assertEquals(UnknownWhy.NoCheck.INSTANCE, open.getWhy());
         assertTrue(Duration.between(open.getSince(), Instant.now()).toMinutes() < 5);
-        assertEquals("It is not known whether this was done.", said(open));
+        assertTrue(said(open).startsWith("It is not known whether this was done: it may have taken effect. Do not do it again."));
 
         var broken = assertInstanceOf(
             WriteOutcome.Unknown.class,

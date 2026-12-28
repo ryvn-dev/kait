@@ -134,6 +134,26 @@ class ResumeOverOpenStepTest {
         }
     }
 
+    /** Words an error result as version 0.3 told a model of an unknown write, under an id that no call of the turn has. */
+    private val as03 = object : AgentMiddleware<Unit> {
+        override suspend fun beforeModel(state: AgentState, context: Unit): AgentState = state.withMessages(
+            state.messages.map {
+                if (it !is Message.ToolOutput || !it.isError) return@map it
+                Message.ToolOutput("c-other", "Error: KAIT-E123: Tool 'pay' outcome is unknown for intent 'pay:o-7'.", isError = true, toolName = "pay")
+            },
+        )
+    }
+
+    @Test
+    fun `a turn that keeps the words of an earlier version finds the reconciled write by the key in them`() = runBlocking {
+        runCatching { billing(listOf(as03)).start("Pay", Unit, "r1", owner = null) }
+        store.reconcileCompleted("r1", pay, "Paid, receipt 9.")
+
+        assertIs<Turn.Completed>(billing().resume("r1", Unit, owner = null))
+
+        assertEquals(listOf("c-other", "Paid, receipt 9.", false), toldOfPay(requests.last().messages))
+    }
+
     @Test
     fun `each of two writes of one reply is read as its own step was reconciled`() = runBlocking {
         val calls = listOf("o-7", "o-8").map { ToolCall("c-$it", "pay", buildJsonObject { put("id", it) }) }

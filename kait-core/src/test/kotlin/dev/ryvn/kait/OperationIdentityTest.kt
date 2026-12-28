@@ -90,7 +90,6 @@ class OperationIdentityTest {
 
         assertEquals(1, executions.get())
         assertEquals(ToolCallOutcome.Unknown, finished.outcome)
-        assertTrue(finished.result.contains("outcome is unknown"))
-        assertTrue(finished.result.contains(":0:0"))
+        assertEquals(TOLD_UNKNOWN, finished.result)
     }
 }

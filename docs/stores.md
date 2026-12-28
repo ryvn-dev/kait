@@ -734,11 +734,12 @@ val call = agent.runScope(store, "refund-o-1", session) {
 }
 when (call) {
     is ApprovalCall.Waiting -> askApprover(call.approval.approvalId)
-    is ApprovalCall.Done -> when (call.result.outcome) {
-        ToolCallOutcome.Completed -> println(call.result.text)
-        ToolCallOutcome.Rejected, ToolCallOutcome.Failed -> println("not refunded: ${call.result.text}")
-        // Ask the other system by the idempotency key, then reconcile the step. Do not report "not refunded".
-        ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled -> println("may be refunded: ${call.result.text}")
+    is ApprovalCall.Done ->
+        if (call.result.outcome == ToolCallOutcome.Completed) println(call.result.text) else println("not refunded: ${call.result.text}")
+    // The refund may have been made. Do not retry it: tell the person, and have somebody ask the other system by the key.
+    is ApprovalCall.Unknown -> {
+        println("We are checking whether your refund went through.")
+        askSomebodyToSettle(call.step, call.unknown.key)
     }
 }
 ```

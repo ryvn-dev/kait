@@ -37,6 +37,9 @@ class WriteThatRunsAnAgentTest {
     /** How often the outer handler ran. */
     private val attempts = CopyOnWriteArrayList<Int>()
 
+    /** What the error hook was told, for a developer and not for the model. */
+    private val reported = CopyOnWriteArrayList<String>()
+
     /** An agent that charges, then calls "check", then answers. */
     private fun billing(
         loseAnswer: Boolean = false,
@@ -79,6 +82,7 @@ class WriteThatRunsAnAgentTest {
         model = FakeModel.ofSteps(FakeStep.toolCall("settle", order), FakeStep.reply("done"))
         maxRetries = 0
         executionStore = saved
+        onToolError = { _, error -> reported += error.message.orEmpty() }
         tools {
             writeTool<Order>(
                 "settle", "Settles an order.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { input, _ -> "settle:${input.id}" },
@@ -95,7 +99,8 @@ class WriteThatRunsAnAgentTest {
 
     private fun assertUnknown(finished: AgentEvent.ToolFinished) {
         assertEquals(ToolCallOutcome.Unknown, finished.outcome, finished.result)
-        assertTrue("settle:order-7" in finished.result, finished.result)
+        assertEquals(TOLD_UNKNOWN, finished.result)
+        assertTrue("settle:order-7" in reported.last(), reported.toString())
     }
 
     @Test
@@ -105,7 +110,7 @@ class WriteThatRunsAnAgentTest {
         val finished = ended(settling { inner.invoke("Bill").text })
 
         assertUnknown(finished)
-        assertTrue("'charge'" in finished.result && "charge:order-7" in finished.result, finished.result)
+        assertTrue("'charge'" in reported.last() && "charge:order-7" in reported.last(), reported.toString())
         val thrown = runCatching { settling(saved = store) { inner.invoke("Bill").text }.start("Settle", "r1", owner = null) }.exceptionOrNull()
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, assertIs<ExecutionConflictException>(thrown).reason)
         assertEquals(StepKey("tool-call:0:0", 0), store.loadRun("r1")!!.outcomeUnknown.single().step)
@@ -237,6 +242,6 @@ class WriteThatRunsAnAgentTest {
         )
 
         assertUnknown(finished)
-        assertTrue("'ship'" in finished.result, finished.result)
+        assertTrue("'ship'" in reported.last(), reported.toString())
     }
 }

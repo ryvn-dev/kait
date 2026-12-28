@@ -146,7 +146,7 @@ public class KoogToolPort internal constructor(
     }
 
     private fun unknown(toolCallId: String, error: UnknownToolOutcomeException): ToolResult =
-        ToolResult(toolCallId, "Error: ${error.message}", isError = true).withOutcome(ToolCallOutcome.Unknown)
+        ToolResult(toolCallId, "Error: ${error.forTheModel}", isError = true).withOutcome(ToolCallOutcome.Unknown)
 }
 
 /** Registers Koog tools for [koogToolPort]; the Kait gate is declared here, in code, per tool. */

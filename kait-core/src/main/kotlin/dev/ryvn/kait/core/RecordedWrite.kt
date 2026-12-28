@@ -95,7 +95,6 @@ public suspend fun <T> ExecutionStore.recordedWrite(
 
 /** The sentences a model may read as the result of a recorded write that is not done. They hold no key, id or code. */
 private object ForTheModel {
-    const val UNKNOWN = "It is not known whether this was done."
     const val OTHER_WORK = "This was not done. An earlier request with the same id was for something else."
     const val NOT_DONE = "This was not done."
 
@@ -310,7 +309,7 @@ private class RecordedWriteCall<T>(
     private fun unknown(step: StepKey, why: UnknownWhy, since: Instant?, leaseUntil: Instant? = null): WriteOutcome.Unknown {
         val key = stepIntentId(runId, step)
         logWriteUnknown(runId, step, key, why, since)
-        return WriteOutcome.Unknown(key, why, since, leaseUntil, ForTheModel.UNKNOWN)
+        return WriteOutcome.Unknown(key, why, since, leaseUntil)
     }
 
     private fun checkFailed(what: String, failure: Exception) =

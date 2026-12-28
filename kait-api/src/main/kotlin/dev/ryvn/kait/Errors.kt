@@ -489,7 +489,14 @@ public class UnknownToolOutcomeException(
         "Do not retry under a new identity; query or reconcile intent '$intentId' first, and repeat the write under " +
         "it only once the other system says that it did not take effect.",
     cause: Throwable? = null,
-) : KaitException(message, cause, RunOutcome.UnknownOutcome, "KAIT-E123")
+) : KaitException(message, cause, RunOutcome.UnknownOutcome, "KAIT-E123") {
+    /**
+     * Experimental: the sentence a model reads as the call's error result, with what to do next. It is the same for every
+     * tool: [message] and [intentId] are for a developer, and only the application can act on them.
+     */
+    @ExperimentalKaitApi
+    public val forTheModel: String get() = UNKNOWN_FOR_THE_MODEL
+}
 
 /**
  * A durable step has a recorded failure in the execution store (KAIT-E127), so it is not run again. The block said

@@ -46,8 +46,8 @@ suspend fun finishStoppedTurns(agent: Agent<Staff>, store: ExecutionStore, bank:
     val found = agent.recoverTurns(evenWithChangedAgent = true) { owner -> Staff(owner!!.principal) }
     for (write in found.filterIsInstance<RecoveredTurn.NeedsAPerson>().flatMap { it.openWrites }) {
         val refund = bank.find(write.idempotencyKey!!)
-        if (refund.answer != null) store.reconcileCompleted(write.runId, write.step, refund.answer)
-        else if (refund.closed) store.reconcileFailed(write.runId, write.step, "The bank made no refund.")
+        if (refund.answer != null) store.reconcileCompleted(write.runId, write.step, refund.answer, by = "recovery job")
+        else if (refund.closed) store.reconcileFailed(write.runId, write.step, "The bank made no refund.", by = "recovery job")
     }
     return found
 }

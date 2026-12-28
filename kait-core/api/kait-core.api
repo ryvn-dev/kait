@@ -146,9 +146,27 @@ public final class dev/ryvn/kait/core/ModelCallLimitMiddleware : dev/ryvn/kait/A
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class dev/ryvn/kait/core/OpenWrite {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOwner ()Ldev/ryvn/kait/TurnOwner;
+	public final fun getRunId ()Ljava/lang/String;
+	public final fun getStep ()Ldev/ryvn/kait/StepKey;
+	public final fun getToolName ()Ljava/lang/String;
+	public final fun getUnknown ()Ldev/ryvn/kait/WriteOutcome$Unknown;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/core/OpenWritesKt {
+	public static final fun openWrites (Ldev/ryvn/kait/ExecutionStore;ILdev/ryvn/kait/core/OpenWrite;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun openWrites$default (Ldev/ryvn/kait/ExecutionStore;ILdev/ryvn/kait/core/OpenWrite;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public final class dev/ryvn/kait/core/ReconcileStepsKt {
-	public static final fun reconcileCompleted (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static final fun reconcileFailed (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun reconcileCompleted (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun reconcileCompleted$default (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/Object;Lkotlinx/serialization/KSerializer;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun reconcileFailed (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun reconcileFailed$default (Ldev/ryvn/kait/ExecutionStore;Ljava/lang/String;Ldev/ryvn/kait/StepKey;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class dev/ryvn/kait/core/RecordedWriteKt {
@@ -256,6 +274,19 @@ public final class dev/ryvn/kait/core/RunStop {
 	public final fun getStopped ()Z
 	public final fun getUnknownWrites ()Ljava/util/List;
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/core/SettledBy {
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()Ljava/time/Instant;
+	public final fun getBy ()Ljava/lang/String;
+	public final fun getNote ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/ryvn/kait/core/SettledByKt {
+	public static final fun getSettledBy (Ldev/ryvn/kait/StepRecord;)Ldev/ryvn/kait/core/SettledBy;
 }
 
 public final class dev/ryvn/kait/core/StopRunKt {

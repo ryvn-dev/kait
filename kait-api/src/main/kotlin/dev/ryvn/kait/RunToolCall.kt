@@ -58,6 +58,12 @@ public class RunToolCall private constructor(
      * Null after a pause or a restart: `ExecutionStore.stepOutput` reads it then, by [runId] and [step].
      */
     public val fullText: String?,
+    /**
+     * Why it is not known whether this write took effect, since when, and the key to ask the other system by, as
+     * `recordedWrite` returns it for a write of its own. Null unless [outcome] is [ToolCallOutcome.Unknown], and for a call
+     * handed to a child agent: the child's own writes, in run [childRunId], say it.
+     */
+    public val unknown: WriteOutcome.Unknown?,
 ) {
     /** A call without the id the model gave it, an idempotency key, a child run or content; set them with the `with` functions. */
     public constructor(
@@ -69,7 +75,7 @@ public class RunToolCall private constructor(
         handlerCalled: Boolean,
     ) : this(
         runId, step, toolName, writes, outcome, handlerCalled, toolCallId = null, idempotencyKey = null, childRunId = null,
-        content = null, fullLength = null, fullText = null,
+        content = null, fullLength = null, fullText = null, unknown = null,
     )
 
     private fun with(
@@ -85,8 +91,10 @@ public class RunToolCall private constructor(
         content: ToolContent? = this.content,
         fullLength: Int? = this.fullLength,
         fullText: String? = this.fullText,
+        unknown: WriteOutcome.Unknown? = this.unknown,
     ): RunToolCall = RunToolCall(
         runId, step, toolName, writes, outcome, handlerCalled, toolCallId, idempotencyKey, childRunId, content, fullLength, fullText,
+        unknown.takeIf { outcome == ToolCallOutcome.Unknown },
     )
 
     /** Returns a copy with [runId] replaced. */
@@ -125,6 +133,9 @@ public class RunToolCall private constructor(
     /** Returns a copy with [fullText] replaced. */
     public fun withFullText(fullText: String?): RunToolCall = with(fullText = fullText)
 
+    /** Returns a copy with [unknown] replaced; it is null while [outcome] is not [ToolCallOutcome.Unknown]. */
+    public fun withUnknown(unknown: WriteOutcome.Unknown?): RunToolCall = with(unknown = unknown)
+
     override fun equals(other: Any?): Boolean =
         other is RunToolCall &&
             runId == other.runId &&
@@ -138,17 +149,19 @@ public class RunToolCall private constructor(
             childRunId == other.childRunId &&
             content == other.content &&
             fullLength == other.fullLength &&
-            fullText == other.fullText
+            fullText == other.fullText &&
+            unknown == other.unknown
 
     override fun hashCode(): Int =
         listOf(
             runId, step, toolName, writes, outcome, handlerCalled, toolCallId, idempotencyKey, childRunId, content, fullLength, fullText,
+            unknown,
         ).hashCode()
 
     override fun toString(): String =
         "RunToolCall(runId=$runId, step=$step, toolName=$toolName, writes=$writes, outcome=$outcome, " +
             "handlerCalled=$handlerCalled, toolCallId=$toolCallId, idempotencyKey=$idempotencyKey, childRunId=$childRunId, " +
-            "content=$content, fullLength=$fullLength, fullText=$fullText)"
+            "content=$content, fullLength=$fullLength, fullText=$fullText, unknown=$unknown)"
 }
 
 /**

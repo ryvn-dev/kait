@@ -115,6 +115,34 @@ class ApproverRuleTest {
         assertEquals(emptyList(), asked)
     }
 
+    /** Books with an approval that expires while the rule is asked for the [slow]th time in this pass. */
+    private suspend fun bookWithARuleSlowAt(slow: Int): Result<ApprovalCall> {
+        val pending = assertIs<ApprovalCall.Waiting>(book()).approval
+        store.decideApproval(RUN, pending.approvalId, approved = true, decidedBy = "manager-bob")
+        var times = 0
+        val rule: suspend (ApprovalRecord, String) -> Boolean = { _, _ ->
+            if (++times == slow) clock.set(at("12:30"))
+            true
+        }
+        return runCatching { book(rule) }.also { assertEquals(slow, times, "$it") }
+    }
+
+    @Test
+    fun `an approval that expires while the rule is asked lets nothing run`() = runTest {
+        val refused = bookWithARuleSlowAt(1)
+
+        assertEquals(0, bookings.size, "$refused")
+        assertEquals(emptyList(), store.loadRun(RUN)!!.steps, "$refused")
+    }
+
+    @Test
+    fun `an approval that expires while the rule is asked at the handler is refused as expired`() = runTest {
+        val refused = assertIs<ExecutionConflictException>(bookWithARuleSlowAt(2).exceptionOrNull())
+
+        assertEquals(ExecutionConflictReason.ApprovalExpired, refused.reason)
+        assertEquals(0, bookings.size)
+    }
+
     private companion object {
         const val RUN = "booking-approver-rule"
     }

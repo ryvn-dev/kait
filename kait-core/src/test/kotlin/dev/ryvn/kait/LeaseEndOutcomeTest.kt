@@ -77,7 +77,7 @@ class LeaseEndOutcomeTest {
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, open.reason)
         val output = model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(output.isError, output.text)
-        assertTrue("lease" in output.text && "unknown" in output.text, output.text)
+        assertEquals(TOLD_UNKNOWN, output.text)
     }
 
     @Test

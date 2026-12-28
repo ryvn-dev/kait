@@ -221,6 +221,7 @@ class DurablePayouts(
                 ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled ->
                     PayoutOutcome.OutcomeUnknown("the payment may have been made: ${call.result.text}")
             }
+            is ApprovalCall.Unknown -> PayoutOutcome.OutcomeUnknown("the payment may have been made: ask by key ${call.unknown.key}")
         }
     }
 

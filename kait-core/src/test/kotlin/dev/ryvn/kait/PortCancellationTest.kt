@@ -60,7 +60,7 @@ class PortCancellationTest {
         assertEquals("call_a", result.toolCallId)
         assertEquals(ToolCallOutcome.Unknown, result.outcome)
         assertTrue(result.isError)
-        assertTrue("KAIT-E123" in result.text && key in result.text, result.text)
+        assertEquals(TOLD_UNKNOWN, result.text)
     }
 
     @Test
@@ -125,6 +125,6 @@ class PortCancellationTest {
 
         assertEquals(ToolCallOutcome.Unknown, result.outcome)
         assertEquals("call_a", result.toolCallId)
-        assertTrue("run-1:0:3" in result.text, result.text)
+        assertEquals(TOLD_UNKNOWN, result.text)
     }
 }

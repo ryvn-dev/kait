@@ -18,6 +18,7 @@ import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -114,13 +115,16 @@ private fun SettledCall.withRecordedEnd(stored: StoredRun): SettledCall {
 private fun TurnProgress.withRecordedEnds(stored: StoredRun, lastAnswer: Int): TurnProgress {
     var step = lastAnswer - messages.count { it is Message.Assistant }
     var calls = emptyList<ToolCall>()
+    var outputs = emptyList<Message.ToolOutput>()
     return withEnds(
-        messages.map { message ->
+        messages.mapIndexed { at, message ->
             if (message is Message.Assistant) {
                 step++
                 calls = message.toolCalls
+                outputs = messages.subList(at + 1, messages.size).asSequence().takeWhile { it !is Message.Assistant }
+                    .filterIsInstance<Message.ToolOutput>().toList()
             }
-            if (message is Message.ToolOutput && message.isError) message.withRecordedEnd(stored, step, calls) else message
+            if (message is Message.ToolOutput && message.isError) message.withRecordedEnd(stored, step, calls, outputs) else message
         },
         settled.map { it.withRecordedEnd(stored) },
     )
@@ -129,17 +133,25 @@ private fun TurnProgress.withRecordedEnds(stored: StoredRun, lastAnswer: Int): T
 /**
  * This error result of one of the [calls] of model step [step] as the write's record says it ended, when the model was
  * told that its outcome is unknown: the text says so, or the end was recorded after the turn last saved. The record is
- * that of the one call with this result's id, or one the text names by its idempotency key; a completed one counts
- * before a failed one.
+ * that of the call with this result's id, by its place among the [outputs] of the step when several calls share the id, or
+ * one the text names by its idempotency key, as 0.3 and earlier wrote it; a completed one counts before a failed one.
  */
-private fun Message.ToolOutput.withRecordedEnd(stored: StoredRun, step: Int, calls: List<ToolCall>): Message.ToolOutput {
-    val index = calls.indices.singleOrNull { calls[it].id == toolCallId }
+private fun Message.ToolOutput.withRecordedEnd(
+    stored: StoredRun,
+    step: Int,
+    calls: List<ToolCall>,
+    outputs: List<Message.ToolOutput>,
+): Message.ToolOutput {
+    val asked = calls.indices.filter { calls[it].id == toolCallId }
+    val answers = outputs.filter { it.toolCallId == toolCallId }
+    val index = if (asked.size == answers.size) asked.getOrNull(answers.indexOfFirst { it === this }) else asked.singleOrNull()
     val own = index?.let { stored.startedToolRecord(turnStep(step, it)) }?.takeIf { calls[index].name == toolName && stored.startedBy(calls[index], it) }
     val named = stored.steps.filter { record ->
         record.intentText("tool").let { it != null && it == toolName } &&
             record.intentText("idempotencyKey")?.let { "$UNKNOWN_FOR'$it'" in text } == true
     }
-    val ends = if (own != null && (UNKNOWN_FOR in text || stored.endedSinceSaved(own))) named + own else named
+    val saysUnknown = toldUnknown in text || UNKNOWN_FOR in text
+    val ends = if (own != null && (saysUnknown || stored.endedSinceSaved(own))) named + own else named
     val completed = ends.filterIsInstance<StepRecord.Completed>().lastOrNull()
     val failed = ends.filterIsInstance<StepRecord.Failed>().lastOrNull()
     val end = when {
@@ -150,7 +162,10 @@ private fun Message.ToolOutput.withRecordedEnd(stored: StoredRun, step: Int, cal
     return withText(end.text).withParts(end.content.parts).withIsError(end.isError)
 }
 
-/** How every message about a write of unknown outcome names its key. */
+/** What a model reads of a write of unknown outcome. A turn stored with these words is read by later versions, so a change keeps them here. */
+private val toldUnknown: String = UnknownToolOutcomeException("", "").forTheModel
+
+/** How 0.3 and earlier told a model of a write of unknown outcome, with the key; turns they stored are still resumed. */
 private const val UNKNOWN_FOR = "outcome is unknown for intent "
 
 /** True when [record] is of a write started for [call], whose arguments an approver may have changed. */

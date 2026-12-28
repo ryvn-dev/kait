@@ -21,8 +21,11 @@ import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolContent
 import dev.ryvn.kait.ToolResult
+import dev.ryvn.kait.UnknownWhy
+import dev.ryvn.kait.WriteOutcome
 import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -152,8 +155,11 @@ internal sealed interface LoopApproval {
     class Ready(val binding: ApprovalBinding) : LoopApproval
     class Waiting(val approval: ApprovalRecord) : LoopApproval
 
-    /** The call has its [result]: settled now, or [readBack] from its step, whose end was told when it was stored. */
-    class Done(val result: ToolResult, val readBack: Boolean = false) : LoopApproval
+    /**
+     * The call has its [result]: settled now, or [readBack] from its step, whose end was told when it was stored. [key] is the
+     * one the gate gave a call that this process made.
+     */
+    class Done(val result: ToolResult, val readBack: Boolean = false, val key: String? = null) : LoopApproval
 }
 
 /** The application's rule for who may decide an approval: the approval and the decider's principal. */
@@ -209,9 +215,25 @@ internal class ApprovalCalls(
             )
         ) {
             is LoopApproval.Waiting -> ApprovalCall.Waiting(outcome.approval)
-            is LoopApproval.Done -> ApprovalCall.Done(outcome.result)
+            is LoopApproval.Done -> if (outcome.result.outcome == ToolCallOutcome.Unknown) {
+                ApprovalCall.Unknown(step, unknownAt(state, step, outcome.key))
+            } else {
+                ApprovalCall.Done(outcome.result)
+            }
             is LoopApproval.Ready -> throw IllegalStateException("An approval call that is not a probe always runs.")
         }
+    }
+
+    /** What is not known of the call of [step] that this process made under [key], with what the store holds of its start. */
+    private suspend fun unknownAt(state: DurableRunState, step: StepKey, key: String?): WriteOutcome.Unknown {
+        val record = try {
+            state.mutex.withLock { state.loadOrCreate() }.startedToolRecord(step)
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            null
+        }
+        return (record as? StepRecord.Started)?.unknownIn(state.runId)
+            ?: WriteOutcome.Unknown(key ?: stepIntentId(state.runId, step), UnknownWhy.NoCheck, since = null, leaseUntil = null)
     }
 
     /**
@@ -356,7 +378,9 @@ internal class ApprovalCalls(
         }
         var decision: Decision? = null
         var started: RunningWrite? = null
+        var key: String? = null
         val result = gated(call, step) { request ->
+            key = request.idempotencyKey
             val decided = state.mutex.withLock {
                 decide(
                     state, step, call.id, binding, requested, editable, settled, request, expiresAt, approvers, mayRequest,
@@ -391,7 +415,7 @@ internal class ApprovalCalls(
             is Decision.Run -> if (probe) return LoopApproval.Ready(requested)
             else -> Unit
         }
-        return LoopApproval.Done(result)
+        return LoopApproval.Done(result, key = key)
     }
 
     private suspend fun decide(
@@ -427,7 +451,9 @@ internal class ApprovalCalls(
                     "for it again if it is still wanted.",
             )
         }
-        val now = state.store.now()
+        var now = state.store.now()
+        val accepted = approval != null && approval.permits(binding, now) && accepts(approvers, approval)
+        if (accepted && approvers != null) now = state.store.now() // the rule may have taken a while
         val edit = approval?.takeIf {
             it.editedArguments != null && it.binding == requested && it.state == ApprovalState.Approved &&
                 now.isBefore(it.expiresAt)
@@ -449,7 +475,7 @@ internal class ApprovalCalls(
                     "the call act for another principal, tenant or domain version than the one approved, so it did " +
                     "not run. Ask for it again if it is still wanted.",
             )
-            approval != null && approval.permits(binding, now) && accepts(approvers, approval) -> Decision.Run(approval)
+            accepted && approval.permits(binding, now) -> Decision.Run(approval)
             expireUsed && approval != null && approval.binding == requested && !now.isBefore(approval.expiresAt) -> Decision.Settled(
                 expire(state, stored, step, requested.toolName, callId, approval.approvalId), OperationEvent.ApprovalExpired,
             )
@@ -518,7 +544,8 @@ internal class ApprovalCalls(
      * Records that the call is executing, at the point its handler is called, and returns the lease its handler runs
      * under, or null when the start was refused for a limit. Starting the step from the version this scope loaded is the
      * one write that uses the approval: of two processes that both found it valid, only one start succeeds. The approval
-     * is checked again here, at the store's time, since time passed while the middleware ran.
+     * is checked again here, since time passed while the middleware ran: the rule is asked first, and the store's time is
+     * read after it, so that an approval that expired while the rule was asked is not used.
      */
     private suspend fun start(
         state: DurableRunState,
@@ -532,13 +559,14 @@ internal class ApprovalCalls(
     ): LeaseDeadline? {
         state.loadOrCreate()
         state.recorder?.useConfiguration()
+        val accepted = accepts(approvers, approval)
         val now = state.store.now()
         if (!approval.permits(binding, now)) {
             throw ExecutionConflictException(
                 state.runId, ExecutionConflictReason.ApprovalExpired, step = step, approvalId = approval.approvalId,
             )
         }
-        if (!accepts(approvers, approval)) {
+        if (!accepted) {
             throw ExecutionConflictException(
                 state.runId, ExecutionConflictReason.ApproverRefused, step = step, approvalId = approval.approvalId,
             )
@@ -752,10 +780,9 @@ internal suspend fun startedConflict(
     record: StepRecord.Started,
     startedHere: Boolean = false,
 ): ExecutionConflictException {
-    val leaseUntil = leaseEnd(record)
-    val running = leaseUntil != null && store.now().isBefore(leaseUntil)
-    val reason = if (running) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown
-    return stepConflict(runId, reason, record.step, startedHere, leaseUntil)
+    val unknown = record.unknownIn(runId, if (leaseEnd(record) == null) null else store.now())
+    val reason = if (unknown.why == UnknownWhy.StillRunning) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown
+    return stepConflict(runId, reason, record.step, startedHere, unknown.leaseUntil, unknown)
 }
 
 /** The conflict over started step [step], with what is known of its start. */
@@ -765,9 +792,16 @@ internal fun stepConflict(
     step: StepKey,
     startedHere: Boolean,
     leaseUntil: Instant?,
+    unknown: WriteOutcome.Unknown? = null,
 ): ExecutionConflictException = ExecutionConflictException(
-    runId, reason, expectedVersion = null, actualVersion = null, step, approvalId = null, startedHere, leaseUntil,
+    runId, reason, expectedVersion = null, actualVersion = null, step, approvalId = null, startedHere, leaseUntil, unknown,
 )
+
+/** The conflict over [record], started by run [runId] and left without an end, for a reader that knows nobody is still at it. */
+internal fun openStepConflict(runId: String, record: StepRecord.Started, startedHere: Boolean): ExecutionConflictException =
+    stepConflict(
+        runId, ExecutionConflictReason.StepOutcomeUnknown, record.step, startedHere, leaseEnd(record), record.unknownIn(runId),
+    )
 
 /** The end of the lease started step [record] recorded for its owner; null when it recorded none that can be read. */
 internal fun leaseEnd(record: StepRecord.Started): Instant? {

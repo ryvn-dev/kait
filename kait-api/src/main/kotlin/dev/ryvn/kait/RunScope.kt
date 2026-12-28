@@ -505,9 +505,9 @@ public sealed class ApprovalCall {
      * treating the call as finished:
      * - [ToolCallOutcome.Completed]: the tool returned, now or in an earlier process;
      * - [ToolCallOutcome.Failed]: it failed; a write ends so when its handler said that nothing took effect;
-     * - [ToolCallOutcome.Rejected]: the call was refused, such as by the gate or by the approver;
-     * - [ToolCallOutcome.Unknown]: the write may have taken effect. Ask the other system by the idempotency key and record
-     *   what it says; do not report the call as refused or failed, and do not make it again under another key.
+     * - [ToolCallOutcome.Rejected]: the call was refused, such as by the gate or by the approver.
+     *
+     * A write that may have taken effect is [Unknown] and never this.
      */
     public class Done(
         /** What the tool returned, or why there is no such result; [ToolResult.outcome] says which. */
@@ -518,5 +518,18 @@ public sealed class ApprovalCall {
     public class Waiting(
         /** The pending approval to decide with [ExecutionStore.decideApproval]. */
         public val approval: ApprovalRecord,
+    ) : ApprovalCall()
+
+    /**
+     * The write began, and nobody can say yet whether it took effect. Do not report it as refused or failed, and do not make
+     * it again under another key: ask the other system by the key of [unknown] and record what it says for [step] with
+     * `reconcileCompleted` or `reconcileFailed`. Until then a later call of the step throws [ExecutionConflictException],
+     * whose [ExecutionConflictException.unknown] says the same; after it the call is [Done].
+     */
+    public class Unknown(
+        /** The step to settle. */
+        public val step: StepKey,
+        /** Why it is not known, since when, the key, and the sentence for a model. */
+        public val unknown: WriteOutcome.Unknown,
     ) : ApprovalCall()
 }

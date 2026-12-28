@@ -42,8 +42,7 @@ class UnknownToolOutcomeTest {
         assertEquals(1, executions)
         val toolResult = model.requests.last().messages
             .filterIsInstance<Message.ToolOutput>().single()
-        assertTrue(toolResult.text.contains("outcome is unknown"))
-        assertTrue(toolResult.text.contains("Do not retry under a new identity"))
+        assertEquals(TOLD_UNKNOWN, toolResult.text)
         assertTrue(result.text.contains("cannot confirm"))
     }
 
@@ -71,8 +70,7 @@ class UnknownToolOutcomeTest {
         agent.invoke("book")
         val toolResult = model.requests.last().messages
             .filterIsInstance<Message.ToolOutput>().single()
-        assertTrue(toolResult.text.contains("intent-2"))
-        assertTrue(toolResult.text.contains("outcome is unknown"))
+        assertEquals(TOLD_UNKNOWN, toolResult.text)
     }
 
     @Test

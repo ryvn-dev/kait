@@ -872,7 +872,11 @@ result) or store.reconcileFailed(runId, step, reason) (kait-core),
 which write the runtime's own record, read the run's version
 themselves, refuse a step that is not started and run inside
 withRunLease for a leased run; never
-retry it under a new step id or version. A Started step may belong to
+retry it under a new step id or version. Both take by = "ann@acme" and
+note = "...", which stay in the step's end (settledBy reads them; stored
+as given, so no secrets). store.openWrites() lists every write of the
+store that waits for such an answer, the oldest first, with its key, why
+it is not known and since when. A Started step may belong to
 a process that is still running it: unless the run is leased
 (withRunLease), there is no owner, lease or heartbeat. Read
 store.runRecord(runId) first: it lists the writes that may have landed

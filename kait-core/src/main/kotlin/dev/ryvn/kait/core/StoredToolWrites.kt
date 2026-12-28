@@ -16,7 +16,8 @@ import kotlinx.serialization.json.JsonObject
  *
  * - [ToolCallOutcome.Completed]: the handler returned, or someone recorded so with `reconcileCompleted`.
  * - [ToolCallOutcome.Unknown]: the write was started and has no recorded end. It may have taken effect, or may still run
- *   in the process that started it. Ask the other system by [RunToolCall.idempotencyKey], then record what it says with
+ *   in the process that started it, until [RunToolCall.unknown]'s `leaseUntil`: a stored run has no clock to say which. Ask
+ *   the other system by [RunToolCall.idempotencyKey], then record what it says with
  *   `reconcileCompleted(runId, write.step, ...)` or `reconcileFailed`.
  * - [ToolCallOutcome.Rejected] without [RunToolCall.handlerCalled]: refused by a person, or because its approval expired
  *   or no longer fitted the call.
@@ -40,4 +41,5 @@ private fun StoredRun.toolWrite(record: StepRecord): RunToolCall? {
     return RunToolCall(run.runId, record.step, tool, writes = true, end?.result?.outcome ?: ToolCallOutcome.Unknown, record.intent != null)
         .withIdempotencyKey(record.intentText("idempotencyKey"))
         .withContent(end?.result?.content).withFullLength(end?.full?.length)
+        .withUnknown((record as? StepRecord.Started)?.unknownIn(run.runId))
 }

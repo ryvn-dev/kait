@@ -105,9 +105,7 @@ private suspend fun RunLeases.mayChange(runId: String): Boolean =
 @OptIn(ExperimentalKaitApi::class)
 private suspend fun ExecutionStore.openStep(run: StoredRun, started: StepRecord.Started): Exception {
     val runId = run.run.runId
-    val turn = started.turnRunId?.let { loadRun(it) } ?: return stepConflict(
-        runId, ExecutionConflictReason.StepOutcomeUnknown, started.step, startedHere = false, leaseUntil = leaseEnd(started),
-    )
+    val turn = started.turnRunId?.let { loadRun(it) } ?: return openStepConflict(runId, started, startedHere = false)
     return turnStillOpen(
         runId, started.step, turn.run.runId, turn.run.status, "finishRun",
         ", or end both with stopRun. finishRun(runId, evenWithStartedSteps = true) finishes this run alone",

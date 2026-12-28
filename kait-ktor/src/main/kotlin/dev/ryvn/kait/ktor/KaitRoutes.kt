@@ -575,7 +575,7 @@ internal suspend fun ApplicationCall.respondError(
  */
 @ExperimentalKaitApi
 public fun kaitHttpError(error: Throwable): Pair<HttpStatusCode, KaitErrorResponse> {
-    if (error is KaitException) return kaitErrorByCode(error.code, error)
+    if (error is KaitException) return kaitErrorByCode(error.code, error).let { (status, body) -> status to body.saying(error) }
     return HttpStatusCode.InternalServerError to internalError()
 }
 
@@ -590,11 +590,11 @@ public fun kaitHttpError(error: Throwable, afterWrite: Boolean): Pair<HttpStatus
     val (status, response) = kaitHttpError(error)
     val body = response.error
     if (!afterWrite) return status to response
-    return status to errorResponse(
-        body.type,
-        "${body.message} A write tool already ran in this request, so repeating it could repeat that write.",
-        retryable = false,
-        code = body.code,
+    return status to KaitErrorResponse(
+        body.with(
+            message = "${body.message} A write tool already ran in this request, so repeating it could repeat that write.",
+            retryable = false,
+        ),
     )
 }
 

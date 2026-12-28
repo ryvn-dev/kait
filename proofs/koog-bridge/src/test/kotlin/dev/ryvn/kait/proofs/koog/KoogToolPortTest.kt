@@ -28,6 +28,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+private const val TOLD_UNKNOWN = "Error: It is not known whether this was done: it may have taken effect. Do not do it again. " +
+    "Say that it is not confirmed yet and has to be checked."
+
 private suspend fun ToolPort.callTool(name: String, arguments: JsonObject, step: Int = 0, index: Int = 0): ToolResult =
     call(ToolCall("call-$name", name, arguments), step, index)
 
@@ -139,7 +142,7 @@ class KoogToolPortTest {
 
         assertEquals(ToolCallOutcome.Unknown, crashed.outcome)
         assertTrue(crashed.isError)
-        assertTrue("KAIT-E123" in crashed.text && "run-2:0:0" in crashed.text, crashed.text)
+        assertEquals(TOLD_UNKNOWN, crashed.text)
         assertEquals(ToolCallOutcome.Unknown, invalid.outcome)
     }
 
@@ -166,7 +169,7 @@ class KoogToolPortTest {
         val read = port.callTool("weather", taipei, step = 0, index = 1)
 
         assertEquals(ToolCallOutcome.Unknown, write.outcome)
-        assertTrue("run-4:0:0" in write.text, write.text)
+        assertEquals(TOLD_UNKNOWN, write.text)
         assertEquals(ToolCallOutcome.Failed, read.outcome)
         assertTrue("timed out" in read.text)
     }
@@ -223,7 +226,7 @@ class KoogToolPortTest {
         assertEquals("call-book", call.id)
         assertEquals("call-book", result.toolCallId)
         assertEquals(ToolCallOutcome.Unknown, result.outcome)
-        assertTrue("KAIT-E123" in result.text && "run-1:1:0" in result.text, result.text)
+        assertEquals(TOLD_UNKNOWN, result.text)
     }
 
     @Test

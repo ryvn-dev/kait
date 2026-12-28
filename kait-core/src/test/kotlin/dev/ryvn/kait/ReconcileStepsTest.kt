@@ -85,7 +85,7 @@ class ReconcileStepsTest {
     private suspend fun leaveToolStarted(runId: String) {
         val waiting = assertIs<ApprovalCall.Waiting>(callTool(runId))
         store.decideApproval(runId, waiting.approval.approvalId, true, "manager-ann")
-        assertEquals(ToolCallOutcome.Unknown, assertIs<ApprovalCall.Done>(callTool(runId)).result.outcome)
+        assertEquals("book:12", assertIs<ApprovalCall.Unknown>(callTool(runId)).unknown.key)
         assertIs<StepRecord.Started>(store.loadRun(runId)!!.stepRecord(step))
     }
 

@@ -872,7 +872,9 @@ internal fun turnHttpError(
     val (status, mapped) = if (conflict == null) {
         kaitHttpError(error)
     } else {
-        conflict.status to errorResponse(conflict.type, conflict.message, retryable = conflict.retryable, code = (error as ExecutionConflictException).code)
+        conflict.status to
+            errorResponse(conflict.type, conflict.message, retryable = conflict.retryable, code = (error as ExecutionConflictException).code)
+                .saying(error)
     }
     val body = mapped.error
     var message = body.message
@@ -890,5 +892,5 @@ internal fun turnHttpError(
         message += " A write tool already ran in this request, so repeating it could repeat that write."
     }
     if (message == body.message && retryable == body.retryable) return status to mapped
-    return status to errorResponse(body.type, message, retryable = retryable, code = body.code)
+    return status to KaitErrorResponse(body.with(message = message, retryable = retryable))
 }

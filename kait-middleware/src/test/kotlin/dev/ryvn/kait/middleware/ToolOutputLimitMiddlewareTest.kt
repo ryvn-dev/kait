@@ -374,14 +374,14 @@ class ToolOutputLimitMiddlewareTest {
                     idempotencyKey = { input, _ -> "book:${input.city}" },
                 ) { _, _, _ -> error("connection reset " + "e".repeat(300)) }
             }
-            middleware { use(toolOutputLimitMiddleware(150, onOverflow = ToolOutputOverflow.ErrorResult)) }
+            middleware { use(toolOutputLimitMiddleware(100, onOverflow = ToolOutputOverflow.ErrorResult)) }
         }.stream("go").toList()
         val finished = events.filterIsInstance<AgentEvent.ToolFinished>().single()
         assertEquals(ToolCallOutcome.Unknown, finished.outcome)
         assertTrue(finished.isError)
         val seen = lastToolResult(model)
         assertTrue(seen.isError)
-        assertTrue(seen.text.startsWith("Error: KAIT-E123: Tool 'lookup' outcome is unknown for intent 'book:A'"), seen.text)
+        assertTrue(seen.text.startsWith("Error: It is not known whether this was done"), seen.text)
         assertTrue("[Output truncated:" in seen.text && "Narrow" !in seen.text, seen.text)
     }
 

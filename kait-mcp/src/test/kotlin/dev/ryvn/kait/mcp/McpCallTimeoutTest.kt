@@ -91,9 +91,9 @@ private class LocalEnd : Transport {
 /** What of Kait's side ends a call before its server answers. */
 private enum class GivesUp { CallTimeout, RunTimeout, ToolCallTimeout, Caller }
 
-/** How one call ended: after how long, what the model read of it, and the write's step. */
+/** How one call ended: after how long, what the model read of it, what the developer is told of its failure, and the write's step. */
 @OptIn(ExperimentalKaitApi::class)
-private class Ended(val after: Duration, val read: Message.ToolOutput?, val step: StepRecord?)
+private class Ended(val after: Duration, val read: Message.ToolOutput?, val reported: String?, val step: StepRecord?)
 
 /** Who ends a call of an MCP tool, after how long, and what its server is told. `book` is a write, `search` a read. */
 @OptIn(ExperimentalKaitApi::class, ExperimentalCoroutinesApi::class)
@@ -142,11 +142,13 @@ class McpCallTimeoutTest {
         }
         val replies = FakeModel.ofSteps(FakeStep.toolCall(tool), FakeStep.reply("done"))
         val store = InMemoryExecutionStore()
+        var reported: String? = null
         val agent = createAgent<Unit> {
             model = replies
             executionStore = store
             timeout = limit(GivesUp.RunTimeout) ?: 300.seconds
             toolCallTimeout = limit(GivesUp.ToolCallTimeout)
+            onToolError = { _, error -> reported = error.message }
             tools { addAll(imported) }
         }
         val began = clock.markNow()
@@ -154,7 +156,7 @@ class McpCallTimeoutTest {
         limit(GivesUp.Caller)?.let { delay(it); turn.cancel() }
         turn.join()
         val read = replies.requests.last().messages.filterIsInstance<Message.ToolOutput>().singleOrNull()
-        Ended(began.elapsedNow(), read, store.loadRun("r1")!!.steps.singleOrNull())
+        Ended(began.elapsedNow(), read, reported, store.loadRun("r1")!!.steps.singleOrNull())
     }
 
     /** An MCP server over HTTP on this machine and what it was [asked]: the MCP method of a request, or its HTTP method. */
@@ -212,7 +214,7 @@ class McpCallTimeoutTest {
             if (tool == "book") assertIs<StepRecord.Started>(ended.step, "$by") else assertNull(ended.step, "$by")
             val toldTheModel = when {
                 by == GivesUp.RunTimeout || by == GivesUp.Caller -> null
-                tool == "book" -> "KAIT-E123"
+                tool == "book" -> TOLD_UNKNOWN
                 else -> if (by == GivesUp.CallTimeout) "KAIT-E104" else "KAIT-E113"
             }
             if (toldTheModel == null) assertNull(ended.read, "$tool $by") else assertTrue(toldTheModel in ended.read!!.text, ended.read.text)
@@ -234,9 +236,11 @@ class McpCallTimeoutTest {
                             "(1m). Build that HttpClient with kaitMcpTimeouts(longest = callTimeout)."
                         for ((ended, code) in listOf(write.await() to "KAIT-E123", read.await() to "KAIT-E104: MCP tool 'search' failed.")) {
                             assertTrue(ended.after >= 15.seconds && ended.after < 20.seconds, "${ended.after}")
-                            val text = ended.read!!.text
+                            val text = ended.reported!!
                             assertTrue(code in text && text.endsWith(said) && site.url !in text, text)
                         }
+                        assertEquals(TOLD_UNKNOWN, write.await().read?.text)
+                        assertTrue(read.await().read!!.text.endsWith(said), read.await().read?.text)
                         assertIs<StepRecord.Started>(write.await().step)
 
                         assertEquals("result of book", waited.await().read?.text)

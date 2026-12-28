@@ -48,8 +48,7 @@ class WriteResultTextTest {
     private val call = ToolCall("c1", "pay", note("c1", "x").arguments)
 
     private fun saysOnlyWhatIsKnown(text: String, name: String) {
-        assertTrue("unknown" in text && "pay-1" in text, "$name: $text")
-        assertTrue(listOf("may have taken effect", "may still land").any { it in text }, "$name: $text")
+        assertTrue("may have taken effect" in text, "$name: $text")
         for (claim in listOf("not completed", "did not run", "not executed", "nothing", "try again", "Try another way", "then retry", "Retry with", "call it again")) {
             assertFalse(claim in text, "$name says '$claim': $text")
         }
@@ -57,7 +56,7 @@ class WriteResultTextTest {
     }
 
     @Test
-    fun `a started write without a result says only that none was recorded and that it may have taken effect`() = runBlocking {
+    fun `a started write without a result says only that it may have taken effect and what to do next`() = runBlocking {
         for ((name, end) in ends) for (turn in listOf(false, true)) {
             val script = TurnScript(calls(call))
             val agent = agent(script, end, turn)
@@ -66,16 +65,20 @@ class WriteResultTextTest {
 
             val read = script.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
             assertTrue(read.isError, name)
+            assertEquals(TOLD_UNKNOWN, read.text, "$name, turn=$turn")
             saysOnlyWhatIsKnown(read.text, "$name, turn=$turn")
         }
     }
 
     @Test
-    fun `an unknown outcome without a text of its own names what was recorded`() {
-        val text = UnknownToolOutcomeException("pay", "pay-1").message!!
+    fun `the exception tells a developer the key, and what it tells a model has neither the key nor the code`() {
+        val unknown = UnknownToolOutcomeException("pay", "pay-1")
+        val text = unknown.message!!
 
-        assertTrue("No result was recorded for this tool call" in text, text)
+        assertTrue("No result was recorded for this tool call" in text && "unknown" in text && "pay-1" in text, text)
         saysOnlyWhatIsKnown(text, "default")
+        assertEquals(TOLD_UNKNOWN, "Error: ${unknown.forTheModel}")
+        assertEquals(TOLD_UNKNOWN, "Error: ${UnknownToolOutcomeException("pay", "pay-1", "The bank said 'db-7'.").forTheModel}")
     }
 
     @Test

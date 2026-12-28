@@ -401,6 +401,12 @@ public final class dev/ryvn/kait/ApprovalCall$Done : dev/ryvn/kait/ApprovalCall 
 	public final fun getResult ()Ldev/ryvn/kait/ToolResult;
 }
 
+public final class dev/ryvn/kait/ApprovalCall$Unknown : dev/ryvn/kait/ApprovalCall {
+	public fun <init> (Ldev/ryvn/kait/StepKey;Ldev/ryvn/kait/WriteOutcome$Unknown;)V
+	public final fun getStep ()Ldev/ryvn/kait/StepKey;
+	public final fun getUnknown ()Ldev/ryvn/kait/WriteOutcome$Unknown;
+}
+
 public final class dev/ryvn/kait/ApprovalCall$Waiting : dev/ryvn/kait/ApprovalCall {
 	public fun <init> (Ldev/ryvn/kait/ApprovalRecord;)V
 	public final fun getApproval ()Ldev/ryvn/kait/ApprovalRecord;
@@ -599,6 +605,7 @@ public final class dev/ryvn/kait/ExecutionConflictException : dev/ryvn/kait/Kait
 	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/ExecutionConflictReason;Ljava/lang/Long;Ljava/lang/Long;Ldev/ryvn/kait/StepKey;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ldev/ryvn/kait/ExecutionConflictReason;Ljava/lang/Long;Ljava/lang/Long;Ldev/ryvn/kait/StepKey;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/ExecutionConflictReason;Ljava/lang/Long;Ljava/lang/Long;Ldev/ryvn/kait/StepKey;Ljava/lang/String;ZLjava/time/Instant;)V
+	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/ExecutionConflictReason;Ljava/lang/Long;Ljava/lang/Long;Ldev/ryvn/kait/StepKey;Ljava/lang/String;ZLjava/time/Instant;Ldev/ryvn/kait/WriteOutcome$Unknown;)V
 	public final fun getActualVersion ()Ljava/lang/Long;
 	public final fun getApprovalId ()Ljava/lang/String;
 	public final fun getExpectedVersion ()Ljava/lang/Long;
@@ -607,6 +614,7 @@ public final class dev/ryvn/kait/ExecutionConflictException : dev/ryvn/kait/Kait
 	public final fun getRunId ()Ljava/lang/String;
 	public final fun getStartedHere ()Z
 	public final fun getStep ()Ldev/ryvn/kait/StepKey;
+	public final fun getUnknown ()Ldev/ryvn/kait/WriteOutcome$Unknown;
 }
 
 public final class dev/ryvn/kait/ExecutionConflictReason : java/lang/Enum {
@@ -1390,6 +1398,7 @@ public final class dev/ryvn/kait/RunToolCall {
 	public final fun getStep ()Ldev/ryvn/kait/StepKey;
 	public final fun getToolCallId ()Ljava/lang/String;
 	public final fun getToolName ()Ljava/lang/String;
+	public final fun getUnknown ()Ldev/ryvn/kait/WriteOutcome$Unknown;
 	public final fun getWrites ()Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1404,6 +1413,7 @@ public final class dev/ryvn/kait/RunToolCall {
 	public final fun withStep (Ldev/ryvn/kait/StepKey;)Ldev/ryvn/kait/RunToolCall;
 	public final fun withToolCallId (Ljava/lang/String;)Ldev/ryvn/kait/RunToolCall;
 	public final fun withToolName (Ljava/lang/String;)Ldev/ryvn/kait/RunToolCall;
+	public final fun withUnknown (Ldev/ryvn/kait/WriteOutcome$Unknown;)Ldev/ryvn/kait/RunToolCall;
 	public final fun withWrites (Z)Ldev/ryvn/kait/RunToolCall;
 }
 
@@ -2044,6 +2054,7 @@ public final class dev/ryvn/kait/UnknownContentPart : dev/ryvn/kait/ContentPart 
 public final class dev/ryvn/kait/UnknownToolOutcomeException : dev/ryvn/kait/KaitException {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getForTheModel ()Ljava/lang/String;
 	public final fun getIntentId ()Ljava/lang/String;
 	public final fun getToolName ()Ljava/lang/String;
 }
@@ -2161,6 +2172,7 @@ public final class dev/ryvn/kait/WriteOutcome$NotDone : dev/ryvn/kait/WriteOutco
 
 public final class dev/ryvn/kait/WriteOutcome$Unknown : dev/ryvn/kait/WriteOutcome {
 	public fun <init> (Ljava/lang/String;Ldev/ryvn/kait/UnknownWhy;Ljava/time/Instant;Ljava/time/Instant;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/ryvn/kait/UnknownWhy;Ljava/time/Instant;Ljava/time/Instant;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getForTheModel ()Ljava/lang/String;
 	public final fun getKey ()Ljava/lang/String;

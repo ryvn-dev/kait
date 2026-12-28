@@ -51,6 +51,7 @@ appendRunEvent r1 <id 15> {"v":1,"kind":"tool.proposed","data":{"call":"<id 16>"
 appendRunEvent r1 <id 18> {"v":1,"kind":"tool.moved","data":{"call":"<id 16>","traversal":"<id 17>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
 loadRun r1 -> Waiting version 6, steps [], approvals [Approved]
 now -> 2020-01-05T10:00:00Z
+now -> 2020-01-05T10:00:00Z
 loadRun r1 -> Waiting version 6, steps [], approvals [Approved]
 saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","owner":{"principal":"sam","tenant":"acme"},"leased":true,"child":null,"phase":"tools","conversationId":null,"conversationMode":null,"conversationVersion":null,"messages":[{"type":"dev.ryvn.kait.Message.User","text":"Book the Grand"},{"type":"dev.ryvn.kait.Message.Assistant","text":"","toolCalls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}]}],"messageIds":[0,1],"discarded":[],"step":0,"reasksUsed":0,"inputTokens":10,"outputTokens":5,"providerAttempts":1,"limits":{},"settledFrom":0,"settled":[],"children":[],"calls":[{"id":"call_1","name":"book_after_approval","arguments":{"hotel":"Grand"}}],"visibleTools":["book_after_approval","book_hotel","find_hotel","refund"],"results":{},"declarations":["sha256:2ce0dc8561b775b7b1b5010f2dbbee1fd401a355c92986924e8cddd3572776bd"],"bindings":{"0":{"runId":"r1","stepId":"tool-call:0:0","stepVersion":0,"toolName":"book_after_approval","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","principal":"sam","tenant":"acme","domainVersion":"rates@1"}},"link":null,"unasked":[],"writeCalls":[0]} at 6 -> 7
 loadRun r1 -> Running version 7, steps [], approvals [Approved]
@@ -60,6 +61,7 @@ loadRun r1 -> Running version 7, steps [], approvals [Approved]
 appendRunEvent r1 <id 19> {"v":1,"kind":"tool.proposed","data":{"call":"<id 20>","traversal":"<id 21>","write":true,"ownStep":true,"step":0,"index":0},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
 appendRunEvent r1 <id 22> {"v":1,"kind":"tool.moved","data":{"call":"<id 20>","traversal":"<id 21>","from":"Proposed","event":"ApprovalNeeded","to":"AwaitingApproval"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
 loadRun r1 -> Running version 7, steps [], approvals [Approved]
+now -> 2020-01-05T10:00:00Z
 now -> 2020-01-05T10:00:00Z
 appendRunEvent r1 <id 23> {"v":1,"kind":"tool.moved","data":{"call":"<id 20>","traversal":"<id 21>","from":"AwaitingApproval","event":"ApprovalGranted","to":"Authorized"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
 now -> 2020-01-05T10:00:00Z
@@ -78,6 +80,7 @@ saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","own
 appendRunEvent r1 <id 32> {"v":1,"kind":"attempt.started","data":{"call":"<id 31>","attempt":1,"attemptId":"<id 33>","target":"model"},"refs":{}} -> recorded
 appendRunEvent r1 <id 34> {"v":1,"kind":"attempt.completed","data":{"call":"<id 31>","attempt":1,"attemptId":"<id 33>","target":"model","durationMs":<measured>},"refs":{}} -> recorded
 appendRunEvent r1 <id 35> {"v":1,"kind":"model.completed","data":{"call":"<id 31>","step":1,"inputTokens":10,"outputTokens":5,"toolCalls":0},"refs":{}} -> recorded
+loadRun r1 -> Running version 9, steps [tool-call:0:0@0 started], approvals [Approved]
 loadRun r1 -> Running version 9, steps [tool-call:0:0@0 started], approvals [Approved]
 appendRunEvent r1 <id 36> {"v":1,"kind":"run.failed","data":{"version":9,"code":"KAIT-E126"},"refs":{}} -> recorded
 end of withRunLease r1 !! ExecutionConflictException KAIT-E126 UnknownOutcome: KAIT-E126: Step 'tool-call:0:0' version 0 of run 'r1' has a recorded intent but no outcome, so its call may already have happened; it is not started again. It was started here, by this start, resume or run scope, and got no answer to record, so the call may still be in flight and the other system still working on it. Do not retry it under a new step id or version, which would repeat the call, unless the step has no outside effect. Ask the system it called by the idempotency key the call sent, then record what you confirmed with completeStep or failStep; for a step Kait started, reconcileCompleted and reconcileFailed in kait-core record it as Kait reads it. Treat "not found" as not yet known until the call can no longer land: its own timeout, or the time that system keeps the key, has passed. Never record a failure on a first "not found". A step with no outside effect is recorded as failed before its version is raised.

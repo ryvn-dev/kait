@@ -197,7 +197,7 @@ class LeftBehindWriteTest {
 
             assertEquals(ToolCallOutcome.Unknown, finished.outcome, runId)
             assertEquals(listOf<Any>(ToolCallOutcome.Unknown), outside, runId)
-            assertTrue("may have taken effect" in read.single() && "pay:order-7" in read.single(), read.toString())
+            assertEquals(listOf(TOLD_UNKNOWN), read, runId)
             assertOpen(thrown, runId)
 
             land()
@@ -247,7 +247,7 @@ class LeftBehindWriteTest {
         val returning = agent(leaving { ToolResult("c1", "queued") }, saved = null)
         val events = returning.stream("Pay", Unit).toList()
         assertEquals(ToolCallOutcome.Unknown, events.filterIsInstance<AgentEvent.ToolFinished>().single().outcome)
-        assertTrue("may have taken effect" in read.single(), read.toString())
+        assertEquals(listOf(TOLD_UNKNOWN), read)
         land()
 
         for ((name, end) in breaks) {
@@ -277,8 +277,7 @@ class LeftBehindWriteTest {
             return runCatching { paying.attempt(runId) }
         }
         val returning = agent(leaving { ToolResult("c1", "queued") }, approval = true)
-        val told = assertIs<ApprovalCall.Done>(approved(returning, "returned").getOrThrow()).result
-        assertEquals(ToolCallOutcome.Unknown, told.outcome)
+        assertEquals("pay:order-7", assertIs<ApprovalCall.Unknown>(approved(returning, "returned").getOrThrow()).unknown.key)
         land()
         for ((name, end) in breaks) {
             again()

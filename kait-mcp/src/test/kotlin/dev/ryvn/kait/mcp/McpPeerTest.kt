@@ -533,18 +533,20 @@ class McpPeerTest {
 
     private fun ScriptedPeer.calls(): List<JSONRPCRequest> = sent.filterIsInstance<JSONRPCRequest>().filter { it.method == "tools/call" }
 
-    /** One call of [toolName] through an agent: how it ended and what the model read of it. */
-    private suspend fun finished(imported: List<Tool>, toolName: String): Pair<ToolCallOutcome, String> {
+    /** One call of [toolName] through an agent: how it ended, what the model read of it and what the error hook was told. */
+    private suspend fun finished(imported: List<Tool>, toolName: String): Triple<ToolCallOutcome, String, String?> {
+        var reported: String? = null
         val model = FakeModel.ofSteps(
             FakeStep.toolCall(toolName, buildJsonObject { put("city", "Taipei") }),
             FakeStep.reply("done"),
         )
         val agent = createAgent {
             this.model = model
+            onToolError = { _, error -> reported = error.message }
             tools { addAll(imported) }
         }
         val outcome = agent.stream("go").toList().filterIsInstance<AgentEvent.ToolFinished>().single().outcome
-        return outcome to model.requests.last().messages.filterIsInstance<Message.ToolOutput>().joinToString("\n") { it.text }
+        return Triple(outcome, model.requests.last().messages.filterIsInstance<Message.ToolOutput>().joinToString("\n") { it.text }, reported)
     }
 
     @Test
@@ -604,9 +606,10 @@ class McpPeerTest {
             }
         }
         val imported = mcpTools<Unit>(connected(peer), readOnly = setOf("search")) { _, _, _ -> ToolDecision.Allow }
-        val (outcome, text) = finished(imported, "book")
+        val (outcome, told, reported) = finished(imported, "book")
         assertEquals(ToolCallOutcome.Unknown, outcome)
-        assertTrue("KAIT-E123" in text && "The request ended with MCP error" in text, text)
+        assertEquals(TOLD_UNKNOWN, told)
+        assertTrue("KAIT-E123" in reported!! && "The request ended with MCP error" in reported, reported)
         assertEquals(1, peer.calls().size)
     }
 
@@ -622,7 +625,7 @@ class McpPeerTest {
         val imported = mcpTools<Unit>(caller, expose = null, readOnly = emptySet()) { _, _, _ -> ToolDecision.Allow }
         val (outcome, text) = finished(imported, "book")
         assertEquals(ToolCallOutcome.Unknown, outcome)
-        assertTrue("KAIT-E123" in text, text)
+        assertEquals(TOLD_UNKNOWN, text)
     }
 
     @Test
@@ -630,9 +633,10 @@ class McpPeerTest {
         val peer = ScriptedPeer()
         val imported = mcpTools<Unit>(connected(peer), readOnly = setOf("search")) { _, _, _ -> ToolDecision.Allow }
         peer.refusesConnection = true
-        val (outcome, text) = finished(imported, "book")
+        val (outcome, told, reported) = finished(imported, "book")
         assertEquals(ToolCallOutcome.Unknown, outcome)
-        assertTrue("""The request ended with MCP error -32603: "Error while sending message: Connection refused".""" in text, text)
+        assertEquals(TOLD_UNKNOWN, told)
+        assertTrue("""The request ended with MCP error -32603: "Error while sending message: Connection refused".""" in reported!!, reported)
     }
 
     @Test
