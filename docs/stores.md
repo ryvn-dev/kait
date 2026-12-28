@@ -527,15 +527,18 @@ of a write: for that, `TwoProcessTest` above stops a real one.
   "an approval of a finished run cannot be decided and stays
   pending"). `listResumableRuns(limit, afterRunId)` pages through the
   others by run id. A listed run may still be running in another
-  process: unless the run is leased ([Run leases](#run-leases)), the
-  store records no owner, lease or heartbeat (an approval step's
+  process. A turn that `start` began on a store with run leases is
+  leased, and `recoverTurns` goes on with those whose process is gone
+  ([Recovering turns](durable-steps.md#recovering-turns)); a whole job is in
+  [Finish the runs a stopped instance left](recipes/finish-stopped-runs.md).
+  Of a run that is not leased ([Run leases](#run-leases)), such as a run
+  scope opened outside a lease or a turn that Kait 0.3 or earlier started, the
+  store records no lease or heartbeat (an approval step's
   intent carries a lease; see
   [The approval lease](#the-approval-lease)). Do not
   resume or reconcile one until you know its process is gone, or its
   started steps are older than your longest step
-  ([Reconciling a started step](durable-steps.md#reconciling-a-started-step)),
-  or take its run lease first. A whole job is in
-  [Finish the runs a stopped instance left](recipes/finish-stopped-runs.md).
+  ([Reconciling a started step](durable-steps.md#reconciling-a-started-step)).
 - The database can abort a change because of another transaction:
   PostgreSQL under repeatable read or serializable (SQLState `40001`,
   or `40P01` for a deadlock), and SQLite when another connection keeps
@@ -1569,6 +1572,12 @@ of its lease rolls back. Taking, renewing and giving up a lease never
 change the run's version. On PostgreSQL a lease transaction waits at
 most 10 seconds for a lock or a statement; give the data source a pool
 whose connection timeout is below 10 seconds as well.
+
+Every new turn is leased, so an agent with a `JdbcExecutionStore` renews
+one lease for each turn at work, every 10 seconds, whatever the turn waits
+for. A renewal holds a connection for one short transaction. A turn that
+gets none for 29 seconds loses its lease, and its caller gets KAIT-E126
+`StaleVersion`.
 
 A run created outside any lease cannot be leased while workers may
 run it: two workers, one checking leases and one not, would share it.
