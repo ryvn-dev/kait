@@ -167,6 +167,46 @@ class VerifyEffectsTest {
         assertContains(search({ Mailer { id -> system.act("mail $id") { 250 } } }, Duration.INFINITE) { call("confirm") { it.confirm("b1") } }, "no counterexample found")
     }
 
+    // ---- What is thrown and is no exception ----
+
+    @Test
+    fun `an error of the application is the outcome of its call and the search goes on`() = runTest {
+        class Unfinished(private val desk: BookingDesk) {
+            fun cancel(id: String): String {
+                if (desk.status(id) == "cancelled") TODO("answer a guest who asks again")
+                return desk.cancel(id)
+            }
+        }
+        val report = found({ Unfinished(BookingDesk(database())) }) { call("cancel") { it.cancel("b1") } }
+        assertFound(report, stopRule, "stop-after@commit#1")
+        assertContains(report, "refused to the end, 8 days later, with NotImplementedError: An operation is not implemented: answer a guest who asks again.")
+
+        val always = found({ BookingDesk(database()) }) { call("cancel") { TODO("the whole desk") } }
+        assertContains(always, "verifyEffects cannot search: call(\"cancel\") throws without any fault: NotImplementedError: ")
+
+        val check = found({ BookingDesk(database()) }) {
+            call("cancel") { it.cancel("b1") }
+            invariant("the desk is finished") { TODO("the check") }
+        }
+        assertContains(check.lines().first(), "Broken rule: the desk is finished. This is your rule. It breaks without a fault.")
+    }
+
+    @Test
+    fun `an error after which the JVM may not go on ends the search as it is`() = runTest {
+        val death = Class.forName("java.lang.ThreadDeath").getDeclaredConstructor().newInstance() as Error
+        for (fatal in listOf(OutOfMemoryError("the heap"), NoClassDefFoundError("a/Missing"), ExceptionInInitializerError("a static field"), death)) {
+            val thrown = assertFailsWith<Error> {
+                search({ BookingDesk(database()) }) { call("cancel") { desk -> if (desk.status("b1") == "cancelled") throw fatal else desk.cancel("b1") } }
+            }
+            assertEquals(fatal.javaClass, thrown.javaClass)
+            assertFalse(thrown is AssertionError, "$thrown")
+        }
+        val overflow = found({ BookingDesk(database()) }) {
+            call("cancel") { desk -> if (desk.status("b1") == "cancelled") throw StackOverflowError() else desk.cancel("b1") }
+        }
+        assertFound(overflow, stopRule, "stop-after@commit#1")
+    }
+
     // ---- Replay, and the files of keep ----
 
     @Test

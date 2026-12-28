@@ -655,6 +655,9 @@ The test fails with `verifyEffects cannot search: ...` when a pass would say not
 | the service does not start again after a stop | Build the service inside `app { }`, or say in `restart { }` how it starts again. |
 | after a stop the application still uses the database of the process that stopped | Call `stopping(...)` in each of `app { }` and `restart { }`, and build on its result all that uses the database. |
 
+An `OutOfMemoryError`, a `LinkageError` and any other error after which the JVM may not go on end the test as they are. Every
+other error that a call throws, such as that of `TODO()`, counts as an exception does.
+
 ## Adopting it in an existing application
 
 The search needs three things handed in: the store, the outside system and the model. An application that builds them

@@ -21,7 +21,7 @@ enum class OnToolFailure {
     /** It throws an exception of its own. */
     Rethrow,
 
-    /** It throws an error of its own that is no exception; outside a stop such an error ends the search, as in `verifyWrites`. */
+    /** It throws an error of its own that is no exception. */
     RethrowAsError,
 
     /** It hands the message to the model as the tool's result, and the model answers the caller. */
@@ -109,7 +109,7 @@ class WrappingHostTest {
 
     @Test
     fun `a desk that forgets what it did is found behind every host`() = runTest {
-        for (onFailure in OnToolFailure.entries - OnToolFailure.RethrowAsError) {
+        for (onFailure in OnToolFailure.entries) {
             val report = assertFailsWith<AssertionError>("$onFailure") {
                 search({ WrappingHost(onFailure, DeletingDesk(database())::cancel) }) { call("chat") { it.chat("Please cancel b1") } }
             }.message.orEmpty()
@@ -124,7 +124,7 @@ class WrappingHostTest {
 
     @Test
     fun `a stop after the refund pays twice behind every host and a kept key repairs it`() = runTest {
-        for (onFailure in OnToolFailure.entries - OnToolFailure.RethrowAsError) {
+        for (onFailure in OnToolFailure.entries) {
             val report = assertFailsWith<AssertionError>("$onFailure") {
                 search({ refundHost(onFailure) }) { call("chat") { it.chat("Please refund o1") } }
             }.message.orEmpty()

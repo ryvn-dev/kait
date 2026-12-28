@@ -190,7 +190,7 @@ internal class WriteHistory<A>(
     private val given = HashMap<String, Any?>()
     private val answersLost = mutableSetOf<String>()
     private val answers = LinkedHashMap<String, Answer>()
-    private val lastThrown = LinkedHashMap<String, Exception?>()
+    private val lastThrown = LinkedHashMap<String, Throwable?>()
     private val lastReturned = HashMap<String, String>()
     private var recoveries = 0
     private var busyRecoveries = 0
@@ -405,7 +405,7 @@ internal class WriteHistory<A>(
                             "${thrown(outcome.error)}. Make the scenario succeed first; if this call must fail, ${plan.code.expectFailure}."
                     }
                     endIfOver()
-                    lastThrown[call.name] = outcome.error as? Exception
+                    lastThrown[call.name] = outcome.error.takeUnless { it is AssertionError || it is ProcessStopped }
                     false
                 }
             }
@@ -515,11 +515,9 @@ internal class WriteHistory<A>(
                 Outcome.Threw(e)
             } catch (e: ProcessStopped) {
                 Outcome.Threw(e)
-            } catch (e: AssertionError) {
-                Outcome.Threw(e)
             } catch (e: Throwable) {
                 // A host may wrap the stop in an error of its own; the process is gone whatever it says.
-                if (!life.stopped) throw e
+                if (!life.stopped && isFatal(e)) throw e
                 Outcome.Threw(e)
             }
         }
@@ -1278,7 +1276,7 @@ internal class WriteHistory<A>(
             null
         } catch (e: Throwable) {
             currentCoroutineContext().ensureActive()
-            if (e !is Exception && e !is AssertionError) throw e
+            if (isFatal(e)) throw e
             e
         }
     }
@@ -1337,7 +1335,7 @@ internal class WriteHistory<A>(
     }
 
     /** Whether [error] tells a caller that a write is open: any exception but a conflict that is about something else. */
-    private fun reports(error: Exception): Boolean = conflictIn(error)
+    private fun reports(error: Throwable): Boolean = conflictIn(error)
         ?.let { it.reason == ExecutionConflictReason.StepOutcomeUnknown || it.reason == ExecutionConflictReason.StepRunning } ?: true
 
     /** From here on the lease end of a write is what Kait says of it in [error], not what was read from its intent. */
@@ -1404,6 +1402,15 @@ internal class WriteHistory<A>(
             is Turn.Stopped -> "Turn.Stopped"
             else -> value.toString().let { text -> if (identity.matches(text)) text.substringBefore('@').substringAfterLast('.') else text }
         }
+
+        /**
+         * Whether [error] ends the search, because the JVM or the class path is broken. The runtime draws the same line. Every
+         * other one is the outcome of one call, also an [Error] such as that of `TODO()`.
+         */
+        fun isFatal(error: Throwable): Boolean =
+            (error is VirtualMachineError && error !is StackOverflowError) ||
+                error is LinkageError ||
+                error.javaClass.name == "java.lang.ThreadDeath"
 
         /** The conflict that [error] is or was caused by. */
         fun conflictIn(error: Throwable): ExecutionConflictException? =
