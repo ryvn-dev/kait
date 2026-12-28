@@ -905,7 +905,7 @@ public enum class ExecutionConflictReason {
  * [ExecutionConflictReason.LimitReached] and [ExecutionConflictReason.StopRequested], and `CheckpointFailure` for every other
  * reason.
  *
- * The longer constructor also takes what is known of the start of [step], [startedHere] and [leaseUntil].
+ * The longer constructors also take what is known of the start of [step]: [startedHere], [leaseUntil] and [unknown].
  */
 @ExperimentalKaitApi
 public class ExecutionConflictException(
@@ -935,6 +935,12 @@ public class ExecutionConflictException(
      * run is free then only if that worker is gone.
      */
     public val leaseUntil: Instant?,
+    /**
+     * For a [step] that was started and has no recorded end: why it is not known whether it took effect, since when, and the
+     * key to ask the other system by, as `recordedWrite` returns it for a write of its own. Null for any other refusal, and
+     * for one that a store or the call at work on the step made itself.
+     */
+    public val unknown: WriteOutcome.Unknown?,
 ) : KaitException(
     conflictMessage(runId, reason, expectedVersion, actualVersion, step, approvalId, startedHere, leaseUntil),
     outcome = when (reason) {
@@ -947,7 +953,19 @@ public class ExecutionConflictException(
     },
     code = "KAIT-E126",
 ) {
-    /** A conflict that says nothing of how its step was started: [startedHere] is false and [leaseUntil] null. */
+    /** A conflict whose [unknown] is null. */
+    public constructor(
+        runId: String,
+        reason: ExecutionConflictReason,
+        expectedVersion: Long?,
+        actualVersion: Long?,
+        step: StepKey?,
+        approvalId: String?,
+        startedHere: Boolean,
+        leaseUntil: Instant?,
+    ) : this(runId, reason, expectedVersion, actualVersion, step, approvalId, startedHere, leaseUntil, unknown = null)
+
+    /** A conflict that says nothing of how its step was started: [startedHere] is false, [leaseUntil] and [unknown] are null. */
     public constructor(
         runId: String,
         reason: ExecutionConflictReason,
@@ -955,7 +973,7 @@ public class ExecutionConflictException(
         actualVersion: Long? = null,
         step: StepKey? = null,
         approvalId: String? = null,
-    ) : this(runId, reason, expectedVersion, actualVersion, step, approvalId, startedHere = false, leaseUntil = null)
+    ) : this(runId, reason, expectedVersion, actualVersion, step, approvalId, startedHere = false, leaseUntil = null, unknown = null)
 }
 
 /**
@@ -1046,7 +1064,8 @@ private fun conflictMessage(
                 "failed before its version is raised."
         ExecutionConflictReason.StepCompleted ->
             "$stepName already completed with a recorded result; this change was not applied. Use the stored result " +
-                "from loadRun, or use a new step id or version for new work."
+                "from loadRun, or use a new step id or version for new work. If you were settling it with another answer, " +
+                "the recorded one stands: ask the other system which is right."
         ExecutionConflictReason.StepFailed ->
             "$stepName already failed with a recorded error, which is final; this change was not applied. The step " +
                 "said nothing took effect or someone recorded a failure, and Kait does not know whether its effect " +

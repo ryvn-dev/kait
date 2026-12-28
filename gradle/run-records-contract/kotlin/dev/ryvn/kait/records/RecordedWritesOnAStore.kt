@@ -27,9 +27,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
 import org.junit.jupiter.api.Test
 import java.io.IOException
-import java.time.Clock
 import java.time.Duration
-import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -41,21 +39,10 @@ data class Receipt(val number: String, val cents: Long)
 
 /**
  * `recordedWrite` and `runScope` of an execution store, without an agent, over every store that keeps runs with leases: what
- * one process recorded, another one over the same storage finds.
+ * one process recorded, another one over the same storage finds. The same stores run what [UnknownWritesOnAStore] says of a
+ * write nobody knows the outcome of, an agent's included.
  */
-abstract class RecordedWritesOnAStore {
-    /** The storage of one test, new and empty; [process] opens it again, as another process does. */
-    protected abstract fun newStorage(clock: Clock): Storage
-
-    protected fun interface Storage {
-        fun process(): ExecutionStore
-    }
-
-    private val at: Instant = Instant.parse("2020-01-05T10:00:00Z")
-    private val clock = PinnedClock(at)
-    private val storage by lazy { newStorage(clock) }
-    private val system = CountingSystem()
-
+abstract class RecordedWritesOnAStore : UnknownWritesOnAStore() {
     private suspend fun refund(
         store: ExecutionStore = storage.process(),
         boundTo: String = "42: 1900 cents",
@@ -128,7 +115,11 @@ abstract class RecordedWritesOnAStore {
         val open = unknown()
         assertEquals("refund-42:refund@1", open.key)
         assertEquals(listOf<Any?>(UnknownWhy.NoCheck, at, null), listOf(open.why, open.since, open.leaseUntil))
-        assertEquals("It is not known whether this was done.", open.forTheModel)
+        assertEquals(
+            "It is not known whether this was done: it may have taken effect. Do not do it again. Say that it is not confirmed yet and " +
+                "has to be checked.",
+            open.forTheModel,
+        )
 
         clock.advance(Duration.ofHours(1))
         val made: suspend (String) -> String = { system.act(it, "receipt 8") }

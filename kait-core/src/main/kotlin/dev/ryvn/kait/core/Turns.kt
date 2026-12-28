@@ -16,6 +16,7 @@ import dev.ryvn.kait.Message
 import dev.ryvn.kait.PendingApproval
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StopRequest
 import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.Tool
@@ -25,6 +26,7 @@ import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.canonicalArgumentsHash
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -834,15 +836,20 @@ internal class TurnSession(
         }
         if (started == null) return failure
         unsettled = true
-        val conflict = stepConflict(
-            durable.runId, ExecutionConflictReason.StepOutcomeUnknown, started.step,
-            startedHere = durable.startedHere(started.step), leaseUntil = leaseEnd(started),
-        )
+        val conflict = openStepConflict(durable.runId, started, startedHere = durable.startedHere(started.step))
         return when {
             failure == null -> conflict
             isFatal(failure) -> failure.apply { addSuppressed(conflict) }
             else -> conflict.apply { addSuppressed(failure) }
         }
+    }
+
+    /** The steps of this turn that were started and have no end; empty when the store does not answer now. */
+    suspend fun openSteps(): List<StepRecord.Started> = try {
+        durable.mutex.withLock { durable.loadOrCreate() }.outcomeUnknown
+    } catch (e: Exception) {
+        currentCoroutineContext().ensureActive()
+        emptyList()
     }
 
     /**

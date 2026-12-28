@@ -372,7 +372,7 @@ private class UnmanagedToolPort(
     }
 
     private fun unknown(id: String, error: UnknownToolOutcomeException): ToolResult =
-        ToolResult(id, "Error: ${error.message}", isError = true).withOutcome(ToolCallOutcome.Unknown)
+        ToolResult(id, "Error: ${error.forTheModel}", isError = true).withOutcome(ToolCallOutcome.Unknown)
 }
 
 /** JVM errors no tool result can stand for; every other throwable becomes one, as in the managed port. */

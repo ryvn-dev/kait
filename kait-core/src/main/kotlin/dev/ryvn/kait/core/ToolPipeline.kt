@@ -256,7 +256,8 @@ internal class ToolPipeline<C>(
                     throw unknown?.takeUnless { isFatal(e) || (e is CancellationException && !cancelledInside(e)) } ?: e
                 }
                 val unknown = leftRunning(frame, layer, cause = null)?.takeIf { returned.outcome != ToolCallOutcome.Unknown }
-                settleToolResult(unknown?.let { returned.withText("Error: ${it.message}") } ?: returned, frame.executed.get(), tool.writes)
+                unknown?.let { logToolFailure(req.runId, tool.name, it) } // the model reads neither the key nor what to do
+                settleToolResult(unknown?.let { returned.withText("Error: ${it.forTheModel}") } ?: returned, frame.executed.get(), tool.writes)
                     .also { if (frame.executed.get() != null) frame.returned = it }
             }
         }
@@ -931,9 +932,9 @@ private inline fun failureOf(block: () -> Unit): Throwable? =
         e
     }
 
-/** What the model reads for [call], a write whose outcome is [unknown]. */
+/** What the model reads for [call], a write whose outcome is [unknown]: a sentence, and not what a developer has to do. */
 private fun unknownResult(call: ToolCall, unknown: UnknownToolOutcomeException): ToolResult =
-    ToolResult(call.id, "Error: ${unknown.message}", isError = true).withOutcome(ToolCallOutcome.Unknown)
+    ToolResult(call.id, "Error: ${unknown.forTheModel}", isError = true).withOutcome(ToolCallOutcome.Unknown)
 
 /** KAIT-E120 for a middleware that calls its handler, or whose handler reaches the tool, after the middleware ended. */
 private fun calledLate(toolName: String): KaitConfigurationException =

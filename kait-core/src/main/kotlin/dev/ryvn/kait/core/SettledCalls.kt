@@ -11,6 +11,8 @@ import dev.ryvn.kait.StoredRun
 import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolResult
+import dev.ryvn.kait.UnknownWhy
+import dev.ryvn.kait.WriteOutcome
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -51,12 +53,22 @@ internal class SettledCall(
     val ran: Boolean
         get() = outcome != ToolCallOutcome.Rejected && !(answered == AnsweredBy.Middleware && handler == HandlerEnd.NotCalled)
 
-    /** This call of run [runId] for whoever reads the run's calls, with the [childRunId] it handed its work to. */
-    fun told(runId: String, childRunId: String?): RunToolCall = RunToolCall(
+    /**
+     * This call of run [runId] for whoever reads the run's calls, with the [childRunId] it handed its work to and what the
+     * store holds of its start in [open], for a write left without an end.
+     */
+    fun told(runId: String, childRunId: String?, open: StepRecord.Started? = null): RunToolCall = RunToolCall(
         runId, turnStep(at.step, at.index), tool, writes, outcome,
         handlerCalled = handler != HandlerEnd.NotCalled && handler != HandlerEnd.StartMayStand,
     ).withToolCallId(callId).withIdempotencyKey(key).withChildRunId(childRunId)
         .withContent(end?.result?.content).withFullLength(end?.full?.length).withFullText(end?.full?.text)
+        .withUnknown(
+            if (childRunId != null || key == null) {
+                null
+            } else {
+                open?.unknownIn(runId) ?: WriteOutcome.Unknown(key, UnknownWhy.NoCheck, since = null, leaseUntil = null)
+            },
+        )
 
     /** This call, a write whose outcome was unknown, once its step says that it ended with [outcome] and returned [end]. */
     fun endedAs(outcome: ToolCallOutcome, end: ToolEnd?): SettledCall =
@@ -168,6 +180,10 @@ internal class RunCalls {
     @Volatile
     var allKnown: Boolean = false
 
+    /** The steps of the run found without an end when its turn stopped, for what [told] says of their start. */
+    @Volatile
+    var open: List<StepRecord.Started> = emptyList()
+
     /** Keeps [call], in place of what was known of the call at its place before. */
     fun settled(call: SettledCall) {
         settled[call.at] = call
@@ -193,7 +209,10 @@ internal class RunCalls {
 
     /** The calls of run [runId] that are over, in the order the model made them, for whoever reads its result or failure. */
     fun told(runId: String): List<RunToolCall> =
-        (noted + settled).values.sortedWith(compareBy({ it.at.step }, { it.at.index })).let { told(runId, it, children.values) }
+        (noted + settled).values.sortedWith(compareBy({ it.at.step }, { it.at.index })).let { told(runId, it, children.values, open) }
+
+    /** Whether a write that ended here has an outcome nobody knows. */
+    fun holdUnknown(): Boolean = (noted + settled).values.any { it.outcome == ToolCallOutcome.Unknown }
 
     /** Whether the model was sent a cut output of one of the calls that ended. */
     fun holdCut(): Boolean = settled.values.any { it.end?.full != null }
@@ -204,9 +223,21 @@ internal class RunCalls {
     fun children(): List<ChildCall> = children.values.sortedWith(compareBy({ it.at.step }, { it.at.index }))
 }
 
-/** The [calls] of run [runId] for whoever reads them, each with the one of its [children] that it handed its work to. */
-internal fun told(runId: String, calls: List<SettledCall>, children: Collection<ChildCall>): List<RunToolCall> =
-    calls.map { call -> call.told(runId, children.firstOrNull { it.at == call.at }?.runId) }
+/**
+ * The [calls] of run [runId] for whoever reads them, each with the one of its [children] that it handed its work to and the
+ * one of the [open] steps that is its own.
+ */
+internal fun told(
+    runId: String,
+    calls: List<SettledCall>,
+    children: Collection<ChildCall>,
+    open: List<StepRecord.Started> = emptyList(),
+): List<RunToolCall> = calls.map { call ->
+    call.told(
+        runId, children.firstOrNull { it.at == call.at }?.runId,
+        open.firstOrNull { it.step == turnStep(call.at.step, call.at.index) },
+    )
+}
 
 /**
  * The call [call] at [at] of run [parentId] that was handed to a child run, as it ended for its turn or stands: the child's

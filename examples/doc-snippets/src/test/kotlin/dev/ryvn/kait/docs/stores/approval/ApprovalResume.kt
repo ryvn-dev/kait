@@ -7,6 +7,7 @@ import dev.ryvn.kait.ApprovalCall
 import dev.ryvn.kait.ApprovalRecord
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.core.createAgent
@@ -37,6 +38,8 @@ fun issueRefund(refund: Refund, idempotencyKey: String): String {
 fun orderVersion(orderId: String): String = "order-$orderId@3"
 
 fun askApprover(approvalId: String) = println("approve $approvalId")
+
+fun askSomebodyToSettle(step: StepKey, key: String) = println("settle ${step.id}: look for $key")
 
 suspend fun refundAfterApproval(chatModel: ChatModel, dataSource: DataSource, session: Session): Agent<Session> {
     // region approval
@@ -85,11 +88,12 @@ suspend fun refundAfterApproval(chatModel: ChatModel, dataSource: DataSource, se
     }
     when (call) {
         is ApprovalCall.Waiting -> askApprover(call.approval.approvalId)
-        is ApprovalCall.Done -> when (call.result.outcome) {
-            ToolCallOutcome.Completed -> println(call.result.text)
-            ToolCallOutcome.Rejected, ToolCallOutcome.Failed -> println("not refunded: ${call.result.text}")
-            // Ask the other system by the idempotency key, then reconcile the step. Do not report "not refunded".
-            ToolCallOutcome.Unknown, ToolCallOutcome.Cancelled -> println("may be refunded: ${call.result.text}")
+        is ApprovalCall.Done ->
+            if (call.result.outcome == ToolCallOutcome.Completed) println(call.result.text) else println("not refunded: ${call.result.text}")
+        // The refund may have been made. Do not retry it: tell the person, and have somebody ask the other system by the key.
+        is ApprovalCall.Unknown -> {
+            println("We are checking whether your refund went through.")
+            askSomebodyToSettle(call.step, call.unknown.key)
         }
     }
     // endregion

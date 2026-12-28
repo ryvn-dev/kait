@@ -329,13 +329,13 @@ class ToolRetryAndRefusalTest {
     }
 
     @Test
-    fun `a keyed write that fails every attempt ends unknown with its key`() = runTest {
+    fun `a keyed write that fails every attempt under its key ends unknown`() = runTest {
         val keys = mutableListOf<String>()
         val agent = keyedWriteAgent(keys, failures = 3) { java.io.IOException("connection reset") }
         val finished = agent.stream("buy").toList().filterIsInstance<AgentEvent.ToolFinished>().single()
         assertEquals(List(3) { "order:req-7" }, keys)
         assertEquals(ToolCallOutcome.Unknown, finished.outcome)
-        assertTrue("KAIT-E123" in finished.result, finished.result)
+        assertEquals(TOLD_UNKNOWN, finished.result)
     }
 
     @Test

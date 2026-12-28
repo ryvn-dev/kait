@@ -182,6 +182,7 @@ abstract class StoredBytesContract {
             is Turn.Stopped -> "stopped, resumable ${value.request.resumable}"
             is ApprovalCall.Waiting -> "waits"
             is ApprovalCall.Done -> "done ${value.result.outcome} '${value.result.text}'"
+            is ApprovalCall.Unknown -> "unknown ${value.unknown}"
             is RecoveredTurn.Resumed -> "resumed: ${shown(value.turn)}"
             is RecoveredTurn.NeedsAPerson -> "needs a person for ${value.openWrites.map { it.toolName }}"
             is RecoveredTurn.Refused -> "refused: ${failure(value.error)}"

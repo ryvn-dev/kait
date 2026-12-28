@@ -172,8 +172,7 @@ class RetryCapAndUnmanagedPortTest {
             .call(ToolCall("call_book", "book", buildJsonObject { put("id", "7") }), step = 0, index = 0)
         assertTrue(result.isError)
         assertEquals(ToolCallOutcome.Unknown, result.outcome)
-        assertTrue("KAIT-E123" in result.text, result.text)
-        assertTrue("book-7" in result.text, result.text)
+        assertEquals(TOLD_UNKNOWN, result.text)
     }
 
     @Test

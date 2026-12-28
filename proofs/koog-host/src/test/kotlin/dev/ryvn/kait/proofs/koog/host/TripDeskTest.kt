@@ -132,7 +132,7 @@ class TripDeskTest {
         assertNotNull(cancelled)
         val unknown = interrupted.single()
         assertEquals(ToolCallOutcome.Unknown, unknown.outcome)
-        assertContains(unknown.text, "hold:ada:KL123")
+        assertContains(unknown.text, "It is not known whether this was done")
         assertTrue(executor.promptsFor(DESK_PROMPT_ID).isEmpty())
     }
 

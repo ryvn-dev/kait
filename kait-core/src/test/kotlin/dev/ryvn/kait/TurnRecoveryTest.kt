@@ -145,7 +145,7 @@ class TurnRecoveryTest {
         val write = StepKey("tool-call:0:0", 0)
 
         assertFailsWith<ProviderException> { agent().start("Book it", alice, "r1", owner = aliceOwner) }
-        assertTrue("KAIT-E123" in outputs.single(), outputs.toString())
+        assertEquals(listOf(TOLD_UNKNOWN), outputs)
         rotated = true
         clock.set(at("12:00"))
         val refused = assertFailsWith<ExecutionConflictException> { agent().resume("r1", alice, aliceOwner) }

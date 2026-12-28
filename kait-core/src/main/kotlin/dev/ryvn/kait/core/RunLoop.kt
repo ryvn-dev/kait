@@ -279,6 +279,11 @@ internal class RunLoop<C>(
             )
         }
 
+        /** Keeps for whoever reads the run's calls when each write of [turn] began whose outcome is not known. */
+        suspend fun noteOpen(turn: TurnSession) {
+            if (ends.holdUnknown()) ends.open = turn.openSteps()
+        }
+
         /** This result of the run with all that it counted and what became of its calls. */
         fun AgentResult.ofRun(): AgentResult = withMessages(messages.toList())
             .withUsage(usage())
@@ -373,6 +378,7 @@ internal class RunLoop<C>(
             if (request.resumable) {
                 turn.save(at, RunStatus.Waiting, seen)
                 turn.durable.recorder?.exit(turn.durable.version, null)
+                noteOpen(turn)
             } else {
                 try {
                     turnTools.closeChild(turn, at)
@@ -380,6 +386,7 @@ internal class RunLoop<C>(
                 } catch (e: ExecutionConflictException) {
                     val open = interrupted?.takeIf { it.isConflict(ExecutionConflictReason.StepOutcomeUnknown) } ?: e
                     if (open.isConflict(ExecutionConflictReason.StepOutcomeUnknown)) turn.save(at, RunStatus.Running, seen)
+                    noteOpen(turn)
                     throw open
                 }
                 despiteCancellation(cleanupTimeout) { finishTurn(turn, turn.durable.stopRefusal(), "", seen) }
@@ -770,6 +777,7 @@ internal class RunLoop<C>(
         // Checked before the answer is saved and any hook runs, so an open turn has neither to repeat.
         if (session != null && (failure == null || !(keepsTurn(failure) || storeFailures.caused(failure) || session.childOpen))) {
             failure = session.settledEnd(failure)
+            noteOpen(session)
         }
         val timedOut = if (failure is TimeoutCancellationException && !currentCoroutineContext().isActive) {
             currentCoroutineContext()[RunDeadline]?.timeout() ?: runTimeout?.takeIf { it.expired() }?.timeout()

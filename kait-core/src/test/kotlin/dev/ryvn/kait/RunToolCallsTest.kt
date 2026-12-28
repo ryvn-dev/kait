@@ -67,8 +67,8 @@ class RunToolCallsTest {
     private suspend fun answered(vararg replies: ModelResponse, use: List<AgentMiddleware<Customer>> = listOf(answering)): AgentResult =
         desk.agent(TurnScript(*replies).model(), null, booking = BookingTool.Plain, use = use).invoke("Go", alice)
 
-    /** What each call was, without what it returned, which `ToolContentRunTest` checks. */
-    private val List<RunToolCall>.facts: List<RunToolCall> get() = map { it.withContent(null) }
+    /** What each call was, without what it returned, which `ToolContentRunTest` checks, and what is not known of it, which `UnknownWritesOnAStore` checks. */
+    private val List<RunToolCall>.facts: List<RunToolCall> get() = map { it.withContent(null).withUnknown(null) }
 
     private fun read(run: String, at: String, id: String?, outcome: ToolCallOutcome = ToolCallOutcome.Completed, called: Boolean = true, tool: String = "search_hotels") =
         RunToolCall(run, StepKey("tool-call:$at", 0), tool, writes = false, outcome, called).withToolCallId(id)
@@ -372,7 +372,7 @@ class RunToolCallsTest {
 
         val open = assertFailsWith<ExecutionConflictException> { resume(desk.agent(script.model(), store)) }
 
-        assertEquals(write("r1", "0:1", "c2", "note:alice:one", ToolCallOutcome.Unknown), open.toolCalls.single { it.writes })
+        assertEquals(write("r1", "0:1", "c2", "note:alice:one", ToolCallOutcome.Unknown), open.toolCalls.facts.single { it.writes })
         assertTrue(open.allToolCallsRecorded)
     }
 

@@ -126,6 +126,7 @@ open class Desk(
             when (call) {
                 is ApprovalCall.Waiting -> put("approvalId", call.approval.approvalId)
                 is ApprovalCall.Done -> put("text", call.result.text)
+                else -> error("Run '$runId' did not end its note: $call")
             }
         }
     }

@@ -229,11 +229,12 @@ class ToolCallTimeoutTest {
         val output = onTestClock { payer(payments, ToolRetryPolicy.Never) { 1.seconds }.invoke("go") }.toolOutput()
         assertEquals(1, payments.keys.size)
         assertTrue(output.isError)
-        assertTrue("KAIT-E123" in output.text && "toolCallTimeout" in output.text && "paid late" !in output.text, output.text)
+        assertEquals(TOLD_UNKNOWN, output.text)
 
         val thrown = assertFailsWith<UnknownToolOutcomeException> {
             onTestClock { payer(Payments(), ToolRetryPolicy.Never, throwErrors = true) { 1.seconds }.invoke("go") }
         }
+        assertTrue("toolCallTimeout" in thrown.message!!, thrown.message)
         assertEquals("pay:a", thrown.intentId)
         assertEquals("KAIT-E113", assertIs<ToolTimeoutException>(thrown.cause).code)
     }
@@ -273,7 +274,7 @@ class ToolCallTimeoutTest {
             onTestClock { payer(payments, ToolRetryPolicy.Never, store, asked = asked) { 1.seconds }.start("go", "timed-write", owner = null) }
         }
         val output = asked.toolOutput(open)
-        assertTrue("KAIT-E123" in output.text, output.text)
+        assertEquals(TOLD_UNKNOWN, output.text)
         assertIs<StepRecord.Started>(store.loadRun("timed-write")!!.stepRecord(StepKey("tool-call:0:0", 0)))
         val events = store.runRecord("timed-write")["events"]!!.jsonArray.map { it.jsonObject }
         val failed = events.single { it["kind"]!!.jsonPrimitive.content == "attempt.failed" }
@@ -368,9 +369,11 @@ class ToolCallTimeoutTest {
         val store = InMemoryExecutionStore(clock = VirtualStoreClock(testScheduler, at("10:00")))
         val payments = Payments()
         val asked = calling("pay")
+        val reported = mutableListOf<String?>()
         val agent = createAgent {
             model = asked
             executionStore = store
+            onToolError = { _, error -> reported += error.message }
             timeout = null
             toolCallTimeout = 10.minutes + 30.seconds
             tools {
@@ -388,7 +391,9 @@ class ToolCallTimeoutTest {
         }
         val output = asked.toolOutput(assertFailsWith<ExecutionConflictException> { onTestClock { agent.start("go", "raced", owner = null) } })
         assertEquals(1, payments.keys.size)
-        assertTrue("lease" in output.text && "unknown" in output.text && "toolCallTimeout" !in output.text, output.text)
+        assertEquals(TOLD_UNKNOWN, output.text)
+        val said = reported.single()!!
+        assertTrue("lease" in said && "unknown" in said && "toolCallTimeout" !in said, said)
     }
 
     @Test

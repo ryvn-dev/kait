@@ -180,7 +180,7 @@ class ChildAgentFailureTest {
         assertEquals(setOf(ExecutionConflictReason.StepOutcomeUnknown), setOf(alone.reason, delegated.reason))
         assertEquals(List(3) { RunStatus.Running }, listOf("alone", "r1", child).map { store.loadRun(it)!!.run.status })
         val output = asked.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
-        assertTrue("KAIT-E123" in output.text, output.text)
+        assertEquals(TOLD_UNKNOWN, output.text)
 
         // The step's own lease has ended when the stock system reports that the reservation was made.
         clock.set(at("12:00"))

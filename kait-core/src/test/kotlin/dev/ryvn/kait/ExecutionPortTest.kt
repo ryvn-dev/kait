@@ -282,7 +282,7 @@ class ExecutionPortTest {
         assertTrue(crashed.isError)
         assertEquals(ToolCallOutcome.Unknown, crashed.outcome)
         assertEquals("call_c", crashed.toolCallId)
-        assertTrue("KAIT-E123" in crashed.text && "cancel-7" in crashed.text, crashed.text)
+        assertEquals(TOLD_UNKNOWN, crashed.text)
     }
 
     @Test

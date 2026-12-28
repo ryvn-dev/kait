@@ -57,10 +57,13 @@ public sealed interface WriteOutcome<out T> {
          * when the store cannot say.
          */
         public val since: Instant?,
-        /** Until when another worker holds this write at least; null when none does. A call after it finds out more. */
+        /**
+         * Until when, on the store's time, the worker that started this write may still be making it; null when no such time is
+         * known. That it was not done can be known only after it.
+         */
         public val leaseUntil: Instant?,
-        /** A sentence a model may read as the result of its call. It holds no key and no code. */
-        public val forTheModel: String,
+        /** A sentence a model may read as the result of its call, with what to do next. It holds no key and no code. */
+        public val forTheModel: String = UNKNOWN_FOR_THE_MODEL,
     ) : WriteOutcome<Nothing> {
         override fun equals(other: Any?): Boolean = other is Unknown && key == other.key && why == other.why &&
             since == other.since && leaseUntil == other.leaseUntil && forTheModel == other.forTheModel
@@ -71,10 +74,18 @@ public sealed interface WriteOutcome<out T> {
     }
 }
 
+/**
+ * What a model reads of a write whose outcome is not known, whatever ran it. Only the application can settle the write, so
+ * the sentence asks the model for what a model can do.
+ */
+internal const val UNKNOWN_FOR_THE_MODEL: String =
+    "It is not known whether this was done: it may have taken effect. Do not do it again. Say that it is not confirmed yet and " +
+        "has to be checked."
+
 /** Experimental: why it is not known whether a write took effect. */
 @ExperimentalKaitApi
 public sealed interface UnknownWhy {
-    /** The write gave no answer, and the call was given no way to ask the other system. */
+    /** The write gave no answer, and nothing here asked the other system. A store keeps no more than this of an earlier check. */
     @ExperimentalKaitApi
     public data object NoCheck : UnknownWhy
 
@@ -98,7 +109,7 @@ public sealed interface UnknownWhy {
         override fun toString(): String = "CheckFailed(message=$message)"
     }
 
-    /** Another call of the same write is at work now, so the other system was not asked. */
+    /** Another call may be making the write now, so the other system was not asked. */
     @ExperimentalKaitApi
     public data object StillRunning : UnknownWhy
 }

@@ -131,7 +131,7 @@ class UnknownWriteOutcomeTest {
             .filterIsInstance<AgentEvent.ToolFinished>().single()
         assertEquals(3, landed.get())
         assertEquals(ToolCallOutcome.Unknown, finished.outcome)
-        assertTrue("KAIT-E123" in finished.result, finished.result)
+        assertEquals(TOLD_UNKNOWN, finished.result)
     }
 
     @Test
@@ -178,7 +178,7 @@ class UnknownWriteOutcomeTest {
             val finished = retriedAgent(landed, second = refusal).stream("pay").toList()
                 .filterIsInstance<AgentEvent.ToolFinished>().single()
             assertEquals(ToolCallOutcome.Unknown, finished.outcome, finished.result)
-            assertTrue("KAIT-E123" in finished.result, finished.result)
+            assertEquals(TOLD_UNKNOWN, finished.result)
             assertEquals(2, landed.get(), "a refusal is not retried")
 
             val thrown = assertFailsWith<UnknownToolOutcomeException> {

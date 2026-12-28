@@ -392,11 +392,12 @@ internal class DurableRunState(
                 is StepRecord.Failed -> throw DurableStepFailedException(runId, key, recordedMessage(record.error))
                 is StepRecord.Started -> {
                     element.noteLeftStarted()
+                    val running = inFlight(key)
                     throw ExecutionConflictException(
-                        runId,
-                        if (inFlight(key)) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown,
+                        runId, if (running) ExecutionConflictReason.StepRunning else ExecutionConflictReason.StepOutcomeUnknown,
                         expectedVersion = version, actualVersion = stored.run.version, step = key, approvalId = null,
                         startedHere = startedHere(key), leaseUntil = leaseEnd(record),
+                        unknown = if (running) null else record.unknownIn(runId),
                     )
                 }
                 null -> if (onlyRead) {
