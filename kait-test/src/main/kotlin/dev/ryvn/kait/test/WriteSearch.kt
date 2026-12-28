@@ -19,7 +19,8 @@ internal class SearchReport(val failed: Boolean, val text: String, val histories
  * with two in an order that [seed] decides, until [budget] histories have run. So the first counterexample has the fewest
  * faults there are, and the same arguments give the same search. Where delays really wait it starts no more pairs after
  * [realTimeLimit], which its report says. With [alone] the histories of [replay] came from [REPLAY_VARIABLE]: only they
- * run, and the first line of the report says that nothing was searched.
+ * run, and the first line of the report says that nothing was searched. The histories kept in [folder] run before those of
+ * [replay], unless [alone], and a counterexample is kept there.
  */
 internal class WriteSearch<A>(
     private val plan: WritePlan<A>,
@@ -28,7 +29,9 @@ internal class WriteSearch<A>(
     private val seed: Long,
     private val realTimeLimit: Duration = 60.seconds,
     private val alone: Boolean = false,
+    private val folder: KeptFolder? = null,
 ) {
+    private val kept: List<KeptHistory> = if (alone) emptyList() else folder?.histories().orEmpty().distinctBy { it.replay }
     private val budget = if (alone) 0 else budget
 
     /** Why only the histories of [replay] run; null when there is a search. */
@@ -53,8 +56,9 @@ internal class WriteSearch<A>(
     private var lifetimeUnsaid: String? = null
 
     suspend fun run(): SearchReport {
+        val keptFaults = kept.map(::faultsOf)
         val planned = replay.map { PlannedFault.parseAll(it) }
-        if (budget == 0 && planned.isEmpty()) return unusable("budget is 0 and replay is empty, so there is nothing to run. Leave budget out.")
+        if (budget == 0 && planned.isEmpty() && kept.isEmpty()) return unusable("budget is 0 and replay is empty, so there is nothing to run. Leave budget out.")
         virtualTime = delaysAreSkipped()
 
         val clean = history(emptyList(), null)
@@ -65,12 +69,21 @@ internal class WriteSearch<A>(
         val again = history(emptyList(), clean)
         if (again.events != clean.events) return unusable(notTheSame(clean, again))
 
+        for ((faults, one) in keptFaults.zip(kept)) {
+            val result = history(faults, clean)
+            if (leavesLifetimeOpen(result)) continue
+            result.misuse?.let { return unusable(it) }
+            if (faults.first() !in result.fired) return unusable(cannotBegin(one, faults, clean))
+            if (result.broken != null) return counterexample(listOf(result), "It was played first, as every kept history is; nothing else was searched.")
+            replayed += result
+            faults.filter { it !in result.fired }.forEach { notReached += "$it of \"${one.replay}\"" }
+        }
         for ((faults, text) in planned.zip(replay)) {
             val result = history(faults, clean)
             if (leavesLifetimeOpen(result)) continue
             result.misuse?.let { return unusable(it) }
             if (faults.first() !in result.fired) {
-                val without = "the scenario has no ${faults.first().event}#${faults.first().nth}. It has ${clean.events.joinToString()}."
+                val without = without(faults, clean)
                 return unusable(
                     if (alone) {
                         "$REPLAY_VARIABLE names \"$text\", and $without If the report of another test named it, run only that test. If " +
@@ -170,6 +183,20 @@ internal class WriteSearch<A>(
 
     // ---- What cannot be searched ----
 
+    private fun faultsOf(one: KeptHistory): List<PlannedFault> = try {
+        PlannedFault.parseAll(one.replay)
+    } catch (unread: IllegalArgumentException) {
+        throw folder!!.notPlayed(one.file, unread.message.orEmpty().trimEnd('.'), unread)
+    }
+
+    private fun without(faults: List<PlannedFault>, clean: HistoryResult): String =
+        "the scenario has no ${faults.first().event}#${faults.first().nth}. It has ${clean.events.joinToString()}."
+
+    private fun cannotBegin(one: KeptHistory, faults: List<PlannedFault>, clean: HistoryResult): String =
+        "the kept history ${one.file} can no longer begin. It is \"${one.replay}\", and ${without(faults, clean)} If the application or the " +
+            "scenario changed on purpose, so that this cannot happen any more, delete the file; the review sees that. If not, look for what " +
+            "took the event away. If another test keeps its files in ${folder!!.dir}, pass a folder of its own to each."
+
     private fun unusableScenario(clean: HistoryResult): String? = when {
         clean.events.none { event -> StorePoint.entries.any { event.startsWith("${it.name}#") } } ->
             "the application stored nothing, so there is no point to stop at. Give its agent the store of the app block, " +
@@ -205,24 +232,32 @@ internal class WriteSearch<A>(
         val byRule = found.groupBy { it.broken!!.rule }.values.map { same -> same.minBy { it.broken!!.after } }
         val shortest = byRule.minWith(compareBy({ it.broken!!.rank }, { it.broken!!.after }))
         val broken = shortest.broken!!
+        val steps = historyLines(shortest, shortest.steps.take(broken.after))
+        val where = if (shortest.faults.isEmpty()) null else folder?.keep(broken.rule, id(shortest), steps)
         val text = buildString {
             // Whatever shows one line of a failure, such as a list of failed tests, shows this one.
             appendLine(
                 "${first}verifyWrites found a counterexample. Broken rule: ${broken.rule}. " +
                     "This is ${if (broken.rule in WriteRules.all) "a rule of Kait" else "your rule"}. " +
-                    if (shortest.faults.isEmpty()) "It breaks without a fault." else "Replay it with replay = listOf(\"${id(shortest)}\")",
+                    when {
+                        shortest.faults.isEmpty() -> "It breaks without a fault."
+                        where?.file != null -> "Its history is in ${where.file}"
+                        else -> "Replay it with replay = listOf(\"${id(shortest)}\")"
+                    },
             )
             appendLine("Found: ${broken.found.trimEnd('.')}.")
             appendLine("What to do: ${broken.advice}")
+            folder?.changedSettings(cleanConfigurations?.documents)?.forEach { appendLine(it) }
             if (shortest.faults.isNotEmpty()) {
                 appendLine(
-                    "Add  replay = listOf(\"${id(shortest)}\")  to verifyWrites(...) and leave it there: it runs first, and the search goes on after it.",
+                    where?.says
+                        ?: "Add  replay = listOf(\"${id(shortest)}\")  to verifyWrites(...) and leave it there: it runs first, and the search goes on after it.",
                 )
                 appendLine("To run it alone, change no code: $REPLAY_VARIABLE=\"${id(shortest)}\" ./gradlew test --rerun --tests \"<this test>\"")
             } else {
                 appendLine("It needs no fault: every run of the scenario breaks this rule.")
             }
-            appendHistory(shortest, shortest.steps.take(broken.after))
+            steps.forEach { appendLine(it) }
             val others = byRule.filter { it !== shortest }
             if (others.isNotEmpty()) {
                 appendLine("Also broken, each with its shortest history:")
@@ -240,11 +275,15 @@ internal class WriteSearch<A>(
             appendLine(played(clean, singles))
             established(clean).forEach { appendLine(it) }
             if (nothing != null) {
-                appendLine("verifyWrites: no counterexample in the ${replay.size} replayed ${if (replay.size == 1) "history" else "histories"}. Nothing was searched ($nothing).")
-                for (history in replayed) appendHistory(history, history.steps)
+                val count = kept.size + replay.size
+                appendLine("verifyWrites: no counterexample in the $count replayed ${if (count == 1) "history" else "histories"}. Nothing was searched ($nothing).")
+                for (history in replayed) historyLines(history, history.steps).forEach { appendLine(it) }
             } else {
-                appendLine("verifyWrites: no counterexample found in ${1 + replay.size + singles + pairs} histories of these kinds:")
-                appendLine("  1 without a fault" + if (replay.isEmpty()) "" else ", ${replay.size} replayed")
+                appendLine("verifyWrites: no counterexample found in ${1 + kept.size + replay.size + singles + pairs} histories of these kinds:")
+                appendLine(
+                    "  1 without a fault" + (if (kept.isEmpty()) "" else ", ${kept.size} kept in ${folder!!.historiesDir}") +
+                        if (replay.isEmpty()) "" else ", ${replay.size} replayed",
+                )
                 appendLine("  $singles of $allSingles with one fault")
                 appendLine("  $pairs of $allPairs with two faults, seed $seed")
                 appendLine("Faults in them:")
@@ -272,7 +311,8 @@ internal class WriteSearch<A>(
         val rules = if (nothing != null) emptyList() else WriteRules.all.filter { it != WriteRules.EVERY_CALL_ENDS || FaultKind.Hang in kinds } + plan.invariants.map { it.rule }
         val covered = Searched(
             clean.configurations?.documents, clean.configurations?.unread, rules.distinct(), kinds.keys.sorted().map { it.id },
-            1 + replay.size + singles + pairs, seed, notSearched((allSingles - singles) to (allPairs - pairs)), nothing,
+            1 + kept.size + replay.size + singles + pairs, seed, notSearched((allSingles - singles) to (allPairs - pairs)), nothing,
+            except = mapOf(WriteRules.NOT_UNDER_TWO_KEYS to plan.repeatable), cut = endedEarly,
         )
         return SearchReport(false, text, histories, covered)
     }
@@ -280,7 +320,10 @@ internal class WriteSearch<A>(
     /** The first line of a pass: what was played, and which search answers the question it leaves open. */
     private fun played(clean: HistoryResult, singles: Int): String {
         if (alone) return "${first}Only these ran: ${replay.joinToString()}. To search, run the test without it, in Gradle with --rerun."
-        if (nothing != null) return "Only the histories of replay were played, and nothing was searched ($nothing)."
+        if (nothing != null) {
+            val which = listOfNotNull("the kept histories".takeIf { kept.isNotEmpty() }, "the histories of replay".takeIf { replay.isNotEmpty() })
+            return "Only ${which.joinToString(" and ")} were played, and nothing was searched ($nothing)."
+        }
         if (clean.toolWrites == 0) return "The calls of the scenario were made in its order, and no tool call of a model stored a write. $OTHER_ORDERS"
         val ran = clean.candidates.take(singles).mapNotNull { clean.secondAsks[it.fault] }.toSet().size
         val twice = when (ran) {
@@ -292,10 +335,9 @@ internal class WriteSearch<A>(
         return "The model asked as your script says, and $twice$why. $OTHER_ORDERS"
     }
 
-    private fun StringBuilder.appendHistory(result: HistoryResult, steps: List<String>) {
-        appendLine("The history${if (result.faults.isEmpty()) "" else ", ${id(result)}"}:")
-        steps.forEachIndexed { index, step -> appendLine("  ${index + 1}. ${step.removeSuffix("...")}${if (step.endsWith("...")) "..." else "."}") }
-    }
+    private fun historyLines(result: HistoryResult, steps: List<String>): List<String> =
+        listOf("The history${if (result.faults.isEmpty()) "" else ", ${id(result)}"}:") +
+            steps.mapIndexed { index, step -> "  ${index + 1}. ${step.removeSuffix("...")}${if (step.endsWith("...")) "..." else "."}" }
 
     private fun id(result: HistoryResult): String = if (result.faults.isEmpty()) "no fault" else result.faults.joinToString(" + ")
 

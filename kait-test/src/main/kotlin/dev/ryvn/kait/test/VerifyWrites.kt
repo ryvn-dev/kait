@@ -54,8 +54,9 @@ import kotlin.time.Duration
  * Without a counterexample it prints what was played, in the first line, and how many histories of which kinds ran.
  * Both name what was not searched: a pass is no evidence about that.
  *
- * [replay] takes histories from such a report, `replay = listOf("late@act#1")`, and runs them before the search, which goes
- * on after them: a found fault stays a test in one line. A replayed history that cannot begin any more fails the test.
+ * With `keep(dir)` in [scenario] a found history is written to a file, and every run plays the files before it searches;
+ * see [WriteScenario.keep]. [replay] takes histories from a report, `replay = listOf("late@act#1")`, and runs them before the
+ * search, which goes on after them. A kept or replayed history that cannot begin any more fails the test.
  *
  * To run one alone, change no code: set the environment variable `KAIT_VERIFY_REPLAY` to it, or to several with commas
  * between them, for one run of the test. Then only these run, whatever [replay] and [budget] say, what happened in them is
@@ -87,8 +88,8 @@ public suspend fun <A> verifyWrites(
 }
 
 /**
- * [verifyWrites] with [mode] and [replayVariable] in place of what the environment variables say, when given, and [print]
- * in place of the standard output.
+ * [verifyWrites] with [mode], [replayVariable] and [keeping] in place of what the environment variables say, when given, and
+ * [print] in place of the standard output.
  */
 @OptIn(ExperimentalKaitApi::class)
 internal suspend fun <A> verifyWritesIn(
@@ -101,6 +102,7 @@ internal suspend fun <A> verifyWritesIn(
     seed: Long = 0,
     print: (String) -> Unit = ::println,
     replayVariable: String? = System.getenv(REPLAY_VARIABLE),
+    keeping: Keeping = Keeping.here(),
     scenario: WriteScenario<A>.() -> Unit,
 ) {
     require(keyLifetime == null || keyLifetime.isPositive()) {
@@ -110,10 +112,13 @@ internal suspend fun <A> verifyWritesIn(
     require(budget >= 0) { "budget is $budget. Pass how many histories to run at most; 0 runs only those of replay." }
     val plan = WriteScenario<A>().apply(scenario).plan(createStore, app, keyLifetime)
     val alone = historiesIn(replayVariable)
-    val report = WriteSearch(plan, alone ?: replay, budget, seed, alone = alone != null).run()
+    val folder = plan.keep?.let { KeptFolder(it, VERIFY_WRITES, keeping) }
+    folder?.usedBy(plan.inShort)
+    val report = WriteSearch(plan, alone ?: replay, budget, seed, alone = alone != null, folder = folder).run()
     if (report.failed) throw AssertionError(report.text)
     print(report.text)
     plan.baseline?.let { print(checkBaseline(it, mode ?: baselineMode(System.getenv(BASELINE_VARIABLE)), report.searched!!)) }
+    folder?.let { print(it.check(report.searched!!)) }
 }
 
 /** The scenario of [verifyWrites]: what callers do, what the application does when it comes up, and rules of your own. */
@@ -124,6 +129,7 @@ public class WriteScenario<A> internal constructor() {
     private var recover: WritePlan.Call<A>? = null
     private val repeatable = mutableSetOf<String>()
     private var baseline: Path? = null
+    private var keep: Path? = null
 
     /**
      * One thing a caller, or an approver, asks of the application, such as an HTTP request. Calls are made in order. One
@@ -178,6 +184,30 @@ public class WriteScenario<A> internal constructor() {
     }
 
     /**
+     * Keeps what this test finds, and what the application promises, as text files in the folder [dir], such as
+     * `Path.of("src/test/resources/kait/payouts")`. Commit the folder, and give each test one of its own. A relative path is
+     * taken from the directory the test runs in, with Gradle the project's.
+     *
+     * **Histories.** A history that breaks a rule is written to `histories`, a file for each. Every run plays these first
+     * and searches after them, so a repaired fault stays a test. One that cannot begin any more fails the test and names
+     * the event it misses.
+     *
+     * **Promises.** `promises.txt` has a line for each setting of the agent, such as an approval or a limit, and for each
+     * rule and fault that was searched. The first search without a counterexample writes it. From then on the test fails
+     * when a setting changed or something is no longer searched, and says in words what, in which line, and whether the
+     * promise got looser. It never changes a line by itself. To accept a change, run the test once with the environment
+     * variable `KAIT_VERIFY_ACCEPT`: for a looser promise its value is the reason, which the file keeps for the review.
+     *
+     * Where the environment variable `CI` is set nothing is written: a found history is printed, and a missing
+     * `promises.txt`, or a run that searched nothing, fails the test. A file that cannot be read, and a folder that two
+     * tests use, throw KaitConfigurationException KAIT-E258. The code of a handler, a rule or a key function is in no file.
+     */
+    public fun keep(dir: Path) {
+        require(keep == null) { "keep(...) is there twice. Keep the files of one verifyWrites call in one folder." }
+        keep = dir
+    }
+
+    /**
      * Keeps what this search covers in the file [file], such as `Path.of("kait-verify.json")`, for a later run to compare
      * with: the configuration that the runs of the scenario recorded, the rules that were searched with their faults, and
      * what was not searched. Commit the file. A relative path is taken from the directory the test runs in.
@@ -193,6 +223,7 @@ public class WriteScenario<A> internal constructor() {
      * not in it, so a change there passes. A file of a newer version than this library reads, or one that is no baseline,
      * throws KaitConfigurationException KAIT-E256 and is left as it is.
      */
+    @Deprecated("Use keep(dir). It also keeps the histories that were found, says which promise got looser, and asks for a reason then.")
     public fun baseline(file: Path) {
         require(baseline == null) { "baseline(...) is there twice. Keep one file for one verifyWrites call." }
         baseline = file
@@ -206,7 +237,7 @@ public class WriteScenario<A> internal constructor() {
         require(calls.isNotEmpty()) {
             "verifyWrites got no call. Say what a caller does: verifyWrites(...) { call(\"request\") { it.request(\"p1\") } }."
         }
-        return WritePlan(createStore, app, keyLifetime, calls.toList(), recover, invariants.toList(), repeatable.toSet(), baseline)
+        return WritePlan(createStore, app, keyLifetime, calls.toList(), recover, invariants.toList(), repeatable.toSet(), baseline, keep)
     }
 
     private companion object {

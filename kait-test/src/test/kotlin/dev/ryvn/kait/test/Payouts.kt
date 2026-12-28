@@ -41,6 +41,8 @@ internal open class Payouts(
     private val description: String = "Pays a payout",
     private val first: AgentBuilder<Unit>.() -> Unit = {},
     private val last: AgentBuilder<Unit>.() -> Unit = {},
+    /** Whether a person has to approve a payment. */
+    approved: Boolean = true,
 ) {
     private val owner = TurnOwner(principal = "shop", tenant = "acme")
 
@@ -54,7 +56,7 @@ internal open class Payouts(
                 description,
                 allow = { _, _ -> ToolDecision.Allow },
                 idempotencyKey = { payout, _ -> "pay-${payout.id}" },
-                approval = requireApproval(
+                approval = if (!approved) null else requireApproval(
                     principal = { _, _ -> "shop" },
                     tenant = { _, _ -> "acme" },
                     domainVersion = { _, _ -> "1" },

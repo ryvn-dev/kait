@@ -1,4 +1,5 @@
 @file:OptIn(ExperimentalKaitApi::class)
+@file:Suppress("DEPRECATION") // baseline still works
 
 package dev.ryvn.kait.test
 

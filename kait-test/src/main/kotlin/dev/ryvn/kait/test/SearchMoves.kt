@@ -7,6 +7,7 @@ import dev.ryvn.kait.ToolCallOutcome
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import java.nio.file.Path
 import java.time.Clock
 import kotlin.time.Duration
 
@@ -70,7 +71,8 @@ import kotlin.time.Duration
  * and nothing else: it fails with the same steps while the rule is broken and passes once it holds, so the sequence stays
  * as a test. The moves are spelled out, a call with its values, so that a sequence means the same after the tools or the
  * seeds change; one that names a tool the application no longer offers, or values the seeds no longer give, fails and
- * says which move does not fit.
+ * says which move does not fit. With `keep(dir)` in [scenario] the search writes a found sequence to a file, plays the files
+ * first in every run and goes on searching; see [MoveScenario.keep].
  *
  * **Time.** The clock stands still until the move [MoveEvent.TimePasses], which sets it to just after the nearest bound
  * the search has a value for: the lease of a write that was left started, the expiry of an approval that waits, and with
@@ -104,12 +106,15 @@ public suspend fun <A> searchMoves(
     withoutTools: Set<String> = emptySet(),
     scenario: MoveScenario<A>.() -> Unit,
 ) {
-    val report = searchMovesIn(createStore, app, seeds, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, keyLifetime, mayDoNothing, withoutTools, scenario)
+    val report = searchMovesIn(createStore, app, seeds, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, keyLifetime, mayDoNothing, withoutTools, scenario = scenario)
     if (report.failed) throw AssertionError(report.text)
     println(report.text)
 }
 
-/** [searchMoves] returning its report instead of throwing or printing it. */
+/**
+ * [searchMoves] returning its report instead of throwing or printing it, with [keeping] in place of what the environment
+ * says about kept files. Changed promises are thrown all the same.
+ */
 @OptIn(ExperimentalKaitApi::class)
 internal suspend fun <A> searchMovesIn(
     createStore: suspend (clock: Clock) -> ExecutionStore,
@@ -125,6 +130,7 @@ internal suspend fun <A> searchMovesIn(
     keyLifetime: Duration? = null,
     mayDoNothing: Boolean = false,
     withoutTools: Set<String> = emptySet(),
+    keeping: Keeping = Keeping.here(),
     scenario: MoveScenario<A>.() -> Unit,
 ): MoveReport {
     require(depth >= 1) { "depth is $depth. Pass how many moves a sequence has at most, such as 4." }
@@ -137,7 +143,11 @@ internal suspend fun <A> searchMovesIn(
             "Duration.INFINITE when it keeps a key for ever, or leave it out."
     }
     val plan = MoveScenario<A>().apply(scenario).plan(createStore, app, seeds)
-    return MoveSearch(plan, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, keyLifetime, mayDoNothing, withoutTools).run()
+    val folder = plan.keep?.let { KeptFolder(it, SEARCH_MOVES, keeping) }
+    folder?.usedBy(plan.inShort)
+    val report = MoveSearch(plan, depth, budget, paths, valuesPerTool, twoCallReplies, seed, replay, keyLifetime, mayDoNothing, withoutTools, folder).run()
+    if (report.failed || folder == null) return report
+    return MoveReport("${report.text}\n${folder.check(report.searched!!)}", report.found, report.played, report.alphabet, failed = false, report.searched)
 }
 
 /** What [searchMoves] builds an application from; made anew for every sequence, and again after a restart. */
@@ -250,6 +260,7 @@ public class MoveScenario<A> internal constructor() {
     private var approve: (suspend MoveProcess.(A) -> Any?)? = null
     private var reject: (suspend MoveProcess.(A, String) -> Any?)? = null
     private val rules = mutableListOf<MovePlan.Rule<A>>()
+    private var keep: Path? = null
 
     /**
      * What a caller asks of the application, such as an HTTP request. [n] is the number of the request, from 1: pass it on
@@ -284,6 +295,22 @@ public class MoveScenario<A> internal constructor() {
         rules += MovePlan.Rule(says, without, holds)
     }
 
+    /**
+     * Keeps the sequences this test finds, and what the application promises, as text files in the folder [dir], such as
+     * `Path.of("src/test/resources/kait/refund-moves")`. Commit the folder, and give each test one of its own.
+     *
+     * It does what [WriteScenario.keep] does for [verifyWrites]. A sequence that breaks a rule is written to a file in
+     * `histories`. Every run plays these first and searches after them, and one of which no move fits or can happen fails
+     * the test. `promises.txt` has the settings of the agent, the rules with the events each is `without`, and the events
+     * that were tried. A changed setting, or something that is no longer searched, fails the test until a run with the
+     * environment variable `KAIT_VERIFY_ACCEPT` accepts it, for a looser promise with the reason. How long the sequences
+     * are, the seeds and `withoutTools` are in no file. Where `CI` is set nothing is written.
+     */
+    public fun keep(dir: Path) {
+        require(keep == null) { "keep(...) is there twice. Keep the files of one searchMoves call in one folder." }
+        keep = dir
+    }
+
     internal fun plan(createStore: suspend (Clock) -> ExecutionStore, app: suspend MoveProcess.() -> A, seeds: Map<String, List<Any>>): MovePlan<A> {
         val request = requireNotNull(request) {
             "searchMoves got no request. Say what a caller does: searchMoves(...) { request { app, n -> app.ask(\"request-\$n\", \"...\") } }."
@@ -291,7 +318,7 @@ public class MoveScenario<A> internal constructor() {
         require(rules.isNotEmpty()) {
             "searchMoves got no rule. Say what must hold: rule(\"an order gets at most 100 back\") { held.sumOf { it.int(\"amount\") } <= 100 }."
         }
-        return MovePlan(createStore, app, seeds, request, approve, reject, rules.toList())
+        return MovePlan(createStore, app, seeds, request, approve, reject, rules.toList(), keep)
     }
 }
 
@@ -305,7 +332,11 @@ internal class MovePlan<A>(
     val approve: (suspend MoveProcess.(A) -> Any?)?,
     val reject: (suspend MoveProcess.(A, String) -> Any?)?,
     val rules: List<Rule<A>>,
+    val keep: Path? = null,
 ) {
+    /** What the test says that it checks, to tell it from another test. */
+    val inShort: String get() = "$SEARCH_MOVES with ${rules.joinToString { "rule(\"${it.says}\")" }}"
+
     class Rule<A>(val says: String, val without: Set<MoveEvent>, val holds: suspend MoveOutcome<A>.() -> Boolean)
 }
 
@@ -315,5 +346,8 @@ internal class MovePlan<A>(
  */
 internal class FoundPath(val rule: String, val moves: List<String>, val length: Int, val steps: List<String>, val replay: String)
 
-/** What a search over moves came to: [text] is the report, [found] the sequences that broke a rule, shortest first. */
-internal class MoveReport(val text: String, val found: List<FoundPath>, val played: Int, val alphabet: Int, val failed: Boolean)
+/**
+ * What a search over moves came to: [text] is the report, [found] the sequences that broke a rule, shortest first, and
+ * [searched] what a search that found none covered.
+ */
+internal class MoveReport(val text: String, val found: List<FoundPath>, val played: Int, val alphabet: Int, val failed: Boolean, val searched: Searched? = null)

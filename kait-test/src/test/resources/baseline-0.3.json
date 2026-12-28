@@ -1,0 +1,332 @@
+{
+    "kaitBaseline": 1,
+    "configuration": {
+        "schemaVersion": 2,
+        "kind": "kait.agent-manifest",
+        "model": {
+            "providerKind": "fake",
+            "name": null
+        },
+        "tools": [
+            {
+                "name": "pay",
+                "description": "Pays a payout",
+                "writes": true,
+                "parallel": false,
+                "allow": true,
+                "idempotencyKey": true,
+                "retryMaxAttempts": 1,
+                "approval": {
+                    "conditional": false,
+                    "counts": "call",
+                    "editable": false,
+                    "approverRule": true
+                },
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "id": {
+                            "type": "string"
+                        }
+                    },
+                    "required": [
+                        "id"
+                    ],
+                    "additionalProperties": false
+                },
+                "origin": "kait"
+            }
+        ],
+        "middleware": [
+            {
+                "name": "RetryMiddleware",
+                "origin": "kait"
+            }
+        ],
+        "restrictions": [],
+        "limits": {
+            "maxSteps": 8,
+            "maxParallelTools": 8,
+            "timeoutSeconds": 120,
+            "maxProviderAttempts": 64,
+            "structuredRepairAttempts": 1,
+            "cleanupTimeoutSeconds": 10,
+            "throwOnToolError": false,
+            "retries": 3,
+            "modelCallTimeoutSeconds": null,
+            "toolCallTimeoutSeconds": null,
+            "maxToolOutputChars": 80000,
+            "declared": [
+                {
+                    "name": "maxSteps",
+                    "scope": "turn",
+                    "max": 8
+                },
+                {
+                    "name": "maxParallelTools",
+                    "scope": "reply",
+                    "max": 8
+                },
+                {
+                    "name": "timeoutSeconds",
+                    "scope": "invocation",
+                    "max": 120
+                },
+                {
+                    "name": "maxProviderAttempts",
+                    "scope": "turn",
+                    "max": 64
+                },
+                {
+                    "name": "structuredRepairAttempts",
+                    "scope": "invocation",
+                    "max": 1
+                },
+                {
+                    "name": "maxReasks",
+                    "scope": "turn",
+                    "max": 2
+                },
+                {
+                    "name": "cleanupTimeoutSeconds",
+                    "scope": "invocation",
+                    "max": 10
+                },
+                {
+                    "name": "retries",
+                    "scope": "call",
+                    "max": 3
+                },
+                {
+                    "name": "maxToolOutputChars",
+                    "scope": "call",
+                    "max": 80000
+                }
+            ]
+        },
+        "stores": {
+            "execution": "InMemoryExecutionStore",
+            "leases": true,
+            "records": true,
+            "files": null,
+            "conversation": null,
+            "conversationVersions": null
+        },
+        "kaitVersion": "0.3.0-alpha.1",
+        "notEstablished": [
+            {
+                "id": "write-end-needs-a-person",
+                "where": [
+                    "pay"
+                ],
+                "class": "cannotBeVerified",
+                "says": "When one of these writes is cut off, nothing here can tell whether it took effect. It stays recorded as started and is not made again until your code records how it ended, with reconcileCompleted or reconcileFailed.",
+                "faults": [
+                    "lost",
+                    "late",
+                    "stop-in-flight"
+                ]
+            },
+            {
+                "id": "key-lifetime",
+                "where": [
+                    "pay"
+                ],
+                "class": "cannotBeVerified",
+                "says": "A repeat of these writes has no second effect only while the outside system remembers the idempotency key. How long it does is not declared here; after that time the same key takes effect again.",
+                "faults": [
+                    "key-over",
+                    "again-later"
+                ]
+            },
+            {
+                "id": "recorded-results-are-readable",
+                "where": [
+                    "pay"
+                ],
+                "class": "takenOver",
+                "says": "The results of approved calls stay in the execution store. A call for another principal does not get them, but loadRun and the tables of the store give them to any code that reads there: your application decides which code may.",
+                "faults": []
+            },
+            {
+                "id": "outside-the-agent",
+                "where": [],
+                "class": "lost",
+                "says": "A call that goes around the agent has none of its restrictions, middleware, limits, steps, records and approvals, and no manifest shows it: Tool.admit with Admitted.execute, List<Tool>.asUnmanagedPort, ChatModel.asUnmanagedPort, ManagedTool.call of a tool without a key, which makes a new key each time, and Server.kaitTools, where the caller chooses the key.",
+                "faults": []
+            }
+        ]
+    },
+    "searched": [
+        {
+            "rule": "One idempotency key takes effect once",
+            "faults": [
+                "stop-before",
+                "stop-after",
+                "store-down",
+                "lost",
+                "unsent",
+                "late",
+                "hang",
+                "stop-in-flight",
+                "lease-over",
+                "approval-over",
+                "key-over",
+                "again",
+                "again-later"
+            ],
+            "histories": 41,
+            "seed": 0
+        },
+        {
+            "rule": "The same business write is not made under two keys",
+            "faults": [
+                "stop-before",
+                "stop-after",
+                "store-down",
+                "lost",
+                "unsent",
+                "late",
+                "hang",
+                "stop-in-flight",
+                "lease-over",
+                "approval-over",
+                "key-over",
+                "again",
+                "again-later"
+            ],
+            "histories": 41,
+            "seed": 0
+        },
+        {
+            "rule": "A write stored as failed took no effect",
+            "faults": [
+                "stop-before",
+                "stop-after",
+                "store-down",
+                "lost",
+                "unsent",
+                "late",
+                "hang",
+                "stop-in-flight",
+                "lease-over",
+                "approval-over",
+                "key-over",
+                "again",
+                "again-later"
+            ],
+            "histories": 41,
+            "seed": 0
+        },
+        {
+            "rule": "A write stored as completed took effect",
+            "faults": [
+                "stop-before",
+                "stop-after",
+                "store-down",
+                "lost",
+                "unsent",
+                "late",
+                "hang",
+                "stop-in-flight",
+                "lease-over",
+                "approval-over",
+                "key-over",
+                "again",
+                "again-later"
+            ],
+            "histories": 41,
+            "seed": 0
+        },
+        {
+            "rule": "A started write ends as completed or failed, or is reported as unknown",
+            "faults": [
+                "stop-before",
+                "stop-after",
+                "store-down",
+                "lost",
+                "unsent",
+                "late",
+                "hang",
+                "stop-in-flight",
+                "lease-over",
+                "approval-over",
+                "key-over",
+                "again",
+                "again-later"
+            ],
+            "histories": 41,
+            "seed": 0
+        },
+        {
+            "rule": "A call is answered as done only when the end of its write is stored",
+            "faults": [
+                "stop-before",
+                "stop-after",
+                "store-down",
+                "lost",
+                "unsent",
+                "late",
+                "hang",
+                "stop-in-flight",
+                "lease-over",
+                "approval-over",
+                "key-over",
+                "again",
+                "again-later"
+            ],
+            "histories": 41,
+            "seed": 0
+        },
+        {
+            "rule": "A turn is returned as completed only when its run is stored as finished",
+            "faults": [
+                "stop-before",
+                "stop-after",
+                "store-down",
+                "lost",
+                "unsent",
+                "late",
+                "hang",
+                "stop-in-flight",
+                "lease-over",
+                "approval-over",
+                "key-over",
+                "again",
+                "again-later"
+            ],
+            "histories": 41,
+            "seed": 0
+        },
+        {
+            "rule": "Every call ends",
+            "faults": [
+                "stop-before",
+                "stop-after",
+                "store-down",
+                "lost",
+                "unsent",
+                "late",
+                "hang",
+                "stop-in-flight",
+                "lease-over",
+                "approval-over",
+                "key-over",
+                "again",
+                "again-later"
+            ],
+            "histories": 41,
+            "seed": 0
+        }
+    ],
+    "notSearched": [
+        "12 histories with one fault, beyond budget = 40",
+        "896 histories with two faults, beyond budget = 40",
+        "three faults or more in one history",
+        "a real kill of the process: here finally blocks still run",
+        "two processes, or two calls, at the same time",
+        "an outside call that takes effect later than 60 seconds, or after the lease of its write",
+        "faults of other systems than the store and `system`, such as the application's own database",
+        "code inside lambdas, such as handlers, allow checks, key functions and middleware: not examined, so the baseline does not show a change there"
+    ]
+}
