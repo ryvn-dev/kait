@@ -34,8 +34,8 @@ class RecordedBookingTest {
 
     private VerifyEffects<BookingDesk> search(BiFunction<DataSource, JdbcExecutionStore, Object> tools) {
         return VerifyEffects.of(process -> {
-                // region store
                 DataSource database = process.stopping(process.kept(() -> BookingDeskTest.newDatabase(folder)));
+                // region store
                 var store = new JdbcExecutionStore(database, JdbcDialect.Sqlite, "kait_", process.getClock(), Dispatchers.getIO());
                 BuildersKt.runBlocking(EmptyCoroutineContext.INSTANCE, (scope, next) -> store.createSchema(next));
                 // endregion

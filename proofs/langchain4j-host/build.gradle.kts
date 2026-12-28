@@ -23,6 +23,8 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    // GuidePageTest compares its Java blocks with the sources.
+    inputs.file(rootProject.file("docs/guide/langchain4j.md")).withPathSensitivity(PathSensitivity.RELATIVE)
     testLogging {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
