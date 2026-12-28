@@ -414,6 +414,13 @@ retry policy, or returned a value that cannot be encoded; not run again (`ReadSt
 **What to do:** Fix the cause that the message and `failure` name, then raise the step's version. A read step has no
 outside effect, so there is nothing to ask another system.
 
+### KAIT-E149
+
+An agent was asked for a conversation by code of its own run that holds it, such as a tool or a hook, so the call would
+wait for its own caller; that call did nothing (`KaitConfigurationException`).
+
+**What to do:** Pass another `conversationId`, or none, for the call inside the run, or make it after the run has ended.
+
 ## Configuration and registration (KAIT-E2xx)
 
 ### KAIT-E207
