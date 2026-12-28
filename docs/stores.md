@@ -350,7 +350,7 @@ and have callers load again.
   [Upgrading JDBC tables](compatibility.md#upgrading-jdbc-tables).
 - Encryption. Both stores write content as plain JSON. A `codec` of yours can encrypt it, while ids, idempotency keys
   and states stay readable ([Encrypt stored text](guide/encrypt-stored-text.md), experimental). Rows from before are read
-  as they are, but for [content that looks encoded](guide/encrypt-stored-text.md#content-that-looks-encoded).
+  as they are, but for old [content that looks encoded](guide/encrypt-stored-text.md#content-that-looks-encoded).
 - Pools and retention. Bring your own `DataSource`, and delete finished
   runs from a job of your own
   ([Deleting finished runs](#deleting-finished-runs)). Delete one

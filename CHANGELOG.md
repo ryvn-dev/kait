@@ -17,11 +17,13 @@ pre-release: the API may change in any 0.x version.
   readable, idempotency keys among them. Content that cannot be decoded
   is KAIT-E259. A 0.3 process cannot read encrypted rows (KAIT-E217).
   Rows from before are read as they are, and without a codec rows are
-  written as before. One case is refused with KAIT-E259, also if you
-  never use a codec: a note or a cut output that is all of
-  `kait-codec:`, a name, `:` and Base64, or a file with a 1 MiB part
-  that starts with `kait-codec:`, a name and `:`. A run with such a note
-  cannot be loaded.
+  written as before, but for content that itself looks encoded: a note or
+  a cut output that is all of `kait-codec:`, a name, `:` and Base64, or a
+  file with a 1 MiB part that starts with `kait-codec:`, a name and `:`.
+  It is stored with `kait-codec::` before it and read back exactly; a 0.3
+  process sees the prefix. Such a row that 0.3 wrote is refused with
+  KAIT-E259, also if you never use a codec, and a run with such a note
+  cannot be loaded until you put the prefix before it.
 - `agent.recoverTurns { owner -> context }` (experimental) resumes the
   turns whose process is gone and returns each as a `RecoveredTurn`. It
   sends no open write again and settles none: it returns them for you to
