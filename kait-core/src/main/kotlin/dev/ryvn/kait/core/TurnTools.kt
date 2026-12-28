@@ -275,7 +275,7 @@ internal class TurnTools<C>(
                 }
                 else -> {
                     val written = turnStep(step, index)
-                    val recorded = ungated.recordedWrite(turn.durable, call, written, null) { atHandler, atEnd ->
+                    val recorded = ungated.turnWrite(turn.durable, call, written, null) { atHandler, atEnd ->
                         pipeline.execute(
                             ToolInvocation.loop(
                                 call, context, operationIdFor(runId, step, index), CallPosition(step, index), failures, visible, emit,
