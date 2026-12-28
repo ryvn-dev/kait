@@ -10,8 +10,11 @@ java {
 dependencies {
     // Pinned here and not in the version catalog: only this proof runs on it.
     implementation("dev.langchain4j:langchain4j:1.25.1")
+    // For RecordedBookingTools alone; the desk and BookingTools have no line of Kait.
+    implementation(project(":kait-store-jdbc"))
 
     testImplementation(project(":kait-test"))
+    testImplementation(project(":kait-core"))
     testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.junit.jupiter.api)
     testRuntimeOnly(libs.junit.jupiter.engine)
