@@ -449,9 +449,9 @@ class Payouts(private val store: ExecutionStore, private val bank: Bank, chatMod
 
 ## Stop a service at each commit
 
-`verifyEffects` is the same search for a service that keeps no record that Kait reads: it has a database of its own, or
-calls other systems, on any framework. It needs no store. The test hands the service `stopping(...)` around its
-`DataSource`; the service's own code does not change and has no line of Kait:
+`verifyEffects` is the same search for a service with a database of its own, or one that calls other systems, on any
+framework. It needs no store and reads no record: it goes by what takes effect and what callers are told. The test hands
+the service `stopping(...)` around its `DataSource`; the service's own code does not change and has no line of Kait:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/BookingDesk.kt#desk -->
 ```kotlin
@@ -543,11 +543,10 @@ It returns the new service, and calls `stopping(kept { ... })` again as `app` do
 the stop. The first line of a pass says so, and what was not played:
 
 ```text
-verifyEffects, effects only: this service keeps no record that Kait reads. Stopped before and after each commit (1), and
-after each answer (2), then started again; callers without an answer asked again. Not played: a commit through
-stopping(...) that fails or whose answer is lost; a write outside the database, which actBlocking(...) would wrap; a
-caller who has an answer and asks again; two callers at once. Not rebuilt by app { }: static fields, files, threads and
-other systems.
+verifyEffects, effects only: no record of the service was read. Stopped before and after each commit (1), and after each
+answer (2), then started again; callers without an answer asked again. Not played: a commit through stopping(...) that
+fails or whose answer is lost; a write outside the database, which actBlocking(...) would wrap; a caller who has an
+answer and asks again; two callers at once. Not rebuilt by app { }: static fields, files, threads and other systems.
 ```
 
 An answer that is another one in each run, such as one with a time in it, is not compared, and that line names the call.
@@ -630,6 +629,7 @@ The history, stop-after@act#1:
 `VerifyEffects` is the same search with lambdas of Java. It blocks the thread of the test, and each lambda may throw a checked
 exception:
 
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/verify/BookingDeskJavaTest.java#java -->
 ```java
 @Test
 void aGuestWhoCancelsIsToldSoWhereverTheDeskStops() {
@@ -642,7 +642,7 @@ void aGuestWhoCancelsIsToldSoWhereverTheDeskStops() {
 
 `restart`, `invariant`, `recover`, `keep`, `keyLifetime`, `replay` and `budget` are methods of it as well. A call without an
 answer returns `null`. `process.getSystem().actBlocking("refund o1 50", () -> payments.refund("o1", 50))` wraps a call that
-leaves the database.
+leaves the database. The report is the same, and what it asks you to add is Java, such as `.replay("stop-after@commit#1")`.
 
 ### When it cannot search
 

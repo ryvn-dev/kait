@@ -82,7 +82,7 @@ class RecordedWritesJavaTest {
 
     @Test
     void aToolExceptionSaysThatNothingTookEffect() throws Exception {
-        var refused = writes.write("refund-42", "refund", "42", key -> { throw new ToolException("refund", "The order is closed.", null); });
+        var refused = writes.write("refund-42", "refund", "42", key -> { throw new ToolException("refund", "The order is closed.");});
         assertEquals("This was not done: The order is closed.", said(refused));
         assertEquals("receipt for 42", said(writes.write("refund-42", "refund", "42", key -> payments.refund("42", key))));
     }

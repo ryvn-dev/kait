@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 
-/** What `verifyEffects` finds in a service that keeps no record that Kait reads, what it passes, and what it asks of a test. */
+/** What `verifyEffects` finds in a service with a database of its own, what it passes, and what it asks of a test. */
 class VerifyEffectsTest {
     private suspend fun <A> search(
         app: suspend HostProcess.() -> A,
@@ -213,7 +213,7 @@ class VerifyEffectsTest {
     fun `the first line of a pass says that only effects were searched and what was not played`() = runTest {
         val booking = search({ BookingDesk(database()) }) { call("cancel") { it.cancel("b1") } }
         assertEquals(
-            "verifyEffects, effects only: this service keeps no record that Kait reads. Stopped before and after each commit (1), and after " +
+            "verifyEffects, effects only: no record of the service was read. Stopped before and after each commit (1), and after " +
                 "each answer (1), then started again; callers without an answer asked again. Not played: a commit through stopping(...) that " +
                 "fails or whose answer is lost; a write outside the database, which actBlocking(...) would wrap; a caller who has an answer and " +
                 "asks again; two callers at once. Not rebuilt by app { }: static fields, files, threads and other systems.",

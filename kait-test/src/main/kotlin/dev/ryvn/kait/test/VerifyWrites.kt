@@ -130,8 +130,7 @@ internal suspend fun <A> searchHistories(
 ) {
     val keyLifetime = plan.keyLifetime
     require(keyLifetime == null || keyLifetime.isPositive()) {
-        "keyLifetime is $keyLifetime. Pass how long the outside system drops a repeated key, such as 24.hours, " +
-            "Duration.INFINITE when it keeps a key for ever, or leave it out."
+        "keyLifetime is $keyLifetime. Pass how long the outside system drops a repeated key, such as ${plan.code.lifetimes}, or leave it out."
     }
     require(budget >= 0) { "budget is $budget. Pass how many histories to run at most; 0 runs only those of replay." }
     val alone = historiesIn(replayVariable)
@@ -263,9 +262,9 @@ public class WriteScenario<A> internal constructor() {
     private fun <R> onStore(block: suspend CrashTest.Process.(A) -> R): suspend HostProcess.(A) -> R = { block(this as CrashTest.Process, it) }
 }
 
-/** What the scenarios of [verifyWrites] and [verifyEffects], of which [entry] is one, have in common. */
+/** What the scenarios of [verifyWrites] and [verifyEffects], of which [entry] is one, have in common; [code] is how their test is written. */
 @OptIn(ExperimentalKaitApi::class)
-internal class ScenarioParts<A>(private val entry: String) {
+internal class ScenarioParts<A>(private val entry: String, private val code: TestCode = KotlinTestCode) {
     private val calls = mutableListOf<WritePlan.Call<A>>()
     private val invariants = mutableListOf<WritePlan.Invariant<A>>()
     private var recover: WritePlan.Call<A>? = null
@@ -281,12 +280,12 @@ internal class ScenarioParts<A>(private val entry: String) {
     }
 
     fun recover(block: suspend HostProcess.(A) -> Any?) {
-        require(recover == null) { "recover { } is there twice. Put everything the application does as it comes up into one block." }
+        require(recover == null) { "${code.recover} is there twice. Put everything the application does as it comes up into one block." }
         recover = WritePlan.Call("recover", block)
     }
 
     fun restart(block: suspend HostProcess.() -> A) {
-        require(restart == null) { "restart { } is there twice. Say once how the application is built again after a stop." }
+        require(restart == null) { "${code.restart} is there twice. Say once how the application is built again after a stop." }
         restart = block
     }
 
@@ -308,9 +307,9 @@ internal class ScenarioParts<A>(private val entry: String) {
         baseline: Path? = null,
     ): WritePlan<A> {
         require(calls.isNotEmpty()) {
-            "$entry got no call. Say what a caller does: $entry(...) { call(\"request\") { it.request(\"p1\") } }."
+            "$entry got no call. Say what a caller does: ${code.firstCall(entry)}."
         }
-        return WritePlan(createStore, app, keyLifetime, calls.toList(), recover, invariants.toList(), repeatable, baseline, keep, restart)
+        return WritePlan(createStore, app, keyLifetime, calls.toList(), recover, invariants.toList(), repeatable, baseline, keep, restart, code)
     }
 
     private companion object {

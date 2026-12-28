@@ -182,7 +182,7 @@ public class RateLimitException(
 ) : KaitException(message, cause, RunOutcome.ProviderFailure, "KAIT-E302")
 
 /** A tool failed with nothing taking effect, or its arguments could not be parsed (KAIT-E104). Throw this from a write handler only when the write did not happen; any other exception is an unknown outcome (KAIT-E123). */
-public class ToolException(
+public class ToolException @JvmOverloads constructor(
     /** Name of the tool involved in this failure. */
     public val toolName: String,
     message: String,

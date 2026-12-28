@@ -212,8 +212,35 @@ class StoppedDesksTest {
             database.connection.use { it.run("INSERT INTO bookings SELECT ?, 'booked' WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE id = 'b2')", "b2") }
             BookingDesk(database)
         }
-        val report = search(app, listOf("stop-after@commit#1 + stop-after@commit#2"), budget = 0) { call("cancel") { it.cancel("b2") } }
-        assertContains(report, "The history, stop-after@commit#1 + stop-after@commit#2:\n  1. The database carries out commit#1.\n  2. The process stops right after commit#1")
+        val histories = listOf("stop-after@commit#1 + stop-after@commit#2", "stop-after@commit#2")
+        val report = search(app, histories, budget = 0) { call("cancel") { it.cancel("b2") } }
+        assertContains(
+            report,
+            """
+            The history, stop-after@commit#1 + stop-after@commit#2:
+              1. The database carries out commit#1.
+              2. The process stops right after commit#1 [stop-after@commit#1].
+              3. A new process starts.
+              4. The database carries out commit#2.
+              5. The process stops right after commit#2 [stop-after@commit#2].
+              6. A new process starts.
+              7. The database carries out commit#3.
+              8. The caller calls "cancel".
+            """.trimIndent(),
+        )
+        assertContains(
+            report,
+            """
+            The history, stop-after@commit#2:
+              1. The database carries out commit#1.
+              2. The caller calls "cancel".
+              3. The database carries out commit#2.
+              4. The process stops right after commit#2 [stop-after@commit#2].
+              5. A new process starts.
+              6. The database carries out commit#3.
+              7. The caller calls "cancel" again.
+            """.trimIndent(),
+        )
         assertContains(search(app) { call("cancel") { it.cancel("b2") } }, "no counterexample found")
     }
 

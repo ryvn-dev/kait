@@ -7,8 +7,9 @@ import kotlin.time.Duration
 import kotlin.time.toKotlinDuration
 
 /**
- * Searches for a history in which your service writes twice, or tells a caller something else because it was stopped. It is
- * for a service that keeps no record that Kait reads: a database of its own, or calls to other systems, and any framework.
+ * Searches for a history in which your service writes twice, or tells a caller something else because it was stopped. It goes
+ * by what takes effect and what callers are told, and reads no record: the service has a database of its own, or calls other
+ * systems, on any framework.
  *
  * ```
  * @Test
@@ -76,13 +77,13 @@ internal suspend fun <A> verifyEffectsIn(
     keeping: Keeping = Keeping.here(),
     scenario: EffectScenario<A>.() -> Unit,
 ) {
-    searchHistories(EffectScenario<A>().apply(scenario).plan(app, keyLifetime), null, replay, budget, seed, print, replayVariable, keeping)
+    searchHistories(EffectScenario<A>(KotlinTestCode).apply(scenario).plan(app, keyLifetime), null, replay, budget, seed, print, replayVariable, keeping)
 }
 
 /** The scenario of [verifyEffects]: what callers do, how the service starts again, and rules of your own. */
 @ExperimentalKaitApi
-public class EffectScenario<A> internal constructor() {
-    private val parts = ScenarioParts<A>(VERIFY_EFFECTS)
+public class EffectScenario<A> internal constructor(code: TestCode) {
+    private val parts = ScenarioParts<A>(VERIFY_EFFECTS, code)
 
     /**
      * One thing a caller asks of the service, such as an HTTP request. Calls are made in order. One that returns has
@@ -129,7 +130,8 @@ public class EffectScenario<A> internal constructor() {
  *     .run();
  * ```
  *
- * Each method but [run] adds to the test and returns this object. [run] searches on the thread that calls it.
+ * Each method but [run] adds to the test and returns this object. [run] searches on the thread that calls it, and what the
+ * report tells you to put into the test is written in Java.
  */
 @ExperimentalKaitApi
 public class VerifyEffects<A> private constructor(private val app: App<A>) {
@@ -154,7 +156,7 @@ public class VerifyEffects<A> private constructor(private val app: App<A>) {
         public fun check(process: HostProcess, service: A)
     }
 
-    private val scenario = EffectScenario<A>()
+    private val scenario = EffectScenario<A>(JavaTestCode)
     private var keyLifetime: Duration? = null
     private var replay: List<String> = emptyList()
     private var budget = 1000

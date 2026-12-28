@@ -124,6 +124,16 @@ abstract class TransactionStepTest : TransactionStepFixture() {
         assertEquals("KAIT-E132", other.code)
     }
 
+    @Test
+    fun javaAndKotlinReadEachOthersAnswers(): Unit = runBlocking {
+        val java = TransactionSteps(store())
+        assertEquals(Receipt("R-7", 1), assertDone(java.step("r1", "debit", "1 cent", Receipt::class.java) { Receipt("R-7", 1) }, repeated = false))
+        assertEquals(Receipt("R-7", 1), assertDone(store().transactionStep<Receipt>("r1", "debit", "1 cent") { error("made again") }, repeated = true))
+        store().transactionStep("r2", "debit", "1 cent") { "booked" }
+        val again = transaction { java.stepIn(it, "r2", "debit", "1 cent") { error("made again") } }
+        assertEquals("booked", assertDone(again, repeated = true))
+    }
+
     @TestFactory
     fun idsOfOtherWorkAreRefused(): List<DynamicTest> = eachForm { form ->
         form.step("r1")

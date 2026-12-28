@@ -225,9 +225,8 @@ internal class WriteSearch<A>(
                 "right one, let a call of the scenario change something in it, or leave stopping(...) out."
         plan.effectsOnly && !ownDatabase && !wrapsCalls ->
             "there is nothing to stop at: the service got no database from stopping(...), and none of the calls reached an actBlocking(...). One of " +
-                "the two is enough. If it writes to its own database, hand it that through stopping: app = { BookingDesk(stopping(kept { newDatabase() })) }. " +
-                "If its write leaves the database, such as a payment or a mail, wrap that one call: " +
-                "system.actBlocking(\"refund o1 50\") { payments.refund(\"o1\", 50) }."
+                "the two is enough. If it writes to its own database, hand it that through stopping: ${plan.code.appOnDatabase}. " +
+                "If its write leaves the database, such as a payment or a mail, wrap that one call: ${plan.code.wrappedCall}."
         clean.stopsAtCommits && !ownDatabase && !plan.effectsOnly ->
             "the application committed nothing through the database of stopping(...), so there is no commit to stop at. Give the result of " +
                 "stopping(...) to all of the application that uses the database, and let a call change something."
@@ -258,7 +257,7 @@ internal class WriteSearch<A>(
     private fun notTheSame(one: HistoryResult, other: HistoryResult): String {
         val at = one.events.zip(other.events).indexOfFirst { (a, b) -> a != b }.let { if (it < 0) minOf(one.events.size, other.events.size) else it }
         return "the scenario does not go the same way each time, even without a fault: event ${at + 1} was ${one.events.getOrNull(at) ?: "missing"} " +
-            "and then ${other.events.getOrNull(at) ?: "missing"}. Build everything the application keeps inside the app block, script the " +
+            "and then ${other.events.getOrNull(at) ?: "missing"}. Build everything the application keeps inside ${plan.code.app}, script the " +
             "model with FakeModel.byRound or byPrompt, and use no random choice."
     }
 
@@ -280,7 +279,7 @@ internal class WriteSearch<A>(
                     when {
                         shortest.faults.isEmpty() -> "It breaks without a fault."
                         where?.file != null -> "Its history is in ${where.file}"
-                        else -> "Replay it with replay = listOf(\"${id(shortest)}\")"
+                        else -> "Replay it with ${plan.code.replay(id(shortest))}"
                     },
             )
             appendLine("Found: ${broken.found.trimEnd('.')}.")
@@ -290,7 +289,7 @@ internal class WriteSearch<A>(
             if (shortest.faults.isNotEmpty()) {
                 appendLine(
                     where?.says
-                        ?: "Add  replay = listOf(\"${id(shortest)}\")  to ${plan.entry}(...) and leave it there: it runs first, and the search goes on after it.",
+                        ?: "${plan.code.addReplay(id(shortest), plan.entry)} and leave it there: it runs first, and the search goes on after it.",
                 )
                 appendLine("To run it alone, change no code: $REPLAY_VARIABLE=\"${id(shortest)}\" ./gradlew test --rerun --tests \"<this test>\"")
             } else {
@@ -303,7 +302,7 @@ internal class WriteSearch<A>(
             val others = byRule.filter { (_, other) -> shortest.broken.none { it.rule == other.rule } }
             if (others.isNotEmpty()) appendLine("Also broken, each with its shortest history:")
             for ((history, other) in others) {
-                appendLine("Broken rule: ${other.rule}. ${whose(other)} Replay it with replay = listOf(\"${id(history)}\")")
+                appendLine("Broken rule: ${other.rule}. ${whose(other)} Replay it with ${plan.code.replay(id(history))}")
                 appendLine("Found: ${other.found.trimEnd('.')}.")
                 told(history)?.let { appendLine(it) }
                 appendLine("What to do: ${other.advice}")
@@ -345,14 +344,14 @@ internal class WriteSearch<A>(
             if (withFewerEffects > 0) {
                 appendLine(
                     "In $withFewerEffects of them fewer writes took effect than without a fault. No built-in rule forbids that; if yours does, add " +
-                        "invariant(\"...\") { }. To read one, run it alone with $REPLAY_VARIABLE" +
+                        "${plan.code.invariant}. To read one, run it alone with $REPLAY_VARIABLE" +
                         (if (fewerWithOneFault.isEmpty()) "." else ": ${fewerWithOneFault.take(SHOWN).joinToString()}${if (fewerWithOneFault.size > SHOWN) ", ..." else "."}"),
                 )
             }
             more?.let {
                 appendLine(
                     "In $withMoreEffects of them more writes took effect than without a fault, and none was seen to be the same write under a second " +
-                        "key${if (plan.repeatable.isEmpty()) "" else ", but for what the scenario calls repeatable: ${plan.repeatable.joinToString()}"}. If one is too many, add invariant(\"...\") { }. To read one, run it alone with $REPLAY_VARIABLE: ${id(it)}.",
+                        "key${if (plan.repeatable.isEmpty()) "" else ", but for what the scenario calls repeatable: ${plan.repeatable.joinToString()}"}. If one is too many, add ${plan.code.invariant}. To read one, run it alone with $REPLAY_VARIABLE: ${id(it)}.",
                 )
             }
             if (clean.effectsOutsideWrites > 0 && !withoutKait(clean)) {
@@ -383,7 +382,7 @@ internal class WriteSearch<A>(
             val which = listOfNotNull("the kept histories".takeIf { kept.isNotEmpty() }, "the histories of replay".takeIf { replay.isNotEmpty() })
             return "Only ${which.joinToString(" and ")} were played, and nothing was searched ($nothing)."
         }
-        if (plan.effectsOnly) return "${plan.entry}, effects only: this service keeps no record that Kait reads. ${playedEffects(clean, singles)}"
+        if (plan.effectsOnly) return "${plan.entry}, effects only: no record of the service was read. ${playedEffects(clean, singles)}"
         if (clean.stopsAtCommits) return playedStops(clean, singles) + if (clean.toolWrites == 0) "" else " ${playedModel(clean, singles)}"
         return playedModel(clean, singles)
     }
@@ -435,7 +434,7 @@ internal class WriteSearch<A>(
         if (unsteady.isEmpty()) "" else "; what ${unsteady.joinToString { "\"$it\"" }} answers, which differs from run to run"
 
     private fun notRebuilt(): String {
-        val block = if (plan.restart == null) "app { }" else "restart { }"
+        val block = if (plan.restart == null) plan.code.appCall else plan.code.restart
         val left = if (builtNothingNew) "the application itself: it gave back the same object, whose memory outlived every stop" else "static fields, files, threads and other systems"
         return "Not rebuilt by $block: $left."
     }

@@ -6,12 +6,10 @@ import dev.ryvn.kait.test.VerifyEffects;
 import java.nio.file.Path;
 import java.util.function.BiFunction;
 import javax.sql.DataSource;
-import kotlin.coroutines.EmptyCoroutineContext;
-import kotlinx.coroutines.BuildersKt;
-import kotlinx.coroutines.Dispatchers;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -22,7 +20,7 @@ class RecordedBookingTest {
 
     @Test
     void aGuestWhoCancelsIsToldSoWhereverTheServiceStops() {
-        search(RecordedBookingTools::new).run();
+        search((database, store) -> new RecordedBookingTools(store)).run();
     }
 
     @Test
@@ -32,12 +30,26 @@ class RecordedBookingTest {
         assertTrue(report.contains("It is not known whether this was done"), report);
     }
 
+    @Test
+    void aBookingThatWasMissingCanBeCancelledOnceItIsThere() throws Exception {
+        var database = BookingDeskTest.newDatabase(folder);
+        var store = new JdbcExecutionStore(database, JdbcDialect.Sqlite);
+        store.createSchemaBlocking();
+        var tools = new RecordedBookingTools(store);
+        assertEquals("This was not done: There is no booking b2.", tools.cancel("b2"));
+        try (var connection = database.getConnection(); var statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO bookings VALUES ('b2', 'Ben', 'booked')");
+        }
+        assertEquals("Booking b2 is cancelled.", tools.cancel("b2"));
+        assertEquals("Booking b2 is cancelled.", tools.cancel("b2"));
+    }
+
     private VerifyEffects<BookingDesk> search(BiFunction<DataSource, JdbcExecutionStore, Object> tools) {
         return VerifyEffects.of(process -> {
                 DataSource database = process.stopping(process.kept(() -> BookingDeskTest.newDatabase(folder)));
                 // region store
-                var store = new JdbcExecutionStore(database, JdbcDialect.Sqlite, "kait_", process.getClock(), Dispatchers.getIO());
-                BuildersKt.runBlocking(EmptyCoroutineContext.INSTANCE, (scope, next) -> store.createSchema(next));
+                var store = new JdbcExecutionStore(database, JdbcDialect.Sqlite, "kait_", process.getClock());
+                store.createSchemaBlocking();
                 // endregion
                 return BookingDesk.open(new ScriptedModel(), tools.apply(database, store));
             })

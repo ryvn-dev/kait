@@ -25,6 +25,9 @@ public final class dev/ryvn/kait/store/jdbc/JdbcDialect : java/lang/Enum {
 }
 
 public final class dev/ryvn/kait/store/jdbc/JdbcExecutionStore : dev/ryvn/kait/FileStoreProvider, dev/ryvn/kait/RunLeases, dev/ryvn/kait/RunRecords, dev/ryvn/kait/RunStops {
+	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;)V
+	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;)V
+	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;)V
 	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;)V
 	public synthetic fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Ljavax/sql/DataSource;Ldev/ryvn/kait/store/jdbc/JdbcDialect;Ljava/lang/String;Ljava/time/Clock;Lkotlinx/coroutines/CoroutineDispatcher;Ldev/ryvn/kait/store/jdbc/StoredContentCodec;)V
@@ -37,6 +40,7 @@ public final class dev/ryvn/kait/store/jdbc/JdbcExecutionStore : dev/ryvn/kait/F
 	public fun checkRunLease (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun completeStep (Ljava/lang/String;Ldev/ryvn/kait/StepKey;Lkotlinx/serialization/json/JsonElement;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun createSchema (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun createSchemaBlocking ()V
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun decideApproval (Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/jvm/functions/Function3;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -99,5 +103,17 @@ public final class dev/ryvn/kait/store/jdbc/StoredPlace {
 public final class dev/ryvn/kait/store/jdbc/TransactionStepKt {
 	public static final fun transactionStep (Ldev/ryvn/kait/store/jdbc/JdbcExecutionStore;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun transactionStepIn (Ldev/ryvn/kait/store/jdbc/JdbcExecutionStore;Ljava/sql/Connection;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/KSerializer;Lkotlin/jvm/functions/Function1;)Ldev/ryvn/kait/WriteOutcome;
+}
+
+public final class dev/ryvn/kait/store/jdbc/TransactionSteps {
+	public fun <init> (Ldev/ryvn/kait/store/jdbc/JdbcExecutionStore;)V
+	public final fun step (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/store/jdbc/TransactionSteps$Change;)Ldev/ryvn/kait/WriteOutcome;
+	public final fun step (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Class;Ldev/ryvn/kait/store/jdbc/TransactionSteps$Change;)Ldev/ryvn/kait/WriteOutcome;
+	public final fun stepIn (Ljava/sql/Connection;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/store/jdbc/TransactionSteps$Change;)Ldev/ryvn/kait/WriteOutcome;
+	public final fun stepIn (Ljava/sql/Connection;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Class;Ldev/ryvn/kait/store/jdbc/TransactionSteps$Change;)Ldev/ryvn/kait/WriteOutcome;
+}
+
+public abstract interface class dev/ryvn/kait/store/jdbc/TransactionSteps$Change {
+	public abstract fun change (Ljava/sql/Connection;)Ljava/lang/Object;
 }
 
