@@ -16,8 +16,8 @@ The limits that most often change a design; details are below.
   but does not see an effect of your own code.
 - Only `limitTotal` and `budgetMiddleware` with a `key` count over
   several turns or a day; the second can be exceeded.
-- Kait runs no background job: expired and abandoned turns stay in the
-  store at least until you call `finishExpiredTurns`.
+- Kait runs no background job: call `finishExpiredTurns` to end expired
+  turns, `recoverTurns` to resume those whose process stopped.
 - A turn started without an owner can be resumed by anyone who can
   call `resume` with its run id.
 - Paused turns, their arguments and step results are stored as plain
@@ -136,8 +136,8 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   after a restart.
 - A durable step is bound to the `boundTo` its caller passes; a
   record bound to other input, or to none, is refused with KAIT-E133.
-  This alpha has no migration from an earlier one: its step
-  records carry no binding and are refused, and JDBC execution tables
+  Step records that 0.1.0-alpha.1 wrote carry no binding and are
+  refused, with no migration, and JDBC execution tables
   of schema version 1 or 2 are refused at `createSchema()` with
   KAIT-E217. Tables of version 3 to 6 are refused there too until
   `migrateSchema()` moves them
@@ -182,7 +182,9 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   bound longer than your longest step, and keep the idempotency key
   on any retry ([Reconciling a started step](durable-steps.md#reconciling-a-started-step),
   `SqliteLiveOwnerReconcileTest`, `PostgresLiveOwnerReconcileTest`).
-- Inside a run lease the store refuses only writers that do not hold it.
+- Inside a run lease the store refuses every change of a writer that
+  does not hold it. It also refuses one change of a later lease: to
+  record a write as failed before that write's own lease ended.
   A coroutine of the same lease can reconcile a step whose block or
   handler still runs. Its record stands, and the step's own end is then
   refused with KAIT-E126, so the step can say `Failed` for an effect that
@@ -219,11 +221,10 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   end, the call fails and is `Unknown` for everyone. The step stays
   started, and later calls of that step fail with KAIT-E126 until it is
   reconciled.
-- A call after approval stores the start of its step and then, when it
-  changed, the run's status. If the store took the start and refuses the
-  status (KAIT-E126, such as `StaleVersion`), the call is `Unknown` for
-  everyone, though its handler did not run: the step stays started, and
-  later calls of that step fail with KAIT-E126 until it is reconciled
+- A call after approval saves the run's status, when it changed, and
+  then the start of its step. If the store refuses the status (KAIT-E126,
+  such as `StaleVersion`), the call does not start: no step is recorded,
+  its handler does not run and nobody is told of an end
   (`SettlementProductTest`).
 - A call with a step of its own, a write of a turn or any call after
   approval, has its end stored in that step first and copied to the
@@ -269,6 +270,37 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   unknown outcome at once, as before (`ApprovalLeaseTest`,
   `SqliteApprovalResumeTest`, `PostgresApprovalResumeTest`).
 
+### Turns whose process stopped
+
+`recoverTurns` (experimental) resumes them on a store with run leases,
+when you call it
+([Recovering turns](durable-steps.md#recovering-turns)).
+
+- A turn that Kait 0.3 or earlier started has no run lease, unless its
+  agent had child agents, so nothing tells whether it still runs, and
+  `recoverTurns` refuses it (KAIT-E221).
+  Continue it with `resume` once the process that ran it is gone.
+- `recoverTurns` tells agents apart by the configuration that
+  `manifest()` returns, which does not hold the instructions. Two agents
+  that differ only in their instructions are one to it, so give each a
+  store of its own.
+- A turn that cannot renew its run lease for 29 seconds is cancelled and
+  its caller gets KAIT-E126 `StaleVersion`, also when the turn only
+  waited for a connection of a pool that is too small. Size the pool for
+  one renewal every 10 seconds for each turn at work
+  ([Run leases](stores.md#run-leases)).
+- A process that stalls for more than 30 seconds and then goes on has
+  lost its turns. When another one resumed such a turn meanwhile, the
+  model can have been asked twice and a read can have run twice; the
+  first caller's answer is dropped
+  ([When the instance was not gone](recipes/finish-stopped-runs.md#when-the-instance-was-not-gone)).
+- A store of yours written as `ExecutionStore by inner` has no run
+  leases, whatever `inner` can do, and nothing says so when you pass it.
+  New turns then run without a lease: a second `resume` of a turn at work
+  is not refused before it asks the model, and `recoverTurns` fails with
+  KAIT-E220. Forward `RunLeases` too
+  ([Wrapping a store](stores.md#wrapping-a-store)).
+
 ### Paused turns and approvals
 
 - The experimental `Tool.admit` route runs a tool's own allow check
@@ -299,10 +331,13 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   follow the tool's retry policy): there is no "always allow" decision,
   and the approver can change the arguments only of a tool declared
   `editable`, and only within the call's principal, tenant and domain
-  version. Expired and abandoned turns stay in the execution store
-  until the application calls `finishExpiredTurns`: Kait runs no
-  background thread, and the sweep leaves a turn being resumed and
-  one with an unknown outcome. A turn is marked
+  version. Expired turns, which wait for a person and whose approvals
+  all expired, stay in the execution store until the application calls
+  `finishExpiredTurns`: Kait runs no background job, and the sweep
+  leaves a turn being resumed and one with an unknown outcome. It leaves
+  a turn whose process stopped at work too: `recoverTurns` resumes that
+  one, and `finishRun` ends it ([below](#turns-whose-process-stopped)).
+  A turn is marked
   finished in the execution store after its conversation is saved and
   its `afterAgent` hooks returned. When that last write fails, the call
   throws. Without a conversation, a later `resume` asks the model for
@@ -406,9 +441,8 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   step is started, and the start is a second store call that does not
   check it again. An approval that expires between the two, while the
   approver rule is asked and the store takes the start, still lets its
-  call run. Closing this window is planned. Until then, keep an approver
-  rule fast, and where the instant matters have the system the write
-  calls check it too.
+  call run. Keep an approver rule fast, and where the instant matters
+  have the system the write calls check it too.
 - The arguments of an approval and the `boundTo` of a durable step are
   compared by a hash of their UTF-8 text. Half of a surrogate pair, which
   is not valid Unicode, becomes `?` there, so two values that differ only
@@ -745,8 +779,16 @@ uses the tables stopped
   SQL.
 - `JdbcExecutionStore` numbers a run created again under a deleted
   run's id from 1 again, so a writer still holding a version of the
-  deleted run can match the new one; delete runs only when no process
-  holds them (`JdbcExecutionStoreContract`).
+  deleted run can match the new one when that is not leased
+  (`JdbcExecutionStoreContract`). A change of a leased run, as every new
+  turn on this store is, also needs its live lease, and a leased run
+  whose row was deleted with SQL while its lease row stayed is never
+  created again (`SqliteRunLeasesTest`, `PostgresRunLeasesTest`). Delete
+  runs only when no process holds them.
+- `InMemoryExecutionStore` keeps the id of every leased run, so of every
+  new turn, for as long as the store lives, also after the finished run
+  was evicted. That id is never used again: a new turn under it gets
+  KAIT-E126 `RunFinished` (`RecoverTurnsTest`).
 - A run record is full at 100,000 events. A change that would record one
   more is refused, except the end of a started step, a reconcile and the
   finish, so end what is started, finish the run and go on under a new

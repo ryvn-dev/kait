@@ -105,8 +105,10 @@ A write whose start the store may have recorded does not end Failed from Authori
 The call moves from Authorized to Unknown in these cases:
 
 - The store fails in that one write.
-- The store took the start and then refuses the run's status.
 - The lease the write recorded has already ended by the time it returns.
+
+A run's status that changes is saved before the start. When the store refuses it, the call does not start: no step is
+recorded and nobody is told of an end (`SettlementProductTest`).
 
 A step the store did record as started is then an unknown outcome for every later call until it is reconciled
 (`StoreChangeOnceTest`, `SettlementProductTest`).

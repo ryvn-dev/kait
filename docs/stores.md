@@ -18,6 +18,8 @@ instead of silently erasing the first one's turn.
 | One machine: local tools, small apps | `JdbcConversationStore(dataSource, JdbcDialect.Sqlite)` in kait-store-jdbc |
 | Several application instances | `JdbcConversationStore(dataSource, JdbcDialect.PostgreSql)` in kait-store-jdbc |
 
+These are the only two databases: there is no dialect for any other.
+
 kait-store-jdbc talks to `javax.sql.DataSource` only. Its POM names
 no JDBC driver: add the one you run (`org.xerial:sqlite-jdbc` or
 `org.postgresql:postgresql`) and the connection pool you already use.
@@ -1622,7 +1624,9 @@ fails when you pass it. It loses, silently:
 - without `RunLeases`, the check of the run's lease before a step's
   block, a tool's handler and each retry. A worker whose lease ended
   can then still make a write while another worker continues the run, so
-  two workers can run the same write;
+  two workers can run the same write. New turns run without a lease, so
+  a second `resume` of a turn at work is not refused before it asks the
+  model, and `recoverTurns` refuses the store (KAIT-E220);
 - without `RunRecords`, everything the agent records. The record the
   wrapped store keeps then holds only that store's own changes, such as
   a step started or completed, and no model call, tool call, retry or

@@ -200,15 +200,16 @@ agent.
 Execution store change refused, a step was started and its outcome is not recorded, so it is not started again and no
 turn ends over it (`StepOutcomeUnknown`, which names the step), a run was finished over a started step and takes no
 record of it any more (`RunFinished` with the step), an approval expired before it was decided or used, the
-application's approver rule refused a decider (the approval stays pending), a recorded approval step was asked for
-under another binding (no result returned), an approval step is still leased to another process (`StepRunning`),
-another worker holds a live run lease (`StepRunning` without a step), a leased run was changed from outside a live
-lease of it (`StaleVersion` without an expected version), the database aborted every try of a change because of other
-transactions, while nobody changed the run (`StaleVersion`, and the message says so), a step's start would take a
-total over its limit (`LimitReached`), someone asked for the run to stop, so no further step of it starts
-(`StopRequested`), or `resume` named a run the store does not have or one started for another owner (`RunNotFound`, the
-same for both); nothing written, reload the run before deciding again; a durable step's owner gets it when a reconciler recorded the step
-first, though the owner's effect happened (`ExecutionConflictException`).
+application's approver rule refused a decider (the approval stays pending), a recorded approval step was asked for under
+another binding (no result returned), an approval step is still leased to another process (`StepRunning`), another
+worker holds a live run lease (`StepRunning` without a step; `leaseUntil` says when that lease ends), a write of a
+leased run was recorded as failed before the write's own lease ended (`StepRunning` with the step), a leased run was
+changed from outside a live lease of it (`StaleVersion` without an expected version), the database aborted every try of
+a change because of other transactions, while nobody changed the run (`StaleVersion`, and the message says so), a step's
+start would take a total over its limit (`LimitReached`), someone asked for the run to stop, so no further step of it
+starts (`StopRequested`), or `resume` named a run the store does not have or one started for another owner
+(`RunNotFound`, the same for both); nothing written, reload the run before deciding again; a durable step's owner gets
+it when a reconciler recorded the step first, though the owner's effect happened (`ExecutionConflictException`).
 
 **What to do:** Read the reason on the exception, reload the run, and decide again;
 [`runRecord(runId)`](durable-steps.md#what-happened-to-this-run) says what the run did and what to do next. For
@@ -230,7 +231,8 @@ request is resumable, and otherwise do new work under a new run id. When the mes
 changing a row or kept the database locked, nothing is wrong with the change: make the same store call again, or
 `resume` the turn or open the scope again when Kait made the call. For a run lease, try again once the
 other worker's lease ended (at most 30 seconds after it stops renewing), or continue the run in a new `withRunLease`;
-see [durable steps](durable-steps.md#run-leases). See [approval in the loop](approval-in-the-loop.md).
+see [durable steps](durable-steps.md#run-leases). For a write you recorded as failed too early, ask the other system
+again after `leaseUntil`; `reconcileCompleted` is accepted before that. See [approval in the loop](approval-in-the-loop.md).
 
 ### KAIT-E127
 
@@ -474,10 +476,11 @@ A run scope's operation id reused for a different tool or different arguments; t
 Agent builder setting rejected: no model, a count or timeout out of range, a blank or repeated restriction name, two
 tools with one name (at registration or build), a tool declared with `requireApproval` or `limitTotal`, or a
 `budgetMiddleware` with a `key`, and no `executionStore`, the maximum of such a limit out of range, a
-`toolCallLimitMiddleware` for a tool the agent does not have, a `requireApproval` `expiresIn` or `lease` that is not
-positive and finite, a kait-mcp `callTimeout`, a `sqlTools`, `sheetTools`, `SheetFile` or `readPdf` limit or a
-`codeTools` or `CodeSandbox.docker` setting out of range, or a `childAgent` whose store has no run leases or is not its
-parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`).
+`toolCallLimitMiddleware` for a tool the agent does not have, an `oldToolResultsMiddleware` with a write tool or a
+`keepExchanges` under 1, a `requireApproval` `expiresIn` or `lease` that is not positive and finite, a kait-mcp
+`callTimeout`, a `sqlTools`, `sheetTools`, `SheetFile` or `readPdf` limit or a `codeTools` or `CodeSandbox.docker`
+setting out of range, or a `childAgent` whose store has no run leases or is not its parent's, or that nests more than 8
+deep; nothing built (`KaitConfigurationException`).
 
 **What to do:** Fix the setting the message names; the defaults are in [Production](guide/production.md#defaults).
 
@@ -509,26 +512,33 @@ store, outside `durableStep`; not executed, pass a key function or call it insid
 
 ### KAIT-E219
 
-`start`, `resume` or `streamTurn` of an `Agent` whose runtime does not override them, or a `childAgent` given an agent
-that `createAgent { }` did not build; nothing run (`KaitConfigurationException`, experimental).
+`start`, `resume` or `streamTurn` of an `Agent` whose runtime does not override them, or a `childAgent` or
+`recoverTurns` given an agent that `createAgent { }` did not build; nothing run (`KaitConfigurationException`,
+experimental).
 
 **What to do:** Use an agent from `createAgent { }` in kait-core, whose runtime supports turns.
 
 ### KAIT-E220
 
-`start`, `resume`, `streamTurn` or `streamResume` of an agent without an execution store; nothing run, set
-`executionStore` (`KaitConfigurationException`, experimental).
+`start`, `resume`, `streamTurn` or `streamResume` of an agent without an execution store, or `recoverTurns` of an agent
+without one or on a store without run leases; nothing run, set `executionStore` (`KaitConfigurationException`,
+experimental).
 
-**What to do:** Set `executionStore` in `createAgent { }`.
+**What to do:** Set `executionStore` in `createAgent { }`. For `recoverTurns`, use `JdbcExecutionStore`, or implement
+`RunLeases` in your store; one that wraps another store forwards them ([Wrapping a store](stores.md#wrapping-a-store)).
 
 ### KAIT-E221
 
 `resume` under another agent setup than the turn paused under: a paused call's tool missing or declared otherwise
-(schema, write flag, approval, or no `onlyWhen` any more for a call it needed no person for), a child agent whose
-tools changed, or a decision for a tool not declared with `requireApproval`; nothing recorded or run, resume with the
-agent that started the turn (`KaitConfigurationException`, experimental).
+(schema, write flag, approval, or no `onlyWhen` any more for a call it needed no person for), a child agent whose tools
+changed, or a decision for a tool not declared with `requireApproval`, or `recoverTurns` met a turn of another
+configuration or one started without a lease; nothing recorded or run, resume with the agent that started the turn
+(`KaitConfigurationException`, experimental).
 
-**What to do:** Resume with the same agent setup that started the turn.
+**What to do:** Resume with the same agent setup that started the turn. `recoverTurns` returns such a turn as `Refused`
+and goes on with the others: pass `evenWithChangedAgent = true` when every turn of the store is this agent's, and
+continue a turn that Kait 0.3 or earlier started with `resume` once its process is gone
+([Recovering turns](durable-steps.md#recovering-turns)).
 
 ### KAIT-E222
 

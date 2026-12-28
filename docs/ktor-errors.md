@@ -187,17 +187,25 @@ neither missing nor finished.
 
 ### `StepRunning`
 
-`StepRunning` is the one retryable conflict. Another request holds the lease of a write of this turn, and a later resume
-never runs that write again. It answers with the write's result once recorded, or `unknown_outcome` once the lease
-ended. [The lease](approval-in-the-loop.md#declaring-a-tool-that-needs-a-person) of a write is by default the agent's
-run timeout plus 30 seconds, or 10 minutes and 30 seconds for an agent without a run timeout. After a write ran in the
-same request, it is not retryable either, like every other row.
+`StepRunning` is the one retryable conflict. One of two leases stands in the way:
 
-The answer's `Retry-After` header is the time left until the lease stored with that write ends, in whole seconds rounded
-up. It is at least 1 and at most 60, because the write can end long before its lease does. So a client that waits as the
-header says and resumes again may get `step_running` more than once. The lease ends on the execution store's clock and
+- **The lease of the run.** Another request is at work on this turn, whatever it waits for. The resume is refused before
+  the model is asked. This lease lasts 30 seconds and is renewed until that request ends
+  ([Recovering turns](durable-steps.md#recovering-turns)).
+- **The lease of a write.** The process that ran the turn is gone, and a write it started has no recorded end. A later
+  resume never runs that write again. It answers with the write's result once recorded, or `unknown_outcome` once the
+  lease ended. [This lease](approval-in-the-loop.md#declaring-a-tool-that-needs-a-person) is by default the agent's run
+  timeout plus 30 seconds, or 10 minutes and 30 seconds for an agent without a run timeout. A turn without a run lease,
+  such as one that Kait 0.3 or earlier started, has only this one, also while the write still runs.
+
+After a write ran in the same request, it is not retryable either, like every other row.
+
+The answer's `Retry-After` header is the time left until that lease ends, in whole seconds rounded up. It is at least 1
+and at most 60: at most 30 for the lease of a run, and at most 60 for the longer one of a write, because the write can be
+recorded long before its lease ends. The lease of a run at work is renewed, so a client that waits as the header says and
+resumes again may get `step_running` more than once. The lease ends on the execution store's clock and
 the route reads its own, so a difference between the two clocks moves the number. There is no header when the conflict
-has no lease end to read, as when another worker holds the run of a child agent.
+has no lease end to read, as when a decision meets another worker that holds the run of a child agent.
 
 ### When a failure is retryable
 
