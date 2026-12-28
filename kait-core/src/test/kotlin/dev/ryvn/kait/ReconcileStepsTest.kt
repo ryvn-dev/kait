@@ -7,6 +7,8 @@ import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.core.reconcileFailed
 import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -21,6 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 
@@ -174,18 +177,33 @@ class ReconcileStepsTest {
     }
 
     @Test
-    fun `a leased run is reconciled only under its lease`() = runTest {
-        store.withRunLease("leased") { leaveStarted("leased") }
+    fun `a leased run is reconciled under the caller's lease or one of its own, and refused while another worker holds it`() = runTest {
+        for (run in listOf("leased", "own", "failed")) store.withRunLease(run) { leaveStarted(run) }
+        val held = CompletableDeferred<Unit>()
+        val leave = CompletableDeferred<Unit>()
+        val worker = async { store.withRunLease("leased") { held.complete(Unit); leave.await() } }
+        held.await()
 
-        val outside = assertFailsWith<ExecutionConflictException> {
-            store.reconcileCompleted("leased", step, RoomBooking("H-42"))
+        for (reconcile in listOf<suspend () -> Unit>(
+            { store.reconcileCompleted("leased", step, RoomBooking("H-42")) }, { store.reconcileFailed("leased", step, "no room") },
+        )) {
+            val refused = assertFailsWith<ExecutionConflictException> { reconcile() }
+            assertEquals(ExecutionConflictReason.StepRunning, refused.reason)
+            assertNotNull(refused.leaseUntil)
         }
-
-        assertEquals(ExecutionConflictReason.StaleVersion, outside.reason)
         assertIs<StepRecord.Started>(store.loadRun("leased")!!.stepRecord(step))
-        store.withRunLease("leased") { store.reconcileCompleted("leased", step, RoomBooking("H-42")) }
-        val resumed = store.withRunLease("leased") { book("leased") { error("must not run again") } }
-        assertEquals(RoomBooking("H-42"), resumed)
+        leave.complete(Unit)
+        worker.await()
+
+        store.reconcileCompleted("leased", step, RoomBooking("H-42"))
+        store.withRunLease("own") { store.reconcileCompleted("own", step, RoomBooking("H-42")) }
+        store.reconcileFailed("failed", step, "no room")
+        for (run in listOf("leased", "own")) {
+            assertEquals(RoomBooking("H-42"), store.withRunLease(run) { book(run) { error("must not run again") } })
+        }
+        assertIs<StepRecord.Failed>(store.loadRun("failed")!!.stepRecord(step))
+        val again = assertFailsWith<ExecutionConflictException> { store.reconcileFailed("leased", step, "no room") }
+        assertEquals(ExecutionConflictReason.StepCompleted, again.reason)
     }
 
     @Test

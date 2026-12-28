@@ -4,6 +4,7 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExecutionStore
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.StoredRun
@@ -13,11 +14,11 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /** How often in all [finishRun] reads and saves a run that other writers keep changing. */
-private const val FINISH_TRIES = 5
+internal const val FINISH_TRIES = 5
 
-private val FIRST_FINISH_WAIT: Duration = 20.milliseconds
+internal val FIRST_FINISH_WAIT: Duration = 20.milliseconds
 
-private val FINISH_WAIT_CAP: Duration = 200.milliseconds
+internal val FINISH_WAIT_CAP: Duration = 200.milliseconds
 
 /**
  * Experimental: marks run [runId] finished, so that [ExecutionStore.listResumableRuns] no longer lists it and nothing
@@ -30,15 +31,19 @@ private val FINISH_WAIT_CAP: Duration = 200.milliseconds
  * with a started step throws `StepOutcomeUnknown` naming the step, because a finished run takes no record of what that
  * step did: reconcile it first, or pass [evenWithStartedSteps] to give up on ever recording it. A run with a turn step
  * whose turn is still open throws KAIT-E255, which names that turn's run: open the run scope again, or end both with
- * [stopRun]. Inside [dev.ryvn.kait.RunLeases.withRunLease] the run is finished under that lease; a leased run is refused
- * outside one.
+ * [stopRun]. A leased run is finished under its lease, which this call takes when the caller holds none; while another
+ * worker holds it, the call throws `StepRunning`, with the end of that lease in `leaseUntil`.
  *
  * The state of a run scope is kept. A turn's state is reduced to its owner, the tools of the calls it had not started and
  * the ids of its child runs, as [finishExpiredTurns] does: its history and calls are dropped, and a later `resume` of it
  * gets `RunFinished`. Runs of child agents below it are not finished.
  */
 @ExperimentalKaitApi
-public suspend fun ExecutionStore.finishRun(runId: String, evenWithStartedSteps: Boolean = false) {
+public suspend fun ExecutionStore.finishRun(runId: String, evenWithStartedSteps: Boolean = false): Unit =
+    underOwnLease(runId) { finishRead(runId, evenWithStartedSteps) }
+
+@OptIn(ExperimentalKaitApi::class)
+private suspend fun ExecutionStore.finishRead(runId: String, evenWithStartedSteps: Boolean) {
     val tries = ToolAttempts(FINISH_TRIES)
     while (true) {
         val attempt = tries.enter()
@@ -64,6 +69,37 @@ public suspend fun ExecutionStore.finishRun(runId: String, evenWithStartedSteps:
         delay(retryDelay(FIRST_FINISH_WAIT, FINISH_WAIT_CAP, attempt))
     }
 }
+
+/**
+ * Runs [block], which changes run [runId], under the run's lease: the one the caller holds, one taken for [block] when the
+ * run is leased and the caller holds none, and none for a run that is not leased. A finished run has no lease to take, so
+ * [block] runs without one and says itself what a finished run means to it.
+ */
+@OptIn(ExperimentalKaitApi::class)
+internal suspend fun <T> ExecutionStore.underOwnLease(runId: String, block: suspend () -> T): T {
+    if (this !is RunLeases || mayChange(runId)) return block()
+    var held = false
+    return try {
+        withRunLease(runId) {
+            held = true
+            block()
+        }
+    } catch (e: ExecutionConflictException) {
+        if (held || e.reason != ExecutionConflictReason.RunFinished) throw e
+        block()
+    }
+}
+
+/** True when the calling coroutine holds the lease of run [runId], or the run is not leased. */
+@OptIn(ExperimentalKaitApi::class)
+private suspend fun RunLeases.mayChange(runId: String): Boolean =
+    try {
+        checkRunLease(runId)
+        true
+    } catch (e: ExecutionConflictException) {
+        if (e.reason != ExecutionConflictReason.StaleVersion) throw e
+        false
+    }
 
 /** Why [run] cannot be finished over [started]: a turn that is still open, or a step without a known outcome. */
 @OptIn(ExperimentalKaitApi::class)
