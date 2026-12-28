@@ -237,8 +237,8 @@ no answer until the call can no longer land
 need to decide:
 
 - `startedHere` is true when this very `start` or `resume` sent the call. That one throws `StepOutcomeUnknown` at once,
-  before the store takes an end of the write: on a store with run leases `reconcileCompleted` and `reconcileFailed` throw
-  `StepRunning` until `leaseUntil`. So leave the write alone and come back.
+  while the call may still be on its way. Record a payment you find; "not found" is no answer yet, and on a store with run
+  leases `reconcileFailed` throws `StepRunning` until `leaseUntil`.
 - `leaseUntil` is the last moment the call could be sent. A resume that finds the write already started throws
   `StepRunning` until then and `StepOutcomeUnknown` after. Add the longest time your outside system works on a request.
 
@@ -262,7 +262,6 @@ private suspend fun goOn(id: String): Boolean {
         } catch (e: ExecutionConflictException) {
             if (e.reason == ExecutionConflictReason.StepRunning) return false // another process has the run or the write
             if (e.reason != ExecutionConflictReason.StepOutcomeUnknown) throw e
-            if (e.startedHere) return false // sent just now: the store takes its end only once the lease of the write is over
             val step = e.step ?: throw e
             val settled = !mayStillLand(e) // look at the time before you ask the bank
             val answer = bank.find("pay-$id")
@@ -278,7 +277,7 @@ private suspend fun goOn(id: String): Boolean {
 /** Whether the payment can still be made. This bank makes one within a minute of the request, or never. */
 private suspend fun mayStillLand(e: ExecutionConflictException): Boolean {
     val sentBefore = e.leaseUntil ?: return true
-    return store.now() < sentBefore.plusSeconds(60)
+    return e.startedHere || store.now() < sentBefore.plusSeconds(60)
 }
 ```
 

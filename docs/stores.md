@@ -874,11 +874,12 @@ over the call. What a safe reconcile does with a "not found" is in
 [durable steps](durable-steps.md#when-the-other-system-has-no-record-of-it).
 Plainly:
 
-- The lease is enforced by Kait's runtime through the store's time,
-  not by the store. The store does not read `leaseUntil`, so a custom
-  runtime or your own code that writes the store directly, such as a
-  reconciler calling `completeStep` or `failStep`, is outside it and
-  must wait until `leaseUntil` has passed.
+- The lease is enforced by Kait's runtime through the store's time.
+  The store reads `leaseUntil` for one thing: in a
+  [leased run](#run-leases) it refuses `failStep` from a later lease
+  with `StepRunning` until then, and takes `completeStep` at once. For
+  any other run your own code that writes the store directly must wait
+  until `leaseUntil` has passed before it records a failure.
 - The deadline cancels the handler; it cannot stop what the tool
   started outside the process. Cancellation stops a handler at its
   next suspension point, and one that blocks its thread is not
@@ -1592,7 +1593,9 @@ whose connection timeout is below 10 seconds as well.
 
 Every new turn is leased, so an agent with a `JdbcExecutionStore` renews
 one lease for each turn at work, every 10 seconds, whatever the turn waits
-for. A renewal holds a connection for one short transaction. A turn that
+for. A renewal holds a connection for one short transaction and runs on
+a thread of its own, not on the store's `dispatcher`, so a dispatcher
+whose threads are all busy does not stop it. A turn that
 gets none for 29 seconds loses its lease, and its caller gets KAIT-E126
 `StaleVersion`.
 

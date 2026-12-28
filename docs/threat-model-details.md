@@ -123,8 +123,9 @@ seconds on the store's time and is renewed every 10 seconds.
 - The lease's random value never leaves the store and its holder, and no
   message or log names it.
 
-The approval lease is a different thing. It covers one approved call, and Kait's runtime enforces it, not the store.
-Code of yours that records a step's outcome by hand has to wait for `leaseUntil` itself.
+The approval lease is a different thing. It covers one approved call, and Kait's runtime enforces it. In a leased run the
+store also refuses to record that call as failed before `leaseUntil`. For any other run, code of yours that records a
+failure by hand has to wait for `leaseUntil` itself.
 
 ## Run records
 
