@@ -3,6 +3,9 @@
 Experimental: every type on this page needs
 `@OptIn(ExperimentalKaitApi::class)` and may change before 1.0.
 
+Each snippet on this page shows the imports that the ones above it do not. A later program may repeat them, so that
+it can be copied alone.
+
 A conversation store keeps the message history of each conversation
 together with a version number. Saving is compare-and-set: a save
 names the version it started from, and the store applies it only if
@@ -689,6 +692,15 @@ code:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/approval/ApprovalResume.kt#approval -->
 ```kotlin
+import dev.ryvn.kait.ApprovalCall
+import dev.ryvn.kait.ApprovalRecord
+import dev.ryvn.kait.ToolCallOutcome
+import dev.ryvn.kait.runScope
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.time.Duration
+import java.time.Instant
+
 val store = JdbcExecutionStore(dataSource, JdbcDialect.Sqlite) // PostgreSql when several hosts share it
 val managers: suspend (ApprovalRecord, String) -> Boolean = { _, decidedBy -> decidedBy.startsWith("manager-") }
 val agent = createAgent<Session> {
@@ -1680,6 +1692,14 @@ it:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/wrapper/NotifyingStore.kt#wrapped-store -->
 ```kotlin
+import dev.ryvn.kait.FileStore
+import dev.ryvn.kait.FileStoreProvider
+import dev.ryvn.kait.RunLeases
+import dev.ryvn.kait.RunRecords
+import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.RunStops
+import kotlinx.serialization.json.JsonElement
+
 /** Tells [onFinished] of each run saved as finished and forwards every call: leases, run records, stop requests and the file store included. */
 class NotifyingStore(
     private val inner: JdbcExecutionStore,
@@ -1993,6 +2013,8 @@ small interface that stands for your client:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/files/ObjectFileStore.kt#bucket -->
 ```kotlin
+import java.io.InputStream
+
 /** What the store below needs from an object storage client; yours has these under other names. */
 interface Bucket {
     /** Uploads one object, visible only once the whole upload ended; false, and nothing changed, when the key is taken. */
@@ -2017,6 +2039,16 @@ are not the bytes the part names or the save was cancelled (rules 1 and
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/files/ObjectFileStore.kt#object-file-store -->
 ```kotlin
+import dev.ryvn.kait.FileContentPart
+import dev.ryvn.kait.SavedFile
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.job
+import kotlinx.coroutines.withContext
+import java.security.MessageDigest
+import java.time.Clock
+
 class ObjectFileStore(private val bucket: Bucket, private val clock: Clock = Clock.systemUTC()) : FileStore {
 
     override suspend fun save(runId: String, file: FileContentPart, content: () -> InputStream): Unit = withContext(Dispatchers.IO) {
@@ -2092,6 +2124,8 @@ new, empty storage each time:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/files/ObjectFileStoreTest.kt#contract-test -->
 ```kotlin
+import dev.ryvn.kait.test.FileStoreContract
+
 class ObjectFileStoreContractTest : FileStoreContract() {
     private lateinit var bucket: Bucket
 
@@ -2109,6 +2143,12 @@ own that an upload the storage fails half way leaves no file:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/stores/files/ObjectFileStoreTest.kt#own-test -->
 ```kotlin
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Test
+import java.io.ByteArrayInputStream
+import java.io.IOException
+
 @Test
 fun `an upload the storage fails half way leaves no file`(): Unit = runBlocking {
     val bucket = MemoryBucket()

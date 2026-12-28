@@ -30,6 +30,8 @@ Experimental: `durableStep` and the execution store need
 `@OptIn(ExperimentalKaitApi::class)` and may change before 1.0.
 See [Conversation and execution stores](stores.md) for the stores themselves.
 
+Each snippet on this page shows the imports that the ones above it do not.
+
 A durable step records one unit of work in an execution store before
 it runs, and its confirmed result or failure after. Re-entering the
 same run later — in the same process or another one — reuses the
@@ -49,6 +51,13 @@ unit of work:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#durable-step -->
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.runScope
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.encodeToJsonElement
+
 return agent.runScope(store, "booking-42") {
     durableStep<BookingConfirmation>("book-room", 1, boundTo = Json.encodeToJsonElement(request)) {
         bookRoom()
@@ -180,6 +189,8 @@ its effect open:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#step-retry -->
 ```kotlin
+import dev.ryvn.kait.ToolRetryPolicy
+
 return agent.runScope(store, "booking-42") {
     durableStep<BookingConfirmation>(
         "book-room", 1, boundTo = Json.encodeToJsonElement(request), retry = ToolRetryPolicy.Transient(),
@@ -513,6 +524,12 @@ failure: Kait does not check it against the other system. The snippet applies st
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#reconcile -->
 ```kotlin
+import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.core.reconcileCompleted
+import dev.ryvn.kait.core.reconcileFailed
+import java.time.Duration
+
 val longestStep = Duration.ofMinutes(15) // longer than any booking takes, retries and a late arrival included
 val step = StepKey("book-room", 1)
 val stored = store.loadRun("booking-42") ?: return
@@ -820,6 +837,8 @@ listing it until you finish it, once its last scope returned:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#finish-run -->
 ```kotlin
+import dev.ryvn.kait.core.finishRun
+
 store.finishRun(runId)
 ```
 
@@ -893,6 +912,8 @@ that has the store:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/StopRuns.kt#stop-run -->
 ```kotlin
+import dev.ryvn.kait.core.stopRun
+
 val stop = store.stopRun(runId, by = "ada", reason = "wrong customer")
 if (!stop.stopped) println("asked; the call that is running ends first")
 stop.completedWrites.forEach { println("done: ${it.toolName}") }
@@ -918,6 +939,8 @@ store.stopRun(runId, by = "ops", reason = "deploy", resumable = true)
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/StopRuns.kt#stop-resumed -->
 ```kotlin
+import dev.ryvn.kait.resume
+
 val turn = agent.resume(runId, owner)
 ```
 
@@ -1140,6 +1163,8 @@ shows both:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#run-configurations -->
 ```kotlin
+import dev.ryvn.kait.manifest
+
 val used = store.runConfigurations("order-7")
 if (used.size > 1) println("order-7 worked under ${used.size} configurations")
 if (used.lastOrNull() != agent.manifest()) println("the agent has changed since")
@@ -1161,6 +1186,9 @@ rely on an agent that writes:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/DurableSteps.kt#not-established -->
 ```kotlin
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+
 for (row in agent.manifest().getValue("notEstablished").jsonArray) {
     println("${row.jsonObject["where"]}: ${row.jsonObject["says"]}")
 }

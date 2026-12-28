@@ -1,7 +1,8 @@
 # Ktor
 
 `kait-ktor` serves an agent over HTTP: one route that answers with JSON and one that streams server-sent events.
-Every Kotlin snippet on this page compiles in the repository's build.
+Every Kotlin snippet on this page compiles in the repository's build, and shows the imports that the ones above it
+do not. A later program may repeat them, so that it can be copied alone.
 
 > **Note:** These two routes store no run. For a run that another instance can resume or stop, use the `kaitTurns` routes
 > ([Runs that are stored](#runs-that-are-stored)).
@@ -168,6 +169,9 @@ Give the agent an `executionStore` ([which one](../stores.md#execution-store)) a
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/ktor/StoredRunsTest.kt#stored-turns -->
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.ktor.kaitTurns
 import io.ktor.server.routing.Route
