@@ -129,8 +129,8 @@ class ReadToolTimeoutRetryTest {
         assertEquals(ToolCallOutcome.Unknown, finished.outcome)
         assertTrue(finished.isError)
         assertEquals(
-            "Error: tool 'pay' timed out after 1s and its outcome is unknown for intent 'pay:A'. " +
-                "Do not retry under a new identity; reconcile that intent first.",
+            "Error: It is not known whether this was done: it may have taken effect. Do not do it again. " +
+                "Say that it is not confirmed yet and has to be checked.",
             finished.result,
         )
         val toolResult = lastToolResult(model)

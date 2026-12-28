@@ -24,7 +24,7 @@ public enum class ToolTimeoutBehavior { ErrorResult, Throw }
  * Bounds each tool call by [timeout] ([perTool] overrides by tool name), defaulting to an error result the model can
  * react to; `Duration.INFINITE` sets no bound, and a timeout that is not positive throws IllegalArgumentException.
  * A timed-out write may still have taken effect, so its outcome is `Unknown`: [ToolTimeoutBehavior.ErrorResult]
- * returns an error result with outcome [ToolCallOutcome.Unknown] that names the intent, and
+ * returns an error result with outcome [ToolCallOutcome.Unknown] and logs the idempotency key at WARN, and
  * [ToolTimeoutBehavior.Throw] throws [UnknownToolOutcomeException] (KAIT-E123) caused by [ToolTimeoutException]. A
  * timed-out read fails, or throws [ToolTimeoutException] (KAIT-E113).
  *
@@ -73,14 +73,10 @@ internal class ToolTimeoutMiddleware<C>(
         var returned: ToolResult? = null
         return withTimeoutOrNull(limit) { handler(request).also { returned = it } } ?: returned ?: when (onTimeout) {
             ToolTimeoutBehavior.ErrorResult -> if (request.tool.writes) {
-                ToolResult(
-                    request.call.id,
-                    "Error: tool '${request.name}' timed out after $limit and its " +
-                        "outcome is unknown for intent '${request.idempotencyKey}'. " +
-                        "Do not retry under a new identity; reconcile that intent first.",
-                    isError = true,
-                )
-                    .withOutcome(ToolCallOutcome.Unknown)
+                val unknown = UnknownToolOutcomeException(request.name, request.idempotencyKey)
+                log.atWarn().addKeyValue("tool", request.name).addKeyValue("key", request.idempotencyKey)
+                    .log("A write timed out after {}. {}", limit, unknown.message)
+                ToolResult(request.call.id, "Error: ${unknown.forTheModel}", isError = true).withOutcome(ToolCallOutcome.Unknown)
             } else {
                 ToolResult(
                     request.call.id,
