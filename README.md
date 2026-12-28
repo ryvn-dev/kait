@@ -75,9 +75,7 @@ class PayoutsTest {
 ```
 
 `owner = null` means no owner: anyone who can call `resume` with this id can go on with the payout.
-[Who a turn belongs to](docs/approval-in-the-loop.md#who-a-turn-belongs-to) says when to name one.
-
-This is the whole `build.gradle.kts`:
+[Who a turn belongs to](docs/approval-in-the-loop.md#who-a-turn-belongs-to) says more. This is the whole `build.gradle.kts`:
 
 <!-- illustrative: Gradle build file; the version is the release on Maven Central. -->
 ```kotlin
@@ -141,12 +139,10 @@ gradle run
 - [Quickstart](docs/quickstart.md): both programs step by step, what to do when one stops with an error, a first tool
   that reads, a streamed answer, and a test of a tool call
 - [Use Kait with a coding agent](docs/guide/coding-agents.md): give it the documentation to read
-- [Recipes](docs/README.md#recipes): one task and one whole program each, such as a chat endpoint or a tool call a person
-  approves
+- [Recipes](docs/README.md#recipes): one task and one whole program each, such as a chat endpoint or an approval
 - [Guides](docs/README.md#guides): tools, structured output, memory, streaming, models, Ktor, testing, production
 - [Errors](docs/errors.md): every `KAIT-E` code and what to do about it
-- [Modules and requirements](docs/modules.md): what each artifact holds, and
-  [one version for all of them](docs/modules.md#one-version-for-all-modules)
+- [Modules and requirements](docs/modules.md): what each artifact holds, and [one version for all of them](docs/modules.md#one-version-for-all-modules)
 - [Why Kait, and when not to use it](docs/guide/why.md): the design, the status and the roadmap
 - [Guarantees](docs/guarantees.md), [limitations](docs/limitations.md) and the [threat model](docs/threat-model.md)
 - [Examples](examples/README.md): small apps that build in this repository
