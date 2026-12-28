@@ -20,7 +20,7 @@ import java.util.Base64
  * without one, and [encode] may return other bytes each time for the same content. What is written carries [name]; content without a
  * name was written without a codec and is read as it is. A name that is not this codec's, and an exception of either
  * function, is [KaitConfigurationException] KAIT-E259: nothing was written, or nothing is returned. So is a plain note,
- * cut output or file that has the form of encoded content by itself, which that page describes.
+ * cut output or file of 0.3 that has the form of encoded content by itself, which that page describes.
  *
  * Both functions run on the store's dispatcher, several at once, and some of the calls while a transaction holds the
  * run's row and a connection: the end of a step, whose content has the step's recorded start in it, a decision, a stop
@@ -80,9 +80,9 @@ public class StoredPlace internal constructor(
  * [tableOf] is the name of a place's table in the database.
  *
  * Encoded content is `kait-codec:<name>:` and what the codec made, in Base64 where the column holds text. A note, a cut
- * output or a file can look like that by itself. Without a codec it is stored as it is and read as it is, unless it has
- * that whole form: then it is refused, since it may be encoded. A store with a codec writes `kait-codec::` before
- * content that its codec left as it is and that it would otherwise not read back.
+ * output or a file can look like that by itself. A store, with a codec or without, writes `kait-codec::` before such
+ * content when it stores it as it is, and takes it off again. Only what has the whole form without that prefix is
+ * refused where no codec reads it: it is encoded, or a release without this rule wrote it.
  */
 internal class StoredContent(private val codec: StoredContentCodec?, private val tableOf: (StoredPlace) -> String) {
     private val name: String? = codec?.name?.also {
@@ -96,18 +96,18 @@ internal class StoredContent(private val codec: StoredContentCodec?, private val
         val encoded = codec?.let { encoded(it, content.toByteArray(), place) }
         return when {
             encoded != null -> "$MARKER$name:" + Base64.getEncoder().encodeToString(encoded)
-            codec != null && looksEncoded(content) -> ESCAPE + content
+            looksEncoded(content) -> ESCAPE + content
             else -> content
         }
     }
 
     fun decode(stored: String, place: StoredPlace): String {
         if (!stored.startsWith(MARKER)) return stored
-        if (codec != null && stored.startsWith(ESCAPE) && looksEncoded(stored)) return stored.substring(ESCAPE.length)
+        if (stored.startsWith(ESCAPE) && looksEncoded(stored)) return stored.substring(ESCAPE.length)
         val writtenWith = codecIn(stored) ?: return stored
         val start = MARKER.length + writtenWith.length + 1
         val whole = isBase64(stored, start)
-        if (!whole && writtenWith != name) return stored
+        if (!whole && (writtenWith != name || place.takesPlainText)) return stored
         val reader = readerOf(writtenWith, place)
         if (!whole) throw refused(place, "is cut off or was changed: what follows the name of the codec is not Base64")
         return try {
@@ -123,7 +123,7 @@ internal class StoredContent(private val codec: StoredContentCodec?, private val
         val encoded = codec?.let { encoded(it, buffer.copyOf(length), place) }
         return when {
             encoded != null -> "$MARKER$name:".toByteArray() + encoded
-            codec != null && looksEncoded(buffer, length) -> ESCAPE.toByteArray() + buffer.copyOf(length)
+            codecIn(startOf(buffer, 0, length)) != null -> ESCAPE.toByteArray() + buffer.copyOf(length)
             length == buffer.size -> buffer
             else -> buffer.copyOf(length)
         }
@@ -143,32 +143,29 @@ internal class StoredContent(private val codec: StoredContentCodec?, private val
         var at = 0
         while (content.startsWith(ESCAPE, at)) at += ESCAPE.length
         val writtenWith = codecIn(content, at) ?: return false
-        return writtenWith == name || isBase64(content, at + MARKER.length + writtenWith.length + 1)
-    }
-
-    private fun looksEncoded(content: ByteArray, length: Int): Boolean {
-        var at = 0
-        while (startOf(content, at, length).startsWith(ESCAPE)) at += ESCAPE.length
-        return codecIn(startOf(content, at, length)) != null
+        return isBase64(content, at + MARKER.length + writtenWith.length + 1)
     }
 
     private fun readerOf(writtenWith: String, place: StoredPlace): StoredContentCodec {
-        if (codec == null) {
-            throw refused(
-                place,
-                "was written with codec '$writtenWith', or is plain and looks as if it was, and this store has no codec. Pass that " +
-                    "codec to the store as `codec`",
-            )
+        if (codec != null && writtenWith == name) return codec
+        val remedy = if (codec == null) {
+            "this store has no codec. Pass that codec to the store as `codec`"
+        } else {
+            "this store has codec '$name'. Pass a codec that keeps the name '$writtenWith' and reads both"
         }
-        if (writtenWith != name) {
-            throw refused(
-                place,
-                "was written with codec '$writtenWith', and this store has codec '$name'. Pass a codec that keeps the name " +
-                    "'$writtenWith' and reads both",
-            )
-        }
-        return codec
+        throw refused(place, "was written with codec '$writtenWith', and $remedy" + orPlain(place))
     }
+
+    /** What else a row that cannot be decoded may be, in the columns where content is stored as it is. */
+    private fun orPlain(place: StoredPlace): String = if (!place.takesPlainText && place.column != "bytes") {
+        ""
+    } else {
+        ". Or it was stored before any process on these tables had a codec of that name: then it is plain and only looks encoded. " +
+            "Put $ESCAPE before it in that column, and it is read as it was"
+    }
+
+    /** Whether the column holds text as someone wrote it; the others of text hold JSON, which never starts with the marker. */
+    private val StoredPlace.takesPlainText: Boolean get() = column == "note" || column == "output"
 
     private fun encoded(codec: StoredContentCodec, content: ByteArray, place: StoredPlace): ByteArray? = ofTheCodec(
         { codec.encode(content, place) },
@@ -181,7 +178,7 @@ internal class StoredContent(private val codec: StoredContentCodec?, private val
             refused(
                 place,
                 "could not be decoded: codec '$name' failed with ${failure::class.simpleName}. Its key is another one than the " +
-                    "content was written with, or the row was changed or moved",
+                    "content was written with, or the row was changed or moved" + orPlain(place),
                 failure,
             )
         },

@@ -584,72 +584,103 @@ abstract class JdbcStoredContentTest {
     )
 
     /** What [run] left in the columns of content, but for the time and the random id of its stop request. */
-    private fun kept(run: String): List<String> = listOf(
-        "SELECT payload FROM kait_runs", "SELECT stop_request FROM kait_runs", "SELECT payload FROM kait_steps", "SELECT output FROM kait_steps",
-        "SELECT payload FROM kait_approvals", "SELECT edited_arguments FROM kait_approvals", "SELECT note FROM kait_approvals",
-        "SELECT bytes FROM kait_file_chunks", "SELECT payload FROM kait_conversations",
-    ).map { sql ->
-        val value = column(sql + (if ("conversations" in sql) " WHERE conversation_id = '$run'" else " WHERE run_id = '$run'")).single()!!
-        value.replace(run, "RUN").let { if ("stop_request" in sql) it.replace(Regex(""""(id|atMs)":("[^"]*"|\d+)"""), "$1") else it }
+    private fun kept(run: String): Map<String, String> = listOf(
+        "runs.payload", "runs.stop_request", "steps.payload", "steps.output", "approvals.payload", "approvals.edited_arguments", "approvals.note",
+        "file_chunks.bytes", "conversations.payload",
+    ).associateWith { column ->
+        val (table, name) = column.split('.')
+        val value = when {
+            name != "bytes" -> name
+            dialect == JdbcDialect.Sqlite -> "CAST(bytes AS TEXT)"
+            else -> "convert_from(bytes, 'UTF8')"
+        }
+        val kept = column("SELECT $value FROM kait_$table WHERE ${if (table == "conversations") "conversation_id" else "run_id"} = '$run'").single()!!
+        kept.replace(run, "RUN").let { if (name == "stop_request") it.replace(Regex(""""(id|atMs)":("[^"]*"|\d+)"""), "$1") else it }
     }
 
     private fun answers(note: String, output: String = note, file: String = note) =
         buildJsonObject { put("note", note); put("output", output); put("file", file) }
 
+    private val refusal = "KAIT-E259"
+
+    /** [text] as the last release and this one store it, read and loaded: [prefixed] are the columns this one writes `kait-codec::` in. */
+    private class Case(val text: String, val prefixed: Set<String>, val before: JsonObject)
+
+    private val texts = setOf("approvals.note", "steps.output")
+    private val cases = listOf("a note", "kait-codec:", "kait-codec: a note", "kait-codec::", "kait-codec::a note").map { Case(it, emptySet(), answers(it)) } + listOf(
+        Case("kait-codec:x:a note", setOf("file_chunks.bytes"), answers("kait-codec:x:a note", file = refusal)),
+        Case("kait-codec:scrambled:a note", setOf("file_chunks.bytes"), answers("kait-codec:scrambled:a note", file = refusal)),
+        Case("kait-codec:x:eA==", texts + "file_chunks.bytes", answers(refusal)),
+        Case("kait-codec:scrambled:eA==", texts + "file_chunks.bytes", answers(refusal)),
+        Case("kait-codec::kait-codec:x:eA==", texts, answers("kait-codec:x:eA==", file = "kait-codec::kait-codec:x:eA==")),
+    )
+
     @Test
-    fun `without a codec content is written and read as the last release does it, but for the whole form of encoded content`(): Unit = runBlocking {
-        val refused = "KAIT-E259"
+    fun `without a codec content is written as the last release does it, but for a prefix where it looks encoded, and read back exactly`(): Unit = runBlocking {
         val last = last("last")
-        // What a store without a codec answers for each text, and what one with the codec does.
-        val cases = listOf("a note", "kait-codec:", "kait-codec: a note", "kait-codec::", "kait-codec::a note").map { Triple(it, answers(it), answers(it)) } + listOf(
-            Triple("kait-codec:x:a note", answers("kait-codec:x:a note", file = refused), answers("kait-codec:x:a note", file = refused)),
-            Triple("kait-codec:x:eA==", answers(refused), answers(refused)),
-            Triple("kait-codec::kait-codec:x:eA==", answers("kait-codec::kait-codec:x:eA=="), answers("kait-codec:x:eA==", file = "kait-codec::kait-codec:x:eA==")),
-            Triple("kait-codec:scrambled:a note", answers("kait-codec:scrambled:a note", file = refused), answers(refused)),
-        )
         for ((index, case) in cases.withIndex()) {
-            val (text, without, with) = case
+            val text = case.text
             val file = PlainContent.sha256(text)
             last.must("write", "old-$index", "note" to text, "text" to text)
             PlainContent.write(executions(null), storage.database, "new-$index", text, text)
-            assertEquals(kept("old-$index"), kept("new-$index"), text)
-            for (run in listOf("old-$index", "new-$index")) {
-                assertEquals(answers(text), last.must("read", run, "file" to file), text)
-                assertEquals(without, PlainContent.read(executions(null), run, file), text)
-                assertEquals(with, PlainContent.read(executions(codec), run, file), text)
-                // A run is loaded with its notes.
-                for ((store, answer) in listOf(executions(null) to without, executions(codec) to with)) {
-                    if (answer.text("note") == refused) {
-                        assertEquals(refused, assertFailsWith<KaitConfigurationException> { store.loadRun(run) }.code, text)
-                    } else {
-                        assertEquals(text, (store.loadRun(run)!!.steps.single().intent as JsonObject)["arguments"]!!.jsonPrimitive.content)
-                    }
-                }
-                assertEquals(text, executions(codec).stopRequest(run)!!.reason)
-                assertEquals(listOf(Message.User(text)), conversations(codec).load(run).messages)
+            val asBefore = kept("old-$index").mapValues { (column, value) -> if (column in case.prefixed) "kait-codec::$value" else value }
+            assertEquals(asBefore, kept("new-$index"), text)
+            fun seen(column: String) = if (column in case.prefixed) "kait-codec::$text" else text
+            val byTheLast = answers(seen("approvals.note"), seen("steps.output"), seen("file_chunks.bytes"))
+            assertEquals(byTheLast, last.must("read", "new-$index", "file" to file), text)
+            for (reader in listOf(executions(null), executions(codec), executions(leaving("other")))) {
+                assertEquals(answers(text), PlainContent.read(reader, "new-$index", file), text)
+                val loaded = reader.loadRun("new-$index")!!
+                assertEquals(text, (loaded.steps.single().intent as JsonObject)["arguments"]!!.jsonPrimitive.content)
+                assertEquals(text, reader.stopRequest("new-$index")!!.reason)
             }
+            assertEquals(listOf(Message.User(text)), conversations(codec).load("new-$index").messages)
+        }
+    }
+
+    @Test
+    fun `rows of the last release are read as they are, but for what looks encoded, which its prefix makes readable`(): Unit = runBlocking {
+        val last = last("last")
+        for ((index, case) in cases.withIndex()) {
+            val run = "old-$index"
+            val file = PlainContent.sha256(case.text)
+            last.must("write", run, "note" to case.text, "text" to case.text)
+            for (reader in listOf(executions(null), executions(codec))) {
+                assertEquals(case.before, PlainContent.read(reader, run, file), case.text)
+                // A run is loaded with its notes.
+                if (case.before.text("note") == refusal) {
+                    val refused = assertFailsWith<KaitConfigurationException> { reader.loadRun(run) }
+                    for (part in listOf("column note", "('$run', 'a1')", "before any process on these tables had a codec of that name", "Put kait-codec:: before it")) {
+                        assertTrue(part in refused.message!!, refused.message)
+                    }
+                } else {
+                    assertEquals(1, reader.loadRun(run)!!.steps.size)
+                }
+            }
+        }
+        val looks = cases.indexOfFirst { it.text == "kait-codec:x:eA==" }
+        val prefix = storage.database.prefix
+        storage.database.update("UPDATE ${prefix}approvals SET note = 'kait-codec::' || note WHERE run_id = 'old-$looks'")
+        storage.database.update("UPDATE ${prefix}steps SET output = 'kait-codec::' || output WHERE run_id = 'old-$looks'")
+        storage.database.connected { connection ->
+            connection.prepareStatement("UPDATE ${prefix}file_chunks SET bytes = ? WHERE run_id = 'old-$looks'").use {
+                it.setBytes(1, "kait-codec::kait-codec:x:eA==".toByteArray())
+                it.executeUpdate()
+            }
+        }
+        for (reader in listOf(executions(null), executions(codec))) {
+            assertEquals(answers("kait-codec:x:eA=="), PlainContent.read(reader, "old-$looks", PlainContent.sha256("kait-codec:x:eA==")))
+            assertEquals(1, reader.loadRun("old-$looks")!!.steps.size)
         }
     }
 
     @Test
     fun `the last release reads encrypted outputs and files as they are, and refuses the rest`(): Unit = runBlocking {
         val last = last("last")
-        val file = PlainContent.sha256("secret")
         PlainContent.write(executions(codec), storage.database, "sealed", "secret", "secret")
-        val answer = last.must("read", "sealed", "file" to file)
+        val answer = last.must("read", "sealed", "file" to PlainContent.sha256("secret"))
         assertEquals("KAIT-E217", answer.text("note"))
         for (field in listOf("output", "file")) assertTrue(answer.text(field)!!.startsWith("kait-codec:scrambled:"), "$answer")
-
-        // Content that a codec left as it is: the second marker is seen by who has no codec, and only on content of the whole form.
-        val whole = "kait-codec:x:eA=="
-        for (text in listOf(whole, "kait-codec:x", "secret")) {
-            val run = "left-${text.length}"
-            PlainContent.write(executions(leaving("scrambled")), storage.database, run, text, text)
-            val seen = answers(if (text == whole) "kait-codec::$whole" else text)
-            assertEquals(seen, last.must("read", run, "file" to PlainContent.sha256(text)))
-            assertEquals(answers(seen.text("note")!!, file = text), PlainContent.read(executions(null), run, PlainContent.sha256(text)))
-            assertEquals(answers(text), PlainContent.read(executions(codec), run, PlainContent.sha256(text)))
-        }
     }
 
     @Test

@@ -96,6 +96,7 @@ import javax.sql.DataSource
  * content of files. Ids, tools, idempotency keys, states, outcomes, tenant, principal, approver, expiry and the keys of
  * totals stay readable, and so do the run records and configurations. Rows of before are read as they are, but for a
  * note, a cut output or a file that itself looks encoded, which is KAIT-E259, as it is without a codec.
+ * This version stores such content so that it is read back.
  *
  * Nothing is deleted by itself: call [deleteFinishedRuns] from a job of your own to remove old finished runs. It leaves
  * the totals; delete the rows of periods that are over yourself.
