@@ -884,6 +884,16 @@ over (`KaitConfigurationException`, kait-test, experimental).
 **What to do:** For a newer version, use the `kait-test` that wrote it or a newer one. After a merge, delete the marks,
 keep both sides' lines, and of two that disagree the true one. Otherwise restore the file from git.
 
+### KAIT-E259
+
+Content that a JDBC store's `codec` could not encode or decode, or that was written with a codec the store does not
+have; the content was not stored, or nothing was returned (`KaitConfigurationException`, experimental).
+
+**What to do:** The message names the table, the column and the row, and in most cases the codec. Pass the store, as `codec`, the
+codec the row was written with, with every key it has used ([Encrypt stored text](guide/encrypt-stored-text.md)). When
+the codec and its keys are right, the row was changed or moved: restore it from a backup. When it could not encode,
+read the cause and repair the codec; a write that had run by then has an unknown outcome (KAIT-E126).
+
 ### KAIT-E260
 
 The embedding store given to `LangChain4jDocumentIndex` refused a metadata filter or returned a segment outside it, so
