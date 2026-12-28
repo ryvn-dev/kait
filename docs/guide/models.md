@@ -1,10 +1,14 @@
 # Models
 
 Kait talks to a model through a provider. The OpenAI provider comes with `kait` and speaks to OpenAI and to any server
-that speaks the same protocol, such as Ollama. A local Ollama server, with no key:
+that speaks the same protocol, such as Ollama. Each snippet on this page shows the imports that the ones above it do not.
+A local Ollama server, with no key:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/models/Models.kt#local -->
 ```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.openai.openAi
 
