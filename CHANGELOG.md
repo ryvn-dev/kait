@@ -30,6 +30,13 @@ pre-release: the API may change in any 0.x version.
   that the budget goes to the other calls. The report names them, and
   says which of them write. A name no agent offers is refused, and so
   is leaving out every tool. The default leaves out none.
+- `JdbcConversationStore.deleteConversation(id)` (experimental) deletes
+  the messages of one conversation. The id and the number of its last
+  version stay, so a run that loaded the conversation before cannot bring
+  it back: its save throws KAIT-E124.
+- A WARN when an agent with a write tool is built on an execution store
+  without run leases, such as a wrapper written as
+  `ExecutionStore by inner`, once for each agent built.
 - The report of `searchMoves` names what the application threw: after
   "in N the application threw" come the classes of the exceptions, each
   with the number of sequences it was thrown in, most frequent first and
@@ -38,6 +45,10 @@ pre-release: the API may change in any 0.x version.
 
 ### Changed
 
+- `start`, `streamTurn` and `openFile` (experimental) have no default for
+  `owner`: a call without one no longer compiles. Pass the owner, or
+  `owner = null` for none, which is what leaving it out meant. Compiled
+  code that calls `openFile` without an owner has to be compiled again.
 - `verifyWrites` has a new fault, `asked-again`, which is always on: a
   `FakeModel` asks once more for a write whose result it just got, as a
   model may. A write that gets another key the second time is now found
@@ -70,6 +81,11 @@ pre-release: the API may change in any 0.x version.
   what was played, and which question the other of the two answers.
 - Run leases are renewed on threads apart from the work they guard, so a
   call that blocks its caller's thread keeps its turn.
+- A call that a tool, a hook or other code of a run makes to its own
+  agent for the conversation that run holds throws KAIT-E149 and does
+  nothing; it waited for its own caller until a time limit ended it, or
+  for ever without one. A call made outside the run's coroutines, as with
+  `runBlocking` in a handler, still waits.
 - The refusal a model reads for a call over a limit over every run
   (`limitTotal`) says first that the call did not run and nothing was
   done, then the amount and the limit, and then to tell the user and
@@ -107,6 +123,9 @@ pre-release: the API may change in any 0.x version.
 
 ### Fixed
 
+- `decodeAgentEvent` reads an `outcome` name it does not know as
+  `Unknown`; it read one as `Completed` when the event was no error, and
+  otherwise as `Failed`.
 - The report of `searchMoves` and its KDoc said that `verifyWrites`
   tries two requests at the same time. It does not: it runs one call
   after the other and tries a failure of the store. The report now
