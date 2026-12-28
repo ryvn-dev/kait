@@ -119,6 +119,34 @@ class RecordedWritesJavaTest {
     }
 
     @Test
+    void whatTheCodeOfAScopeThrowsIsCaughtByItsClass() throws Exception {
+        try {
+            writes.runScope("order-42", steps -> {
+                throw new IOException("The warehouse is down.");
+            });
+            throw new AssertionError("no exception came");
+        } catch (IOException failure) {
+            assertEquals("The warehouse is down.", failure.getMessage());
+        }
+        String said = writes.runScope("order-42", steps -> {
+            try {
+                return steps.readStep("rate", 1, "42", () -> { throw new IOException("No rate."); });
+            } catch (IOException failure) {
+                return failure.getMessage();
+            }
+        }, Duration.ofSeconds(30));
+        assertEquals("No rate.", said);
+        String refused = writes.runScope("order-42", steps -> {
+            try {
+                return steps.durableStep("ship", 1, "42", () -> { throw new ToolException("ship", "The parcel is too heavy."); });
+            } catch (ToolException failure) {
+                return failure.getMessage();
+            }
+        });
+        assertEquals("KAIT-E104: The parcel is too heavy.", refused);
+    }
+
+    @Test
     void aStepKnowsTheStepAroundItAcrossThreads() {
         var refused = assertThrows(KaitConfigurationException.class, () -> writes.runScope("order-42", steps ->
             steps.readStep("reading", 1, "42", () -> steps.durableStep("inner", 1, "42", () -> payments.refund("42", "inner")))));

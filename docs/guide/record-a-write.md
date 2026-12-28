@@ -268,7 +268,7 @@ class RefundService {
 
 The write comes first and the question second. Your code runs on another thread than the caller's, so an open transaction of the
 caller is not there. When the timeout passes, that thread is interrupted. Answers are strings. `writes.runScope("order-42",
-steps -> ...)` gives the steps of a run, and `writes.finishRun("order-42")` ends it.
+steps -> ...)` gives the steps of a run and throws what your code throws. `writes.finishRun("order-42")` ends the run.
 
 A transaction step inside `runScope` takes a run id of its own, such as `"order-42-credit"`. Under the id of the scope it is
 `NotDone`, and nothing ran.

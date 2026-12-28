@@ -31,6 +31,9 @@ import kotlin.time.toKotlinDuration
  * is interrupted, and the call goes on once the code returned. An interrupt of the calling thread ends the call with
  * [InterruptedException]; a write that had begun is then unknown, and the next call asks for it. Answers are strings: keep
  * JSON in them when there is more to keep.
+ *
+ * [write] makes an outcome of what its code throws. [runScope] and the steps in it throw it on, so they declare [Exception], as
+ * [Steps] does: catch the class you wait for around the call.
  */
 @ExperimentalKaitApi
 public class RecordedWrites(private val store: ExecutionStore) {
@@ -101,13 +104,13 @@ public class RecordedWrites(private val store: ExecutionStore) {
 
     /**
      * Experimental: `runScope` of an execution store for code that blocks: several recorded steps in one run, within two
-     * minutes. The run stays open when [steps] returned; end it with [finishRun].
+     * minutes. The run stays open when [steps] returned; end it with [finishRun]. What [steps] throws is thrown here.
      */
-    @Throws(InterruptedException::class)
+    @Throws(Exception::class)
     public fun <R> runScope(runId: String, steps: Steps<R>): R = runScope(runId, steps, DEFAULT_TIMEOUT)
 
     /** Experimental: `runScope` for code that blocks, bounded by [timeout]. The run stays open; end it with [finishRun]. */
-    @Throws(InterruptedException::class)
+    @Throws(Exception::class)
     public fun <R> runScope(runId: String, steps: Steps<R>, timeout: Duration): R = waiting {
         store.runScope(runId, timeout.toKotlinDuration()) {
             val scope = Scope(this)
@@ -133,17 +136,17 @@ public class RecordedWrites(private val store: ExecutionStore) {
          * effect happened leaves the outcome unknown (KAIT-E123).
          * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
          */
-        @Throws(InterruptedException::class)
+        @Throws(Exception::class)
         public fun durableStep(id: String, version: Int, boundTo: String, block: Callable<String>): String =
             waiting { scope.durableStep<String>(id, version, boundTo) { blocking { block.call() } } }
 
         /** Experimental: [StoreRunScope.readStep], whose answer is a string: [block] may run again until it has an end. */
-        @Throws(InterruptedException::class)
+        @Throws(Exception::class)
         public fun readStep(id: String, version: Int, boundTo: String, block: Callable<String>): String =
             waiting { scope.readStep<String>(id, version, boundTo) { blocking { block.call() } } }
 
         /** Experimental: [StoreRunScope.withDeadline]: throws KAIT-E103 when [block] had not ended within [timeout]. */
-        @Throws(InterruptedException::class)
+        @Throws(Exception::class)
         public fun <R> withDeadline(timeout: Duration, block: Callable<R>): R =
             waiting { scope.withDeadline(timeout.toKotlinDuration()) { blocking { block.call() } } }
     }
