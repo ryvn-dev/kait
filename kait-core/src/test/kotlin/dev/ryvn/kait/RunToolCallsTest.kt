@@ -177,7 +177,6 @@ class RunToolCallsTest {
         desk.onNote = { throw IOException("the connection dropped") }
         val script = TurnScript(calls(note("c1", "one")))
         assertFailsWith<ExecutionConflictException> { start(desk.agent(script.model(), store)) }
-        clock.passWriteLeases()
         store.reconcileCompleted("r1", StepKey("tool-call:0:0", 0), "noted")
 
         val done = assertIs<Turn.Completed>(resume(desk.agent(script.model(), store))).result

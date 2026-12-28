@@ -378,7 +378,7 @@ carries `owner` and `leaseUntil`, and its owner calls the tool only
 before `leaseUntil` on the store's time and cancels the handler
 there, though not what the tool already started elsewhere. Outside a
 run lease Kait does not enforce that lease on what you record, so
-reconcile such a step only once `ExecutionStore.now()` has passed
+record such a step as failed only once `ExecutionStore.now()` has passed
 `leaseUntil` ([The approval lease](stores.md#the-approval-lease)).
 Reconcile a started step like this:
 
@@ -389,7 +389,9 @@ Reconcile a started step like this:
    step is past it when `StepRecord.Started.startedAt`, the store's
    clock at the start, is longer ago than the bound. `startedAt` is
    null from a store that does not record it; then only the first
-   way works. Otherwise leave the step and look again later.
+   way works. Otherwise leave the step and look again later, unless the
+   other system already confirms the work as done: that stays true
+   whatever the owner still does, so you may record it at any time.
 2. Ask the other system what happened, by the idempotency key you
    sent it. A "not found" is no answer while the call can still land:
    see [when the other system has no record of it](#when-the-other-system-has-no-record-of-it).
@@ -678,6 +680,17 @@ val booked = store.withRunLease("booking-42") {
   worker before its lease ended may still land after another worker
   took over. That is why a later lease reports such a step unknown
   instead of running it again.
+- The renewals run on threads of their own, apart from the block. So a
+  block that holds its caller's only thread keeps its lease, as a
+  blocking model client does in `runBlocking` or on a single-threaded
+  dispatcher of yours, and so does one that runs while blocking calls
+  hold every thread of `Dispatchers.Default` and `Dispatchers.IO`
+  (`InMemoryRunLeasesTest`, `SqliteRunLeasesTest`,
+  `PostgresRunLeasesTest`).
+- It follows that a blocking call that never returns keeps its run while
+  its process lives: nobody else takes the run over, and the `timeout` of
+  the agent cannot end a call that holds its thread. Give a blocking
+  client a timeout of its own.
 
 To reconcile a step another lease left started, record what the other
 system confirmed, by your idempotency key, with `reconcileCompleted` or
@@ -689,9 +702,10 @@ answers step 1: the lease that started the step ended before yours
 began. A write call of a turn, and a step `callAfterApproval` started,
 has a lease of its own in its intent (`leaseUntil`): the run timeout of
 the agent and 30 seconds, or the `lease` its approval sets. The store
-refuses the record with `StepRunning` until that ended as well, and the
-exception's `leaseUntil` says when, because a request already sent can
-still arrive. The bounded model of this design and what it checks are in
+takes `reconcileCompleted` for it at once. It refuses `reconcileFailed`
+with `StepRunning` until that lease ended as well, and the exception's
+`leaseUntil` says when, because a request already sent can still
+arrive. The bounded model of this design and what it checks are in
 [Verification](../verification/README.md).
 
 ## Finishing a run
@@ -758,8 +772,8 @@ are left out:
 - A worker that cannot renew for 29 seconds, because it was suspended or
   its connection pool gave it no connection, loses its turn: `start`
   throws KAIT-E126, and a later `resume` goes on. A recorded step does
-  not run again; the model may be asked again. A handler that blocks the
-  one thread its caller runs on stops the renewals as well.
+  not run again; the model may be asked again. A call that blocks its
+  caller's thread does not lose the turn ([Run leases](#run-leases)).
 - At most `limit` turns, by default 100, are taken up in one call.
 
 Tested in `RecoverTurnsTest`, `SqliteTurnResumeTest` and

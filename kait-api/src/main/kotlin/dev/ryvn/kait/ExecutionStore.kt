@@ -25,10 +25,11 @@ import java.time.Instant
  *   a lease end (`owner`, `leaseUntil`, on the store's time) in its intent, written in the same [startStep]; the
  *   runtime calls the tool only while that lease is live, cancels a handler still running when it ends, and reports
  *   such a step to any other resumer as [ExecutionConflictReason.StepRunning] until it ends and as
- *   [ExecutionConflictReason.StepOutcomeUnknown] after. The store itself does not read the lease, so a reconciler
- *   writing [completeStep] or [failStep] directly must wait for it. Reconcile a started step only when you know its
- *   owner is gone, after its lease ended, or after a time bound you choose that exceeds your longest step, measured
- *   from [StepRecord.Started.startedAt] (docs/durable-steps.md, "Reconciling a started step").
+ *   [ExecutionConflictReason.StepOutcomeUnknown] after. A step that is confirmed to have taken effect may be recorded
+ *   with [completeStep] at any time. [failStep] says that it never will, so a reconciler calls it only when it knows
+ *   that the owner is gone, after the step's lease ended, or after a time bound it chooses that exceeds its longest
+ *   step, measured from [StepRecord.Started.startedAt] (docs/durable-steps.md, "Reconciling a started step"). For a
+ *   run created under a run lease the store checks the step's lease itself ([RunLeases]); for any other it does not.
  * - [completeStep] and [failStep] with the identical payload succeed again and return the version that recorded it,
  *   whatever version is passed, because repeating them causes no effect; a different payload conflicts.
  * - Approval decisions are a compare-and-set on the approval's own state, not on the run version, because approvers act
@@ -867,7 +868,8 @@ public enum class ExecutionConflictReason {
 
     /**
      * The step was started by a process whose lease on it has not ended, so its call may still be running there; it is
-     * not started again and its outcome is not reported unknown before the lease ends. Without a step: another worker
+     * not started again, and its outcome is not reported unknown and not recorded as failed before the lease ends. That it
+     * took effect may be recorded meanwhile. Without a step: another worker
      * holds a live lease of the run ([RunLeases]), or, with an approval, holds the delegated work that asked for it.
      */
     StepRunning,
@@ -1081,8 +1083,11 @@ private fun conflictMessage(
         } else {
             "$stepName was started by a call still running in this process, or by another process whose lease on " +
                 "it has not ended, so its call may still be running; it was not started again and nothing was written. " +
+                (leaseUntil?.let { "That lease ends at $it on the store's time. " } ?: "") +
                 "Resume the run after that call ended or the lease in the step's intent (leaseUntil) has passed: by " +
-                "then the step is recorded, or its outcome is unknown."
+                "then the step is recorded, or its outcome is unknown. If the other system confirms that the call took " +
+                "effect, reconcileCompleted is accepted now; reconcileFailed has to wait until that call or lease ended, " +
+                "because the call can still arrive."
         }
         ExecutionConflictReason.RunNotFound -> if (step != null) {
             "Run '$runId', which holds the turn of step '${step.id}' version ${step.version}, is gone from the execution " +

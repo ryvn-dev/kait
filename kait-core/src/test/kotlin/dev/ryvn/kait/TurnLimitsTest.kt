@@ -154,7 +154,6 @@ class TurnLimitsTest {
             desk.agent(script.model(), store, use = cap()).start("Note it", alice, "r1", owner = aliceOwner)
         }
         assertEquals(ExecutionConflictReason.StepOutcomeUnknown, stopped.reason)
-        clock.passWriteLeases()
         store.reconcileCompleted("r1", StepKey("tool-call:0:0", 0), "noted")
 
         assertFailsWith<LimitExceededException> { desk.agent(script.model(), store, use = cap()).resume("r1", alice, aliceOwner) }

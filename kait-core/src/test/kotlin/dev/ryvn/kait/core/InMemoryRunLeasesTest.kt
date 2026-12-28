@@ -10,13 +10,18 @@ import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.leases.RunLeasesContract
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.Test
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -62,6 +67,16 @@ class InMemoryRunLeasesTest : RunLeasesContract() {
             store.saveRun("seeded", RunStatus.Running, JsonObject(emptyMap()), RunSnapshot.NO_VERSION)
         }
         assertEquals(RunStatus.Running, store.loadRun("seeded")?.run?.status)
+    }
+
+    @Test
+    fun `under runTest a lease waits for no real thread, so no time is skipped`() = runTest {
+        var skipped = false
+        val later = launch { delay(1.hours); skipped = true }
+        repeat(500) { store.withRunLease("quick-$it") { yield() } }
+        assertFalse(skipped, "an hour passed while a lease was given up")
+        assertEquals(0, currentTime)
+        later.cancel()
     }
 
     @Test

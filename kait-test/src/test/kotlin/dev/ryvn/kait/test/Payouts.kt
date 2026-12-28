@@ -124,8 +124,8 @@ internal open class Payouts(
 }
 
 /**
- * [store] as one that keeps no leases. Under a lease the store itself refuses the end of an open write until the write's
- * own lease ended, so an application that asks too early can record a wrong end only without one.
+ * [store] as one that keeps no leases. Under a lease the store itself refuses to record an open write as failed until the
+ * write's own lease ended, so an application that asks too early can record a wrong failure only without one.
  */
 private fun withoutLeases(store: ExecutionStore): ExecutionStore = object : ExecutionStore by store {}
 

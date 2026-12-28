@@ -39,8 +39,6 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.sql.SQLException
-import java.time.Clock
-import java.time.Duration
 import java.time.Instant
 import javax.sql.DataSource
 import kotlin.test.assertEquals
@@ -80,7 +78,7 @@ abstract class JdbcFinishedRunsTest {
         disposeStorage()
     }
 
-    private fun store(source: DataSource = newDataSource(), clock: Clock? = null) = JdbcExecutionStore(source, dialect, tablePrefix, clock)
+    private fun store(source: DataSource = newDataSource()) = JdbcExecutionStore(source, dialect, tablePrefix)
 
     /** The tables that hold rows of a run, read from the schema, so that a table added later is covered. */
     private fun runTables(): List<String> =
@@ -157,8 +155,7 @@ abstract class JdbcFinishedRunsTest {
             model = FakeModel.ofSteps(
                 FakeStep.toolCall("pay", JsonObject(mapOf("order" to JsonPrimitive("order-7")))), FakeStep.reply("Paid."), FakeStep.reply("Settled."),
             )
-            // An hour ago by its clock, so the write's own lease has ended by now.
-            executionStore = store(clock = Clock.offset(Clock.systemUTC(), Duration.ofHours(-1)))
+            executionStore = store
             tools {
                 writeTool<PaidOrder>(
                     "pay", "Pays an order.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { paid, _ -> "pay:${paid.order}" },

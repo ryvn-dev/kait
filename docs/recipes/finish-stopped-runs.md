@@ -85,7 +85,9 @@ What it returns for a run says what to do:
   so, or the time in which it handles a request has passed.
 - **One agent for one store.** `evenWithChangedAgent = true` lets a new release finish what the one before it left. Leave
   it out when several agents share the store. Each run names the configuration it ran under, its model, tools, limits and
-  version of Kait, and a run of another configuration is then `Refused` with KAIT-E221.
+  version of Kait, and a run of another configuration is then `Refused` with KAIT-E221. So after an upgrade of Kait, or a
+  release that changed the agent, every run that was at work comes back as `Refused` unless you pass
+  `evenWithChangedAgent = true`.
 
 ## When the instance was not gone
 

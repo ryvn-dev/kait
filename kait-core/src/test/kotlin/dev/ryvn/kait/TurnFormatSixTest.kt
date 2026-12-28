@@ -196,7 +196,6 @@ class TurnFormatSixTest {
         assertEquals(
             listOf("unknown", "outcomeUnknown", "handler", "note:alice:one"), unknown.words("outcome", "handler", "answered", "key"),
         )
-        clock.passWriteLeases()
         store.reconcileCompleted("r1", StepKey("tool-call:0:0", 0), "noted")
 
         assertIs<Turn.AwaitingApproval>(resume(desk.agent(script.model(), store)))

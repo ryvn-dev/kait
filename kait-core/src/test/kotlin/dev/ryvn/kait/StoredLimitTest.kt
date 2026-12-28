@@ -156,7 +156,6 @@ class StoredLimitTest {
     fun `an unknown outcome keeps the hold until the write is reconciled as completed`() = runBlocking {
         leaveUnknown()
 
-        clock.passWriteLeases()
         store.reconcileCompleted("r1", StepKey("tool-call:0:0", 0), "refunded at the bank")
 
         assertEquals(LimitTotal(used = 60, held = 0), total())

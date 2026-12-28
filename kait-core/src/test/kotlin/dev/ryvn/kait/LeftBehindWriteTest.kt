@@ -48,8 +48,7 @@ class LeftBehindWriteTest {
 
     private val step = StepKey("tool-call:0:0", 0)
     private val owner = TurnOwner(principal = "alice", tenant = "acme")
-    private val clock = TestClock(Instant.now())
-    private val store = InMemoryExecutionStore(clock = clock)
+    private val store = InMemoryExecutionStore()
     private val elsewhere = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val payments = AtomicInteger()
 
@@ -203,7 +202,6 @@ class LeftBehindWriteTest {
 
             land()
             assertStarted(runId)
-            clock.passWriteLeases()
             store.reconcileCompleted(runId, step, "paid, receipt 42")
             assertIs<Turn.Completed>(paying.resume(runId, Unit, owner), runId)
             assertEquals("paid, receipt 42", read.last(), runId)

@@ -237,10 +237,10 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   a turn of `start` and `resume`, carries an owner and a lease end
   (`owner`, `leaseUntil`) in its intent. Four things follow. First,
   the lease is enforced by Kait's runtime through the store's time
-  (`ExecutionStore.now()`), not by the store: the store never reads
-  it, so a custom runtime or your own code that writes the store
-  directly (a reconciler calling `completeStep` or `failStep`) is
-  outside it and must wait for `leaseUntil` itself. Second, the owner
+  (`ExecutionStore.now()`). A store with run leases reads it for one
+  thing: in a leased run it refuses `failStep` from a later lease until
+  `leaseUntil`. For any other run a custom runtime or your own code that
+  records a failure directly must wait for `leaseUntil` itself. Second, the owner
   runs the handler under a deadline at the lease end, read on the
   store's time when the call starts: a handler still running then,
   retries included, is cancelled, and the call's outcome is unknown

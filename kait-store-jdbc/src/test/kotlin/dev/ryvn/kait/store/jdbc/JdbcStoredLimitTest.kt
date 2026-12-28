@@ -113,7 +113,7 @@ abstract class JdbcStoredLimitTest {
         }
     }
 
-    /** The store of a worker that ran an hour ago, so that the lease of a write it left open has ended by now. */
+    /** The store of a worker that ran an hour ago, so that a write it left open can be recorded as failed by now. */
     private fun anHourAgo(): JdbcExecutionStore = store(MAIN, Clock.offset(Clock.systemUTC(), Duration.ofHours(-1)))
 
     /** Waits in [startStep] until [together] is complete, which the last of [arrivals] processes does. */
@@ -155,9 +155,9 @@ abstract class JdbcStoredLimitTest {
 
     @Test
     fun `an unknown outcome keeps its hold for every process until a person reconciles it either way`(): Unit = runBlocking {
-        for (order in listOf("a", "b")) {
+        for ((order, worker) in listOf("a" to store(MAIN), "b" to anHourAgo())) {
             assertFailsWith<ExecutionConflictException> {
-                agent(anHourAgo(), refund(order, 40), pay = { throw IOException("the connection broke") }).start("Refund it", Unit, "run-$order")
+                agent(worker, refund(order, 40), pay = { throw IOException("the connection broke") }).start("Refund it", Unit, "run-$order")
             }
         }
         assertEquals(LimitTotal(used = 0, held = 80), store(MAIN).limitTotal("refund-cents"))
@@ -199,7 +199,7 @@ abstract class JdbcStoredLimitTest {
 
             // The second process works on its two calls while the first one's call is at the outside system.
             val unknown = assertFailsWith<ExecutionConflictException>(case) {
-                agent(anHourAgo(), refund("a-$case", 40), key = case, pay = {
+                agent(if (tookEffect) store(MAIN) else anHourAgo(), refund("a-$case", 40), key = case, pay = {
                     counted += total()
                     other = agent(store(MAIN), two, key = case, asks = true).start("Refund them", Unit, "two-$case", owner = owner)
                     counted += total()

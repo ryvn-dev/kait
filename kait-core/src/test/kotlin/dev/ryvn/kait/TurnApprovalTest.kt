@@ -37,7 +37,7 @@ internal fun InMemoryExecutionStore.withoutLeases(): ExecutionStore = object : R
 
 /**
  * Moves this clock past the lease of every write a turn started before it, as the time a person takes to ask the other system
- * does: until then the write is its owner's, and reconciling it is refused.
+ * does: until then the write may still take effect, and recording it as failed is refused.
  */
 internal fun TestClock.passWriteLeases() = set(instant().plusSeconds(11 * 60))
 

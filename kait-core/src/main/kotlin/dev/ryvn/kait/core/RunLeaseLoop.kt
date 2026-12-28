@@ -6,6 +6,8 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -88,11 +90,18 @@ internal fun leaseHeld(runId: String, untilMs: Long): ExecutionConflictException
 )
 
 /**
+ * The threads renewals run on, apart from the work they guard: a view of `Dispatchers.IO` has threads of its own, also while
+ * that work blocks every other thread of the shared dispatchers.
+ */
+private val renewals = Dispatchers.IO.limitedParallelism(64, "kait-run-lease")
+
+/**
  * Runs [block] under a lease of [runId] from [store]: [acquire] takes it with a nonce drawn before the lease's time
  * starts, since the first random value of a JVM can take seconds; [renew] extends it every
- * [LeaseTiming.renewEvery] while [block] runs, and [release] gives it up afterwards in bounded, non-cancellable
- * cleanup. [block] is cancelled when a renewal is refused, or when none succeeded for [LeaseTiming.watchdog]; the
- * caller then gets [noLiveLease] with the renewal failure suppressed, unless it was cancelled itself.
+ * [LeaseTiming.renewEvery] while [block] runs, on [renewals], so also when [block] holds its caller's only thread; and
+ * [release] gives it up afterwards in bounded, non-cancellable cleanup. [block] is cancelled when a renewal is refused, or
+ * when none succeeded for [LeaseTiming.watchdog]; the caller then gets [noLiveLease] with the renewal failure suppressed,
+ * unless it was cancelled itself.
  */
 internal suspend fun <T> runUnderLease(
     store: Any,
@@ -118,31 +127,50 @@ internal suspend fun <T> runUnderLease(
     var failure: Throwable? = null
     try {
         return coroutineScope {
-            val body = async(element) { block() }
-            val heartbeat = launch {
+            // Started last, by await: a block may hold this thread from its first line on.
+            val body = async(element, CoroutineStart.LAZY) { block() }
+
+            /** Renews once; false when the store refused, which ends the lease and cancels the block. */
+            suspend fun renewOnce(): Boolean {
+                val startedAt = timing.timeSource.markNow()
+                try {
+                    renew(grant)
+                    element.renewed(startedAt)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ExecutionConflictException) {
+                    lost.compareAndSet(null, e)
+                    element.active = false
+                    body.cancel()
+                    return false
+                } catch (e: Exception) {
+                    lost.set(e)
+                }
+                return true
+            }
+
+            // Unconfined, so that the timers need no thread of the caller, and ending them when the block returns waits for no
+            // other thread: under runTest such a wait would skip the test's time.
+            val heartbeat = launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
                 var next = requested + timing.renewEvery
                 while (true) {
-                    // Never longer than one interval, also where delays are skipped and the time source is not, as in runTest.
+                    // Never longer than one interval, also when the worker's time source stands still, as a test's does.
                     delay((-next.elapsedNow()).coerceIn(Duration.ZERO, timing.renewEvery))
                     next += timing.renewEvery
                     if (!element.deadline.hasNotPassedNow()) return@launch
-                    val startedAt = timing.timeSource.markNow()
-                    try {
-                        renew(grant)
-                        element.renewed(startedAt)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: ExecutionConflictException) {
-                        lost.compareAndSet(null, e)
-                        element.active = false
-                        body.cancel()
-                        return@launch
-                    } catch (e: Exception) {
-                        lost.set(e)
-                    }
+                    if (!withContext(renewals) { renewOnce() }) return@launch
                 }
             }
-            val watchdog = launch {
+            // Under runTest the caller's delays are skipped, and the store's clock may follow that time: the lease is renewed in
+            // it too, on the test's thread, because the time would run on while another thread renews.
+            val skippedTime = launch {
+                while (element.live) {
+                    val before = TimeSource.Monotonic.markNow()
+                    delay(timing.renewEvery)
+                    if (before.elapsedNow() < timing.renewEvery / 2 && !renewOnce()) return@launch
+                }
+            }
+            val watchdog = launch(Dispatchers.Unconfined, CoroutineStart.UNDISPATCHED) {
                 while (true) {
                     val left = -element.deadline.elapsedNow()
                     if (!left.isPositive()) break
@@ -162,6 +190,7 @@ internal suspend fun <T> runUnderLease(
                 body.await()
             } finally {
                 heartbeat.cancel()
+                skippedTime.cancel()
                 watchdog.cancel()
             }
         }

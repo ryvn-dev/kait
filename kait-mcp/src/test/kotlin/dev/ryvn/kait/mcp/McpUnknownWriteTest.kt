@@ -50,11 +50,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import java.time.Clock
-import java.time.Duration
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -161,14 +156,7 @@ class McpUnknownWriteTest {
     @Test
     fun `an imported write reconciled after its turn stopped is read as it was reconciled`() = runBlocking<Unit> {
         val book = imported(server { book { throw java.io.IOException("connection reset after the request was sent") } }).single()
-        var now = Instant.parse("2027-01-01T00:00:00Z")
-        val execution = InMemoryExecutionStore(
-            clock = object : Clock() {
-                override fun getZone() = ZoneOffset.UTC
-                override fun withZone(zone: ZoneId) = this
-                override fun instant() = now
-            },
-        )
+        val execution = InMemoryExecutionStore()
         fun agent(replies: FakeModel) = createAgent<Unit> {
             model = replies
             executionStore = execution
@@ -183,7 +171,6 @@ class McpUnknownWriteTest {
         val told = replies.requests.last().messages.filterIsInstance<Message.ToolOutput>().first()
         assertTrue(told.isError && sentKey("r1:0:0") in told.text, told.text)
 
-        now += Duration.ofMinutes(3) // the write's own lease is over
         execution.reconcileCompleted("r1", StepKey("tool-call:0:0", 0), "Booked, receipt 9.")
         val resumed = FakeModel.ofSteps(FakeStep.reply("done"))
         assertIs<Turn.Completed>(agent(resumed).resume("r1", Unit, owner = null))

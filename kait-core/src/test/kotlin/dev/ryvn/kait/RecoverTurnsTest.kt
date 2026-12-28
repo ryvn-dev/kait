@@ -3,6 +3,7 @@
 package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.LeaseTiming
 import dev.ryvn.kait.core.RecoveredTurn
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.reconcileCompleted
@@ -22,7 +23,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
 import java.time.Instant
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -31,6 +35,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * A turn that is at work holds the lease of its run, so nobody else goes on with it, and recoverTurns goes on with the ones
@@ -93,6 +98,30 @@ class RecoverTurnsTest {
 
         go.complete(Unit)
         assertEquals("first", assertIs<Turn.Completed>(first.await()).result.text)
+    }
+
+    @Test
+    fun `a model call that blocks the only thread of its caller for longer than the lease keeps the turn`() {
+        val real = InMemoryExecutionStore().also { it.leaseTiming = LeaseTiming(3_000, 300.milliseconds, 2_900.milliseconds) }
+        val asked = CountDownLatch(1)
+        var requests = 0
+        val blocking = FakeModel {
+            requests++
+            asked.countDown()
+            Thread.sleep(4_500)
+            reply("late")
+        }
+        val caller = CompletableFuture.supplyAsync({ runBlocking { agent(blocking, on = real).begin() } }, { Thread(it).start() })
+        assertTrue(asked.await(10, TimeUnit.SECONDS))
+        Thread.sleep(3_800)
+
+        val refused = runBlocking {
+            assertFailsWith<ExecutionConflictException> { agent(unasked, on = real).resume("r1", Customer("alice"), aliceOwner) }
+        }
+
+        assertEquals(ExecutionConflictReason.StepRunning, refused.reason)
+        assertEquals("late", assertIs<Turn.Completed>(caller.get(20, TimeUnit.SECONDS)).result.text)
+        assertEquals(1, requests)
     }
 
     @Test
