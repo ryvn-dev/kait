@@ -116,65 +116,54 @@ public String cancel(@P(name = "booking", value = "The id of the booking.") Stri
 }
 ```
 
-**Delete the row and record it.** When the row has to go, store a record of the cancellation by the same commit. The tables of
-a `JdbcExecutionStore` are in the service's own database, and a repeat gets the recorded answer:
+**Delete the row and record it.** When the row has to go, store a record of the cancellation by the same commit. The row is in
+your own database, so this takes a transaction step. `RecordedWrites` is for a write to another system, such as a payment: around
+this deletion its record is a commit of its own, and after a stop between the two the outcome stays unknown for good.
+
+The tables of a `JdbcExecutionStore` are in the service's own database, and `steps` is a `new TransactionSteps(store)`. A repeat
+gets the recorded answer:
 
 <!-- snippet: proofs/langchain4j-host/src/main/java/dev/ryvn/kait/proofs/langchain4j/RecordedBookingTools.java#tool -->
 ```java
 @Tool("Cancels a booking.")
-public String cancel(@P(name = "booking", value = "The id of the booking.") String booking) throws SQLException {
-    try (var connection = database.getConnection()) {
-        connection.setAutoCommit(false);
-        try {
-            var outcome = TransactionStepKt.transactionStepIn(
-                store, connection, "cancel-" + booking, "cancel", booking,
-                BuiltinSerializersKt.serializer(StringCompanionObject.INSTANCE),
-                open -> delete(open, booking));
-            connection.commit();
-            if (outcome instanceof WriteOutcome.Done<String> done) return done.getValue();
-            if (outcome instanceof WriteOutcome.NotDone notDone) return notDone.getForTheModel();
-            return ((WriteOutcome.Unknown) outcome).getForTheModel();
-        } catch (NoSuchElementException noBooking) {
-            connection.rollback(); // and no record, so the id can be cancelled once there is such a booking
-            return noBooking.getMessage();
-        } catch (Exception failure) {
-            connection.rollback();
-            throw failure;
-        }
-    }
+public String cancel(@P(name = "booking", value = "The id of the booking.") String booking) throws SQLException, InterruptedException {
+    var outcome = steps.step("cancel-" + booking, "cancel", booking, connection -> delete(connection, booking));
+    if (outcome instanceof WriteOutcome.Done<String> done) return done.getValue();
+    if (outcome instanceof WriteOutcome.NotDone notDone) return notDone.getForTheModel();
+    return ((WriteOutcome.Unknown) outcome).getForTheModel();
 }
 
-private static String delete(Connection connection, String booking) {
+private static String delete(Connection connection, String booking) throws SQLException, ToolException {
     try (var delete = connection.prepareStatement("DELETE FROM bookings WHERE id = ?")) {
         delete.setString(1, booking);
-        if (delete.executeUpdate() == 0) throw new NoSuchElementException("There is no booking " + booking + ".");
+        if (delete.executeUpdate() == 0) throw new ToolException("cancel", "There is no booking " + booking + ".");
         return "Booking " + booking + " is cancelled.";
-    } catch (SQLException failure) {
-        throw new IllegalStateException(failure); // a lambda for Kotlin may not throw a checked exception
     }
 }
 ```
 
-`createSchema()` is a suspending function of Kotlin, so Java opens the store like this, once at start-up. In production the clock is `null`:
+Kait opens the transaction, hands you its connection and commits. A `ToolException` takes everything back and leaves no record, so
+the id can be cancelled once there is such a booking. The model is told "This was not done: There is no booking b1.".
+
+The store is opened once, when the service starts. The test gives it the clock of the search. In production leave out the last
+two arguments: `new JdbcExecutionStore(database, JdbcDialect.Sqlite)`.
 
 <!-- snippet: proofs/langchain4j-host/src/test/java/dev/ryvn/kait/proofs/langchain4j/RecordedBookingTest.java#store -->
 ```java
-var store = new JdbcExecutionStore(database, JdbcDialect.Sqlite, "kait_", process.getClock(), Dispatchers.getIO());
-BuildersKt.runBlocking(EmptyCoroutineContext.INSTANCE, (scope, next) -> store.createSchema(next));
+var store = new JdbcExecutionStore(database, JdbcDialect.Sqlite, "kait_", process.getClock());
+store.createSchemaBlocking();
 ```
 
 | | Keep the row | Record it |
 |---|---|---|
-| Lines of the tool, 10 before | 10 | 31 |
+| Lines of the tool, 10 before | 10 | 14 |
 | Kait in the service | no | `kait-store-jdbc` |
-| The database | one more column | the tables of the store, made by `createSchema()` at start-up |
+| The database | one more column | the tables of the store, made by `createSchemaBlocking()` at start-up |
 | What it asks of you later | every other query has to leave cancelled bookings out | keep the records as long as the same request can come again; an id that is booked again needs another run id |
 
-Here the first is the better one. The second is for a change that leaves nothing behind to look at.
-
-`RecordedWrites` is for a write to another system, such as a payment. Around this deletion it has a commit of its own, and
-after a stop between the two the desk can only say that the outcome is not known, so the search fails. See
-[a change in your own database](record-a-write.md#a-change-in-your-own-database).
+Here the first is the better one. The second is for a change that leaves nothing behind to look at. `RecordedBookingTest` in the
+sample shows that it passes, and that the same search fails with `RecordedWrites` around the deletion.
+[Record a write of your own code](record-a-write.md) has the rules of both.
 
 ## Keep it
 

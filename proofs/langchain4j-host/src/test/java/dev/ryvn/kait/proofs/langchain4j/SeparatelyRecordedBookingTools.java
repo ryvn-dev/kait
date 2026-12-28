@@ -37,7 +37,7 @@ class SeparatelyRecordedBookingTools {
         try (var connection = database.getConnection();
              var delete = connection.prepareStatement("DELETE FROM bookings WHERE id = ?")) {
             delete.setString(1, booking);
-            if (delete.executeUpdate() == 0) throw new ToolException("cancel", "There is no booking " + booking + ".", null);
+            if (delete.executeUpdate() == 0) throw new ToolException("cancel", "There is no booking " + booking + ".");
             return "Booking " + booking + " is cancelled.";
         }
     }
