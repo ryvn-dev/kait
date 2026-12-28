@@ -18,8 +18,8 @@ The limits that most often change a design; details are below.
   several turns or a day; the second can be exceeded.
 - Kait runs no background job: call `finishExpiredTurns` to end expired
   turns, `recoverTurns` to resume those whose process stopped.
-- A turn started without an owner can be resumed by anyone who can
-  call `resume` with its run id.
+- A turn started without an owner (`owner = null`) can be resumed by
+  anyone who can call `resume` with its run id.
 - Paused turns, their arguments and step results are stored as plain
   JSON; Kait encrypts none of it.
 - `RunRegistry` and `kaitRuns` know only the runs of their own process.
@@ -92,8 +92,8 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   version of an evicted conversation conflicts when it is created
   again (`ConversationStoreContract`, `CheckpointerContractTest`).
 - `JdbcConversationStore` keeps each conversation id's last version in
-  its high-water table, also after the conversation's row is deleted
-  with SQL, with no expiry, so conversation ids stay in the database;
+  its high-water table, also after `deleteConversation` or SQL deleted
+  the conversation's row, with no expiry, so conversation ids stay in the database;
   use opaque ids when they say something about a person. Tables of
   schema version 1 move with `migrateSchema()` only with every writer
   stopped, and versions loaded from them before the move can match
@@ -295,7 +295,8 @@ when you call it
   first caller's answer is dropped
   ([When the instance was not gone](recipes/finish-stopped-runs.md#when-the-instance-was-not-gone)).
 - A store of yours written as `ExecutionStore by inner` has no run
-  leases, whatever `inner` can do, and nothing says so when you pass it.
+  leases, whatever `inner` can do. Building an agent on it does not
+  fail; it logs a WARN when the agent has a write tool.
   New turns then run without a lease: a second `resume` of a turn at work
   is not refused before it asks the model, and `recoverTurns` fails with
   KAIT-E220. Forward `RunLeases` too
@@ -396,9 +397,9 @@ when you call it
   them all, so the `resume` throws KAIT-E124 though the save had landed.
   Another turn that saved identical messages with identical tool call
   ids over the same version cannot be told apart from this one.
-- A turn started without an owner has no owner check: anyone who can
-  call `resume` with its run id continues it and has the results it
-  recorded read to the model. `start` asks for an owner only of an agent
+- A turn started without an owner (`owner = null`) has no owner check:
+  anyone who can call `resume` with its run id continues it and has the
+  results it recorded read to the model. `start` asks for an owner only of an agent
   with a tool declared with `requireApproval` or a child agent
   (KAIT-E222); pass one for every turn whose run id a user can name.
 - `resume` compares the principal, tenant and domain version of the
@@ -489,11 +490,11 @@ when you call it
   from 0 again, so a client keeps its list of seen ids for each stream
   ([events](events.md#de-duplicating-and-resuming)).
 - `decodeAgentEvent` reads an `outcome` name it does not know as
-  `Failed` when the event's `isError` is true and as `Completed`
-  otherwise, so a reader older than the writer could show an outcome
-  added later as a success. None has been added since 0.1.0-alpha.1.
-  Upgrade readers before writers, or read the envelope's `outcome`
-  yourself.
+  `Unknown`, so a reader older than the writer cannot tell which outcome
+  added later it was. Kait 0.3 and earlier read such a name as `Failed`
+  when the event's `isError` is true and as `Completed` otherwise. None
+  has been added since 0.1.0-alpha.1. Upgrade readers before writers, or
+  read the envelope's `outcome` yourself.
 - A registry keeps the last `maxEventsPerRun` events per run (default
   1024), counted in events, not bytes. An observer that needs an
   evicted event gets a gap error (KAIT-E128) instead of a resumed
@@ -542,10 +543,13 @@ when you call it
   meanwhile does not stop that write. Ask again in the middleware after
   the wait, or in the tool.
 - A tool, hook or middleware that calls its own agent with the
-  `conversationId` of the run it is in waits for that run to end, while
-  the run waits for it. Nothing reports this at once: a time limit ends
-  it, such as the agent's `timeout` with KAIT-E103, and without any limit
-  it never ends. Use another conversation id, or none.
+  `conversationId` of the run it is in is refused with KAIT-E149. Kait
+  knows such a call by its coroutine. One made outside the run's
+  coroutines, as with `runBlocking` inside a handler, still waits for
+  that run to end, while the run waits for it. Nothing reports this at
+  once: a time limit ends it, such as the agent's `timeout` with
+  KAIT-E103, and without any limit it never ends. Use another
+  conversation id, or none.
 - A started write that is cancelled is reported as an unknown outcome,
   never as `Cancelled` (`ParallelToolEffectsTest`). Only a write with a
   step of its own, in a turn or through `callAfterApproval`, keeps its
@@ -775,8 +779,12 @@ uses the tables stopped
   The record's private alias table holds the run id, step ids and
   approval ids, so delete the run's rows in the three
   `<prefix>run_record_*` tables too when an id says something about a
-  person. Conversations have no such function: delete their rows with
-  SQL.
+  person.
+- Delete a conversation with `JdbcConversationStore.deleteConversation`.
+  Its messages go; its id stays in the high-water table with the number
+  of its last version. The messages a turn keeps in the execution store
+  stay until `deleteFinishedRuns` deletes its run
+  ([Deleting a conversation](guide/memory.md#deleting-a-conversation)).
 - `JdbcExecutionStore` numbers a run created again under a deleted
   run's id from 1 again, so a writer still holding a version of the
   deleted run can match the new one when that is not leased
