@@ -21,6 +21,7 @@ import kotlinx.serialization.json.put
 import org.junit.jupiter.api.Test
 import java.io.IOException
 import java.time.Instant
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -132,7 +133,6 @@ class UnsettledTurnTest {
         assertEquals(emptyList(), history.load("t1"), "no answer is saved for a turn that did not end")
         assertIs<RunEnd.Failed>(ends.single())
 
-        clock.passWriteLeases()
         store.reconcileCompleted("r1", step, "paid order-7, receipt 42")
         val turn = assertIs<Turn.Completed>(paying.resume("r1", Unit, owner = null))
 
@@ -144,21 +144,24 @@ class UnsettledTurnTest {
     }
 
     @Test
-    fun `a write of a leased turn is reconciled once its own lease ended, and refused with that time before`() = runBlocking {
+    fun `an open write of a leased turn is recorded as completed at once, and as failed only once its own lease ended`() = runBlocking<Unit> {
         val paying = agent { throw IOException("connection reset") }
         assertUnsettled(runCatching { paying.start("Pay", Unit, "r1", owner = null) }.exceptionOrNull())
         val until = Instant.parse((stored().outcomeUnknown.single().intent.jsonObject).getValue("leaseUntil").jsonPrimitive.content)
 
-        for (reconcile in listOf<suspend () -> Unit>({ store.reconcileCompleted("r1", step, "paid") }, { store.reconcileFailed("r1", step, "not paid") })) {
-            val early = assertFailsWith<ExecutionConflictException> { reconcile() }
-            assertEquals(listOf(ExecutionConflictReason.StepRunning, step, until), listOf(early.reason, early.step, early.leaseUntil))
-        }
+        val early = assertFailsWith<ExecutionConflictException> { store.reconcileFailed("r1", step, "not paid") }
+        assertEquals(listOf(ExecutionConflictReason.StepRunning, step, until), listOf(early.reason, early.step, early.leaseUntil))
+        for (said in listOf("$until", "reconcileCompleted")) assertContains(early.message!!, said)
         assertIs<StepRecord.Started>(stored().stepRecord(step))
 
-        clock.set(until)
-        store.reconcileCompleted("r1", step, "paid")
-        assertIs<StepRecord.Completed>(stored().stepRecord(step))
-        Unit
+        store.reconcileCompleted("r1", step, "paid, receipt 42")
+        assertIs<Turn.Completed>(paying.resume("r1", Unit, owner = null))
+        assertEquals("paid, receipt 42", read.last())
+
+        assertUnsettled(runCatching { paying.start("Pay", Unit, "r2", owner = null) }.exceptionOrNull(), "r2")
+        clock.passWriteLeases()
+        store.reconcileFailed("r2", step, "the bank has no such payment")
+        assertIs<StepRecord.Failed>(store.loadRun("r2")!!.stepRecord(step))
     }
 
     @Test

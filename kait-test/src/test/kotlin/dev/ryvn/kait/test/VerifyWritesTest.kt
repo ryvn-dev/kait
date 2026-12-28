@@ -139,7 +139,7 @@ class VerifyWritesTest {
     }
 
     @Test
-    fun `under a lease the store refuses the end of a write that may still be in flight`() = runTest {
+    fun `under a lease the store refuses to record a write as failed that may still be in flight`() = runTest {
         val early: suspend CrashTest.Process.() -> Payouts = { PayoutsAskingTooEarly(store, system, leased = true) }
 
         val searched = search(early, keyLifetime = Duration.INFINITE, scenario = payouts)

@@ -84,7 +84,7 @@ class ResumeOverOpenStepTest {
             val runId = "landed-$landed"
             paid.clear()
             runCatching { billing().start("Pay", Unit, runId, owner = null) }
-            clock.passWriteLeases()
+            if (!landed) clock.passWriteLeases()
             if (landed) store.reconcileCompleted(runId, pay, "Paid, receipt 9.") else store.reconcileFailed(runId, pay, "The bank has no such payment.")
 
             val done = assertIs<Turn.Completed>(billing().resume(runId, Unit, owner = null))
@@ -122,7 +122,7 @@ class ResumeOverOpenStepTest {
                 val stopped = runCatching { billing(hooks, answers, pays).start("Pay", Unit, runId, owner = null) }.exceptionOrNull()
                 assertTrue(stopped != null, runId)
                 assertTrue("pay:o-7" !in toldOfPay(requests.last().messages).toString(), "$runId: ${requests.last().messages}")
-                clock.passWriteLeases()
+                if (!landed) clock.passWriteLeases()
                 if (landed) store.reconcileCompleted(runId, pay, "Paid, receipt 9.") else store.reconcileFailed(runId, pay, "No such payment.")
 
                 val done = assertIs<Turn.Completed>(billing(answers = answers, pays = pays).resume(runId, Unit, owner = null), runId)
@@ -157,9 +157,9 @@ class ResumeOverOpenStepTest {
             }
         }
         runCatching { agent().start("Pay both", Unit, "r1", owner = null) }
+        store.reconcileCompleted("r1", pay, "Paid, receipt 9.")
         clock.passWriteLeases()
         store.reconcileFailed("r1", StepKey("tool-call:0:1", 0), "No such payment.")
-        store.reconcileCompleted("r1", pay, "Paid, receipt 9.")
 
         assertIs<Turn.Completed>(agent().resume("r1", Unit, owner = null))
 

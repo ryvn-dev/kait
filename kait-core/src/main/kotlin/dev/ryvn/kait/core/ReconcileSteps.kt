@@ -13,7 +13,6 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.serializer
-import java.time.Instant
 
 /**
  * Experimental: records that the work of started step [step] of run [runId] was done, with [result], as the runtime
@@ -21,11 +20,9 @@ import java.time.Instant
  * so pass the step's own result type; the next call of a tool that runs after approval gets [result] as the tool's
  * result, a string as it is and anything else as JSON.
  *
- * Call it only for a step whose owner you know is gone, or that started longer ago than your longest step takes, and
- * only with what the other system says about your idempotency key: Kait checks neither. A write call of a turn, and a
- * step an approval started, is its owner's until the `leaseUntil` in its intent, on the store's time: the run timeout of
- * the agent and a margin, or the `lease` its approval sets. In a leased run, which every new turn has on a store with
- * leases, KAIT-E126 is `StepRunning` before that, with the step and the time in `leaseUntil`.
+ * Call it only with what the other system confirms for your idempotency key, which Kait does not check. That the work was
+ * done stays true whatever the step's owner still does, so it is recorded at once: an owner that comes back finds the step
+ * ended and records nothing.
  *
  * Only a started step is changed. A step that ended throws KAIT-E126 (`StepCompleted` or `StepFailed`), a step still
  * started in a finished run `RunFinished`, a run another writer changed meanwhile `StaleVersion`, a run this store does
@@ -55,7 +52,7 @@ public suspend fun <T> ExecutionStore.reconcileCompleted(
         StepKind.Tool, StepKind.Turn -> toolStepPayload(ToolCallOutcome.Completed, textOf(encoded))
         StepKind.Read -> throw neverStarted(step)
     }
-    recordEnd(runId, step, "completed", started) { completeStep(runId, step, payload, started.runVersion) }
+    recordOutcome(runId, step, "completed") { completeStep(runId, step, payload, started.runVersion) }
 }
 
 /**
@@ -65,7 +62,13 @@ public suspend fun <T> ExecutionStore.reconcileCompleted(
  * tool that runs after approval gets [reason] as the tool's failure. The step is not started again: to do the work,
  * raise its version once you are sure it did not happen.
  *
- * When to call it and what it refuses is as for [reconcileCompleted].
+ * Call it only for a step whose owner you know is gone, or that started longer ago than your longest step takes: until then
+ * "not found" is not yet an answer, because the call can still arrive. A write call of a turn, and a step an approval
+ * started, may take effect until the `leaseUntil` in its intent, on the store's time: the run timeout of the agent and a
+ * margin, or the `lease` its approval sets. In a leased run, which every new turn has on a store with leases, KAIT-E126 is
+ * `StepRunning` before that, with the step and the time in `leaseUntil`; [reconcileCompleted] is accepted then too.
+ *
+ * What else it refuses is as for [reconcileCompleted].
  */
 @ExperimentalKaitApi
 public suspend fun ExecutionStore.reconcileFailed(runId: String, step: StepKey, reason: String): Unit = underOwnLease(runId) {
@@ -75,42 +78,28 @@ public suspend fun ExecutionStore.reconcileFailed(runId: String, step: StepKey, 
         StepKind.Tool -> toolStepPayload(ToolCallOutcome.Failed, reason)
         StepKind.Read -> throw neverStarted(step)
     }
-    recordEnd(runId, step, "failed", started) { failStep(runId, step, payload, started.runVersion) }
+    recordOutcome(runId, step, "failed") { failStep(runId, step, payload, started.runVersion) }
 }
 
 /** The failure type a step reconciled by [reconcileFailed] records, where the runtime records an exception's class. */
 private const val RECONCILED = "Reconciled"
 
-/**
- * A started step to reconcile: which of the runtime's calls started it, the run version it was read at, and the end of the
- * lease its owner recorded for it, if any.
- */
-private class StartedStep(val kind: StepKind, val runVersion: Long, val leaseUntil: Instant?)
-
-/** [recordOutcome] for [started]; the refusal of a step that its owner may still run says until when. */
-@OptIn(ExperimentalKaitApi::class)
-private suspend fun recordEnd(runId: String, step: StepKey, outcome: String, started: StartedStep, write: suspend () -> Long) {
-    try {
-        recordOutcome(runId, step, outcome, write)
-    } catch (e: ExecutionConflictException) {
-        if (e.reason != ExecutionConflictReason.StepRunning || e.step == null || e.leaseUntil != null) throw e
-        throw stepConflict(runId, e.reason, step, startedHere = false, started.leaseUntil).also { it.addSuppressed(e) }
-    }
-}
+/** A started step to reconcile: which of the runtime's calls started it, and the run version it was read at. */
+private class StartedStep(val kind: StepKind, val runVersion: Long)
 
 @OptIn(ExperimentalKaitApi::class)
 private suspend fun ExecutionStore.startedStep(runId: String, step: StepKey): StartedStep {
     val stored = loadRun(runId) ?: throw ExecutionConflictException(runId, ExecutionConflictReason.RunNotFound)
     val name = "Step '${step.id}' version ${step.version} of run '$runId'"
     val started = stored.reconcilableRecord(step)
-    val intent = when (val record = started) {
+    val intent = when (started) {
         is StepRecord.Started -> {
             if (stored.run.status == RunStatus.Finished) {
                 throw ExecutionConflictException(
                     runId, ExecutionConflictReason.RunFinished, actualVersion = stored.run.version, step = step,
                 )
             }
-            record.intent
+            started.intent
         }
         is StepRecord.Completed ->
             throw ExecutionConflictException(runId, ExecutionConflictReason.StepCompleted, step = step)
@@ -130,7 +119,7 @@ private suspend fun ExecutionStore.startedStep(runId: String, step: StepKey): St
         val turn = (intent as? JsonObject).textField("turn")?.let { loadRun(it) }
         if (turn != null) throw turnStillOpen(runId, step, turn.run.runId, turn.run.status, "Reconciling", otherwise = "")
     }
-    return StartedStep(kind, stored.run.version, (started as? StepRecord.Started)?.let(::leaseEnd))
+    return StartedStep(kind, stored.run.version)
 }
 
 @OptIn(ExperimentalKaitApi::class)

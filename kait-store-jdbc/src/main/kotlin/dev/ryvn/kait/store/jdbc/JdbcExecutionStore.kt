@@ -1246,10 +1246,12 @@ public class JdbcExecutionStore(
                     null -> Unit
                     is StepRecord.Started -> if (change == StepChange.Start) {
                         throw ExecutionConflictException(runId, ExecutionConflictReason.StepOutcomeUnknown, step = step)
-                    } else if (row != null && row.leased && found.second != lease?.grant?.epoch &&
-                        approvalLeaseLive(existing, leaseTime(connection))
+                    } else if (change == StepChange.Fail && row != null && row.leased && found.second != lease?.grant?.epoch &&
+                        writeLeaseLive(existing, leaseTime(connection))
                     ) {
-                        throw ExecutionConflictException(runId, ExecutionConflictReason.StepRunning, step = step)
+                        // Only a failure can turn out wrong: what the starting worker sent may still land until this lease ends.
+                        val until = writeLeaseEnd(existing)
+                        throw ExecutionConflictException(runId, ExecutionConflictReason.StepRunning, null, null, step, null, false, until)
                     }
                     is StepRecord.Completed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepCompleted, step = step)
                     is StepRecord.Failed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepFailed, step = step)
@@ -1381,7 +1383,7 @@ public class JdbcExecutionStore(
                 val asked = connection.query(selectApprovalsSql, runId) { row -> approvalOf(runId, row).toRecord(approvalNow) }
                 val live = RecordLiveness(
                     leaseLive = lease != null && lease.first != null && maxOf(lease.third, leaseNow) < lease.second,
-                    stepLeaseLive = stepRecords.any { it is StepRecord.Started && approvalLeaseLive(it, leaseNow) },
+                    stepLeaseLive = stepRecords.any { it is StepRecord.Started && writeLeaseLive(it, leaseNow) },
                     awaitingDecision = asked.any { it.state == ApprovalState.Pending },
                     runFinished = status == RUN_FINISHED,
                     approvalExpired = expiredUndecided(asked, stepRecords),
@@ -1535,12 +1537,14 @@ public class JdbcExecutionStore(
         )
     }
 
-    /** Whether the approval lease in a started step's intent has not ended at [nowMs], so its call may still run. */
-    private fun approvalLeaseLive(step: StepRecord, nowMs: Long): Boolean {
-        val until = ((step.intent as? JsonObject)?.get("leaseUntil") as? JsonPrimitive)
-            ?.takeIf { it.isString }?.content ?: return false
-        return runCatching { nowMs < Instant.parse(until).toEpochMilli() }.getOrDefault(true)
-    }
+    /** Whether the lease in a started step's intent is live at [nowMs], so its call may still run; one with no readable end is. */
+    private fun writeLeaseLive(step: StepRecord, nowMs: Long): Boolean =
+        writeLeaseText(step) != null && writeLeaseEnd(step)?.let { nowMs < it.toEpochMilli() } != false
+
+    private fun writeLeaseEnd(step: StepRecord): Instant? = writeLeaseText(step)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+    private fun writeLeaseText(step: StepRecord): String? =
+        ((step.intent as? JsonObject)?.get("leaseUntil") as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     private fun repeats(existing: StepRecord, change: StepChange, payload: JsonElement): Boolean = when (change) {
         StepChange.Start -> false

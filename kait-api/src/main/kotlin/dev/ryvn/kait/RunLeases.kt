@@ -21,7 +21,9 @@ package dev.ryvn.kait
  *   take effect after another worker took over. Reconcile a started step by its idempotency key with the other system.
  *
  * To reconcile a step another lease left started, take the lease and record what the other system confirmed with
- * [completeStep] or [failStep] inside it; for an approval step, only after the lease in its intent (`leaseUntil`) ended.
+ * [completeStep] or [failStep] inside it. A step whose intent names a lease of its own (`leaseUntil`) may take effect until
+ * that ends, so the store refuses [failStep] with [ExecutionConflictReason.StepRunning] and that time before it, and
+ * accepts [completeStep] at any time.
  *
  * The runtime finds this interface with an `is` check on the store it was given. A store that wraps one and does not
  * implement it itself, as `class Mine(inner: ExecutionStore) : ExecutionStore by inner` does not, turns the leases off

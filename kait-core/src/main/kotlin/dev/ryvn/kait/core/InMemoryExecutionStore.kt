@@ -417,8 +417,11 @@ public class InMemoryExecutionStore(
                 }
                 is StepRecord.Started -> if (change == StepChange.Start) {
                     throw ExecutionConflictException(runId, ExecutionConflictReason.StepOutcomeUnknown, step = step)
-                } else if (row != null && run.startEpochs[step] != lease?.grant?.epoch && approvalLeaseLive(existing)) {
-                    throw ExecutionConflictException(runId, ExecutionConflictReason.StepRunning, step = step)
+                } else if (change == StepChange.Fail && row != null && run.startEpochs[step] != lease?.grant?.epoch &&
+                    writeLeaseLive(existing)
+                ) {
+                    // Only a failure can turn out wrong: what the starting worker sent may still land until this lease ends.
+                    throw stepConflict(runId, ExecutionConflictReason.StepRunning, step, startedHere = false, writeLeaseEnd(existing))
                 }
                 is StepRecord.Completed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepCompleted, step = step)
                 is StepRecord.Failed -> throw ExecutionConflictException(runId, ExecutionConflictReason.StepFailed, step = step)
@@ -526,7 +529,7 @@ public class InMemoryExecutionStore(
             val asked = run.approvals.values.map { it.toRecord(now) }
             val live = RecordLiveness(
                 leaseLive = row?.nonce != null && maxOf(row.lastMs, now.toEpochMilli()) < row.untilMs,
-                stepLeaseLive = run.steps.values.any { it is StepRecord.Started && approvalLeaseLive(it) },
+                stepLeaseLive = run.steps.values.any { it is StepRecord.Started && writeLeaseLive(it) },
                 awaitingDecision = asked.any { it.state == ApprovalState.Pending },
                 runFinished = run.snapshot.status == RunStatus.Finished,
                 approvalExpired = expiredUndecided(asked, run.steps.values),
@@ -606,12 +609,14 @@ public class InMemoryExecutionStore(
         return row.lastMs
     }
 
-    /** Whether the approval lease in a started step's intent has not ended, so its call may still run. */
-    private fun approvalLeaseLive(step: StepRecord): Boolean {
-        val until = ((step.intent as? JsonObject)?.get("leaseUntil") as? JsonPrimitive)
-            ?.takeIf { it.isString }?.content ?: return false
-        return runCatching { clock.instant().isBefore(Instant.parse(until)) }.getOrDefault(true)
-    }
+    /** Whether the lease in a started step's intent has not ended, so its call may still run; one with no readable end has not. */
+    private fun writeLeaseLive(step: StepRecord): Boolean =
+        writeLeaseText(step) != null && writeLeaseEnd(step)?.let(clock.instant()::isBefore) != false
+
+    private fun writeLeaseEnd(step: StepRecord): Instant? = writeLeaseText(step)?.let { runCatching { Instant.parse(it) }.getOrNull() }
+
+    private fun writeLeaseText(step: StepRecord): String? =
+        ((step.intent as? JsonObject)?.get("leaseUntil") as? JsonPrimitive)?.takeIf { it.isString }?.content
 
     private fun repeats(existing: StepRecord, change: StepChange, payload: JsonElement): Boolean = when (change) {
         StepChange.Start -> false

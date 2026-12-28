@@ -6,6 +6,7 @@ import dev.ryvn.kait.ExecutionConflictException
 import dev.ryvn.kait.ExecutionConflictReason
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunLeases
+import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
@@ -16,6 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -25,6 +27,9 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -35,6 +40,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.fail
 import org.junit.jupiter.api.Test
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -83,6 +89,8 @@ abstract class RunLeasesContract {
     private fun intent(id: String) = buildJsonObject { put("step", id) }
 
     private fun result(value: String) = buildJsonObject { put("v", 1); put("result", value) }
+
+    private val charge = StepKey("charge", 1)
 
     private suspend fun conflict(block: suspend () -> Unit): ExecutionConflictException {
         try {
@@ -361,20 +369,90 @@ abstract class RunLeasesContract {
         assertEquals(recorded, store.loadRun("recover")!!.run.version)
     }
 
+    /** Leaves step [charge] of a new run [runId] started by a worker that is gone; the call it made may land until [leaseUntil]. */
+    private suspend fun leaveWriteStarted(store: RunLeases, runId: String, leaseUntil: Instant) = store.withRunLease(runId) {
+        val v = store.saveRun(runId, RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        store.startStep(runId, charge, buildJsonObject { put("owner", "worker-a"); put("leaseUntil", leaseUntil.toString()) }, v)
+    }
+
+    private suspend fun version(store: RunLeases, runId: String): Long = store.loadRun(runId)!!.run.version
+
     @Test
-    fun `a later lease may not settle an approval step before the approval lease in its intent ended`() = runBlocking {
+    fun `a later lease records a step as completed at once, and as failed only once the lease in its intent ended`() = runBlocking {
         val store = leasedStore(ttlMillis = 60_000, renewMillis = 10_000, watchdogMillis = 59_000)
-        val step = StepKey("approved", 1)
-        val leased = buildJsonObject { put("owner", "worker-a"); put("leaseUntil", Instant.now().plusSeconds(3_600).toString()) }
-        store.withRunLease("approval") {
-            val v = store.saveRun("approval", RunStatus.Running, state, RunSnapshot.NO_VERSION)
-            store.startStep("approval", step, leased, v)
+        val end = Instant.now().plusSeconds(3_600).truncatedTo(ChronoUnit.MILLIS)
+        for (run in listOf("landed", "unknown")) leaveWriteStarted(store, run, end)
+        leaveWriteStarted(store, "over", Instant.now().minusSeconds(3_600))
+
+        store.withRunLease("landed") { store.completeStep("landed", charge, result("receipt 9"), version(store, "landed")) }
+        assertEquals(result("receipt 9"), (store.loadRun("landed")!!.steps.single() as StepRecord.Completed).result)
+
+        val before = version(store, "unknown")
+        val refused = store.withRunLease("unknown") { conflict { store.failStep("unknown", charge, result("x"), before) } }
+        assertEquals(listOf(ExecutionConflictReason.StepRunning, charge, end), listOf(refused.reason, refused.step, refused.leaseUntil))
+        for (said in listOf("$end", "reconcileCompleted", "reconcileFailed")) assertTrue(said in refused.message!!, refused.message)
+        assertTrue(store.loadRun("unknown")!!.steps.single() is StepRecord.Started)
+        assertEquals(before, version(store, "unknown"))
+
+        store.withRunLease("over") { store.failStep("over", charge, result("never sent"), version(store, "over")) }
+        assertTrue(store.loadRun("over")!!.steps.single() is StepRecord.Failed)
+    }
+
+    @Test
+    fun `a worker that comes back to a step another recorded as completed records nothing more`() = runBlocking {
+        val store = leasedStore(ttlMillis = 30_000, renewMillis = 60_000, watchdogMillis = 60_000)
+        val second = secondStore()
+        val sent = CompletableDeferred<Long>()
+        val back = CompletableDeferred<Unit>()
+        val worker = async(Dispatchers.Default) {
+            store.withRunLease("late") {
+                val v = store.saveRun("late", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+                val started = store.startStep("late", charge, buildJsonObject { put("leaseUntil", Instant.now().plusSeconds(3_600).toString()) }, v)
+                sent.complete(started)
+                back.await()
+                listOf<suspend () -> Unit>(
+                    { store.completeStep("late", charge, result("its own answer"), started) },
+                    { store.completeStep("late", charge, result("receipt 9"), started) },
+                    { store.failStep("late", charge, result("timed out"), started) },
+                ).map { conflict(it) }
+            }
         }
-        store.withRunLease("approval") {
-            val v = store.loadRun("approval")!!.run.version
-            val refused = conflict { store.failStep("approval", step, result("x"), v) }
-            assertEquals(ExecutionConflictReason.StepRunning, refused.reason)
-            assertEquals(step, refused.step)
+        val started = sent.await()
+        expireLease("late")
+        val settled = second.withRunLease("late") { second.completeStep("late", charge, result("receipt 9"), started) }
+        back.complete(Unit)
+
+        worker.await().forEach { it.leaseRefusal() }
+        val stored = second.loadRun("late")!!
+        assertEquals(settled, stored.run.version)
+        assertEquals(result("receipt 9"), (stored.steps.single() as StepRecord.Completed).result)
+        val events = (second as RunRecords).runRecord("late").getValue("events").jsonArray.map { it.jsonObject.getValue("kind").jsonPrimitive.content }
+        assertEquals(listOf("step.started", "step.completed"), events.filter { it.startsWith("step.") })
+    }
+
+    @Test
+    fun `of two that record a step at once one wins, and the other reads what it recorded`() = runBlocking {
+        val stores = leasedStore(ttlMillis = 60_000, renewMillis = 10_000, watchdogMillis = 59_000).let { mapOf("a" to it, "b" to secondStore()) }
+        val first = stores.getValue("a")
+        for (round in 1..3) {
+            val run = "both-$round"
+            leaveWriteStarted(first, run, Instant.now().plusSeconds(3_600))
+            val ends = stores.map { (name, store) ->
+                async(Dispatchers.Default) {
+                    name to runCatching { store.withRunLease(run) { store.completeStep(run, charge, result(name), version(store, run)) } }.exceptionOrNull()
+                }
+            }.awaitAll()
+
+            val winner = ends.single { it.second == null }.first
+            val (loser, refused) = ends.single { it.second != null }
+            assertTrue(
+                (refused as ExecutionConflictException).reason in setOf(ExecutionConflictReason.StepRunning, ExecutionConflictReason.StepCompleted),
+                "$refused",
+            )
+            val store = stores.getValue(loser)
+            assertEquals(result(winner), (store.loadRun(run)!!.steps.single() as StepRecord.Completed).result)
+            val again = store.withRunLease(run) { conflict { store.completeStep(run, charge, result(loser), version(store, run)) } }
+            assertEquals(ExecutionConflictReason.StepCompleted, again.reason)
         }
     }
 

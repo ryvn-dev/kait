@@ -319,7 +319,7 @@ class ToolContractResumeTest {
             }
 
             val step = steps(runId).single().step
-            clock.passWriteLeases()
+            if (!happened) clock.passWriteLeases()
             if (happened) store.reconcileCompleted(runId, step, "did a") else store.reconcileFailed(runId, step, "nothing was paid")
             assertIs<Turn.Completed>(resume(kind, script, runId))
             assertEquals(listOf("a"), ran, runId)

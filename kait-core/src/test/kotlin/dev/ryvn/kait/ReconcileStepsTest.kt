@@ -8,7 +8,10 @@ import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.core.reconcileFailed
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -204,6 +207,22 @@ class ReconcileStepsTest {
         assertIs<StepRecord.Failed>(store.loadRun("failed")!!.stepRecord(step))
         val again = assertFailsWith<ExecutionConflictException> { store.reconcileFailed("leased", step, "no room") }
         assertEquals(ExecutionConflictReason.StepCompleted, again.reason)
+    }
+
+    @Test
+    fun `of two people who reconcile a step at once one wins, and the other reads what was recorded`() = runBlocking<Unit> {
+        repeat(20) { round ->
+            val run = "two-$round"
+            store.withRunLease(run) { leaveStarted(run) }
+            val people = listOf("H-1", "H-2").map { room ->
+                async(Dispatchers.Default) { room to runCatching { store.reconcileCompleted(run, step, RoomBooking(room)) }.exceptionOrNull() }
+            }.awaitAll()
+
+            val winner = people.single { it.second == null }.first
+            val refused = assertIs<ExecutionConflictException>(people.single { it.second != null }.second)
+            assertTrue(refused.reason in setOf(ExecutionConflictReason.StepRunning, ExecutionConflictReason.StepCompleted), "$refused")
+            assertEquals(RoomBooking(winner), store.withRunLease(run) { book(run) { error("must not run again") } })
+        }
     }
 
     @Test
