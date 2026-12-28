@@ -834,6 +834,7 @@ The lines are:
 | Level | Logger | When |
 |---|---|---|
 | ERROR | `dev.ryvn.kait.ktor.KaitRoutes` | A built-in route answers a failure with a 500; the cause is attached |
+| WARN | `dev.ryvn.kait.core.AgentBuild` | An agent with a write tool was built on an execution store without run leases, such as a wrapper written as `ExecutionStore by inner`, once per agent built ([wrapping a store](stores.md#wrapping-a-store)) |
 | WARN | `dev.ryvn.kait.core.RetryMiddleware` | A model call failed on every retry attempt |
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed on every attempt of its retry policy |
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed and the model reads an error result (it threw, timed out, was cancelled while its run was active, or a write's outcome is unknown), once per call, unless the line above was logged for it or the experimental `onToolError` hook is set; the cause is attached unless it is a `ToolException` |

@@ -8,6 +8,7 @@ import dev.ryvn.kait.AgentRuntime
 import dev.ryvn.kait.AgentSpec
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.createAgent
 import java.lang.ref.WeakReference
@@ -25,7 +26,13 @@ public object KaitRuntime : AgentRuntime {
         } else {
             spec.middleware
         }
-        return LoopAgent(spec, middleware)
+        return LoopAgent(spec, middleware).also { warnWithoutLeases(spec) }
+    }
+
+    private fun warnWithoutLeases(spec: AgentSpec<*>) {
+        val store = spec.executionStore ?: return
+        val writeTools = spec.tools.filter { it.writes }.map { it.name }
+        if (store !is RunLeases && writeTools.isNotEmpty()) logStoreWithoutLeases(className(store), writeTools)
     }
 }
 

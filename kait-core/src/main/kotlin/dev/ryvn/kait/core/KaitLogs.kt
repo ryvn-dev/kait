@@ -15,6 +15,7 @@ import kotlin.time.Duration
 private val retryLog: Logger = LoggerFactory.getLogger(RetryMiddleware::class.java)
 private val toolLog: Logger = LoggerFactory.getLogger("dev.ryvn.kait.core.ToolCalls")
 private val stepLog: Logger = LoggerFactory.getLogger("dev.ryvn.kait.core.DurableSteps")
+private val buildLog: Logger = LoggerFactory.getLogger("dev.ryvn.kait.core.AgentBuild")
 
 private val Throwable.kaitCode: String? get() = (this as? KaitException)?.code
 
@@ -22,6 +23,19 @@ private val Throwable.kaitCode: String? get() = (this as? KaitException)?.code
 @OptIn(ExperimentalKaitApi::class)
 private fun LoggingEventBuilder.addRequestId(error: Throwable): LoggingEventBuilder =
     (error as? ProviderException)?.requestId?.let { addKeyValue("requestId", it) } ?: this
+
+/** An agent with [writeTools] was built on an execution store, of class [store], in which the runtime finds no run leases. */
+internal fun logStoreWithoutLeases(store: String, writeTools: List<String>) {
+    buildLog.atWarn()
+        .addKeyValue("store", store)
+        .addKeyValue("writeTools", writeTools.joinToString())
+        .log(
+            "This agent can write, and its execution store has no run leases: a process that was taken for dead can go on " +
+                "with a turn that another one continues, so both can make the same write, and recoverTurns refuses the store. " +
+                "A store that wraps another with 'ExecutionStore by inner' loses the leases of the one inside: implement " +
+                "RunLeases too, and forward withRunLease and checkRunLease to it (docs/stores.md, \"Wrapping a store\")",
+        )
+}
 
 internal fun logModelRetry(runId: String?, error: Throwable, attempt: Int, wait: Duration) {
     retryLog.atDebug()

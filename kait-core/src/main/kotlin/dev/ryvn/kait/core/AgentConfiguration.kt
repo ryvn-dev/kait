@@ -68,7 +68,7 @@ internal fun configurationOf(
 }
 
 /** The name of [part]'s class, or `custom` for one without a name, as [AgentMiddleware.middlewareName] has it. */
-private fun className(part: Any): String = part::class.simpleName ?: "custom"
+internal fun className(part: Any): String = part::class.simpleName ?: "custom"
 
 /** The package of the module that holds more of Kait's own middleware; this module knows those by their class name only. */
 private const val MIDDLEWARE_PACKAGE = "dev.ryvn.kait.middleware."
