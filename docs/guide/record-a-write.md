@@ -1,10 +1,16 @@
 # Record a write of your own code
 
-`recordedWrite` puts one write to another system, such as a refund, on record in an [execution store](../stores.md). It
-needs no agent and no model, so it fits a tool of another framework, a request handler or a job. When the same request
-comes again, or a process stopped half way, the next call finds the record and does not make the write again.
+- **A write to your own database:** use [the transaction step](#a-change-in-your-own-database).
+- **A write to another system**, such as a refund at a bank: use [`recordedWrite`](#one-write) with a `find`.
 
-It is experimental: use it with `@OptIn(ExperimentalKaitApi::class)`.
+The transaction step stores the change and its record in one commit. The record of `recordedWrite` is a commit of its own. Around
+a change in your own database, a stop between the two can leave the outcome unknown until a person settles it.
+
+Both keep the record in an [execution store](../stores.md). They need no agent and no model, so they fit a tool of another
+framework, a request handler or a job. When the same request comes again, or a process stopped half way, the next call finds the
+record and does not make the write again.
+
+Both are experimental: use them with `@OptIn(ExperimentalKaitApi::class)`. [Java](#from-java) has the same two.
 
 ## One write
 
@@ -194,7 +200,48 @@ left started. [Durable steps](../durable-steps.md) has all their rules. On a sto
 
 ## From Java
 
-`RecordedWrites` has the same functions for code that blocks. No coroutine shows, and your code may throw checked exceptions:
+Two classes have the same functions for code that blocks. No coroutine and no serializer shows, and your code may throw checked
+exceptions. The choice is the one at the top of this page.
+
+**Your own database:** `TransactionSteps`. The store is in that database:
+
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/write/CreditDeskJavaTest.java#open -->
+```java
+var store = new JdbcExecutionStore(dataSource, JdbcDialect.Sqlite);
+store.createSchemaBlocking(); // once, when the service starts
+var desk = new CreditDesk(store);
+```
+
+<!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/write/CreditDeskJavaTest.java#java -->
+```java
+class CreditDesk {
+    private final TransactionSteps steps;
+
+    CreditDesk(JdbcExecutionStore store) {
+        this.steps = new TransactionSteps(store);
+    }
+
+    String credit(String order, long cents) throws SQLException, InterruptedException {
+        WriteOutcome<String> outcome = steps.step("credit-" + order, "credit", cents + " cents", connection -> {
+            try (var insert = connection.prepareStatement("INSERT INTO credits (order_id, cents) VALUES (?, ?)")) {
+                insert.setString(1, order);
+                insert.setLong(2, cents);
+                insert.executeUpdate();
+                return "Credited " + cents + " cents.";
+            }
+        });
+        if (outcome instanceof WriteOutcome.Done<String> done) return done.getValue();
+        if (outcome instanceof WriteOutcome.NotDone notDone) return notDone.getForTheModel();
+        return ((WriteOutcome.Unknown) outcome).getForTheModel();
+    }
+}
+```
+
+When the transaction is yours, such as that of a `@Transactional` method, call `steps.stepIn(connection, ...)`. The answer is a
+string. For another one pass its class before the change, such as `Integer.class`. The [rules above](#a-change-in-your-own-database)
+hold for both.
+
+**Another system:** `RecordedWrites`.
 
 <!-- snippet: examples/doc-snippets/src/test/java/dev/ryvn/kait/docs/guide/write/RefundService.java#java -->
 ```java

@@ -118,7 +118,7 @@ public String cancel(@P(name = "booking", value = "The id of the booking.") Stri
 
 **Delete the row and record it.** When the row has to go, store a record of the cancellation by the same commit. The row is in
 your own database, so this takes a transaction step. `RecordedWrites` is for a write to another system, such as a payment: around
-this deletion its record is a commit of its own, and after a stop between the two the outcome stays unknown for good.
+this deletion its record is a commit of its own, and a stop between the two can leave the outcome unknown until a person settles it.
 
 The tables of a `JdbcExecutionStore` are in the service's own database, and `steps` is a `new TransactionSteps(store)`. A repeat
 gets the recorded answer:
