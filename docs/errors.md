@@ -203,10 +203,11 @@ record of it any more (`RunFinished` with the step), an approval expired before 
 application's approver rule refused a decider (the approval stays pending), a recorded approval step was asked for
 under another binding (no result returned), an approval step is still leased to another process (`StepRunning`),
 another worker holds a live run lease (`StepRunning` without a step), a leased run was changed from outside a live
-lease of it (`StaleVersion` without an expected version), a step's start would take a total over its limit
-(`LimitReached`), someone asked for the run to stop, so no further step of it starts (`StopRequested`), or `resume`
-named a run the store does not have or one started for another owner (`RunNotFound`, the same for both); nothing
-written, reload the run before deciding again; a durable step's owner gets it when a reconciler recorded the step
+lease of it (`StaleVersion` without an expected version), the database aborted every try of a change because of other
+transactions, while nobody changed the run (`StaleVersion`, and the message says so), a step's start would take a
+total over its limit (`LimitReached`), someone asked for the run to stop, so no further step of it starts
+(`StopRequested`), or `resume` named a run the store does not have or one started for another owner (`RunNotFound`, the
+same for both); nothing written, reload the run before deciding again; a durable step's owner gets it when a reconciler recorded the step
 first, though the owner's effect happened (`ExecutionConflictException`).
 
 **What to do:** Read the reason on the exception, reload the run, and decide again;
@@ -225,7 +226,9 @@ started the turn, not of the approver; for the domain version, start a new turn 
 model may call the tool again. For `RunNotFound`, check the run id and the owner. In a turn, `LimitReached` never
 reaches you: the model reads that the call was refused. For `StopRequested`,
 [`store.runStop(runId)`](durable-steps.md#stopping-a-run) says who asked, why and what the run did: resume it if the
-request is resumable, and otherwise do new work under a new run id. For a run lease, try again once the
+request is resumable, and otherwise do new work under a new run id. When the message says that other transactions kept
+changing a row or kept the database locked, nothing is wrong with the change: make the same store call again, or
+`resume` the turn or open the scope again when Kait made the call. For a run lease, try again once the
 other worker's lease ended (at most 30 seconds after it stops renewing), or continue the run in a new `withRunLease`;
 see [durable steps](durable-steps.md#run-leases). See [approval in the loop](approval-in-the-loop.md).
 

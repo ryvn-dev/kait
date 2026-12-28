@@ -225,8 +225,9 @@ class DocsPagesTest {
         val SCHEME = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*:""")
         val INLINE_CODE = Regex("`[^`]*`")
         val HEADING = Regex("""^#{1,6}\s+(.*?)\s*#*\s*$""")
+        /** `idempotencyKey` is a name the first example has to write, and the pages say beside it what it does. */
         val LOOK_UP_TERMS = Regex(
-            """idempoten\w*|enforcement boundar\w*|verification-native|durable step\w*|\blease\w*""",
+            """\bidempoten(?!cyKey\b)\w*|enforcement boundar\w*|verification-native|durable step\w*|\blease\w*""",
             RegexOption.IGNORE_CASE,
         )
     }

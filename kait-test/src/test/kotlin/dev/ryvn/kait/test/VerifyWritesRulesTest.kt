@@ -23,6 +23,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 
 /** Which second write and which answer the built-in rules of [verifyWrites] take for a fault, and which they do not. */
@@ -213,7 +214,7 @@ class VerifyWritesRulesTest {
     fun `a pass counts the histories with a second write of another kind`() = runTest {
         val report = WriteSearch(
             WriteScenario<Desk>().apply { call("ask") { it.ask("c1", 30, 20) } }
-                .plan({ clock -> InMemoryExecutionStore(clock = clock) }, { Desk(store, system, paid = 40) }, null),
+                .plan({ clock -> InMemoryExecutionStore(clock = clock) }, { Desk(store, system, paid = 40) }, Duration.INFINITE),
             emptyList(), budget = 1000, seed = 0,
         ).run().text
         assertContains(report, "\nverifyWrites: no counterexample found in ")

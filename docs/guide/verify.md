@@ -1,11 +1,11 @@
 # Search for a history that writes twice
 
 `verifyWrites` in `kait-test` takes your application, stops it at every change it stores, loses and delays its outside
-calls, moves the clock, and looks for a history in which a write is made twice, dropped, or reported wrongly. It answers
-one question: do the writes your script asks for stay right when something fails? It does not answer what happens when
-the model asks for something else. A script that calls a tool once passes here, also when a second call of the model
-would pay again: for that question use [`searchMoves`](search-moves.md), which plays the model. It is experimental.
-Every Kotlin snippet on this page compiles in the repository's build.
+calls, moves the clock, has the model ask twice, and looks for a history in which a write is made twice, dropped, or
+reported wrongly. It answers one question: do the writes your script asks for stay right when something fails, or when
+the model asks for one of them again? It does not answer what happens when the model asks for something else, such as
+one amount in two parts: for that question use [`searchMoves`](search-moves.md), which plays the model. It is
+experimental. Every Kotlin snippet on this page compiles in the repository's build.
 
 Rules:
 
@@ -26,7 +26,11 @@ Rules:
 ```kotlin
 @Test
 fun `no payout is made twice`() = runTest {
-    verifyWrites(createStore = { clock -> InMemoryExecutionStore(clock = clock) }, app = { payouts() }) {
+    verifyWrites(
+        createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+        app = { payouts() },
+        keyLifetime = 24.hours, // how long the bank drops a repeated key
+    ) {
         call("request") { it.request("p1") }
         call("approve") { it.approve("p1", by = "ann") }
         recover { it.recover() }
@@ -45,7 +49,7 @@ private fun payingModel() = FakeModel.byRound(FakeStep.toolCall("pay", """{"id":
 ```
 
 The test says how to build the application on a store, what its callers do, and what it does when it comes up. It runs
-some 800 histories in a few seconds.
+1000 histories, which is the default `budget`, in a few seconds, and says how many it left out.
 
 ## A counterexample
 
@@ -99,6 +103,7 @@ Leave the history in `replay` once the application is corrected. It runs first, 
 verifyWrites(
     createStore = { clock -> InMemoryExecutionStore(clock = clock) },
     app = { payouts() },
+    keyLifetime = 24.hours,
     replay = listOf("late@act#1"), // runs first, and the search goes on after it
 ) {
     call("request") { it.request("p1") }
@@ -129,26 +134,29 @@ it out, and still passes, so do not leave it there.
 
 ## What the report begins with
 
-A report begins with what the configuration of your application leaves open, before it says what was searched. Nothing is
-passed for this: the search reads the configuration that the runs of the scenario recorded in the store. These are the
-rows of `notEstablished` in the [agent manifest](tools.md#error-codes-and-the-agent-manifest), a line each:
+The first line of a pass says what was played, and which search answers the question it leaves open. When a write was not
+asked for a second time, it says so. Then comes what the configuration of your application leaves open, before the report
+says what was searched. Nothing is passed for this: the search reads the configuration that the runs of the scenario
+recorded in the store. These are the rows of `notEstablished` in the
+[agent manifest](tools.md#error-codes-and-the-agent-manifest), a line each:
 
 ```text
+The model asked as your script says, and once more for each write. Other orders of calls: searchMoves.
 Not established for this application, by its configuration; the list sees names and settings, never code:
   - write-end-needs-a-person (cannotBeVerified), pay: When one of these writes is cut off, nothing here can tell
     whether it took effect. [...] A history with lost, late or stop-in-flight can show it.
   - key-lifetime (cannotBeVerified), pay: A repeat of these writes has no second effect only while the outside system
-    remembers the idempotency key. [...] A history with key-over or again-later can show it.
+    remembers the idempotency key. [...] This test declares it with keyLifetime: 1d. [...]
   - recorded-results-are-readable (takenOver), pay: The results of approved calls stay in the execution store. [...]
   - outside-the-agent (lost): A call that goes around the agent has none of its restrictions, middleware, limits,
     steps, records and approvals, and no manifest shows it: [...]
-verifyWrites: no counterexample found in 848 histories of these kinds:
+verifyWrites: no counterexample found in 1001 histories of these kinds:
 ```
 
 A row has its id, the word of its class (`takenOver`, `weaker`, `cannotBeVerified` or `lost`), the tools, middleware or
 store it is about, a sentence, and the faults of the search that can show it, when there are any. A pass says nothing
 about a row. With a counterexample the rows come after its history. A store that keeps no run records has no
-configuration to read, and the first line says so.
+configuration to read, and a line in place of the rows says so.
 
 When the test passes `keyLifetime`, the row `key-lifetime` says the lifetime the test declared, since the search goes by
 it. An agent that a tool hands work to, and any other agent the scenario runs, has its own rows after these, under a
@@ -162,7 +170,11 @@ search covered in a file, and the test fails when that no longer matches:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#baseline -->
 ```kotlin
-verifyWrites(createStore = { clock -> InMemoryExecutionStore(clock = clock) }, app = { payouts() }) {
+verifyWrites(
+    createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+    app = { payouts() },
+    keyLifetime = 24.hours, // how long the bank drops a repeated key
+) {
     call("request") { it.request("p1") }
     call("approve") { it.approve("p1", by = "ann") }
     recover { it.recover() }
@@ -378,11 +390,35 @@ faults, then those with two, up to `budget` histories in all:
 | `find-down` | the question to the outside system fails |
 | `lease-over`, `approval-over`, `key-over` | the clock passes the lease of a started write, the expiry of an approval, or `keyLifetime` |
 | `again`, `again-later` | a caller repeats an answered call, at once or a day later |
+| `asked-again` | the model asks once more for a write whose result it just got, with the same arguments |
 
 After the last call up to eight days pass, in steps. In each step `recover` runs, and callers who got an exception ask
 again.
 
 `seed` decides which pairs come first when the budget does not hold them all. The same arguments give the same search.
+
+### When the model asks twice
+
+A real model can ask for a write again although it has the result. With the fault `asked-again` your `FakeModel` does so:
+it gets the result of a completed write, makes the same call under a new call id, and then goes on with the script.
+Nothing in the test changes for this. The steps of `byRound`, `byPrompt` and `ofSteps`, and a handler, are asked as if
+the second call had not been made; `FakeModel.requests` holds it. Another model double does not ask twice, and neither
+does a `FakeModel` that the run asks for no reply after the write. A write that failed, or whose outcome is unknown, is
+not asked for again, and neither is one whose key the outside system has forgotten by then.
+
+When the second call writes again, the test fails. When the key was the same both times and the test passes no
+`keyLifetime`, that is no counterexample: the search cannot tell whether the outside system still drops the repeated
+key. It then fails with one line, `verifyWrites cannot search: ...`, which names the tool and asks for `keyLifetime`. If
+another history with as many faults breaks a rule, the report is about that one. What to do depends on the write:
+
+| Your write | What to do |
+|---|---|
+| The same request is the same write, as for a payment | Give the tool an `idempotencyKey` made from the business id, and pass `keyLifetime`, how long the outside system drops a repeated key. |
+| The outside system drops no repeated key | Refuse the second call in the `allow` check of the tool, or let a person decide. |
+| Making it again changes nothing, as setting the same address does | Say `repeatable("change_address")` in the scenario. |
+
+A second call that `allow` refuses, or that waits for a person, breaks no rule; one that a person approves is a write
+like the others. When that person decides after `keyLifetime`, the outside system no longer knows the key.
 
 ## What it checks
 
@@ -430,4 +466,5 @@ wrong.
   application's own database, is made in `createStore`, which is called once for each history, and never fails.
 - It does not test the real outside system. `system` does what this page says. Whether the real one looks up a key as
   `find` does is for you to check.
-- It does not show what a real model would ask for. The scripted model asks for the same calls each time.
+- It does not show what a real model would ask for. The scripted model asks for the same calls each time, and at most
+  once more for a write.

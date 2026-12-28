@@ -52,8 +52,8 @@ import kotlin.time.Duration
  * **What it says.** It throws AssertionError with the rule and the shortest sequence that breaks it, as numbered steps:
  * the move, what the application answered, what the outside system holds. With [paths] above 1 it goes on until it has
  * that many sequences, none of which holds an earlier one or differs from it only in its values. When it finds none, it
- * prints what was tried: the moves, the events, how many sequences of each length, and what it never tries. That it
- * found nothing is no evidence beyond that.
+ * prints what was tried: in the first line what was played and which search answers the rest, then the moves, the events,
+ * how many sequences of each length, and what it never tries. That it found nothing is no evidence beyond that.
  *
  * [budget] is how many sequences it plays at most; the report says how many of how many it played for each length. The
  * search cuts the values of a tool to the first [valuesPerTool] combinations and the replies with two calls to

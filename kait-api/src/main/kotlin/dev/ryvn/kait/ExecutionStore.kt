@@ -824,7 +824,8 @@ public enum class ExecutionConflictReason {
     /**
      * The expected version is not the stored version of the run; 0 when the run was never saved. Without an expected
      * version: the change came from no live lease of a run a [RunLeases] store leases, or a lease of a run created
-     * outside any lease was asked for.
+     * outside any lease was asked for. A database that aborted every try of a change because of other transactions gives
+     * this reason too; when the run did not move, the message says so and the same change can be made again.
      */
     StaleVersion,
 
@@ -1003,6 +1004,12 @@ private fun conflictMessage(
                 "was lost or taken over by another worker, the code runs outside withRunLease, or the run was created " +
                 "outside any lease and cannot be leased. Continue the run in a new withRunLease call, which reads what " +
                 "the store holds; a step a lost lease started stays started until it is reconciled."
+        } else if (actualVersion != null && (expectedVersion == null || expectedVersion == actualVersion)) {
+            "The change of run '$runId' was not applied: the database aborted every try of it, because other transactions " +
+                "kept changing a row it needs, such as the total of a limit that many runs count toward, or kept the " +
+                "database locked. The run is at version $actualVersion (0 when it was never saved)" +
+                (if (expectedVersion == null) "" else ", the version this change expected, so nobody else changed it") +
+                ". Nothing was written. Make the same change again."
         } else {
             "Run '$runId' is at version $actualVersion (0 when it was never saved), not the expected version " +
                 "$expectedVersion: another writer changed it first and this change was not applied. Load the run and " +

@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -97,7 +98,7 @@ class InMemoryPlanThatWritesTest : PlanThatWritesTest() {
 
     @Test
     fun `no history of a plan with an approval writes twice or drops a write unsaid`() = runTest {
-        verifyWrites(createStore = { newStore(it) }, app = { plan() }) {
+        verifyWrites(createStore = { newStore(it) }, app = { plan() }, keyLifetime = 24.hours) {
             call("start") { it.goOn() }
             call("approve") { it.approveAndFinish() }
             recover { if (store.loadRun("office") != null) it.goOn() }
