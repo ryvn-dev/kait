@@ -102,8 +102,10 @@ Run it against a store of your own.
 - On PostgreSQL, expiry and leases use the server's clock. On SQLite, and for a store given a `clock`, they use the
   clock of each process's host. A wrong clock there makes approvals live longer or leases end early.
 - `JdbcExecutionStore` numbers a run created again under a deleted run's
-  id from 1, so a writer that still holds an old version can match it.
-  Delete runs only when no process holds them.
+  id from 1, so a writer that still holds an old version can match it
+  when the new run is not leased. A change of a leased run, as every new
+  turn on this store is, also needs its live lease. Delete runs only
+  when no process holds them.
 - Whoever can write to the database can approve a call, finish a run or
   forge a result. Kait does not sign or check the rows.
 
@@ -229,6 +231,7 @@ These tests depend on where they run:
 - One test of `OpenAiWireEdgeCaseTest` (`kait-openai`), on slow calls through the default HTTP client, is skipped where
   something intercepts HTTP to the loopback address.
 - `ReleaseGuardGitTest` (`gradle/release-guard`) is skipped where `git` is not on the `PATH`.
+- Two tests of `PromisesTest` (`kait-test`) are skipped where `git` is not on the `PATH`.
 - Two tests of `PdfLimitsTest` (`kait-rag-pdf`), on a parser that does not stop in time, are skipped on Windows, which
   has no `mkfifo`.
 - One test of `ImportTest` (`kait-tools-sheets`), on an upload that is gone or may not be read, stops before its last
