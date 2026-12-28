@@ -17,22 +17,24 @@ class RunToolCallTest {
         .withToolCallId("c1").withIdempotencyKey("pay:1")
     private val searched = RunToolCall("run-1", StepKey("tool-call:0:1", 0), "search", writes = false, ToolCallOutcome.Failed, handlerCalled = true)
 
+    private val notChecked = WriteOutcome.Unknown("pay:1", UnknownWhy.NoCheck, since = null, leaseUntil = null)
+
     private fun result(vararg calls: RunToolCall, recorded: Boolean = true): AgentResult =
         AgentResult("done", emptyList(), Usage(), FinishReason.Stop).withToolCalls(calls.toList()).withAllToolCallsRecorded(recorded)
 
     @Test
     fun `RunToolCall keeps value semantics and each with function changes one field`() {
-        val base = written.withChildRunId("run-1/0/0")
+        val base = written.withOutcome(ToolCallOutcome.Unknown).withChildRunId("run-1/0/0")
         assertValueContract(
             base,
-            same = RunToolCall("run-1", StepKey("tool-call:0:0", 0), "pay", true, ToolCallOutcome.Completed, true)
+            same = RunToolCall("run-1", StepKey("tool-call:0:0", 0), "pay", true, ToolCallOutcome.Unknown, true)
                 .withToolCallId("c1").withIdempotencyKey("pay:1").withChildRunId("run-1/0/0"),
             variants = mapOf(
                 "runId" to base.withRunId("run-2"),
                 "step" to base.withStep(StepKey("tool-call:0:0", 1)),
                 "toolName" to base.withToolName("refund"),
                 "writes" to base.withWrites(false),
-                "outcome" to base.withOutcome(ToolCallOutcome.Unknown),
+                "outcome" to base.withOutcome(ToolCallOutcome.Completed),
                 "handlerCalled" to base.withHandlerCalled(false),
                 "toolCallId" to base.withToolCallId(null),
                 "idempotencyKey" to base.withIdempotencyKey("pay:2"),
@@ -40,8 +42,18 @@ class RunToolCallTest {
                 "content" to base.withContent(ToolContent("paid")),
                 "fullLength" to base.withFullLength(30_000),
                 "fullText" to base.withFullText("paid in full"),
+                "unknown" to base.withUnknown(notChecked),
             ),
         )
+    }
+
+    @Test
+    fun `a call says why its outcome is unknown only while it is`() {
+        val open = written.withOutcome(ToolCallOutcome.Unknown).withUnknown(notChecked)
+
+        assertEquals(notChecked, open.unknown)
+        assertEquals(null, open.withOutcome(ToolCallOutcome.Completed).unknown)
+        assertEquals(null, written.withUnknown(notChecked).unknown)
     }
 
     @Test
