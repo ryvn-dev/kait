@@ -34,7 +34,7 @@ interface Bank {
 class Payouts(private val store: ExecutionStore, private val bank: Bank, chatModel: ChatModel) {
     private val owner = TurnOwner(principal = "shop", tenant = "acme")
 
-    private val agent = createAgent {
+    val agent = createAgent {
         model = chatModel
         executionStore = store
         tools {

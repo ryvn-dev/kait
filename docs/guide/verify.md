@@ -101,7 +101,56 @@ tasks.test {
 
 ## Keep a found history as a test
 
-Leave the history in `replay` once the application is corrected. It runs first, and the search goes on after it:
+One line in the scenario names a folder in your repository, one for each test. Commit the folder:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#keep -->
+```kotlin
+verifyWrites(
+    createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+    app = { payouts() },
+    keyLifetime = 24.hours, // how long the bank drops a repeated key
+) {
+    call("request") { it.request("p1") }
+    call("approve") { it.approve("p1", by = "ann") }
+    recover { it.recover() }
+    keep(Path.of("src/test/resources/kait/payouts")) // commit this folder
+}
+```
+
+A history that breaks a rule is then written to a file of its own, and the report names it. Every run plays the kept files
+first and searches after them. So the test fails until the application is repaired, and fails again when the fault
+comes back:
+
+```text
+# A history that broke a rule, kept by verifyWrites. Commit this file: the test plays it first in every run, before it
+# searches.
+# Broken rule: A write stored as failed took no effect
+verifyWrites  late@act#1
+
+The history, late@act#1:
+  1. The caller calls "request".
+  [...]
+```
+
+| In the folder | Written | Where `CI` is set |
+|---|---|---|
+| `histories/<name>.txt`, one for each history that broke a rule | when a search finds one | is played, never written; the report prints the line to keep |
+| `promises.txt`, [what was searched, and the settings of the agent](#keep-what-was-searched-as-a-file) | by the first search without a counterexample, and when you accept a change | is compared, never written; the test fails when it is missing |
+
+- **Build services** set the environment variable `CI`. Where it is set, to anything but `false` or `0`, no file is written.
+- **Two branches** that find different histories add different files, and two that find the same one add the same file: the
+  name of a file comes from its content. Such branches merge without a conflict.
+- **A file by hand** works too, under any name that ends in `.txt`. The first line that does not begin with `#` counts:
+  `verifyWrites`, then the history. The rest of the file is for its reader.
+- **A history that cannot begin** any more, because the scenario no longer has its event, fails the test. The message names
+  the file, the event and the events there are. Delete the file when that change was meant; the review sees it.
+- **Under `src/test/resources`** Gradle sees that a kept file changed, and runs the test again. For another place, name the
+  folder in the build: `tasks.test { inputs.dir("kait") }`.
+- **One folder for each test.** Two different tests that name one folder in the same test run are refused with
+  [KAIT-E258](../errors.md#kait-e258), and so is a folder that belongs to `searchMoves`. When they run in two processes,
+  nothing sees both, and the second fails because its promises differ.
+
+Without a folder, leave the history in `replay`. It runs first too, and the search goes on after it:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#replay -->
 ```kotlin
@@ -128,14 +177,14 @@ event. Then the test fails and says so.
 KAIT_VERIFY_REPLAY="late@act#1" ./gradlew test --rerun --tests "PayoutsTest"
 ```
 
-Only that history runs then, whatever `replay` and `budget` say in the test, and its steps are printed even when it
+Only that history runs then, whatever `replay`, `budget` and the kept files say, and its steps are printed even when it
 passes. Several go with commas between them. The report begins with "KAIT_VERIFY_REPLAY is set, so nothing was searched".
 Name the test with `--tests`, since other scenarios may not have the event. Gradle does not see that the variable changed:
 without `--rerun` it takes the result of the run before for this one, so pass `--rerun` also on the first run without the
 variable.
 
-`budget = 0` in the test does the same for the histories of `replay`. The test then searches nothing until somebody takes
-it out, and still passes, so do not leave it there.
+`budget = 0` in the test does the same for the kept histories and those of `replay`. The test then searches nothing until
+somebody takes it out, and still passes, so do not leave it there. With `keep` it fails where `CI` is set.
 
 ## What the report begins with
 
@@ -170,25 +219,96 @@ line that names it by its tools.
 ## Keep what was searched as a file
 
 A search covers the rules it checked, with the faults it tried, for one configuration. Later somebody takes an
-`invariant` out, or removes an approval from a tool, and the test still passes. One line in the scenario keeps what the
-search covered in a file, and the test fails when that no longer matches:
+`invariant` out, or removes an approval from a tool, and the test still passes. `promises.txt` in the folder of
+[`keep`](#keep-a-found-history-as-a-test) has a line for each of these, and the test fails when one changes:
 
-<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#baseline -->
+```text
+kait-promises 2
+[...]
+agent payouts  limit maxSteps  8/turn
+[...]
+agent payouts  tool pay  allow  yes
+agent payouts  tool pay  approval  always
+agent payouts  tool pay  idempotency-key  yes
+[...]
+fault  late  searched
+[...]
+rule  "The same business write is not made under two keys"  searched
+```
+
+The first search without a counterexample writes the file. From then on nothing in it changes by itself. Say somebody adds
+`onlyWhen` to the approval of `pay`, so that a small payout needs no person. No payout is made twice, and the test fails:
+
+```text
+verifyWrites: a promise of this application got looser: a person has to approve "pay" only in some calls now.
+  looser: a person has to approve "pay" only in some calls now
+    line 27 of src/test/resources/kait/payouts/promises.txt:
+    agent payouts  tool pay  approval  always -> conditional
+What to do: undo the change of the code, unless somebody decided it. Then accept it with the reason, which the file
+keeps for the review:
+  KAIT_VERIFY_ACCEPT="<who decided this, and why>" ./gradlew test --rerun --tests "<this test>"
+That writes src/test/resources/kait/payouts/promises.txt; commit it with the change of the code.
+```
+
+When the change also breaks a rule, the counterexample comes first, and its report names the changed promise below it.
+
+**Accept a change** by running this one test with `KAIT_VERIFY_ACCEPT`, and commit the file with the change of the code. For
+a promise that gets looser the value is the reason. `yes` or a blank is refused, and the reason stays in the file, so the
+review reads it:
+
+```text
+accepted 2026-12-28 looser  agent payouts  tool pay  approval  always -> conditional
+  because "Finance decided it: a payout under 20 euros needs no person."
+```
+
+| The change | Is | To accept it |
+|---|---|---|
+| An approval, an `allow` rule, an idempotency key, a limit or a restriction that is gone or weaker | looser | a reason |
+| More retries, a new tool that writes, a tool that no longer says that it writes | looser | a reason |
+| A rule, a fault or a kept history that is gone; a write that is now `repeatable` | looser | a reason |
+| The reverse of one of these, for a setting of an agent | tighter | `yes` |
+| Any other setting: a description, a schema, the model, the order of the middleware | other | `yes` |
+| A rule, a fault or a kept history that is new | no failure; the report names it | `yes` adds the line |
+
+What is no change: another order of the tools, another version of Kait, another number of histories, another name of the
+folder. A setting that a newer Kait adds to the manifest is one, and is accepted with `yes` where it is not looser.
+
+- **A line that no run has**, such as a setting with a typing error, fails the test and is named with its number.
+- **Your own comments**, lines that begin with `#`, stay above the line they stand above when the file is written again.
+- **A merge** takes the lines of both sides. Two lines that say different things about one fact are refused with their
+  numbers, and so is a file with the marks of an unfinished merge ([KAIT-E258](../errors.md#kait-e258)).
+- **Set the variable for one test**, with `--tests`. Every other test with `keep` that runs then accepts its changes too.
+- **The file holds names and settings.** The code inside a handler, an `allow` rule or a key function is not in it, nor are
+  `budget`, `seed` and `keyLifetime`. A person who edits a line by hand accepts it without a reason; the review sees the
+  line, and the test does not.
+- **Nothing searched, nothing compared**: with `budget = 0` or `KAIT_VERIFY_REPLAY` the report says so, and where `CI` is set
+  the test fails.
+
+### Check the agent of production
+
+The search runs the agent that the test builds. `checkPromises` compares an agent with the same file and searches nothing,
+so it can take the one that your application builds for production:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/PayoutsTest.kt#check-promises -->
 ```kotlin
-verifyWrites(
-    createStore = { clock -> InMemoryExecutionStore(clock = clock) },
-    app = { payouts() },
-    keyLifetime = 24.hours, // how long the bank drops a repeated key
-) {
-    call("request") { it.request("p1") }
-    call("approve") { it.approve("p1", by = "ann") }
-    recover { it.recover() }
-    baseline(Path.of("kait-verify.json")) // compared when the file is there; written on request
+@Test
+fun `the payouts of production keep the promises that were searched`() {
+    val production = Payouts(InMemoryExecutionStore(), bank(CountingSystem()), openAi("gpt-6-luna"))
+    checkPromises(Path.of("src/test/resources/kait/payouts"), production.agent)
 }
 ```
 
-**Write it.** Run the test once with the environment variable `KAIT_VERIFY_BASELINE=write`, and commit the file. It is
-written at no other time. A relative path is taken from the directory the test runs in, with Gradle the project's.
+It does not compare the stores and the model, which a test replaces. Pass every agent that the search ran, in the order in
+which their runs start. For an application without a search it writes and keeps the settings alone.
+
+### The baseline file of 0.3
+
+`baseline(file)` is deprecated; use `keep(dir)`. It still works, and a file that 0.3 wrote is still read. To change over,
+add `keep(dir)` beside it, run the test once, commit the folder, and take `baseline` and its file out.
+
+**Write it.** `baseline(Path.of("kait-verify.json"))` in the scenario names the file. Run the test once with the environment
+variable `KAIT_VERIFY_BASELINE=write`, and commit the file. It is written at no other time. A relative path is taken from
+the directory the test runs in, with Gradle the project's.
 
 **In CI.** Nothing more is needed: with the file there, a search without a counterexample compares with it. A file that
 is not there is no failure, and the report says how to write one. Set `KAIT_VERIFY_BASELINE=require` in CI to fail then
@@ -223,7 +343,7 @@ An application with several agents has the others under `otherConfigurations`, a
 place, such as `otherConfigurations[0].tools[look_up].description`, and with the agent that is. A file of a newer version than your
 `kait-test` reads, or one that is no baseline, is refused with [KAIT-E256](../errors.md#kait-e256) and left as it is.
 
-The file is for `verifyWrites`. [`searchMoves`](search-moves.md), which plays the model, keeps no file.
+The baseline is for `verifyWrites` alone; [`searchMoves`](search-moves.md) has `keep` too.
 
 The file holds names and settings. The code inside a handler, an `allow` rule or a key function is not in it, so a
 change there passes; the list "Not searched" says so each time. With `budget = 0` or `KAIT_VERIFY_REPLAY` nothing is
@@ -288,7 +408,7 @@ The application around it:
 class Payouts(private val store: ExecutionStore, private val bank: Bank, chatModel: ChatModel) {
     private val owner = TurnOwner(principal = "shop", tenant = "acme")
 
-    private val agent = createAgent {
+    val agent = createAgent {
         model = chatModel
         executionStore = store
         tools {
