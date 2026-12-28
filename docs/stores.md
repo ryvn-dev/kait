@@ -575,8 +575,11 @@ of a write: for that, `TwoProcessTest` above stops a real one.
   before it, and at the levels above the database aborts it instead,
   past the five tries when a total is busy. A pool set to repeatable
   read or serializable can stay as it is. The store takes a connection
-  of its own for each change and never runs inside a transaction of
-  your application, so none of yours changes its level. But the
+  of its own for each change, but for `transactionStepIn`, which writes
+  on yours ([A step in your own
+  transaction](durable-steps.md#a-step-in-your-own-transaction)). It and
+  `transactionStep` leave the level as it is, so none of yours changes.
+  But the
   database does not check a step's transaction against your
   serializable ones: if you read or write Kait's tables in one, lock
   the rows you depend on.

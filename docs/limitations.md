@@ -164,6 +164,14 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   the request can still be on its way; a later `find` or a person
   settles it. A run holds one such write. After a `ToolException` the
   next call writes under a new idempotency key.
+- `transactionStep` and `transactionStepIn` are functions of
+  `JdbcExecutionStore` alone, and the application's rows and the store's
+  tables have to be in one database. A call to another system in the
+  block is not seen, and a rollback does not take it back. In the block
+  of a `readStep` they are not refused, as other writes are (KAIT-E146).
+  A connection to another database that has tables of the same names is
+  recognized only by a store object whose `createSchema()` ran, and never
+  for a SQLite database in memory.
 - From Java, `RecordedWrites` blocks its thread, its answers are strings,
   and it offers no retry of a step and no `CompletableFuture`. The other
   suspending functions, `createSchema()` of the JDBC stores among them,

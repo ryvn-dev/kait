@@ -20,7 +20,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, a start sent again with its key, structured output | `kait-ktor/src/test` | 251 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions, what a client is sent of a tool's content and the next call read back, the time limits of a call over HTTP | `kait-mcp/src/test` | 114 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts; the search over a model's moves on four small desks; histories and promises kept as files | `kait-test/src/test` | 337 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 248 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 251 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the exact search with its count and excerpts, the list of documents, the read by place, and which of these tools an index gets; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 107 |
 | M | SQL tools: a connection that cannot write, limits on rows, characters and time, paging, tool descriptions, the tools' contract | `kait-tools-sql/src/test` | 38 |
@@ -32,7 +32,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | S | Index in a LangChain4j store: the whole scope as a filter on every read, a store that drops or refuses the filter, two tenants, a store that something else filled, metadata of another type, the window of a cursor, replacing and deleting, failures and cancellation, a page read by its place in order; `PassageSearchContract` on the in-memory store of LangChain4j; the contract and 15 scope tests on a PostgreSQL table with pgvector beside a tenant of thousands of passages, in each of the store's three metadata forms, only when `KAIT_TEST_PGVECTOR_URL` is set | `kait-rag-langchain4j/src/test` | 43 |
 
 Sections B, C and D share `kait-core/src/test` (1878 tests) and are split by file name rather than by module.
-`kait-store-jdbc` adds 297 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set. A number is
+`kait-store-jdbc` adds 327 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set. A number is
 the count of the whole directory, so the budget files of section E and the tests of section R count there and in the
 directory they are in.
 
@@ -42,7 +42,7 @@ events, 8 on what a store keeps beside a step's payload, 36 on what a run stores
 on writes and steps without an agent). The correctness report tool, `gradle/correctness-report`, has 52 tests of its
 own, 18 of them on the documentation checks and 16 on the API text. The store contracts in `kait-test/src/main` hold 90,
 `gradle/release-guard` 16, `gradle/released-version` 5 and `preflight/maven-consumer/src/contract` 1. The whole tree
-outside `proofs/` holds 4551 `@Test` annotations.
+outside `proofs/` holds 4584 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
@@ -454,6 +454,13 @@ scenario closure.
       (`TwoVersionTest`).
     - An approver's note is kept within its bounds, or the decision is not made, and is in no event and no model
       request (`ApprovalNoteTest`).
+    - A change in the application's own database and the record of its step are one commit: a call that comes at the same
+      time, comes back during a deletion, or follows a lost commit answer makes no second change, in a transaction of
+      Kait's or of the caller's (`TransactionStepTest`, `TransactionStepWhileDeletedTest`). A process killed in the block,
+      before the commit or after it leaves both or neither, and a 0.3 process reads the step as its own
+      (`TransactionStepProcessesTest`).
+    - `verifyWrites` counts a row of the application's own database at its commit, so one that is rolled back is no write
+      (`TransactionStepVerifiedTest`).
 - E:
     - A `perTool` timeout for a name that is no tool logs one WARN naming it, and names that are all tools log nothing
       (`ToolTimeoutMiddlewareNamesTest`).

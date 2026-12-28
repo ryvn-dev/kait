@@ -875,6 +875,18 @@ baseline; it was not compared and not written over (`KaitConfigurationException`
 delete the file and write it again: run the test once with `KAIT_VERIFY_BASELINE=write`. For a file that is no baseline,
 pass the path of the baseline ([Keep what was searched as a file](guide/verify.md#keep-what-was-searched-as-a-file)).
 
+### KAIT-E257
+
+The connection given to `transactionStepIn` is in auto-commit mode, is read-only or leads to another database than the
+store's, or the database of a `transactionStep` or `transactionStepIn` does not hold the store's tables; the block did
+not run and nothing is stored (`KaitConfigurationException`, kait-store-jdbc, experimental).
+
+**What to do:** Pass the connection your transaction is on: in Spring `DataSourceUtils.getConnection(dataSource)` in a
+`@Transactional` method, with plain JDBC one with `autoCommit = false`. Or call `transactionStep`, which opens and
+commits the transaction itself. The application's tables and those of the store belong in one database and schema: build
+the store on the data source of that database and call `createSchema()` there at start-up
+([a change in your own database](guide/record-a-write.md#a-change-in-your-own-database)).
+
 ### KAIT-E258
 
 The file of promises of an application is of a newer version than this kait-test reads, holds an unfinished merge, has

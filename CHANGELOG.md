@@ -17,6 +17,16 @@ pre-release: the API may change in any 0.x version.
   `store.runScope(runId) { }` opens a run with `durableStep`, `readStep`
   and `withDeadline` alone, and `RecordedWrites` has both for Java and
   other code that blocks. See `docs/guide/record-a-write.md`.
+- `transactionStep(runId, id, boundTo) { connection -> ... }` of
+  `JdbcExecutionStore` (experimental) makes a change in the application's
+  own database and records it in the same transaction, so both are stored
+  or neither is. `transactionStepIn(connection, ...)` does it in a
+  transaction you opened, such as that of a Spring `@Transactional`
+  method, and never commits it. A connection it cannot use is KAIT-E257.
+  See `docs/guide/record-a-write.md`.
+- `CountingSystem.database(source, rows)` in `kait-test` (experimental):
+  `verifyWrites` counts a row of the application's own database when its
+  transaction commits, and stops, fails or loses the answer there.
 - `keep(dir)` in `verifyWrites` and `searchMoves`, and `checkPromises`
   (experimental), keep found histories and the agent's promises as files;
   `KAIT_VERIFY_ACCEPT` accepts a change. See `docs/guide/verify.md`.
@@ -169,6 +179,8 @@ pre-release: the API may change in any 0.x version.
 ### Fixed
 
 - An MCP call ends at Kait's limits when its server hangs.
+- `runRecord` of `JdbcExecutionStore` refuses a run record whose last
+  events are missing, with KAIT-E228; it read it as a shorter record.
 - `decodeAgentEvent` reads an `outcome` name it does not know as
   `Unknown`; it read one as `Completed` when the event was no error, and
   otherwise as `Failed`.

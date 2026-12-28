@@ -12,6 +12,8 @@ Rules:
 1. Build everything the application keeps in memory inside `app`. It is called again after every stop.
 2. Give the agent the `store` of that block, and let its write tools call `system.act(key)` with the idempotency key the
    handler got, in place of the real system. Settle an unknown write with `system.find(key)`.
+   A write into the application's own database is counted by its commit, through `system.database(...)`
+   ([an example](record-a-write.md#search-it-for-a-history-that-writes-twice)).
 3. Script the model with `FakeModel.byRound` or `FakeModel.byPrompt`. `FakeModel.ofSteps` begins again after a restart.
 4. Put one request into each `call`, with the same business id each time: a caller who got no answer asks again.
 5. A `call` that returns says "done" and one that throws says "not done, or not known". `recover` throws while a write is
