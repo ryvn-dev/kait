@@ -464,6 +464,8 @@ scenario closure.
       Kait's or of the caller's (`TransactionStepTest`, `TransactionStepWhileDeletedTest`). A process killed in the block,
       before the commit or after it leaves both or neither, and a 0.3 process reads the step as its own
       (`TransactionStepProcessesTest`).
+    - From Java a transaction step takes a change that throws `SQLException`, and Java and Kotlin find each other's changes
+      (`TransactionStepsJavaTest`, `TransactionStepTest`).
     - `verifyWrites` counts a row of the application's own database at its commit, so one that is rolled back is no write
       (`TransactionStepVerifiedTest`).
     - A service and a transaction step that are stopped before and after each commit of their database tell a caller who

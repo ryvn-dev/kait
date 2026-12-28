@@ -184,10 +184,12 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   stop within a batch in auto-commit mode, and it does not end the JVM:
   static fields and `finally` blocks outlive the stop. It sees JDBC
   alone, through the data source that the test wrapped.
-- From Java, `RecordedWrites` blocks its thread, its answers are strings,
-  and it offers no retry of a step and no `CompletableFuture`. The other
-  suspending functions, `createSchema()` of the JDBC stores among them,
-  have no such form.
+- From Java, `RecordedWrites` and `TransactionSteps` block their thread
+  and offer no `CompletableFuture`. The answers of `RecordedWrites` are
+  strings, and it offers no retry of a step. Of the suspending functions
+  of the stores only `createSchema()` of `JdbcExecutionStore` has such a
+  form, `createSchemaBlocking()`; `migrateSchema()` and
+  `deleteFinishedRuns` have none.
 - Inside a durable step or approval call, a tool that ran but whose
   outcome was not recorded before a crash is an unknown outcome on
   resume; Kait throws KAIT-E126 instead of guessing, and the

@@ -506,8 +506,9 @@ every other artifact has its own subpackage
   `ExecutionConflictReason`, `ExecutionConflictException`,
   `canonicalArgumentsHash`, `InMemoryConversationStore`,
   `InMemoryExecutionStore`, `ConversationStoreCheckpointer`,
-  `JdbcDialect`, `JdbcConversationStore`, `JdbcExecutionStore`, and
-  `ExecutionStoreContract` in kait-test); the run registry
+  `JdbcDialect`, `JdbcConversationStore`, `JdbcExecutionStore`,
+  `TransactionSteps` for Java, and `ExecutionStoreContract` in
+  kait-test); the run registry
   (`RunRegistry`, `RunStartConflictException`, `RunCapacityException`,
   `RunEventGapException`, `RunCancelledException`); the Ktor helpers
   (`conversationIdFor`, `writeAgentSse`, `kaitHttpError`, `kaitRuns`,

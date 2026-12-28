@@ -890,7 +890,8 @@ not run and nothing is stored (`KaitConfigurationException`, kait-store-jdbc, ex
 `@Transactional` method, with plain JDBC one with `autoCommit = false`. Or call `transactionStep`, which opens and
 commits the transaction itself. The application's tables and those of the store belong in one database and schema: build
 the store on the data source of that database and call `createSchema()` there at start-up
-([a change in your own database](guide/record-a-write.md#a-change-in-your-own-database)).
+([a change in your own database](guide/record-a-write.md#a-change-in-your-own-database)). From Java these are `stepIn` and
+`step` of `TransactionSteps`, and `createSchemaBlocking()`.
 
 ### KAIT-E258
 

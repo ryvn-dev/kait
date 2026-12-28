@@ -41,17 +41,24 @@ pre-release: the API may change in any 0.x version.
   or neither is. `transactionStepIn(connection, ...)` does it in a
   transaction you opened, such as that of a Spring `@Transactional`
   method, and never commits it. A connection it cannot use is KAIT-E257.
-  See `docs/guide/record-a-write.md`.
+  `TransactionSteps` has both for Java: a change may throw
+  `SQLException`, and its answer is a string or of a class you pass. See
+  `docs/guide/record-a-write.md`.
+- From Java, `new JdbcExecutionStore(dataSource, dialect)` and
+  `new ToolException(toolName, message)` compile without the arguments
+  that have defaults in Kotlin, and `createSchemaBlocking()` is
+  `createSchema()` for code that blocks.
 - `CountingSystem.database(source, rows)` in `kait-test` (experimental):
   `verifyWrites` counts a row of the application's own database when its
   transaction commits, and stops, fails or loses the answer there.
-- `verifyEffects` in `kait-test` (experimental) searches a service that
-  keeps no record Kait reads, on any framework and without a store. With
-  `stopping(source)`, `kept { }` and `restart { }` it stops the service
-  before and after each commit of its database, and after each answered
-  call. It fails when a caller is then told something else than without a
-  stop. `VerifyEffects` is the same for a test in Java. `stopping` works
-  in `verifyWrites` too. See `docs/guide/verify.md`.
+- `verifyEffects` in `kait-test` (experimental) searches a service by
+  what its callers are told, on any framework. It reads no record and
+  needs no store. With `stopping(source)`, `kept { }` and `restart { }`
+  it stops the service before and after each commit of its database, and
+  after each answered call. It fails when a caller is then told something
+  else than without a stop. `VerifyEffects` is the same for a test in
+  Java, and its reports say in Java what to add to the test. `stopping`
+  works in `verifyWrites` too. See `docs/guide/verify.md`.
 - `docs/guide/langchain4j.md` searches a booking desk in Java that runs on
   LangChain4j, repairs what it finds in two ways and keeps the history.
 - `CountingSystem.actBlocking(key) { ... }` and `act(key) { ... }`

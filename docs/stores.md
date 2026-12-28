@@ -976,7 +976,9 @@ schema-qualified one such as `app.kait_`. Call `createSchema()` at
 start-up: it runs the statements below in one transaction and checks
 the tables ([Schema checks](#schema-checks)). To manage them
 yourself, take them from `store.schema`, and still call
-`createSchema()`. Each change is one transaction that starts with an
+`createSchema()`. From Java, open the store with
+`new JdbcExecutionStore(dataSource, JdbcDialect.Sqlite)` and call
+`createSchemaBlocking()`. Each change is one transaction that starts with an
 `UPDATE ... WHERE version = ?` on the run row; a change to a leased
 run first locks its row in `<prefix>run_leases`
 ([Run leases](#run-leases)).
