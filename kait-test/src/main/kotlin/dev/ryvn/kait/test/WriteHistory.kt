@@ -52,6 +52,7 @@ internal class WritePlan<A>(
     val baseline: Path? = null,
     val keep: Path? = null,
     val restart: (suspend HostProcess.() -> A)? = null,
+    val code: TestCode = KotlinTestCode,
 ) {
     /** Whether the application keeps no record of its writes that this search reads. */
     val effectsOnly: Boolean get() = createStore == null
@@ -287,12 +288,12 @@ internal class WriteHistory<A>(
                 }
                 is Outcome.Threw -> if (!life.stopped) {
                     if (clean == null) {
-                        misuse = "the app block fails without any fault: ${thrown(outcome.error)}"
+                        misuse = "${plan.code.app} fails without any fault: ${thrown(outcome.error)}"
                     } else if (!usesWhatStopped(outcome)) {
                         breaks(
                             "The application starts again",
                             "building it threw ${thrown(outcome.error)}",
-                            "What the app block does with the ${if (plan.effectsOnly) "database" else "store"} must work on what a stopped process left there.",
+                            "What ${plan.code.app} does with the${if (plan.effectsOnly) "database" else "store"} must work on what a stopped process left there.",
                         )
                     }
                     throw Over()
@@ -315,10 +316,10 @@ internal class WriteHistory<A>(
         val again = hasComeUp && built === app
         if (again) builtNothingNew = true
         if (!plan.effectsOnly || !(again && plan.restart == null || !hasComeUp && built === earlierApp)) return
-        misuse = misuse ?: "the service does not start again after a stop: the app block gives back the same object each time, so what it keeps in " +
-            "memory outlives the stop. Build the service inside the block, app = { BookingDesk(stopping(kept { newDatabase() })) }. If it " +
+        misuse = misuse ?: "the service does not start again after a stop: ${plan.code.app} gives back the same object each time, so what it keeps in " +
+            "memory outlives the stop. Build the service inside the block, ${plan.code.appOnDatabase}. If it " +
             "starts again in another way, such as by closing the context of a framework and opening a new one, say how in the scenario: " +
-            "restart { ... }, which returns the service."
+            "${plan.code.restartReturning}, which returns the service."
         throw Over()
     }
 
@@ -400,7 +401,7 @@ internal class WriteHistory<A>(
                     learnLease(outcome.error)
                     if (clean == null && misuse == null) {
                         misuse = "${if (recovering) "recover" else "call(\"${call.name}\")"} throws without any fault: " +
-                            "${thrown(outcome.error)}. Make the scenario succeed first; if this call must fail, put assertFailsWith into its block."
+                            "${thrown(outcome.error)}. Make the scenario succeed first; if this call must fail, ${plan.code.expectFailure}."
                     }
                     endIfOver()
                     lastThrown[call.name] = outcome.error as? Exception
@@ -432,7 +433,7 @@ internal class WriteHistory<A>(
         val thrown = (outcome as? Outcome.Threw)?.error
         if (!stopsAtCommits || life.stopped || !oldProcessUsed && generateSequence(thrown) { it.cause }.take(10).none { it is ProcessStopped }) return false
         misuse = misuse ?: "after a stop the application still uses the database of the process that stopped. Build it again for each process: call " +
-            "stopping(...) in the app block, or in restart { } when the scenario has one, and give the result to all that uses the database."
+            "stopping(...) in ${plan.code.app}, or in ${plan.code.restart} when the scenario has one, and give the result to all that uses the database."
         return true
     }
 
@@ -1026,7 +1027,7 @@ internal class WriteHistory<A>(
                     "The model asked for this write twice, and the key was the same both times, as it should be. The outside system had forgotten " +
                         "the key by then: refuse a second call that comes so late in the allow check of the tool."
                 } else if (plan.effectsOnly) {
-                    CALLED_AGAIN + if (plan.keyLifetime == null) " If the real system drops a repeated key, say for how long: keyLifetime = 24.hours." else ""
+                    CALLED_AGAIN + if (plan.keyLifetime == null) " If the real system drops a repeated key, say for how long: ${plan.code.keyLifetime}." else ""
                 } else {
                     (if (key in askedTooEarly) TOO_EARLY else "The write was sent again although its first call may have gone through. Before a second " +
                         "attempt ask the outside system about the key, once the lease of the first is over.") +

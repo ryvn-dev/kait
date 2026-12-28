@@ -33,7 +33,7 @@ class WrappedCallJavaTest {
     void aRefundIsPaidTwiceAfterAStop() {
         var search = VerifyEffects.of(Refunds::new).call("refund", desk -> desk.refund("o1"));
         AssertionError found = assertThrows(AssertionError.class, search::run);
-        assertTrue(found.getMessage().contains("Replay it with replay = listOf(\"stop-after@act#1\")"), found.getMessage());
+        assertTrue(found.getMessage().contains("Replay it with .replay(\"stop-after@act#1\")"), found.getMessage());
     }
 
     @Test
