@@ -1,3 +1,7 @@
+public final class dev/ryvn/kait/mcp/McpTimeoutsKt {
+	public static final fun kaitMcpTimeouts-HG0u8IE (Lio/ktor/client/HttpClientConfig;J)V
+}
+
 public final class dev/ryvn/kait/mcp/McpToolsKt {
 	public static final fun kaitTools (Lio/modelcontextprotocol/kotlin/sdk/server/Server;Ljava/lang/Object;Lkotlin/jvm/functions/Function1;)V
 	public static final fun mcpTools-Zzr-CC0 (Lio/modelcontextprotocol/kotlin/sdk/client/Client;Ljava/util/Set;Ljava/util/Set;Lkotlin/jvm/functions/Function2;Lkotlin/time/Duration;Lkotlin/jvm/functions/Function4;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
