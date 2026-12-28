@@ -1,0 +1,19 @@
+# recorded write
+# recorded write: Done(value=refunded under w1:refund@1, repeated=false)
+# recorded write
+# recorded write: Done(value=refunded under w1:refund@1, repeated=true)
+# recorded write
+# recorded write: NotDone(reason=Write 'refund' of run 'w1' was made before with other content (recorded boundTo sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7, this call sha256:30c6b69309d7d75d7a33cc8b20b30cb3e21f40d2aeaf155af74d5004bfeb88e7). It is done. A run id is one write on one content: for a new write pass a new run id, taken from the business operation and not from a request or a tool call. Nothing ran.)
+
+kait_run_configs config_id=<configuration 1> | payload=<document> | created_ms=1578218400000
+kait_run_leases run_id=w1 | mode=leased | created=1 | epoch=1 | nonce=null | until_ms=<time> | last_ms=<time>
+kait_run_record_aliases run_id=w1 | kind=op | source_key=step:refund@1 | alias=o1
+kait_run_record_events run_id=w1 | seq=0 | event_id=<id 1> | at_ms=1578218400000 | payload={"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+kait_run_record_events run_id=w1 | seq=1 | event_id=<id 2> | at_ms=1578218400000 | payload={"kind":"config.used","config":"<configuration 1>"}
+kait_run_record_events run_id=w1 | seq=2 | event_id=<id 3> | at_ms=1578218400000 | payload={"kind":"step.started","op":"o1","version":2,"write":true}
+kait_run_record_events run_id=w1 | seq=3 | event_id=<id 4> | at_ms=1578218400000 | payload={"kind":"step.completed","op":"o1","version":3,"write":true,"by":"owner"}
+kait_run_record_events run_id=w1 | seq=4 | event_id=<id 5> | at_ms=1578218400000 | payload={"kind":"run.returned","version":3}
+kait_run_record_events run_id=w1 | seq=5 | event_id=<id 6> | at_ms=1578218400000 | payload={"kind":"run.finished","version":4,"openSteps":0,"by":"scope"}
+kait_run_record_heads run_id=w1 | record_id=<id 7> | next_seq=6 | coverage=fromCreation | sealed=1 | format=2 | move_table=2
+kait_runs run_id=w1 | version=4 | status=finished | payload={"format":1,"state":{}} | updated_at=<time> | stop_request=null | stop_seen=null
+kait_steps run_id=w1 | step_id=refund | step_version=1 | state=completed | run_version=3 | payload={"format":1,"intent":{"step":"refund","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"},"result":{"v":1,"result":"refunded under w1:refund@1"}} | updated_at=<time> | start_epoch=1 | tool=null | idempotency_key=null | outcome=completed | output=null

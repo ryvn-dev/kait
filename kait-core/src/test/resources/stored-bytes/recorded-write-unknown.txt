@@ -1,0 +1,72 @@
+# recorded write
+withRunLease w1
+holds the lease of w1
+loadRun w1 -> none
+loadRun w1 -> none
+saveRun w1 Running {} at 0 -> 1
+appendRunEvent w1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+startStep w1 refund@1 {"step":"refund","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 1 -> 2
+checkRunLease w1 -> live
+appendRunEvent w1 <id 2> {"v":1,"kind":"error.raised","data":{"code":"OTHER","store":false},"refs":{"op":"step:refund@1"}} -> recorded
+appendRunEvent w1 <id 3> {"v":1,"kind":"run.failed","data":{"version":2,"code":"KAIT-E123"},"refs":{}} -> recorded
+loadRun w1 -> Running version 2, steps [refund@1 started], approvals []
+end of withRunLease w1 -> ended
+# recorded write: Unknown(key=w1:refund@1, why=NoCheck, since=2020-01-05T10:00:00Z, leaseUntil=null)
+# recorded write
+withRunLease w1
+holds the lease of w1
+loadRun w1 -> Running version 2, steps [refund@1 started], approvals []
+end of withRunLease w1 -> ended
+# recorded write: Unknown(key=w1:refund@1, why=NothingFound, since=2020-01-05T10:00:00Z, leaseUntil=null)
+# recorded write
+withRunLease w1
+holds the lease of w1
+loadRun w1 -> Running version 2, steps [refund@1 started], approvals []
+end of withRunLease w1 -> ended
+# recorded write: Unknown(key=w1:refund@1, why=CheckFailed(message=The question to the other system failed: the bank is down), since=2020-01-05T10:00:00Z, leaseUntil=null)
+# recorded write
+withRunLease w1
+holds the lease of w1
+loadRun w1 -> Running version 2, steps [refund@1 started], approvals []
+checkRunLease w1 -> live
+loadRun w1 -> Running version 2, steps [refund@1 started], approvals []
+completeStep w1 refund@1 {"v":1,"result":"found w1:refund@1"} at 2 -> 3
+checkRunLease w1 -> live
+loadRun w1 -> Running version 3, steps [refund@1 completed], approvals []
+saveRun w1 Finished {} at 3 -> 4
+end of withRunLease w1 -> ended
+# recorded write: Done(value=found w1:refund@1, repeated=true)
+# recorded write
+withRunLease w1
+end of withRunLease w1 !! ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 'w1' is finished and is never changed again; this change was not applied. Use a new run id for new work.
+loadRun w1 -> Finished version 4, steps [refund@1 completed], approvals []
+# recorded write: Done(value=found w1:refund@1, repeated=true)
+
+run w1 Finished version 4
+state {}
+step refund@1 completed at 3
+  intent {"step":"refund","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end {"v":1,"result":"found w1:refund@1"}
+  output null
+stop null
+lease 4
+record summary {"status":"finished","lastCode":"KAIT-E123","next":"done","uncertain":[]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":true}
+record format 2
+record table 2
+record recordId "<id 4>"
+record coverage "fromCreation"
+record through 12
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"step.started","op":"o1","version":2,"write":true}
+event {"seq":3,"atMs":1578218400000,"kind":"error.raised","op":"o1","code":"OTHER","store":false}
+event {"seq":4,"atMs":1578218400000,"kind":"run.failed","version":2,"code":"KAIT-E123"}
+event {"seq":5,"atMs":1578218400000,"kind":"lease.released","epoch":1}
+event {"seq":6,"atMs":1578218400000,"kind":"lease.acquired","epoch":2}
+event {"seq":7,"atMs":1578218400000,"kind":"lease.released","epoch":2}
+event {"seq":8,"atMs":1578218400000,"kind":"lease.acquired","epoch":3}
+event {"seq":9,"atMs":1578218400000,"kind":"lease.released","epoch":3}
+event {"seq":10,"atMs":1578218400000,"kind":"lease.acquired","epoch":4}
+event {"seq":11,"atMs":1578218400000,"kind":"step.completed","op":"o1","version":3,"write":true,"by":"other"}
+event {"seq":12,"atMs":1578218400000,"kind":"run.finished","version":4,"openSteps":0,"by":"scope"}

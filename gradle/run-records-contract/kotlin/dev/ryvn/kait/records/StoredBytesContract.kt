@@ -17,12 +17,15 @@ import dev.ryvn.kait.ToolRetryPolicy
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnOwner
 import dev.ryvn.kait.core.RecoveredTurn
+import dev.ryvn.kait.core.StoreRunScope
 import dev.ryvn.kait.core.childAgent
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.finishRun
 import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.core.reconcileFailed
+import dev.ryvn.kait.core.recordedWrite
 import dev.ryvn.kait.core.recoverTurns
+import dev.ryvn.kait.core.runScope
 import dev.ryvn.kait.core.stopRun
 import dev.ryvn.kait.decide
 import dev.ryvn.kait.resume
@@ -588,6 +591,53 @@ abstract class StoredBytesContract {
     private fun masked(text: String, same: Set<String>): String {
         val numbers = (idsIn(text) - same).withIndex().associate { (index, id) -> id to "<id ${index + 1}>" }
         return text.replace(uuid) { numbers[it.value] ?: it.value }
+    }
+
+    @Test
+    fun `a run scope of a store, without an agent`() = pinned("store-scope-steps") {
+        val shipped: suspend StoreRunScope.() -> Any? = {
+            durableStep<String>("charge", 1, boundTo = "order-1") { "charged" }
+            readStep<PinnedLookup>("found", 1, boundTo = "Oslo") { PinnedLookup("Oslo") }
+            caller("other input") { durableStep<String>("charge", 1, boundTo = "order-2") { "charged again" } }
+            caller("failing step") { durableStep<String>("ship", 1, boundTo = "order-1") { throw IOException("reset") } }
+        }
+        caller("scope of the store") { store.runScope("s1", block = shipped) }
+        caller("reconcile") { store.reconcileCompleted("s1", StepKey("ship", 1), "shipped by hand") }
+        caller("scope of the store") { store.runScope("s1", block = shipped) }
+        caller("finish") { store.finishRun("s1") }
+        caller("scope of the store") { store.runScope("s1", block = shipped) }
+    }
+
+    private suspend fun Stage.refundOnRecord(boundTo: String = "order-1", find: (suspend (String) -> String?)? = null, write: suspend (String) -> String) =
+        caller("recorded write") { store.recordedWrite("w1", "refund", boundTo, find = find, block = write) }
+
+    @Test
+    fun `a recorded write that is done, read back and refused for other content`() = pinned("recorded-write-done") {
+        refundOnRecord { "refunded under $it" }
+        refundOnRecord { "refunded again under $it" }
+        refundOnRecord(boundTo = "order-2") { "refunded again under $it" }
+    }
+
+    @Test
+    fun `a recorded write that says nothing took effect and is tried again`() = pinned("recorded-write-tried-again") {
+        refundOnRecord { throw ToolException("refund", "The bank is closed.") }
+        refundOnRecord { "refunded under $it" }
+    }
+
+    @Test
+    fun `a recorded write whose outcome is unknown until it is found`() = pinned("recorded-write-unknown") {
+        refundOnRecord { throw IOException("reset") }
+        refundOnRecord(find = { null }) { "refunded again under $it" }
+        refundOnRecord(find = { throw IOException("the bank is down") }) { "refunded again under $it" }
+        refundOnRecord(find = { "found $it" }) { "refunded again under $it" }
+        refundOnRecord { "refunded again under $it" }
+    }
+
+    @Test
+    fun `a recorded write that a person settles as not made`() = pinned("recorded-write-reconciled-failed") {
+        refundOnRecord { throw IOException("reset") }
+        caller("reconcile") { store.reconcileFailed("w1", StepKey("refund", 1), "Nothing was refunded.") }
+        refundOnRecord { "refunded under $it" }
     }
 
     private fun pinned(name: String, scenario: suspend Stage.() -> Unit) = runBlocking {

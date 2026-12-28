@@ -1,0 +1,72 @@
+# recorded write
+withRunLease w1
+holds the lease of w1
+loadRun w1 -> none
+loadRun w1 -> none
+saveRun w1 Running {} at 0 -> 1
+appendRunEvent w1 <id 1> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+startStep w1 refund@1 {"step":"refund","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 1 -> 2
+checkRunLease w1 -> live
+appendRunEvent w1 <id 2> {"v":1,"kind":"error.raised","data":{"code":"OTHER","store":false},"refs":{"op":"step:refund@1"}} -> recorded
+appendRunEvent w1 <id 3> {"v":1,"kind":"run.failed","data":{"version":2,"code":"KAIT-E123"},"refs":{}} -> recorded
+loadRun w1 -> Running version 2, steps [refund@1 started], approvals []
+end of withRunLease w1 -> ended
+# recorded write: Unknown(key=w1:refund@1, why=NoCheck, since=2020-01-05T10:00:00Z, leaseUntil=null)
+# reconcile
+checkRunLease w1 !! ExecutionConflictException KAIT-E126 CheckpointFailure: KAIT-E126: Run 'w1' was not changed: this coroutine holds no live lease of it from this store. The lease ended, was lost or taken over by another worker, the code runs outside withRunLease, or the run was created outside any lease and cannot be leased. Continue the run in a new withRunLease call, which reads what the store holds; a step a lost lease started stays started until it is reconciled.
+withRunLease w1
+holds the lease of w1
+loadRun w1 -> Running version 2, steps [refund@1 started], approvals []
+failStep w1 refund@1 {"v":1,"type":"Reconciled","message":"Nothing was refunded."} at 2 -> 3
+end of withRunLease w1 -> ended
+# reconcile: kotlin.Unit
+# recorded write
+withRunLease w1
+holds the lease of w1
+loadRun w1 -> Running version 3, steps [refund@1 failed], approvals []
+loadRun w1 -> Running version 3, steps [refund@1 failed], approvals []
+appendRunEvent w1 <id 4> {"v":1,"kind":"config.used","data":{"config":"<configuration 1>"},"refs":{"config":"<document>"}} -> recorded
+startStep w1 refund@2 {"step":"refund","version":2,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"} at 3 -> 4
+checkRunLease w1 -> live
+completeStep w1 refund@2 {"v":1,"result":"refunded under w1:refund@2"} at 4 -> 5
+appendRunEvent w1 <id 5> {"v":1,"kind":"run.returned","data":{"version":5},"refs":{}} -> recorded
+checkRunLease w1 -> live
+loadRun w1 -> Running version 5, steps [refund@1 failed, refund@2 completed], approvals []
+saveRun w1 Finished {} at 5 -> 6
+end of withRunLease w1 -> ended
+# recorded write: Done(value=refunded under w1:refund@2, repeated=false)
+
+run w1 Finished version 6
+state {}
+step refund@1 failed at 3
+  intent {"step":"refund","version":1,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end {"v":1,"type":"Reconciled","message":"Nothing was refunded."}
+  output null
+step refund@2 completed at 5
+  intent {"step":"refund","version":2,"boundTo":"sha256:a62a4e94c2ee62cd6cd76401e0ae6fb08c905d449f32ce3adeb848511c9064e7"}
+  end {"v":1,"result":"refunded under w1:refund@2"}
+  output null
+stop null
+lease 3
+record summary {"status":"finished","lastCode":"KAIT-E123","next":"done","uncertain":[]}
+record read {"atMs":1578218400000,"leaseLive":false,"stepLeaseLive":false,"awaitingDecision":false,"approvalExpired":false,"runFinished":true}
+record format 2
+record table 2
+record recordId "<id 6>"
+record coverage "fromCreation"
+record through 14
+event {"seq":0,"atMs":1578218400000,"kind":"run.created","version":1,"epoch":1,"status":"Running"}
+event {"seq":1,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":2,"atMs":1578218400000,"kind":"step.started","op":"o1","version":2,"write":true}
+event {"seq":3,"atMs":1578218400000,"kind":"error.raised","op":"o1","code":"OTHER","store":false}
+event {"seq":4,"atMs":1578218400000,"kind":"run.failed","version":2,"code":"KAIT-E123"}
+event {"seq":5,"atMs":1578218400000,"kind":"lease.released","epoch":1}
+event {"seq":6,"atMs":1578218400000,"kind":"lease.acquired","epoch":2}
+event {"seq":7,"atMs":1578218400000,"kind":"step.failed","op":"o1","version":3,"write":true,"by":"other"}
+event {"seq":8,"atMs":1578218400000,"kind":"lease.released","epoch":2}
+event {"seq":9,"atMs":1578218400000,"kind":"lease.acquired","epoch":3}
+event {"seq":10,"atMs":1578218400000,"kind":"config.used","config":"<configuration 1>"}
+event {"seq":11,"atMs":1578218400000,"kind":"step.started","op":"o2","version":4,"write":true}
+event {"seq":12,"atMs":1578218400000,"kind":"step.completed","op":"o2","version":5,"write":true,"by":"owner"}
+event {"seq":13,"atMs":1578218400000,"kind":"run.returned","version":5}
+event {"seq":14,"atMs":1578218400000,"kind":"run.finished","version":6,"openSteps":0,"by":"scope"}
