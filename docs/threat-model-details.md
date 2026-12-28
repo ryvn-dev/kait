@@ -227,9 +227,9 @@ missing for it to pass, and `./gradlew checkDisabledTests` fails when that list 
 These tests depend on where they run:
 
 - Tests whose class name starts with `Postgres` run only when `KAIT_TEST_POSTGRES_URL` is set. Most are in
-  `kait-store-jdbc`. The others are `PostgresStructuredOutputRaceTest` (`kait-ktor`), `PostgresReadChildrenTest`
-  (`kait-strategies`) and `PostgresApprovalServiceTest` (`examples/approval-ktor-postgres`), which its build leaves out
-  instead of skipping.
+  `kait-store-jdbc`. The others are `PostgresStructuredOutputRaceTest` and `PostgresIdempotencyKeyRoutesTest`
+  (`kait-ktor`), `PostgresReadChildrenTest` (`kait-strategies`) and `PostgresApprovalServiceTest`
+  (`examples/approval-ktor-postgres`), which its build leaves out instead of skipping.
 - One test of `OpenAiWireEdgeCaseTest` (`kait-openai`), on slow calls through the default HTTP client, is skipped where
   something intercepts HTTP to the loopback address.
 - `ReleaseGuardGitTest` (`gradle/release-guard`) is skipped where `git` is not on the `PATH`.

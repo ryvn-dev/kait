@@ -391,8 +391,8 @@ decide from what it holds.
 ### KAIT-E146
 
 A write in the block of a read step, which may run again: a write tool or child agent called there by any path,
-`durableStep` or `callAfterApproval`; it did not run and its allow check was not asked (`KaitConfigurationException`,
-experimental).
+`durableStep`, `recordedWrite` or `callAfterApproval`; it did not run and its allow check was not asked
+(`KaitConfigurationException`, experimental).
 
 **What to do:** Do the write after the `readStep` call, with what it returned, in a `durableStep` when it must not be
 lost or repeated. See [read steps](durable-steps.md#read-steps).
@@ -485,9 +485,9 @@ tools with one name (at registration or build), a tool declared with `requireApp
 `budgetMiddleware` with a `key`, and no `executionStore`, the maximum of such a limit out of range, a
 `toolCallLimitMiddleware` for a tool the agent does not have, an `oldToolResultsMiddleware` with a write tool or a
 `keepExchanges` under 1, a `requireApproval` `expiresIn` or `lease` that is not positive and finite, a kait-mcp
-`callTimeout`, a `sqlTools`, `sheetTools`, `SheetFile` or `readPdf` limit or a `codeTools` or `CodeSandbox.docker`
-setting out of range, or a `childAgent` whose store has no run leases or is not its parent's, or that nests more than 8
-deep; nothing built (`KaitConfigurationException`).
+`callTimeout` or `kaitMcpTimeouts` `longest`, a `sqlTools`, `sheetTools`, `SheetFile` or `readPdf` limit or a
+`codeTools` or `CodeSandbox.docker` setting out of range, or a `childAgent` whose store has no run leases or is not its
+parent's, or that nests more than 8 deep; nothing built (`KaitConfigurationException`).
 
 **What to do:** Fix the setting the message names; the defaults are in [Production](guide/production.md#defaults).
 
@@ -879,10 +879,12 @@ pass the path of the baseline ([Keep what was searched as a file](guide/verify.m
 
 The file of promises of an application is of a newer version than this kait-test reads, holds an unfinished merge, has
 two lines that disagree about one fact, or cannot be read as a file of promises; it was not compared and not written
-over (`KaitConfigurationException`, kait-test, experimental).
+over; or a kept history cannot be read or is of another search, or two tests keep files in one folder
+(`KaitConfigurationException`, kait-test, experimental).
 
 **What to do:** For a newer version, use the `kait-test` that wrote it or a newer one. After a merge, delete the marks,
-keep both sides' lines, and of two that disagree the true one. Otherwise restore the file from git.
+keep both sides' lines, and of two that disagree the true one. Give each test a folder of its own. Otherwise restore the
+file from git.
 
 ### KAIT-E259
 
@@ -946,6 +948,16 @@ have, so no tool was registered (`KaitConfigurationException`, kait-rag, experim
 **What to do:** Pass a part of `search.abilities`, or leave `abilities` out for every tool the index has. The message
 names the ability and the index and lists what the index has
 ([Give the model fewer tools](guide/retrieval.md#give-the-model-fewer-tools)).
+
+### KAIT-E290
+
+An `Idempotency-Key` sent again with another request, to `kaitTurns` routes that have `idempotencyKeys`: another
+message, `conversationId` or run id; answered 422 `idempotency_key_reused`, nothing run (kait-ktor, experimental; no
+exception carries it).
+
+**What to do:** In the client, make a new random key, such as a UUID, for each new request, and send the same key only
+with the same request. To get the first answer, send the first request again as it was
+([A start request sent again](ktor-errors.md#a-start-request-sent-again)).
 
 ## The model provider (KAIT-E3xx)
 

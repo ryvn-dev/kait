@@ -131,9 +131,10 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
 
 - Durable runs are experimental and limited to a run scope you write:
   `durableStep` and `callAfterApproval` on `runScope(executionStore,
-  runId, context)`, and the turns of the experimental `start` and
-  `resume`. `invoke` and `stream` do not pause for approval or resume
-  after a restart.
+  runId, context)`, `recordedWrite` and `runScope` on a store without an
+  agent, and the turns of the experimental `start` and `resume`.
+  `invoke` and `stream` do not pause for approval or resume after a
+  restart.
 - A durable step is bound to the `boundTo` its caller passes; a
   record bound to other input, or to none, is refused with KAIT-E133.
   Step records that 0.1.0-alpha.1 wrote carry no binding and are
@@ -159,6 +160,14 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
 
 ### Unknown outcomes and owners
 
+- `recordedWrite` stays `Unknown` when its `find` knows nothing, because
+  the request can still be on its way; a later `find` or a person
+  settles it. A run holds one such write. After a `ToolException` the
+  next call writes under a new idempotency key.
+- From Java, `RecordedWrites` blocks its thread, its answers are strings,
+  and it offers no retry of a step and no `CompletableFuture`. The other
+  suspending functions, `createSchema()` of the JDBC stores among them,
+  have no such form.
 - Inside a durable step or approval call, a tool that ran but whose
   outcome was not recorded before a crash is an unknown outcome on
   resume; Kait throws KAIT-E126 instead of guessing, and the
@@ -315,6 +324,14 @@ when you call it
   tool declared without `requireApproval` is still admitted at once,
   so code holding such a `Tool` can run a write that
   `callAfterApproval` would have held (`TurnApprovalTest`).
+- `idempotencyKeys` of `kaitTurns` (experimental) never starts a second
+  turn for a request sent again with its key, but the first answer can be
+  missing: when the process stops, or the store fails, between the end of
+  the turn and the save of its answer, and when `agent.resume` or
+  `recoverTurns` finished the turn outside the routes. The same request
+  then gets 409 `run_finished`. A key is new again once the finished runs
+  are deleted. Its records are finished runs, so `listRuns` returns them
+  too. `kaitAgent` and `kaitStructuredOutput` do not read the header.
 - A turn that pauses for a person (experimental `start`, `resume`,
   `streamTurn`; see [approval in the loop](approval-in-the-loop.md))
   runs a step's tool calls sequentially, never in parallel, and when
@@ -618,6 +635,9 @@ when you call it
   does the exception it throws. Before you repeat a failed `invoke`, ask
   a `WriteCallRecorder` in the coroutine context
   ([before you repeat a failed run](guide/tools.md#before-you-repeat-a-failed-run)).
+- Over HTTP, a client built without `kaitMcpTimeouts` can end an MCP
+  call before `callTimeout` (CIO: 15 s). Tested on CIO only; stdio limits
+  are untested.
 - An imported MCP tool gives the model text only. An image, audio or
   resource block of a result is left out, and the text says so with one
   line for each kind, such as `[image/png content not shown]`; the

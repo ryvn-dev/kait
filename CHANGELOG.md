@@ -8,6 +8,20 @@ pre-release: the API may change in any 0.x version.
 
 ### Added
 
+- `store.recordedWrite(runId, id, boundTo, find) { key -> ... }`
+  (experimental) makes one write of your own code, such as a refund, and
+  keeps it on record in an execution store, without an agent or a model.
+  It returns a `WriteOutcome`: `Done`, `NotDone`, or `Unknown` with why
+  the outcome is not known and since when. A repeated call returns the
+  stored answer; ids used before for other content are refused.
+  `store.runScope(runId) { }` opens a run with `durableStep`, `readStep`
+  and `withDeadline` alone, and `RecordedWrites` has both for Java and
+  other code that blocks. See `docs/guide/record-a-write.md`.
+- `keep(dir)` in `verifyWrites` and `searchMoves`, and `checkPromises`
+  (experimental), keep found histories and the agent's promises as files;
+  `KAIT_VERIFY_ACCEPT` accepts a change. See `docs/guide/verify.md`.
+- `kaitMcpTimeouts` (experimental) sets the time limits of the HTTP client
+  of an MCP connection, so that `callTimeout` is what ends a call.
 - A codec for stored content, to encrypt it (experimental):
   `JdbcExecutionStore`, `JdbcConversationStore` and `JdbcFileStore` take
   `codec`, a `StoredContentCodec` of yours, and pass the messages,
@@ -35,12 +49,23 @@ pre-release: the API may change in any 0.x version.
   one line in place of the results of the tools in its block that are
   older than the last `keepExchanges` exchanges. Stored conversations
   keep the results. A write tool in the block is refused (KAIT-E216).
+- `kaitTurns(agent, context, idempotencyKeys = store)` (experimental): a
+  client that lost the answer to a start sends the same request again
+  with the same `Idempotency-Key` header and gets the answer the turn
+  ended with, marked `Idempotent-Replayed: true`, never a second turn. A
+  turn still at work is 409 `turn_running`, and a key sent with another
+  request is 422 `idempotency_key_reused` (KAIT-E290). Without the
+  parameter the header is ignored, as before.
+- The turn routes of `kait-ktor` answer a turn that is at work in another
+  request with the error type `turn_running`; it was `step_running`,
+  which now says only that a write is in the way. A client that compares
+  the type has to know both.
 - The turn routes of `kait-ktor` say when to come back to a turn that is
-  at work in another request: the retryable 409 `step_running` has a
-  `Retry-After` header with the seconds left of the lease in the way, at
-  least 1 and at most 60. For a turn at work that is the lease of its
-  run, at most 30 seconds; for a write whose process stopped, the lease
-  stored with that write. It had no header.
+  at work in another request: the retryable 409 `turn_running` or
+  `step_running` has a `Retry-After` header with the seconds left of the
+  lease in the way, at least 1 and at most 60. For a turn at work that is
+  the lease of its run, at most 30 seconds; for a write whose process
+  stopped, the lease stored with that write. It had no header.
 - `searchMoves` has a parameter `withoutTools`: the names of tools the
   played model never calls, such as reads that no rule looks at, so
   that the budget goes to the other calls. The report names them, and
@@ -137,8 +162,13 @@ pre-release: the API may change in any 0.x version.
   before its first run."; it said only that the database failed, and
   the missing table was named in the cause alone.
 
+### Deprecated
+
+- `baseline(file)` in `verifyWrites`: use `keep(dir)`.
+
 ### Fixed
 
+- An MCP call ends at Kait's limits when its server hangs.
 - `decodeAgentEvent` reads an `outcome` name it does not know as
   `Unknown`; it read one as `Completed` when the event was no error, and
   otherwise as `Failed`.
