@@ -3,6 +3,7 @@
 package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import org.sqlite.SQLiteDataSource
 import java.io.File
 import java.nio.file.Files

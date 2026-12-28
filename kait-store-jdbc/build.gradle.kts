@@ -52,6 +52,26 @@ sourceSets.named("test") { resources.srcDir(rootProject.layout.projectDirectory.
 kotlin.sourceSets.named("test") { kotlin.srcDir(rootProject.layout.projectDirectory.dir("gradle/run-records-replay/kotlin")) }
 sourceSets.named("test") { resources.srcDir(rootProject.layout.projectDirectory.dir("gradle/run-records-replay/resources")) }
 
+// The tests of what the stores do, once more with every store writing through a codec: what is green in test is green here.
+val testWithCodec = tasks.register<Test>("testWithCodec") {
+    group = "verification"
+    description = "Runs the store tests again with a codec for stored content (KAIT_TEST_POSTGRES_URL set: on PostgreSQL too)."
+    testClassesDirs = sourceSets["test"].output.classesDirs
+    classpath = sourceSets["test"].runtimeClasspath
+    useJUnitPlatform {
+        includeTags("also-with-codec")
+        excludeTags("reads-plain-columns")
+    }
+    systemProperty("kait.test.codec", "true")
+    inputs.property(
+        "postgresContractEnabled",
+        providers.environmentVariable("KAIT_TEST_POSTGRES_URL").map { it.isNotBlank() }.orElse(false),
+    )
+    shouldRunAfter(tasks.test)
+}
+
+tasks.check { dependsOn(testWithCodec) }
+
 tasks.test {
     useJUnitPlatform()
     // StoresDocExampleTest reads docs/stores.md, so a change to it reruns the test.
@@ -61,6 +81,10 @@ tasks.test {
     // TwoVersionTest runs the query of docs/compatibility.md.
     inputs.file(rootProject.layout.projectDirectory.file("docs/compatibility.md"))
         .withPropertyName("compatibilityPage")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    // JdbcStoredContentTest compares the columns that docs/guide/encrypt-stored-text.md lists with the tables.
+    inputs.file(rootProject.layout.projectDirectory.file("docs/guide/encrypt-stored-text.md"))
+        .withPropertyName("encryptPage")
         .withPathSensitivity(PathSensitivity.RELATIVE)
     // RunRecordFormatCopyTest compares this module's RunRecordFormat.kt with kait-core's.
     inputs.file(rootProject.layout.projectDirectory.file("kait-core/src/main/kotlin/dev/ryvn/kait/core/RunRecordFormat.kt"))

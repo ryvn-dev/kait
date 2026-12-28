@@ -50,6 +50,7 @@ This index lists every page, by kind. If you are new here, start with the [quick
 - [Search the model's moves](guide/search-moves.md): `searchMoves` plays the model and looks for a sequence of calls and outside events that breaks a rule of yours (experimental)
 - [Ktor](guide/ktor.md): serve an agent over HTTP with JSON and server-sent events
 - [Tracing with OpenTelemetry](guide/tracing.md): one span per run, model call and tool call, without content (experimental)
+- [Encrypt stored text](guide/encrypt-stored-text.md): your cipher between the JDBC stores and their tables, and what stays readable (experimental)
 - [Go to production](guide/production.md): the defaults, and what to decide about time limits, retries, budgets and guardrails
 
 ## Recipes

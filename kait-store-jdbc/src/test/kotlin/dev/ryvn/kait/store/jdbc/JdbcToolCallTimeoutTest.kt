@@ -23,6 +23,8 @@ import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.records.RunRecordsReplayExtension
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,6 +40,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.time.Clock
 import java.time.Instant
@@ -60,6 +63,7 @@ data class TimedPayment(val order: String)
  * most once and leaves its step started with an unknown outcome, and one retried after definite failures uses its one
  * approval and its one key for every attempt.
  */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcToolCallTimeoutTest {
     protected abstract val dialect: JdbcDialect
 

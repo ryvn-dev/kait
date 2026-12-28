@@ -13,6 +13,8 @@ import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.leases.RunLeasesContract
 import dev.ryvn.kait.released.Database
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -20,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.sqlite.SQLiteDataSource
 import java.io.File
@@ -40,6 +43,7 @@ import kotlin.time.TestTimeSource
 import kotlin.time.TimeSource
 
 /** [RunLeasesContract] on a JDBC store, plus what only the SQL tables show: migration, the database clock and locks. */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcRunLeasesContract : RunLeasesContract() {
     protected abstract val dialect: JdbcDialect
 

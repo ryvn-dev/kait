@@ -6,13 +6,17 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunRecords
 import dev.ryvn.kait.records.RunRecordsRuntimeContract
 import dev.ryvn.kait.released.Database
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Tag
 import org.sqlite.SQLiteDataSource
 import java.io.File
 import java.nio.file.Files
 import javax.sql.DataSource
 
 /** [RunRecordsRuntimeContract] on a JDBC store; a restart opens a new store over the same tables. */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcRunRecordsRuntimeContract : RunRecordsRuntimeContract() {
     protected abstract val dialect: JdbcDialect
 

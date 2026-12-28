@@ -21,6 +21,7 @@ import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.core.reconcileFailed
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
 import dev.ryvn.kait.test.CrashTest
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -40,6 +41,7 @@ import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.io.IOException
 import java.time.Clock
@@ -54,6 +56,7 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 
 /** `limitTotal` over one database: what several processes, a restart and a crash at each stored write leave of the count. */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcStoredLimitTest {
 
     /** A new store over the tables named [tables], as a separate process would open it. */

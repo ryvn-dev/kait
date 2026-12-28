@@ -4,6 +4,7 @@ package dev.ryvn.kait.store.jdbc
 
 import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.released.Database
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import java.time.Clock
 import java.util.concurrent.ConcurrentHashMap
 

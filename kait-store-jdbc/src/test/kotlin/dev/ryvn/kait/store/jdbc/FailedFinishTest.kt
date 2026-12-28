@@ -26,6 +26,9 @@ import dev.ryvn.kait.middleware.toolOutputLimitMiddleware
 import dev.ryvn.kait.middleware.toolTimeoutMiddleware
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcConversationStore
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FaultyStore
 import dev.ryvn.kait.test.ProcessStopped
@@ -35,6 +38,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.sqlite.SQLiteDataSource
 import java.io.File
@@ -46,6 +50,7 @@ import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.seconds
 
 /** A turn over SQLite that wrote, saved its conversation and could not store its finish, continued by a new process. */
+@Tag(ALSO_WITH_CODEC)
 class FailedFinishTest {
     private val directory: File = Files.createTempDirectory("kait-failed-finish").toFile()
     private val owner = TurnOwner(principal = "alice", tenant = "acme")

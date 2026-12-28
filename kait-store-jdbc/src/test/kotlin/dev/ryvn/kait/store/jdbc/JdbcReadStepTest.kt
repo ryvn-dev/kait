@@ -15,6 +15,8 @@ import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolException
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.runScope
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FaultyStore
 import dev.ryvn.kait.test.StorePoint
@@ -29,6 +31,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import javax.sql.DataSource
 import kotlin.test.assertEquals
@@ -36,6 +39,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
 /** Read steps over a database: what one process recorded, another reads, and only the first end of two is kept. */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcReadStepTest {
     @Serializable
     data class Outline(val title: String, val score: Double, val parts: List<String>, val note: String? = null)

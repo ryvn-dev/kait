@@ -16,6 +16,8 @@ import dev.ryvn.kait.core.finishRun
 import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.released.Database
 import dev.ryvn.kait.resume
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import dev.ryvn.kait.start
@@ -33,6 +35,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.sqlite.SQLiteDataSource
 import java.io.File
@@ -52,6 +55,7 @@ import kotlin.test.assertTrue
 private data class PaidOrder(val order: String)
 
 /** What deleteFinishedRuns removes, what it leaves, and in which order and portions it goes. */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcFinishedRunsTest {
     protected abstract val dialect: JdbcDialect
 

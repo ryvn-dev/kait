@@ -8,7 +8,12 @@ import dev.ryvn.kait.FileStore
 import dev.ryvn.kait.KaitConfigurationException
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
+import dev.ryvn.kait.store.jdbc.undertest.JdbcFileStore
+import dev.ryvn.kait.store.jdbc.undertest.READS_PLAIN_COLUMNS
 import dev.ryvn.kait.test.FileStoreContract
+import org.junit.jupiter.api.Tag
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.nio.file.Files
@@ -43,6 +48,7 @@ import org.sqlite.SQLiteDataSource
 private val fileTables = listOf("files", "file_chunks", "schema")
 
 /** The nine rules of a file store, over a database. */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcFileStoreContractTest : FileStoreContract() {
     protected abstract val dialect: JdbcDialect
 
@@ -88,6 +94,7 @@ class PostgresFileStoreContractTest : JdbcFileStoreContractTest() {
 }
 
 /** What is particular to the JDBC file store: its tables, a connection lost half way, and what deleting a run does to its files. */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcFileStoreTest {
     protected abstract val dialect: JdbcDialect
 
@@ -150,6 +157,7 @@ abstract class JdbcFileStoreTest {
     }
 
     @Test
+    @Tag(READS_PLAIN_COLUMNS)
     fun `a file is stored in rows of 1 MiB, the last one shorter, and a file of no bytes has no row of bytes`() = runBlocking<Unit> {
         val store = files().also { it.createSchema() }
 

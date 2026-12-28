@@ -28,6 +28,7 @@ import dev.ryvn.kait.core.runStop
 import dev.ryvn.kait.core.stopRun
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -57,6 +59,7 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 
 /** A stop asked over one store of a turn that runs over another one, both on one database, as two processes have them. */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcStopRunTest {
 
     /** A new store over the tables of this test, as a separate process would open it. */

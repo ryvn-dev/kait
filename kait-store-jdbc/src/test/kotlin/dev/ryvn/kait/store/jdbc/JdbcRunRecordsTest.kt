@@ -12,6 +12,8 @@ import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StoreConnectionException
 import dev.ryvn.kait.records.RunRecordsContract
 import dev.ryvn.kait.released.Database
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -22,6 +24,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.sqlite.SQLiteDataSource
 import java.io.File
@@ -53,6 +56,7 @@ internal fun fillRunRecord(source: DataSource, tablePrefix: String, runId: Strin
 }
 
 /** [RunRecordsContract] on a JDBC store, plus what only the SQL tables show: migration and statements cut mid-change. */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcRunRecordsContract : RunRecordsContract() {
     protected abstract val dialect: JdbcDialect
 

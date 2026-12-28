@@ -10,9 +10,13 @@ import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.VersionedConversation
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcConversationStore
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Tag
 import org.sqlite.SQLiteDataSource
 import java.io.File
 import java.nio.file.Files
@@ -24,6 +28,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** A stored row this version cannot read is KAIT-E217 with its table and id, and without the text of its payload. */
+@Tag(ALSO_WITH_CODEC)
 class SqliteUnreadableRowTest {
     private val directory: File = Files.createTempDirectory("kait-sqlite-unreadable").toFile()
     private val source = SQLiteDataSource().apply { url = "jdbc:sqlite:${File(directory, "store.db").path}" }

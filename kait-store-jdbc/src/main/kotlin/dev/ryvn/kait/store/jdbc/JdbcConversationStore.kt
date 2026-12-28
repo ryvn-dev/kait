@@ -32,6 +32,7 @@ public enum class JdbcDialect {
  * A save the database aborts for contention (PostgreSQL 40001 or 40P01, SQLite BUSY or LOCKED) is run again, store
  * SQL only, after a short, growing, jittered wait, at most five times in all, and then throws KAIT-E124. Blocking calls run on [dispatcher] (default
  * [Dispatchers.IO]); call [createSchema] at start-up; an invalid [tableName] throws [IllegalArgumentException].
+ * With a `codec` ([StoredContentCodec]) the messages go through it, to be encrypted say; conversation ids stay readable.
  */
 @ExperimentalKaitApi
 public class JdbcConversationStore(
@@ -45,8 +46,19 @@ public class JdbcConversationStore(
      * Most messages a save keeps, the newest ones: older messages are deleted from the database, and so are tool
      * results at the start whose call was cut off. The constructor without this parameter keeps every message.
      */
-    public val maxMessages: Int,
+    public val maxMessages: Int = Int.MAX_VALUE,
+    /** What the messages go through, the same one in every process on these tables; null writes them as they are. */
+    codec: StoredContentCodec?,
 ) : ConversationStore {
+
+    /** A store that writes messages as they are; pass `codec` to have them encrypted. */
+    public constructor(
+        dataSource: DataSource,
+        dialect: JdbcDialect,
+        tableName: String = "kait_conversations",
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+        maxMessages: Int,
+    ) : this(dataSource, dialect, tableName, dispatcher, maxMessages, null)
 
     /** A store that keeps every message; pass `maxMessages` to bound the row each save rewrites. */
     public constructor(
@@ -54,7 +66,7 @@ public class JdbcConversationStore(
         dialect: JdbcDialect,
         tableName: String = "kait_conversations",
         dispatcher: CoroutineDispatcher = Dispatchers.IO,
-    ) : this(dataSource, dialect, tableName, dispatcher, Int.MAX_VALUE)
+    ) : this(dataSource, dialect, tableName, dispatcher, Int.MAX_VALUE, null)
 
     init {
         require(maxMessages > 0) { "maxMessages must be positive; got $maxMessages." }
@@ -67,6 +79,7 @@ public class JdbcConversationStore(
     private val marker = "${tableName}_schema"
     private val highWater = "${tableName}_hwm"
     private val transactions = JdbcTransactions(dataSource, dialect)
+    private val content = StoredContent(codec) { tableName }
     private val columns = mapOf(
         tableName to listOf("conversation_id", "version", "payload", "updated_at"),
         highWater to listOf("conversation_id", "high"),
@@ -233,26 +246,28 @@ public class JdbcConversationStore(
     }
 
     override suspend fun load(conversationId: String): VersionedConversation = withContext(dispatcher) {
-        transactions.run { connection ->
+        val stored = transactions.run { connection ->
             connection.prepareStatement(selectSql).use { statement ->
                 statement.setString(1, conversationId)
-                statement.executeQuery().use { row ->
-                    if (!row.next()) {
-                        VersionedConversation(emptyList(), VersionedConversation.NO_VERSION)
-                    } else {
-                        VersionedConversation(decodePayload(conversationId, row.getString(2), tableName), row.getLong(1))
-                    }
-                }
+                statement.executeQuery().use { row -> if (row.next()) row.getLong(1) to row.getString(2) else null }
             }
         }
+        if (stored == null) {
+            VersionedConversation(emptyList(), VersionedConversation.NO_VERSION)
+        } else {
+            val (version, payload) = stored
+            VersionedConversation(decodePayload(conversationId, content.decode(payload, placeOf(conversationId)), tableName), version)
+        }
     }
+
+    private fun placeOf(conversationId: String) = StoredPlace("conversations", "payload", listOf(conversationId))
 
     override suspend fun save(conversationId: String, messages: List<Message>, expectedVersion: Long): Long {
         require(expectedVersion >= 0) {
             "expectedVersion must be VersionedConversation.NO_VERSION (0) or a version returned by load or save; got $expectedVersion."
         }
-        val payload = encodePayload(if (messages.size > maxMessages) newest(messages) else messages)
         return withContext(dispatcher) {
+            val payload = content.encode(encodePayload(if (messages.size > maxMessages) newest(messages) else messages), placeOf(conversationId))
             val contended = { failure: SQLException ->
                 val actual = transactions.readAfter(failure) { storedVersion(it, conversationId) } ?: expectedVersion
                 throw ConversationVersionConflictException(conversationId, expectedVersion, actual).apply { addSuppressed(failure) }

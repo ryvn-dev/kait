@@ -26,6 +26,9 @@ import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.middleware.summarizationMiddleware
 import dev.ryvn.kait.resume
 import dev.ryvn.kait.start
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcConversationStore
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -37,6 +40,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.sqlite.SQLiteDataSource
 import java.io.File
@@ -50,6 +54,7 @@ import kotlin.test.assertIs
 import kotlin.time.Duration.Companion.minutes
 
 /** A turn whose history `summarizationMiddleware` made shorter before it stopped, resumed by an agent built anew. */
+@Tag(ALSO_WITH_CODEC)
 class SummarizedTurnTest {
     private val directory: File = Files.createTempDirectory("kait-summarized-turn").toFile()
     private val databases = AtomicInteger()
