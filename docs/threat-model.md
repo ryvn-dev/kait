@@ -178,6 +178,9 @@ not exist.
   `current behaviour - a run deleted with SQL and created again reuses its versions`.
 - `ManagedStrategyOperationsTest.kt`:
   `current behaviour - a model call made directly by a strategy is not charged to withBudget`.
+- `McpCallTimeoutTest.kt`:
+  `current behaviour - over HTTP the CIO engine ends a call of 20 seconds at 15, unless the client has kaitMcpTimeouts`.
+  The engine cannot be read from the MCP client, so nothing warns.
 - `ResumedOperationIdTest.kt`:
   `current behaviour - a declared key reused for other arguments after a restart is passed on unchanged`.
 - `RunObservationTest.kt`:

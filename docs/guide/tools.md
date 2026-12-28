@@ -669,16 +669,6 @@ stands in for text only when no block was left out: beside a left-out block and 
 line `[structured content not shown]`, because a server may repeat the block in it, base64 included. A server whose
 structured content should reach the model beside an image sends it as a text block as well.
 
-The MCP SDK gives up on a call after 60 seconds. To set another limit on each call, pass `callTimeout`, from 1
-millisecond to 24 hours, to `mcpTools` or `pinnedMcpTools`. The agent's `timeout` still bounds the whole run. A write
-that runs over ends as an unknown outcome (KAIT-E123), because the server may still carry it out.
-
-Set `callTimeout` on an import over streamable HTTP. A server that
-dies in the middle of a call is not always noticed at once there: in a
-trial on one machine, a server built on the Python MCP SDK and killed
-mid-call was noticed only when the SDK's 60 seconds ran out, where over
-stdio the call ended within a second.
-
 One case of a write ends as failed (KAIT-E104) and not as an unknown outcome: the MCP client has no transport at the
 moment Kait is about to call the server, as after the stdio connection closed. Kait then makes no call, and the model
 reads that the tool was not called and nothing was sent. Calling the tool again is a new call with a new key, and nothing
@@ -736,6 +726,44 @@ it names the same tool, so the tool pages as it does where it is defined. A next
 taken, and the server's text stays as it came.
 
 Transport setup, OAuth, and tenant scoping stay with your application and the SDK.
+
+### How long an imported call may take
+
+A call waits 60 seconds for the server's answer. To set another limit, pass `callTimeout`, from 1 millisecond to 24
+hours, to `mcpTools` or `pinnedMcpTools`. A read that runs over fails, and a write that runs over ends as an unknown
+outcome (KAIT-E123), because the server may still carry it out. The agent's `toolCallTimeout` applies too, and its
+`timeout` bounds the whole run: it is 120 seconds unless you raise it.
+
+Over HTTP the client has a limit of its own. Ktor's CIO engine ends a request after 15 seconds, and a longer call with
+it, whatever `callTimeout` says. Build the client with `kaitMcpTimeouts` and the longest `callTimeout` you use:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/tools/SlowMcpTools.kt#slow-mcp-tools -->
+```kotlin
+import dev.ryvn.kait.Tool
+import dev.ryvn.kait.mcp.kaitMcpTimeouts
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.sse.SSE
+import io.modelcontextprotocol.kotlin.sdk.client.mcpStreamableHttp
+import kotlin.time.Duration.Companion.minutes
+
+@OptIn(ExperimentalKaitApi::class)
+suspend fun reportTools(url: String): List<Tool> {
+    val http = HttpClient {
+        install(SSE)
+        kaitMcpTimeouts(longest = 5.minutes)
+    }
+    return mcpTools<Unit>(http.mcpStreamableHttp(url), readOnly = setOf("build_report"), callTimeout = 5.minutes)
+}
+```
+
+It sets the client's request and socket timeouts to 15 seconds over `longest`. So `callTimeout` is what ends a call, and
+a request to a server that hangs still ends. This is tested on the CIO engine. If the HTTP client ends a call first all
+the same, the error says so and names `kaitMcpTimeouts`.
+
+At any of Kait's limits the call ends at once, even when the server no longer answers, and the server is sent
+`notifications/cancelled`. A server that dies in the middle of a call is not always noticed at once over HTTP: in a
+trial on one machine, a server built on the Python MCP SDK and killed mid-call was noticed only when the SDK's 60
+seconds ran out, where over stdio the call ended within a second.
 
 ### Let a person approve an imported write
 

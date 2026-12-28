@@ -22,6 +22,7 @@ import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.WriteRepeat
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.server.Server
+import io.modelcontextprotocol.kotlin.sdk.shared.DEFAULT_REQUEST_TIMEOUT
 import io.modelcontextprotocol.kotlin.sdk.shared.RequestOptions
 import io.modelcontextprotocol.kotlin.sdk.types.AudioContent
 import io.modelcontextprotocol.kotlin.sdk.types.CallToolRequest
@@ -41,8 +42,13 @@ import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.ToolAnnotations
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -54,8 +60,6 @@ import kotlinx.serialization.json.put
 import java.security.MessageDigest
 import java.util.UUID
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
-import kotlin.time.Duration.Companion.milliseconds
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 
 internal interface McpToolCaller {
@@ -83,7 +87,7 @@ internal const val NEXT_META: String = "dev.ryvn.kait/next"
 private val UNKNOWN_OUTCOME = JsonPrimitive("unknown")
 
 private class ClientToolCaller(private val client: Client, callTimeout: Duration? = null) : McpToolCaller {
-    private val callOptions: RequestOptions? = callTimeout?.let { RequestOptions(timeout = validCallTimeout(it)) }
+    private val limit: Duration = callTimeout?.let(::validCallTimeout) ?: DEFAULT_REQUEST_TIMEOUT
 
     override suspend fun listTools(): List<McpTool> {
         val tools = mutableListOf<McpTool>()
@@ -134,21 +138,39 @@ private class ClientToolCaller(private val client: Client, callTimeout: Duration
         // Looked at before the SDK is called, and never read from what the SDK throws afterwards: only so is it a fact
         // Kait holds itself that this request was not sent.
         if (client.transport == null) throw NotConnected()
-        return client.callTool(
-            CallToolRequest(
-                CallToolRequestParams(
-                    name = name,
-                    arguments = JsonObject(arguments.mapValues { numbersAsWritten(it.value) }),
-                    meta = idempotencyKey?.let { key -> RequestMeta(buildJsonObject { put(IDEMPOTENCY_KEY_META, key) }) },
-                ),
+        val request = CallToolRequest(
+            CallToolRequestParams(
+                name = name,
+                arguments = JsonObject(arguments.mapValues { numbersAsWritten(it.value) }),
+                meta = idempotencyKey?.let { key -> RequestMeta(buildJsonObject { put(IDEMPOTENCY_KEY_META, key) }) },
             ),
-            callOptions,
         )
+        val context = currentCoroutineContext()
+        context.ensureActive()
+        // The SDK returns from a call it gave up only once its notifications/cancelled is sent, which a server that hangs
+        // never takes. So it runs beside the caller, which stops waiting by its own clock.
+        val call = CoroutineScope(context.minusKey(Job)).async(start = CoroutineStart.UNDISPATCHED) {
+            client.callTool(request, RequestOptions(timeout = limit))
+        }
+        try {
+            withTimeoutOrNull(limit) { call.await() }?.let { return it }
+        } catch (e: CancellationException) {
+            call.cancel(e)
+            throw e
+        } catch (e: McpException) {
+            throw if (e.isHttpClientLimit()) EndedByHttpClient(limit, e) else e
+        }
+        val expired = "Request timed out"
+        call.cancel(CancellationException(expired))
+        throw McpException(RPCError.ErrorCode.REQUEST_TIMEOUT, expired)
     }
 }
 
 /** The client had no transport when a call was about to be made, so Kait did not make it and nothing was sent. */
 private class NotConnected : Exception("Not connected")
+
+/** The HTTP client under the MCP transport ended the call at a time limit of its own, before [callTimeout]. */
+private class EndedByHttpClient(val callTimeout: Duration, val error: McpException) : Exception(error)
 
 /** [element] with each number as it was written, so the server gets the 19.90 a person approved and not 19.9. */
 @OptIn(ExperimentalSerializationApi::class)
@@ -161,7 +183,7 @@ private fun numbersAsWritten(element: JsonElement): JsonElement = when (element)
 private val jsonNumber = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
 
 private fun validCallTimeout(timeout: Duration): Duration {
-    if (timeout >= 1.milliseconds && timeout <= 24.hours) return timeout
+    if (timeout in CALL_TIMEOUTS) return timeout
     throw KaitConfigurationException(
         "KAIT-E216",
         "callTimeout must be from 1 millisecond to 24 hours, or null to keep the MCP SDK's own limit of 60 seconds, but " +
@@ -211,7 +233,9 @@ private fun validCallTimeout(timeout: Duration): Duration {
  * from 1 millisecond to 24 hours, else [KaitConfigurationException] (KAIT-E216); null keeps the MCP SDK's own limit, 60
  * seconds. A read that runs over fails, and a write that runs over ends with an unknown outcome (KAIT-E123), because the
  * server may still carry it out. The agent's `toolCallTimeout` and run timeout still apply, and listing the tools keeps
- * the SDK's limit.
+ * the SDK's limit. At each of these limits, and when its caller is cancelled, the call ends at once, whether or not the
+ * server still answers, and the server is sent a cancellation. An HTTP client can have a shorter limit of its own, 15
+ * seconds on Ktor's CIO engine: build it with [kaitMcpTimeouts].
  */
 @ExperimentalKaitApi
 public suspend fun <C> mcpTools(
@@ -346,6 +370,12 @@ private fun <C> register(
                 }
                 val said = "MCP error ${RPCError.ErrorCode.CONNECTION_CLOSED}: ${quoted(e.message.orEmpty())}"
                 throw ToolException(remote.name, "MCP tool '${remote.name}' failed with $said.", e)
+            } catch (e: EndedByHttpClient) {
+                val said = "The HTTP client of the MCP connection ended the call at its own time limit, before callTimeout " +
+                    "(${e.callTimeout}). Build that HttpClient with kaitMcpTimeouts(longest = callTimeout)."
+                if (sent == null) throw ToolException(remote.name, "MCP tool '${remote.name}' failed. $said", e.error)
+                val unknown = UnknownToolOutcomeException(remote.name, sent).message
+                throw UnknownToolOutcomeException(remote.name, sent, "$unknown $said", e.error)
             } catch (e: McpException) {
                 // The peer's words are told, and decide nothing: a write stays unknown whatever they say.
                 val said = "MCP error ${e.code}: ${quoted(e.message.orEmpty())}"
