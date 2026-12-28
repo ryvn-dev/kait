@@ -54,7 +54,7 @@ suspend fun main() {
   says.
 - `sources()` lists what the search returned, not what the answer rests on. To have the model name the passages it used,
   and to check them, see [Chat with a PDF](../guide/retrieval.md#chat-with-a-pdf).
-- `InMemoryDocumentIndex` matches words, for tests and small data. For more, use a
+- `InMemoryDocumentIndex` finds the passages that have any word of the query, for tests and small data. For more, use a
   [LangChain4j store](../guide/retrieval.md#an-index-in-a-langchain4j-store), or implement
   [`PassageSearch`](../guide/retrieval.md#your-own-index) over your own search service.
 - You extract the text of your files yourself, page by page. [`kait-rag-pdf`](../../kait-rag-pdf/README.md) does it for
