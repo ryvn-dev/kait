@@ -7,9 +7,11 @@ import dev.ryvn.kait.KaitException
 import dev.ryvn.kait.ProviderException
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.UnknownWhy
 import org.slf4j.Logger
 import org.slf4j.LoggerFactory
 import org.slf4j.spi.LoggingEventBuilder
+import java.time.Instant
 import kotlin.time.Duration
 
 private val retryLog: Logger = LoggerFactory.getLogger(RetryMiddleware::class.java)
@@ -137,6 +139,41 @@ internal fun logRecordRetry(runId: String, step: StepKey?, error: Throwable, att
         .addKeyValue("delayMillis", wait.inWholeMilliseconds)
         .setCause(error)
         .log("The store failed while a step's outcome or a run event was recorded; trying again")
+}
+
+/** The recorded write [step] whose outcome nobody knows, with what a person needs to settle it. */
+internal fun logWriteUnknown(runId: String, step: StepKey, key: String, why: UnknownWhy, since: Instant?) {
+    val event = if (why == UnknownWhy.StillRunning) stepLog.atDebug() else stepLog.atWarn()
+    event
+        .addKeyValue("runId", runId)
+        .addKeyValue("step", step.id)
+        .addKeyValue("version", step.version)
+        .addKeyValue("key", key)
+        .addKeyValue("why", why)
+        .addKeyValue("since", since)
+        .log(
+            if (why == UnknownWhy.StillRunning) {
+                "Another call of this recorded write is at work"
+            } else {
+                "The outcome of a recorded write is not known. Ask the other system by the key, then record what it says with " +
+                    "reconcileCompleted or reconcileFailed, or call recordedWrite again with find"
+            },
+        )
+}
+
+/** Recorded write [id] of run [runId] that did not run, because its ids belong to other work: [why]. */
+internal fun logWriteRefused(runId: String, id: String, why: String) {
+    stepLog.atWarn().addKeyValue("runId", runId).addKeyValue("step", id).log("A recorded write was refused: {}", why)
+}
+
+/** Recorded write [id] is done, and its run could not be finished. */
+internal fun logWriteNotFinished(runId: String, id: String, error: Exception) {
+    stepLog.atWarn()
+        .addKeyValue("runId", runId)
+        .addKeyValue("step", id)
+        .addKeyValue("code", error.kaitCode)
+        .setCause(error)
+        .log("A recorded write is done, and its run could not be finished; the next call with its ids finishes it")
 }
 
 /** A `requireApproval(onlyWhen = ...)` condition that threw: the call needs a person. */
