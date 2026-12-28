@@ -10,11 +10,15 @@ import dev.ryvn.kait.Message
 import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.VersionedConversation
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcConversationStore
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.sqlite.SQLiteDataSource
 import org.sqlite.SQLiteErrorCode
@@ -27,6 +31,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /** Another connection holds the SQLite write lock: past the busy timeout of a store call, or while the tables are prepared. */
+@Tag(ALSO_WITH_CODEC)
 class SqliteLockContentionTest {
     private val directory: File = Files.createTempDirectory("kait-sqlite-lock").toFile()
     private val databaseUrl = "jdbc:sqlite:${File(directory, "locked.db").path}"

@@ -411,7 +411,8 @@ earlier version beside this one.
 ### Open turns by format
 
 For the default prefix; put your own in place of `kait_`. A child agent's turn is a row of its own. The row without a
-format counts the runs that hold no turn, such as a run scope.
+format counts the runs that hold no turn, such as a run scope. SQL cannot look into rows that [a codec
+encrypted](guide/encrypt-stored-text.md): SQLite reports malformed JSON, and PostgreSQL counts them without a format.
 
 SQLite (its JSON functions are built in from 3.38):
 

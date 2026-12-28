@@ -9,12 +9,16 @@ import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.core.InMemoryFileStore
 import dev.ryvn.kait.core.deleteUnnamedFiles
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
+import dev.ryvn.kait.store.jdbc.undertest.JdbcFileStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.sqlite.SQLiteDataSource
 import java.io.ByteArrayInputStream
@@ -33,6 +37,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** What deleteFinishedRuns does to the files of the runs it deletes, when the file tables are in its database. */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcFilesOfDeletedRunsTest {
     protected abstract val dialect: JdbcDialect
 

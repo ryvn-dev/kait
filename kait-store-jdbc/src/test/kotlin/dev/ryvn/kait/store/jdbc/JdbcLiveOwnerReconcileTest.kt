@@ -11,6 +11,8 @@ import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.released.Database
 import dev.ryvn.kait.runScope
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +25,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.sqlite.SQLiteDataSource
 import java.io.File
@@ -43,6 +46,7 @@ import kotlin.test.assertTrue
  * block: the outcome docs/durable-steps.md "Reconciling a started step" states. Two data sources over one database
  * stand for the two processes.
  */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcLiveOwnerReconcileTest {
 
     protected abstract val dialect: JdbcDialect

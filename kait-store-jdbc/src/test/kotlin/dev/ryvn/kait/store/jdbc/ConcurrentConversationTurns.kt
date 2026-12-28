@@ -16,6 +16,8 @@ import dev.ryvn.kait.VersionedConversation
 import dev.ryvn.kait.WriteRepeat
 import dev.ryvn.kait.core.ConversationStoreCheckpointer
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcConversationStore
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -26,6 +28,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
@@ -36,6 +39,7 @@ import kotlin.test.assertIs
 private data class SeatInput(val seat: String)
 
 /** Two agents run one turn each on the same conversation version through a JDBC store; exactly one save may win. */
+@Tag(ALSO_WITH_CODEC)
 abstract class ConcurrentConversationTurns {
 
     protected abstract val dialect: JdbcDialect

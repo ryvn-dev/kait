@@ -14,6 +14,8 @@ import dev.ryvn.kait.VersionedConversation.Companion.NO_VERSION
 import dev.ryvn.kait.core.ConversationStoreCheckpointer
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
+import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
+import dev.ryvn.kait.store.jdbc.undertest.JdbcConversationStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
@@ -27,6 +29,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import java.lang.reflect.Proxy
 import java.sql.SQLException
@@ -47,6 +50,7 @@ import kotlin.time.Duration.Companion.seconds
  * Conversation versions are never handed out twice for one conversation id, also after its row is deleted with SQL:
  * the high-water table `<tableName>_hwm` keeps the last version, and a save takes and raises it in its own transaction.
  */
+@Tag(ALSO_WITH_CODEC)
 abstract class JdbcConversationVersionsTest {
 
     protected abstract val dialect: JdbcDialect
