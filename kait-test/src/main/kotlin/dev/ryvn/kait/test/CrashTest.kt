@@ -10,7 +10,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.time.Clock
 import java.time.Instant
-import javax.sql.DataSource
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.toJavaDuration
@@ -57,39 +56,10 @@ public object CrashTest {
     public class Process internal constructor(
         /** The store for the agent's `executionStore`; the process stops at this store. */
         public val store: ExecutionStore,
-        /** The outside system for the agent's write tools; the old and the new process share it. */
-        public val system: CountingSystem,
-        /** The clock [store] reads; waiting does not move it. */
-        public val clock: Clock,
+        system: CountingSystem,
+        clock: Clock,
         keptObjects: MutableList<Any>,
-    ) {
-        private val kept = KeptInOrder(keptObjects)
-
-        /**
-         * An object that outlives a stop, such as the application's database: [create] makes it for the first process, and
-         * every later process of the same history gets that one. Call it in the same order each time the application is built.
-         */
-        public fun <T : Any> kept(create: () -> T): T = kept.next(create)
-
-        /**
-         * [source], a database of the application, for this process. In [verifyWrites] the process stops before and after each
-         * commit through it, the event `commit`, and also after each call that was answered. A statement in auto-commit mode is a
-         * commit, and so is a batch. Give the result to the application in place of [source]; its own code does not change:
-         *
-         * `app = { BookingDesk(stopping(kept { newDatabase() })) }`
-         *
-         * Once the process stops, what it had open is rolled back and closed, and each statement, commit and new connection of
-         * it throws [ProcessStopped]: the database holds what was committed and nothing else. So call this again for each
-         * process, and build on the result what uses it. A commit through the driver's own connection, got with `unwrap`, is
-         * not seen.
-         *
-         * [rows] is a query that returns one key for each write, to count in `system.effects` as [CountingSystem.database]
-         * does. Leave it out when a write is no new row, such as a changed status: what callers are told is checked all the same.
-         *
-         * In [atEveryPoint] a commit is no point to stop at, and a stop of the store ends the connections too.
-         */
-        public fun stopping(source: DataSource, rows: String? = null): DataSource = system.stopping(source, rows, store as FaultyStore)
-    }
+    ) : HostProcess(system, clock, keptObjects, (store as FaultyStore).life)
 
     /** One round of [atEveryPoint], after its restart. */
     public class Crash<out R> internal constructor(

@@ -3,8 +3,7 @@
 package dev.ryvn.kait.docs.guide.verify
 
 import dev.ryvn.kait.ExperimentalKaitApi
-import dev.ryvn.kait.core.InMemoryExecutionStore
-import dev.ryvn.kait.test.verifyWrites
+import dev.ryvn.kait.test.verifyEffects
 import kotlinx.coroutines.test.runTest
 import org.sqlite.SQLiteDataSource
 import java.io.File
@@ -15,10 +14,7 @@ import kotlin.test.Test
 class BookingDeskTest {
     @Test
     fun `a guest who cancels is told so wherever the desk stops`() = runTest {
-        verifyWrites(
-            createStore = { clock -> InMemoryExecutionStore(clock = clock) },
-            app = { BookingDesk(stopping(kept { newDatabase() })) },
-        ) {
+        verifyEffects(app = { BookingDesk(stopping(kept { newDatabase() })) }) {
             call("cancel") { it.cancel("b1") }
             call("look") { it.status("b1") }
         }

@@ -3,6 +3,7 @@ package dev.ryvn.kait.test
 import dev.ryvn.kait.ExperimentalKaitApi
 import kotlinx.coroutines.awaitCancellation
 import java.io.IOException
+import java.util.concurrent.Callable
 import javax.sql.DataSource
 
 /**
@@ -74,8 +75,72 @@ public class CountingSystem {
     }
 
     /**
-     * What the system says when it is asked about [key]: the answer of the first effect under it, or null when nothing
-     * took effect. This is how an application settles a write whose outcome it does not know.
+     * Makes one effect under [key] by running [block], and returns what [block] returns. It wraps a call that leaves the
+     * database, such as a mail or a payment, in one line:
+     *
+     * `return system.act("refund o1 50") { payments.refund("o1", 50) }`
+     *
+     * [key] is the idempotency key that the call sends. When it sends none, pass what the call does, and give the search no
+     * `keyLifetime`: then each call under the key is a second effect. A [block] that throws made no effect.
+     *
+     * In [verifyEffects] and [verifyWrites] the process stops before or after the call, or the call takes effect and its
+     * caller gets an IOException in place of the answer. A key that the outside system still knows, see `keyLifetime`, gives
+     * the first value again and does not run [block].
+     */
+    public suspend fun <T> act(key: String, block: suspend () -> T): T = around("act", key, { awaitCancellation() }) { block() }
+
+    /**
+     * [act] for a call that blocks its thread:
+     *
+     * `return system.actBlocking("refund o1 50") { payments.refund("o1", 50) }`
+     *
+     * After [hangNext] it waits until its thread is interrupted.
+     */
+    @JvmSynthetic
+    public fun <T> actBlocking(key: String, block: () -> T): T = around("actBlocking", key, ::waitForInterrupt) { block() }
+
+    /**
+     * [actBlocking] for a caller in Java, whose [block] may throw a checked exception. The IOException of a lost answer
+     * comes as it is, although this signature does not name it.
+     */
+    public fun <T> actBlocking(key: String, block: Callable<T>): T = around("actBlocking", key, ::waitForInterrupt) { block.call() }
+
+    /** Runs [block] as the outside system's work under [key], with the fault that was asked for or that [watch] plays. */
+    private inline fun <T> around(name: String, key: String, hang: () -> Nothing, block: () -> T): T {
+        require(key.isNotBlank()) {
+            "CountingSystem.$name got a blank key. Pass the idempotency key that the call sends, or what the call does, such as \"refund o1 50\"."
+        }
+        val fault = synchronized(lock) {
+            called += key
+            faults.firstOrNull { it.key == null || it.key == key }?.also { faults.remove(it) }
+        }
+        if (fault is Fault.Fail) throw fault.error
+        if (fault is Fault.Hang) hang()
+        val call = watch?.outsideCall(key)
+        val again = call?.again
+        val value = if (again != null) {
+            @Suppress("UNCHECKED_CAST")
+            again.value as T
+        } else {
+            try {
+                block()
+            } catch (failure: Throwable) {
+                call?.refused(failure)
+                throw failure
+            }
+        }
+        if (call == null) effect(key, value.toString()) else call.made(value)
+        if (fault is Fault.LoseAnswer) throw fault.error
+        return value
+    }
+
+    private fun waitForInterrupt(): Nothing {
+        while (true) Thread.sleep(Long.MAX_VALUE)
+    }
+
+    /**
+     * What the system says when it is asked about [key]: the answer of the first effect under it as text, or null when
+     * nothing took effect. This is how an application settles a write whose outcome it does not know.
      */
     public fun find(key: String): String? = watch.let { if (it == null) firstAnswer(key) else it.find(key) }
 
@@ -95,7 +160,7 @@ public class CountingSystem {
         CountedDatabase(source, countedRows(source, rows), commits, watch?.running, every = false).dataSource()
 
     /** [source] for [process], which stops before and after each commit, with the committed [rows] counted as [database] does. */
-    internal fun stopping(source: DataSource, rows: String?, process: FaultyStore): DataSource {
+    internal fun stopping(source: DataSource, rows: String?, process: ProcessLife): DataSource {
         watch?.stopsAtEveryCommit()
         return CountedDatabase(source, rows?.let { countedRows(source, it) }, commits, process, every = true).dataSource()
     }
@@ -195,7 +260,7 @@ internal interface OutsideWatch {
     val commits: CommitWatch? get() = null
 
     /** The process that builds the application now, whose stop ends the connections it opened; null when none stops. */
-    val running: FaultyStore? get() = null
+    val running: ProcessLife? get() = null
 
     /** Told when the application gets a database at each commit of which its process stops. */
     fun stopsAtEveryCommit() {}
@@ -203,6 +268,23 @@ internal interface OutsideWatch {
     /** What a call of [CountingSystem.act] comes to: the answer the caller gets, or what it throws. */
     suspend fun act(key: String, answer: String): String
 
+    /** A call under [key] that code outside this object carries out; throws when the process stops before it, or it never arrives. */
+    fun outsideCall(key: String): OutsideCall
+
     /** What a question about [key] is answered. */
     fun find(key: String): String?
+}
+
+/** A call to the outside system that is on its way; the caller runs it when there is no answer [again]. */
+internal interface OutsideCall {
+    /** The answer of a system that knows the key and does nothing more; null when the call is to be carried out. */
+    val again: Again?
+
+    /** The call gave [value]. It counts, unless that is [again], and throws when the process stops now or the answer is lost. */
+    fun made(value: Any?)
+
+    /** The call threw [error], so it made no effect. */
+    fun refused(error: Throwable) {}
+
+    class Again(val value: Any?)
 }

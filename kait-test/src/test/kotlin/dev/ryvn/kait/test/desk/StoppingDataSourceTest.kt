@@ -3,11 +3,10 @@
 package dev.ryvn.kait.test.desk
 
 import dev.ryvn.kait.ExperimentalKaitApi
-import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.test.CommitWatch
 import dev.ryvn.kait.test.CountedDatabase
 import dev.ryvn.kait.test.CountedRows
-import dev.ryvn.kait.test.FaultyStore
+import dev.ryvn.kait.test.ProcessLife
 import dev.ryvn.kait.test.ProcessStopped
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
@@ -25,7 +24,7 @@ import kotlin.test.assertTrue
 class StoppingDataSourceTest {
     /** The rows each commit added, for one process that stops just before commit [before] or right after commit [after]. */
     private class Watched(source: DataSource, private val before: Int = 0, private val after: Int = 0) : CommitWatch {
-        val process = FaultyStore(InMemoryExecutionStore())
+        val process = ProcessLife { it }
         val commits = mutableListOf<List<String>>()
         val database = CountedDatabase(source, CountedRows("SELECT id FROM requests", source), this, process, every = true).dataSource()
 

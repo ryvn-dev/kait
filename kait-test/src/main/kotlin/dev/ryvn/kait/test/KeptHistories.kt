@@ -12,6 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
 internal const val CI_VARIABLE: String = "CI"
 
 internal const val VERIFY_WRITES: String = "verifyWrites"
+internal const val VERIFY_EFFECTS: String = "verifyEffects"
 internal const val SEARCH_MOVES: String = "searchMoves"
 
 private const val PROMISES_FILE = "promises.txt"

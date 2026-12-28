@@ -1,0 +1,304 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
+package dev.ryvn.kait.test.desk
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.test.EffectScenario
+import dev.ryvn.kait.test.HostProcess
+import dev.ryvn.kait.test.Keeping
+import dev.ryvn.kait.test.UsedFolders
+import dev.ryvn.kait.test.verifyEffects
+import dev.ryvn.kait.test.verifyEffectsIn
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+import javax.sql.DataSource
+import kotlin.io.path.listDirectoryEntries
+import kotlin.io.path.readText
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+
+/** What `verifyEffects` finds in a service that keeps no record that Kait reads, what it passes, and what it asks of a test. */
+class VerifyEffectsTest {
+    private suspend fun <A> search(
+        app: suspend HostProcess.() -> A,
+        keyLifetime: Duration? = null,
+        replay: List<String> = emptyList(),
+        budget: Int = 1000,
+        keeping: Keeping = Keeping(ci = false, reason = null, folders = UsedFolders()),
+        scenario: EffectScenario<A>.() -> Unit,
+    ): String {
+        var report = ""
+        verifyEffectsIn(app, keyLifetime, replay, budget, print = { report += it }, replayVariable = null, keeping = keeping, scenario = scenario)
+        return report
+    }
+
+    private suspend fun <A> found(
+        app: suspend HostProcess.() -> A,
+        keyLifetime: Duration? = null,
+        replay: List<String> = emptyList(),
+        budget: Int = 1000,
+        keeping: Keeping = Keeping(ci = false, reason = null, folders = UsedFolders()),
+        scenario: EffectScenario<A>.() -> Unit,
+    ): String = assertFailsWith<AssertionError> { search(app, keyLifetime, replay, budget, keeping, scenario) }.message.orEmpty()
+
+    private fun assertFound(report: String, rule: String, history: String) = assertEquals(
+        "verifyEffects found a counterexample. Broken rule: $rule. This is a rule of Kait. Replay it with replay = listOf(\"$history\")",
+        report.lines().first(),
+    )
+
+    private fun HostProcess.database(): DataSource = stopping(kept { newDatabase() })
+
+    private fun HostProcess.payments() = Payments { order, cents, key -> system.actBlocking(key) { "receipt for $cents of $order" } }
+
+    private val stopRule = "A stop changes nothing that a caller is told"
+    private val onceRule = "One idempotency key takes effect once"
+    private val refusedRule = "A call that is refused to the end took no effect"
+
+    // ---- What it finds, and the repair of each ----
+
+    @Test
+    fun `a desk that deletes tells the guest who asks again that there is no booking and one that keeps a status does not`() = runTest {
+        val report = found({ DeletingDesk(database()) }) { call("cancel") { it.cancel("b1") } }
+        assertFound(report, stopRule, "stop-after@commit#1")
+        assertContains(report, "refused to the end, 8 days later, with NoSuchElementException: there is no booking b1. Without a stop it is told \"cancelled\".")
+        assertContains(report, "Add  replay = listOf(\"stop-after@commit#1\")  to verifyEffects(...) and leave it there")
+        assertContains(
+            search({ BookingDesk(database()) }) {
+                call("cancel") { it.cancel("b1") }
+                call("look") { it.status("b1") }
+            },
+            "verifyEffects: no counterexample found in ",
+        )
+    }
+
+    @Test
+    fun `a claim that is committed before the work refuses the guest for ever`() = runTest {
+        val report = found({ ClaimingDesk(database()) }) { call("cancel") { it.cancel("b1") } }
+        assertFound(report, stopRule, "stop-after@commit#1")
+        assertContains(report, "IllegalStateException: booking b1 is already being cancelled")
+    }
+
+    @Test
+    fun `a confirmed change that was only in memory is undone by a restart`() = runTest {
+        val report = found({ RememberingDesk(database()) }) {
+            call("cancel") { it.cancel("b1") }
+            call("look") { it.status("b1") }
+        }
+        assertFound(report, stopRule, "stop-after-answer@cancel#1")
+        assertContains(report, "After that \"look\" was told \"booked\". Without a stop it is told \"cancelled\".")
+    }
+
+    @Test
+    fun `a refund is paid twice after a stop until the provider drops the repeated key`() = runTest {
+        val report = found({ RefundDesk(database(), payments()) }) { call("refund") { it.refund("o1", 50) } }
+        assertFound(report, onceRule, "stop-after@act#1")
+        assertContains(
+            report,
+            """
+            The history, stop-after@act#1:
+              1. The caller calls "refund".
+              2. The outside system gets a call with key "refund o1".
+              3. The write with key "refund o1" takes effect.
+              4. The process stops right after that call, before it does anything with the answer [stop-after@act#1].
+              5. A new process starts.
+              6. The caller calls "refund" again.
+              7. The outside system gets a call with key "refund o1".
+              8. The write with key "refund o1" takes effect, for the second time.
+            """.trimIndent(),
+        )
+        assertContains(report, "Send the same idempotency key each time")
+        assertContains(report, "keyLifetime = 24.hours")
+        assertFalse("lease" in report, report)
+
+        val pass = search({ RefundDesk(database(), payments()) }, keyLifetime = 24.hours) { call("refund") { it.refund("o1", 50) } }
+        assertContains(pass, " x lost: a wrapped call takes effect and its answer is lost")
+    }
+
+    @Test
+    fun `a lost answer leaves the caller with an error for ever although the refund was made`() = runTest {
+        val replay = listOf("lost@act#1")
+        val report = found({ ClaimingRefundDesk(database(), payments()) }, 24.hours, replay, budget = 0) { call("refund") { it.refund("o1", 50) } }
+        assertFound(report, refusedRule, "lost@act#1")
+        assertContains(
+            report,
+            "Found: The answer to the call with key \"refund o1\" was lost. After that \"refund\" was refused to the end, 8 days later, with " +
+                "IllegalStateException: o1 is already being refunded, although \"refund o1\" took effect.",
+        )
+        assertContains(report, "send it again under the same idempotency key")
+        assertContains(search({ RefundDesk(database(), payments()) }, 24.hours, replay, budget = 0) { call("refund") { it.refund("o1", 50) } }, "no counterexample")
+    }
+
+    @Test
+    fun `an honest answer that it could not find out is no finding`() = runTest {
+        val app: suspend HostProcess.() -> HonestRefundDesk = { HonestRefundDesk(database(), payments()) }
+        assertContains(search(app, keyLifetime = 24.hours) { call("refund") { it.refund("o1", 50) } }, "no counterexample found")
+        val played = search(app, 24.hours, listOf("lost@act#1"), budget = 0) { call("refund") { it.refund("o1", 50) } }
+        assertContains(played, "\"refund\" returns \"I could not find out whether o1 was refunded. A person looks at it.\"")
+    }
+
+    @Test
+    fun `a new key for each attempt is found although the provider drops repeats`() = runTest {
+        class NewKeyDesk(private val payments: Payments) {
+            fun refund(order: String): String {
+                payments.refund(order, 50, key = "refund $order ${System.nanoTime()}")
+                return "refunded"
+            }
+        }
+        val report = found({ NewKeyDesk(payments()) }, 24.hours) { call("refund") { it.refund("o1") } }
+        assertContains(report.lines().first(), "Broken rule: The same business write is not made under two keys.")
+        assertContains(report, "Make the key from the business id")
+    }
+
+    @Test
+    fun `a call that suspends is wrapped by act`() = runTest {
+        class Mailer(private val send: suspend (String) -> Int) {
+            suspend fun confirm(id: String): String = "sent as ${send(id)}"
+        }
+        val report = found({ Mailer { id -> system.act("mail $id") { 250 } } }) { call("confirm") { it.confirm("b1") } }
+        assertFound(report, onceRule, "stop-after@act#1")
+        assertContains(search({ Mailer { id -> system.act("mail $id") { 250 } } }, Duration.INFINITE) { call("confirm") { it.confirm("b1") } }, "no counterexample found")
+    }
+
+    // ---- Replay, and the files of keep ----
+
+    @Test
+    fun `each history that is played can be played again from its text`() = runTest {
+        val histories = listOf("stop-before@act#1", "stop-after@act#1", "stop-before@commit#1", "stop-after@commit#1 + stop-after-answer@refund#2", "lost@act#1 + stop-after@act#2")
+        val report = search({ RefundDesk(database(), payments()) }, 24.hours, histories, budget = 0) { call("refund") { it.refund("o1", 50) } }
+        assertContains(report, "verifyEffects: no counterexample in the 5 replayed histories. Nothing was searched (budget = 0).")
+        histories.forEach { assertContains(report, "The history, $it:") }
+        assertFalse("Never reached" in report, report)
+    }
+
+    @Test
+    fun `a fault that only verifyWrites plays is refused by name`() = runTest {
+        val refused = assertFailsWith<IllegalArgumentException> {
+            search({ RefundDesk(database(), payments()) }, replay = listOf("late@act#1")) { call("refund") { it.refund("o1", 50) } }
+        }
+        assertEquals(
+            "verifyEffects cannot replay \"late@act#1\": it does not play late. It plays stop-before, stop-after, stop-after-answer, lost; verifyWrites plays the rest.",
+            refused.message,
+        )
+    }
+
+    @Test
+    fun `keep writes the history and the rules without the settings of an agent`(@TempDir dir: Path) = runTest {
+        val scenario: EffectScenario<RefundDesk>.() -> Unit = {
+            call("refund") { it.refund("o1", 50) }
+            keep(dir)
+        }
+        assertContains(found({ RefundDesk(database(), payments()) }, scenario = scenario).lines().first(), "Its history is in $dir")
+        assertContains(dir.resolve("histories").listDirectoryEntries().single().readText(), "\nverifyEffects  stop-after@act#1\n")
+
+        val pass = search({ RefundDesk(database(), payments()) }, 24.hours, scenario = scenario)
+        assertContains(pass, ", 1 kept in $dir")
+        val promises = dir.resolve("promises.txt").readText()
+        assertContains(promises, "fault  lost  searched")
+        assertContains(promises, "rule  \"$refusedRule\"  searched")
+        assertFalse("A write stored as failed" in promises, promises)
+        assertContains(search({ RefundDesk(database(), payments()) }, 24.hours, scenario = scenario), "hold: none changed.")
+    }
+
+    // ---- What a pass says ----
+
+    @Test
+    fun `the first line of a pass says that only effects were searched and what was not played`() = runTest {
+        val booking = search({ BookingDesk(database()) }) { call("cancel") { it.cancel("b1") } }
+        assertEquals(
+            "verifyEffects, effects only: this service keeps no record that Kait reads. Stopped before and after each commit (1), and after " +
+                "each answer (1), then started again; callers without an answer asked again. Not played: a commit through stopping(...) that " +
+                "fails or whose answer is lost; a write outside the database, which actBlocking(...) would wrap; a caller who has an answer and " +
+                "asks again; two callers at once. Not rebuilt by app { }: static fields, files, threads and other systems.",
+            booking.lines().first(),
+        )
+        assertFalse("verifyWrites" in booking, booking)
+        assertFalse("Not established" in booking, booking)
+        val refund = search({ RefundDesk(database(), payments()) }, 24.hours) { call("refund") { it.refund("o1", 50) } }.lines().first()
+        assertContains(refund, "Stopped before and after each commit (1) and each wrapped call (1), and after each answer (1), then started again")
+        assertContains(refund, "Lost the answer of each wrapped call (1). Not played: ")
+        assertContains(refund, "; a wrapped call that never arrives or takes effect late; ")
+    }
+
+    @Test
+    fun `it runs in runBlocking and says nothing of runTest`() = runBlocking {
+        val report = search({ BookingDesk(database()) }) { call("cancel") { it.cancel("b1") } }
+        assertContains(report, "no counterexample found")
+        assertFalse("runTest" in report, report)
+    }
+
+    // ---- The first mistakes ----
+
+    @Test
+    fun `a service with nothing to stop at is told both ways to give the search a point`() = runTest {
+        val report = found({ BookingDesk(kept { newDatabase() }) }) { call("cancel") { it.cancel("b1") } }
+        assertEquals(
+            "verifyEffects cannot search: there is nothing to stop at: the service got no database from stopping(...), and none of the calls reached " +
+                "an actBlocking(...). One of the two is enough. If it writes to its own database, hand it that through stopping: " +
+                "app = { BookingDesk(stopping(kept { newDatabase() })) }. If its write leaves the database, such as a payment or a mail, wrap that " +
+                "one call: system.actBlocking(\"refund o1 50\") { payments.refund(\"o1\", 50) }.",
+            report,
+        )
+    }
+
+    @Test
+    fun `a service that uses another database than the one from stopping is told so`() = runTest {
+        val report = found({
+            val own = kept { newDatabase() }
+            stopping(own)
+            BookingDesk(own)
+        }) { call("cancel") { it.cancel("b1") } }
+        assertEquals(
+            "verifyEffects cannot search: the database that stopping(...) gave saw no commit, so there is no point to stop at. The service most likely " +
+                "uses another DataSource: give it what stopping(...) returns, not the one you passed in; in a framework put it in place of the " +
+                "DataSource bean. If it has the right one, let a call of the scenario change something in it, or leave stopping(...) out.",
+            report,
+        )
+    }
+
+    @Test
+    fun `a service that is not started again after a stop is told to build it or to say how`() = runTest {
+        class Context(var desk: RememberingDesk)
+
+        var opened: Context? = null
+        val once = found({ opened ?: Context(RememberingDesk(database())).also { opened = it } }) { call("cancel") { it.desk.cancel("b1") } }
+        val refilled = found({
+            val database = database()
+            kept { Context(RememberingDesk(database)) }.also { it.desk = RememberingDesk(database) }
+        }) { call("cancel") { it.desk.cancel("b1") } }
+        assertEquals(once, refilled)
+        assertEquals(
+            "verifyEffects cannot search: the service does not start again after a stop: the app block gives back the same object each time, so what it " +
+                "keeps in memory outlives the stop. Build the service inside the block, app = { BookingDesk(stopping(kept { newDatabase() })) }. If it " +
+                "starts again in another way, such as by closing the context of a framework and opening a new one, say how in the scenario: " +
+                "restart { ... }, which returns the service.",
+            once,
+        )
+    }
+
+    @Test
+    fun `restart may give back the same object when it says how the service starts again`() = runTest {
+        class Context(var desk: BookingDesk)
+
+        lateinit var opened: Context
+        val report = search({ Context(BookingDesk(database())).also { opened = it } }) {
+            restart { opened.also { it.desk = BookingDesk(database()) } }
+            call("cancel") { it.desk.cancel("b1") }
+        }
+        assertContains(report.lines().first(), "Not rebuilt by restart { }: the application itself: it gave back the same object")
+    }
+
+    @Test
+    fun `the public function prints a pass and throws a finding`() = runTest {
+        verifyEffects(app = { BookingDesk(database()) }, budget = 3) { call("cancel") { it.cancel("b1") } }
+        val failure = assertFailsWith<AssertionError> { verifyEffects(app = { DeletingDesk(database()) }) { call("cancel") { it.cancel("b1") } } }
+        assertTrue(failure.message.orEmpty().startsWith("verifyEffects found a counterexample."))
+    }
+}

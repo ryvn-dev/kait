@@ -55,9 +55,13 @@ internal class WriteSearch<A>(
     /** Whether commits in the application's own database are among the events. */
     private var ownDatabase = false
 
+    /** Whether a call that the code of the test carries out is among the events. */
+    private var wrapsCalls = false
+
     /** The calls that answer something else in each run without a fault. */
     private var unsteady: Set<String> = emptySet()
     private var builtNothingNew = false
+    private var lastApp: Any? = null
     private var stopsAtCommits = false
 
     /** Why the test has to say keyLifetime; a counterexample with as many faults goes before it. */
@@ -65,18 +69,20 @@ internal class WriteSearch<A>(
 
     suspend fun run(): SearchReport {
         val keptFaults = kept.map(::faultsOf)
-        val planned = replay.map { PlannedFault.parseAll(it) }
+        val planned = replay.map { PlannedFault.parseAll(it, plan.entry) }
         if (budget == 0 && planned.isEmpty() && kept.isEmpty()) return unusable("budget is 0 and replay is empty, so there is nothing to run. Leave budget out.")
         virtualTime = delaysAreSkipped()
 
         val clean = history(emptyList(), null)
         cleanConfigurations = clean.configurations
         ownDatabase = "commit#1" in clean.events
+        wrapsCalls = clean.candidates.any { it.fault.kind == FaultKind.StopAfter && it.fault.event == "act" }
         stopsAtCommits = clean.stopsAtCommits
         clean.misuse?.let { return unusable(it) }
         if (clean.broken.isNotEmpty()) return counterexample(listOf(clean), "The search ended at this history.")
         unusableScenario(clean)?.let { return unusable(it) }
         val again = history(emptyList(), clean)
+        if (plan.effectsOnly) again.misuse?.let { return unusable(it) }
         if (again.events != clean.events) return unusable(notTheSame(clean, again))
         unsteady = clean.answers.filter { (call, answer) -> again.answers[call]?.said != answer.said }.keys
 
@@ -169,8 +175,9 @@ internal class WriteSearch<A>(
     }
 
     private suspend fun history(faults: List<PlannedFault>, clean: HistoryResult?): HistoryResult =
-        WriteHistory(plan, faults, clean, virtualTime, unsteady).run().also {
+        WriteHistory(plan, faults, clean, virtualTime, unsteady, lastApp).run().also {
             histories++
+            lastApp = it.app
             builtNothingNew = builtNothingNew || it.builtNothingNew
         }
 
@@ -198,7 +205,7 @@ internal class WriteSearch<A>(
     // ---- What cannot be searched ----
 
     private fun faultsOf(one: KeptHistory): List<PlannedFault> = try {
-        PlannedFault.parseAll(one.replay)
+        PlannedFault.parseAll(one.replay, plan.entry)
     } catch (unread: IllegalArgumentException) {
         throw folder!!.notPlayed(one.file, unread.message.orEmpty().trimEnd('.'), unread)
     }
@@ -212,7 +219,16 @@ internal class WriteSearch<A>(
             "took the event away. If another test keeps its files in ${folder!!.dir}, pass a folder of its own to each."
 
     private fun unusableScenario(clean: HistoryResult): String? = when {
-        clean.stopsAtCommits && !ownDatabase ->
+        plan.effectsOnly && !ownDatabase && clean.gotDatabase ->
+            "the database that stopping(...) gave saw no commit, so there is no point to stop at. The service most likely uses another DataSource: " +
+                "give it what stopping(...) returns, not the one you passed in; in a framework put it in place of the DataSource bean. If it has the " +
+                "right one, let a call of the scenario change something in it, or leave stopping(...) out."
+        plan.effectsOnly && !ownDatabase && !wrapsCalls ->
+            "there is nothing to stop at: the service got no database from stopping(...), and none of the calls reached an actBlocking(...). One of " +
+                "the two is enough. If it writes to its own database, hand it that through stopping: app = { BookingDesk(stopping(kept { newDatabase() })) }. " +
+                "If its write leaves the database, such as a payment or a mail, wrap that one call: " +
+                "system.actBlocking(\"refund o1 50\") { payments.refund(\"o1\", 50) }."
+        clean.stopsAtCommits && !ownDatabase && !plan.effectsOnly ->
             "the application committed nothing through the database of stopping(...), so there is no commit to stop at. Give the result of " +
                 "stopping(...) to all of the application that uses the database, and let a call change something."
         clean.stopsAtCommits && !clean.countsRows -> null
@@ -246,7 +262,7 @@ internal class WriteSearch<A>(
             "model with FakeModel.byRound or byPrompt, and use no random choice."
     }
 
-    private fun unusable(why: String): SearchReport = SearchReport(true, "${first}verifyWrites cannot search: $why", histories)
+    private fun unusable(why: String): SearchReport = SearchReport(true, "${first}${plan.entry} cannot search: $why", histories)
 
     // ---- The report ----
 
@@ -259,7 +275,7 @@ internal class WriteSearch<A>(
         val text = buildString {
             // Whatever shows one line of a failure, such as a list of failed tests, shows this one.
             appendLine(
-                "${first}verifyWrites found a counterexample. Broken rule: ${broken.rule}. " +
+                "${first}${plan.entry} found a counterexample. Broken rule: ${broken.rule}. " +
                     "${whose(broken)} " +
                     when {
                         shortest.faults.isEmpty() -> "It breaks without a fault."
@@ -274,7 +290,7 @@ internal class WriteSearch<A>(
             if (shortest.faults.isNotEmpty()) {
                 appendLine(
                     where?.says
-                        ?: "Add  replay = listOf(\"${id(shortest)}\")  to verifyWrites(...) and leave it there: it runs first, and the search goes on after it.",
+                        ?: "Add  replay = listOf(\"${id(shortest)}\")  to ${plan.entry}(...) and leave it there: it runs first, and the search goes on after it.",
                 )
                 appendLine("To run it alone, change no code: $REPLAY_VARIABLE=\"${id(shortest)}\" ./gradlew test --rerun --tests \"<this test>\"")
             } else {
@@ -312,10 +328,10 @@ internal class WriteSearch<A>(
             established(clean).forEach { appendLine(it) }
             if (nothing != null) {
                 val count = kept.size + replay.size
-                appendLine("verifyWrites: no counterexample in the $count replayed ${if (count == 1) "history" else "histories"}. Nothing was searched ($nothing).")
+                appendLine("${plan.entry}: no counterexample in the $count replayed ${if (count == 1) "history" else "histories"}. Nothing was searched ($nothing).")
                 for (history in replayed) historyLines(history, history.steps).forEach { appendLine(it) }
             } else {
-                appendLine("verifyWrites: no counterexample found in ${1 + kept.size + replay.size + singles + pairs} histories of these kinds:")
+                appendLine("${plan.entry}: no counterexample found in ${1 + kept.size + replay.size + singles + pairs} histories of these kinds:")
                 appendLine(
                     "  1 without a fault" + (if (kept.isEmpty()) "" else ", ${kept.size} kept in ${folder!!.historiesDir}") +
                         if (replay.isEmpty()) "" else ", ${replay.size} replayed",
@@ -323,7 +339,7 @@ internal class WriteSearch<A>(
                 appendLine("  $singles of $allSingles with one fault")
                 appendLine("  $pairs of $allPairs with two faults, seed $seed")
                 appendLine("Faults in them:")
-                kinds.entries.sortedBy { it.key }.forEach { (kind, count) -> appendLine("  $count x ${kind.id}: ${kind.says}") }
+                kinds.entries.sortedBy { it.key }.forEach { (kind, count) -> appendLine("  $count x ${kind.id}: ${if (plan.effectsOnly) kind.ofEffects else kind.says}") }
             }
             if (notReached.isNotEmpty()) appendLine("Never reached: ${notReached.joinToString()}. The rest of that history ran.")
             if (withFewerEffects > 0) {
@@ -344,8 +360,12 @@ internal class WriteSearch<A>(
             }
             append(notSearchedText((allSingles - singles) to (allPairs - pairs)))
         }
-        val checked = WriteRules.all.filter {
-            (it != WriteRules.EVERY_CALL_ENDS || FaultKind.Hang in kinds) && (it != WriteRules.STOP_CHANGES_NO_ANSWER || clean.stopsAtCommits)
+        val checked = if (plan.effectsOnly) {
+            WriteRules.ofEffects.filter { it != WriteRules.REFUSED_TOOK_NO_EFFECT || FaultKind.Lost in kinds }
+        } else {
+            (WriteRules.all - WriteRules.REFUSED_TOOK_NO_EFFECT).filter {
+                (it != WriteRules.EVERY_CALL_ENDS || FaultKind.Hang in kinds) && (it != WriteRules.STOP_CHANGES_NO_ANSWER || clean.stopsAtCommits)
+            }
         }
         val rules = if (nothing != null) emptyList() else checked + plan.invariants.map { it.rule }
         val covered = Searched(
@@ -363,6 +383,7 @@ internal class WriteSearch<A>(
             val which = listOfNotNull("the kept histories".takeIf { kept.isNotEmpty() }, "the histories of replay".takeIf { replay.isNotEmpty() })
             return "Only ${which.joinToString(" and ")} were played, and nothing was searched ($nothing)."
         }
+        if (plan.effectsOnly) return "${plan.entry}, effects only: this service keeps no record that Kait reads. ${playedEffects(clean, singles)}"
         if (clean.stopsAtCommits) return playedStops(clean, singles) + if (clean.toolWrites == 0) "" else " ${playedModel(clean, singles)}"
         return playedModel(clean, singles)
     }
@@ -380,18 +401,43 @@ internal class WriteSearch<A>(
     }
 
     /** The first line of a pass of an application that was stopped at its own commits. */
-    private fun playedStops(clean: HistoryResult, singles: Int): String {
-        fun count(what: String, kind: FaultKind): String {
-            val ran = clean.candidates.take(singles).count { it.fault.kind == kind && (kind != FaultKind.StopAfter || it.fault.event == "commit") }
-            val all = clean.candidates.count { it.fault.kind == kind && (kind != FaultKind.StopAfter || it.fault.event == "commit") }
-            return if (ran == all) "each $what ($all)" else "$ran of $all ${what}s"
-        }
+    private fun playedStops(clean: HistoryResult, singles: Int): String =
+        "Stopped before and after ${count(clean, singles, "commit", FaultKind.StopAfter, "commit")} and after ${count(clean, singles, "answer", FaultKind.StopAfterAnswer)}, " +
+            "then started again; callers without an answer asked again. Not played: $COMMIT_NOT_PLAYED; two callers at once${notCompared()}. ${notRebuilt()}"
+
+    /** What the first line of a pass of [verifyEffects] says after its name: what was played, what was not, and what outlived a stop. */
+    private fun playedEffects(clean: HistoryResult, singles: Int): String {
+        val points = listOfNotNull(
+            count(clean, singles, "commit", FaultKind.StopAfter, "commit").takeIf { ownDatabase },
+            count(clean, singles, "wrapped call", FaultKind.StopAfter, "act").takeIf { wrapsCalls },
+        )
+        val lost = if (wrapsCalls) " Lost the answer of ${count(clean, singles, "wrapped call", FaultKind.Lost)}." else ""
+        val left = listOfNotNull(
+            COMMIT_NOT_PLAYED.takeIf { clean.gotDatabase },
+            "a wrapped call that never arrives or takes effect late".takeIf { wrapsCalls },
+            "a write outside the database, which actBlocking(...) would wrap".takeIf { !wrapsCalls },
+            "a caller who has an answer and asks again",
+            "two callers at once",
+        )
+        return "Stopped before and after ${points.joinToString(" and ")}, and after ${count(clean, singles, "answer", FaultKind.StopAfterAnswer)}, then started " +
+            "again; callers without an answer asked again.$lost Not played: ${left.joinToString("; ")}${notCompared()}. ${notRebuilt()}"
+    }
+
+    /** How many of the places where [kind] can happen the search came to; [event] when only those of one event count. */
+    private fun count(clean: HistoryResult, singles: Int, what: String, kind: FaultKind, event: String? = null): String {
+        fun Candidate.counts() = fault.kind == kind && (event == null || fault.event == event)
+        val ran = clean.candidates.take(singles).count { it.counts() }
+        val all = clean.candidates.count { it.counts() }
+        return if (ran == all) "each $what ($all)" else "$ran of $all ${what}s"
+    }
+
+    private fun notCompared(): String =
+        if (unsteady.isEmpty()) "" else "; what ${unsteady.joinToString { "\"$it\"" }} answers, which differs from run to run"
+
+    private fun notRebuilt(): String {
         val block = if (plan.restart == null) "app { }" else "restart { }"
         val left = if (builtNothingNew) "the application itself: it gave back the same object, whose memory outlived every stop" else "static fields, files, threads and other systems"
-        val compared = if (unsteady.isEmpty()) "" else "; what ${unsteady.joinToString { "\"$it\"" }} answers, which differs from run to run"
-        return "Stopped before and after ${count("commit", FaultKind.StopAfter)} and after ${count("answer", FaultKind.StopAfterAnswer)}, then started again; " +
-            "callers without an answer asked again. Not played: a commit through stopping(...) that fails or whose answer is lost; two callers at " +
-            "once$compared. Not rebuilt by $block: $left."
+        return "Not rebuilt by $block: $left."
     }
 
     /** Whether no part of the application runs on Kait, as far as its store shows. */
@@ -418,14 +464,20 @@ internal class WriteSearch<A>(
         if (left != null && left.second > 0) {
             add(
                 "${left.second} histories with two faults, " +
-                    if (endedEarly) "as $realTimeLimit were over: delays really wait in runBlocking; run the test in runTest" else "beyond budget = $budget",
+                    if (endedEarly) "as $realTimeLimit were over${if (plan.effectsOnly) "" else ": delays really wait in runBlocking; run the test in runTest"}" else "beyond budget = $budget",
             )
         }
         add("three faults or more in one history")
-        if (!virtualTime) add("an outside call that is never answered; run the test in runTest for that")
+        if (!virtualTime && !plan.effectsOnly) add("an outside call that is never answered; run the test in runTest for that")
         add("a real kill of the process: here finally blocks still run")
         add("two processes, or two calls, at the same time")
-        if (stopsAtCommits) add("a commit that does not go through stopping(...), and a stop in the middle of a batch in auto-commit mode")
+        if (if (plan.effectsOnly) ownDatabase else stopsAtCommits) add("a commit that does not go through stopping(...), and a stop in the middle of a batch in auto-commit mode")
+        if (plan.effectsOnly) {
+            add("a write that leaves the database and is in no actBlocking(...)")
+            add("an outside call that never arrives, is never answered or takes effect late, an outside system that has forgotten a key, and a caller who has an answer and asks again")
+            return@buildList
+        }
+        if (wrapsCalls) add("a call in act(key) { } or actBlocking(key) { } that never arrives, is never answered or takes effect late; act(key, answer) plays these")
         add("an outside call that takes effect later than 60 seconds, or after the lease of its write")
         add("faults of other systems than the store and `system`${if (ownDatabase) "" else ", such as the application's own database"}")
         add(LAMBDAS_NOT_EXAMINED)
@@ -434,6 +486,7 @@ internal class WriteSearch<A>(
     private companion object {
         val PROBE = 40.milliseconds
         const val OTHER_ORDERS = "Other orders of calls: searchMoves."
+        const val COMMIT_NOT_PLAYED = "a commit through stopping(...) that fails or whose answer is lost"
         const val SHOWN = 8
     }
 }

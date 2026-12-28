@@ -94,9 +94,11 @@ public sealed class FaultyStore : ExecutionStore {
     private val faults = mutableListOf<Fault>()
     private val asked = mutableListOf<StoreChange>()
 
-    @Volatile
-    private var stop: String? = null
-    private val endings = mutableListOf<() -> Unit>()
+    /** The process of this store: every call through this object throws once it stopped. */
+    internal val life = ProcessLife { where ->
+        "$where, so no call through it reaches the store any more. Continue with restart { store -> ... } and build the " +
+            "agent on the store its block gets; to look at what is stored, read the store this one wraps."
+    }
 
     /** The changes the run asked for so far, in order, refused and failed ones included. */
     public val points: List<StorePoint>
@@ -104,7 +106,7 @@ public sealed class FaultyStore : ExecutionStore {
 
     /** True once the process of this store stopped, by [stopAt], [stopAfter] or [restart]. */
     public val stopped: Boolean
-        get() = stop != null
+        get() = life.stopped
 
     internal val changes: List<StoreChange>
         get() = synchronized(lock) { asked.toList() }
@@ -161,7 +163,7 @@ public sealed class FaultyStore : ExecutionStore {
      * restart to see the second. `CrashTest.atEveryPoint` does that, and restarts at every point of a run.
      */
     public suspend fun <T> restart(block: suspend (store: FaultyStore) -> T): T {
-        if (stop == null) end("The process of this FaultyStore ended when restart { } was called")
+        if (!stopped) life.end("The process of this FaultyStore ended when restart { } was called")
         return block(FaultyStore(store))
     }
 
@@ -208,10 +210,10 @@ public sealed class FaultyStore : ExecutionStore {
         intent: JsonElement? = null,
         make: suspend () -> T,
     ): T {
-        checkAlive()
+        life.checkAlive()
         val change = StoreChange(point, runId, step, detail, until, intent)
         return when (val effect = dueAt(change)?.effect ?: watch?.due(change)) {
-            null -> made(change, make).also { checkAlive() }
+            null -> made(change, make).also { life.checkAlive() }
             Effect.Refuse -> throw ExecutionConflictException(
                 runId, ExecutionConflictReason.StaleVersion, expectedVersion, step = step, approvalId = approvalId,
             )
@@ -220,14 +222,15 @@ public sealed class FaultyStore : ExecutionStore {
                 made(change, make)
                 throw connectionLost(change)
             }
-            Effect.StopBefore -> stopNow("The process of this FaultyStore stopped before $change was stored")
+            Effect.StopBefore -> life.stopNow("The process of this FaultyStore stopped before $change was stored")
             Effect.StopAfter -> {
+                val where = "The process of this FaultyStore stopped after $change was stored"
                 try {
                     made(change, make)
                 } finally {
-                    end("The process of this FaultyStore stopped after $change was stored")
+                    life.end(where)
                 }
-                stopNow(stop.orEmpty())
+                life.stopNow(where)
             }
         }
     }
@@ -235,41 +238,12 @@ public sealed class FaultyStore : ExecutionStore {
     private suspend fun <T> made(change: StoreChange, make: suspend () -> T): T = make().also { watch?.stored(change) }
 
     internal suspend fun <T> reading(read: suspend () -> T): T {
-        checkAlive()
-        return read().also { checkAlive() }
+        life.checkAlive()
+        return read().also { life.checkAlive() }
     }
 
     internal suspend fun appending(runId: String, append: suspend () -> Unit): Unit =
         changing(StorePoint.RunEvent, runId, make = append)
-
-    /** Stops the process here, as [stopAt] does at a change; [where] is the first half of the sentence it throws. */
-    internal fun stopNow(where: String): Nothing {
-        end(where)
-        throw ProcessStopped(stoppedText(where))
-    }
-
-    /** Stops the process without a word to the code that calls this. */
-    internal fun end(where: String) {
-        val due = synchronized(lock) {
-            stop = where
-            endings.toList().also { endings.clear() }
-        }
-        due.forEach { it() }
-    }
-
-    /** Runs [action] when the process stops, at once when it has. */
-    internal fun whenStopped(action: () -> Unit) {
-        val later = synchronized(lock) { (stop == null).also { if (it) endings += action } }
-        if (!later) action()
-    }
-
-    internal fun checkAlive() {
-        stop?.let { throw ProcessStopped(stoppedText(it)) }
-    }
-
-    private fun stoppedText(where: String): String =
-        "$where, so no call through it reaches the store any more. Continue with restart { store -> ... } and build the " +
-            "agent on the store its block gets; to look at what is stored, read the store this one wraps."
 
     private fun connectionLost(change: StoreChange): StoreConnectionException = StoreConnectionException(
         change.runId, change.step, "FaultyStore lost the connection at $change, as the test asked.", IOException("connection reset"),
