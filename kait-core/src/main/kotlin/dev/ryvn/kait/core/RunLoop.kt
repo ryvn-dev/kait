@@ -52,6 +52,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 
 /**
@@ -955,6 +957,23 @@ private fun repairMessage(validation: StructuredValidation): String = when {
             "matching the schema, no other text and no tool calls."
 }
 
+/** A conversation the code of this coroutine runs in, under [locks], inside those of [outer]. */
+private class HeldConversation(
+    private val locks: ThreadLocks,
+    private val conversationId: String,
+    private val outer: HeldConversation?,
+) : AbstractCoroutineContextElement(HeldConversation) {
+    /** Set when the run gave the conversation up: a coroutine that outlives it may then wait for it as any other. */
+    @Volatile
+    var released: Boolean = false
+
+    fun holds(locks: ThreadLocks, conversationId: String): Boolean =
+        generateSequence(this) { it.outer }.any { it.locks === locks && it.conversationId == conversationId && !it.released }
+
+    companion object Key : CoroutineContext.Key<HeldConversation>
+}
+
+/** One run at a time for each conversation. A call from inside a run that holds its conversation is refused (KAIT-E149). */
 private class ThreadLocks {
     private class Entry {
         val mutex = Mutex()
@@ -964,15 +983,31 @@ private class ThreadLocks {
     private val entries = HashMap<String, Entry>()
 
     suspend fun <T> withLock(conversationId: String, block: suspend () -> T): T {
+        val outer = currentCoroutineContext()[HeldConversation]
+        if (outer?.holds(this, conversationId) == true) throw heldByCaller(conversationId)
         val entry = synchronized(entries) {
             entries.getOrPut(conversationId) { Entry() }.also { it.refs++ }
         }
         try {
-            return entry.mutex.withLock { block() }
+            return entry.mutex.withLock {
+                val held = HeldConversation(this, conversationId, outer)
+                try {
+                    withContext(held) { block() }
+                } finally {
+                    held.released = true
+                }
+            }
         } finally {
             synchronized(entries) {
                 if (--entry.refs == 0) entries.remove(conversationId, entry)
             }
         }
     }
+
+    private fun heldByCaller(conversationId: String): KaitConfigurationException = KaitConfigurationException(
+        "KAIT-E149",
+        "Conversation '$conversationId' was asked for by code of a run that holds it, such as a tool or a hook: an agent runs " +
+            "one call of a conversation at a time, so this call would wait for its own caller until the timeout. This call " +
+            "did nothing. Pass another conversationId, or none, or make the call after the run that holds the conversation.",
+    )
 }

@@ -50,6 +50,10 @@ Concurrent runs on the same `conversationId` are serialized per agent instance, 
 across a structured output repair attempt. Runs on different conversations proceed in parallel. Waiting for a busy
 conversation counts toward the invoke `timeout`.
 
+A tool or hook that asks its own agent for the conversation its run holds would wait for itself. That call throws
+KAIT-E149 at once and does nothing: pass another `conversationId`, or none. Kait knows such a call by its coroutine, so
+one made outside it, as with `runBlocking` in a blocking handler, still waits until the `timeout`.
+
 ### When a save fails
 
 If saving history fails after a run completes, Kait throws `CheckpointException` with the finished answer attached as
