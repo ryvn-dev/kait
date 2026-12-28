@@ -52,6 +52,8 @@ pre-release: the API may change in any 0.x version.
   call. It fails when a caller is then told something else than without a
   stop. `VerifyEffects` is the same for a test in Java. `stopping` works
   in `verifyWrites` too. See `docs/guide/verify.md`.
+- `docs/guide/langchain4j.md` searches a booking desk in Java that runs on
+  LangChain4j, repairs what it finds in two ways and keeps the history.
 - `CountingSystem.actBlocking(key) { ... }` and `act(key) { ... }`
   (experimental) wrap one call that your test makes, such as a payment,
   and return what it returns. `verifyEffects` and `verifyWrites` stop the
