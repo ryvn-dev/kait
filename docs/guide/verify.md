@@ -616,6 +616,16 @@ class RefundDeskTest {
 }
 ```
 
+The block in this test stands in for the provider, so a real client that the service gets is not wrapped, and the search
+sees nothing of what it sends. Wrap the client you hand the service, behind the interface it takes; it is then called in every
+history, so point it at a test system:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/RefundDeskTest.kt#real-client -->
+```kotlin
+val client = PaymentClient("https://sandbox.payments.example")
+val payments = Payments { order, cents, key -> system.actBlocking(key) { client.refund(order, cents, key) } }
+```
+
 The search now stops the process before and after the wrapped call too, and lets the call take effect while its caller
 gets an `IOException` in place of the answer. Without `keyLifetime` every call counts, and it finds the stop between the
 refund and the row that notes it:
