@@ -11,7 +11,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 
 | Section | Area | Where | Tests |
 |---|---|---|---:|
-| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 153 |
+| A | Contracts: errors, content parts, canonical hash, approvals, budget values, token estimate | `kait-api/src/test` | 157 |
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | shared |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | shared |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | shared |
@@ -31,14 +31,14 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | R | File stores: the part's JSON form with and without `run`; the nine rules of a file store (`FileStoreContract`, 13 cases) on the in-memory store, SQLite, PostgreSQL and the object storage example; the in-memory limit; rows of 1 MiB; a connection lost before each statement of a save and at its commit; a file deleted while it is read; `createSchema` and `migrateSchema` of the execution store make the tables, and neither does beside a later version's; which file store an agent uses, with a store compiled against the released version refused at its first file (KAIT-E247); the in-memory execution store's own files when a run finishes and when it is evicted; `deleteFinishedRuns` with a stop between a run's rows and its file rows; the released version on a database with the file tables (`TwoVersionTest`); a tool that hands a file over (`toolFile` with a path, a stream and bytes, each limit, a path that changes while it is saved, outside a handler), the line the model reads and a long text beside a file, `AgentResult.files` and the owner rule of `openFile`, a child agent's file, `deleteUnnamedFiles` on runs that are gone, finished and unfinished and beside running turns, a stop while a file is saved, before and after the step end and at every store point of a turn with files, a stop between `deleteFinishedRuns` and `deleteUnnamedFiles`, the schema text applied by hand, the two limits of a run after another agent resumed it, and the guide's programs (`ToolFileTest`, `FileLifeTest`, `ReleasedStoreFileTest`, `FilesGuideTest`) | `kait-api/src/test`, `kait-test/src/main`, `kait-core/src/test`, `kait-store-jdbc/src/test`, `examples/doc-snippets/src/test`, `gradle/released-version| 89 |
 | S | Index in a LangChain4j store: the whole scope as a filter on every read, a store that drops or refuses the filter, two tenants, a store that something else filled, metadata of another type, the window of a cursor, replacing and deleting, failures and cancellation, a page read by its place in order; `PassageSearchContract` on the in-memory store of LangChain4j; the contract and 15 scope tests on a PostgreSQL table with pgvector beside a tenant of thousands of passages, in each of the store's three metadata forms, only when `KAIT_TEST_PGVECTOR_URL` is set | `kait-rag-langchain4j/src/test` | 43 |
 
-Sections B, C and D share `kait-core/src/test` (1719 tests) and are split by file name rather than by module.
-`kait-store-jdbc` adds 277 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set.
+Sections B, C and D share `kait-core/src/test` (1728 tests) and are split by file name rather than by module.
+`kait-store-jdbc` adds 283 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set.
 
 Two contracts run in both `kait-core` and `kait-store-jdbc`: the run lease contract, `gradle/run-leases-contract` (20
 tests), and the run record contract, `gradle/run-records-contract` (72 tests: 18 on the store, 47 on the agent's own
 events and 7 on what a store keeps beside a step's payload). The correctness report tool, `gradle/correctness-report`,
 has 52 tests of its own, 18 of them on the documentation checks and 16 on the API text. The whole tree outside `proofs/`
-holds 4340 `@Test` annotations.
+holds 4359 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
@@ -73,6 +73,9 @@ scenario closure.
     - The stable inline structured `invoke` compiles to no experimental declaration.
     - Stored history, tool calls and event envelopes keep their exact JSON, and messages, events (envelope aside),
       decisions, retry policies and execution-store records keep their equality and `toString`.
+    - An event's outcome that this version does not know decodes as `Unknown`, never as `Completed`
+      (`ContentAndEventRoundTripTest`).
+    - No public function has a default for `owner` (`OwnerIsWrittenTest`).
     - Each `with` function changes only its field, and an event's returns it unstamped.
     - A second tool with a registered name fails with KAIT-E216 on every registration path.
     - An external write with no idempotency key choice fails with KAIT-E211 and one retried under `repeat =
@@ -200,6 +203,12 @@ scenario closure.
       before any statement or the commit leaves both tables as they were. `migrateSchema()` moves version 1 tables or
       leaves them whole, and tables it cannot trust are refused with KAIT-E217 or KAIT-E227. This holds on SQLite and on
       PostgreSQL (`SqliteConversationVersionsTest`, `PostgresConversationVersionsTest`).
+    - `deleteConversation` leaves an empty conversation that no earlier version can bring back, waits for a save under way,
+      and deletes nothing when the last version is not known (the same two classes).
+    - A call from inside a run for the conversation that run holds is refused at once, stores no turn and records no
+      decision; separate coroutines still wait for each other (`ConversationHeldByCallerTest`).
+    - An agent with a write tool on a store without run leases logs one warning, and one on a store that forwards them none
+      (`StoreWithoutLeasesTest`, `JdbcStoreLeaseWarningTest`).
     - Two coroutines that call `ConversationStoreCheckpointer` directly after loading one version cannot both save
       (`ConversationStoreCheckpointerTest`).
     - A durable step is bound to its `boundTo`. A resumed call with other input, or a record without a binding,
