@@ -106,10 +106,18 @@ internal fun KeptFolder.changedSettings(configurations: List<JsonObject>?): List
 
 private const val MAX_CAUSES = 5
 
-/** The search that wrote [promises], by the rules in it: only `verifyWrites` checks those of Kait. Null when there are none. */
+/**
+ * The search that wrote [promises], by the rules in it: only `verifyWrites` checks those about stored writes, and it and
+ * `verifyEffects` those of Kait. Null when there are none.
+ */
 private fun searchOf(promises: Promises): String? {
     val rules = promises.facts.keys.filter { it[0] == "rule" }.map { plain(it[1]) }
-    return if (rules.isEmpty()) null else if (rules.any { it in WriteRules.all }) VERIFY_WRITES else SEARCH_MOVES
+    return when {
+        rules.isEmpty() -> null
+        rules.any { it in WriteRules.all - WriteRules.ofEffects } -> VERIFY_WRITES
+        rules.any { it in WriteRules.ofEffects } -> VERIFY_EFFECTS
+        else -> SEARCH_MOVES
+    }
 }
 
 /**

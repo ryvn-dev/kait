@@ -235,22 +235,33 @@ internal class MoveSearch<A>(
 
         init {
             system.watch = object : OutsideWatch {
-                override suspend fun act(key: String, answer: String): String {
+                private val given = mutableMapOf<String, Any?>()
+
+                override suspend fun act(key: String, answer: String): String = outsideCall(key).let { call ->
+                    (if (call.again == null) answer else system.firstAnswer(key)!!).also(call::made)
+                }
+
+                override fun outsideCall(key: String): OutsideCall {
                     val fault = armed.also { armed = null }
                     if (fault == MoveEvent.Unsent) throw IOException("The outside system could not be reached. Nothing was done.")
                     val first = system.firstAnswer(key)
                     val now = clock.instant()
                     // With a lifetime the outside system drops a repeated key until it has forgotten it; without one it takes each call.
                     val remembered = keyLifetime?.let { life -> lastEffect[key]?.let { !life.isFinite() || !now.isAfter(it.plus(life.toJavaDuration())) } } == true
-                    if (first != null && remembered) {
-                        note("The outside system knows the key and answers as before: no new effect")
-                        if (fault == MoveEvent.Lost) throw IOException("The connection dropped before the answer came.")
-                        return first
+                    val known = first != null && remembered
+                    if (known) note("The outside system knows the key and answers as before: no new effect")
+                    return object : OutsideCall {
+                        override val again = if (known) OutsideCall.Again(given[key]) else null
+
+                        override fun made(value: Any?) {
+                            if (!known) {
+                                system.effect(key, value.toString())
+                                lastEffect[key] = now
+                                given[key] = value
+                            }
+                            if (fault == MoveEvent.Lost) throw IOException("The connection dropped before the answer came.")
+                        }
                     }
-                    system.effect(key, answer)
-                    lastEffect[key] = now
-                    if (fault == MoveEvent.Lost) throw IOException("The connection dropped before the answer came.")
-                    return answer
                 }
 
                 override fun find(key: String): String? = system.firstAnswer(key)

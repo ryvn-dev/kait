@@ -2,13 +2,18 @@ package dev.ryvn.kait.test
 
 import kotlinx.serialization.json.JsonObject
 
-/** What [verifyWrites] lets go wrong; [id] is its name in a history, [says] its line in the report. */
-internal enum class FaultKind(val id: String, val says: String) {
-    StopBefore("stop-before", "the process stops just before a change is stored"),
-    StopAfter("stop-after", "the process stops right after a change is stored"),
-    StopAfterAnswer("stop-after-answer", "the process stops after a call was answered, before the next one"),
+/**
+ * What [verifyWrites] lets go wrong; [id] is its name in a history, [says] its line in the report, and [ofEffects] the line in
+ * the report of [verifyEffects], null when that plays no such fault.
+ */
+internal enum class FaultKind(val id: String, val says: String, val ofEffects: String? = null) {
+    StopBefore("stop-before", "the process stops just before a change is stored", "the process stops just before a commit or a wrapped call"),
+    StopAfter("stop-after", "the process stops right after a change is stored", "the process stops right after a commit or a wrapped call"),
+    StopAfterAnswer(
+        "stop-after-answer", "the process stops after a call was answered, before the next one", "the process stops after a call was answered, before the next one",
+    ),
     StoreDown("store-down", "the store takes no change from here until the call ends"),
-    Lost("lost", "an outside call takes effect and its answer is lost"),
+    Lost("lost", "an outside call takes effect and its answer is lost", "a wrapped call takes effect and its answer is lost"),
     Unsent("unsent", "an outside call fails and never arrives"),
     Late("late", "an outside call fails for the caller and takes effect later"),
     Hang("hang", "an outside call is never answered and takes effect later"),
@@ -29,13 +34,17 @@ internal data class PlannedFault(val kind: FaultKind, val event: String, val nth
     companion object {
         private val form = Regex("([a-z-]+)@([^@#+,]+)#([1-9][0-9]{0,5})")
 
-        /** The faults of a history as its report prints it; throws IllegalArgumentException for any other text. */
-        fun parseAll(history: String): List<PlannedFault> = history.split(" + ").map { part ->
+        /** The faults of a history as the report of [entry] prints it; throws IllegalArgumentException for any other text. */
+        fun parseAll(history: String, entry: String = VERIFY_WRITES): List<PlannedFault> = history.split(" + ").map { part ->
             val found = form.matchEntire(part.trim())
             val kind = found?.let { match -> FaultKind.entries.firstOrNull { it.id == match.groupValues[1] } }
             require(found != null && kind != null) {
-                "verifyWrites cannot replay \"$history\": \"$part\" is no fault. Copy the text after `replay` from the report, such as " +
-                    "\"late@act#1\" or \"stop-after@StepStart#1 + again@approve#1\"."
+                "$entry cannot replay \"$history\": \"$part\" is no fault. Copy the text after `replay` from the report, such as " +
+                    if (entry == VERIFY_EFFECTS) "\"lost@act#1\" or \"stop-after@commit#1 + stop-after@commit#2\"." else "\"late@act#1\" or \"stop-after@StepStart#1 + again@approve#1\"."
+            }
+            require(entry != VERIFY_EFFECTS || kind.ofEffects != null) {
+                "$entry cannot replay \"$history\": it does not play ${kind.id}. It plays " +
+                    "${FaultKind.entries.filter { it.ofEffects != null }.joinToString { it.id }}; $VERIFY_WRITES plays the rest."
             }
             PlannedFault(kind, found.groupValues[2], found.groupValues[3].toInt())
         }
@@ -98,6 +107,10 @@ internal class HistoryResult(
     val builtNothingNew: Boolean = false,
     /** What each caller heard last. */
     val told: String = "",
+    /** Whether the application asked for a database through `stopping`. */
+    val gotDatabase: Boolean = false,
+    /** The application at the end. */
+    val app: Any? = null,
 ) {
     /** [paused] when a run that the call worked on waited for a person. */
     class Answer(val said: String, val writesEnded: Boolean, val paused: Boolean)

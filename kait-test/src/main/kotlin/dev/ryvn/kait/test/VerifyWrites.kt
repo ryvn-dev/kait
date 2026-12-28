@@ -29,8 +29,9 @@ import kotlin.time.Duration
  * write with `system.find(key)`. Script the model with [FakeModel.byRound] or [FakeModel.byPrompt]. [scenario] names what
  * callers do, in order, and what the application does when it comes up; see [WriteScenario].
  *
- * A service that has a database and no agent needs neither `store` nor `system`: pass it `stopping(kept { newDatabase() })` as
- * its database, and it stops before and after each commit it makes there. See [CrashTest.Process.stopping].
+ * A service that keeps nothing in a store of Kait has its own search, [verifyEffects]. An application with both an agent and
+ * a database of its own is given `stopping(kept { newDatabase() })` as that database here, and stops before and after each
+ * commit it makes there too. See [CrashTest.Process.stopping].
  *
  * **What it tries.** First the scenario without a fault, which must succeed. Then every history with one fault: the
  * process stops before or after each stored change and starts again; the store is lost; an outside call loses its answer,
@@ -112,14 +113,29 @@ internal suspend fun <A> verifyWritesIn(
     keeping: Keeping = Keeping.here(),
     scenario: WriteScenario<A>.() -> Unit,
 ) {
+    searchHistories(WriteScenario<A>().apply(scenario).plan(createStore, app, keyLifetime), mode, replay, budget, seed, print, replayVariable, keeping)
+}
+
+/** Searches the histories of [plan] for [verifyWritesIn] and [verifyEffectsIn]. */
+@OptIn(ExperimentalKaitApi::class)
+internal suspend fun <A> searchHistories(
+    plan: WritePlan<A>,
+    mode: BaselineMode?,
+    replay: List<String>,
+    budget: Int,
+    seed: Long,
+    print: (String) -> Unit,
+    replayVariable: String?,
+    keeping: Keeping,
+) {
+    val keyLifetime = plan.keyLifetime
     require(keyLifetime == null || keyLifetime.isPositive()) {
         "keyLifetime is $keyLifetime. Pass how long the outside system drops a repeated key, such as 24.hours, " +
             "Duration.INFINITE when it keeps a key for ever, or leave it out."
     }
     require(budget >= 0) { "budget is $budget. Pass how many histories to run at most; 0 runs only those of replay." }
-    val plan = WriteScenario<A>().apply(scenario).plan(createStore, app, keyLifetime)
     val alone = historiesIn(replayVariable)
-    val folder = plan.keep?.let { KeptFolder(it, VERIFY_WRITES, keeping) }
+    val folder = plan.keep?.let { KeptFolder(it, plan.entry, keeping) }
     folder?.usedBy(plan.inShort)
     val report = WriteSearch(plan, alone ?: replay, budget, seed, alone = alone != null, folder = folder).run()
     if (report.failed) throw AssertionError(report.text)
@@ -131,13 +147,9 @@ internal suspend fun <A> verifyWritesIn(
 /** The scenario of [verifyWrites]: what callers do, what the application does when it comes up, and rules of your own. */
 @ExperimentalKaitApi
 public class WriteScenario<A> internal constructor() {
-    private val calls = mutableListOf<WritePlan.Call<A>>()
-    private val invariants = mutableListOf<WritePlan.Invariant<A>>()
-    private var recover: WritePlan.Call<A>? = null
+    private val parts = ScenarioParts<A>(VERIFY_WRITES)
     private val repeatable = mutableSetOf<String>()
     private var baseline: Path? = null
-    private var keep: Path? = null
-    private var restart: (suspend CrashTest.Process.() -> A)? = null
 
     /**
      * One thing a caller, or an approver, asks of the application, such as an HTTP request. Calls are made in order. One
@@ -150,11 +162,7 @@ public class WriteScenario<A> internal constructor() {
      * report and in a history; it is made of letters, digits, spaces, `-` and `_`, and is used once.
      */
     public fun call(name: String, block: suspend CrashTest.Process.(app: A) -> Any?) {
-        require(nameForm.matches(name) && name !in reserved) {
-            "call(\"$name\"): pass a name of letters, digits, spaces, - and _, other than ${reserved.joinToString()}."
-        }
-        require(calls.none { it.name == name }) { "call(\"$name\") is there twice. Give each call its own name, such as \"$name again\"." }
-        calls += WritePlan.Call(name, block)
+        parts.call(name, onStore(block))
     }
 
     /**
@@ -163,8 +171,7 @@ public class WriteScenario<A> internal constructor() {
      * open whose outcome is unknown; when it returns, nothing is left to report.
      */
     public fun recover(block: suspend CrashTest.Process.(app: A) -> Any?) {
-        require(recover == null) { "recover { } is there twice. Put everything the application does as it comes up into one block." }
-        recover = WritePlan.Call("recover", block)
+        parts.recover(onStore(block))
     }
 
     /**
@@ -174,8 +181,7 @@ public class WriteScenario<A> internal constructor() {
      * too, such as a static field; the first line of a pass says so.
      */
     public fun restart(block: suspend CrashTest.Process.() -> A) {
-        require(restart == null) { "restart { } is there twice. Say once how the application is built again after a stop." }
-        restart = block
+        parts.restart { block(this as CrashTest.Process) }
     }
 
     /**
@@ -188,8 +194,7 @@ public class WriteScenario<A> internal constructor() {
      * and changes nothing.
      */
     public fun invariant(rule: String, check: suspend CrashTest.Process.(app: A) -> Unit) {
-        require(rule.isNotBlank()) { "invariant got a blank rule. Say in a sentence what must hold, such as \"at most 100 is paid\"." }
-        invariants += WritePlan.Invariant(rule, check)
+        parts.invariant(rule, onStore(check))
     }
 
     /**
@@ -223,8 +228,7 @@ public class WriteScenario<A> internal constructor() {
      * tests use, throw KaitConfigurationException KAIT-E258. The code of a handler, a rule or a key function is in no file.
      */
     public fun keep(dir: Path) {
-        require(keep == null) { "keep(...) is there twice. Keep the files of one verifyWrites call in one folder." }
-        keep = dir
+        parts.keep(dir)
     }
 
     /**
@@ -253,11 +257,60 @@ public class WriteScenario<A> internal constructor() {
         createStore: suspend (Clock) -> ExecutionStore,
         app: suspend CrashTest.Process.() -> A,
         keyLifetime: Duration?,
+    ): WritePlan<A> = parts.plan(createStore, { app(this as CrashTest.Process) }, keyLifetime, repeatable.toSet(), baseline)
+
+    /** [block] as the plan runs it: on the process of [verifyWrites], which has a store. */
+    private fun <R> onStore(block: suspend CrashTest.Process.(A) -> R): suspend HostProcess.(A) -> R = { block(this as CrashTest.Process, it) }
+}
+
+/** What the scenarios of [verifyWrites] and [verifyEffects], of which [entry] is one, have in common. */
+@OptIn(ExperimentalKaitApi::class)
+internal class ScenarioParts<A>(private val entry: String) {
+    private val calls = mutableListOf<WritePlan.Call<A>>()
+    private val invariants = mutableListOf<WritePlan.Invariant<A>>()
+    private var recover: WritePlan.Call<A>? = null
+    private var restart: (suspend HostProcess.() -> A)? = null
+    private var keep: Path? = null
+
+    fun call(name: String, block: suspend HostProcess.(A) -> Any?) {
+        require(nameForm.matches(name) && name !in reserved) {
+            "call(\"$name\"): pass a name of letters, digits, spaces, - and _, other than ${reserved.joinToString()}."
+        }
+        require(calls.none { it.name == name }) { "call(\"$name\") is there twice. Give each call its own name, such as \"$name again\"." }
+        calls += WritePlan.Call(name, block)
+    }
+
+    fun recover(block: suspend HostProcess.(A) -> Any?) {
+        require(recover == null) { "recover { } is there twice. Put everything the application does as it comes up into one block." }
+        recover = WritePlan.Call("recover", block)
+    }
+
+    fun restart(block: suspend HostProcess.() -> A) {
+        require(restart == null) { "restart { } is there twice. Say once how the application is built again after a stop." }
+        restart = block
+    }
+
+    fun invariant(rule: String, check: suspend HostProcess.(A) -> Unit) {
+        require(rule.isNotBlank()) { "invariant got a blank rule. Say in a sentence what must hold, such as \"at most 100 is paid\"." }
+        invariants += WritePlan.Invariant(rule, check)
+    }
+
+    fun keep(dir: Path) {
+        require(keep == null) { "keep(...) is there twice. Keep the files of one $entry call in one folder." }
+        keep = dir
+    }
+
+    fun plan(
+        createStore: (suspend (Clock) -> ExecutionStore)?,
+        app: suspend HostProcess.() -> A,
+        keyLifetime: Duration?,
+        repeatable: Set<String> = emptySet(),
+        baseline: Path? = null,
     ): WritePlan<A> {
         require(calls.isNotEmpty()) {
-            "verifyWrites got no call. Say what a caller does: verifyWrites(...) { call(\"request\") { it.request(\"p1\") } }."
+            "$entry got no call. Say what a caller does: $entry(...) { call(\"request\") { it.request(\"p1\") } }."
         }
-        return WritePlan(createStore, app, keyLifetime, calls.toList(), recover, invariants.toList(), repeatable.toSet(), baseline, keep, restart)
+        return WritePlan(createStore, app, keyLifetime, calls.toList(), recover, invariants.toList(), repeatable, baseline, keep, restart)
     }
 
     private companion object {

@@ -56,7 +56,7 @@ internal class CountedDatabase(
     private val source: DataSource,
     private val counted: CountedRows?,
     private val watch: CommitWatch,
-    private val process: FaultyStore?,
+    private val process: ProcessLife?,
     private val every: Boolean,
 ) {
     private val open = ConcurrentHashMap.newKeySet<Session>()
