@@ -10,6 +10,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.RunLeases
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.StepKey
+import dev.ryvn.kait.StepRecord
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnOwner
@@ -25,11 +26,13 @@ import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -68,17 +71,24 @@ class Plans(private val planner: SimpleAgent, private val executor: SimpleAgent,
                 return runPlan(planId, goal, owner)
             } catch (e: ExecutionConflictException) {
                 if (e.reason != ExecutionConflictReason.StepOutcomeUnknown || e.startedHere) throw e
-                reconcile(e.runId, e.step!!, find) // e.runId is the run of the turn, not the plan's
+                // e.runId is the run of the turn, not the plan's. Not found is no answer yet: call goOn again later.
+                if (!recordIfFound(e.runId, e.step!!, find)) throw e
             }
         }
     }
 
-    private suspend fun reconcile(runId: String, step: StepKey, find: suspend (key: String) -> String?) =
+    private suspend fun recordIfFound(runId: String, step: StepKey, find: suspend (key: String) -> String?): Boolean =
         (store as RunLeases).withRunLease(runId) {
             val write = store.loadRun(runId)!!.toolWrites().single { it.step == step }
-            val found = find(write.idempotencyKey!!)
-            if (found != null) store.reconcileCompleted(runId, step, found) else store.reconcileFailed(runId, step, "It never arrived.")
+            val found = find(write.idempotencyKey!!) ?: return@withRunLease false
+            store.reconcileCompleted(runId, step, found)
+            true
         }
+    // endregion
+
+    // region never-arrived
+    suspend fun recordNeverArrived(e: ExecutionConflictException) =
+        (store as RunLeases).withRunLease(e.runId) { store.reconcileFailed(e.runId, e.step!!, "It never arrived.") }
     // endregion
 }
 
@@ -146,5 +156,34 @@ class RunAPlanTest {
         assertIs<Turn.AwaitingApproval>(process().goOn("plan-1", "Settle the orders", owner, bank::find))
 
         assertEquals(listOf("charge-7"), bank.effects)
+    }
+
+    @Test
+    fun `a write that is not found stays open until it is found`() = runBlocking<Unit> {
+        bank.loseNextAnswer()
+        assertFailsWith<ExecutionConflictException> { process().runPlan("plan-1", "Settle the orders", owner) }
+        now = now.plusSeconds(600)
+
+        val unknown = assertFailsWith<ExecutionConflictException> { process().goOn("plan-1", "Settle the orders", owner) { null } }
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason)
+        assertIs<StepRecord.Started>(store.loadRun(unknown.runId)!!.stepRecord(unknown.step!!))
+
+        assertIs<Turn.AwaitingApproval>(process().goOn("plan-1", "Settle the orders", owner, bank::find))
+        assertEquals(listOf("charge-7"), bank.effects)
+    }
+
+    @Test
+    fun `a plan goes on after a write that can no longer arrive was recorded as failed`() = runBlocking<Unit> {
+        bank.failNext(IOException("The connection dropped before the request went out."))
+        assertFailsWith<ExecutionConflictException> { process().runPlan("plan-1", "Settle the orders", owner) }
+        now = now.plusSeconds(600)
+        val unknown = assertFailsWith<ExecutionConflictException> { process().goOn("plan-1", "Settle the orders", owner, bank::find) }
+
+        process().recordNeverArrived(unknown)
+
+        assertIs<Turn.AwaitingApproval>(process().goOn("plan-1", "Settle the orders", owner, bank::find))
+        assertEquals(emptyList(), bank.effects)
+        val read = executor.requests.last { request -> request.messages.any { "Charge order 7" in it.toString() } }
+        assertContains(read.messages.last().toString(), "It never arrived.")
     }
 }
