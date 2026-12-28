@@ -87,7 +87,7 @@ public suspend fun <T> JdbcExecutionStore.transactionStep(
  * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
  *
  * ```
- * @Transactional
+ * @Transactional(rollbackFor = [Exception::class])
  * fun refund(order: String, cents: Long): WriteOutcome<String> =
  *     store.transactionStepIn(DataSourceUtils.getConnection(dataSource), "refund-$order", "refund", boundTo = "$cents cents") {
  *         refunds.insert(order, cents) // through the same transaction
