@@ -369,7 +369,9 @@ and have callers load again.
 
 Experimental. `durableStep` and `callAfterApproval` on a run scope
 opened with `runScope(executionStore, runId, context)` write to it
-(see [Durable steps](durable-steps.md)), and so do the
+(see [Durable steps](durable-steps.md)), and so do
+`recordedWrite` and `runScope` on the store itself, without an agent
+(see [Record a write of your own code](guide/record-a-write.md)), and the
 turns of `start` and `resume` in the built-in loop (see
 [Approval turns](approval-in-the-loop.md)); `invoke`
 and `stream` do not. An execution store records a run in flight so that another process can
@@ -1508,11 +1510,11 @@ do {
 - A run finished with `finishRun(evenWithStartedSteps = true)` is a
   finished run like any other, so its started step goes with it, and
   that was the only record of a write that may have landed.
-- A deleted run id is a new run to the next `start` or `runScope`: its
-  steps run again, and its versions start from 1. The step records are
-  what keeps work from running twice, so choose an instant further back
-  than the last retry or resume with a run's id can come, and never
-  delete a run a process still holds.
+- A deleted run id is a new run to the next `start`, `runScope` or
+  `recordedWrite`: its steps run again, and its versions start from 1.
+  The step records are what keeps work from running twice, so choose an
+  instant further back than the last retry or resume with a run's id can
+  come, and never delete a run a process still holds.
 - A finished run stays while its run lease is held. The run of a [child
   agent](guide/delegation.md) stays until the run above it is finished,
   because a resume of that run still reads the child's answer; a later
@@ -1520,6 +1522,13 @@ do {
 - The age is `updated_at`, the database's time of the run's last change,
   also in a store given a `clock`. On SQLite it is in whole seconds, and
   a run changed in the second of the instant stays.
+- The records of `Idempotency-Key` headers
+  ([`idempotencyKeys`](guide/ktor.md#when-a-client-asks-twice) of
+  `kaitTurns`) are finished runs whose ids start with
+  `kait-idempotency-`: two for each start with a key, and one that holds
+  the answer as text once the turn ended. They go like any other, and the
+  key is new after that, so keep them longer than a client may send a
+  request again.
 - Each call reads the finished runs by age. Kait creates no index for
   it; with many runs add one:
   `CREATE INDEX kait_runs_finished ON kait_runs (updated_at, run_id) WHERE status = 'finished'`.
