@@ -45,6 +45,11 @@ pre-release: the API may change in any 0.x version.
 - `CountingSystem.database(source, rows)` in `kait-test` (experimental):
   `verifyWrites` counts a row of the application's own database when its
   transaction commits, and stops, fails or loses the answer there.
+- `stopping(source)` in the app block of `verifyWrites`, with `kept { }`
+  and `restart { }` in its scenario (experimental), stops a service that
+  has a database and no agent before and after each commit, and after
+  each answered call. It fails when a caller is then told something else
+  than without a stop. See `docs/guide/verify.md`.
 - `keep(dir)` in `verifyWrites` and `searchMoves`, and `checkPromises`
   (experimental), keep found histories and the agent's promises as files;
   `KAIT_VERIFY_ACCEPT` accepts a change. See `docs/guide/verify.md`.
@@ -132,6 +137,9 @@ pre-release: the API may change in any 0.x version.
   `owner`: a call without one no longer compiles. Pass the owner, or
   `owner = null` for none, which is what leaving it out meant. Compiled
   code that calls `openFile` without an owner has to be compiled again.
+- A counterexample of `verifyWrites` names every rule that its history
+  breaks, and prints the shortest history of each other broken rule in
+  full. It named the first rule, and the others by their replay alone.
 - `verifyWrites` has a new fault, `asked-again`, which is always on: a
   `FakeModel` asks once more for a write whose result it just got, as a
   model may. A write that gets another key the second time is now found
