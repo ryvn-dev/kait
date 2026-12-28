@@ -7,8 +7,8 @@ the model asks for one of them again? It does not answer what happens when the m
 one amount in two parts: for that question use [`searchMoves`](search-moves.md), which plays the model. It is
 experimental. Every Kotlin snippet on this page compiles in the repository's build.
 
-A service without an agent, with only a database, goes in as it is: see
-[stop a service at each commit](#stop-a-service-at-each-commit).
+A service without an agent of Kait, with a database of its own or calls to other systems, has a smaller search that needs no
+store, `verifyEffects`: see [stop a service at each commit](#stop-a-service-at-each-commit).
 
 Rules:
 
@@ -449,8 +449,9 @@ class Payouts(private val store: ExecutionStore, private val bank: Bank, chatMod
 
 ## Stop a service at each commit
 
-A service that has a database and no agent needs one line in the test: hand it `stopping(...)` around its `DataSource`.
-Its own code does not change and has no line of Kait:
+`verifyEffects` is the same search for a service that keeps no record that Kait reads: it has a database of its own, or
+calls other systems, on any framework. It needs no store. The test hands the service `stopping(...)` around its
+`DataSource`; the service's own code does not change and has no line of Kait:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/BookingDesk.kt#desk -->
 ```kotlin
@@ -472,10 +473,7 @@ class BookingDesk(private val database: DataSource) {
 class BookingDeskTest {
     @Test
     fun `a guest who cancels is told so wherever the desk stops`() = runTest {
-        verifyWrites(
-            createStore = { clock -> InMemoryExecutionStore(clock = clock) },
-            app = { BookingDesk(stopping(kept { newDatabase() })) },
-        ) {
+        verifyEffects(app = { BookingDesk(stopping(kept { newDatabase() })) }) {
             call("cancel") { it.cancel("b1") }
             call("look") { it.status("b1") }
         }
@@ -498,7 +496,8 @@ class BookingDeskTest {
 The search stops the process just before each commit, right after it, and after each `call` that was answered. Then it
 builds the service again on the same database, and a caller who got no answer asks again. After a stop the database holds
 what was committed and nothing else: what was open is rolled back, and the stopped code gets an exception from every
-connection it still has.
+connection it still has. A framework that catches this exception, wraps it, or makes a text for a model of it changes
+nothing: the search knows that it stopped the process, and nobody is told what the stopped process says.
 
 **What it finds.** The first answer of a call has to be the one it gives without a stop. Three faults it shows:
 
@@ -511,7 +510,7 @@ connection it still has.
 The report for the first of them:
 
 ```text
-verifyWrites found a counterexample. Broken rule: A stop changes nothing that a caller is told. This is a rule of
+verifyEffects found a counterexample. Broken rule: A stop changes nothing that a caller is told. This is a rule of
 Kait. Replay it with replay = listOf("stop-after@commit#1")
 Found: The process stopped right after commit#1. After that "cancel" was refused to the end, 8 days later, with
 NoSuchElementException: there is no booking b1. Without a stop it is told "cancelled".
@@ -544,14 +543,117 @@ It returns the new service, and calls `stopping(kept { ... })` again as `app` do
 the stop. The first line of a pass says so, and what was not played:
 
 ```text
-Stopped before and after each commit (1) and after each answer (2), then started again; callers without an answer asked
-again. Not played: a commit through stopping(...) that fails or whose answer is lost; two callers at once. Not rebuilt by
-app { }: static fields, files, threads and other systems.
+verifyEffects, effects only: this service keeps no record that Kait reads. Stopped before and after each commit (1), and
+after each answer (2), then started again; callers without an answer asked again. Not played: a commit through
+stopping(...) that fails or whose answer is lost; a write outside the database, which actBlocking(...) would wrap; a
+caller who has an answer and asks again; two callers at once. Not rebuilt by app { }: static fields, files, threads and
+other systems.
 ```
 
 An answer that is another one in each run, such as one with a time in it, is not compared, and that line names the call.
 When another answer says the same to the caller, such as "was cancelled before", let the call return what both have in
 common.
+
+`verifyWrites` takes `stopping(...)` in its app block too, for an application with an agent on a store of Kait and a
+database of its own.
+
+### A write that leaves the database
+
+A payment or a mail is no commit. Wrap that one call in `system.actBlocking(key) { ... }`, or in `system.act(key) { ... }`
+when it suspends. It returns what the call returns. A service that takes its client as an interface does not change
+either, as the wrapped line stands in the test. One that makes its client itself has to take it as a parameter first:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/RefundDesk.kt#desk -->
+```kotlin
+/** What the desk needs of its payment provider; in production this is a client of it. */
+fun interface Payments {
+    fun refund(order: String, cents: Int, key: String): String
+}
+
+class RefundDesk(private val database: DataSource, private val payments: Payments) {
+    fun refund(order: String, cents: Int): String = database.connection.use { connection ->
+        connection.receiptOf(order) ?: payments.refund(order, cents, key = "refund-$order").also { connection.note(order, it) }
+    }
+}
+```
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/RefundDeskTest.kt#test -->
+```kotlin
+class RefundDeskTest {
+    @Test
+    fun `no order is refunded twice`() = runTest {
+        verifyEffects(app = { refundDesk() }, keyLifetime = 24.hours) { // how long the provider drops a repeated key
+            call("refund") { it.refund("o1", cents = 5000) }
+        }
+    }
+
+    private fun HostProcess.refundDesk(): RefundDesk {
+        val payments = Payments { order, cents, key -> system.actBlocking(key) { "receipt for $cents cents of $order" } }
+        return RefundDesk(stopping(kept { newDatabase() }), payments)
+    }
+
+    private fun newDatabase(): DataSource {
+        val file = File.createTempFile("refunds", ".db").apply { deleteOnExit() }
+        val database = SQLiteDataSource().apply { url = "jdbc:sqlite:$file" }
+        database.connection.use { connection ->
+            connection.createStatement().use { it.executeUpdate("CREATE TABLE refunds (order_id TEXT PRIMARY KEY, receipt TEXT NOT NULL)") }
+        }
+        return database
+    }
+}
+```
+
+The search now stops the process before and after the wrapped call too, and lets the call take effect while its caller
+gets an `IOException` in place of the answer. Without `keyLifetime` every call counts, and it finds the stop between the
+refund and the row that notes it:
+
+```text
+The history, stop-after@act#1:
+  1. The caller calls "refund".
+  2. The outside system gets a call with key "refund-o1".
+  3. The write with key "refund-o1" takes effect.
+  4. The process stops right after that call, before it does anything with the answer [stop-after@act#1].
+  5. A new process starts.
+  6. The caller calls "refund" again.
+  7. The outside system gets a call with key "refund-o1".
+  8. The write with key "refund-o1" takes effect, for the second time.
+```
+
+- **The key** is the idempotency key that the call sends. When it sends none, pass what the call does, such as
+  `"refund o1 50"`, and leave `keyLifetime` out: nothing drops the second call then.
+- **After a lost answer** the caller may be told anything that is true: that it could not be done, or that nobody knows. No
+  rule compares the answer. A call that only throws to the end, although its write took effect, is a finding.
+- **A block that throws** made no effect, as when the provider refuses.
+
+### From Java
+
+`VerifyEffects` is the same search with lambdas of Java. It blocks the thread of the test, and each lambda may throw a checked
+exception:
+
+```java
+@Test
+void aGuestWhoCancelsIsToldSoWhereverTheDeskStops() {
+    VerifyEffects.of(process -> new BookingDesk(process.stopping(process.kept(() -> newDatabase()))))
+        .call("cancel", desk -> desk.cancel("b1"))
+        .call("look", desk -> desk.status("b1"))
+        .run();
+}
+```
+
+`restart`, `invariant`, `recover`, `keep`, `keyLifetime`, `replay` and `budget` are methods of it as well. A call without an
+answer returns `null`. `process.getSystem().actBlocking("refund o1 50", () -> payments.refund("o1", 50))` wraps a call that
+leaves the database.
+
+### When it cannot search
+
+The test fails with `verifyEffects cannot search: ...` when a pass would say nothing. The usual reasons:
+
+| The message says | What to do |
+|---|---|
+| there is nothing to stop at | Hand the service its database through `stopping(...)`, or wrap the call that leaves it in `actBlocking(...)`. |
+| the database that `stopping(...)` gave saw no commit | The service uses another `DataSource`. Give it what `stopping(...)` returns, in a framework in place of the `DataSource` bean. |
+| the service does not start again after a stop | Build the service inside `app { }`, or say in `restart { }` how it starts again. |
+| after a stop the application still uses the database of the process that stopped | Call `stopping(...)` in each of `app { }` and `restart { }`, and build on its result all that uses the database. |
 
 ## Adopting it in an existing application
 
@@ -623,7 +725,8 @@ faults, then those with two, up to `budget` histories in all:
 |---|---|
 | `stop-before`, `stop-after` | the process stops just before or right after a change is stored; a new one starts, runs `recover`, and the caller asks again |
 | `stop-before`, `stop-after` at `commit` | the same at each commit through [`stopping`](#stop-a-service-at-each-commit) |
-| `stop-after-answer` | the process stops after a call was answered, and starts again before the next; only with `stopping` |
+| `stop-before`, `stop-after` at `act` | the same at each call in [`act(key) { }` or `actBlocking(key) { }`](#a-write-that-leaves-the-database) |
+| `stop-after-answer` | the process stops after a call was answered, and starts again before the next; only with `stopping` or in `verifyEffects` |
 | `store-down` | the store takes no change from here until the call ends |
 | `lost` | the outside call takes effect, and its answer is lost |
 | `unsent` | the outside call fails and never arrives |
@@ -634,6 +737,9 @@ faults, then those with two, up to `budget` histories in all:
 | `lease-over`, `approval-over`, `key-over` | the clock passes the lease of a started write, the expiry of an approval, or `keyLifetime` |
 | `again`, `again-later` | a caller repeats an answered call, at once or a day later |
 | `asked-again` | the model asks once more for a write whose result it just got, with the same arguments |
+
+`verifyEffects` plays `stop-before`, `stop-after`, `stop-after-answer` and `lost`, and none of the others. A call in
+`act(key) { }` or `actBlocking(key) { }` gets the same ones in `verifyWrites` too; `act(key, answer)` gets them all.
 
 After the last call up to eight days pass, in steps. In each step `recover` runs, and callers who got an exception ask
 again.
@@ -692,6 +798,8 @@ like the others. When that person decides after `keyLifetime`, the outside syste
 - With [`stopping`](#stop-a-service-at-each-commit), a stop changes nothing that a caller is told: the first answer of each
   call is the one it gives without a stop. A call that is still refused after the eight days breaks this too. The rule
   holds in histories where stops at commits and after answers are all that went wrong.
+- In `verifyEffects`, a call that is refused to the end after an answer was lost took no effect. Of the rules above it checks
+  the first two and the one about a stop; the others read the record of a write.
 - Your own rules hold: `invariant("at most one payout is made") { ... }`, checked at the end of every history. Put the
   numbers into the check's message, `assertTrue(paid <= 100, "$paid was paid")`. The report prints it, with the write
   that broke the rule. A limit that the application checks for each call needs such a rule, with a model scripted to
@@ -716,6 +824,8 @@ wrong.
   a counted row. A batch in auto-commit mode counts as one commit, and a driver can commit parts of it. A `SELECT` that
   calls a function which writes is taken for a read. A commit on the driver's own connection, got with `unwrap`, is not
   seen, and neither is a second database that was not wrapped.
+- `verifyEffects` sees a write that leaves the database only where it is wrapped. What stopped code still does to an object
+  of `kept { }` that is no database, such as a list in memory, is not held back.
 - It does not test the real outside system. `system` does what this page says. Whether the real one looks up a key as
   `find` does is for you to check.
 - It does not show what a real model would ask for. The scripted model asks for the same calls each time, and at most
