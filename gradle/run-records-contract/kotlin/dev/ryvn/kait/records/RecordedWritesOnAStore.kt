@@ -116,8 +116,9 @@ abstract class RecordedWritesOnAStore : UnknownWritesOnAStore() {
         assertEquals("refund-42:refund@1", open.key)
         assertEquals(listOf<Any?>(UnknownWhy.NoCheck, at, null), listOf(open.why, open.since, open.leaseUntil))
         assertEquals(
-            "It is not known whether this was done: it may have taken effect. Do not do it again. Say that it is not confirmed yet and " +
-                "has to be checked.",
+            "It is not known whether this was done: it may have taken effect, or it may not. Do not do it again. " +
+                "Tell the user that it is not known whether it was done, and that it has to be checked. " +
+                "Do not say that it was processed or started.",
             open.forTheModel,
         )
 

@@ -99,8 +99,9 @@ public sealed interface WriteOutcome<out T> {
  * the sentence asks the model for what a model can do.
  */
 internal const val UNKNOWN_FOR_THE_MODEL: String =
-    "It is not known whether this was done: it may have taken effect. Do not do it again. Say that it is not confirmed yet and " +
-        "has to be checked."
+    "It is not known whether this was done: it may have taken effect, or it may not. Do not do it again. " +
+        "Tell the user that it is not known whether it was done, and that it has to be checked. " +
+        "Do not say that it was processed or started."
 
 /** Experimental: why it is not known whether a write took effect. */
 @ExperimentalKaitApi

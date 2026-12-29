@@ -107,7 +107,7 @@ class ToolTimeoutUnderLeaseTest {
         assertEquals(startedAt + 10_000, cancelledAt)
         val output = model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(output.isError)
-        assertTrue(output.text.startsWith("Error: It is not known whether this was done: it may have taken effect."), output.text)
+        assertTrue(output.text.startsWith("Error: It is not known whether this was done: it may have taken effect, or it may not."), output.text)
         assertEquals("book:hotel-1", open.unknown?.key)
         assertIs<StepRecord.Started>(store.loadRun("r1")!!.stepRecord(StepKey("tool-call:0:0", 0)))
     }

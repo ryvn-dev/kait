@@ -150,12 +150,13 @@ pre-release: the API may change in any 0.x version.
   An exhaustive `when` over it no longer compiles. Add
   `is ApprovalCall.Unknown -> "It is being checked."`, and do not make
   the call again.
-- The model reads one sentence for a write whose outcome is unknown: that
-  it may have taken effect, not to do it again, and to say that it has to
-  be checked. It used to read the KAIT code, the idempotency key and what
-  a developer does next; these are in the log, in `onToolError` and in
-  `unknown`. A write tool exported over MCP says the same. A test that
-  compares the old text has to change.
+- The model reads one text for a write whose outcome is unknown: that it
+  may have taken effect or may not, not to do it again, to tell the user
+  that it is not known whether it was done and has to be checked, and not
+  to say that it was processed or started. It used to read the KAIT code,
+  the idempotency key and what a developer does next; these are in the
+  log, in `onToolError` and in `unknown`. A write tool exported over MCP
+  says the same. A test that compares the old text has to change.
 - `callAfterApproval` and a resumed turn ask the approver rule first and
   read the store's time after it, so an approval that expires while the
   rule is asked is no longer used.
@@ -212,6 +213,11 @@ pre-release: the API may change in any 0.x version.
   have with "Nothing was read" first and then the call to make with
   one of the names it has; it used to say only that there is no such
   output and which names to pass.
+- The note after an output that the agent cut and the model can read on
+  in begins with "This output is not whole", says that its end is
+  missing, and tells the model to call `read_tool_output` before it
+  answers; it used to begin with "Cut" and say how to read on in this
+  turn. A test that compares the old text has to change.
 - `toolOutputLimitMiddleware` words its two notes for a read tool anew.
   A truncated output ends with "This output is not whole", that its end
   is missing, and to call the tool, by name, again with arguments that

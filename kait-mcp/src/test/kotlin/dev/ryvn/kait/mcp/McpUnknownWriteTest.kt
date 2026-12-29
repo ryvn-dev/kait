@@ -68,8 +68,9 @@ private const val OUTCOME = "dev.ryvn.kait/outcome"
 private const val KEY = "dev.ryvn.kait/idempotencyKey"
 
 /** What a model reads of a write whose outcome is not known, word for word. */
-internal const val TOLD_UNKNOWN = "Error: It is not known whether this was done: it may have taken effect. Do not do it again. " +
-    "Say that it is not confirmed yet and has to be checked."
+internal const val TOLD_UNKNOWN = "Error: It is not known whether this was done: it may have taken effect, or it may not. Do not do it again. " +
+    "Tell the user that it is not known whether it was done, and that it has to be checked. " +
+    "Do not say that it was processed or started."
 
 /** One end of an in-process connection: what it sends reaches [peer] as the JSON text a real connection carries. */
 private class Wire : Transport {

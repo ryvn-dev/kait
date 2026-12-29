@@ -413,7 +413,7 @@ abstract class TwoVersionTest {
         assertEquals(setOf("v", "outcome", "text", "next", "full"), end.keys, "the end of a call whose output was cut")
         assertEquals(setOf("length", "sha256"), end.getValue("full").jsonObject.keys, "the whole text is not in the row a run is read from")
         val text = end.text("text")!!
-        assertContains(text, "[Cut: the tool returned 100008 characters and only the first 80000 are shown.")
+        assertContains(text, "[This output is not whole: the tool returned 100008 characters and only the first 80000 are shown, so its end is missing.")
         assertEquals(cut.view(Current).getValue("conversation"), cut.view(Released).getValue("conversation"), "a cut output is text")
 
         val turn = Turn(Errand.Payment)

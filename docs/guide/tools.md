@@ -154,12 +154,12 @@ val sources = result.toolCalls.flatMap { it.content?.artifact<List<NoteSource>>(
 ## A long output
 
 An agent sends its model at most 80,000 characters of one tool's output. The number is not measured. Of a longer output
-the model gets the head and a sentence that says how long it was and how to read on: with `read_tool_output`, a read tool
-the agent offers from then on. It reads the outputs of the same run and no others. A `wrapModelCall` middleware that
-narrows the tools of a request does not remove it, unless it leaves no tool at all: to go without it, set
-`maxToolOutputChars = null` or declare a tool of your own with that name. `wrapToolCall` middleware sees the output
-uncut, and your code gets it in `RunToolCall.fullText`. Of an output of more than 1,048,576 characters, only the
-first 1,048,576 are kept.
+the model gets the head and a note that says how long it was, that its end is missing, and to read on before it answers:
+with `read_tool_output`, a read tool the agent offers from then on. It reads the outputs of the same run and no others.
+A `wrapModelCall` middleware that narrows the tools of a request does not remove it, unless it leaves no tool at all: to
+go without it, set `maxToolOutputChars = null` or declare a tool of your own with that name. `wrapToolCall` middleware
+sees the output uncut, and your code gets it in `RunToolCall.fullText`. Of an output of more than 1,048,576 characters,
+only the first 1,048,576 are kept.
 
 In a [turn with an execution store](../approval-in-the-loop.md), the store keeps that text and the artifacts with the
 run, in clear text, until the run is deleted. A `resume` reads them back and does not call the tool again. After it,

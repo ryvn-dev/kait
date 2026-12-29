@@ -572,12 +572,12 @@ These limits act at the tool boundary. A timed-out tool is cancelled, and the mo
 to. `onTimeout = ToolTimeoutBehavior.Throw` fails the run with `ToolTimeoutException` instead. A result the handler
 returned just as the limit ended is kept.
 
-For a write tool that had not returned, the outcome is unknown either way. `Throw` surfaces `UnknownToolOutcomeException`
-(KAIT-E123), and the error result carries `outcome = Unknown` and tells the model not to do it again and to say that it has
-to be checked. The idempotency key to check it by is in the exception, in the log and in
-[`store.openWrites()`](durable-steps.md#reconciling-a-started-step). Cancellation is cooperative, so blocking code must be
-interruptible, and side effects that already happened are not undone. The run `timeout` still bounds the whole invoke and
-surfaces as `KaitTimeoutException`.
+For a write tool that had not returned, the outcome is unknown either way. `Throw` surfaces
+`UnknownToolOutcomeException` (KAIT-E123), and the error result carries `outcome = Unknown` and tells the model not to
+do it again and to tell the user that it is not known whether it was done and has to be checked. The idempotency key to
+check it by is in the exception, in the log and in [`store.openWrites()`](durable-steps.md#reconciling-a-started-step).
+Cancellation is cooperative, so blocking code must be interruptible, and side effects that already happened are not
+undone. The run `timeout` still bounds the whole invoke and surfaces as `KaitTimeoutException`.
 
 Name the tools in `perTool` as they are registered. Middleware cannot see an agent's tools when it is built, so an entry
 that matches no tool is not refused there. The first call of a tool without an entry logs one WARN naming the entries

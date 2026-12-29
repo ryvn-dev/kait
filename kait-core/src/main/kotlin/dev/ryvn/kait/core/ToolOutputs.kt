@@ -44,13 +44,15 @@ internal class ToolOutputLimit(private val limit: Int?, private val readable: Bo
         val shown = content.text.head(limit)
         // Where the end of the text is not kept, the tool's own way on would leave out what is missing.
         val full = FullText(content.text.length, storable(if (whole.length <= MAX_KEPT_CHARS) whole else content.text.head(MAX_KEPT_CHARS)))
-        val cut = "Cut: the tool returned ${content.text.length} characters and only the first ${shown.length} are shown."
         if (!readable) {
+            val cut = "Cut: the tool returned ${content.text.length} characters and only the first ${shown.length} are shown."
             val next = content.next?.let { " There is more. ${readOn(it)}" }.orEmpty()
             return ToolEnd(result.withText(shown.followedBy(files).followedBy("[$cut$next]")), full)
         }
         val next = nextPage(turnStepId(at.step, at.index), shown.length)
-        val text = shown.followedBy(files).followedBy("[$cut To read on in this turn, ${callOf(next)}.]")
+        val notWhole = "This output is not whole: the tool returned ${content.text.length} characters and only the first " +
+            "${shown.length} are shown, so its end is missing. Before you answer, ${callOf(next)} to read on."
+        val text = shown.followedBy(files).followedBy("[$notWhole]")
         return ToolEnd(result.withContent(content.withText(text).withNext(next)), full)
     }
 }

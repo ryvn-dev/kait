@@ -43,7 +43,7 @@ class ReadToolOutputTest {
 
     /** The call that the sentence at the end of [text] tells the model to make, or null. */
     private fun followed(text: String, id: String): ToolCall? =
-        Regex("""To read on(?: in this turn)?, call '([a-z_]+)' with (\{.*})\.]$""").find(text)?.let { match ->
+        Regex("""(?:To read on|Before you answer), call '([a-z_]+)' with (\{.*})(?: to read on)?\.]$""").find(text)?.let { match ->
             ToolCall(id, match.groupValues[1], Json.parseToJsonElement(match.groupValues[2]).jsonObject)
         }
 
@@ -92,8 +92,8 @@ class ReadToolOutputTest {
         val read = outputs(requests.last())
         assertTrue(read.size > 3)
         assertEquals(lines, together(read))
-        assertEquals("[Cut: the tool returned ${lines.length} characters and only the first 500 are shown. To read on in this turn, " +
-            "call 'read_tool_output' with {\"output\":\"tool-call:0:0\",\"from\":500}.]", read.first().substringAfter("\n\n"))
+        assertEquals("[This output is not whole: the tool returned ${lines.length} characters and only the first 500 are shown, so its end " +
+            "is missing. Before you answer, call 'read_tool_output' with {\"output\":\"tool-call:0:0\",\"from\":500} to read on.]", read.first().substringAfter("\n\n"))
         assertTrue(read[1].endsWith("\n\n[There is more. To read on, call 'read_tool_output' with {\"output\":\"tool-call:0:0\",\"from\":1000}.]"))
         assertEquals(listOf("dump") + List(read.size - 1) { "read_tool_output" }, result.toolCalls.map { it.toolName })
         assertTrue(result.toolCalls.all { it.outcome == ToolCallOutcome.Completed && !it.writes })
@@ -250,7 +250,7 @@ class ReadToolOutputTest {
         agent(following(calls(dump("c1"))), settings = { maxToolOutputChars = 1 }) { ToolContent(smiles) }.invoke("Dump", alice)
 
         val read = outputs(requests.last())
-        assertTrue(read.first().startsWith("[Cut: the tool returned 6 characters and only the first 0 are shown."))
+        assertTrue(read.first().startsWith("[This output is not whole: the tool returned 6 characters and only the first 0 are shown, so its end is missing."))
         assertEquals(smiles, together(read.drop(1)))
     }
 

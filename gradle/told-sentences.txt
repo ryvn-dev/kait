@@ -46,7 +46,7 @@ api/Tools.registerContentReadTool model kait-api/src/main/kotlin/dev/ryvn/kait/T
 api/Tools.registerContentWriteTool model kait-api/src/main/kotlin/dev/ryvn/kait/Tools.kt 733046210038 not measured
 api/Tools.registerExternal model kait-api/src/main/kotlin/dev/ryvn/kait/Tools.kt 14bcb05ae4f5 not measured
 api/Tools.withheldToolFailure model kait-api/src/main/kotlin/dev/ryvn/kait/Tools.kt cebdbb26aa7c not measured
-api/WriteOutcome.UNKNOWN_FOR_THE_MODEL model kait-api/src/main/kotlin/dev/ryvn/kait/WriteOutcome.kt 6500b72165d6 not measured
+api/WriteOutcome.UNKNOWN_FOR_THE_MODEL model kait-api/src/main/kotlin/dev/ryvn/kait/WriteOutcome.kt aaa692bc78d6 not measured
 core/AfterModelTurn.notExecuted model kait-core/src/main/kotlin/dev/ryvn/kait/core/AfterModelTurn.kt aff3813adff2 not measured
 core/ApprovalCalls.approvalExpiredText model kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt 11b5b313bbd8 not measured
 core/ApprovalCalls.decide model kait-core/src/main/kotlin/dev/ryvn/kait/core/ApprovalCalls.kt 494418620f73 not measured
@@ -106,7 +106,7 @@ core/ToolOutputs.fileLine model kait-core/src/main/kotlin/dev/ryvn/kait/core/Too
 core/ToolOutputs.fit model kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolOutputs.kt 0f28556f400e not measured
 core/ToolOutputs.fit.2 model kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolOutputs.kt d6f58e629d6c not measured
 core/ToolOutputs.fit.3 model kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolOutputs.kt a91bc4fdb792 not measured
-core/ToolOutputs.fit.4 model kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolOutputs.kt 4559e65db8d8 not measured
+core/ToolOutputs.fit.4 model kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolOutputs.kt acfcd367e266 not measured
 core/ToolOutputs.readOn model kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolOutputs.kt 6299daa66d74 not measured
 core/ToolPipeline.AFTER_TIMEOUT model kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt e63b0c5a6a78 not measured
 core/ToolPipeline.callableTools model kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt d28ba266b809 not measured
