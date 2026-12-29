@@ -1,10 +1,155 @@
 # Quickstart
 
-This page goes from an empty directory to an agent and its test, without an account or an API key. Then it goes to a
-real model, a first tool that reads, a streamed answer, and a test of a tool call.
+This page begins with a test for a service you already have. Then it goes from an empty directory to an agent and its test.
+Neither needs an account or an API key. After that come a real model, a first tool that reads, a streamed answer, and a test
+of a tool call. To build an agent, start at [your first agent](#your-first-agent).
 
 > **Note:** These pages describe `0.3.0-alpha.1`, which is on Maven Central. The API may change before 1.0. The
 > [changelog](../CHANGELOG.md) lists what to change when you upgrade.
+
+## Test the service you already have
+
+The test stops your service at each commit of its database, starts it again, and fails when a caller is then told something
+else than without a stop. The service keeps its framework and its code, and Kait is only in the test. It is experimental.
+
+> Not yet on Maven Central: `0.3.0-alpha.1` does not include `verifyEffects`, the next release publishes it.
+
+### 1. Take a service
+
+This one cancels a booking and stands in for yours. In an empty directory, create `src/main/kotlin/BookingDesk.kt`:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/service/deleted/BookingDesk.kt -->
+```kotlin
+import javax.sql.DataSource
+
+class BookingDesk(private val database: DataSource) {
+    fun cancel(id: String): String = database.connection.use { connection ->
+        val statement = connection.prepareStatement("DELETE FROM bookings WHERE id = ?")
+        statement.setString(1, id)
+        if (statement.executeUpdate() == 1) "Booking $id is cancelled." else "There is no booking $id."
+    }
+}
+```
+
+### 2. Write the test
+
+Create `src/test/kotlin/BookingDeskTest.kt`:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/service/BookingDeskTest.kt -->
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.test.verifyEffects
+import kotlinx.coroutines.test.runTest
+import org.sqlite.SQLiteDataSource
+import java.io.File
+import kotlin.test.Test
+
+class BookingDeskTest {
+    @Test
+    fun `a guest who cancels is told so wherever the service stops`() = runTest {
+        verifyEffects(app = { BookingDesk(stopping(kept { newDatabase() })) }) {
+            call("cancel") { it.cancel("b1") }
+        }
+    }
+
+    private fun newDatabase() = SQLiteDataSource().apply {
+        url = "jdbc:sqlite:${File.createTempFile("desk", ".db")}"
+        connection.use { connection ->
+            connection.createStatement().executeUpdate("CREATE TABLE bookings (id TEXT PRIMARY KEY, status TEXT)")
+            connection.createStatement().executeUpdate("INSERT INTO bookings VALUES ('b1', 'booked')")
+        }
+    }
+}
+```
+
+- `app` builds the service. It is called again after every stop, so make in it all that the service keeps in memory.
+- `stopping(...)` wraps the `DataSource` that the service gets. The search stops the service at the commits through it.
+- `kept { ... }` makes the database once for each history, so it is still there when the service starts again.
+- `call` is what a caller asks for, such as one HTTP request. A caller who got no answer asks again.
+
+This is the whole `build.gradle.kts`. In a project of your own, `kait-test` and `kotlinx-coroutines-test` are what to add:
+
+<!-- illustrative: Gradle build file; the version is the release on Maven Central. -->
+```kotlin
+plugins { kotlin("jvm") version "2.5.0" }
+repositories { mavenCentral() }
+dependencies {
+    testImplementation("io.github.ryvn-dev:kait-test:0.3.0-alpha.1")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    testImplementation("org.xerial:sqlite-jdbc:3.55.0.0")
+    testImplementation(kotlin("test"))
+}
+tasks.test {
+    useJUnitPlatform()
+    testLogging.showStandardStreams = true
+    testLogging.setExceptionFormat("full")
+}
+```
+
+`settings.gradle.kts` needs one line: `rootProject.name = "booking-desk"`.
+
+### 3. Run it and read the story
+
+Run `gradle test`. The test fails, and the report says what a caller goes through:
+
+```text
+verifyEffects found a counterexample. Broken rule: A stop changes nothing that a caller is told. [...]
+[...]
+  1. The caller calls "cancel".
+  2. The database carries out commit#1 (DELETE FROM bookings).
+  3. The process stops right after commit#1 [stop-after@commit#1].
+  4. A new process starts.
+  5. The caller calls "cancel" again.
+  6. The database carries out commit#2 (DELETE FROM bookings: 0 rows).
+  7. "cancel" returns "There is no booking b1.".
+```
+
+The booking was cancelled, and the guest who asks again hears that there never was one.
+
+### 4. Repair the service
+
+Keep the row and store what was done in it. A repeat finds the row and gives the first answer:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/service/BookingDesk.kt -->
+```kotlin
+import javax.sql.DataSource
+
+class BookingDesk(private val database: DataSource) {
+    fun cancel(id: String): String = database.connection.use { connection ->
+        val statement = connection.prepareStatement("UPDATE bookings SET status = 'cancelled' WHERE id = ?")
+        statement.setString(1, id)
+        if (statement.executeUpdate() == 1) "Booking $id is cancelled." else "There is no booking $id."
+    }
+}
+```
+
+Run the test again. It passes, and the report says what was played and, in its last part, what was not:
+
+```text
+[...]
+Without a fault the commits were: commit#1 (UPDATE bookings).
+verifyEffects: no counterexample found in 26 histories of these kinds:
+[...]
+```
+
+### 5. Keep the story
+
+Add `keep(Path.of("src/test/resources/kait/cancel-booking"))` under the `call` line, with `import java.nio.file.Path`, before
+you repair a service of your own. The search then writes what it finds into that folder. Commit it: every later run plays it
+first, so the test fails again when the fault comes back.
+[Keep a found history as a test](guide/verify.md#keep-a-found-history-as-a-test) has the rest.
+
+### Your own service
+
+| Your service | Read |
+|---|---|
+| gets a `DataSource`, on any framework | [Stop a service at each commit](guide/verify.md#stop-a-service-at-each-commit) |
+| is on Quarkus or Spring Boot, which open the connections | [Test a service on Quarkus or Spring Boot](guide/quarkus-spring-boot.md) |
+| is on LangChain4j | [Search a service on LangChain4j](guide/langchain4j.md) |
+| pays, mails or calls another system | [A write that leaves the database](guide/verify.md#a-write-that-leaves-the-database) |
+| has its tests in Java | [From Java](guide/verify.md#from-java) |
 
 ## Your first agent
 

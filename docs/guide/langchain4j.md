@@ -207,6 +207,8 @@ the new process again. `StopInAToolTest` in the sample shows both: the text is r
 - The script asks for one cancellation. What a real model asks for is not searched.
 - The desk has no chat memory. When yours keeps one in the database, give it the same `DataSource`: its commits are then
   points to stop at too. One that is only in memory is lost at a stop, as it is in production.
+- Here the test hands the tools their `DataSource`. When Quarkus or Spring Boot opens the connections, see
+  [a service on Quarkus or Spring Boot](quarkus-spring-boot.md).
 - A payment or a mail is no commit. Wrap that call: [a write that leaves the database](verify.md#a-write-that-leaves-the-database).
 - The first line of a pass names what was not played. [Stop a service at each commit](verify.md#stop-a-service-at-each-commit)
   explains it.

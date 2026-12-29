@@ -6,10 +6,10 @@ This index lists every page, by kind. If you are new here, start with the [quick
 
 ## Get started
 
-- [Quickstart](quickstart.md): from an empty directory to an agent and its test without a key, then a real model, a first
-  tool and streaming
-- [Use Kait with a coding agent](guide/coding-agents.md): let your coding agent read this documentation, with a server or
-  without one
+- [Quickstart](quickstart.md): a test for the service you already have, then from an empty directory to an agent and its test
+  without a key, a real model, a first tool and streaming
+- [Use Kait with a coding agent](guide/coding-agents.md): a prompt to paste, and how to let your coding agent read this
+  documentation, with a server or without one
 - [MCP server](mcp.md): one command that gives Claude Code, Cursor, VS Code, Codex or OpenCode a search of these pages
 - [Why Kait, and when not to use it](guide/why.md): the design, the status and the roadmap
 - [Modules and requirements](modules.md): what each artifact holds, and the JDK and Kotlin versions it needs
@@ -50,6 +50,7 @@ This index lists every page, by kind. If you are new here, start with the [quick
 - [Testing](guide/testing.md): offline tests with `FakeModel`
 - [Search for a history that writes twice](guide/verify.md): `verifyWrites` stops your application at the changes it stores, as far as its budget goes, and loses or delays its outside calls; `verifyEffects` stops a service without a store of Kait at its commits and loses the answers of the calls you wrap (both experimental)
 - [Search a service on LangChain4j](guide/langchain4j.md): a test in Java that stops a booking desk at each commit, two repairs, and the found history kept as a file (experimental)
+- [Test a service on Quarkus or Spring Boot](guide/quarkus-spring-boot.md): the driver that lets a test stop a service whose framework opens its connections, what a new process is on each, and what to do when it cannot search (experimental)
 - [Search the model's moves](guide/search-moves.md): `searchMoves` plays the model and looks for a sequence of calls and outside events that breaks a rule of yours (experimental)
 - [Ktor](guide/ktor.md): serve an agent over HTTP with JSON and server-sent events
 - [Tracing with OpenTelemetry](guide/tracing.md): one span per run, model call and tool call, and metrics for a dashboard, without content (experimental)

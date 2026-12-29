@@ -579,6 +579,9 @@ stopped process says.
 It also breaks the connection at each commit while the process goes on, once after the database has carried the commit out
 and once before the commit arrives. See [a commit that fails](#a-commit-that-fails).
 
+**When a framework opens the connections**, the test has no `DataSource` to wrap. It names `StoppingDriver` as the JDBC driver
+in the configuration of the test instead: [a service on Quarkus or Spring Boot](quarkus-spring-boot.md).
+
 **What it finds.** The first answer of a call has to be the one it gives without a fault. Four faults it shows:
 
 | The service | The history | The caller is told |

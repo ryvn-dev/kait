@@ -315,6 +315,9 @@ still running.
 
 ## Tools that write
 
+For a service without an agent of Kait, [stop it at each commit](verify.md#stop-a-service-at-each-commit) with
+`verifyEffects` (experimental), also when [Quarkus or Spring Boot](quarkus-spring-boot.md) opens its connections.
+
 For an application whose tools write, [search for a history that writes twice](verify.md). `verifyWrites` (experimental)
 stops the application at every change it stores, and loses or delays its outside calls.
 

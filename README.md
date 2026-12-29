@@ -15,13 +15,133 @@ AI agents in ordinary Kotlin.
 > Status: alpha. `0.3.0-alpha.1` is on Maven Central, and the API may change before 1.0.
 > This page describes that version. The [changelog](CHANGELOG.md) lists what to change when you upgrade.
 
+Kait is a library for building AI agents, and a test kit that also works on a service without one.
+
+| You | Start here |
+|---|---|
+| have a service | [Test the service you already have](#test-the-service-you-already-have): stop it at each commit, and see what its callers are told |
+| are starting an agent | [Build an agent](#build-an-agent): a first agent and its test, without a key |
+| are a coding agent, or work with one | [Use Kait with a coding agent](docs/guide/coding-agents.md#one-prompt-to-paste): one prompt to paste, and what to read |
+
+## Test the service you already have
+
+A service commits its work and stops before it answers. The caller asks again: what is the caller told? `verifyEffects` in
+`kait-test` (experimental) stops your service at each commit of its database, starts it again, and fails when a caller is
+then told something else than without a stop. The service keeps its framework and its code. Kait is only in the test.
+
+> Not yet on Maven Central: `0.3.0-alpha.1` does not include `verifyEffects`, the next release publishes it. Until then run
+> the test in a clone of this repository, where the service is repaired: `./gradlew :examples:doc-snippets:test --tests "*readme.service.BookingDeskTest"`.
+
+This service, `src/main/kotlin/BookingDesk.kt`, cancels a booking. It stands in for yours:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/service/deleted/BookingDesk.kt -->
+```kotlin
+import javax.sql.DataSource
+
+class BookingDesk(private val database: DataSource) {
+    fun cancel(id: String): String = database.connection.use { connection ->
+        val statement = connection.prepareStatement("DELETE FROM bookings WHERE id = ?")
+        statement.setString(1, id)
+        if (statement.executeUpdate() == 1) "Booking $id is cancelled." else "There is no booking $id."
+    }
+}
+```
+
+The test, `src/test/kotlin/BookingDeskTest.kt`, builds the service around a database that the search can stop:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/readme/service/BookingDeskTest.kt -->
+```kotlin
+@file:OptIn(ExperimentalKaitApi::class)
+
+import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.test.verifyEffects
+import kotlinx.coroutines.test.runTest
+import org.sqlite.SQLiteDataSource
+import java.io.File
+import kotlin.test.Test
+
+class BookingDeskTest {
+    @Test
+    fun `a guest who cancels is told so wherever the service stops`() = runTest {
+        verifyEffects(app = { BookingDesk(stopping(kept { newDatabase() })) }) {
+            call("cancel") { it.cancel("b1") }
+        }
+    }
+
+    private fun newDatabase() = SQLiteDataSource().apply {
+        url = "jdbc:sqlite:${File.createTempFile("desk", ".db")}"
+        connection.use { connection ->
+            connection.createStatement().executeUpdate("CREATE TABLE bookings (id TEXT PRIMARY KEY, status TEXT)")
+            connection.createStatement().executeUpdate("INSERT INTO bookings VALUES ('b1', 'booked')")
+        }
+    }
+}
+```
+
+<details><summary>The whole <code>build.gradle.kts</code></summary>
+
+<!-- illustrative: Gradle build file; the version is the release on Maven Central. -->
+```kotlin
+plugins { kotlin("jvm") version "2.5.0" }
+repositories { mavenCentral() }
+dependencies {
+    testImplementation("io.github.ryvn-dev:kait-test:0.3.0-alpha.1")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0")
+    testImplementation("org.xerial:sqlite-jdbc:3.55.0.0")
+    testImplementation(kotlin("test"))
+}
+tasks.test {
+    useJUnitPlatform()
+    testLogging.showStandardStreams = true
+    testLogging.setExceptionFormat("full")
+}
+```
+
+</details>
+
+`settings.gradle.kts` needs one line: `rootProject.name = "booking-desk"`. Run `gradle test`. The test fails, and tells the story:
+
+```text
+  1. The caller calls "cancel".
+  2. The database carries out commit#1 (DELETE FROM bookings).
+  3. The process stops right after commit#1 [stop-after@commit#1].
+  4. A new process starts.
+  5. The caller calls "cancel" again.
+  6. The database carries out commit#2 (DELETE FROM bookings: 0 rows).
+  7. "cancel" returns "There is no booking b1.".
+```
+
+The booking was cancelled, and the guest hears that there never was one. Repair the service, not the test: keep the row.
+Replace the statement with `UPDATE bookings SET status = 'cancelled' WHERE id = ?`, and the test passes. It prints what it
+played and what it did not. The [quickstart](docs/quickstart.md#test-the-service-you-already-have) goes on from here: keep the
+story as a file that every later run plays first.
+
+For a service on [Quarkus or Spring Boot](docs/guide/quarkus-spring-boot.md), one on
+[LangChain4j](docs/guide/langchain4j.md), a [payment or a mail](docs/guide/verify.md#a-write-that-leaves-the-database) and a
+test [in Java](docs/guide/verify.md#from-java), see the guides.
+
+## What to read next
+
+- [Quickstart](docs/quickstart.md): the test above and both programs below step by step, what to do when one stops with an error, a
+  first tool that reads, a streamed answer, and a test of a tool call
+- [Use Kait with a coding agent](docs/guide/coding-agents.md): give it the documentation to read
+- [Recipes](docs/README.md#recipes): one task and one whole program each, such as a chat endpoint or an approval
+- [Guides](docs/README.md#guides): tools, structured output, memory, streaming, models, Ktor, testing, production
+- [Errors](docs/errors.md): every `KAIT-E` code and what to do about it
+- [Modules and requirements](docs/modules.md): what each artifact holds, and [one version for all of them](docs/modules.md#one-version-for-all-modules)
+- [Why Kait, and when not to use it](docs/guide/why.md): the design, the status and the roadmap
+- [Guarantees](docs/guarantees.md), [limitations](docs/limitations.md) and the [threat model](docs/threat-model.md)
+- [Examples](examples/README.md): small apps that build in this repository
+- [All documentation](docs/README.md)
+- The same documentation as a site: <https://ryvn-dev.github.io/kait/>
+
+## Build an agent
+
 Kait is a Kotlin library for building AI agents. You write a function, a few data classes and your tools. Kait runs the
 conversation with the model: it offers your tools, checks the arguments, runs your code, and tells you what happened,
 even when a write may or may not have gone through.
 
-The documentation is at <https://ryvn-dev.github.io/kait/>.
-
-## Run it without a key
+### Run it without a key
 
 This example needs no account and no API key: a scripted model stands in for the real one. The agent has one tool, which
 pays a payout, and the test looks for a way to pay twice. You need JDK 17 or newer and Gradle.
@@ -109,7 +229,7 @@ Now make the mistake it looks for. In the tool, replace the `idempotencyKey` lin
 twice: the model has its answer and asks once more, and then `The write with key "p1:1:0" takes effect.`
 [Search for a history that writes twice](docs/guide/verify.md) has the test for an application of your own.
 
-## Run it with a real model
+### Run it with a real model
 
 In the same project, create `src/main/kotlin/Main.kt`:
 
@@ -133,20 +253,6 @@ Then set your OpenAI key and run the program. It prints one answer from the mode
 export OPENAI_API_KEY=sk-...
 gradle run
 ```
-
-## What to read next
-
-- [Quickstart](docs/quickstart.md): both programs step by step, what to do when one stops with an error, a first tool
-  that reads, a streamed answer, and a test of a tool call
-- [Use Kait with a coding agent](docs/guide/coding-agents.md): give it the documentation to read
-- [Recipes](docs/README.md#recipes): one task and one whole program each, such as a chat endpoint or an approval
-- [Guides](docs/README.md#guides): tools, structured output, memory, streaming, models, Ktor, testing, production
-- [Errors](docs/errors.md): every `KAIT-E` code and what to do about it
-- [Modules and requirements](docs/modules.md): what each artifact holds, and [one version for all of them](docs/modules.md#one-version-for-all-modules)
-- [Why Kait, and when not to use it](docs/guide/why.md): the design, the status and the roadmap
-- [Guarantees](docs/guarantees.md), [limitations](docs/limitations.md) and the [threat model](docs/threat-model.md)
-- [Examples](examples/README.md): small apps that build in this repository
-- [All documentation](docs/README.md)
 
 ## Contributing
 
