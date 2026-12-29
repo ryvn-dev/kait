@@ -40,9 +40,10 @@ Two contracts run in both `kait-core` and `kait-store-jdbc`: the run lease contr
 tests), and the run record contract, `gradle/run-records-contract` (130 tests: 18 on the store, 47 on the agent's own
 events, 8 on what a store keeps beside a step's payload, 36 on what a run stores, call by call and byte for byte, 14 on
 writes and steps without an agent, and 7 on a write whose outcome is unknown). The correctness report tool,
-`gradle/correctness-report`, has 52 tests of its own, 18 of them on the documentation checks and 16 on the API text. The
+`gradle/correctness-report`, has 59 tests of its own, 18 of them on the documentation checks, 16 on the API text and 7 on
+the registry of told sentences. The
 store contracts in `kait-test/src/main` hold 90, `gradle/release-guard` 16, `gradle/released-version` 5 and
-`preflight/maven-consumer/src/contract` 1. The whole tree outside `proofs/` holds 4676 `@Test` annotations.
+`preflight/maven-consumer/src/contract` 1. The whole tree outside `proofs/` holds 4683 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
