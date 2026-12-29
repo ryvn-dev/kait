@@ -30,15 +30,15 @@ import kotlin.time.Duration
  * callers do, in order, and what the application does when it comes up; see [WriteScenario].
  *
  * A service that keeps nothing in a store of Kait has its own search, [verifyEffects]. An application with both an agent and
- * a database of its own is given `stopping(kept { newDatabase() })` as that database here, and stops before and after each
- * commit it makes there too. See [CrashTest.Process.stopping].
+ * a database of its own is given `stopping(kept { newDatabase() })` as that database here: it stops before and after each
+ * commit it makes there too, and loses its connection at each. See [CrashTest.Process.stopping].
  *
  * **What it tries.** First the scenario without a fault, which must succeed. Then every history with one fault: the
  * process stops before or after each stored change and starts again; the store is lost; an outside call loses its answer,
  * never arrives, takes effect after the caller was told it failed, or is never answered; the process stops during an
  * outside call; a question to the outside system fails; a commit in the application's own database
- * ([CountingSystem.database]) fails, or loses its answer, or the process stops before or after it; the process stops before
- * or after any commit through [CrashTest.Process.stopping], or after a call was answered; the clock passes a lease,
+ * ([CountingSystem.database]) fails, or loses its answer, or the process stops before or after it; the same at any commit
+ * through [CrashTest.Process.stopping], and the process stops after a call was answered; the clock passes a lease,
  * an approval's expiry or [keyLifetime]; a caller repeats an answered call; a [FakeModel] asks once more for a write whose
  * result it just got, and then goes on with its script. Then histories with two of these. After the last call time passes, up
  * to eight days: `recover` runs and callers who got an exception try again.
@@ -56,7 +56,8 @@ import kotlin.time.Duration
  * - a call ends although the outside system never answers;
  * - with [CrashTest.Process.stopping], the first answer of a call is the one it gives without a stop, or one that
  *   [WriteScenario.sameAnswer] accepts, when stops are all that went wrong. A call that is still refused after the eight days
- *   breaks this too.
+ *   breaks this too. The same holds after a connection broke at such a commit, but for a call whose commit did not arrive:
+ *   it may say so, and the answers after that are not compared.
  *
  * **What it says.** It throws AssertionError with each broken rule, what to do, and its shortest history as numbered steps.
  * The first line of the message has the first rule, whether it is one of Kait or yours, and the replay.

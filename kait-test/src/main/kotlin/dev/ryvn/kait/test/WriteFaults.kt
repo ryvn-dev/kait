@@ -14,8 +14,8 @@ internal enum class FaultKind(val id: String, val says: String, val ofEffects: S
         "stop-after-answer", "the process stops after a call was answered, before the next one", "the process stops after a call was answered, before the next one",
     ),
     StoreDown("store-down", "the store takes no change from here until the call ends"),
-    Lost("lost", "an outside call takes effect and its answer is lost", "a wrapped call takes effect and its answer is lost"),
-    Unsent("unsent", "an outside call fails and never arrives"),
+    Lost("lost", "an outside call or a commit takes effect and its answer is lost", "a commit or a wrapped call takes effect and its answer is lost"),
+    Unsent("unsent", "an outside call or a commit fails and never arrives", "a commit fails and never arrives"),
     Late("late", "an outside call fails for the caller and takes effect later"),
     Hang("hang", "an outside call is never answered and takes effect later"),
     StopInFlight("stop-in-flight", "the process stops during an outside call, which takes effect later"),
@@ -32,7 +32,13 @@ internal enum class FaultKind(val id: String, val says: String, val ofEffects: S
 internal data class PlannedFault(val kind: FaultKind, val event: String, val nth: Int) {
     override fun toString(): String = "${kind.id}@$event#$nth"
 
+    /** Whether the connection to the application's database breaks at a commit, and the process goes on. */
+    val breaksCommit: Boolean get() = event == COMMIT && (kind == FaultKind.Lost || kind == FaultKind.Unsent)
+
     companion object {
+        /** The event of a commit in the application's own database. */
+        const val COMMIT = "commit"
+
         private val form = Regex("([a-z-]+)@([^@#+,]+)#([1-9][0-9]{0,5})")
 
         /** The faults of a history as the report of [entry] prints it; throws IllegalArgumentException for any other text. */
@@ -43,11 +49,13 @@ internal data class PlannedFault(val kind: FaultKind, val event: String, val nth
                 "$entry cannot replay \"$history\": \"$part\" is no fault. Copy the text after `replay` from the report, such as " +
                     if (entry == VERIFY_EFFECTS) "\"lost@act#1\" or \"stop-after@commit#1 + stop-after@commit#2\"." else "\"late@act#1\" or \"stop-after@StepStart#1 + again@approve#1\"."
             }
-            require(entry != VERIFY_EFFECTS || kind.ofEffects != null) {
-                "$entry cannot replay \"$history\": it does not play ${kind.id}. It plays " +
-                    "${FaultKind.entries.filter { it.ofEffects != null }.joinToString { it.id }}; $VERIFY_WRITES plays the rest."
+            val event = found.groupValues[2]
+            require(entry != VERIFY_EFFECTS || kind.ofEffects != null && (kind != FaultKind.Unsent || event == COMMIT)) {
+                "$entry cannot replay \"$history\": it does not play ${kind.id}${if (kind == FaultKind.Unsent) " at $event" else ""}. It plays " +
+                    FaultKind.entries.filter { it.ofEffects != null && it != FaultKind.Unsent }.joinToString { it.id } +
+                    ", and ${FaultKind.Unsent.id} at a commit; $VERIFY_WRITES plays the rest."
             }
-            PlannedFault(kind, found.groupValues[2], found.groupValues[3].toInt())
+            PlannedFault(kind, event, found.groupValues[3].toInt())
         }
     }
 }
@@ -129,6 +137,8 @@ internal class HistoryResult(
     val misuseCause: Throwable? = null,
     /** The longest time that a call waited for a process that had stopped on another thread, when it could not be ended. */
     val waitedInVain: WaitInVain? = null,
+    /** Whether a call answered as usual although a commit of it had not arrived, and nothing made that change later. */
+    val hidFailedCommit: Boolean = false,
 ) {
     /** [said] is what the report prints and [text] the same without quotes; [paused] when a run that the call worked on waited for a person. */
     class Answer(val said: String, val text: String, val writesEnded: Boolean, val paused: Boolean)

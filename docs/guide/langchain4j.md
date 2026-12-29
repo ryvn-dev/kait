@@ -113,9 +113,24 @@ public String cancel(@P(name = "booking", value = "The id of the booking.") Stri
         return cancel.executeUpdate() == 1
             ? "Booking " + booking + " is cancelled."
             : "There is no booking " + booking + ".";
+    } catch (SQLException failure) {
+        if (isCancelled(booking)) return "Booking " + booking + " is cancelled.";
+        throw failure;
+    }
+}
+
+private boolean isCancelled(String booking) throws SQLException {
+    try (var connection = database.getConnection();
+         var look = connection.prepareStatement("SELECT 1 FROM bookings WHERE id = ? AND status = 'cancelled'")) {
+        look.setString(1, booking);
+        return look.executeQuery().next();
     }
 }
 ```
+
+The `catch` is for a commit that fails: the database may have carried it out before the connection broke, and the driver does not
+say which. LangChain4j gives the model the message of the exception, so without the second look the guest is told that it failed,
+although the booking is cancelled. The search finds that as `lost@commit#1`: [a commit that fails](verify.md#a-commit-that-fails).
 
 **Delete the row and record it.** When the row has to go, store a record of the cancellation by the same commit. The row is in
 your own database, so this takes a transaction step. `RecordedWrites` is for a write to another system, such as a payment: around
@@ -141,7 +156,7 @@ private static String delete(Connection connection, String booking) throws SQLEx
 }
 ```
 
-Kait opens the transaction, hands you its connection and commits. A `ToolException` takes everything back and leaves no record, so
+Kait opens the transaction, hands you its connection and commits. When the commit fails it reads its record again before it says so. A `ToolException` takes everything back and leaves no record, so
 the id can be cancelled once there is such a booking. The model is told "This was not done: There is no booking b1.".
 
 The store is opened once, when the service starts. The test gives it the clock of the search. In production leave out the last
@@ -155,7 +170,7 @@ store.createSchemaBlocking();
 
 | | Keep the row | Record it |
 |---|---|---|
-| Lines of the tool, 10 before | 10 | 12 |
+| Lines of the tool, 10 before | 20 | 12 |
 | Kait in the service | no | `kait-store-jdbc` |
 | The database | one more column | the tables of the store, made by `createSchemaBlocking()` at start-up |
 | What it asks of you later | every other query has to leave cancelled bookings out | keep the records as long as the same request can come again; an id that is booked again needs another run id |

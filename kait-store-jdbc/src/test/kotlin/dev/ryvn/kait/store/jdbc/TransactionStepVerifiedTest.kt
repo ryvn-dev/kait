@@ -21,6 +21,7 @@ import dev.ryvn.kait.test.CrashTest
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import dev.ryvn.kait.test.WriteScenario
+import dev.ryvn.kait.test.verifyEffects
 import dev.ryvn.kait.test.verifyWrites
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
@@ -89,6 +90,39 @@ abstract class TransactionStepVerifiedTest : TransactionStepFixture() {
             call("the same request again") { it.debit("r1") }
             invariant("the change is there one time") { assertEquals(1, changes("r1")) }
         }
+    }
+
+    /** The step looks for its record in the same call when its commit fails. In a transaction of the caller the next request does. */
+    @TestFactory
+    fun aCommitWhoseAnswerIsLostIsLookedUp(): List<DynamicTest> = eachForm { form ->
+        for (history in listOf("lost@commit#1", "unsent@commit#1")) {
+            assertEquals(if (form == Form.KaitCommits) 1 else 2, asked(form, history), history)
+        }
+    }
+
+    /** A repeat only reads the record, so a commit of it that fails has nothing to lose, and the record is read again. */
+    @Test
+    fun aRepeatWhoseCommitFailsReadsTheRecordAgain() = runBlocking {
+        for (fault in listOf("lost", "unsent")) {
+            assertEquals(2, asked(Form.KaitCommits, "stop-after@commit#1 + $fault@commit#2"), "$fault: the one that was stopped, and its repeat")
+        }
+    }
+
+    /** How often the caller of a desk on the step asks in [history] until it is answered. */
+    private suspend fun asked(form: Form, history: String): Int {
+        var asked = 0
+        verifyEffects(
+            app = {
+                val own = stopping(kept { asked = 0; dropTables(); createTables(); newDataSource() }, rows)
+                Desk(form, JdbcExecutionStore(own, database.dialect, database.prefix, clock), own)
+            },
+            replay = listOf(history),
+            budget = 0,
+        ) {
+            call("debit") { asked++; it.debit("r1") }
+            invariant("the change is there one time") { assertEquals(1, changes("r1")) }
+        }
+        return asked
     }
 
     /** The same service without a record finds nothing to look at when the answer to its commit is lost. */

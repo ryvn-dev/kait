@@ -200,6 +200,10 @@ private class TransactionStepCall<T>(
     /** True once everything is written and only the commit is left. */
     private var written = false
 
+    /** True once the answer is read from the record of an earlier call, and the commit has nothing of this one. */
+    private var onlyRead = false
+    private var readAgain = false
+
     /** The failure that broke the connection during a commit, which may have been carried out. */
     private var lostCommit: SQLException? = null
 
@@ -227,6 +231,7 @@ private class TransactionStepCall<T>(
                     )
                     // Its locks end with it, so the next try waits for that commit and then sees whether it was carried out.
                     written && isConnectionLoss(failure) -> lostCommit = failure
+                    onlyRead && !readAgain && isConnectionLoss(failure) -> readAgain = true
                     store.transactions.isContention(failure) -> store.contention(runId, null, failure)
                     isMissingTable(failure, store.dialect) -> throw store.noTablesThere(failure)
                     // The commit was refused, by a constraint that is checked last say.
@@ -240,13 +245,14 @@ private class TransactionStepCall<T>(
     /** The step on [connection], in a transaction that something else ends. */
     fun on(connection: Connection): WriteOutcome<T> {
         written = false
+        onlyRead = false
         val run = store.LockedRun(connection, runId)
         val last = run.stored?.let { stored ->
             otherWork(stored)?.let { return refused(it) }
             stored.steps.maxByOrNull { it.step.version }
         }
         when (last) {
-            is StepRecord.Completed -> return WriteOutcome.Done(answerOf(last), repeated = lostCommit == null)
+            is StepRecord.Completed -> return WriteOutcome.Done(answerOf(last), repeated = lostCommit == null).also { onlyRead = true }
             is StepRecord.Started -> return unknown(last.step, if (run.heldUntil == null) UnknownWhy.NoCheck else UnknownWhy.StillRunning, last, run)
             is StepRecord.Failed, null -> Unit
         }

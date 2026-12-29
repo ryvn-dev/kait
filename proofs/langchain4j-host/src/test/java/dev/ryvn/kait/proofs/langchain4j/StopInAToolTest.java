@@ -28,6 +28,7 @@ class StopInAToolTest {
                 return answer;
             })
             .run(); // passes: nobody was told what the stopped desk said
-        assertEquals(Set.of("Booking b1 is cancelled.", "The process stopped before", "The process stopped after"), returned);
+        var notCancelled = "The connection to the database broke during the commit."; // true: that commit never arrived
+        assertEquals(Set.of("Booking b1 is cancelled.", "The process stopped before", "The process stopped after", notCancelled), returned);
     }
 }

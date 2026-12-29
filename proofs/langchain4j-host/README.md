@@ -9,7 +9,7 @@ Answer: yes. The guide page [Search a service on LangChain4j](../../docs/guide/l
 
 | File | What |
 | --- | --- |
-| `BookingDesk`, `BookingTools` | The service. No line of Kait. The tool is as repaired: a cancelled booking keeps its row. |
+| `BookingDesk`, `BookingTools` | The service. No line of Kait. The tool is as repaired: a cancelled booking keeps its row, and the tool looks at it when a commit fails. |
 | `RecordedBookingTools` | The other repair: the row is deleted and recorded in one transaction, with `kait-store-jdbc`. |
 | `BookingDeskTest` | The search, and the folder it keeps its history in. |
 | `DeletedBookingTest` | The tool as it was first written: what the search reports, and that the kept history fails when it comes back. |

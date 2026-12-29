@@ -36,8 +36,21 @@ class BookingDeskTest {
 }
 // endregion
 
-/** The desk whose second answer is another one and as true. */
+/** The desk whose second answer is another one and as true, and the two that catch what the database throws. */
 class FrankDeskTest {
+    @Test
+    fun `a desk that takes an exception for a no is found and one that reads the row again passes`() = runTest {
+        val report = assertFailsWith<AssertionError> {
+            verifyEffects(app = { BlamingDesk(stopping(kept { newDatabase() })) }) { call("cancel") { it.cancel("b1") } }
+        }.message.orEmpty()
+        assertContains(
+            report,
+            "Found: The answer to commit#1 (UPDATE bookings) was lost. After that \"cancel\" was told \"That did not work. b1 is not cancelled.\". " +
+                "Without a fault it is told \"cancelled\".",
+        )
+        verifyEffects(app = { LookingDesk(stopping(kept { newDatabase() })) }) { call("cancel") { it.cancel("b1") } }
+    }
+
     @Test
     fun `another answer is a finding until the test says that it is as true`() = runTest {
         val report = assertFailsWith<AssertionError> {

@@ -506,13 +506,17 @@ next process finds no transaction of the last one on its thread. A framework tha
 makes a text for a model of it changes nothing: the search knows that it stopped the process, and nobody is told what the
 stopped process says.
 
-**What it finds.** The first answer of a call has to be the one it gives without a stop. Three faults it shows:
+It also breaks the connection at each commit while the process goes on, once after the database has carried the commit out
+and once before the commit arrives. See [a commit that fails](#a-commit-that-fails).
 
-| The service | Stopped | The caller is told |
+**What it finds.** The first answer of a call has to be the one it gives without a fault. Four faults it shows:
+
+| The service | The history | The caller is told |
 |---|---|---|
 | deletes the booking and then answers | `stop-after@commit#1` | "there is no booking b1", although it was cancelled |
 | commits the status "cancelling" before the work, and takes it back in a `catch` | `stop-after@commit#1` | "is already being cancelled", for ever |
 | keeps in memory which bookings are cancelled | `stop-after-answer@cancel#1` | first "cancelled", then "booked" |
+| says in a `catch` that it did not work | `lost@commit#1` | "b1 is not cancelled", although it is |
 
 The report for the first of them:
 
@@ -562,9 +566,10 @@ the stop. The first line of a pass says so, and what was not played:
 
 ```text
 verifyEffects, effects only: no record of the service was read. Stopped before and after each commit (1), and after each
-answer (2), then started again; callers without an answer asked again. Not played: a commit through stopping(...) that
-fails or whose answer is lost; a write outside the database, which actBlocking(...) would wrap; a caller who has an
-answer and asks again; two callers at once. Not rebuilt by app { }: static fields, files, threads and other systems.
+answer (2), then started again; callers without an answer asked again. Lost the answer of each commit (1), and each
+commit (1) before it arrived. Not played: a commit that the database refuses; a write outside the database, which
+actBlocking(...) would wrap; a caller who has an answer and asks again; two callers at once. Not rebuilt by app { }:
+static fields, files, threads and other systems.
 ```
 
 An answer that is another one in each run, such as one with a time in it, is not compared, and that line names the call.
@@ -583,12 +588,67 @@ verifyEffects(app = { FrankDesk(stopping(kept { newDatabase() })) }) {
 }
 ```
 
-It gets the answer without a stop and the one after it, when they are not equal. Name the answer you accept: `{ _, _ -> true }`
+It gets the answer without a fault and the one after it, when they are not equal. Name the answer you accept: `{ _, _ -> true }`
 also accepts "there is no booking b1". A call that is refused to the end, and a write made twice, stay findings. A pass says
 which calls got another answer that you accepted.
 
 `verifyWrites` takes `stopping(...)` in its app block too, for an application with an agent on a store of Kait and a
 database of its own.
+
+### A commit that fails
+
+When a link drops or a database fails over during a commit, the driver throws, and the service cannot tell from that
+whether the commit was carried out. The search plays both, and the process goes on:
+
+| The history | The database | The service |
+|---|---|---|
+| `lost@commit#1` | has carried the commit out | gets an `SQLException` with the state `08006` from the commit |
+| `unsent@commit#1` | never got it, and rolls it back | gets the same exception |
+
+The connection is of no use after it, also for a rollback, and a new one works. This is how the driver of PostgreSQL
+behaves. A commit that changed no row has nothing to lose, so it only fails to arrive.
+
+The usual mistake is a `catch` that takes the exception for a "no". It tells the guest that nothing happened, or pays back
+what was paid, and the guest asks for it a second time:
+
+```text
+Found: The answer to commit#1 (UPDATE bookings) was lost. After that "cancel" was told "That did not work. b1 is not
+cancelled.". Without a fault it is told "cancelled".
+What to do: A commit that fails may have been carried out all the same, and the driver does not say which. Read your
+own row, or the mark that the work was done, again on a new connection before anyone is told that it failed, and before
+anything is taken back or made again.
+```
+
+Read the row again, then answer from it:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/verify/LookingDesk.kt#desk -->
+```kotlin
+class LookingDesk(private val database: DataSource) {
+    private val desk = BookingDesk(database)
+
+    fun cancel(id: String): String = try {
+        desk.cancel(id)
+    } catch (failure: SQLException) {
+        // The commit may have gone through all the same: the row knows.
+        if (desk.status(id) == "cancelled") "cancelled" else throw failure
+    }
+}
+```
+
+`transactionStep` of `kait-store-jdbc` does this for you: it reads its record again before it says that a step failed.
+
+Without the `catch` the exception reaches the caller, who asks again and gets the usual answer. A framework that hands the
+message of an exception to a model, as LangChain4j does by default, makes an answer of it. Look at the row inside the tool there.
+
+- **What a caller may be told.** After a lost answer: the usual answer, or an exception when the next try gets the usual
+  answer. After a commit that did not arrive the call may say that it failed, because it did, and the answers that follow
+  are not compared. A service that hides this failure is found by a later call that reads the change. Without such a call
+  the pass says how many histories hid one. When the connection breaks twice in one call, nobody could look, and the answer
+  is not compared either.
+- **An honest "I do not know"** is reported too, as the search cannot read it. When it says no more than that, accept it
+  with `sameAnswer`.
+- **There is no switch for these two.** A driver of a database in the same process may never lose an answer, and the one you
+  use in production can.
 
 ### A write that leaves the database
 
@@ -775,6 +835,7 @@ faults, then those with two, up to `budget` histories in all:
 |---|---|
 | `stop-before`, `stop-after` | the process stops just before or right after a change is stored; a new one starts, runs `recover`, and the caller asks again |
 | `stop-before`, `stop-after` at `commit` | the same at each commit through [`stopping`](#stop-a-service-at-each-commit) |
+| `lost`, `unsent` at `commit` | the connection breaks at that commit, which is stored or never arrives, and [the process goes on](#a-commit-that-fails) |
 | `stop-before`, `stop-after` at `act` | the same at each call in [`act(key) { }` or `actBlocking(key) { }`](#a-write-that-leaves-the-database) |
 | `stop-after-answer` | the process stops after a call was answered, and starts again before the next; only with `stopping` or in `verifyEffects` |
 | `store-down` | the store takes no change from here until the call ends |
@@ -788,8 +849,9 @@ faults, then those with two, up to `budget` histories in all:
 | `again`, `again-later` | a caller repeats an answered call, at once or a day later |
 | `asked-again` | the model asks once more for a write whose result it just got, with the same arguments |
 
-`verifyEffects` plays `stop-before`, `stop-after`, `stop-after-answer` and `lost`, and none of the others. A call in
-`act(key) { }` or `actBlocking(key) { }` gets the same ones in `verifyWrites` too; `act(key, answer)` gets them all.
+`verifyEffects` plays `stop-before`, `stop-after`, `stop-after-answer`, `lost`, and `unsent` at a commit, and none of the
+others. A call in `act(key) { }` or `actBlocking(key) { }` gets the stops and `lost` in `verifyWrites` too;
+`act(key, answer)` gets them all.
 
 After the last call up to eight days pass, in steps. In each step `recover` runs, and callers who got an exception ask
 again.
@@ -850,8 +912,10 @@ like the others. When that person decides after `keyLifetime`, the outside syste
 - With [`stopping`](#stop-a-service-at-each-commit), a stop changes nothing that a caller is told: the first answer of each
   call is the one it gives without a stop. A call that is still refused after the eight days breaks this too. The rule
   holds in histories where stops at commits and after answers are all that went wrong.
-- In `verifyEffects`, a call that is refused to the end after an answer was lost took no effect. Of the rules above it checks
-  the first two and the one about a stop; the others read the record of a write.
+- With `stopping`, [a commit that reports a failure](#a-commit-that-fails) misleads no caller. This is the same rule for
+  histories in which the connection broke at a commit.
+- In `verifyEffects`, a call that is refused to the end after a wrapped call lost its answer took no effect. Of the rules
+  above it checks the first two and the two about a stop and a failed commit; the others read the record of a write.
 - Your own rules hold: `invariant("at most one payout is made") { ... }`, checked at the end of every history. Put the
   numbers into the check's message, `assertTrue(paid <= 100, "$paid was paid")`. The report prints it, with the write
   that broke the rule. A limit that the application checks for each call needs such a rule, with a model scripted to
@@ -875,10 +939,12 @@ wrong.
 - It puts no faults into other systems. Faults come at the store, at `system`, and at the commits of a database that the
   application got from `system.database(...)` or `stopping(...)`. What else survives a stop is made in `createStore`, which
   is called once for each history, and never fails.
-- Through `stopping(...)` no commit fails and none loses its answer; `system.database(...)` plays both for commits that add
-  a counted row. A batch in auto-commit mode counts as one commit, and a driver can commit parts of it. A `SELECT` that
-  calls a function which writes is taken for a read. A commit on the driver's own connection, got with `unwrap`, is not
-  seen, and neither is a second database that was not wrapped.
+- Through `stopping(...)` a connection breaks only at a commit, and a new one works at once: no statement before it fails, no
+  database stays away, and none refuses a commit because of a conflict or a constraint. `system.database(...)` plays its
+  faults only at commits that add a counted row.
+- A batch in auto-commit mode counts as one commit, and a driver can commit parts of it. A `SELECT` that calls a function
+  which writes is taken for a read. A commit on the driver's own connection, got with `unwrap`, is not seen, and neither is
+  a second database that was not wrapped.
 - `verifyEffects` sees a write that leaves the database only where it is wrapped. What stopped code still does to an object
   of `kept { }` that is no database, such as a list in memory, is not held back.
 - It does not test the real outside system. `system` does what this page says. Whether the real one looks up a key as
