@@ -861,6 +861,26 @@ when you call it
   from how many tools on a search helps, is not measured. The default
   matcher compares words and knows no synonyms
   ([Many tools](guide/tool-search.md)).
+- `kait-tools-files` has no tool that deletes, moves or renames a file.
+- One `file_edit` call makes one change in one file; there is no edit of several places or files that takes effect as a whole.
+- `file_edit` and `file_write` take no hash or version of the file as the model read it: a file changed since then is edited
+  when the old text is still there once.
+- `fileTools` has no list of names that are never written, such as `.git`, `.env` or key files; your `allowWrite` decides.
+- `fileTools` keeps no log of its changes beside the run record.
+- The files that `codeTools` hands to a program and gets back are not joined to the folder of `fileTools`.
+- `fileTools` takes no approval: `allowWrite` may ask a person itself, but a turn does not pause for a file write.
+- `file_read` shows a line up to `maxLineCharacters` and has no way to read the rest of a longer one.
+- `fileTools` checks the links on a path before it opens the file. Another program that puts a link there in between can
+  lead the call out of the folder.
+- Two processes that write one file at the same moment through `fileTools`, or `fileTools` and another program, can lose
+  one of the changes. Within one process the calls wait for each other.
+- An edit asked again is recognised by the text in the file. When something else changed those lines in between, it may be
+  made again.
+- A list, a read and a search end at their timeout. A write waits for a disk that does not answer.
+- A regular expression that reads no text, such as a deep repeat of an empty group, ends the call at the timeout but can use
+  a processor for longer.
+- A file that `fileTools` replaced keeps its permissions, not its owner, its hard links or its extended attributes.
+- A write is not known to survive a loss of power.
 
 ## OpenAI-compatible endpoints
 

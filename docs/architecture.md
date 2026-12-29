@@ -34,6 +34,7 @@ flowchart TD
     kait_strategies["kait-strategies<br/>experimental"]
     kait_test["kait-test"]
     kait_tools_code["kait-tools-code<br/>experimental"]
+    kait_tools_files["kait-tools-files<br/>experimental"]
     kait_tools_sheets["kait-tools-sheets<br/>experimental"]
     kait_tools_sql["kait-tools-sql<br/>experimental"]
     kait --> kait_core
@@ -52,6 +53,7 @@ flowchart TD
     kait_strategies --> kait_api
     kait_test --> kait_api
     kait_tools_code --> kait_api
+    kait_tools_files --> kait_api
     kait_tools_sheets --> kait_api
     kait_tools_sql --> kait_api
 ```
@@ -70,6 +72,7 @@ flowchart TD
 - `kait-mcp` imports tools from MCP servers and offers yours to MCP clients.
 - `kait-tools-sql` lets the model read a SQLite database.
 - `kait-tools-sheets` lets the model read an uploaded workbook or CSV file, and imports it into SQLite.
+- `kait-tools-files` lets the model read the text files of one folder, and write there when your check allows it.
 - `kait-tools-code` runs the model's Python programs in Docker containers.
 - `kait-rag` searches your documents.
 - `kait-rag-langchain4j` keeps the index of `kait-rag` in a LangChain4j embedding store.

@@ -17,6 +17,9 @@ It does not defend against:
 - A store, a clock or an application that tells it something false.
 - What your tools reveal. The model reads every tool result, and what it read can go into its answer or into any other
   tool you gave it.
+- What a model writes into a file that something else runs or obeys: a build script, a configuration, a page of
+  instructions for another agent. `fileTools` writes only what your `allowWrite` allows, and the check sees the path and
+  the text, so name the paths that may be written.
 - A wrong or harmful answer in text. Guardrails are yours to add.
 - The network, the operating system and the dependencies under it.
 
@@ -69,6 +72,8 @@ Kait does not check these. The right column is what can happen where one of them
 |---|---|
 | The principal and tenant your application passes | One person reads another's history, resumes their turn or decides their approval |
 | Your `allow` check | A write runs that should not have. Kait enforces the answer, not its correctness |
+| The folder your application gives `fileTools` | The model reads files it should not. Kait keeps it inside the folder, not away from a file in it |
+| Every other program that can write in that folder | A link that it puts there while a call runs can lead the call out of the folder |
 | Your choice of `readTool` or `writeTool` | A write declared as a read runs with no required check, no idempotency key and no unknown outcome |
 | The store's compare-and-set | Two processes both start one call, or a stale save replaces a newer one |
 | The store's clock | An approval lives longer than you set, or a lease ends while its owner still runs. On SQLite the clock is the host's |

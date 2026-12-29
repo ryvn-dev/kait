@@ -21,6 +21,7 @@ for the experimental parts.
 | `kait-store-jdbc` | Experimental JDBC stores (SQLite, PostgreSQL) for conversations and for turns that pause for a person, so a paused turn resumes after a restart. | experimental, [more](#kait-store-jdbc) |
 | `kait-strategies` | Strategies that keep their position in the execution store. | experimental, [more](#kait-strategies) |
 | `kait-tools-code` | Code tool: the model writes a Python program, and it runs in a new Docker container with no network and fixed limits. | experimental, [more](#kait-tools-code) |
+| `kait-tools-files` | File tools: the model lists, reads and searches the text files of one folder you pick, and writes there only when you pass a check. | experimental, [more](#kait-tools-files) |
 | `kait-tools-sheets` | Tools over a workbook or CSV file a user uploaded | experimental, [more](#kait-tools-sheets) |
 | `kait-tools-sql` | SQL tools for SQLite files only: the model lists the tables, describes them and runs a SELECT. | experimental, [more](#kait-tools-sql) |
 | `kait-test` | `FakeModel` for offline tests; `ExecutionStoreContract` (opt-in) for authors of an execution store |  |
@@ -95,6 +96,12 @@ and needs no extra module ([Run a plan](guide/run-a-plan.md)).
 
 Files go in and come back. Needs a Docker daemon. The kernel is shared, so read what it does not isolate. Experimental. On
 Maven Central from 0.3.0-alpha.1, not in the default `kait` artifact ([code tools](guide/code-tools.md)).
+
+### `kait-tools-files`
+
+Your application picks the folder on every call, and the model can read every file in it. It writes only with `allowWrite`.
+It is no sandbox against other programs that work in the same folder. Experimental. On Maven Central from the release after
+0.3.0-alpha.1, not in the default `kait` artifact ([file tools](guide/file-tools.md)).
 
 ### `kait-tools-sheets`
 
