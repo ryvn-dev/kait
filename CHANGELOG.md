@@ -178,6 +178,23 @@ In tests:
 - A test that leaves a write open and then asks for it again under the
   same key in the same store has to settle the first write, or use a
   store of its own for each case.
+- A test with `stopping(...)` from an earlier build of this version can
+  now fail with "cannot search". `stopping(...)` is new in this version,
+  so a test from 0.3.0-alpha.1 is not affected. The report has the two
+  commits side by side:
+
+  ```text
+  verifyEffects cannot search: commit#1 did not do the same in two runs
+  without a fault, so a run with a stop has nothing to be compared with.
+  The first commit that differs:
+    first run:   commit#1 (DELETE FROM bookings: 1 row)
+    second run:  commit#1 (DELETE FROM bookings: 0 rows)
+  ```
+
+  Most often the second run met the rows as the first one left them, so a
+  pass of that test said little. Put every row back to its start inside
+  `kept { }`: delete it and insert it again. Or give each history a
+  database of its own.
 - A test that compares one of the changed texts has to change.
 
 #### What needs no change
@@ -295,6 +312,16 @@ In tests:
   your own row again on a new connection before you answer. A kept
   `promises.txt` stays valid and says that the two faults are not in it
   yet. See [a commit that fails](docs/guide/verify.md#a-commit-that-fails).
+- A pass of `verifyEffects` begins with `this pass may say little` when no
+  call changed a row. When the answers of two runs without a fault differ,
+  the pass shows both, and it names the changes for which the driver gave
+  no number of rows.
+- `StoppingDriver` in `kait-test` (experimental) is a JDBC driver class
+  that a framework names in its configuration, so that a test needs no
+  class of its own to stop at the commits of the framework's connections.
+  What `kept { }` commits is no commit to stop at, and has no number: a
+  `replay` or a kept history of an earlier build that counted such a
+  commit names a later one now.
 - `docs/guide/langchain4j.md` searches a booking desk in Java that runs on
   LangChain4j, repairs what it finds in two ways and keeps the history.
 - `CountingSystem.actBlocking(key) { ... }` and `act(key) { ... }`
@@ -401,6 +428,15 @@ In tests:
   `keyLifetime`, and without it fails with a text that names the
   parameter. The clock does not pass that lifetime before the write of
   the second ask starts.
+- `verifyEffects` and `verifyWrites` with `stopping(...)` (experimental)
+  cannot search when a commit did something else in the second of two runs
+  without a fault: another verb or table, or another number of rows.
+  On an earlier build such a test could pass although the service was
+  broken, because one database served every history and the rows of one
+  history met the next. The report shows the two commits side by side. Put
+  every row back to its start inside `kept { }`, or give each history a
+  database of its own. A seed with `ON CONFLICT DO NOTHING` does not put a
+  changed row back.
 - `FakeModel` throws an `AssertionError` for a request its script has no
   reply for; it threw an `IllegalStateException`. A test that expects an
   `IllegalStateException` of the application no longer passes because its

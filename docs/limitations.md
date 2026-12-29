@@ -193,9 +193,19 @@ known limitations in `CHANGELOG.md`, or from [Conversation and execution stores]
   `finally` and `catch` blocks still run, without the database. An answer
   that truly says "I do not know" after a commit that failed is a finding
   until `sameAnswer` accepts it. It sees JDBC alone, through the data source
-  that the test wrapped. What a commit did is read from the text of its
-  statements: a `SELECT` that calls a function which writes is shown as
-  one that only reads.
+  that the test wrapped or `StoppingDriver`. What a commit did is read
+  from the text of its statements: a `SELECT` that calls a function which
+  writes is shown as one that only reads.
+- `verifyEffects` and `verifyWrites` (experimental) compare what the
+  commits did in two runs without a fault: verb, table and number of
+  rows. A service that only adds rows does the same in both, also when it
+  met the rows of the run before: then only the two answers in the pass
+  show it. The rows that a history with a stop left behind are not
+  checked. An honest service is refused when only the time decides how
+  many rows a change touches, or when two commits at the same moment swap
+  their order.
+- `StoppingDriver` (experimental) opens no XA connections, and two
+  searches at the same time in one JVM are refused with it.
 - When a process of `verifyEffects` stops on another thread than the one
   of the call, the search interrupts the call after a second. A client
   that no interrupt reaches, such as one that reads from a plain socket,
