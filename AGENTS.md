@@ -181,7 +181,8 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   stores (`FileContentPart`/`FileStore`/`SavedFile`/`InMemoryFileStore`/
   `JdbcFileStore`/`FileStoreContract`/`FileStoreProvider`/the builder's
   `fileStore` and file limits/`toolFile`/`ToolFiles`/`AgentResult.files`/
-  `Agent.openFile`/`deleteUnnamedFiles`), and the codec of the JDBC
+  `Agent.openFile`/`deleteUnnamedFiles`), a message with files
+  (`UserInput`/`InputFile`/`messageFile`/`MessageFiles`), and the codec of the JDBC
   stores (`StoredContentCodec`/`StoredPlace`). Do not add new public API without explicit visibility and return types.
 - A public type that may gain fields is a plain class, not a data
   class: value `equals`, `hashCode` and `toString`, a constructor with

@@ -59,8 +59,10 @@ public enum class OpenAiApi {
  * usage reaches budgets. `model`, `stream` and `messages` or `input` are always Kait's; `instructions`, `tools` and the
  * structured-output format (`response_format`, or the whole `text` object on Responses) are Kait's whenever the request
  * has them, and an [extraBody] value goes through otherwise. Some reasoning models need reasoningEffort = "none" for
- * tool calling. Returns the [OpenAiChatModel], so a caller that passed no [httpClient] can [OpenAiChatModel.close] the
- * client it created.
+ * tool calling. Files of a user message go out in the request: images (png, jpeg, gif, webp), PDF and audio (wav, mp3),
+ * in the form each [api] takes, for a [model] that reads them; any other type throws KaitConfigurationException
+ * (KAIT-E212) before anything is sent. Returns the [OpenAiChatModel], so a caller that passed no [httpClient] can
+ * [OpenAiChatModel.close] the client it created.
  */
 public fun openAi(
     model: String,
@@ -187,7 +189,7 @@ public class OpenAiChatModel internal constructor(
         .replace(Regex("""^([A-Za-z][A-Za-z0-9+.-]*://)[^/]*@"""), "$1")
         .replace(Regex("""^(//)[^/]*@"""), "$1")
     private val requestWriter =
-        OpenAiRequestWriter(model, api, reasoningEffort, structuredOutputStrict, extraBody)
+        OpenAiRequestWriter(model, api, reasoningEffort, structuredOutputStrict, extraBody, openAiLimits = isOpenAiOverTls(baseUrl))
     private val errors = OpenAiErrors(key, api, endpoint, messageEndpoint)
     private val responseReader = OpenAiResponseReader(messageEndpoint, errors)
     private val ownsClient: Boolean = httpClient == null
@@ -208,7 +210,7 @@ public class OpenAiChatModel internal constructor(
         configureClient()
     }
 
-    /** Runs one non-streaming completion; a 400 that rejects the native response schema is retried once with the prompt schema only. Throws [RateLimitException] (KAIT-E302) on HTTP 429 and [ProviderException] (KAIT-E301) on an HTTP 429 for an exhausted quota (`insufficient_quota`, not retried) and on other provider or network failures, an unsendable content part fails before any HTTP call (KAIT-E212), and cancellation propagates unwrapped. */
+    /** Runs one non-streaming completion; a 400 that rejects the native response schema is retried once with the prompt schema only. Throws [RateLimitException] (KAIT-E302) on HTTP 429 and [ProviderException] (KAIT-E301) on an HTTP 429 for an exhausted quota (`insufficient_quota`, not retried) and on other provider or network failures, an unsendable content part fails before any HTTP call (KAIT-E212), what the file store throws while the files of a message are read is thrown as it is, and cancellation propagates unwrapped. */
     override suspend fun complete(request: ModelRequest): ModelResponse {
         try {
             return completeOnce(request)
@@ -236,12 +238,14 @@ public class OpenAiChatModel internal constructor(
     }
 
     private suspend fun completeOnce(request: ModelRequest): ModelResponse {
+        // Before the try: a file store that fails is not a provider that cannot be reached.
+        val body = requestWriter.requestBody(request, stream = false).toString()
         var requestId: String? = null
         try {
             return client.preparePost(endpoint) {
                 authorize()
                 contentType(ContentType.Application.Json)
-                setBody(requestWriter.requestBody(request, stream = false).toString())
+                setBody(body)
             }.execute { response ->
                 requestId = response.providerRequestId()
                 logAnswer(response)
@@ -269,6 +273,7 @@ public class OpenAiChatModel internal constructor(
 
     /** Cold flow streaming one completion per collection; provider failures throw from the flow ([ProviderException] KAIT-E301, [RateLimitException] KAIT-E302, KAIT-E212 for unsendable content parts), cancelling collection cancels the HTTP call, and collector exceptions propagate as-is. Unlike [complete], a 400 that rejects the native response schema is not retried with the prompt schema: it throws [ProviderException]. */
     override fun stream(request: ModelRequest): Flow<ModelChunk> = flow {
+        val body = requestWriter.requestBody(request, stream = true).toString()
         var downstreamFailure: Throwable? = null
         var requestId: String? = null
         suspend fun emitDownstream(chunk: ModelChunk) {
@@ -283,7 +288,7 @@ public class OpenAiChatModel internal constructor(
             client.preparePost(endpoint) {
                 authorize()
                 contentType(ContentType.Application.Json)
-                setBody(requestWriter.requestBody(request, stream = true).toString())
+                setBody(body)
             }.execute { response ->
                 requestId = response.providerRequestId()
                 logAnswer(response)

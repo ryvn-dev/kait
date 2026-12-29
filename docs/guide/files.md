@@ -1,10 +1,12 @@
 # Files
 
-A tool can make a file: a chart, a report, a spreadsheet. With Kait
-(experimental) the tool hands the file over, the model reads one line
-about it, and your application reads the bytes after the run. Each
-snippet on this page shows the imports that the ones above it do not.
-Three lines, and nothing to set:
+A file goes one of two ways (both experimental). Your application sends
+one with a message, a picture of a receipt, a PDF, a recording, and the
+model reads it: [Sending files with a message](#sending-files-with-a-message).
+Or a tool makes one, a chart, a report, a spreadsheet: it hands the file
+over, the model reads one line about it, and your application reads the
+bytes after the run. Each snippet on this page shows the imports that the
+ones above it do not. A tool's file in three lines, with nothing to set:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/files/FilesGuideTest.kt#hand-over+read -->
 ```kotlin
@@ -31,8 +33,9 @@ These rules hold for every file:
   keeps them in that database. Object storage is one line,
   `fileStore = ...`.
 - **The bytes are in no message.** A message, a stored step and an event
-  hold a small part that names the file; the model gets one line of
-  text, never the content.
+  hold a small part that names the file. Of a tool's file the model gets
+  one line of text, never the content; of a file sent with a message the
+  provider reads the content from the file store for each request.
 - **A file lives as long as its run.** `openFile` returns null for a
   file that is no longer kept, and for one that is another owner's.
 
@@ -40,12 +43,92 @@ These rules hold for every file:
 
 | To | Remember |
 |---|---|
+| [Send a picture, PDF or sound to the model](#sending-files-with-a-message) | `UserInput(text, files)` in place of the text. `openAi(...)` sends it; what it cannot send is refused, not dropped. |
 | [Make a file in a tool](#handing-a-file-over) | `toolFile` keeps the bytes and returns the part that the handler returns in its `ToolContent`. |
 | [Know what the model reads](#what-the-model-reads) | One line: the name, the type and the length, never the bytes. |
 | [Read a file](#reading-a-file) | With `invoke` and `stream`, the run id is the only guard. |
-| [Bound what tools keep](#limits) | A file over a limit is not kept: the tool call fails, and the run goes on. |
+| [Bound the files of a run](#limits) | A tool's file over a limit is not kept: the call fails, and the run goes on. A message's file over one: the run does not start. |
 | [Decide how long files stay](#how-long-a-file-is-kept) | A file is kept at least as long as its run is in the execution store. |
 | [See what is tested](#what-is-tested) | `ToolFileTest`, `FileLifeTest` and `TwoVersionTest` hold the cases. |
+
+## Sending files with a message
+
+Pass a `UserInput` where you pass the text. `invoke`, `stream`, `start`, `streamTurn` and the calls with a typed answer
+take one:
+
+<!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/files/FilesGuideTest.kt#receipt -->
+```kotlin
+import dev.ryvn.kait.InputFile
+import dev.ryvn.kait.SimpleAgent
+import dev.ryvn.kait.UserInput
+import dev.ryvn.kait.invoke
+import java.nio.file.Path
+
+suspend fun totalOf(agent: SimpleAgent, receipt: Path): String =
+    agent.invoke(UserInput("What did I pay in total?", listOf(InputFile.of(receipt)))).text
+```
+
+`InputFile.of` takes a path, the bytes, or a name, a type and a function that opens a stream, for a file that is in
+your object storage. The name and the type are found as for [a tool's file](#what-the-part-holds) when you pass none.
+
+Before the run starts Kait reads each file, checks it against [the limits](#limits) and saves it once in the agent's
+file store. A file that is refused or cannot be read is [KAIT-E150](../errors.md#kait-e150): nothing ran and no model was
+asked.
+
+### What OpenAI gets for a file
+
+`openAi(...)` sends the text first and then the files in the order you gave them, inline in the request. Nothing is
+uploaded to the provider's file storage.
+
+| Type | Chat Completions | Responses |
+|---|---|---|
+| `image/png`, `image/jpeg`, `image/gif`, `image/webp` | `image_url` | `input_image` |
+| `application/pdf` | `file` | `input_file` |
+| `audio/wav`, `audio/mpeg` (mp3) | `input_audio` | `input_audio` |
+| any other type | refused | refused |
+
+- A type that is not in the table is [KAIT-E212](../errors.md#kait-e212) before anything is sent. Convert the file, or
+  put its text into the message.
+- Whether the model can look at a picture or listen to a recording is up to the model you name. A server that refuses
+  the request answers with its own error, which you get as for any other request.
+- For OpenAI's own address Kait checks the sizes its reference states before it sends: on the Responses API 20,971,520
+  characters for an image and 52,428,800 for a recording, both as base64, and 50 MB (52,428,800 bytes) for all PDFs of a
+  request together. It knows no other server's limits.
+- A request holds its files in memory as base64, a third more than their size, and that includes the files of
+  earlier messages in the conversation.
+
+Another provider module gets the bytes of a part with `messageFile(part)` inside its model call: null means that the
+file is no longer kept. A provider that cannot send a file part has to refuse it.
+
+### What is stored, and later turns
+
+The message holds the part that names the file, and so do the stored turn and the conversation; the bytes are in the
+file store alone, under the run the message started. `openFile` reads them there as it reads a tool's file.
+
+A later turn of the conversation sends the file again, so the model can answer a second question about the same
+picture, and each request pays for it again. When the file is no longer kept, the model reads one line in its place and
+the run goes on:
+
+```text
+[file receipt.jpg, image/jpeg, 48213 bytes: no longer stored]
+```
+
+A WARN line of `dev.ryvn.kait.core.MessageFiles` names the run. This is what happens to a conversation that lives longer
+than its runs: `deleteFinishedRuns` deletes the files of the runs it deletes, and an agent without an execution store
+and without a `fileStore` keeps files in memory, so they are gone after a restart. See [How long a file is
+kept](#how-long-a-file-is-kept).
+
+### What Kait does not do with a file
+
+- **It does not check what a file says.** `inputGuardrailMiddleware` reads the text of the message. Text inside a
+  picture, a PDF or a recording reaches the model unchecked, so treat it as you treat text from a stranger.
+- **It does not pass a file on.** A child agent, `readChildren` and the plans of `kait-strategies` get text. Write what
+  they need to know into it.
+- **It does not take an address.** There is no part for a URL: fetch the file yourself and pass the bytes.
+- **A summary keeps the name only.** When `summarizationMiddleware` replaces a message, its request names the file, and
+  later requests no longer carry it.
+- **`TokenEstimator.Approximate` guesses.** It counts a file by its type and size, not by what it shows. Usage the
+  provider reports is what budgets count when there is one.
 
 ## Handing a file over
 
@@ -56,7 +139,6 @@ handler returns in its `ToolContent`:
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/files/FilesGuideTest.kt#chart-agent -->
 ```kotlin
 import dev.ryvn.kait.ChatModel
-import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.core.createAgent
 import kotlinx.serialization.Serializable
 
@@ -90,8 +172,8 @@ hex), its length in `bytes`, a `mediaType`, a `name` and the `run` that
 owns it.
 
 - `mediaType` is what you pass. Without it Kait reads the first bytes
-  against a short list (PNG, JPEG, GIF, WebP, PDF, ZIP, UTF-8 text) and
-  otherwise says `application/octet-stream`.
+  against a short list (PNG, JPEG, GIF, WebP, PDF, ZIP, WAV, MP3, UTF-8
+  text) and otherwise says `application/octet-stream`.
 - `name` is what you pass, or the path's file name, reduced to the
   characters `A-Z a-z 0-9 . _ -` and to 128 of them. A stream or bytes
   without a name have none.
@@ -123,8 +205,9 @@ A chart of sales by month.
 That is all it gets: the name, the type and the length, never the
 bytes, and no way to open the file. Since it never had the bytes, a
 later turn of the conversation sends the same line whether the file is
-still kept or not. This release sends no file to a model as an image or
-a document.
+still kept or not. A tool's file goes to no model as an image or a
+document; a file you [send with a message](#sending-files-with-a-message)
+does.
 
 ### A long text with a file
 
@@ -196,9 +279,12 @@ started: `openFile(parentRunId, id, owner)`.
 
 ## Limits
 
-Four settings of the builder bound what tools may keep. A file over one
-of them is not kept: the tool call fails, the model reads an error
-result that names the setting and the size, and the run goes on.
+Four settings of the builder bound the files of a run, those of its
+message and those its tools make together. A tool's file over one of
+them is not kept: the tool call fails, the model reads an error result
+that names the setting and the size, and the run goes on. A message's
+file over one of them is refused with [KAIT-E150](../errors.md#kait-e150)
+before the run starts.
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/guide/files/FilesGuideTest.kt#limits -->
 ```kotlin
@@ -221,13 +307,15 @@ is resumed, in another process or after a restart, starts from the files
 its stored steps and state name, read once at its first file. A file
 whose call failed after the save is named nowhere and is not counted
 after a resume. A run of `invoke` or `stream` has no stored steps and counts what
-its tools hand over in its one process. A child agent's files count in
+its message and its tools hand over in its one process. A child agent's files count in
 the child's run, not in its parent's.
 
 ## How long a file is kept
 
 A file is kept at least as long as its run is in the execution store,
-and Kait deletes a file a result names only after its run is gone.
+and Kait deletes a file a result names only after its run is gone. The
+files of a message are files of the run it started, so a conversation
+that is kept longer than its runs loses them.
 
 | Where the files are | What removes them |
 |---|---|
@@ -281,6 +369,11 @@ A product that offers files for a month keeps its runs for a month, or copies th
 
 ## What is tested
 
+- `InputFileTest` and `InputFileTurnTest` in kait-core and `MessageFilesOnDiskTest` in kait-store-jdbc hold the cases of
+  a message with files: each limit, a file that cannot be read or changed while it was read, a later turn with the file
+  and after its deletion, a turn that waits for a person and goes on in another process, and a stop at every point at
+  which such a turn is stored. `OpenAiMessageFilesTest` in kait-openai pins the request for each type in both shapes. No
+  test asks a real model about a file.
 - `ToolFileTest` and `FileLifeTest` in kait-core hold the cases of this page: the three forms of `toolFile`, each limit,
   a path that changes while it is saved, a long text with a file, a later turn after the file was deleted, the owner
   rule of `openFile`, a process that stops at every point at which a turn with files is stored, and the clean-up beside

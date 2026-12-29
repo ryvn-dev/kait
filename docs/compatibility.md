@@ -351,7 +351,9 @@ file stores (`FileContentPart`, `FileStore`, `SavedFile`,
 `FileStoreProvider`, the builder's `fileStore`, `maxFileBytes`,
 `maxFilesPerRun`, `maxFileBytesPerRun` and `fileMediaTypes`, `toolFile`,
 `ToolFiles`, `AgentResult.files`, `Agent.openFile`,
-`deleteUnnamedFiles`); the
+`deleteUnnamedFiles`); a message with files (`UserInput`, `InputFile`,
+`messageFile`, `MessageFiles`, and the calls of an agent that take a
+`UserInput`); the
 crash tests of `kait-test` (`FakeStep.toolCalls`, `FakeModel.byRound`,
 `FakeModel.byPrompt`, `CountingSystem`, `FaultyStore`, `StorePoint`,
 `ProcessStopped`, `CrashTest`, `WriteRequest`, `assertSameWriteKey`,
@@ -504,6 +506,14 @@ version stopped. This version stores a turn in format 6, which
   `toolFile` and no `openFile`. An execution store compiled against it
   offers no file store: set `fileStore` beside it, or the first
   `toolFile` is refused with KAIT-E247.
+- **A message with files** (`UserInput`,
+  [Files](guide/files.md#sending-files-with-a-message)): 0.3.0-alpha.1
+  refuses with KAIT-E138 a turn that has not asked its model yet, and
+  leaves it as it is; resume it with this version. It reads a
+  conversation that holds such a message, and its `openAi(...)` refuses
+  to send the file part (KAIT-E212). To 0.2.0-alpha.2 the turn is closed
+  as every turn of this version is; what it makes of such a conversation
+  was not tested.
 
 ## How changes are caught
 

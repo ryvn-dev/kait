@@ -144,6 +144,7 @@ middleware/SummarizationMiddleware.SUMMARY_PREFIX model kait-middleware/src/main
 middleware/SummarizationMiddleware.entry model kait-middleware/src/main/kotlin/dev/ryvn/kait/middleware/SummarizationMiddleware.kt 88fb31162906 not measured
 middleware/SummarizationMiddleware.entry.2 model kait-middleware/src/main/kotlin/dev/ryvn/kait/middleware/SummarizationMiddleware.kt 14781025ea33 not measured
 middleware/SummarizationMiddleware.entry.3 model kait-middleware/src/main/kotlin/dev/ryvn/kait/middleware/SummarizationMiddleware.kt 754196e53447 not measured
+middleware/SummarizationMiddleware.fileLine model kait-middleware/src/main/kotlin/dev/ryvn/kait/middleware/SummarizationMiddleware.kt 89f74225f13b not measured
 middleware/SummarizationMiddleware.transcript model kait-middleware/src/main/kotlin/dev/ryvn/kait/middleware/SummarizationMiddleware.kt 162671c170cc not measured
 middleware/ToolOutputLimitMiddleware.wrapToolCall model kait-middleware/src/main/kotlin/dev/ryvn/kait/middleware/ToolOutputLimitMiddleware.kt b1bead488d0c not measured
 middleware/ToolOutputLimitMiddleware.wrapToolCall.2 model kait-middleware/src/main/kotlin/dev/ryvn/kait/middleware/ToolOutputLimitMiddleware.kt 927fd43d969b not measured
@@ -159,6 +160,7 @@ middleware/ToolSearchMiddleware.search.3 model kait-middleware/src/main/kotlin/d
 middleware/ToolSearchMiddleware.search.4 model kait-middleware/src/main/kotlin/dev/ryvn/kait/middleware/ToolSearchMiddleware.kt a631b4a8c4ae not measured
 middleware/ToolSearchMiddleware.search.5 model kait-middleware/src/main/kotlin/dev/ryvn/kait/middleware/ToolSearchMiddleware.kt e9fe71dd29b5 not measured
 middleware/ToolTimeoutMiddleware.wrapToolCall model kait-middleware/src/main/kotlin/dev/ryvn/kait/middleware/ToolTimeoutMiddleware.kt 8b5d1fb565c4 not measured
+openai/UserMessageFiles.goneLine model kait-openai/src/main/kotlin/dev/ryvn/kait/openai/UserMessageFiles.kt 48cecd43d606 not measured
 rag-langchain4j/LangChain4jDocumentIndex.endOfWindow model kait-rag-langchain4j/src/main/kotlin/dev/ryvn/kait/rag/langchain4j/LangChain4jDocumentIndex.kt 95ed3529d045 not measured
 rag-pdf/PagesWithoutText.NOTICE model kait-rag-pdf/src/main/kotlin/dev/ryvn/kait/rag/pdf/PagesWithoutText.kt ebfe63698d6c not measured
 rag-pdf/PagesWithoutText.NOTICE_LOCATOR model kait-rag-pdf/src/main/kotlin/dev/ryvn/kait/rag/pdf/PagesWithoutText.kt 47c2a3850014 not measured

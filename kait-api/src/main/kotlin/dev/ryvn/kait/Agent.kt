@@ -177,11 +177,14 @@ public class AgentBuilder<C> internal constructor() {
     @ExperimentalKaitApi
     public var fileStore: FileStore? = null
 
-    /** Experimental: the most bytes of one file a tool hands over with `toolFile`; default 16 MiB. A larger one is the tool's error. */
+    /**
+     * Experimental: the most bytes of one file, sent with a message or handed over by a tool with `toolFile`; default 16
+     * MiB. A larger one keeps the run from starting (KAIT-E150), or is the tool's error.
+     */
     @ExperimentalKaitApi
     public var maxFileBytes: Long = 16L * 1024 * 1024
 
-    /** Experimental: the most files the tools of one run hand over, each content counted once; default 32. */
+    /** Experimental: the most files of one run, those of its message and those its tools hand over, each content counted once; default 32. */
     @ExperimentalKaitApi
     public var maxFilesPerRun: Int = 32
 
@@ -189,7 +192,7 @@ public class AgentBuilder<C> internal constructor() {
     @ExperimentalKaitApi
     public var maxFileBytesPerRun: Long = 64L * 1024 * 1024
 
-    /** Experimental: the media types a tool may hand over, such as `setOf("image/png")`; null, the default, for any. */
+    /** Experimental: the media types a message may come with and a tool may hand over, such as `setOf("image/png")`; null, the default, for any. */
     @ExperimentalKaitApi
     public var fileMediaTypes: Set<String>? = null
 
@@ -392,16 +395,16 @@ public class AgentSpec<C> internal constructor(
     /** Experimental: where the bytes of files are kept, or null to follow [executionStore]. */
     @ExperimentalKaitApi
     public val fileStore: FileStore?,
-    /** Experimental: the most bytes of one file a tool hands over; see [AgentBuilder.maxFileBytes]. */
+    /** Experimental: the most bytes of one file; see [AgentBuilder.maxFileBytes]. */
     @ExperimentalKaitApi
     public val maxFileBytes: Long,
-    /** Experimental: the most files the tools of one run hand over; see [AgentBuilder.maxFilesPerRun]. */
+    /** Experimental: the most files of one run; see [AgentBuilder.maxFilesPerRun]. */
     @ExperimentalKaitApi
     public val maxFilesPerRun: Int,
     /** Experimental: the most bytes all files of one run have together; see [AgentBuilder.maxFileBytesPerRun]. */
     @ExperimentalKaitApi
     public val maxFileBytesPerRun: Long,
-    /** Experimental: the media types a tool may hand over, or null for any; see [AgentBuilder.fileMediaTypes]. */
+    /** Experimental: the media types files may have, or null for any; see [AgentBuilder.fileMediaTypes]. */
     @ExperimentalKaitApi
     public val fileMediaTypes: Set<String>?,
 ) {

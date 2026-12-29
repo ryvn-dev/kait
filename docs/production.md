@@ -670,7 +670,7 @@ beside the run: the bytes. What is kept, where, and for how long:
 
 | What | Where | Until |
 |---|---|---|
-| The part that names a file: id, length, type, name, run | In the tool's output: the conversation's history, the stored step of the call, the turn's state | The conversation and the run are deleted. It holds no bytes. A part outlives its file: it records that a file was made, not that it is kept |
+| The part that names a file: id, length, type, name, run | In the tool's output, or in the user message it [came with](guide/files.md#sending-files-with-a-message): the conversation's history, the stored step of the call, the turn's state | The conversation and the run are deleted. It holds no bytes. A part outlives its file: it records that a file was made, not that it is kept |
 | The bytes, an agent without an execution store | `InMemoryFileStore`, 256 MiB by default | The store is over its size, when the files of ended runs go, the longest ended first; or the process ends |
 | The bytes, an agent with a `JdbcExecutionStore` | The file tables of that database | `deleteFinishedRuns` deletes the run. Nothing deletes a run before you call it |
 | The bytes, `fileStore = ...` of your own | Your storage | `deleteUnnamedFiles` finds the run gone |
@@ -685,7 +685,8 @@ The second costs one `loadRun` for each run that has files older than `savedBefo
 Size the storage from `maxFileBytesPerRun` (64 MiB by default) times the runs you keep, and lower `maxFileBytes`
 (16 MiB), `maxFilesPerRun` (32) and `maxFileBytesPerRun` to what your tools make; none of the three defaults was
 measured as a need. The two limits of a run count the files the run names, also after a resume: a turn resumed in
-another process starts from the files its stored steps and state name. A file over a limit is an error result for the model, and nothing of it is kept.
+another process starts from the files its stored steps and state name. A tool's file over a limit is an error result for the model, and nothing of
+it is kept. A message's file over a limit is refused before the run starts (KAIT-E150).
 
 Kait serves no file. Your download route checks its caller, passes the owner to `openFile`, and sends the stream as an
 attachment with `X-Content-Type-Options: nosniff`: the name and the media type of a part are what a tool said, and a
@@ -849,6 +850,7 @@ The lines are:
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed on every attempt of its retry policy |
 | WARN | `dev.ryvn.kait.core.ToolCalls` | A tool call failed and the model reads an error result (it threw, timed out, was cancelled while its run was active, or a write's outcome is unknown), once per call, unless the line above was logged for it or the experimental `onToolError` hook is set; the cause is attached unless it is a `ToolException` |
 | WARN | `dev.ryvn.kait.core.ToolCalls` | The model asked to read on in a cut output, and the execution store does not read the outputs it keeps (KAIT-E251) |
+| WARN | `dev.ryvn.kait.core.MessageFiles` | A file of an earlier message is no longer in the file store, so a model request went without it, once per file in a run; the keys `runId`, `fileRunId` and `fileId` name it |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The block of a durable step with a `retry` policy failed on every attempt, so the step stays started; the cause is attached |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The block of a read step with a `retry` policy failed on every attempt, so the step is recorded as failed; the cause is attached |
 | WARN | `dev.ryvn.kait.core.DurableSteps` | The store failed while a step's outcome or a run event was recorded, before each new try; the cause is attached |

@@ -30,6 +30,7 @@ this page compiles in the repository's build.
 | [Use the Responses API](#the-responses-api) | Opt in with `api = OpenAiApi.Responses`. |
 | [Take the model as an argument](#the-model-as-an-argument) | A test can then call the same function with a `FakeModel`. |
 | [Use another model after failures](#another-model-after-failures) | `wrapModelCall` sees a failure only after the agent's own retries. |
+| [Send a picture, PDF or sound](files.md#sending-files-with-a-message) | Pass `UserInput(text, files)`. `openAi(...)` sends images, PDF, wav and mp3, and refuses any other type. |
 | [Set a provider option](#reasoning-effort-and-other-provider-options) | A top-level `extraBody` field replaces the whole field Kait sets by default. |
 | [Know which replies are read](#what-the-provider-tolerates) | A deviation that is not listed is a `ProviderException`, or a documented limitation. |
 | [Know the bounds](#what-the-provider-bounds-and-says-about-itself) | A reply over 32 MiB or a stream event over 16 MiB is refused. |
@@ -158,6 +159,13 @@ not leak into core types.
 Each top-level `extraBody` field replaces the whole field Kait sets by default, such as `tool_choice`, `temperature`,
 `reasoning` or `stream_options` (whose `include_usage` reports streamed usage to budgets). `model`, `stream` and
 `messages`/`input` are always Kait's. `tools` and the structured-output format are Kait's whenever the request has them.
+
+## Pictures, PDF and sound
+
+A message can carry files (experimental): pass a `UserInput` with an `InputFile` for each. `openAi(...)` sends PNG, JPEG,
+GIF and WebP images, PDF, WAV and MP3 inline in either API, in the form that API takes, and refuses any other type with
+[KAIT-E212](../errors.md#kait-e212) before anything is sent. Name a model that reads the kind you send.
+[Files](files.md#sending-files-with-a-message) has the example, the sizes, and what a later turn sends.
 
 ## What the provider tolerates
 

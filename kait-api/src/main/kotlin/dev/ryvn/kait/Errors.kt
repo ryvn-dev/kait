@@ -389,6 +389,8 @@ public class AnswerRejectedException(
  *   executed twice), E146 (a write in the block of a read step), E149 (an agent asked for a conversation by code of its own
  *   run that holds it), E215 (an operation id reused for a different call), E218 (a `WriteRepeat.NewWrite` tool called
  *   outside a durable step of a scope with a store).
+ * - A message with files: E150 (a file over a limit of the agent, of a type it does not allow, or that cannot be read; the
+ *   run did not start), E212 (a file or another content part the model's provider cannot send).
  * - Durable and read steps: E132 (a recorded result that cannot be read, or a result that cannot be encoded), E133 (a
  *   record bound to other input than the call's `boundTo`, or of another kind of step), E254 (a turn step in the block
  *   of a durable step), E255 (the turn of a turn step continued or ended without that step).
@@ -400,7 +402,7 @@ public class AnswerRejectedException(
  * - Stored runs: E245 (a store that does not list its runs), E252 (a store that takes no requests to stop one).
  * - Setup rejected before it runs: E207 (schema root), E209 (a transient retry under `WriteRepeat.NewWrite`), E210
  *   (history without a checkpointer, or a durable call without a store), E211 (external write without `allow` or an
- *   idempotency key choice), E212 (unsendable content part), E213 (tool name), E214 (retry settings), E216 (agent
+ *   idempotency key choice), E213 (tool name), E214 (retry settings), E216 (agent
  *   builder settings), E224 and E225 (OpenAI base URL and key), E226 (kait-ktor install and routes), E229 (pinned MCP
  *   tools), E230 (a database kait-tools-sql cannot open read-only), E239 (a `readChildren` call kait-strategies
  *   refuses), E240 to E244 (kait-tools-code: E240 no answer from Docker, E241 a daemon without a needed condition, E242
@@ -413,7 +415,7 @@ public class AnswerRejectedException(
  *   E251 (a store that does not read the whole tool output its wrapped store keeps), E259 (content a store's codec
  *   could not encode or decode, or that another codec wrote), E257 (a connection a transaction step cannot use).
  * - Files: E247 (a file to keep, no `fileStore` set and an execution store that offers none), E265 (`toolFile`
- *   outside a tool handler of a run).
+ *   outside a tool handler of a run, or `messageFile` outside a model call of one).
  * - An index in a LangChain4j store: E260 (a store that does not apply a metadata filter), E261 (segments the index did not
  *   store).
  * - Limits over every run: E248 (a tool with one reached by a call that has no step), E249 (a store that does not count),

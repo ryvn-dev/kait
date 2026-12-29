@@ -5,9 +5,13 @@ package dev.ryvn.kait.rag
 import dev.ryvn.kait.Agent
 import dev.ryvn.kait.AgentResult
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.InputFile
 import dev.ryvn.kait.Message
+import dev.ryvn.kait.UserInput
 import dev.ryvn.kait.core.InMemoryCheckpointer
+import dev.ryvn.kait.core.InMemoryFileStore
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.invoke
 import dev.ryvn.kait.middleware.toolOutputLimitMiddleware
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -407,6 +411,26 @@ class SourcesTest {
         val answer = agent.invokeStructured<Answer>("What is the rent?", User("acme"))
 
         assertEquals(passages[0].id, answer.value.citations.single().passageId)
+    }
+
+    @Test
+    fun `a question asked with a picture is searched and its citations checked as any other`() = runTest {
+        val model = FakeModel.ofSteps(
+            FakeStep.toolCall("search", """{"query":"rent"}"""),
+            FakeStep.reply("""{"text":"900 euros","citations":[{"passageId":"${passages[0].id}","locator":"page 1"}]}"""),
+        )
+        val agent = createAgent<User> {
+            this.model = model
+            fileStore = InMemoryFileStore()
+            tools { searchTools(index, about = "the user's contracts", scopeOf = scopeOfUser) }
+        }
+        val picture = InputFile.of("a picture".toByteArray(), name = "letter.png", mediaType = "image/png")
+
+        val result = agent.invoke(UserInput("Is this rent right?", listOf(picture)), User("acme"))
+
+        val citations = Json.decodeFromString<Answer>(result.text).citations
+        assertEquals(emptyList(), citationsWithoutSource(citations, result.sources()))
+        assertEquals(listOf(1, 1), model.requests.map { it.messages.filterIsInstance<Message.User>().single().parts.size })
     }
 
     @Test

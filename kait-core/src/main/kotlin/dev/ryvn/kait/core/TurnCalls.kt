@@ -93,13 +93,13 @@ internal class TurnCalls<C>(
     }
 
     /**
-     * Creates turn [runId] in [store], started with [message], as [lineage] places it; under the run's lease when it is
+     * Creates turn [runId] in [store], started with [input], as [lineage] places it; under the run's lease when it is
      * leased, so the run is leased for good. The run's record then names the configuration it starts under; a start that
      * stops before that leaves a turn that ran nothing and can be resumed.
      */
     suspend fun openTurn(
         store: ExecutionStore,
-        message: String,
+        input: RunInput,
         conversationId: String?,
         runId: String,
         owner: TurnOwner?,
@@ -107,11 +107,12 @@ internal class TurnCalls<C>(
     ): TurnSession {
         val durable = DurableRunState(store, runId, currentCoroutineContext(), configuration)
         durable.version = durable.store.saveRun(
-            runId, RunStatus.Running, TurnCheckpoint.encode(TurnCheckpoint.Started(message, conversationId), owner, configuration().hash, lineage),
+            runId, RunStatus.Running,
+            TurnCheckpoint.encode(TurnCheckpoint.Started(input.text, conversationId), owner, configuration().hash, lineage, files = input.files),
             RunSnapshot.NO_VERSION,
         )
         durable.recorder?.useConfiguration()
-        return TurnSession(durable, null, owner, configuration().hash, lineage = lineage)
+        return TurnSession(durable, null, owner, configuration().hash, lineage = lineage, files = input.files)
     }
 
     /** True when a new turn runs under its run's lease: its store keeps leases. */
@@ -158,7 +159,7 @@ internal class TurnCalls<C>(
         val rejections = turnApprovals.decide(store, runId, decisions)
         return TurnSession(
             durable, current.withRecordedEnds(stored), owner, configuration().hash, rejections, decoded.lineage,
-            TurnSession.StoredAs(stored.run.status, decoded.format),
+            TurnSession.StoredAs(stored.run.status, decoded.format), decoded.files,
         )
     }
 
@@ -186,15 +187,15 @@ internal class TurnCalls<C>(
         durable.version = stored.run.version
         return TurnSession(
             durable, decoded.checkpoint.withRecordedEnds(stored), owner, configuration().hash, lineage = decoded.lineage,
-            restoredAs = TurnSession.StoredAs(stored.run.status, decoded.format),
+            restoredAs = TurnSession.StoredAs(stored.run.status, decoded.format), files = decoded.files,
         )
     }
 }
 
-/** The message and conversation the turn of [this] session was started with. */
-internal fun TurnSession.restoredInput(): Pair<String, String?> {
+/** What the turn of [this] session was started with, and its conversation. */
+internal fun TurnSession.restoredInput(): Pair<RunInput, String?> {
     val checkpoint = restored ?: throw IllegalStateException("A resumed turn has the checkpoint it was resumed from.")
-    return ((checkpoint as? TurnCheckpoint.Started)?.message ?: "") to checkpoint.conversationId()
+    return RunInput((checkpoint as? TurnCheckpoint.Started)?.message ?: "", files) to checkpoint.conversationId()
 }
 
 private fun TurnCheckpoint.conversationId(): String? = when (this) {

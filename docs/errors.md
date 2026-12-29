@@ -427,6 +427,16 @@ wait for its own caller; that call did nothing (`KaitConfigurationException`).
 
 **What to do:** Pass another `conversationId`, or none, for the call inside the run, or make it after the run has ended.
 
+### KAIT-E150
+
+A file sent with a message is over a limit of the agent, of a media type it does not allow, or cannot be read; the run
+did not start and no model was asked (`KaitConfigurationException`, experimental).
+
+**What to do:** The message names the file by its place and says why. Send a smaller file or fewer of them, or raise
+`maxFileBytes`, `maxFilesPerRun` or `maxFileBytesPerRun`; add the type to `fileMediaTypes`. For a file that could not
+be read, look at the cause, and check that a function given to `InputFile.of` opens a new stream on each call; see
+[Files](guide/files.md#sending-files-with-a-message).
+
 ## Configuration and registration (KAIT-E2xx)
 
 ### KAIT-E207
@@ -461,9 +471,12 @@ imported write: correct the name, or take the tool out of `readOnly` if it write
 
 ### KAIT-E212
 
-Content part the provider cannot send; refused instead of dropped (`KaitConfigurationException`).
+Content part the provider cannot send, such as a file of a type it does not take; refused instead of dropped, and
+nothing was sent (`KaitConfigurationException`).
 
-**What to do:** Send only content parts the provider supports, or convert the part first.
+**What to do:** Send only files and parts the provider supports, or convert them first;
+[Files](guide/files.md#what-openai-gets-for-a-file) lists what `openAi(...)` sends. When the agent moved to a provider
+that cannot send a file its conversation already holds, every later turn is refused too: go on in a new conversation.
 
 ### KAIT-E213
 
@@ -527,11 +540,11 @@ store, outside `durableStep`; not executed, pass a key function or call it insid
 
 ### KAIT-E219
 
-`start`, `resume` or `streamTurn` of an `Agent` whose runtime does not override them, or a `childAgent` or
-`recoverTurns` given an agent that `createAgent { }` did not build; nothing run (`KaitConfigurationException`,
-experimental).
+`start`, `resume` or `streamTurn` of an `Agent` whose runtime does not override them, a message with files given to a
+runtime that takes none, or a `childAgent` or `recoverTurns` given an agent that `createAgent { }` did not build;
+nothing run (`KaitConfigurationException`, experimental).
 
-**What to do:** Use an agent from `createAgent { }` in kait-core, whose runtime supports turns.
+**What to do:** Use an agent from `createAgent { }` in kait-core, whose runtime supports turns and files.
 
 ### KAIT-E220
 
@@ -953,13 +966,16 @@ another agent or build new ones. The message names the tool. When nothing fits, 
 
 ### KAIT-E265
 
-`toolFile` was called outside a tool handler of an agent's run, so there is no run to keep the file under; nothing was
-kept (`KaitConfigurationException`, experimental).
+`toolFile` was called outside a tool handler of an agent's run, so there is no run to keep the file under, or
+`messageFile` outside a model call of one, so there is no file store to read from; nothing was kept or sent
+(`KaitConfigurationException`, experimental).
 
 **What to do:** Call `toolFile` in the handler of a `readTool` or `writeTool` that the agent runs, on the handler's own
 coroutine or one started in it, and return the part with `ToolContent(text).withParts(listOf(part))`. Code that runs
 elsewhere, such as a thread pool of your own or a test that calls the handler's function directly, hands the bytes to
-the handler first; see [Files](guide/files.md).
+the handler first; see [Files](guide/files.md). A provider module calls `messageFile` in `ChatModel.complete`, or in the
+flow of `ChatModel.stream`, of a model that an agent asks; do not call the `ChatModel` yourself with a message that has
+a file.
 
 ### KAIT-E280
 

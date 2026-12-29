@@ -22,8 +22,9 @@ internal class RunStreams<C>(
     private val loop: RunLoop<C>,
     private val toolsByName: Map<String, Tool>,
 ) {
+    /** Streams one run under the id [newRunId] gives, with what [input] gives for that id, or the run of [turn]. */
     fun streamRun(
-        message: String,
+        input: suspend (runId: String) -> RunInput,
         conversationId: String?,
         context: C,
         newRunId: () -> String,
@@ -48,9 +49,9 @@ internal class RunStreams<C>(
                 }
                 val producer = launch {
                     try {
-                        val run: suspend (String, String?, TurnSession?) -> AgentResult = { input, conversation, session ->
+                        val run: suspend (RunInput, String?, TurnSession?) -> AgentResult = { given, conversation, session ->
                             loop.run(
-                                input,
+                                given,
                                 conversation,
                                 context,
                                 structured = null,
@@ -62,14 +63,14 @@ internal class RunStreams<C>(
                         }
                         // A turn is opened here, in the coroutine that runs it, under its run's lease when it has one.
                         val result = if (turn == null) {
-                            run(message, conversationId, null)
+                            run(input(streamRunId), conversationId, null)
                         } else {
                             turn.lease {
-                                val (session, input) = turn.open()
+                                val (session, given) = turn.open()
                                 turn.session = session
                                 // Each child run's events go out in the same stream, under its own run id and numbers.
                                 session.childEvents = ChildEvents { runId, tools -> sender(AgentEventStamper(runId), tools) }
-                                run(input.first, input.second, session)
+                                run(given.first, given.second, session)
                             }
                         }
                         onResult?.invoke(result)
@@ -118,7 +119,7 @@ internal class RunStreams<C>(
  */
 internal class StreamedTurn(
     val lease: suspend (suspend () -> AgentResult) -> AgentResult,
-    val open: suspend () -> Pair<TurnSession, Pair<String, String?>>,
+    val open: suspend () -> Pair<TurnSession, Pair<RunInput, String?>>,
 ) {
     @Volatile
     var session: TurnSession? = null
