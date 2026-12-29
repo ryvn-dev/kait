@@ -15,13 +15,13 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | B | Agent loop and runtime: invoke/stream, retries, limits, hooks, reask, structured output, strategies | `kait-core/src/test` (loop, runtime, strategy files) | shared |
 | C | Tools and the gate: read/write tools, `allow`, restrictions, idempotency, parallel effects, unknown outcomes | `kait-core/src/test` (tool, gate, outcome files) | shared |
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | shared |
-| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, tool search, old tool results, budget, the reason of a limit | `kait-middleware/src/test`, budget files and `LimitReasonTest` in `kait-core` | 284 |
+| E | Middleware: guardrails, listener, summarization, tool timeout and output limit, tool search, old tool results, budget, the reason of a limit | `kait-middleware/src/test`, budget files and `LimitReasonTest` in `kait-core` | 292 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 233 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, a start sent again with its key, structured output | `kait-ktor/src/test` | 266 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions, what a client is sent of a tool's content and the next call read back, the time limits of a call over HTTP, a write asked for again after an unknown outcome | `kait-mcp/src/test` | 137 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts; the search over a model's moves on four small desks; histories and promises kept as files; a service without an agent stopped at each commit of its database and at each wrapped call | `kait-test/src/test` | 509 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 269 |
-| K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 25 |
+| K | OpenTelemetry spans and metrics: shape, privacy, pauses, cancellation, races, failing tracers, meters and exporters | `kait-otel/src/test` | 41 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the exact search with its count and excerpts, the list of documents, the read by place, and which of these tools an index gets; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 116 |
 | M | SQL tools: a connection that cannot write, limits on rows, characters and time, paging, tool descriptions, the tools' contract | `kait-tools-sql/src/test` | 42 |
 | N | Strategies: `readChildren` keeps all, the first n or at least n; failures, timeouts and cancelled branches; writes refused; stops between the stored rows; refused calls; two workers without a lease, and one of them told that the run moved on while a branch of its own never answers. Each case on the in-memory store, SQLite and PostgreSQL (`ReadChildrenCases`, 25 cases, 75 runs); two workers of one process that begin together. A turn as a step (`TurnStepCases`, 33 cases on the same three stores): one case for each state the store can have of the turn, two workers, stop requests, the refusals, the limit of 64 | `kait-strategies/src/test` | 60 |
@@ -43,7 +43,7 @@ writes and steps without an agent, and 7 on a write whose outcome is unknown). T
 `gradle/correctness-report`, has 59 tests of its own, 18 of them on the documentation checks, 16 on the API text and 7 on
 the registry of told sentences. The
 store contracts in `kait-test/src/main` hold 90, `gradle/release-guard` 16, `gradle/released-version` 5 and
-`preflight/maven-consumer/src/contract` 1. The whole tree outside `proofs/` holds 5049 `@Test` annotations.
+`preflight/maven-consumer/src/contract` 1. The whole tree outside `proofs/` holds 5073 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
@@ -528,6 +528,8 @@ scenario closure.
     - Guardrails trip before any model call on input and never leak the checked text, and in a run scope check the
       latest user message of each model port call.
     - A listener sees a run scope start and end.
+    - A listener is told once of each call that a check, a person or a limit refused, also when a later resume reads the
+      refusal back, and of no call that ran or that something else refused (`ListenerRefusalTest`).
     - A strategy written only on a run scope's raw ports (streamed draft, critique with one tool round, streamed
       revise) is stopped by the input guardrail, a third-party beforeModel policy, budget (KAIT-E111), deadline
       (KAIT-E103), attempt cap (KAIT-E102) and cancellation. Its listener boundaries and ordered events arrive.
@@ -764,6 +766,10 @@ scenario closure.
     - A cancelled run leaves no span open.
     - A tracer that throws or an exporter that fails changes neither the result nor the number of model calls and writes
       (`OpenTelemetryListenerTest`).
+    - A run records its model calls, tokens, tool calls and itself under the names, units and bucket boundaries of
+      release v0.1.0 of the conventions; a retried model call counts once (`OpenTelemetryMetricsTest`).
+    - No message, argument, result, id or exception text placed in a run reaches a measurement.
+    - A meter that throws does not change the run.
     - A cancelled run stays cancelled and repeats nothing when the tracer throws at every span end. The global
       OpenTelemetry sees no span, and the caller's span stays current in the model and the tools
       (`OpenTelemetryListenerIsolationTest`).

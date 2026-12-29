@@ -686,6 +686,12 @@ when you call it
   having been called. When a middleware outside answers while the rest
   of the call still runs, the record's `duration` runs until the
   listener is told (`ListenerCutOffToolTest`).
+- The metrics of `kait-otel` have gaps. A run that pauses for approval
+  records none of the `gen_ai.invoke_agent` metrics, and neither does
+  its resumed part; the model and tool calls of both are recorded. A
+  model call that a middleware makes with `KaitRun.callModel` is not
+  recorded, nor its tokens, and neither is one that the cancellation of
+  its run cut off (`OpenTelemetryMetricsTest`).
 - When recording the start of a write, or of any call after approval,
   fails in a way that may have stored it, the call ends `Unknown` though
   its handler did not run, and a listener is told `Unknown` too, for a

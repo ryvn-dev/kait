@@ -406,6 +406,19 @@ In tests:
   `commit#1 (UPDATE bookings), commit#2 (only reads)`, and how many more
   there were. A pass with `keep(dir)` names each kept file that was
   played and breaks no rule any more, also for `searchMoves`.
+- `openTelemetryMetrics` (experimental, in `kait-otel`) records metrics
+  beside the spans, by one listener: how long model calls, tool calls
+  and runs take and how many fail, the tokens the provider reports, and
+  the model calls and tool calls of each run. The names follow release
+  v0.1.0 of the OpenTelemetry semantic conventions for generative AI,
+  which are in development and may change. No prompt, reply, argument,
+  result, error message or id is recorded ([metrics](docs/guide/tracing.md#metrics)).
+- `AgentListener.onToolRefused` and `AgentMiddleware.onToolRefused`
+  (experimental) are called once for each tool call that an `allow`
+  check or a `restrictTools` rule, a person or a limit refused before it
+  ran, and say which of them it was. `openTelemetryMetrics` counts these
+  calls as `kait.tool.refusals`. `onToolRejected` and `onToolCall` are
+  called as before.
 
 ### Changed
 
