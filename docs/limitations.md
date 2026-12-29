@@ -421,7 +421,9 @@ when you call it
   checkpointer that does not check versions holds other messages. `beforeAgent` runs when the turn starts and
   `afterAgent` when it completes or fails, possibly in another
   process: middleware state kept in memory between them is lost
-  across a pause (`TurnHooksTest`). A turn keeps its step count,
+  across a pause (`TurnHooksTest`). A turn that stopped can run both
+  hooks again on its resume ([hooks](approval-in-the-loop.md#hooks)). A
+  turn keeps its step count,
   usage, provider attempts and the counts of the built-in model and
   tool call limits across a pause; other `KaitRun.counter(name)`
   counters start from zero on a resume (`TurnLimitsTest`).

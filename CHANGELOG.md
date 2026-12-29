@@ -518,6 +518,35 @@ In tests:
   `kait-strategies` and `kait-ktor` could be skipped unnoticed. It now
   stops the upload when any of the three skipped one, and the
   `PostgreSQL:` line of `preflight` counts all three.
+- `JdbcExecutionStore`: a worker that is cancelled just as the lease of
+  its run is stored gives that lease back. The run stayed leased with
+  nobody at work on it, so the next `resume` or `withRunLease` got
+  KAIT-E126 `StepRunning` until the lease had ended, by default 30
+  seconds later.
+- A run that is cancelled while its conversation is saved tells
+  `afterAgent` and `onRunEnd` `RunEnd.Cancelled`, and one whose `timeout`
+  ends then `RunEnd.Failed` with the `KaitTimeoutException` its caller
+  gets. Both were told `RunEnd.Failed` with the exception of the
+  coroutine, as if the save had failed. A save that fails is still
+  `RunEnd.Failed`.
+- The built-in Ktor routes answer 500 `internal_error`, and log the
+  cause, when a `principalId`, `tenantOf` or `context` resolver runs into
+  a `withTimeout` of its own, as for a resolver that throws. Ktor
+  answered it 504 with the text of the exception. A request whose client
+  is gone is still cancelled.
+- A tool call or a model call that failed because its thread was
+  interrupted (`InterruptedException`, `ClosedByInterruptException`,
+  also as a cause) is not tried again: an interrupt asks the work to
+  stop. A tool with a `Transient` policy tried it again up to
+  `maxAttempts`. A write that was interrupted is `Unknown`, as before,
+  unless its handler threw a `ToolException`.
+- The tool of a `childAgent` called through the tool port of a run scope
+  with a store is refused with KAIT-E135, as in a scope without one and
+  as documented. It was refused with KAIT-E218, whose advice does not fit
+  it. No child ran in either case.
+- docs/durable-steps.md gives the answers of `next` in a run record in
+  the order the record uses: `done` before `wait`, and `wait` before
+  `reconcile`. The records are as they were.
 
 ## [0.3.0-alpha.1] - 2026-12-25
 
