@@ -312,6 +312,16 @@ class CarriedRowsTest {
     }
 
     @Test
+    fun `a row that the start changes is no change of a call`() = runTest {
+        val one = newDatabase().also { BookingDesk(it).cancel("b1") }
+        fun started(database: DataSource) = database.also { it.connection.use { own -> own.createStatement().use { sql -> sql.executeUpdate("INSERT INTO requests VALUES ('r1')") } } }
+        assertContains(
+            search({ BookingDesk(started(on(one))) }) { call("cancel") { it.cancel("b1") } }.lines().first(),
+            "this pass may say little. No call changed a row, as far as the statements show: commit#2 (only reads). ",
+        )
+    }
+
+    @Test
     fun `a pass says for which change the driver gave no number of rows`() = runTest {
         /** Deletes with the row as the result, which has no count. */
         class ReturningDesk(private val database: DataSource) {
