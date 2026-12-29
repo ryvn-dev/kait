@@ -174,6 +174,9 @@ configure(subprojects.filter { it.path in publishedArtifacts }) {
                     id.set("ryvn-dev")
                     name.set("ryvn-dev")
                     url.set("https://github.com/ryvn-dev")
+                    email.set("37497872+ryvn-dev@users.noreply.github.com")
+                    organization.set("ryvn-dev")
+                    organizationUrl.set("https://github.com/ryvn-dev")
                 }
             }
             scm {
