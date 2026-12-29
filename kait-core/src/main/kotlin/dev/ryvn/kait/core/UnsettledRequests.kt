@@ -16,10 +16,11 @@ internal class UnsettledRequest(val runId: String, val step: StepKey)
 
 /**
  * The open step because of which the write [step] of this turn is not sent: an earlier model step of this run, as [stored]
- * holds it, called [tool] with the same arguments, or another run that is not finished called it under [declaredKey], which
- * the tool's own key function made. A key that Kait made names one call, so nothing is looked for by it. Null when there is
- * no such step, and when the store cannot look for a key (KAIT-E245). The step of a finished run is left out, since nobody can
- * settle it any more, and so is one of a run whose own write makes this call.
+ * holds it, called [tool] with the same arguments or under [declaredKey], or another run that is not finished called it
+ * under [declaredKey], which the tool's own key function made. A key that Kait made names one call, so nothing is looked for
+ * by it. Null when there is no such step; one of another run is not found when the store cannot look for a key (KAIT-E245).
+ * The step of a finished run is left out, since nobody can settle it any more, and so is one of a run whose own write makes
+ * this call.
  */
 internal suspend fun DurableRunState.unsettledRequest(
     stored: StoredRun,
@@ -30,8 +31,8 @@ internal suspend fun DurableRunState.unsettledRequest(
 ): UnsettledRequest? {
     val modelStep = step.modelStep() ?: return null
     val before = stored.outcomeUnknown.firstOrNull { open ->
-        open.intentText("tool") == tool && open.intentText("argumentsHash") == argumentsHash &&
-            open.step.modelStep().let { it != null && it < modelStep }
+        open.intentText("tool") == tool && open.step.modelStep().let { it != null && it < modelStep } &&
+            (open.intentText("argumentsHash") == argumentsHash || declaredKey != null && open.intentText("idempotencyKey") == declaredKey)
     }
     if (before != null) return UnsettledRequest(runId, before.step)
     val key = declaredKey?.takeUnless { '\u0000' in it } ?: return null

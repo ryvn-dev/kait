@@ -259,9 +259,14 @@ Where the most used names are imported from. Experimental names need `@file:OptI
   call with KAIT-E118. `repeat = WriteRepeat.NewWrite` says a
   repeated call is a new write. Core does not dedupe: it only refuses, in
   a turn of `start`, `resume` or `streamTurn`, a write that is still
-  unsettled (same tool and arguments earlier in the run, or the same
-  declared key in another run) until `reconcileCompleted` or
-  `reconcileFailed`; `invoke` and `stream` send it again. Under
+  unsettled (same tool, and the same arguments earlier in the run or
+  the same declared key earlier in the run or in another run) until
+  `reconcileCompleted` or `reconcileFailed`; `invoke` and `stream` send it again.
+  The model then tells the user that the earlier request is being checked.
+  Kait checks nothing itself, so make that true: `onToolRejected` gets a
+  `ToolDeniedException` whose `reason` names the run, step and version,
+  `store.openWrites()` lists the write, and a person or a job has to settle
+  it; until then each such repeat is refused. Under
   `WriteRepeat.NewWrite` the key is the
   operation id `runId:step:index` (model step and position in it,
   from 0; `runId:<step id>@<version>:step:index` inside the

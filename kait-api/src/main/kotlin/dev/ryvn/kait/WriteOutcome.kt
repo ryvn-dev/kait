@@ -68,9 +68,9 @@ public sealed interface WriteOutcome<out T> {
      *
      * What Kait itself refuses until then depends on who made the write. `recordedWrite` and `transactionStep` do not make it
      * again under the same ids, and a resume does not run its step again. A turn of `start` does not send it when its model
-     * makes the same call at a later step, or when it is open in another run under the same key of the tool's own key
-     * function; one that a person approved is sent. A write of `invoke` or `stream` is kept nowhere, so the model can have it
-     * made again.
+     * makes the same call at a later step, or when it is open under the same key of the tool's own key function, from an
+     * earlier step or in another run; one that a person approved is sent. A write of `invoke` or `stream` is kept nowhere, so
+     * the model can have it made again.
      */
     @ExperimentalKaitApi
     public class Unknown(

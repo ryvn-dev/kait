@@ -335,14 +335,59 @@ class RepeatAfterUnknownTest {
         assertEquals(2, sent.size)
     }
 
-    @Test
-    fun `within one run the refund is known by its arguments, so other words or a second call of one reply are sent`() = runBlocking {
-        val reworded = FakeStep.toolCall("refund", buildJsonObject { put("id", "o-7"); put("reason", "The user sees no refund.") })
-        val model = FakeModel.ofSteps(refund, reworded, FakeStep.reply("done"))
-        assertStopped(runCatching { agent(Tool.Keyed, model).start("Refund o-7", Unit, "reworded", owner = null) }, "reworded")
-        assertEquals(listOf(TOLD_UNKNOWN, "refund 2"), read(model))
+    private fun inOtherWords(id: String = "o-7") =
+        FakeStep.toolCall("refund", buildJsonObject { put("id", id); put("reason", "The user sees no refund.") })
 
-        sent.clear()
+    /** Runs a turn whose model calls the refund and then, at the next model step, the refund of [id] in other words. */
+    private suspend fun reworded(tool: Tool, runId: String, id: String = "o-7"): Pair<Result<Turn>, FakeModel> {
+        val model = FakeModel.ofSteps(refund, inOtherWords(id), FakeStep.reply("done"))
+        return runCatching { agent(tool, model).start("Refund o-7", Unit, runId, owner = null) } to model
+    }
+
+    @Test
+    fun `within one run a refund under the same key of its own is not sent again in other words`() = runBlocking {
+        val (turn, model) = reworded(Tool.Keyed, "r1")
+
+        assertStopped(turn, "r1")
+        assertEquals(listOf("refund:o-7"), sent)
+        assertEquals(listOf(TOLD_UNKNOWN, TOLD_NOT_SENT_AGAIN), read(model))
+        assertContains(assertIs<ToolDeniedException>(denied.single()).reason, "step 'tool-call:0:0' version 0 of run 'r1'")
+        assertEquals(listOf("r1" to "refund:o-7"), open())
+    }
+
+    @Test
+    fun `within one run a refund under another key of its own is sent beside an open one`() = runBlocking {
+        val (turn, model) = reworded(Tool.Keyed, "r1", id = "o-8")
+
+        assertStopped(turn, "r1")
+        assertEquals(listOf("refund:o-7", "refund:o-8"), sent)
+        assertEquals(listOf(TOLD_UNKNOWN, "refund 2"), read(model))
+        assertEquals(emptyList(), denied)
+    }
+
+    @Test
+    fun `within one run a refund that only Kait names is known by its arguments, so other words are sent`() = runBlocking {
+        val (turn, model) = reworded(Tool.NewWrite, "r1")
+
+        assertStopped(turn, "r1")
+        assertEquals(listOf("r1:0:0", "r1:1:0"), sent)
+        assertEquals(listOf(TOLD_UNKNOWN, "refund 2"), read(model))
+        assertEquals(emptyList(), denied)
+    }
+
+    @Test
+    fun `once a person settled the refund as failed its turn sends it in other words`() = runBlocking {
+        settled(Tool.Keyed, landed = false)
+        val model = FakeModel.ofSteps(inOtherWords(), FakeStep.reply("done"))
+
+        assertIs<Turn.Completed>(agent(Tool.Keyed, model).resume("r1", Unit, owner = null))
+
+        assertEquals(listOf("no such refund", "refund 2"), read(model))
+        assertEquals(listOf("refund:o-7", "refund:o-7"), sent)
+    }
+
+    @Test
+    fun `two equal refunds of one reply are both sent`() = runBlocking {
         val twice = FakeModel { request ->
             val asks = if (request.messages.any { it is Message.ToolOutput }) emptyList() else List(2) { ToolCall("c$it", "refund", buildJsonObject { put("id", "o-8") }) }
             ModelResponse(Message.Assistant(if (asks.isEmpty()) "done" else "", asks))

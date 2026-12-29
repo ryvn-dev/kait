@@ -246,8 +246,8 @@ private fun validCallTimeout(timeout: Duration): Duration {
  * [idempotencyKeys] gives a write a key of its own, by tool name: a function that makes the key from the call's arguments
  * and the context, as the `idempotencyKey` of a `writeTool` does, for example `"refund:$tenant:$order"`. The server is then
  * sent the hash of that key, the same in every turn that asks for the same operation. And a turn of `start`, `resume` or
- * `streamTurn` does not call the server while another run's call of this tool under this key has an unknown outcome that
- * nobody settled. The hash does not hide a key that can be guessed. A name that is not an imported write throws
+ * `streamTurn` does not call the server while a call of this tool under this key, from an earlier model step or in another
+ * run, has an unknown outcome that nobody settled. The hash does not hide a key that can be guessed. A name that is not an imported write throws
  * [KaitConfigurationException] (KAIT-E211).
  */
 @ExperimentalKaitApi

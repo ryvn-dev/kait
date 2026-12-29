@@ -435,9 +435,15 @@ store.reconcileCompleted(runId, step, "receipt 7", by = "ann@acme", note = "On t
 agent.resume(runId, owner) // the model reads "receipt 7" and the turn goes on
 ```
 
-Until you settle it, a turn does not send that write again: a model that asks for it with the same arguments later in the
-turn, or in another run under the same key of the tool's own `idempotencyKey`, reads that the earlier request is being
-checked (`RepeatAfterUnknownTest`). A call that a person approved is sent, and `invoke` and `stream` do not look.
+Until you settle it, a turn does not send that write again. A model that asks for it with the same arguments later in the
+turn reads that the earlier request is being checked. So does one that asks for it under the same key of the tool's own
+`idempotencyKey`, later in the turn or in another run, whatever the other arguments are (`RepeatAfterUnknownTest`). A call
+that a person approved is sent, and `invoke` and `stream` do not look.
+
+The model then tells the user that the earlier request is being checked. Kait checks nothing itself, so make that true: your
+`onToolRejected` hook gets a `ToolDeniedException` whose `reason` names the run, step and version, and `openWrites()` lists
+the write. A person or a job has to settle it with `reconcileCompleted` or `reconcileFailed`; until then each such repeat is
+refused.
 
 Or, once the request can no longer arrive, that nothing happened. A model that asks for the write again then gets it made:
 
