@@ -206,13 +206,14 @@ abstract class JdbcChildAgentTest {
 
         for (cut in 1..total) {
             val runId = "r$cut"
+            val guest = "guest-$cut"
             reserved.clear()
             entered.set(0)
             parentRequests.set(0)
             childRequests.set(0)
             val store = CutLeases(process())
             store.cutAt = cut
-            val first = launch(start = CoroutineStart.LAZY) { parent(store).start("Reserve", context = "alice", runId = runId, owner = owner) }
+            val first = launch(start = CoroutineStart.LAZY) { parent(store).start("Reserve", context = guest, runId = runId, owner = owner) }
             store.job = first
             first.start()
             first.join()
@@ -223,7 +224,7 @@ abstract class JdbcChildAgentTest {
             var stuck: ExecutionConflictException? = null
             if (next.loadRun(runId)?.run?.status != RunStatus.Finished) {
                 try {
-                    ended = parent(next).resume(runId, "alice", owner)
+                    ended = parent(next).resume(runId, guest, owner)
                 } catch (e: ExecutionConflictException) {
                     stuck = e
                 }

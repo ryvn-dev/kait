@@ -31,6 +31,8 @@ saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","own
 loadRun r1 -> Running version 5, steps [], approvals []
 appendRunEvent r1 <id 23> {"v":1,"kind":"tool.proposed","data":{"call":"<id 24>","traversal":"<id 25>","write":true,"ownStep":true,"step":1,"index":0},"refs":{"op":"step:tool-call:1:0@0"}} -> recorded
 appendRunEvent r1 <id 26> {"v":1,"kind":"tool.moved","data":{"call":"<id 24>","traversal":"<id 25>","from":"Proposed","event":"GateAllowed","to":"Authorized"},"refs":{"op":"step:tool-call:1:0@0"}} -> recorded
+listRuns -> 
+listRuns -> 
 now -> 2020-01-05T10:00:00Z
 startStep r1 tool-call:1:0@0 {"v":1,"tool":"book_hotel","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","call":"<id 24>","idempotencyKey":"book:Grand","owner":"<id 27>","leaseUntil":"2020-01-05T10:02:30Z"} at 5 -> 6
 now -> 2020-01-05T10:00:00Z

@@ -326,6 +326,7 @@ class ChildAgentFailureTest {
         val parent = { shop.parent(store, shop.child(store, model = asked)) }
 
         val alone = assertFailsWith<ExecutionConflictException> { shop.child(store).start("reserve the lamp", alice, "alone", owner = aliceOwner) }
+        store.reconcileCompleted("alone", step, "the lamp")
         val delegated = assertFailsWith<ExecutionConflictException> { parent().start("Reserve", alice, "r1", owner = aliceOwner) }
 
         assertEquals(listOf("alone" to step, child to step), listOf(alone, delegated).map { it.runId to it.step })

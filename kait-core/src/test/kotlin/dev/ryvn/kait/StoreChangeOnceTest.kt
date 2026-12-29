@@ -3,6 +3,7 @@
 package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.reconcileCompleted
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.toList
@@ -154,6 +155,7 @@ class StoreChangeOnceTest {
                 val unknown = assertFailsWith<ExecutionConflictException>(name) { agent(script, booking = booking).resume(name, alice, aliceOwner) }
                 assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason, name)
                 assertEquals(emptyList(), desk.ops, name)
+                store.reconcileCompleted(name, first, "booked")
             } else {
                 assertIs<Turn.Completed>(agent(script, booking = booking).resume(name, alice, aliceOwner), name)
                 assertEquals(listOf("book hotel-1"), desk.ops, name)
@@ -176,6 +178,7 @@ class StoreChangeOnceTest {
             assertEquals(ToolCallOutcome.Unknown, outcome)
             assertIs<StepRecord.Started>(store.loadRun("late $booking")!!.stepRecord(first))
             assertEquals(emptyList(), desk.ops)
+            store.reconcileCompleted("late $booking", first, "booked")
         }
     }
 
@@ -233,6 +236,7 @@ class StoreChangeOnceTest {
             assertIs<StepRecord.Started>(store.loadRun("hidden $booking")!!.stepRecord(first))
             assertTrue(store.loadRun("hidden $booking")!!.run.status != RunStatus.Finished)
             assertEquals(emptyList(), desk.ops)
+            store.reconcileCompleted("hidden $booking", first, "booked")
         }
     }
 

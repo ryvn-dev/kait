@@ -129,6 +129,7 @@ class WriteInFlightLimitsTest {
         val overTotal = { it: Refund -> shown.values.sum() + it.cents > 100 }
         assertUnknown(startOver(desk(listOf(refund("r1"), refund("r2")), onlyWhen = overTotal), "same"))
         assertEquals(listOf("r1", "r2"), sent)
+        store.reconcileCompleted("same", step(0), "refunded")
 
         sent.clear()
         shown.clear()

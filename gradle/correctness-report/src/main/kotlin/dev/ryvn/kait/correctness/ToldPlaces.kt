@@ -44,6 +44,7 @@ internal val toldPlaces: List<ToldPlace> = listOf(
     model("$CORE/ToolGate.kt", "restrictionDenial", "text"),
     model("$CORE/ToolOutputs.kt"),
     model("$CORE/ToolPipeline.kt", "validate", "unknownTool", "callableTools", "AFTER_TIMEOUT"),
+    model("$CORE/UnsettledRequests.kt", "NOT_SENT_AGAIN"),
     listOf(ToldPlace(ToldReader.Model, "$CORE/ToolPipeline.kt", phrase = "Arguments for tool")),
 
     model("$MIDDLEWARE/OldToolResultsMiddleware.kt"),

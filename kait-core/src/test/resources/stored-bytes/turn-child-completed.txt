@@ -47,6 +47,8 @@ loadRun kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd
 appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 22> {"v":1,"kind":"tool.proposed","data":{"call":"<id 23>","traversal":"<id 24>","write":true,"ownStep":true,"step":0,"index":0},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
 appendRunEvent kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f <id 25> {"v":1,"kind":"tool.moved","data":{"call":"<id 23>","traversal":"<id 24>","from":"Proposed","event":"GateAllowed","to":"Authorized"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
 checkRunLease r1 -> live
+listRuns -> 
+listRuns -> 
 now -> 2020-01-05T10:00:00Z
 startStep kait:child:v1:b54b5e05056904bd202baae345c6dede44aa6ac178a6a413aa6e39bdbd0e2e9f tool-call:0:0@0 {"v":1,"tool":"book_hotel","argumentsHash":"sha256:8869fb87cbe4eb8779e9786c51aad7c50c50b6beb4350914d2195bfe029f2c8f","call":"<id 23>","idempotencyKey":"book:Grand","owner":"<id 26>","leaseUntil":"2020-01-05T10:02:30Z"} at 8 -> 9
 now -> 2020-01-05T10:00:00Z

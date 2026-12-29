@@ -121,6 +121,7 @@ core/ToolPipeline.unknownTool model kait-core/src/main/kotlin/dev/ryvn/kait/core
 core/ToolPipeline.unknownTool.2 model kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt 5f5beffc40fd not measured
 core/ToolPipeline.validate model kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt 7fd0d130e350 not measured
 core/ToolPipeline.validate.2 model kait-core/src/main/kotlin/dev/ryvn/kait/core/ToolPipeline.kt 6c93de1973e8 not measured
+core/UnsettledRequests.NOT_SENT_AGAIN model kait-core/src/main/kotlin/dev/ryvn/kait/core/UnsettledRequests.kt 8587b0f08632 not measured
 mcp/McpTools.exported model kait-mcp/src/main/kotlin/dev/ryvn/kait/mcp/McpTools.kt 65ccf9e7f244 not measured
 mcp/McpTools.kaitTools model kait-mcp/src/main/kotlin/dev/ryvn/kait/mcp/McpTools.kt 943557e382b6 not measured
 mcp/McpTools.kaitTools.2 model kait-mcp/src/main/kotlin/dev/ryvn/kait/mcp/McpTools.kt bdf55d75c813 not measured

@@ -94,6 +94,20 @@ internal fun logToolRetriesExhausted(runId: String?, tool: String, error: Throwa
         .log("A tool call failed on every attempt")
 }
 
+/** A write of a turn that was not sent, because [earlier], a request for the same write, has no recorded end. */
+internal fun logNotSentAgain(runId: String, step: StepKey, tool: String, earlier: UnsettledRequest) {
+    toolLog.atWarn()
+        .addKeyValue("runId", runId)
+        .addKeyValue("step", step.id)
+        .addKeyValue("tool", tool)
+        .addKeyValue("earlierRunId", earlier.runId)
+        .addKeyValue("earlierStep", earlier.step.id)
+        .log(
+            "A write was not sent: an earlier request for it has no recorded end. Ask the other system by the earlier step's " +
+                "idempotency key and record what it says with reconcileCompleted or reconcileFailed",
+        )
+}
+
 internal fun logStepRetry(runId: String, step: StepKey, error: Throwable, attempt: Int, wait: Duration): Unit =
     logBlockRetry(runId, step, error, attempt, wait, "Running the block of a durable step again")
 

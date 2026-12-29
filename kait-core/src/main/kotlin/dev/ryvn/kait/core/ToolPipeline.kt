@@ -82,9 +82,12 @@ internal class ToolPipeline<C>(
         @Volatile
         var movedOn: Boolean = false
 
-        /** Set once the call's step says that a limit refused its start, before the handler was called. */
+        /** Why the call was not started, once its step says so; null for a call that was not refused there. */
         @Volatile
-        var overLimit: Boolean = false
+        var notStarted: StartRefusal? = null
+
+        /** The refusal the middleware's rejection hooks are told of: that of a write whose earlier request is not settled. */
+        val told: KaitException? get() = notStarted?.takeUnless { it.overLimit }?.denial
 
         /** Whether a step of the call's own records its start, which can hold what it counts toward its tool's limits. */
         val startsStep: Boolean get() = atHandler != null || input.onHandler != null
@@ -128,7 +131,8 @@ internal class ToolPipeline<C>(
 
     /**
      * What a call came to: the [answer] of its middleware, or the [failure] it threw. A call refused before it reached its
-     * middleware has the [refusal], which their rejection hooks are told of, and one that [waits] for a person is not over.
+     * middleware, or because an earlier request for its write is not settled, has the [refusal], which their rejection hooks
+     * are told of, and one that [waits] for a person is not over.
      * [full] is the text of an answer that the output limit cut.
      */
     private class CallEnd(
@@ -190,9 +194,9 @@ internal class ToolPipeline<C>(
         val request = ToolCallRequest(call, tool).withRunId(runId).withOperationId(input.operationId)
         val end = try {
             askingStore(frame) { trace?.proposed() }
-            validate(frame) ?: gate(frame, request) ?: CallEnd(dispatch(frame, wrap(frame)))
+            validate(frame) ?: gate(frame, request) ?: dispatch(frame, wrap(frame)).let { CallEnd(it, refusal = frame.told) }
         } catch (e: Throwable) {
-            CallEnd(answer = null, failure = callFailure(frame, request, e))
+            CallEnd(answer = null, failure = callFailure(frame, request, e), refusal = frame.told)
         }
         return if (end.waits) end.answer!! else finish(frame, request, end)
     }
@@ -355,12 +359,12 @@ internal class ToolPipeline<C>(
             if (start.mayStand(e)) frame.executed.compareAndSet(null, ToolCallOutcome.Unknown)
             throw e
         }
-        start.overLimit?.let { limit ->
-            frame.overLimit = true
-            frame.trace?.refusal = "limit"
+        start.refusal?.let { refusal ->
+            frame.notStarted = refusal
+            if (refusal.overLimit) frame.trace?.refusal = "limit"
             if (frame.operation.state == OperationState.Authorized) frame.operation.on(OperationEvent.EndedRejected)
-            if (throwErrors) throw ToolDeniedException(call.name, limitReachedReason(limit))
-            return ToolResult(call.id, start.refusal.orEmpty(), isError = true).withOutcome(ToolCallOutcome.Rejected)
+            if (throwErrors) throw refusal.denial
+            return ToolResult(call.id, refusal.text, isError = true).withOutcome(ToolCallOutcome.Rejected)
         }
         if (!frame.starts.compareAndSet(null, true)) {
             // Its middleware ended while the start was recorded: the handler never runs, so the step ends as failed.
@@ -635,7 +639,7 @@ internal class ToolPipeline<C>(
         val sent = frame.approved?.request
         val answered = when {
             settled.handler.answers -> AnsweredBy.Handler
-            settled.failure != null || end.refusal != null || frame.overLimit -> AnsweredBy.Nobody
+            settled.failure != null || end.refusal != null || frame.notStarted != null -> AnsweredBy.Nobody
             sent != null -> AnsweredBy.Middleware
             else -> return
         }
@@ -678,7 +682,7 @@ internal class ToolPipeline<C>(
         return CallFacts(
             frame.input.operationId, frame.tool.writes, hasStep = frame.stepStarted, reachedMiddleware = frame.approved != null,
             handlerEnd(frame, failure), end.answer, failure,
-            refused = end.refusal != null || frame.overLimit,
+            refused = end.refusal != null || frame.notStarted != null,
             expired = (state == OperationState.AwaitingApproval || state == OperationState.Authorized) &&
                 failure is ExecutionConflictException && failure.reason == ExecutionConflictReason.ApprovalExpired,
         )

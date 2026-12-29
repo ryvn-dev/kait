@@ -16,6 +16,8 @@ limitTotal total:refund -> LimitTotal(used=0, held=0)
 loadRun r1 -> Running version 3, steps [], approvals []
 appendRunEvent r1 <id 8> {"v":1,"kind":"tool.proposed","data":{"call":"<id 9>","traversal":"<id 10>","write":true,"ownStep":true,"step":0,"index":0},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
 appendRunEvent r1 <id 11> {"v":1,"kind":"tool.moved","data":{"call":"<id 9>","traversal":"<id 10>","from":"Proposed","event":"GateAllowed","to":"Authorized"},"refs":{"op":"step:tool-call:0:0@0"}} -> recorded
+listRuns -> 
+listRuns -> 
 now -> 2020-01-05T10:00:00Z
 startStep r1 tool-call:0:0@0 {"v":1,"tool":"refund","argumentsHash":"sha256:66f265f1305c08d4f7e33a0276819bcc940938d857bb81181bb0e5e37fcffe20","call":"<id 9>","idempotencyKey":"refund:a","limits":[{"name":"total:refund#1","key":"refunds/sam","amount":60,"max":100}],"owner":"<id 12>","leaseUntil":"2020-01-05T10:02:30Z"} at 3 -> 4
 now -> 2020-01-05T10:00:00Z
@@ -36,6 +38,8 @@ saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","own
 loadRun r1 -> Running version 7, steps [tool-call:0:0@0 completed], approvals []
 appendRunEvent r1 <id 24> {"v":1,"kind":"tool.proposed","data":{"call":"<id 25>","traversal":"<id 26>","write":true,"ownStep":true,"step":1,"index":0},"refs":{"op":"step:tool-call:1:0@0"}} -> recorded
 appendRunEvent r1 <id 27> {"v":1,"kind":"tool.moved","data":{"call":"<id 25>","traversal":"<id 26>","from":"Proposed","event":"GateAllowed","to":"Authorized"},"refs":{"op":"step:tool-call:1:0@0"}} -> recorded
+listRuns -> 
+listRuns -> 
 now -> 2020-01-05T10:00:00Z
 startStep r1 tool-call:1:0@0 {"v":1,"tool":"refund","argumentsHash":"sha256:72133c6e4741b36105d92c2b4cd3b40904eaa5da6bd36e7ef4aee9387c9b88c4","call":"<id 25>","idempotencyKey":"refund:b","limits":[{"name":"total:refund#1","key":"refunds/sam","amount":60,"max":100}],"owner":"<id 12>","leaseUntil":"2020-01-05T10:02:30Z"} at 7 !! ExecutionConflictException KAIT-E126 Rejected: KAIT-E126: Step 'tool-call:1:0' version 0 of run 'r1' was not started, because it would take a stored total over its limit, so nothing was held or recorded and nothing ran. The limit of a call is the one its tool declares: read the total with limitTotal, which goes down when a started step that holds some of it is recorded as failed, and use a new key for a new period. One run holds at most 64 turn steps: put the others in a run of their own.
 limitTotal refunds/sam -> LimitTotal(used=60, held=0)
@@ -53,6 +57,8 @@ saveRun r1 Running {"kaitTurn":6,"requires":[],"config":"<configuration 1>","own
 loadRun r1 -> Running version 10, steps [tool-call:0:0@0 completed, tool-call:1:0@0 failed], approvals []
 appendRunEvent r1 <id 35> {"v":1,"kind":"tool.proposed","data":{"call":"<id 36>","traversal":"<id 37>","write":true,"ownStep":true,"step":2,"index":0},"refs":{"op":"step:tool-call:2:0@0"}} -> recorded
 appendRunEvent r1 <id 38> {"v":1,"kind":"tool.moved","data":{"call":"<id 36>","traversal":"<id 37>","from":"Proposed","event":"GateAllowed","to":"Authorized"},"refs":{"op":"step:tool-call:2:0@0"}} -> recorded
+listRuns -> 
+listRuns -> 
 now -> 2020-01-05T10:00:00Z
 startStep r1 tool-call:2:0@0 {"v":1,"tool":"refund","argumentsHash":"sha256:18d623c320b6d302f40ff24c51cfa65935f56f0566fe12bf93114cf2028aa5b0","call":"<id 36>","idempotencyKey":"refund:c","limits":[{"name":"total:refund#1","key":"refunds/sam","amount":40,"max":100}],"owner":"<id 12>","leaseUntil":"2020-01-05T10:02:30Z"} at 10 -> 11
 now -> 2020-01-05T10:00:00Z
