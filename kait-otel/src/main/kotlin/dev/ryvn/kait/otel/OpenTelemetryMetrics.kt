@@ -33,7 +33,9 @@ import kotlin.time.TimeSource
  * - `gen_ai.client.inference.duration`, one measurement per model call, its retries inside it; none for a call that a
  *   cancellation of the run cut off, or that a middleware makes with [KaitRun.callModel].
  * - `gen_ai.client.inference.usage.input_tokens` and `gen_ai.client.inference.usage.output_tokens`, the tokens the
- *   provider reported; a call without them adds nothing.
+ *   provider reported, summed; a call without them adds nothing.
+ * - `gen_ai.client.inference.operation.input_tokens` and `gen_ai.client.inference.operation.output_tokens`, the same
+ *   tokens as one measurement per model call; a call whose provider reported none records none.
  * - `gen_ai.execute_tool.duration`, one per tool call that [openTelemetryListener] has a span for, with
  *   `kait.tool.outcome`.
  * - `gen_ai.invoke_agent.duration`, `gen_ai.invoke_agent.inference_calls` and `gen_ai.invoke_agent.tool_calls`, one each
@@ -70,16 +72,27 @@ private object Metrics {
         0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 12.8, 25.6, 51.2, 102.4, 204.8, 409.6,
         900.0, 1800.0, 3600.0, 7200.0, 14400.0, 43200.0, 86400.0,
     )
+    private val tokensPerCall = listOf(
+        1.0, 4.0, 16.0, 64.0, 256.0, 1024.0, 4096.0, 16384.0, 65536.0, 262144.0, 1048576.0, 4194304.0, 16777216.0, 67108864.0,
+    )
     private val callsPerRun = listOf(1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0)
 
     // open-telemetry/semantic-conventions-genai v0.1.0: model/gen-ai/metrics.yaml and token-metrics.yaml, and the
-    // boundaries in docs/gen-ai/client-inference.md, execute-tool.md and gen-ai-metrics.md.
+    // boundaries in docs/gen-ai/client-inference.md, gen-ai-token-metrics.md, execute-tool.md and gen-ai-metrics.md.
     val modelCallDuration = Metric("gen_ai.client.inference.duration", "s", "GenAI client inference operation duration.", callSeconds)
     val inputTokens = Metric(
         "gen_ai.client.inference.usage.input_tokens", "{token}", "The number of input (prompt) tokens used, including cached tokens.",
     )
     val outputTokens = Metric(
         "gen_ai.client.inference.usage.output_tokens", "{token}", "The number of output (completion) tokens used, including reasoning tokens.",
+    )
+    val inputTokensPerCall = Metric(
+        "gen_ai.client.inference.operation.input_tokens", "{token}",
+        "The number of input (prompt) tokens used per inference operation.", tokensPerCall,
+    )
+    val outputTokensPerCall = Metric(
+        "gen_ai.client.inference.operation.output_tokens", "{token}",
+        "The number of output (completion) tokens used per inference operation.", tokensPerCall,
     )
     val toolCallDuration = Metric("gen_ai.execute_tool.duration", "s", "The duration of a single tool execution.", callSeconds)
     val runDuration = Metric("gen_ai.invoke_agent.duration", "s", "The end-to-end duration of a single in-process agent invocation.", runSeconds)
@@ -99,6 +112,8 @@ private class Instruments(private val meter: Meter) {
     val modelCallDuration = seconds(Metrics.modelCallDuration)
     val inputTokens = counter(Metrics.inputTokens)
     val outputTokens = counter(Metrics.outputTokens)
+    val inputTokensPerCall = counts(Metrics.inputTokensPerCall)
+    val outputTokensPerCall = counts(Metrics.outputTokensPerCall)
     val toolCallDuration = seconds(Metrics.toolCallDuration)
     val runDuration = seconds(Metrics.runDuration)
     val runModelCalls = counts(Metrics.runModelCalls)
@@ -150,10 +165,13 @@ internal class OpenTelemetryMetrics(
 
     override suspend fun onModelCall(call: ModelCallRecord, context: Any?) {
         counts()?.modelCalls?.incrementAndGet()
-        instruments.modelCallDuration.record(call.duration.inSeconds(), modelCall.withError(call.error?.let(::errorType)))
+        val attributes = modelCall.withError(call.error?.let(::errorType))
+        instruments.modelCallDuration.record(call.duration.inSeconds(), attributes)
         call.usage?.let { usage ->
             instruments.inputTokens.addTokens(usage.inputTokens)
             instruments.outputTokens.addTokens(usage.outputTokens)
+            instruments.inputTokensPerCall.record(usage.inputTokens.toLong(), attributes)
+            instruments.outputTokensPerCall.record(usage.outputTokens.toLong(), attributes)
         }
     }
 

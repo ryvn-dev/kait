@@ -21,6 +21,7 @@ import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.ToolsBuilder
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.Usage
 import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
@@ -43,6 +44,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import java.lang.reflect.Proxy
+import kotlin.math.pow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -56,6 +58,8 @@ import kotlin.time.TestTimeSource
 private const val MODEL_CALLS = "gen_ai.client.inference.duration"
 private const val INPUT_TOKENS = "gen_ai.client.inference.usage.input_tokens"
 private const val OUTPUT_TOKENS = "gen_ai.client.inference.usage.output_tokens"
+private const val INPUT_TOKENS_PER_CALL = "gen_ai.client.inference.operation.input_tokens"
+private const val OUTPUT_TOKENS_PER_CALL = "gen_ai.client.inference.operation.output_tokens"
 private const val TOOL_CALLS = "gen_ai.execute_tool.duration"
 private const val RUNS = "gen_ai.invoke_agent.duration"
 private const val MODEL_CALLS_PER_RUN = "gen_ai.invoke_agent.inference_calls"
@@ -64,6 +68,8 @@ private const val REFUSALS = "kait.tool.refusals"
 
 class OpenTelemetryMetricsTest {
     private val recorder = MetricRecorder()
+    private val ofModelCall = setOf(MODEL_CALLS, INPUT_TOKENS, OUTPUT_TOKENS, INPUT_TOKENS_PER_CALL, OUTPUT_TOKENS_PER_CALL)
+    private val tokenCounts = List(14) { 4.0.pow(it) }
 
     private val chat = mapOf<String, Any>("gen_ai.operation.name" to "chat", "gen_ai.provider.name" to "openai")
     private val run = mapOf<String, Any>("gen_ai.operation.name" to "invoke_agent", "gen_ai.agent.name" to "booking-agent")
@@ -104,6 +110,9 @@ class OpenTelemetryMetricsTest {
         assertEquals(mapOf(called to 2L), recorder.points(MODEL_CALLS))
         assertEquals(mapOf(tokens to 20L), recorder.points(INPUT_TOKENS))
         assertEquals(mapOf(tokens to 10L), recorder.points(OUTPUT_TOKENS))
+        for (name in listOf(INPUT_TOKENS_PER_CALL, OUTPUT_TOKENS_PER_CALL)) assertEquals(mapOf(called to 2L), recorder.points(name), name)
+        assertEquals(20.0, recorder.histogram(INPUT_TOKENS_PER_CALL).sum)
+        assertEquals(10.0, recorder.histogram(OUTPUT_TOKENS_PER_CALL).sum)
         assertEquals(mapOf(booking("Completed") to 1L), recorder.points(TOOL_CALLS))
         for (name in listOf(RUNS, MODEL_CALLS_PER_RUN, TOOL_CALLS_PER_RUN)) assertEquals(mapOf(run to 1L), recorder.points(name), name)
         assertEquals(2.0, recorder.histogram(MODEL_CALLS_PER_RUN).sum)
@@ -112,6 +121,7 @@ class OpenTelemetryMetricsTest {
         assertEquals(
             mapOf(
                 MODEL_CALLS to "s", INPUT_TOKENS to "{token}", OUTPUT_TOKENS to "{token}", TOOL_CALLS to "s", RUNS to "s",
+                INPUT_TOKENS_PER_CALL to "{token}", OUTPUT_TOKENS_PER_CALL to "{token}",
                 MODEL_CALLS_PER_RUN to "{inference_call}", TOOL_CALLS_PER_RUN to "{tool_call}",
             ),
             recorder.metrics().mapValues { it.value.unit },
@@ -123,6 +133,7 @@ class OpenTelemetryMetricsTest {
             900.0, 1800.0, 3600.0, 7200.0, 14400.0, 43200.0, 86400.0,
         )
         val boundaries = mapOf(
+            INPUT_TOKENS_PER_CALL to tokenCounts, OUTPUT_TOKENS_PER_CALL to tokenCounts,
             MODEL_CALLS to callSeconds, TOOL_CALLS to callSeconds, RUNS to runSeconds,
             MODEL_CALLS_PER_RUN to callCounts, TOOL_CALLS_PER_RUN to callCounts,
         )
@@ -154,6 +165,15 @@ class OpenTelemetryMetricsTest {
         agent(FakeModel { ModelResponse(Message.Assistant("hi")) }).invoke("Hello")
 
         assertEquals(setOf(MODEL_CALLS, RUNS, MODEL_CALLS_PER_RUN, TOOL_CALLS_PER_RUN), recorder.metrics().keys)
+    }
+
+    @Test
+    fun `a reported count of zero is a call of zero tokens`() = runTest {
+        agent(FakeModel { ModelResponse(Message.Assistant(""), Usage(inputTokens = 7, outputTokens = 0)) }).invoke("Hello")
+
+        assertEquals(mapOf(chat to 1L), recorder.points(OUTPUT_TOKENS_PER_CALL))
+        assertEquals(0.0, recorder.histogram(OUTPUT_TOKENS_PER_CALL).sum)
+        assertEquals(emptyMap(), recorder.points(OUTPUT_TOKENS))
     }
 
     @Test
@@ -348,10 +368,10 @@ class OpenTelemetryMetricsTest {
         val agent = approvalAgent(FakeModel.ofSteps(bookingCall(), FakeStep.reply("done")))
 
         val paused = assertIs<Turn.AwaitingApproval>(agent.start("Book it", runId = "r1", owner = owner))
-        assertEquals(setOf(MODEL_CALLS, INPUT_TOKENS, OUTPUT_TOKENS), recorder.metrics().keys)
+        assertEquals(ofModelCall, recorder.metrics().keys)
 
         assertIs<Turn.Completed>(agent.resume("r1", owner, ApprovalDecision.approve(paused.approvals.single().approvalId, by = "manager")))
-        assertEquals(setOf(MODEL_CALLS, INPUT_TOKENS, OUTPUT_TOKENS, TOOL_CALLS), recorder.metrics().keys)
+        assertEquals(ofModelCall + TOOL_CALLS, recorder.metrics().keys)
         assertEquals(mapOf(chat to 2L), recorder.points(MODEL_CALLS))
         assertEquals(mapOf(booking("Completed") to 1L), recorder.points(TOOL_CALLS))
     }
