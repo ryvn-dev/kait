@@ -116,10 +116,17 @@ In production, with a store that has run leases, as
 - Every new turn runs under the lease of its run. Only the turns of an
   agent with child agents did. A second `resume` of a turn at work gets
   KAIT-E126 `StepRunning`.
+- A second `start` or `streamTurn` with the run id of a turn at work gets
+  `StepRunning` too. For an agent without child agents it was
+  `StaleVersion`. A turn that waits for a person still gives
+  `StaleVersion`, and a finished one `RunFinished`. Code that reads
+  `StaleVersion` as "started before, so resume it" has to expect
+  `StepRunning` as well, and to resume only after `leaseUntil`.
 - After a crash, `resume` of such a turn gets `StepRunning` too, for up
   to 30 seconds, until the lease of the dead process has ended. Code
   that resumes turns at start-up has to try again after `leaseUntil` of
-  the exception, or call `recoverTurns` from a scheduler.
+  the exception, or call `recoverTurns` from a scheduler. A second
+  `start` gets `StepRunning` for as long, and `StaleVersion` after that.
 - Your own code that changes the run of a turn from outside it, with
   `runScope` and a step in it, or with `saveRun`, `startStep`,
   `completeStep`, `failStep` or `requestApproval`, gets KAIT-E126
@@ -148,7 +155,33 @@ In production, with any store:
 - A tool or a hook that calls its own agent for the conversation its run
   holds gets KAIT-E149. Pass another `conversationId`, or none.
 - A client of the turn routes that compares the error type has to know
-  `turn_running` beside `step_running`.
+  `turn_running`. It is the type of the 409 for a turn at work in another
+  request. For a second start of such a turn it was `execution_conflict`,
+  and with child agents `step_running`, for a start and for a resume.
+  `step_running` now says only that a write is in the way.
+- The built-in Ktor routes answer 500 `internal_error` when a
+  `principalId`, `tenantOf` or `context` resolver runs into a
+  `withTimeout` of its own. It was a 504. A client or an alert that looks
+  for the 504 has to change, or the resolver has to catch its own limit.
+- `afterAgent` and `onRunEnd` hear another end when a run stops while its
+  conversation is saved: `RunEnd.Cancelled` for a cancelled run, and
+  `RunEnd.Failed` with a `KaitTimeoutException` when its `timeout` ended.
+  Both were `RunEnd.Failed` with the exception of the coroutine. A hook
+  that takes each `RunEnd.Failed` there for a failed save has to change.
+- A tool with a `Transient` policy, or a model call, that failed because
+  its thread was interrupted (`InterruptedException`,
+  `ClosedByInterruptException`, also as a cause) is not tried again. Code
+  that counts on another attempt has to make it itself.
+- A WAV or MP3 file that a tool hands over without a media type is
+  `audio/wav` or `audio/mpeg`; it was `application/octet-stream`. An agent
+  whose `fileMediaTypes` allows that type and not the two new ones now
+  refuses the file: add them.
+- Three smaller answers changed. `runRecord` of `JdbcExecutionStore`
+  throws KAIT-E228 for a record whose last events are missing; it
+  returned a shorter one. `decodeAgentEvent` reads an `outcome` name it
+  does not know as `Unknown`; it was `Completed` or `Failed`. The tool of
+  a `childAgent`, called through the tool port of a run scope with a
+  store, is refused with KAIT-E135; it was KAIT-E218.
 - The model reads other words for a write whose outcome is unknown, for
   a call over `limitTotal`, for a cut output, for a read that timed out
   and for a tool search without a match. Code that looks for the
@@ -411,9 +444,10 @@ In tests:
   request is 422 `idempotency_key_reused` (KAIT-E290). Without the
   parameter the header is ignored, as before.
 - The turn routes of `kait-ktor` answer a turn that is at work in another
-  request with the error type `turn_running`; it was `step_running`,
-  which now says only that a write is in the way. A client that compares
-  the type has to know both.
+  request with the error type `turn_running`. For a second start it was
+  `execution_conflict`, and with child agents `step_running`, for a start
+  and for a resume. `step_running` now says only that a write is in the
+  way. A client that compares the type has to know both.
 - The turn routes of `kait-ktor` say when to come back to a turn that is
   at work in another request: the retryable 409 `turn_running` or
   `step_running` has a `Retry-After` header with the seconds left of the

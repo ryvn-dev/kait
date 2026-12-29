@@ -18,6 +18,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -98,6 +99,47 @@ class RecoverTurnsTest {
 
         go.complete(Unit)
         assertEquals("first", assertIs<Turn.Completed>(first.await()).result.text)
+    }
+
+    /** Why a second start of turn "r1" is refused, by `start` as by `streamTurn`; neither asks its model. */
+    private suspend fun startedAgain(): ExecutionConflictException {
+        val streamed = assertFailsWith<ExecutionConflictException> {
+            agent(unasked).streamTurn("Book it", Customer("alice"), "r1", owner = aliceOwner).collect()
+        }
+        val started = assertFailsWith<ExecutionConflictException> { agent(unasked).begin() }
+        assertEquals(started.reason to started.leaseUntil, streamed.reason to streamed.leaseUntil)
+        assertNull(started.step)
+        return started
+    }
+
+    @Test
+    fun `a second start of a turn at work is StepRunning until its lease ends, and the first caller gets the answer`() = runBlocking<Unit> {
+        val asked = CompletableDeferred<Unit>()
+        val go = CompletableDeferred<Unit>()
+        val first = async { agent(held(asked, go)).begin() }
+        asked.await()
+
+        val refused = startedAgain()
+
+        assertEquals(ExecutionConflictReason.StepRunning to at("10:00").plusSeconds(30), refused.reason to refused.leaseUntil)
+        go.complete(Unit)
+        assertEquals("first", assertIs<Turn.Completed>(first.await()).result.text)
+    }
+
+    @Test
+    fun `a second start of a turn whose worker was killed is StepRunning for 30 seconds, then StaleVersion, and a resume goes on`() = runBlocking<Unit> {
+        val killed = killedInItsModelCall("r1")
+
+        pass(29)
+        val leased = startedAgain()
+        pass(1)
+        val over = startedAgain()
+
+        assertEquals(ExecutionConflictReason.StepRunning to at("10:00").plusSeconds(30), leased.reason to leased.leaseUntil)
+        assertEquals(ExecutionConflictReason.StaleVersion to null, over.reason to over.leaseUntil)
+        val resumed = agent(FakeModel { reply("second") }).resume("r1", Customer("alice"), aliceOwner)
+        assertEquals("second", assertIs<Turn.Completed>(resumed).result.text)
+        killed.cancel()
     }
 
     @Test

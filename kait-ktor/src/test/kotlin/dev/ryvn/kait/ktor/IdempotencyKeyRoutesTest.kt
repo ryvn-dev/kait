@@ -263,6 +263,37 @@ abstract class IdempotencyKeyRoutes {
     }
 
     @Test
+    fun `without a key a second start is turn_running while the turn is at work and execution_conflict while it waits, neither retryable`() = testApplication {
+        serve(keyed = false)
+        val running = CompletableDeferred<Unit>()
+        val asked = CompletableDeferred<Unit>()
+        inModel = {
+            running.complete(Unit)
+            asked.await()
+        }
+
+        val (first, atWork, streamed) = coroutineScope {
+            val first = async { client.send("/turns/t1", message = "Book", key = null) }
+            running.await()
+            val atWork = client.send("/turns/t1", message = "Book", key = null)
+            val streamed = client.send("/turns/t1/stream", message = "Book", key = null)
+            asked.complete(Unit)
+            Triple(first.await(), atWork, streamed)
+        }
+        val waiting = client.send("/turns/t1", message = "Book", key = null)
+
+        assertEquals("awaiting_approval", first.json().text("status"))
+        assertEquals(HttpStatusCode.Conflict to "turn_running", atWork.status to atWork.error().text("type"))
+        assertContains(streamed.bodyAsText(), "event: error\ndata: {\"error\":{\"type\":\"turn_running\"")
+        assertEquals(HttpStatusCode.Conflict to "execution_conflict", waiting.status to waiting.error().text("type"))
+        for (refused in listOf(atWork, waiting)) {
+            assertFalse(refused.error().getValue("retryable").jsonPrimitive.boolean, refused.bodyAsText())
+            assertNull(refused.headers[HttpHeaders.RetryAfter])
+        }
+        assertEquals(1, modelCalls.get())
+    }
+
+    @Test
     fun `equal requests that arrive at once run one turn`() = testApplication {
         serve("/a", "/b")
 
