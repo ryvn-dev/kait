@@ -52,6 +52,7 @@ internal class ToolPipeline<C>(
     private val files: AgentFiles,
 ) {
     private val toolsByName: Map<String, Tool> = spec.tools.associateBy { it.name }
+    private val childNames: Set<String> = middleware.filterIsInstance<ChildRegistration<*>>().map { it.name }.toSet()
     private val throwOnToolError: Boolean = spec.throwOnToolError
     private val toolErrorText: (String, Throwable) -> String = spec.toolErrorText
     private val onToolError: ((String, Throwable) -> Unit)? = spec.onToolError
@@ -498,8 +499,9 @@ internal class ToolPipeline<C>(
     /**
      * The policy gate, then for a call that has one the approval runtime: how the call ended when either ended it, or
      * that it waits; null for a call that goes on to its middleware as [CallFrame.approved]. Throws KAIT-E135 for a call
-     * that needs a person on a path that cannot pause, KAIT-E248 for one that counts toward a limit and has no step, KAIT-E218 for a port write whose key would be its operation id, and
-     * KAIT-E146, before any check is asked, for a write in the block of a read step.
+     * that needs a person on a path that cannot pause, or that hands work to a child agent through a run scope's port,
+     * KAIT-E248 for one that counts toward a limit and has no step, KAIT-E218 for a port write whose key would be its
+     * operation id, and KAIT-E146, before any check is asked, for a write in the block of a read step.
      */
     private suspend fun gate(frame: CallFrame<C>, request: ToolCallRequest): CallEnd? {
         val input = frame.input
@@ -527,6 +529,7 @@ internal class ToolPipeline<C>(
         if (tool.limits.isNotEmpty() && beforeRun == null && input.onHandler == null) {
             throw limitNeedsStepError(call.name, "a call without a step of its own, such as a run scope's tool port,")
         }
+        if (input.origin is ToolCallOrigin.Port && call.name in childNames) throw outsideTurn(call.name)
         frame.operation.on(if (beforeRun == null) OperationEvent.GateAllowed else OperationEvent.ApprovalNeeded)
         if (input.refusesUndeclaredWrite && tool.writes && approval.request.declaredIdempotencyKey == null) {
             throw undeclaredWriteKey(call.name, input.operationId)

@@ -442,6 +442,8 @@ scenario closure.
     - A child agent's delegation is stopped after each store write in turn. The child's write runs at most once,
       neither model is asked again for a recorded answer, and usage is charged once (`ChildAgentTest`, and over SQLite
       and PostgreSQL `JdbcChildAgentTest`).
+    - A run scope's tool port refuses a child agent's tool with KAIT-E135, with a store and without one, and creates no
+      child (`ChildAgentTest`).
     - The root shows the arguments and binding of the write that waits one or two agents down. A decision from another
       tenant or under an unknown id records nothing, a repeated one is recorded once, and a resume without decisions
       records no verdict. Leases are taken from the root down and given up from the child up (`ChildAgentRootTest`).

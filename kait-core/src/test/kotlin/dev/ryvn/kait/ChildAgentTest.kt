@@ -283,6 +283,27 @@ class ChildAgentTest {
     }
 
     @Test
+    fun `a run scope's tool port refuses a child agent's tool and creates no child`() = runBlocking {
+        val shop = Shop()
+        val store = InMemoryExecutionStore()
+        val parent = shop.parent(store, shop.child(store))
+
+        val plain = assertFailsWith<KaitConfigurationException> { parent.runScope(alice) { tools.call(delegate("p1"), step = 0, index = 0) } }
+        val stored = assertFailsWith<KaitConfigurationException> {
+            parent.runScope(store, "s1", alice) { tools.call(delegate("p1"), step = 0, index = 0) }
+        }
+        val inStep = assertFailsWith<KaitConfigurationException> {
+            parent.runScope(store, "s2", alice) { durableStep<String>("ask", 1, boundTo = "p1") { tools.call(delegate("p1"), step = 0, index = 0).text } }
+        }
+
+        assertEquals(listOf("KAIT-E135", "KAIT-E135", "KAIT-E135"), listOf(plain.code, stored.code, inStep.code))
+        assertNull(store.loadRun(childRunId("s1", 0, 0)))
+        assertNull(store.loadRun(childRunId("s2", 0, 0)))
+        assertEquals(0, shop.childRequests.get())
+        assertEquals(emptyList(), shop.reserved)
+    }
+
+    @Test
     fun `a resume under changed child tools is refused before anything runs`() = runBlocking {
         val shop = Shop()
         val store = InMemoryExecutionStore()
