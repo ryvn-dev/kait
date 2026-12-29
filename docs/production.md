@@ -780,7 +780,8 @@ val agent = createAgent {
 ```
 
 `AgentListener` has four no-op callbacks: `onRunStart`, `onModelCall`, `onToolCall`, and `onRunEnd`, which also runs when
-the run fails. `RunSummary.end` is `RunEnd.Completed`, `Failed(error)`, or `Cancelled`. Middleware
+the run fails. The experimental `onToolRefused` is a fifth. It is called once for each tool call that a check, a person or a
+limit refused before it ran (`ListenerRefusalTest`). `RunSummary.end` is `RunEnd.Completed`, `Failed(error)`, or `Cancelled`. Middleware
 `afterAgent { state, end, context -> ... }` sees the same `RunEnd`, and state replacements are adopted only on
 completion. Every record carries the `runId`, so you can tell records of concurrent runs apart.
 

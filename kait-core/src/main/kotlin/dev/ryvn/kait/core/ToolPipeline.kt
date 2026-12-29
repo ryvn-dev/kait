@@ -21,6 +21,7 @@ import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.ToolRefusedBy
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.ToolTimeoutException
 import dev.ryvn.kait.UnknownToolOutcomeException
@@ -85,6 +86,9 @@ internal class ToolPipeline<C>(
         /** Why the call was not started, once its step says so; null for a call that was not refused there. */
         @Volatile
         var notStarted: StartRefusal? = null
+
+        /** Which check or approval refused the call here; null for a refusal read back from the call's step. */
+        var refusedBy: ToolRefusedBy? = null
 
         /** The refusal the middleware's rejection hooks are told of: that of a write whose earlier request is not settled. */
         val told: KaitException? get() = notStarted?.takeUnless { it.overLimit }?.denial
@@ -522,6 +526,7 @@ internal class ToolPipeline<C>(
         val approval = when (val gate = toolGate.enforcePolicyGate(request, tool, input.context)) {
             is GateDenial -> {
                 frame.trace?.refusal = gate.reason
+                if (gate.exception is ToolDeniedException) frame.refusedBy = ToolRefusedBy.Check
                 val text = input.edit?.let { editRefusedNotice(it) + gate.text } ?: gate.text
                 return refused(frame, OperationEvent.GateDenied, gate.exception, text)
             }
@@ -543,6 +548,9 @@ internal class ToolPipeline<C>(
         if (beforeRun != null) {
             val decided = askingStore(frame) { beforeRun(approval.request) }
             decided.event?.let(frame.operation::on)
+            if (decided.event == OperationEvent.ApprovalDenied || decided.event == OperationEvent.ApprovalExpired) {
+                frame.refusedBy = ToolRefusedBy.Approval
+            }
             decided.result?.let { return CallEnd(it, waits = decided.event == null) }
             askingStore(frame) { frame.trace?.moved(frame.operation) }
             frame.atHandler = decided.atHandler
@@ -828,6 +836,10 @@ internal class ToolPipeline<C>(
             failureOf { for (mw in middleware) mw.onToolRejected(request, refusal, frame.input.context) }
                 ?.let { failure = firstFailure(failure, callFailure(frame, request, it)) }
         }
+        refusedBy(frame, settled)?.let { by ->
+            failureOf { for (mw in middleware) mw.onToolRefused(request, by, frame.input.context) }
+                ?.let { failure = firstFailure(failure, callFailure(frame, request, it)) }
+        }
         val emit = frame.input.emit
         if (emit != null && Reader.Stream in settled.hears) {
             val event = settled.event(frame.input.call)
@@ -836,6 +848,18 @@ internal class ToolPipeline<C>(
                 ?.let { failure = firstFailure(failure, it) }
         }
         return failure
+    }
+
+    /** What refused a call that [settled] without its handler; null for any other call and for one something else refused. */
+    private fun refusedBy(frame: CallFrame<C>, settled: Settlement): ToolRefusedBy? {
+        if (settled.outcome != ToolCallOutcome.Rejected || settled.handler != HandlerEnd.NotCalled) return null
+        val failure = settled.failure
+        return when {
+            frame.refusedBy != null -> frame.refusedBy
+            frame.notStarted?.overLimit == true || failure is LimitExceededException -> ToolRefusedBy.Limit
+            failure is ExecutionConflictException && failure.reason == ExecutionConflictReason.ApprovalExpired -> ToolRefusedBy.Approval
+            else -> null
+        }
     }
 
     /**

@@ -12,6 +12,7 @@ import dev.ryvn.kait.RunEnd
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolDeniedException
+import dev.ryvn.kait.ToolRefusedBy
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.Usage
@@ -49,6 +50,15 @@ public interface AgentListener<in C> {
      * store has it.
      */
     public suspend fun onToolCall(call: ToolCallRecord, context: C) {}
+
+    /**
+     * Experimental: called once for each tool call that its `allow` check or a restriction, a person or a limit refused
+     * before its handler ran, as [AgentMiddleware.onToolRefused] says. [onToolCall] is not called for one that a check or a
+     * person refused; for one over a limit it is called too, with the outcome `Rejected`, when the call reached this
+     * listener.
+     */
+    @ExperimentalKaitApi
+    public suspend fun onToolRefused(refusal: ToolRefusalRecord, context: C) {}
 
     /** Called when the run ends, with its step count, cumulative usage, and [RunEnd]. */
     public suspend fun onRunEnd(run: RunSummary, context: C) {}
@@ -131,6 +141,26 @@ public class ToolCallRecord internal constructor(
     override fun toString(): String =
         "ToolCallRecord(runId=$runId, name=$name, toolCallId=$toolCallId, duration=$duration, isError=$isError, " +
             "outcome=$outcome, error=$error)"
+}
+
+/** Experimental: one refused tool call as seen by [AgentListener.onToolRefused]. */
+@ExperimentalKaitApi
+public class ToolRefusalRecord internal constructor(
+    /** Id of the run that made this call; empty outside a Kait run. */
+    public val runId: String,
+    /** Registered tool name. */
+    public val name: String,
+    /** Provider-assigned id of the tool call. */
+    public val toolCallId: String,
+    /** What refused the call. */
+    public val by: ToolRefusedBy,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is ToolRefusalRecord && runId == other.runId && name == other.name && toolCallId == other.toolCallId && by == other.by
+
+    override fun hashCode(): Int = listOf(runId, name, toolCallId, by).hashCode()
+
+    override fun toString(): String = "ToolRefusalRecord(runId=$runId, name=$name, toolCallId=$toolCallId, by=$by)"
 }
 
 /** End-of-run totals passed to [AgentListener.onRunEnd]. */
@@ -248,6 +278,11 @@ internal class ListenerMiddleware<C>(
         } finally {
             took.set(start.elapsedNow())
         }
+    }
+
+    @ExperimentalKaitApi
+    override suspend fun onToolRefused(request: ToolCallRequest, by: ToolRefusedBy, context: C) {
+        deliver { listener.onToolRefused(ToolRefusalRecord(toolRunId(request), request.name, request.call.id, by), context) }
     }
 
     /** Tells the listener of [call], for a bounded time when it failed or its run is over. */

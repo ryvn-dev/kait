@@ -232,6 +232,7 @@ public abstract interface class dev/ryvn/kait/AgentMiddleware {
 	public fun getMiddlewareName ()Ljava/lang/String;
 	public fun getRunsAfterAgent ()Z
 	public fun getTools ()Ljava/util/List;
+	public fun onToolRefused (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/ToolRefusedBy;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun onToolRejected (Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapModelCall (Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun wrapToolCall (Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -246,6 +247,7 @@ public final class dev/ryvn/kait/AgentMiddleware$DefaultImpls {
 	public static fun getMiddlewareName (Ldev/ryvn/kait/AgentMiddleware;)Ljava/lang/String;
 	public static fun getRunsAfterAgent (Ldev/ryvn/kait/AgentMiddleware;)Z
 	public static fun getTools (Ldev/ryvn/kait/AgentMiddleware;)Ljava/util/List;
+	public static fun onToolRefused (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/ToolRefusedBy;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun onToolRejected (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/ToolCallRequest;Ldev/ryvn/kait/KaitException;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun wrapModelCall (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/ModelRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun wrapToolCall (Ldev/ryvn/kait/AgentMiddleware;Ldev/ryvn/kait/ToolCallRequest;Ljava/lang/Object;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1871,6 +1873,15 @@ public abstract interface class dev/ryvn/kait/ToolPort {
 	public abstract fun call (Ldev/ryvn/kait/ToolCall;IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getGuarantees ()Ldev/ryvn/kait/ExecutionGuarantees;
 	public abstract fun getTools ()Ljava/util/List;
+}
+
+public final class dev/ryvn/kait/ToolRefusedBy : java/lang/Enum {
+	public static final field Approval Ldev/ryvn/kait/ToolRefusedBy;
+	public static final field Check Ldev/ryvn/kait/ToolRefusedBy;
+	public static final field Limit Ldev/ryvn/kait/ToolRefusedBy;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/ToolRefusedBy;
+	public static fun values ()[Ldev/ryvn/kait/ToolRefusedBy;
 }
 
 public final class dev/ryvn/kait/ToolRestriction {

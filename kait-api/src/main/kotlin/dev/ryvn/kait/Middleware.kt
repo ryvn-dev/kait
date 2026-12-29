@@ -19,6 +19,17 @@ public sealed interface RunEnd {
     public data object Cancelled : RunEnd
 }
 
+/** Experimental: what refused a tool call before its handler ran, as [AgentMiddleware.onToolRefused] is told. */
+@ExperimentalKaitApi
+public enum class ToolRefusedBy {
+    /** The tool's `allow` check or a `restrictTools` rule denied the call, or threw. */
+    Check,
+    /** A person rejected the call, or its approval expired or no longer permits it. */
+    Approval,
+    /** The call was over a `limitTotal` of its tool or a `toolCallLimitMiddleware`. */
+    Limit,
+}
+
 /** Hooks run before* in registration order, after* in reverse, wrap* outermost-first. */
 public interface AgentMiddleware<C> {
     /**
@@ -48,6 +59,19 @@ public interface AgentMiddleware<C> {
         error: KaitException,
         context: C,
     ) {
+    }
+
+    /**
+     * Experimental: called once for each tool call that ended without its handler because [by] refused it, before the model
+     * reads why. A resume that reads the refusal back from the store does not call it again. Default does nothing.
+     *
+     * [onToolRejected] is not called for [ToolRefusedBy.Approval] and [ToolRefusedBy.Limit]. Not told here are calls that
+     * ended before a check refused them, as an unknown tool, arguments or a key that cannot be used, or a tool the request
+     * did not offer; a write held back because an earlier request for it is not settled; and a call that a middleware
+     * refused by itself.
+     */
+    @ExperimentalKaitApi
+    public suspend fun onToolRefused(request: ToolCallRequest, by: ToolRefusedBy, context: C) {
     }
 
     /** Runs before the loop; returned state replaces the run state. */
