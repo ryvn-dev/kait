@@ -18,7 +18,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, tool search, old tool results, budget, the reason of a limit | `kait-middleware/src/test`, budget files and `LimitReasonTest` in `kait-core` | 284 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 233 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, a start sent again with its key, structured output | `kait-ktor/src/test` | 266 |
-| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions, what a client is sent of a tool's content and the next call read back, the time limits of a call over HTTP | `kait-mcp/src/test` | 127 |
+| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions, what a client is sent of a tool's content and the next call read back, the time limits of a call over HTTP, a write asked for again after an unknown outcome | `kait-mcp/src/test` | 134 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts; the search over a model's moves on four small desks; histories and promises kept as files; a service without an agent stopped at each commit of its database and at each wrapped call | `kait-test/src/test` | 394 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 262 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 25 |
@@ -31,8 +31,8 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | R | File stores: the part's JSON form with and without `run`; the nine rules of a file store (`FileStoreContract`, 13 cases) on the in-memory store, SQLite, PostgreSQL and the object storage example; the in-memory limit; rows of 1 MiB; a connection lost before each statement of a save and at its commit; a file deleted while it is read; `createSchema` and `migrateSchema` of the execution store make the tables, and neither does beside a later version's; which file store an agent uses, with a store compiled against the released version refused at its first file (KAIT-E247); the in-memory execution store's own files when a run finishes and when it is evicted; `deleteFinishedRuns` with a stop between a run's rows and its file rows; the released version on a database with the file tables (`TwoVersionTest`); a tool that hands a file over (`toolFile` with a path, a stream and bytes, each limit, a path that changes while it is saved, outside a handler), the line the model reads and a long text beside a file, `AgentResult.files` and the owner rule of `openFile`, a child agent's file, `deleteUnnamedFiles` on runs that are gone, finished and unfinished and beside running turns, a stop while a file is saved, before and after the step end and at every store point of a turn with files, a stop between `deleteFinishedRuns` and `deleteUnnamedFiles`, the schema text applied by hand, the two limits of a run after another agent resumed it, and the guide's programs (`ToolFileTest`, `FileLifeTest`, `ReleasedStoreFileTest`, `FilesGuideTest`) | `kait-api/src/test`, `kait-test/src/main`, `kait-core/src/test`, `kait-store-jdbc/src/test`, `examples/doc-snippets/src/test`, `gradle/released-version| 89 |
 | S | Index in a LangChain4j store: the whole scope as a filter on every read, a store that drops or refuses the filter, two tenants, a store that something else filled, metadata of another type, the window of a cursor, replacing and deleting, failures and cancellation, a page read by its place in order; `PassageSearchContract` on the in-memory store of LangChain4j; the contract and 15 scope tests on a PostgreSQL table with pgvector beside a tenant of thousands of passages, in each of the store's three metadata forms, only when `KAIT_TEST_PGVECTOR_URL` is set | `kait-rag-langchain4j/src/test` | 44 |
 
-Sections B, C and D share `kait-core/src/test` (1961 tests) and are split by file name rather than by module.
-`kait-store-jdbc` adds 375 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set. A number is
+Sections B, C and D share `kait-core/src/test` (1987 tests) and are split by file name rather than by module.
+`kait-store-jdbc` adds 376 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set. A number is
 the count of the whole directory, so the budget files of section E and the tests of section R count there and in the
 directory they are in.
 
@@ -43,7 +43,7 @@ writes and steps without an agent, and 7 on a write whose outcome is unknown). T
 `gradle/correctness-report`, has 59 tests of its own, 18 of them on the documentation checks, 16 on the API text and 7 on
 the registry of told sentences. The
 store contracts in `kait-test/src/main` hold 90, `gradle/release-guard` 16, `gradle/released-version` 5 and
-`preflight/maven-consumer/src/contract` 1. The whole tree outside `proofs/` holds 4991 `@Test` annotations.
+`preflight/maven-consumer/src/contract` 1. The whole tree outside `proofs/` holds 5025 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
@@ -252,6 +252,13 @@ scenario closure.
       (`UnknownWritesOnAStore`, on the in-memory store, SQLite and PostgreSQL). 0.3.0-alpha.1 reads a step settled with
       `by` and `note`, and refuses it whole under a codec (`SqliteSettledStepsNewestReleaseTest`,
       `PostgresSettledStepsNewestReleaseTest`).
+    - A turn does not send a write while an earlier request for it is open: the same tool and arguments at an earlier
+      model step, or the same tool and declared key at an earlier model step or in another run. Another declared key, and
+      a `WriteRepeat.NewWrite` write with other arguments, still go out. So do an approved write, two equal calls of one
+      reply, and a write of another run on a store that does not find runs by a key (`RepeatAfterUnknownTest` in memory;
+      the search in another run also in `SqliteRepeatAfterUnknownTest` and `PostgresRepeatAfterUnknownTest`).
+    - `invoke` sends an unknown write again, under a new key for `WriteRepeat.NewWrite` and else under the same declared
+      key (`RepeatAfterUnknownTest`, `McpRepeatAfterUnknownTest`).
     - `finishRun` ends a run, refuses one with a started step, and leaves a finished one as it is (`FinishRunTest`).
     - `deleteFinishedRuns` leaves no row of a finished run in any table and touches no other run
       (`SqliteFinishedRunsTest`, `PostgresFinishedRunsTest`), and keeps a finished child of a run that can still be

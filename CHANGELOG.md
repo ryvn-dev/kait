@@ -151,6 +151,19 @@ In production, with any store:
   and for a tool search without a match. Code that looks for the
   idempotency key or `KAIT-E123` in a tool's output no longer finds them
   for an unknown write: read `unknown` or `openWrites()`.
+- A turn of `start`, `resume` or `streamTurn` does not send a write
+  while an earlier request for it is unsettled. The call ends
+  `Rejected`, `onToolRejected` hears it, and with
+  `throwOnToolError = true` it throws KAIT-E114. Settle the open step
+  with `reconcileCompleted` or `reconcileFailed`, and the write can go
+  out again. `invoke` and `stream` are as before, and a process of
+  0.3.0-alpha.1 does not look for such a request.
+- When the handler of a tool with an `idempotencyKey` function uses
+  `recordedWrite`, a lost answer leaves two open steps, the turn's and
+  the record's. Settling the record was enough. Now settle both: only
+  then does a new run read the recorded answer or make the write again.
+- Two tenants whose writes have the same key hold each other up while
+  one of the writes is open. Put the tenant in the key.
 
 In tests:
 
@@ -162,6 +175,9 @@ In tests:
   the business id. `FakeModel.requests` holds the second ask.
 - A test that calls `reconcileFailed` right after a write was left open
   has to move the store's clock past the write's lease first.
+- A test that leaves a write open and then asks for it again under the
+  same key in the same store has to settle the first write, or use a
+  store of its own for each case.
 - A test that compares one of the changed texts has to change.
 
 #### What needs no change
@@ -192,6 +208,21 @@ In tests:
   the write tools whose `isError` answer leaves the outcome unknown. The
   default names none, so such an answer is `Failed`, as before. Compiled
   code that calls either has to be compiled again.
+- A turn of `start`, `resume` or `streamTurn` (experimental) does not
+  send a write again while an earlier request for it is unsettled, and
+  the model reads that the earlier request is being checked. Kait knows
+  the request by the tool and its arguments at an earlier model step of
+  the run, or by the tool and the key of its own `idempotencyKey`
+  function, at an earlier model step or in another run, whatever the
+  other arguments are. A key that Kait made is never used for this. See
+  [When a write can run twice](docs/production.md#when-a-write-can-run-twice).
+- `mcpTools` and `pinnedMcpTools` take `idempotencyKeys`: a key function
+  for an imported write, by tool name. The server then gets the same key
+  each time the same thing is asked for, and a turn finds an unsettled
+  request under it. A name that is no imported write is refused
+  (KAIT-E211). Without it an imported write is a `WriteRepeat.NewWrite`,
+  as before. Both functions are experimental, and compiled code that
+  calls either has to be compiled again.
 - The error body of the `kait-ktor` routes has `why` and `since` for a
   write whose outcome is unknown.
 - `store.recordedWrite(runId, id, boundTo, find) { key -> ... }`

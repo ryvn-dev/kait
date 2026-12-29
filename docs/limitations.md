@@ -542,15 +542,34 @@ when you call it
   only the step's KAIT-E123 names the key, so a crash before you
   store it loses it. Give such writes a key function
   (`DurableStepNestedWriteTest`).
-- A write tool can run more than once: when the model calls it again
-  after an unknown outcome, under a transient retry policy, when a
-  client retries a failed turn, in two concurrent turns, and in the
-  run-scope cases above. That holds in a later turn too, when the user
-  asks again: Kait does not look for an earlier write whose outcome is
-  unknown. The key is the same only from a key function; under
-  `WriteRepeat.NewWrite`, and for every imported MCP write, it is new.
+- A write tool can run more than once: in `invoke` and `stream` when
+  the model calls it again after an unknown outcome, in the same turn or
+  in a later one when the user asks again, under a transient retry
+  policy, when a client retries a failed turn, in two concurrent turns,
+  and in the run-scope cases above. The key is the same only from a key
+  function; under `WriteRepeat.NewWrite`, and for an imported MCP write
+  without `idempotencyKeys`, it is new.
   Kait passes an idempotency key and does not drop repeats itself. See
   [When a write can run twice](production.md#when-a-write-can-run-twice).
+- A turn of `start`, `resume` or `streamTurn` does not send a write
+  again while an earlier request for it is unsettled. It finds that
+  request by the same tool and arguments at an earlier model step of the
+  same run, or by the same tool and the same key of the tool's own key
+  function, at an earlier model step or in another run that is not
+  finished. It does not find: a write without such a key when it comes
+  with other arguments or in another run, two calls for the same thing
+  in one reply, two turns that start the write at the same moment, a run
+  finished with `evenWithStartedSteps`, and a write of another run when
+  its key has a NUL character or the store does not find runs by a key
+  (KAIT-E245) (`RepeatAfterUnknownTest`).
+- Two users whose writes have the same key hold each other up while one
+  of them is unsettled. Put the tenant in the key.
+- After `reconcileCompleted` a later call for the same thing is sent
+  again. A resumed turn reads the recorded answer, and a new call does
+  not. `recordedWrite` in the handler gives the recorded answer to every
+  later call (`RepeatAfterUnknownTest`).
+- A person who is asked to approve a write is not told that an earlier
+  request for it is unsettled, and an approved write is sent.
 - A write tool with a `Transient` retry policy whose handler runs
   another agent, and then fails, is tried again although a write in there
   completed, when that write's key came from its own key function. The
@@ -678,7 +697,8 @@ when you call it
 - An imported MCP write that the server answers with `isError` is
   reported `Failed`, on the server's word, so the model may call it
   again under a new key, unless `unknownOnError` of `mcpTools` names the
-  tool. It is `Unknown` when the call throws (a lost
+  tool. With `idempotencyKeys` of `mcpTools` it goes out under the same
+  key. It is `Unknown` when the call throws (a lost
   connection, say; `McpImportEdgeTest`), or when the result's `_meta`
   has `dev.ryvn.kait/outcome` = `unknown`, which a tool exported with
   `Server.kaitTools` sends for a write that may have taken effect. That

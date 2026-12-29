@@ -943,17 +943,20 @@ Under `WriteRepeat.NewWrite`, the key depends on where the call runs:
 - For a tool exported with kait-mcp's `kaitTools`, it is such a key too, unless the request carries a key of the form an
   imported write sends. Then it is `<name>:<that key>`, the same when the caller repeats the call.
 
-Tools imported with kait-mcp's `mcpTools` are registered with `WriteRepeat.NewWrite`. An imported write sends a SHA-256
+Tools imported with kait-mcp's `mcpTools` are registered with `WriteRepeat.NewWrite`, unless `idempotencyKeys` gives the
+tool a key function of its own. An imported write sends a SHA-256
 of the key Kait hands it, in a run the operation id, as `sha256:<hex>` in the `tools/call` request's `_meta` under
 `dev.ryvn.kait/idempotencyKey` (`McpPeerTest`). The run id, which can name the user and tenant, therefore never reaches
 the server. That is a Kait convention, not part of MCP, so the server tells a repeated call from a new one only if it
-reads that key, as a tool exported with `kaitTools` does.
+reads that key, as a tool exported with `kaitTools` does. Without a key function that key is new in every turn, so it does
+not help when the user asks again in a later message. With one the server gets the same key each time
+(`McpRepeatAfterUnknownTest`).
 
 A write can be made more than once in these cases:
 
 | Case | What runs again | `WriteRepeat.NewWrite` key on the repeat | Key function's key on the repeat |
 |---|---|---|---|
-| The write ends `Unknown` (it timed out, or threw something other than `ToolException`), and the model calls the tool again, in the same turn or in a later one because the user says "I see nothing, do it again" | the handler, at a later model step or in another run: Kait does not remember the key between turns | new: the step or the run changed, `<run>:0:0` then `<run>:1:0` | the same, when derived from the same input |
+| The write ends `Unknown` (it timed out, or threw something other than `ToolException`), and the model calls the tool again, in the same turn or in a later one because the user says "I see nothing, do it again". In `invoke` and `stream` always; in a turn of `start` only where it does not find the earlier request, as said below the table | the handler, at a later model step or in another run | new: the step or the run changed, `<run>:0:0` then `<run>:1:0` | the same, when derived from the same input |
 | The tool has `retry = ToolRetryPolicy.Transient(...)` | the handler, up to `maxAttempts` times within one call (`UnknownWriteOutcomeTest`) | none: a write tool with a retry policy needs a key function (KAIT-E209) | the same on every attempt |
 | The HTTP client in your handler sends a request again by itself, as some do after a connection failure | the request, inside one run of the handler: Kait does not see it | the same, if the request carries it | the same, if the request carries it |
 | A client retries a turn that failed after the write: a provider error, a timeout, or a crash before the turn's history was saved (history is saved at turn end) | the whole turn | new: `invoke`, and `stream` without a run id, mint a new run id on every call | the same, when derived from the same input |
@@ -963,17 +966,36 @@ A write can be made more than once in these cases:
 
 Turn off such repeats of the HTTP client for writes, or send the key in a form that the other system honours.
 
-An unknown write tells the model not to do it again, and nothing in Kait enforces that. The next call of the tool reaches your
-handler as any other does, also while the first one waits to be reconciled. The same key helps only as long as the other system
-remembers it. For a write that must not be repeated, two guards hold over turns, processes and restarts (experimental):
+An unknown write tells the model not to do it again. In `invoke` and `stream` nothing in Kait enforces that: the next call of
+the tool reaches your handler as any other does. A turn of `start`, `resume` or `streamTurn` (experimental) does not send a
+write while an earlier request for it is unsettled. It finds that request in two ways:
+
+- An earlier model step of the same run called the same tool with the same arguments.
+- An earlier model step of the same run, or another run that is not finished, called the same tool under the same key of the
+  tool's own key function. The other arguments do not matter. A key that Kait made is never used for this.
+
+So a `WriteRepeat.NewWrite` write is still sent again in the next run, and in the same run with other arguments. A call that a
+person approved is sent too.
+
+The model then tells the user that the earlier request is being checked. Kait checks nothing itself, so make that true:
+`onToolRejected` hears which run, step and version it is, a warning is logged, and
+[`store.openWrites()`](durable-steps.md#reconciling-a-started-step) lists the write. A person or a job has to settle it with
+`reconcileCompleted` or `reconcileFailed`; until then each such repeat is refused. After that the write can go out again, also
+after `reconcileCompleted` (`RepeatAfterUnknownTest`).
+
+The same key helps only as long as the other system remembers it. For a write that must not be repeated, two guards hold over
+turns, processes and restarts (experimental):
 
 - **A record under the id of the business operation**, inside the handler: [`recordedWrite`](guide/record-a-write.md#one-write)
   for another system, [`transactionStep`](guide/record-a-write.md#a-change-in-your-own-database) for your own database. Take
   the run id from the operation, such as `refund-42`. The key that the handler gets is no such id under
-  `WriteRepeat.NewWrite`, where it is new for each call. This works with `invoke` and `stream` too.
+  `WriteRepeat.NewWrite`, where it is new for each call. This works with `invoke` and `stream` too. In a turn of `start` a
+  lost answer leaves two open steps, the turn's and the record's. When the tool has a key function, a new run reads the
+  recorded answer or makes the write again only once both are settled.
 - **A limit of one for that id** on the tool of a durable agent: `limitTotal(max = 1, key = { refund, _ -> "refund/${refund.id}" },
   amount = { _, _ -> 1 })` ([a limit over every run](#a-limit-over-every-run)). A write with an unknown outcome keeps its hold
-  until you reconcile it, so a second call does not run. The model then reads that the call did not run and nothing was done.
+  until you reconcile it, so a second call does not run. When the turn finds the open request as above, the model reads that it
+  is being checked. Otherwise it reads that the call did not run and nothing was done.
   That is about the second call only: say in `because` that an earlier request may have gone through. `invoke` and `stream`
   refuse such a tool, and an imported MCP tool takes no limit.
 
