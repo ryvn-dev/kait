@@ -666,13 +666,16 @@ internal class WriteHistory<A>(
         throw Over()
     }
 
-    /** Says that [call] still waited for a process that had stopped on another thread, when it did so for longer than it takes to hear of it. */
+    /**
+     * Says that the search ended the wait of [call] for a process that had stopped on another thread, or could not. What the timer
+     * of [call] noted decides, and not how long the call waited: that is measured with another clock than the one the timer reads.
+     */
     private fun sayWait(call: StoppedCall) {
         val thread = call.elsewhere ?: return
-        if (call.waited < StoppedCall.GRACE) return
+        if (!call.ended) return
         // The name of the thread may differ from run to run, and a history that is kept has these steps in it.
         val waits = "\"$callName\" still waits for an answer: the process stopped on another thread than the one of the call"
-        if (call.waited < StoppedCall.GRACE * 2) {
+        if (!call.wentOn) {
             say("$waits. Nobody answers it any more, so the search ends the wait")
         } else {
             // To the nearest second: a wait of 2.99 s is three seconds to the reader, and so to a test on a fast machine.
