@@ -5,9 +5,11 @@ package dev.ryvn.kait.test
  * statement: no value that stands in its text gets into a report.
  */
 internal class SqlWork {
-    /** How many rows a change touched, and how many of its statements did not say. */
-    private class Touched(var rows: Long = 0, var unsaid: Int = 0) {
+    /** How many rows a change touched, how many of its statements did not say, and how many of those the database refused. */
+    private class Touched(var rows: Long = 0, var unsaid: Int = 0, var refused: Int = 0) {
         val nothing: Boolean get() = rows == 0L && unsaid == 0
+        val uncounted: Boolean get() = unsaid > refused
+        val some: Boolean get() = rows > 0 || uncounted
     }
 
     private val changed = LinkedHashMap<String, Touched>()
@@ -16,13 +18,19 @@ internal class SqlWork {
     /** Notes [sql] before it runs; it counts as a change until [ended] says that it touched no row. */
     fun runs(sql: String?) {
         ran = true
-        val changes = if (sql == null) listOf("a statement") else changesIn(sql)
-        changes.forEach { changed.getOrPut(it) { Touched() }.unsaid++ }
+        changesOf(sql).forEach { changed.getOrPut(it) { Touched() }.unsaid++ }
     }
+
+    /** Notes that the database refused [sql]; one statement changed nothing then, and of several nobody knows. */
+    fun refused(sql: String?) {
+        changesOf(sql).singleOrNull()?.let { changed[it] }?.let { it.refused++ }
+    }
+
+    private fun changesOf(sql: String?): List<String> = if (sql == null) listOf("a statement") else changesIn(sql)
 
     /** Notes what the statement [sql] gave back, which is a number of rows from `executeUpdate` and `executeBatch`. */
     fun ended(sql: String?, result: Any?) {
-        val touched = sql?.let(::changesIn)?.singleOrNull()?.takeIf { rowsCount.containsMatchIn(it) }?.let { changed[it] } ?: return
+        val touched = sql?.takeIf(::countsItsChange)?.let(::changesIn)?.singleOrNull()?.takeIf { rowsCount.containsMatchIn(it) }?.let { changed[it] } ?: return
         val counts = when (result) {
             is Int -> listOf(result.toLong())
             is Long -> listOf(result)
@@ -38,6 +46,33 @@ internal class SqlWork {
     /** The changes that may have touched a row, each once. */
     val changes: List<String> get() = changed.filterValues { !it.nothing }.keys.toList()
 
+    /** Each change with what a report says of its rows; null where it says nothing of them. */
+    val did: Map<String, String?> get() = changed.mapValues { (change, touched) -> rowsOf(touched).takeIf { hasRows(change) } }
+
+    /** Whether a statement may have changed a row, as far as its text and the driver say; defining a table changes none. */
+    val changedRows: Boolean get() = changed.any { (change, touched) -> touched.some && !defines.containsMatchIn(change) }
+
+    /** The changes for which the driver did not say how many rows they touched; defining a table touches none. */
+    val uncounted: List<String> get() = changed.filter { (change, touched) -> touched.uncounted && !defines.containsMatchIn(change) }.keys.toList()
+
+    /** As [toString], with the number of rows, and with each change that [other] does not have the same before the rest. */
+    fun besides(other: SqlWork): String {
+        if (changed.isEmpty()) return toString()
+        val same = other.did
+        val entries = did.entries.sortedBy { (change, rows) -> change in same && same[change] == rows }
+        return entries.take(SHOWN_BESIDES).joinToString { (change, rows) -> change + if (rows == null) "" else ": $rows" } +
+            if (entries.size > SHOWN_BESIDES) " and ${entries.size - SHOWN_BESIDES} more" else ""
+    }
+
+    /** Not of a lease of Kait: each commit of a run moves a time up in it, and that touches the row only when a millisecond has passed. */
+    private fun hasRows(change: String): Boolean = rowsCount.containsMatchIn(change) && !leases.matches(change)
+
+    private fun rowsOf(touched: Touched): String = listOfNotNull(
+        (if (touched.rows == 1L) "1 row" else "${touched.rows} rows").takeIf { touched.rows > 0 || touched.unsaid == 0 },
+        "rows not counted by the driver".takeIf { touched.uncounted },
+        "refused by the database".takeIf { touched.refused > 0 },
+    ).joinToString(" and ")
+
     override fun toString(): String = when {
         changed.isEmpty() -> if (ran) "only reads" else "no statement"
         else -> changed.entries.take(SHOWN).joinToString { (change, touched) -> if (touched.nothing) "$change: 0 rows" else change } +
@@ -46,7 +81,10 @@ internal class SqlWork {
 
     private companion object {
         const val SHOWN = 3
+        const val SHOWN_BESIDES = 8
         val rowsCount = Regex("^(INSERT|UPDATE|DELETE|MERGE|REPLACE) ")
+        val defines = Regex("^(CREATE|ALTER|DROP) ")
+        val leases = Regex("UPDATE (?:.*\\.)?kait_run_leases")
     }
 }
 
@@ -78,6 +116,12 @@ private val changeNothing = setOf(
     "SELECT", "VALUES", "TABLE", "WITH", "SHOW", "EXPLAIN", "DESCRIBE", "PRAGMA", "SET", "RESET", "USE", "LOCK",
     "BEGIN", "START", "SAVEPOINT", "RELEASE", "ROLLBACK", "COMMIT", "END",
 )
+
+/** Whether the number of rows that a driver gives for [sql] is that of the change it is named by: of a WITH that changes twice it is that of the last. */
+private fun countsItsChange(sql: String): Boolean {
+    val text = noise.replace(sql, " ").replace(Regex("\\s+"), " ")
+    return !firstWord.find(text)?.groupValues?.get(1).equals("WITH", ignoreCase = true) || rowChanges.sumOf { (_, form) -> form.findAll(text).count() } == 1
+}
 
 /** What the statements in [sql] change, each once as its verb and the table, such as `UPDATE bookings`; none when they only read, as far as the text shows. */
 internal fun changesIn(sql: String): List<String> = noise.replace(sql, " ").split(';').mapNotNull(::changeIn).distinct()

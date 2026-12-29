@@ -419,6 +419,12 @@ test/Promises.promisesOf agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Prom
 test/Promises.readPromises agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Promises.kt 00f5d56adb32 not measured
 test/Promises.refused agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Promises.kt 707d0dae5739 not measured
 test/Promises.writePromises agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Promises.kt 201c058ea166 not measured
+test/SameWork.commitThatOneHas agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SameWork.kt 509d212f58b4 not measured
+test/SameWork.noRowChanged agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SameWork.kt 207fbbc060f9 not measured
+test/SameWork.otherWork agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SameWork.kt b88c7f6b04c6 not measured
+test/SameWork.putBack agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SameWork.kt b9bf7b87f10c not measured
+test/SameWork.rowsNotCompared agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SameWork.kt f45ebb75951a not measured
+test/SameWork.shown agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SameWork.kt 683768ab1763 not measured
 test/SearchMoves.MoveEvent agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SearchMoves.kt 1b3d66141977 not measured
 test/SearchMoves.approve agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SearchMoves.kt 7bfa88b5b884 not measured
 test/SearchMoves.inShort agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SearchMoves.kt a7e8f17478ed not measured
@@ -430,8 +436,10 @@ test/SearchMoves.request agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Sear
 test/SearchMoves.rule agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SearchMoves.kt c7a065263a31 not measured
 test/SearchMoves.searchMovesIn agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SearchMoves.kt c294fe902a6f not measured
 test/SearchMoves.toString agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SearchMoves.kt c766604f3b54 not measured
+test/SqlWork.besides agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SqlWork.kt 683768ab1763 not measured
 test/SqlWork.otherChanges agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SqlWork.kt 54602ea5831e not measured
 test/SqlWork.rowChanges agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SqlWork.kt 0e02ed5d9acb not measured
+test/SqlWork.rowsOf agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SqlWork.kt 4c56c8e30d0a not measured
 test/SqlWork.toString agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SqlWork.kt 45e6456c0333 not measured
 test/StoppedCall.endWait agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoppedCall.kt 9c3b36b1968f not measured
 test/StoredSteps.notRead agent kait-test/src/main/kotlin/dev/ryvn/kait/test/StoredSteps.kt d51b9a9d8fbf not measured

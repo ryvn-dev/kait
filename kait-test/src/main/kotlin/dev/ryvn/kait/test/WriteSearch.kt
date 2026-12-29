@@ -102,7 +102,8 @@ internal class WriteSearch<A>(
         unusableScenario(clean)?.let { return unusable(it) }
         val again = history(emptyList(), clean)
         if (plan.effectsOnly) again.misuse?.let { return unusable(it, again) }
-        if (again.events != clean.events) return unusable(notTheSame(clean, again))
+        otherWork(clean, again, plan.code)?.let { return unusable(it) }
+        if (again.events != clean.events) return unusable(notTheSame(clean, again) + commitThatOneHas(clean, again, plan.code))
         unsteady = clean.answers.filter { (call, answer) -> again.answers[call]?.let { plan.isSame(call, answer, it) } != true }.keys
 
         for ((faults, one) in keptFaults.zip(kept)) {
@@ -415,7 +416,7 @@ internal class WriteSearch<A>(
 
     private fun passed(clean: HistoryResult, singles: Int, allSingles: Int, pairs: Int, allPairs: Int): SearchReport {
         val text = buildString {
-            appendLine(played(clean, singles))
+            appendLine(noRowChanged(clean, plan)?.let { "$it " }.orEmpty() + played(clean, singles))
             established(clean).forEach { appendLine(it) }
             if (nothing != null) {
                 val count = kept.size + replay.size
@@ -432,6 +433,7 @@ internal class WriteSearch<A>(
                 appendLine("Faults in them:")
                 kinds.entries.sortedBy { it.key }.forEach { (kind, count) -> appendLine("  $count x ${kind.id}: ${if (plan.effectsOnly) kind.ofEffects else kind.says}") }
             }
+            rowsNotCompared(clean)?.let { appendLine(it) }
             waitedInVain?.let { appendLine(waitedFor(it)) }
             if (notReached.isNotEmpty()) appendLine("Never reached: ${notReached.joinToString()}. The rest of that history ran.")
             if (withFewerEffects > 0) {

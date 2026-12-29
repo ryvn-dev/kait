@@ -119,6 +119,9 @@ internal class CountedDatabase(
         /** What the statements did since the last commit. */
         private var work = SqlWork()
 
+        /** Whether the last statement was a batch, of which a part may have run when the database refuses it. */
+        private var batch = false
+
         val self: Connection = proxy(Connection::class.java, ::call)
 
         init {
@@ -220,13 +223,22 @@ internal class CountedDatabase(
         }
 
         /** [answered] in the transaction that is open. */
-        private fun within(sql: String?, run: () -> Any?): Any? {
+        private fun within(sql: String?, run: () -> Any?): Any? = noted(work, sql) {
             work.runs(sql)
-            return answered(sql, run).also { work.ended(sql, it) }
+            answered(sql, run)
+        }
+
+        /** Runs the statement [sql], of which [making] was told, with [run], and tells [making] what became of it. */
+        private fun noted(making: SqlWork, sql: String?, run: () -> Any?): Any? = try {
+            run().also { making.ended(sql, it) }
+        } catch (refused: SQLException) {
+            if (!batch) making.refused(sql)
+            throw refused
         }
 
         private fun execute(sql: String?, call: String, run: () -> Any?): Any? {
             process?.checkAlive()
+            batch = call.endsWith("Batch")
             if (!connection.autoCommit) {
                 used = true
                 return within(sql, run)
@@ -245,8 +257,7 @@ internal class CountedDatabase(
                     var result: Any? = null
                     val making = if (begunInSql) work else SqlWork().apply { runs(sql) }
                     stopPoint(making) {
-                        result = run()
-                        making.ended(sql, result)
+                        result = noted(making, sql, run)
                         begunInSql = false
                         work = SqlWork()
                         counted?.newOn(connection).orEmpty().also { counted?.count(it) }

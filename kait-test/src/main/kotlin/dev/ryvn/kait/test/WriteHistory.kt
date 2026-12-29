@@ -179,6 +179,7 @@ internal class WriteHistory<A>(
     private var gotDatabase = false
     private val stopsMade = mutableListOf<String>()
     private val commitsMade = LinkedHashMap<String, String>()
+    private val commitWork = mutableListOf<CommitWork>()
 
     /** What became of each commit at which the connection broke while the process went on, in the words of a finding. */
     private val commitsBroken = mutableListOf<String>()
@@ -282,7 +283,7 @@ internal class WriteHistory<A>(
             made.groupingBy { it.from.call }.eachCount(), writes.count { it.work.tool }, secondAsks, lifetimeUnsaid && broken.isEmpty(),
             if (clean == null) readConfigurations() else null, stopsAtCommits, system.countsRows, builtNothingNew, told(), gotDatabase, appItself,
             calledTheSame, work, commitsMade, heard, behindUnknown, misuseCause, waitedInVain,
-            hidFailure && !excused && broken.isEmpty() && undone(usualWork()).isNotEmpty(),
+            hidFailure && !excused && broken.isEmpty() && undone(usualWork()).isNotEmpty(), commitWork,
         )
     }
 
@@ -1041,6 +1042,7 @@ internal class WriteHistory<A>(
             if (work.changes.isEmpty()) offer(at, FaultKind.StopBefore, FaultKind.StopAfter, FaultKind.Unsent) else offer(at, *atCommit)
             val commit = Commit("${PlannedFault.COMMIT}#${at.nth}", database, work)
             commitsMade[commit.number] = "$commit"
+            commitWork += CommitWork(commit.number, database, callName.takeIf { it != START_UP }, work)
             commit to faultAt(at, *atCommit)
         }
         if (fault == FaultKind.StopBefore) {
