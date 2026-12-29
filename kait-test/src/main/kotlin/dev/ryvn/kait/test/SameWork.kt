@@ -11,6 +11,9 @@ internal class CommitWork(val number: String, val database: String?, val call: S
 
 private const val SHOWN = 3
 
+/** How much of an answer stands before the place where it parts from another one. */
+private const val BEFORE = 40
+
 private fun shown(commits: List<CommitWork>): String =
     commits.take(SHOWN).joinToString { it.besides(it) } + if (commits.size > SHOWN) " and ${commits.size - SHOWN} more" else ""
 
@@ -79,6 +82,32 @@ internal fun rowsNotCompared(clean: HistoryResult): String? {
     val uncounted = uncounted(clean.commitWork).ifEmpty { return null }
     return "The driver gave no number of rows for ${uncounted.joinToString()}, so of that only the verb and the table were compared in the two runs without a " +
         "fault. Rows that an earlier history left changed would not show there: put every row back to its start inside kept."
+}
+
+/**
+ * The answers of [calls] in [first] and [second], the two runs without a fault, which differ, so that a pass compared none of
+ * them. A reader sees what the search cannot: whether that is an id or a time, or a service that found its work done.
+ */
+internal fun answersNotCompared(calls: Set<String>, first: HistoryResult, second: HistoryResult): String? {
+    if (calls.isEmpty() || !first.stopsAtCommits) return null
+    val both = calls.take(SHOWN).joinToString("; ") { call ->
+        val (one, other) = apart(first.answers[call]?.said, second.answers[call]?.said)
+        "\"$call\" was $one in the first and $other in the second"
+    } + if (calls.size > SHOWN) "; and ${calls.size - SHOWN} more" else ""
+    return "Two runs without a fault got different answers: $both. So what ${if (calls.size == 1) "this call answers" else "these calls answer"} after a stop was " +
+        "not compared. That is right for an id or a time. If the second run met rows that the first one left, this pass misses faults: put every row back to its " +
+        "start inside kept."
+}
+
+/** What was told in [one] and in [other], cut so that the place where the two part can be seen. */
+private fun apart(one: String?, other: String?): Pair<String, String> {
+    val from = if (one == null || other == null || brief(one) != brief(other)) 0 else one.commonPrefixWith(other).length - BEFORE
+    fun told(said: String?) = when {
+        said == null -> "refused"
+        from <= 0 -> "told ${brief(said)}"
+        else -> "told " + brief((if (said.startsWith('"')) "\"..." else "...") + said.drop(from))
+    }
+    return told(one) to told(other)
 }
 
 private fun uncounted(commits: List<CommitWork>): List<String> = commits.flatMap { commit -> commit.work.uncounted.map { "$it (${commit.number})" } }.distinct()

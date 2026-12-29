@@ -65,6 +65,7 @@ internal class WriteSearch<A>(
 
     /** The calls that answer something else in each run without a fault. */
     private var unsteady: Set<String> = emptySet()
+    private var differentAnswers: String? = null
     private var builtNothingNew = false
     private var lastApp: Any? = null
     private var stopsAtCommits = false
@@ -105,6 +106,7 @@ internal class WriteSearch<A>(
         otherWork(clean, again, plan.code)?.let { return unusable(it) }
         if (again.events != clean.events) return unusable(notTheSame(clean, again) + commitThatOneHas(clean, again, plan.code))
         unsteady = clean.answers.filter { (call, answer) -> again.answers[call]?.let { plan.isSame(call, answer, it) } != true }.keys
+        differentAnswers = answersNotCompared(unsteady, clean, again)
 
         for ((faults, one) in keptFaults.zip(kept)) {
             val result = history(faults, clean)
@@ -433,6 +435,7 @@ internal class WriteSearch<A>(
                 appendLine("Faults in them:")
                 kinds.entries.sortedBy { it.key }.forEach { (kind, count) -> appendLine("  $count x ${kind.id}: ${if (plan.effectsOnly) kind.ofEffects else kind.says}") }
             }
+            differentAnswers?.let { appendLine(it) }
             rowsNotCompared(clean)?.let { appendLine(it) }
             waitedInVain?.let { appendLine(waitedFor(it)) }
             if (notReached.isNotEmpty()) appendLine("Never reached: ${notReached.joinToString()}. The rest of that history ran.")

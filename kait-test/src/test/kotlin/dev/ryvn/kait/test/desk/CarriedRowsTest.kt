@@ -6,6 +6,7 @@ import dev.ryvn.kait.ExperimentalKaitApi
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.test.EffectScenario
 import dev.ryvn.kait.test.HostProcess
+import dev.ryvn.kait.test.Payouts
 import dev.ryvn.kait.test.VerifyEffects
 import dev.ryvn.kait.test.verifyEffectsIn
 import dev.ryvn.kait.test.verifyWritesIn
@@ -228,9 +229,50 @@ class CarriedRowsTest {
         }
         val pass = search({ NumberingDesk(on(newDatabase())) }) { call("request") { it.request("b2") } }
         assertContains(pass, "what \"request\" answers, which differs from run to run")
+        assertContains(pass, Regex("\nTwo runs without a fault got different answers: \"request\" was told \"request [-0-9a-f]+\" in the first and told \"request [-0-9a-f]+\" in the second\\."))
         assertContains(pass, "verifyEffects: no counterexample found in ")
         assertFalse("this pass may say little" in pass, pass)
         assertFalse("gave no number of rows" in pass, pass)
+    }
+
+    @Test
+    fun `a pass shows the two answers of a desk that only adds, which the rows it adds do not tell apart`() = runTest {
+        /** Notes each request and says how many there were before, so a guest who asks again after a stop is told otherwise. */
+        class AddingDesk(private val database: DataSource) {
+            fun cancel(id: String): String = database.transaction { connection ->
+                val before = connection.createStatement().use { all -> all.executeQuery("SELECT count(*) FROM requests").use { it.next(); it.getInt(1) } }
+                connection.run("INSERT INTO requests (id) VALUES (?)", id)
+                if (before == 0) "cancelled" else "cancelled before"
+            }
+        }
+        val one = newDatabase()
+        assertContains(
+            search({ AddingDesk(on(one)) }) { call("cancel") { it.cancel("b1") } },
+            "\nTwo runs without a fault got different answers: \"cancel\" was told \"cancelled\" in the first and told \"cancelled before\" in the second. So what this " +
+                "call answers after a stop was not compared. That is right for an id or a time. If the second run met rows that the first one left, this pass misses " +
+                "faults: put every row back to its start inside kept.\n",
+        )
+        assertContains(failure({ AddingDesk(on(newDatabase())) }) { call("cancel") { it.cancel("b1") } }, "After that \"cancel\" was told \"cancelled before\".")
+    }
+
+    @Test
+    fun `two long answers are shown where they part`() = runTest {
+        val rules = "Free until a day before. ".repeat(20)
+        val pass = search({ BookingDesk(on(newDatabase())) }) { call("cancel") { it.cancel("b1") + ". $rules Request ${UUID.randomUUID()}" } }
+        assertContains(pass, Regex("\"cancel\" was told \"\\.\\.\\..*Request [-0-9a-f]+\" in the first and told \"\\.\\.\\..*Request [-0-9a-f]+\" in the second\\."))
+    }
+
+    @Test
+    fun `verifyWrites without a database to stop says nothing of answers`() = runTest {
+        var report = ""
+        verifyWritesIn(null, { clock -> InMemoryExecutionStore(clock = clock) }, { Payouts(store, system) }, budget = 4, print = { report += it }, replayVariable = null) {
+            call("request") { it.request("p1") }
+            call("approve") { it.approve("p1", by = "ann") }
+            call("look") { "look ${UUID.randomUUID()}" }
+        }
+        assertContains(report, "verifyWrites: no counterexample found in ")
+        assertFalse("got different answers" in report, report)
+        assertFalse("this pass may say little" in report, report)
     }
 
     @Test

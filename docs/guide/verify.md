@@ -614,7 +614,8 @@ actBlocking(...) would wrap; a caller who has an answer and asks again; two call
 static fields, files, threads and other systems.
 ```
 
-An answer that is another one in each run, such as one with a time in it, is not compared, and that line names the call.
+An answer that is another one in each run, such as one with a time in it, is not compared. That line names the call, and a line
+of its own shows the two answers: see that it is an id or a time, and not a desk that found its work done.
 
 **Each history has to begin with the same rows.** The scenario runs twice without a fault, and the search compares what each
 commit of the two did: the verb and the table of each change, and how many rows it touched. When a commit differs it cannot

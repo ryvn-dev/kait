@@ -419,6 +419,7 @@ test/Promises.promisesOf agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Prom
 test/Promises.readPromises agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Promises.kt 00f5d56adb32 not measured
 test/Promises.refused agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Promises.kt 707d0dae5739 not measured
 test/Promises.writePromises agent kait-test/src/main/kotlin/dev/ryvn/kait/test/Promises.kt 201c058ea166 not measured
+test/SameWork.answersNotCompared agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SameWork.kt 671bd1026eb7 not measured
 test/SameWork.commitThatOneHas agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SameWork.kt 509d212f58b4 not measured
 test/SameWork.noRowChanged agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SameWork.kt 207fbbc060f9 not measured
 test/SameWork.otherWork agent kait-test/src/main/kotlin/dev/ryvn/kait/test/SameWork.kt b88c7f6b04c6 not measured
