@@ -1265,6 +1265,11 @@ text (an object, or it throws while the script is built) or as a
 JsonObject; model.remainingSteps counts the scripted steps no call
 has taken.
 
+For a service that exists, without an agent, the experimental
+verifyEffects of kait-test stops it at each commit of its database and
+fails when a caller is then told something else than without a stop.
+llms.txt, "Test a service you already have", has the steps.
+
 ### Provider escape hatches
 
 openAi(model, apiKey, baseUrl, api, reasoningEffort,
