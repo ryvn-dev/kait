@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -33,9 +34,13 @@ import java.time.ZoneOffset
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.sql.DataSource
+import kotlin.test.Ignore
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -139,6 +144,32 @@ abstract class JdbcRunLeasesContract : RunLeasesContract() {
         }
         assertEquals(RunStatus.Running, slow.loadRun("seeded")?.run?.status)
         assertEquals(2, leaseEpoch("seeded"))
+    }
+
+    @Test
+    @Ignore("Defect: the lease stays for its whole length, since runUnderLease takes it before the try that gives it up.")
+    fun `a caller cancelled as its lease commits leaves the run free for the next worker`() = runBlocking {
+        leasedStore(60_000, 10_000, 59_000)
+        val committed = CountDownLatch(1)
+        val cancelled = CountDownLatch(1)
+        val watched = WatchedDataSource(newDataSource()).apply {
+            after = { _, sql ->
+                if (sql == WatchedDataSource.COMMIT) {
+                    committed.countDown()
+                    cancelled.await(5, TimeUnit.SECONDS)
+                }
+            }
+        }
+        val ran = AtomicBoolean()
+        val caller = launch(Dispatchers.Default) { store(watched.dataSource).withRunLease("cut") { ran.set(true) } }
+        assertTrue(committed.await(5, TimeUnit.SECONDS), "the lease never committed")
+        assertEquals(1L, leaseEpoch("cut"))
+        caller.cancel()
+        cancelled.countDown()
+        caller.join()
+        assertFalse(ran.get())
+        val next = runCatching { store().withRunLease("cut") { } }
+        assertNull(next.exceptionOrNull(), "nobody works on the run, and the next worker is refused")
     }
 
     @Test
