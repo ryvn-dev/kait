@@ -575,7 +575,7 @@ private class TurnRoutes<C>(
     }
 
     private suspend fun contextOf(call: ApplicationCall): C? = try {
-        context(call)
+        resolved("context") { context(call) }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

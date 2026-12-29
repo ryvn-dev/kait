@@ -1,10 +1,14 @@
+@file:OptIn(ExperimentalKaitApi::class)
+
 package dev.ryvn.kait
 
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.toolCallLimitMiddleware
+import dev.ryvn.kait.test.CountingSystem
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -175,6 +179,65 @@ class ParityToolCallingTest {
         val outputs = result.messages.filterIsInstance<Message.ToolOutput>()
         assertEquals(listOf("c1", "c2"), outputs.map { it.toolCallId })
         assertEquals(listOf("found slow", "found fast"), outputs.map { it.text })
+    }
+
+    /** What the calls of the reply that asked for them were told, in the order of that reply. */
+    private fun answers(result: List<Message>): List<Pair<String, String>> {
+        val asked = result.filterIsInstance<Message.Assistant>().single { it.toolCalls.isNotEmpty() }
+        val outputs = result.filterIsInstance<Message.ToolOutput>()
+        assertEquals(asked.toolCalls.map { it.id }, outputs.map { it.toolCallId })
+        return outputs.map { it.toolName to it.text }.map { (name, text) -> name.orEmpty() to text }
+    }
+
+    @Test
+    fun `two equal reads without call ids each keep their own result in the order they were asked for`() = runTest {
+        var runs = 0
+        val model = oneStep(call("", "lookup", "a"), call("", "lookup", "a"))
+        val agent = createAgent {
+            this.model = model
+            tools {
+                readTool<ParityLookupInput>("lookup", "Look up") {
+                    val run = ++runs
+                    if (run == 1) delay(100)
+                    "answer $run"
+                }
+            }
+        }
+
+        val events = agent.stream("go").toList()
+
+        assertEquals(listOf("answer 2", "answer 1"), events.filterIsInstance<AgentEvent.ToolFinished>().map { it.result })
+        assertEquals(listOf("lookup" to "answer 1", "lookup" to "answer 2"), answers(model.requests.last().messages))
+        assertEquals("done", events.filterIsInstance<AgentEvent.Completed>().single().text)
+        assertEquals(2, runs)
+    }
+
+    @Test
+    fun `two equal writes without call ids both run, under one key, and each keeps its own result`() = runTest {
+        val hotel = CountingSystem()
+        var runs = 0
+        val model = oneStep(call("", "book", "a"), call("", "book", "a"))
+        val agent = createAgent {
+            this.model = model
+            tools {
+                writeTool<ParityLookupInput>(
+                    "book", "Book",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { input, _ -> "book:${input.item}" },
+                    parallel = true,
+                ) { _, _, key ->
+                    val run = ++runs
+                    if (run == 1) delay(100)
+                    hotel.act(key, "booking $run")
+                }
+            }
+        }
+
+        val events = agent.stream("go").toList()
+
+        assertEquals(listOf("booking 2", "booking 1"), events.filterIsInstance<AgentEvent.ToolFinished>().map { it.result })
+        assertEquals(listOf("book" to "booking 1", "book" to "booking 2"), answers(model.requests.last().messages))
+        hotel.assertEffects("book:a", 2)
     }
 
     @Test

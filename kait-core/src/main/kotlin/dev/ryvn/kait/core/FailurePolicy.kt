@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import java.io.InterruptedIOException
 import java.net.ProtocolException
 import java.net.SocketTimeoutException
+import java.nio.channels.ClosedByInterruptException
 import java.security.cert.CertificateException
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -57,14 +58,16 @@ internal suspend fun ownFailure(error: Throwable, place: String): Throwable =
 /**
  * True when [error], or any cause of it, is a failure that sending the same request again does not fix: an HTTP
  * protocol violation, a certificate the peer or this host refused, or an interrupted read or write other than a
- * socket timeout. Model and tool retries never repeat such a failure, whatever wraps it.
+ * socket timeout. So is an interrupted thread, which was asked to stop. Model and tool retries never repeat such a
+ * failure, whatever wraps it.
  */
 internal fun retryVetoed(error: Throwable): Boolean {
     val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
     var current: Throwable? = error
     while (current != null && seen.add(current)) {
         if (current is ProtocolException || current is SSLPeerUnverifiedException || current is CertificateException ||
-            (current is InterruptedIOException && current !is SocketTimeoutException)
+            (current is InterruptedIOException && current !is SocketTimeoutException) ||
+            current is InterruptedException || current is ClosedByInterruptException
         ) {
             return true
         }

@@ -848,8 +848,19 @@ begins it, and `afterAgent` once, when the turn completes or fails,
 with that `RunEnd`. A pause is not an end: no `afterAgent` runs, no
 history is saved and no `AgentEvent.Completed` is sent. It is seen
 only in what `start` and `resume` return, `Turn.AwaitingApproval`,
-and as the last item of `streamTurn` and `streamResume`. A resumed
-paused step does not run `beforeAgent` again; `beforeModel`,
+and as the last item of `streamTurn` and `streamResume`.
+
+A turn that stopped and is resumed can run them more than once:
+
+- What these hooks did is saved for the first time right before the
+  first model request. If the turn stopped before that save, the resume
+  runs `beforeAgent` and `beforeModel` again. The model is asked once.
+- `afterAgent` runs with `RunEnd.Cancelled` for a turn its caller
+  cancels, and with `RunEnd.Failed` for a failure that keeps the turn
+  open, such as its `timeout`. It runs again at the end of the resume,
+  with the end of that one.
+
+A resumed paused step does not run `beforeAgent` again; `beforeModel`,
 `afterModel` and `wrapToolCall` run for each model call and tool call
 as usual. So `beforeAgent` and `afterAgent` of one turn can run in
 different processes, hours apart, and a middleware that keeps state

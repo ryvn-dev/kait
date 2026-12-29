@@ -34,6 +34,8 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -42,6 +44,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.KSerializer
@@ -77,14 +80,14 @@ fun Route.orderLookup(agent: SimpleAgent) {
 // endregion
 
 @Serializable
-private data class StructuredOrder(val id: Int, val status: String)
+internal data class StructuredOrder(val id: Int, val status: String)
 
 @Serializable
-private data class RefundInput(val order: Int)
+internal data class RefundInput(val order: Int)
 
-private val orders = StructuredOutput(StructuredOrder.serializer()) { if (it.id > 0) null else "id must be positive" }
+internal val orders = StructuredOutput(StructuredOrder.serializer()) { if (it.id > 0) null else "id must be positive" }
 
-private const val SHIPPED = """{"id":7,"status":"shipped"}"""
+internal const val SHIPPED = """{"id":7,"status":"shipped"}"""
 
 private object ExplodingOrderSerializer : KSerializer<StructuredOrder> {
     override val descriptor = StructuredOrder.serializer().descriptor
@@ -95,7 +98,7 @@ private object ExplodingOrderSerializer : KSerializer<StructuredOrder> {
         throw SerializationException("serializer exploded on order ${value.id}")
 }
 
-private class CountingCheckpointer : Checkpointer {
+internal class CountingCheckpointer : Checkpointer {
     val saves = AtomicInteger()
     private val history = ConcurrentHashMap<String, List<Message>>()
 
@@ -118,7 +121,7 @@ class StructuredOutputRouteTest {
     }
 
     private suspend fun ApplicationTestBuilder.ask(
-        body: String = """{"message":"Find order 7"}""",
+        body: Any = """{"message":"Find order 7"}""",
         path: String = "/structured-output",
         user: String? = "alice",
         json: Boolean = true,
@@ -278,10 +281,42 @@ class StructuredOutputRouteTest {
         assertEquals(4, modelCalls.get())
     }
 
-    private enum class Await { Identify, Context, Invoke, Repair, Send }
+    @Test
+    fun `a write that ran past toolCallTimeout is 409 unknown_outcome, never retryable and called once`() = testApplication {
+        val refunds = AtomicInteger()
+        val model = FakeModel.ofSteps(FakeStep.toolCall("refund", buildJsonObject { put("order", 7) }), FakeStep.reply(SHIPPED))
+        val agent = createAgent {
+            this.model = model
+            toolCallTimeout = 20.milliseconds
+            throwOnToolError = true
+            tools {
+                writeTool<RefundInput>(
+                    "refund", "Refund an order",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { input, _ -> "refund-${input.order}" },
+                ) { _, _, _ ->
+                    refunds.incrementAndGet()
+                    awaitCancellation()
+                }
+            }
+        }
+        serve { kaitStructuredOutput(agent, orders) }
+
+        val response = ask("""{"message":"Refund order 7"}""")
+        val error = errorOf(response.bodyAsText())
+
+        assertEquals(HttpStatusCode.Conflict, response.status)
+        assertEquals("unknown_outcome", error.getValue("type").jsonPrimitive.content)
+        assertEquals("KAIT-E123", error.getValue("code").jsonPrimitive.content)
+        assertFalse(error.getValue("retryable").jsonPrimitive.boolean)
+        assertEquals(1, refunds.get())
+        assertEquals(1, model.requests.size)
+    }
+
+    private enum class Await { Identify, Receive, Context, Invoke, Repair, Send }
 
     @Test
-    fun `a disconnect while identifying, resolving, invoking, repairing or sending cancels the run and sends nothing`() {
+    fun `a disconnect while identifying, receiving, resolving, invoking, repairing or sending cancels the run and sends nothing`() {
         for (at in Await.entries) disconnectAt(at)
     }
 
@@ -303,6 +338,12 @@ class StructuredOutputRouteTest {
             }
         }
 
+        val unfinishedBody = object : ByteReadChannel by ByteChannel() {
+            override suspend fun awaitContent(min: Int): Boolean {
+                holdAt(Await.Receive)
+                error("unreachable")
+            }
+        }
         val sendingOrders = StructuredOutput(object : KSerializer<StructuredOrder> {
             override val descriptor = StructuredOrder.serializer().descriptor
 
@@ -353,7 +394,7 @@ class StructuredOutputRouteTest {
 
         coroutineScope {
             val request = launch {
-                val answered = runCatching { ask() }.isSuccess
+                val answered = runCatching { if (at == Await.Receive) ask(unfinishedBody) else ask() }.isSuccess
                 assertTrue(!answered || at == Await.Send, "the client got an answer after it disconnected at $at")
             }
             withTimeout(5_000) { reached.await() }
@@ -361,10 +402,13 @@ class StructuredOutputRouteTest {
             withTimeout(5_000) { cancelled.await() }
             request.join()
         }
+        withTimeout(5_000) { listOfNotNull(reached.await(), handler.get()).joinAll() }
 
         assertEquals(0, sent.get(), "a response was sent after a disconnect at $at")
+        assertEquals(at > Await.Receive, handler.get() != null, "the context was resolved before a disconnect at $at")
+        assertEquals(0, handler.get()?.children.orEmpty().count { it.isActive }, "jobs left active by a disconnect at $at")
         val expectedCalls = when (at) {
-            Await.Identify, Await.Context -> 0
+            Await.Identify, Await.Receive, Await.Context -> 0
             Await.Invoke -> 1
             Await.Repair, Await.Send -> 2
         }

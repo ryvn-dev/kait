@@ -5,8 +5,12 @@ import java.lang.reflect.Method
 import java.lang.reflect.Proxy
 import java.sql.Connection
 import java.sql.PreparedStatement
+import java.sql.SQLException
 import java.sql.Statement
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
 
 /**
@@ -76,5 +80,43 @@ internal class WatchedDataSource(private val delegate: DataSource) {
                     }
                 },
             )
+    }
+}
+
+/**
+ * Makes the first statement or commit that [matches] accepts after [arm] wait in the database until [letGo], so a test
+ * can act on its caller meanwhile; it then runs, or fails with [failure].
+ */
+internal class HeldStatement(source: DataSource, private val failure: SQLException? = null, private val matches: (String) -> Boolean) {
+    private val reached = CountDownLatch(1)
+    private val gone = CountDownLatch(1)
+    private val matched = AtomicInteger()
+
+    @Volatile
+    private var armed = false
+
+    val dataSource: DataSource = WatchedDataSource(source).apply {
+        before = { _, sql ->
+            if (armed && matches(sql) && matched.getAndIncrement() == 0) {
+                reached.countDown()
+                check(gone.await(LONGEST_WAIT_SECONDS, TimeUnit.SECONDS)) { "The test never let go of: $sql" }
+                failure?.let { throw it }
+            }
+        }
+    }.dataSource
+
+    /** How many statements since [arm] matched, the held one included. */
+    val count: Int get() = matched.get()
+
+    fun arm() {
+        armed = true
+    }
+
+    fun awaitReached() = check(reached.await(LONGEST_WAIT_SECONDS, TimeUnit.SECONDS)) { "No statement to hold was reached." }
+
+    fun letGo() = gone.countDown()
+
+    private companion object {
+        const val LONGEST_WAIT_SECONDS = 30L
     }
 }

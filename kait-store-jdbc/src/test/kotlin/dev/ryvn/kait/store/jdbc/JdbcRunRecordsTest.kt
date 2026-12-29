@@ -132,6 +132,29 @@ abstract class JdbcRunRecordsContract : RunRecordsContract() {
     }
 
     @Test
+    fun `a record in a later format or table is refused naming it, and its events and their numbers stay as stored`() = runBlocking {
+        val store = recordStore()
+        val v = store.saveRun("later", RunStatus.Running, state, RunSnapshot.NO_VERSION)
+        store.startStep("later", StepKey("charge", 1), state, v)
+        val readable = withoutTimeOfRead(store.runRecord("later"))
+        val heads = "${tablePrefix}run_record_heads"
+        fun rows() = query("SELECT seq || ' ' || event_id || ' ' || at_ms || ' ' || payload FROM ${tablePrefix}run_record_events ORDER BY seq") +
+            query("SELECT next_seq || ' ' || record_id || ' ' || format || ' ' || move_table FROM $heads")
+
+        for ((change, named) in listOf("format = 3, move_table = 2" to "format 3", "format = 2, move_table = 3" to "table 3")) {
+            execute("UPDATE $heads SET $change")
+            val stored = rows()
+            assertEquals(3, stored.size)
+            for (reader in listOf(store, secondStore())) {
+                assertTrue(named in unreadable { reader.runRecord("later") }.message!!, named)
+                assertEquals(stored, rows())
+            }
+        }
+        execute("UPDATE $heads SET format = 2, move_table = 2")
+        assertEquals(readable, withoutTimeOfRead(store.runRecord("later")))
+    }
+
+    @Test
     fun `migrateSchema refuses a run record table it did not write and changes nothing`() = runBlocking {
         recordStore()
         takenBack(tablePrefix, 5).filterNot { "run_record_heads" in it }.forEach(::execute)

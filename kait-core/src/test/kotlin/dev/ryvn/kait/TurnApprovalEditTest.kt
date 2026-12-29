@@ -5,6 +5,7 @@ package dev.ryvn.kait
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -35,6 +36,22 @@ class TurnApprovalEditTest {
 
     private fun toolOutput(script: TurnScript): Message.ToolOutput =
         script.requests.last().messages.filterIsInstance<Message.ToolOutput>().single()
+
+    /** The intent of a booking started with the arguments the model asked for, not those an approver changed them to. */
+    private fun requestedIntent(pending: PendingApproval): JsonObject = buildJsonObject {
+        put("v", 1)
+        put("tool", "create_booking")
+        put("argumentsHash", pending.binding.argumentsHash)
+        put("approvalId", pending.approvalId)
+    }
+
+    /** Stores a step's result, then fails, as a process that stops right after recording that a write is done. */
+    private class CrashAfterEnd(private val store: RunLeases) : RunLeases by store {
+        override suspend fun completeStep(runId: String, step: StepKey, result: JsonElement, expectedVersion: Long): Long {
+            store.completeStep(runId, step, result, expectedVersion)
+            throw IllegalStateException("process stopped after recording the end")
+        }
+    }
 
     @Test
     fun `an approver's arguments run in place of the model's, and the model reads that a person changed them`(): Unit = runBlocking {
@@ -160,13 +177,7 @@ class TurnApprovalEditTest {
         val script = TurnScript(calls(book("c1", hotel = "hotel-1")))
         val pending = paused(script)
         agent(script).decide("r1", aliceOwner, ApprovalDecision.approve(pending.approvalId, by = "manager-bob", arguments = changed))
-        val intent = buildJsonObject {
-            put("v", 1)
-            put("tool", "create_booking")
-            put("argumentsHash", pending.binding.argumentsHash)
-            put("approvalId", pending.approvalId)
-        }
-        store.withRunLease("r1") { store.startStep("r1", pending.binding.step, intent, store.loadRun("r1")!!.run.version) }
+        store.withRunLease("r1") { store.startStep("r1", pending.binding.step, requestedIntent(pending), store.loadRun("r1")!!.run.version) }
 
         val refused = assertFailsWith<ExecutionConflictException> { agent(script).resume("r1", alice, aliceOwner) }
 
@@ -289,5 +300,47 @@ class TurnApprovalEditTest {
         assertEquals(canonicalArgumentsHash(changed), intent.getValue("argumentsHash").jsonPrimitive.content)
         assertEquals("book:alice:hotel-2:200", intent.getValue("idempotencyKey").jsonPrimitive.content)
         assertFalse(store.loadApproval("r1", pending.approvalId)!!.permits(pending.binding, clock.instant()))
+    }
+
+    @Test
+    fun `a resume after the changed call completed reads its result back, runs nothing again and takes no other arguments`(): Unit = runBlocking {
+        val script = TurnScript(calls(book("c1")))
+        val pending = paused(script)
+        agent(script).decide("r1", aliceOwner, ApprovalDecision.approve(pending.approvalId, by = "manager-bob", arguments = changed))
+        assertFailsWith<IllegalStateException> { agent(script, CrashAfterEnd(store)).resume("r1", alice, aliceOwner) }
+        assertEquals(listOf("book hotel-2"), desk.ops)
+        assertEquals(1, script.requests.size)
+        val step = assertIs<StepRecord.Completed>(store.loadRun("r1")!!.stepRecord(pending.binding.step))
+
+        val original = assertFailsWith<ExecutionConflictException> {
+            agent(script).resume("r1", alice, aliceOwner, ApprovalDecision.approve(pending.approvalId, by = "manager-bob", arguments = requested))
+        }
+        assertEquals(ExecutionConflictReason.ApprovalDecided, original.reason)
+        assertEquals(1, script.requests.size)
+        assertIs<Turn.Completed>(agent(script).resume("r1", alice, aliceOwner))
+
+        assertEquals(listOf("book hotel-2"), desk.ops)
+        assertEquals(listOf("book:alice:hotel-2:200"), desk.keys)
+        val text = toolOutput(script).text
+        assertEquals((step.result as JsonObject).getValue("text").jsonPrimitive.content, text)
+        assertTrue(text.startsWith("Note: an approver changed") && text.endsWith("booked hotel-2 for 200"), text)
+    }
+
+    @Test
+    fun `a completed step is not read back when its intent names the arguments the approver changed`(): Unit = runBlocking {
+        val script = TurnScript(calls(book("c1")))
+        val pending = paused(script)
+        agent(script).decide("r1", aliceOwner, ApprovalDecision.approve(pending.approvalId, by = "manager-bob", arguments = changed))
+        val booked = buildJsonObject { put("v", 1); put("outcome", "completed"); put("text", "booked hotel-1 for 200") }
+        store.withRunLease("r1") {
+            val started = store.startStep("r1", pending.binding.step, requestedIntent(pending), store.loadRun("r1")!!.run.version)
+            store.completeStep("r1", pending.binding.step, booked, started)
+        }
+
+        val refused = assertFailsWith<ExecutionConflictException> { agent(script).resume("r1", alice, aliceOwner) }
+
+        assertEquals(ExecutionConflictReason.ApprovalBindingMismatch, refused.reason)
+        assertEquals(emptyList(), desk.ops)
+        assertEquals(1, script.requests.size, "the model read a result recorded for other arguments")
     }
 }

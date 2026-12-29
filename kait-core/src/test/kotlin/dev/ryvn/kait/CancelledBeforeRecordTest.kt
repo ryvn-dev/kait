@@ -5,12 +5,17 @@ package dev.ryvn.kait
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -50,8 +55,12 @@ class CancelledBeforeRecordTest {
         private val takes: Duration = 1.seconds,
         private val fails: Boolean = false,
     ) : ExecutionStore by kept, RunLeases, RunRecords {
+        /** Completed once the call or event named [slow] is under way. */
+        val storing = CompletableDeferred<Unit>()
+
         private suspend fun slowly(name: String) {
             if (name != slow) return
+            storing.complete(Unit)
             if (fails) throw DriverFailure()
             delay(takes)
         }
@@ -289,6 +298,40 @@ class CancelledBeforeRecordTest {
 
             assertIs<StepRecord.Completed>(memory.loadRun(runId)!!.stepRecord(step), runId)
         }
+    }
+
+    @Test
+    fun `a caller that cancels while a write's end is being stored gets its cancellation after that end was stored`() = runTest {
+        eachWrite("the attempt's end", "the call's end", "the step's end") { runId, slow, approval, refused ->
+            val store = SlowStore(memory, slow)
+            val cut = agent(store, approval, refused = refused)
+            var thrown: Throwable? = null
+            var storedByThen: StepRecord? = null
+            val caller = launch {
+                try {
+                    stream(cut, runId, approval).collect()
+                } catch (e: Throwable) {
+                    thrown = e
+                    storedByThen = withContext(NonCancellable) { memory.loadRun(runId)!!.stepRecord(step) }
+                    throw e
+                }
+            }
+            store.storing.await()
+            if (slow == "the step's end") assertIs<StepRecord.Started>(memory.loadRun(runId)!!.stepRecord(step), runId)
+            if (slow == "the call's end") assertEquals(emptyList(), recorded(runId), runId)
+
+            caller.cancel(CancellationException("the user left"))
+            caller.join()
+
+            assertEquals("the user left", assertIs<CancellationException>(thrown, "$runId: $thrown").message, runId)
+            if (refused) assertIs<StepRecord.Failed>(storedByThen, runId) else assertIs<StepRecord.Completed>(storedByThen, runId)
+            assertEquals(listOf(if (refused) "Failed" else "Completed"), recorded(runId), runId)
+            val ran = payments.get()
+            assertIs<Turn.Completed>(agent(memory, approval).resume(runId, Unit, owner), runId)
+            assertEquals(ran, payments.get(), "$runId: the payment was made again")
+            assertTrue((if (refused) "the card was refused" else "paid order-7") in read.last(), "$runId: ${read.last()}")
+        }
+        assertEquals(10, payments.get())
     }
 
     @Test

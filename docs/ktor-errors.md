@@ -159,7 +159,8 @@ These failures end a request before a run starts, and none of them is retryable:
 - A body that is not a JSON object, a missing or non-string `message`, a `conversationId` that is neither a string nor
   null, a blank message, or an invalid conversation id (over 128 characters or containing control characters) returns
   HTTP 400 `bad_request`. The message names the field and the expected shape, never the JSON parser's own wording.
-- A principal resolver that throws, or a principal over 256 characters, returns HTTP 500 `internal_error`.
+- A `principalId`, `tenantOf` or `context` resolver that throws returns HTTP 500 `internal_error`, also when a time limit
+  of its own (`withTimeout`) cut it off. So does a principal or a tenant over 256 characters.
 
 Unknown request fields are ignored, so a client that sends extra fields still gets an answer. A blank conversation id is
 not invalid: the turn is stateless.

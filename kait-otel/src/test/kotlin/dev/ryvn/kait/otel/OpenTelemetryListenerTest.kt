@@ -82,12 +82,12 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
-private const val RUN_SPAN = "invoke_agent booking-agent"
+internal const val RUN_SPAN = "invoke_agent booking-agent"
 
 @Serializable
-private data class Booking(val hotel: String)
+internal data class Booking(val hotel: String)
 
-private fun bookingCall(hotel: String = "hotel-1", id: String? = null): FakeStep =
+internal fun bookingCall(hotel: String = "hotel-1", id: String? = null): FakeStep =
     FakeStep.ToolCallStep(id = id, name = "create_booking", arguments = buildJsonObject { put("hotel", hotel) })
 
 class OpenTelemetryListenerTest {

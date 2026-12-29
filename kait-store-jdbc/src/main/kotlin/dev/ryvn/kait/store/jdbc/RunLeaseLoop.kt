@@ -105,11 +105,11 @@ private val renewals = Dispatchers.IO.limitedParallelism(64, "kait-run-lease")
 
 /**
  * Runs [block] under a lease of [runId] from [store]: [acquire] takes it with a nonce drawn before the lease's time
- * starts, since the first random value of a JVM can take seconds; [renew] extends it every
- * [LeaseTiming.renewEvery] while [block] runs, on [renewals], so also when [block] holds its caller's only thread; and
- * [release] gives it up afterwards in bounded, non-cancellable cleanup. [block] is cancelled when a renewal is refused, or
- * when none succeeded for [LeaseTiming.watchdog]; the caller then gets [noLiveLease] with the renewal failure suppressed,
- * unless it was cancelled itself.
+ * starts, since the first random value of a JVM can take seconds, and gives back what it took when it is cancelled;
+ * [renew] extends it every [LeaseTiming.renewEvery] while [block] runs, on [renewals], so also when [block] holds its
+ * caller's only thread; and [release] gives it up afterwards in bounded, non-cancellable cleanup. [block] is cancelled
+ * when a renewal is refused, or when none succeeded for [LeaseTiming.watchdog]; the caller then gets [noLiveLease] with
+ * the renewal failure suppressed, unless it was cancelled itself.
  */
 internal suspend fun <T> runUnderLease(
     store: Any,
@@ -213,16 +213,20 @@ internal suspend fun <T> runUnderLease(
         throw e
     } finally {
         element.active = false
-        val released = withContext(NonCancellable) {
-            withTimeoutOrNull(timing.cleanup) {
-                try {
-                    release(grant)
-                    null
-                } catch (e: Exception) {
-                    e
-                }
-            }
-        }
+        val released = giveBack(grant, timing, release)
         if (released != null) failure?.addSuppressed(released)
     }
 }
+
+/** Gives [grant] up with [release] in bounded, non-cancellable cleanup; returns what that failed with, or null. */
+internal suspend fun giveBack(grant: LeaseGrant, timing: LeaseTiming, release: suspend (LeaseGrant) -> Unit): Exception? =
+    withContext(NonCancellable) {
+        withTimeoutOrNull(timing.cleanup) {
+            try {
+                release(grant)
+                null
+            } catch (e: Exception) {
+                e
+            }
+        }
+    }

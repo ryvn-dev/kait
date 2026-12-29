@@ -2,6 +2,7 @@
 
 package dev.ryvn.kait
 
+import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -22,8 +23,9 @@ private data class Refund(val cents: Int)
 class TruncatedToolCallTest {
     private val refunds = CopyOnWriteArrayList<Int>()
 
-    private fun agent(model: ChatModel, throwErrors: Boolean = false): Agent<Unit> = createAgent<Unit> {
+    private fun agent(model: ChatModel, throwErrors: Boolean = false, history: Checkpointer? = null): Agent<Unit> = createAgent<Unit> {
         this.model = model
+        checkpointer = history
         maxRetries = 0
         throwOnToolError = throwErrors
         tools {
@@ -55,6 +57,25 @@ class TruncatedToolCallTest {
         val output = model.requests[1].messages.filterIsInstance<Message.ToolOutput>().single()
         assertTrue(output.isError)
         assertTrue("not executed" in output.text, output.text)
+    }
+
+    @Test
+    fun `a write tool call truncated by LENGTH is answered in the saved conversation, which the next message goes on from`() = runTest {
+        val history = InMemoryCheckpointer()
+        val model = FakeModel.ofSteps(cutOff(), FakeStep.reply("I could not finish the refund."), FakeStep.reply("Nothing was refunded."))
+        val agent = agent(model, history = history)
+
+        agent.invoke("refund 10", context = Unit, conversationId = "t1")
+
+        val saved = history.load("t1")
+        assertEquals(1, saved.filterIsInstance<Message.Assistant>().sumOf { it.toolCalls.size }, saved.toString())
+        assertProtocolValid(saved)
+        val output = saved.filterIsInstance<Message.ToolOutput>().single()
+        assertTrue(output.isError && "not executed" in output.text, output.text)
+
+        assertEquals("Nothing was refunded.", agent.invoke("And now?", context = Unit, conversationId = "t1").text)
+        assertEquals(saved + Message.User("And now?"), model.requests.last().messages)
+        assertTrue(refunds.isEmpty())
     }
 
     @Test

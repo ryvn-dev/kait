@@ -196,6 +196,44 @@ class WhoCancelledTest {
         assertEquals(List<RunEnd>(4) { RunEnd.Cancelled }, ends)
     }
 
+    private class EndlessSave(private val reached: CompletableDeferred<Unit>) : Checkpointer {
+        override val versioning = CheckpointVersioning.LastWriterWins
+
+        override suspend fun load(conversationId: String): List<Message> = emptyList()
+
+        override suspend fun save(conversationId: String, messages: List<Message>) {
+            reached.complete(Unit)
+            awaitCancellation()
+        }
+    }
+
+    @Test
+    fun `a run its caller cancels while the conversation is saved ends cancelled`() = runTest {
+        val saving = CompletableDeferred<Unit>()
+        var thrown: Throwable? = null
+        val agent = agent(chatModel = FakeModel.scripted("done")) { checkpointer = EndlessSave(saving) }
+        val run = launch { thrown = runCatching { agent.invoke("go", Unit, "c1") }.exceptionOrNull() }
+        saving.await()
+        run.cancelAndJoin()
+
+        assertIs<CancellationException>(thrown)
+        assertEquals(listOf<RunEnd>(RunEnd.Cancelled), ends)
+    }
+
+    @Test
+    fun `a run timeout that ends while the conversation is saved reaches the hooks as the timeout`() = runTest {
+        val saving = CompletableDeferred<Unit>()
+        val agent = agent(chatModel = FakeModel.scripted("done")) {
+            timeout = 1.seconds
+            checkpointer = EndlessSave(saving)
+        }
+
+        assertFailsWith<KaitTimeoutException> { agent.invoke("go", Unit, "c1") }
+
+        assertTrue(saving.isCompleted)
+        assertIs<KaitTimeoutException>(assertIs<RunEnd.Failed>(ends.single()).error)
+    }
+
     @Test
     fun `under NonCancellable the run's own timeout is still its timeout and an own limit still a failure`() = runTest {
         withContext(NonCancellable) {

@@ -2,26 +2,38 @@
 
 package dev.ryvn.kait
 
+import dev.ryvn.kait.core.ConversationStoreCheckpointer
+import dev.ryvn.kait.core.InMemoryConversationStore
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.KaitRuntime
 import dev.ryvn.kait.core.childAgent
 import dev.ryvn.kait.core.childRunId
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -271,6 +283,27 @@ class ChildAgentTest {
     }
 
     @Test
+    fun `a run scope's tool port refuses a child agent's tool and creates no child`() = runBlocking {
+        val shop = Shop()
+        val store = InMemoryExecutionStore()
+        val parent = shop.parent(store, shop.child(store))
+
+        val plain = assertFailsWith<KaitConfigurationException> { parent.runScope(alice) { tools.call(delegate("p1"), step = 0, index = 0) } }
+        val stored = assertFailsWith<KaitConfigurationException> {
+            parent.runScope(store, "s1", alice) { tools.call(delegate("p1"), step = 0, index = 0) }
+        }
+        val inStep = assertFailsWith<KaitConfigurationException> {
+            parent.runScope(store, "s2", alice) { durableStep<String>("ask", 1, boundTo = "p1") { tools.call(delegate("p1"), step = 0, index = 0).text } }
+        }
+
+        assertEquals(listOf("KAIT-E135", "KAIT-E135", "KAIT-E135"), listOf(plain.code, stored.code, inStep.code))
+        assertNull(store.loadRun(childRunId("s1", 0, 0)))
+        assertNull(store.loadRun(childRunId("s2", 0, 0)))
+        assertEquals(0, shop.childRequests.get())
+        assertEquals(emptyList(), shop.reserved)
+    }
+
+    @Test
     fun `a resume under changed child tools is refused before anything runs`() = runBlocking {
         val shop = Shop()
         val store = InMemoryExecutionStore()
@@ -365,5 +398,99 @@ class ChildAgentTest {
         assertFailsWith<ExecutionConflictException> { shop.parent(store, losing).start("Reserve", alice, "r1", owner = aliceOwner) }
 
         assertEquals(emptyList(), shop.reserved, "the child's write ran under a parent that had lost its lease")
+    }
+
+    @Test
+    fun `a parent linked to a child that was never created creates it once on the resume, for its owner and in no conversation`() = runBlocking {
+        val shop = Shop()
+        val store = InMemoryExecutionStore()
+        val history = ConversationStoreCheckpointer(InMemoryConversationStore())
+        val childStates = CopyOnWriteArrayList<JsonObject>()
+        var down = true
+        val watched = WatchedStore(store) { runId, status, state ->
+            if (runId == child && down) throw IllegalStateException("store down")
+            if (runId == child && status != RunStatus.Finished) childStates += state
+        }
+        val parent = { shop.parent(watched, shop.child(watched)) { checkpointer = history } }
+
+        assertFailsWith<IllegalStateException> { parent().start("Reserve", alice, "r1", "t1", aliceOwner) }
+
+        val linked = store.loadRun("r1")!!.run.state.jsonObject
+        val link = linked.getValue("link").jsonObject
+        assertEquals(listOf(JsonPrimitive(child), JsonPrimitive(false)), listOf(link["childId"], link["created"]))
+        assertEquals(JsonPrimitive("t1"), linked["conversationId"])
+        assertNull(store.loadRun(child))
+        assertEquals(0, shop.childRequests.get())
+
+        down = false
+        assertIs<Turn.Completed>(parent().resume("r1", alice, aliceOwner))
+        assertEquals(1, childStates.count { it["phase"] == JsonPrimitive("started") })
+        assertEquals(setOf(linked["owner"]), childStates.map { it["owner"] }.toSet())
+        assertEquals(setOf<Any?>(JsonNull), childStates.map { it["conversationId"] }.toSet())
+        assertEquals(listOf("lamp"), shop.reserved)
+    }
+
+    @Test
+    fun `a step that calls a child beside another tool runs neither, and the model that calls it alone then gets it`() = runBlocking {
+        for (first in listOf("stock", "add_note")) {
+            val shop = Shop()
+            val store = InMemoryExecutionStore()
+            val notes = CopyOnWriteArrayList<String>()
+            val step = listOf(delegate("p1"), note("n1", "ordered")).sortedByDescending { it.name == first }
+            val script = TurnScript(calls(*step.toTypedArray()), calls(delegate("p2")))
+            val parent = shop.parent(store, shop.child(store), model = script.model()) {
+                tools {
+                    writeTool<TurnNote>(
+                        "add_note", "Note something", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { note, _ -> note.text },
+                    ) { note, _, _ -> "noted".also { notes += note.text } }
+                }
+            }
+
+            val turn = assertIs<Turn.Completed>(parent.start("Reserve", alice, "r1", owner = aliceOwner))
+
+            val outputs = turn.result.messages.filterIsInstance<Message.ToolOutput>()
+            assertEquals(step.map { it.id } + "p2", outputs.map { it.toolCallId })
+            for (refused in outputs.take(2)) {
+                assertTrue(refused.isError && "KAIT-E135" in refused.text && "Call 'stock' again on its own" in refused.text, refused.text)
+            }
+            assertEquals("reserved the lamp", outputs.last().text)
+            assertEquals(emptyList(), notes)
+            assertNull(store.loadRun(child), first)
+            assertEquals(RunStatus.Finished, store.loadRun(childRunId("r1", 1, 0))!!.run.status)
+            assertEquals(listOf("lamp"), shop.reserved)
+        }
+    }
+
+    @Test
+    fun `after a time limit nothing of either run goes on, and a resume gets the whole limit again`() = runTest {
+        // The parent's first request takes a second, so the child's limit begins a second after the parent's.
+        val limits = listOf(
+            Triple(2.seconds, 30.seconds, 2.seconds), Triple(2.seconds, 1500.milliseconds, 2.seconds), Triple(30.seconds, 2.seconds, 3.seconds),
+        )
+        for ((parentLimit, childLimit, stopsAfter) in limits) {
+            val shop = Shop()
+            val store = InMemoryExecutionStore()
+            val asking = CompletableDeferred<Job>()
+            shop.onParentModel = { request -> if (request.messages.none { it is Message.ToolOutput }) delay(1.seconds) }
+            shop.onChildModel = {
+                asking.complete(currentCoroutineContext().job)
+                awaitCancellation()
+            }
+            val parent = { shop.parent(store, shop.child(store, timeout = childLimit), timeout = parentLimit) }
+            val began = testScheduler.currentTime
+
+            val stopped = assertFailsWith<KaitTimeoutException> { parent().start("Reserve", alice, "r1", owner = aliceOwner) }
+
+            assertEquals(stopsAfter.inWholeMilliseconds, testScheduler.currentTime - began, "$parentLimit / $childLimit")
+            assertEquals(if (stopsAfter == parentLimit) parentLimit else childLimit, stopped.timeout)
+            assertTrue(asking.await().isCompleted, "the child's model call was left running")
+            delay(60.seconds)
+            assertEquals(listOf(1, 1), listOf(shop.parentRequests.get(), shop.childRequests.get()))
+
+            shop.onChildModel = { delay(700.milliseconds) }
+            val turn = assertIs<Turn.Completed>(parent().resume("r1", alice, aliceOwner))
+            assertEquals("parent got: reserved the lamp", turn.result.text)
+            assertEquals(listOf("lamp"), shop.reserved)
+        }
     }
 }

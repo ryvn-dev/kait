@@ -83,7 +83,7 @@ private suspend fun <C> handleStart(
     val runId = call.parameters["runId"]
     if (!isValidRunId(runId)) return call.respondError(HttpStatusCode.BadRequest, invalidRunId())
     val runContext = try {
-        context(call)
+        resolved("context") { context(call) }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

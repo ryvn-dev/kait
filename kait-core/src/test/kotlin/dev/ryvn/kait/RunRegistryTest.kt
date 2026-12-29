@@ -46,9 +46,9 @@ private data class RegistryBooking(val hotelId: String)
 
 private data class RegistryIntent(val intentId: String)
 
-private class Observed(val events: List<AgentEvent>, val failure: Throwable?)
+internal class Observed(val events: List<AgentEvent>, val failure: Throwable?)
 
-private suspend fun Flow<AgentEvent>.observed(): Observed {
+internal suspend fun Flow<AgentEvent>.observed(): Observed {
     val events = mutableListOf<AgentEvent>()
     val failure = try {
         collect { events += it }

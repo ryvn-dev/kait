@@ -1,13 +1,19 @@
-@file:OptIn(ExperimentalKaitApi::class)
+@file:OptIn(ExperimentalKaitApi::class, ExperimentalCoroutinesApi::class)
 
 package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.core.ToolAttemptClock
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -16,8 +22,11 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 @Serializable
 private data class TransferInput(val amount: Int)
@@ -232,6 +241,53 @@ class UnknownWriteOutcomeTest {
         }
         assertEquals(ToolCallOutcome.Unknown, result.outcome, result.text)
         assertEquals(1, landed.get())
+    }
+
+    @Test
+    fun `a write whose run lost its lease during the wait for a retry is unknown because of that and is not sent again`() = runTest {
+        val sent = AtomicInteger()
+        val failed = CompletableDeferred<Unit>()
+        val reported = mutableListOf<Throwable>()
+        val store = InMemoryExecutionStore()
+        val agent = createAgent {
+            model = FakeModel.scripted("unused")
+            toolCallTimeout = 300.milliseconds
+            onToolError = { _, error -> reported += error }
+            tools {
+                writeTool<TransferInput>(
+                    "transfer", "Transfer money",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { _, _ -> "transfer-1" },
+                    retry = ToolRetryPolicy.Transient(maxAttempts = 3, initialBackoff = 1.seconds),
+                ) { _, _, _ ->
+                    sent.incrementAndGet()
+                    failed.complete(Unit)
+                    throw SocketTimeoutException("Read timed out")
+                }
+            }
+        }
+        val takeover = launch {
+            failed.await()
+            delay(100.milliseconds)
+            store.endLease("r1")
+        }
+        var result: ToolResult? = null
+        withContext(ToolAttemptClock(testScheduler.timeSource)) {
+            store.withRunLease("r1") {
+                agent.runScope(store, "r1", Unit) {
+                    result = tools.call(ToolCall("c1", "transfer", buildJsonObject { put("amount", 100) }), step = 0, index = 0)
+                }
+            }
+        }
+
+        assertTrue(takeover.isCompleted)
+        assertTrue(testScheduler.currentTime >= 500, "the call did not wait for a retry: ${testScheduler.currentTime}")
+        assertEquals(1, sent.get())
+        assertEquals(ToolCallOutcome.Unknown, result!!.outcome, result!!.text)
+        val unknown = assertIs<UnknownToolOutcomeException>(reported.single())
+        val lost = assertIs<ExecutionConflictException>(unknown.cause)
+        assertEquals(ExecutionConflictReason.StaleVersion, lost.reason)
+        assertTrue("KAIT-E113" !in unknown.message!! && "toolCallTimeout" !in unknown.message!!, unknown.message)
     }
 
     @Test

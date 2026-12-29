@@ -74,7 +74,7 @@ private suspend fun <C, T> handleStructuredOutput(
         is Prepared.Ready -> prepared
     }
     val runContext = try {
-        context(call)
+        resolved("context") { context(call) }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
