@@ -603,6 +603,11 @@ In tests:
 ### Fixed
 
 - An MCP call ends at Kait's limits when its server hangs.
+- `toolFile(path)` no longer says that a file changed when the file store
+  only stopped reading it early, as a store without room for it does; the
+  call now fails with the store's own failure. A store that opened the
+  file twice, or found it there after it had begun to read, was refused
+  too, and the file was deleted from it.
 - `verifyWrites` takes an `Error` that a call throws, such as that of
   `TODO()`, for the outcome of that call, as it does an exception; it
   ended the search. One that is fatal to the JVM still ends it.

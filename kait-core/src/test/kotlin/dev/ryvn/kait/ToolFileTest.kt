@@ -230,6 +230,43 @@ class ToolFileTest {
     }
 
     @Test
+    fun `tool file - a store that stopped reading a path early and has the whole file is believed`() = runBlocking {
+        val path = Files.createTempFile("chart", ".png").also { it.writeBytes(png) }
+        val kept = InMemoryFileStore()
+        val stores = mapOf(
+            "reads again from the start" to stoppingEarly(kept) { runId, file, content -> kept.save(runId, file, content) },
+            "finds the file there meanwhile" to stoppingEarly(kept) { runId, file, _ -> kept.save(runId, file) { ByteArrayInputStream(png) } },
+        )
+        for ((what, store) in stores) {
+            val agent = agent(TurnScript(calls(draw("c1"))), settings = { fileStore = store }) { ToolContent("chart").withParts(listOf(toolFile(path))) }
+
+            val result = agent.invoke("Chart the sales", alice)
+
+            assertEquals(ToolCallOutcome.Completed, result.toolCalls.single().outcome, "$what: ${result.toolCalls.single().content}")
+            assertContentEquals(png, agent.openFile(result.runId, result.files.single().id, owner = null)?.use { it.readBytes() }, what)
+        }
+    }
+
+    @Test
+    fun `tool file - a store that does not take an unchanged path - the call fails and nobody says that the file changed`() = runBlocking {
+        val path = Files.createTempFile("chart", ".png").also { it.writeBytes(png) }
+        val stores = mapOf(
+            "has no room and stops before the end" to InMemoryFileStore(maxBytes = 1000),
+            "says it saved a part" to stoppingEarly(InMemoryFileStore()) { _, _, _ -> },
+        )
+        for ((what, store) in stores) {
+            val script = TurnScript(calls(draw("c1")))
+            val agent = agent(script, settings = { fileStore = store }) { ToolContent("chart").withParts(listOf(toolFile(path))) }
+
+            val result = agent.invoke("Chart the sales", alice)
+
+            assertEquals(ToolCallOutcome.Failed, result.toolCalls.single().outcome, what)
+            assertFalse("changed" in outputs(script.requests.last()).single().text, "$what: ${outputs(script.requests.last()).single().text}")
+            assertEquals(emptyList(), result.files, what)
+        }
+    }
+
+    @Test
     fun `tool file - outside a handler, and with an execution store and no file store - refused with the line to add`() = runBlocking<Unit> {
         val outside = assertFailsWith<KaitConfigurationException> { toolFile(png) }
         assertEquals("KAIT-E265", outside.code)
