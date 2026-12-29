@@ -4,13 +4,19 @@ package dev.ryvn.kait.docs.guide.files
 
 import dev.ryvn.kait.ChatModel
 import dev.ryvn.kait.ExperimentalKaitApi
+import dev.ryvn.kait.FileContentPart
+import dev.ryvn.kait.InputFile
 import dev.ryvn.kait.Message
+import dev.ryvn.kait.ModelResponse
 import dev.ryvn.kait.SimpleAgent
 import dev.ryvn.kait.ToolContent
 import dev.ryvn.kait.Turn
 import dev.ryvn.kait.TurnOwner
+import dev.ryvn.kait.UserInput
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.core.deleteUnnamedFiles
+import dev.ryvn.kait.invoke
+import dev.ryvn.kait.messageFile
 import dev.ryvn.kait.openFile
 import dev.ryvn.kait.start
 import dev.ryvn.kait.store.jdbc.JdbcDialect
@@ -28,12 +34,18 @@ import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
 import javax.sql.DataSource
+import kotlin.io.path.writeBytes
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+
+// region receipt
+suspend fun totalOf(agent: SimpleAgent, receipt: Path): String =
+    agent.invoke(UserInput("What did I pay in total?", listOf(InputFile.of(receipt)))).text
+// endregion
 
 // region chart-agent
 @Serializable
@@ -135,6 +147,25 @@ class FilesGuideTest {
         assertContentEquals(png, response.toByteArray())
         val read = model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single().text
         assertEquals("A chart of sales by month.\n\n[file, image/png, ${png.size} bytes]", read)
+    }
+
+    @Test
+    fun `a receipt goes to the model with the question, and the caller can read it again`(): Unit = runBlocking {
+        var seen: ByteArray? = null
+        lateinit var part: FileContentPart
+        val agent = createAgent(
+            FakeModel { request ->
+                part = request.messages.filterIsInstance<Message.User>().single().parts.single() as FileContentPart
+                seen = messageFile(part)
+                ModelResponse(Message.Assistant("12.50"))
+            },
+        ) {}
+
+        assertEquals("12.50", totalOf(agent, directory.resolve("receipt.png").apply { writeBytes(png) }))
+
+        assertContentEquals(png, seen)
+        assertEquals("receipt.png" to "image/png", part.name to part.mediaType)
+        assertContentEquals(png, agent.openFile(part.run!!, part.id, owner = null)!!.use { it.readBytes() })
     }
 
     @Test

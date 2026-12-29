@@ -670,7 +670,7 @@ beside the run: the bytes. What is kept, where, and for how long:
 
 | What | Where | Until |
 |---|---|---|
-| The part that names a file: id, length, type, name, run | In the tool's output: the conversation's history, the stored step of the call, the turn's state | The conversation and the run are deleted. It holds no bytes. A part outlives its file: it records that a file was made, not that it is kept |
+| The part that names a file: id, length, type, name, run | In the tool's output, or in the user message it [came with](guide/files.md#sending-files-with-a-message): the conversation's history, the stored step of the call, the turn's state | The conversation and the run are deleted. It holds no bytes. A part outlives its file: it records that a file was made, not that it is kept |
 | The bytes, an agent without an execution store | `InMemoryFileStore`, 256 MiB by default | The store is over its size, when the files of ended runs go, the longest ended first; or the process ends |
 | The bytes, an agent with a `JdbcExecutionStore` | The file tables of that database | `deleteFinishedRuns` deletes the run. Nothing deletes a run before you call it |
 | The bytes, `fileStore = ...` of your own | Your storage | `deleteUnnamedFiles` finds the run gone |
@@ -685,7 +685,8 @@ The second costs one `loadRun` for each run that has files older than `savedBefo
 Size the storage from `maxFileBytesPerRun` (64 MiB by default) times the runs you keep, and lower `maxFileBytes`
 (16 MiB), `maxFilesPerRun` (32) and `maxFileBytesPerRun` to what your tools make; none of the three defaults was
 measured as a need. The two limits of a run count the files the run names, also after a resume: a turn resumed in
-another process starts from the files its stored steps and state name. A file over a limit is an error result for the model, and nothing of it is kept.
+another process starts from the files its stored steps and state name. A tool's file over a limit is an error result for the model, and nothing of
+it is kept. A message's file over a limit is refused before the run starts (KAIT-E150).
 
 Kait serves no file. Your download route checks its caller, passes the owner to `openFile`, and sends the stream as an
 attachment with `X-Content-Type-Options: nosniff`: the name and the media type of a part are what a tool said, and a

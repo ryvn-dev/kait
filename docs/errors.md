@@ -475,8 +475,8 @@ Content part the provider cannot send, such as a file of a type it does not take
 nothing was sent (`KaitConfigurationException`).
 
 **What to do:** Send only files and parts the provider supports, or convert them first;
-[Files](guide/files.md#what-openai-gets-for-a-file) lists what `openAi(...)` sends. A part of a stored conversation is
-refused in every later turn too: answer it in a conversation without that part.
+[Files](guide/files.md#what-openai-gets-for-a-file) lists what `openAi(...)` sends. When the agent moved to a provider
+that cannot send a file its conversation already holds, every later turn is refused too: go on in a new conversation.
 
 ### KAIT-E213
 
