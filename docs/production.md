@@ -348,7 +348,9 @@ The run uses the state that hooks return. An `afterModel` hook that rewrites the
 text and which tool calls execute. Removing tool calls blocks them, with no orphan tool results. An `afterAgent`
 replacement is what `invoke` returns and `Completed` carries. History is committed before `afterAgent` hooks run, so
 their rewrites never change saved history. Hooks see `RunEnd.Completed` only after the commit succeeds, and a failed
-commit reaches them as `RunEnd.Failed`.
+commit reaches them as `RunEnd.Failed`. A cancellation during the commit is not a failed commit: they see
+`RunEnd.Cancelled` then, or `RunEnd.Failed` with a `KaitTimeoutException` when it was the run's `timeout`, as at any other
+point of the run.
 
 To reject an answer and ask the model again, call `reask` inside `afterModel` (experimental, opt-in; see
 [API stability](compatibility.md#stable-and-experimental-api)). The rejected answer never becomes part of the

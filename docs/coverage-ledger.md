@@ -94,6 +94,8 @@ scenario closure.
     - A caller's `withTimeout` passes through unchanged (`DeadlineOwnershipTest`). One inside a hook, a middleware or a
       `ChatModel` fails the run with an ordinary exception that has the timeout as its cause (`CallbackTimeoutTest`,
       `WhoCancelledTest`).
+    - The hooks of a run cancelled while its conversation is saved see `RunEnd.Cancelled`, and those of one whose
+      `timeout` ends then see its `KaitTimeoutException` (`WhoCancelledTest`).
     - The message of KAIT-E103 names the model call or the tool it cut off, the first started of several, and no
       argument (`RunTimeoutInFlightTest`).
     - Each retry waits within the upper half of a window doubling to its cap, for any seed and without overflow
@@ -805,12 +807,6 @@ fails when this list and the annotations in the tree differ.
 - `ChildRunCancellationTest.kt`:
   `a managed-owned child run follows its declared ownership policy when the parent is cancelled`.
   Runs owned by the runtime do not exist yet, so there is no ownership rule to test.
-- `WhoCancelledTest.kt`:
-  `a run its caller cancels while the conversation is saved ends cancelled`.
-  `afterAgent` and `onRunEnd` see the cancellation as the failure of the save.
-- `WhoCancelledTest.kt`:
-  `a run timeout that ends while the conversation is saved reaches the hooks as the timeout`.
-  The hooks see a `TimeoutCancellationException`, and only the caller the `KaitTimeoutException`.
 - `ResolverOwnTimeoutTest.kt`:
   `a context resolver of the structured route that times out by itself answers 500`.
   The routes pass on every `CancellationException` of a resolver, its own time limit included, and Ktor answers 504.

@@ -19,7 +19,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
-import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -209,7 +208,6 @@ class WhoCancelledTest {
     }
 
     @Test
-    @Ignore("Defect: the hooks see RunEnd.Failed with the cancellation.")
     fun `a run its caller cancels while the conversation is saved ends cancelled`() = runTest {
         val saving = CompletableDeferred<Unit>()
         var thrown: Throwable? = null
@@ -223,7 +221,6 @@ class WhoCancelledTest {
     }
 
     @Test
-    @Ignore("Defect: the hooks see the TimeoutCancellationException, not the KaitTimeoutException the caller gets.")
     fun `a run timeout that ends while the conversation is saved reaches the hooks as the timeout`() = runTest {
         val saving = CompletableDeferred<Unit>()
         val agent = agent(chatModel = FakeModel.scripted("done")) {

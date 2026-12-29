@@ -779,11 +779,6 @@ internal class RunLoop<C>(
             failure = session.settledEnd(failure)
             noteOpen(session)
         }
-        val timedOut = if (failure is TimeoutCancellationException && !currentCoroutineContext().isActive) {
-            currentCoroutineContext()[RunDeadline]?.timeout() ?: runTimeout?.takeIf { it.expired() }?.timeout()
-        } else {
-            null
-        }
         var commitFailure: Throwable? = null
         var committedResult: AgentResult? = null
         var saved = false
@@ -836,12 +831,18 @@ internal class RunLoop<C>(
                 }
             }
         }
+        // A cancellation while the conversation was saved is the run's own, as one before it: that save did not fail.
+        val failed = failure ?: commitFailure
+        val timedOut = if (failed is TimeoutCancellationException && !currentCoroutineContext().isActive) {
+            currentCoroutineContext()[RunDeadline]?.timeout() ?: runTimeout?.takeIf { it.expired() }?.timeout()
+        } else {
+            null
+        }
         val end: RunEnd = when {
-            commitFailure != null -> RunEnd.Failed(commitFailure)
-            failure == null -> RunEnd.Completed(committedResult!!)
+            failed == null -> RunEnd.Completed(committedResult!!)
             timedOut != null -> RunEnd.Failed(timedOut)
-            failure is CancellationException -> RunEnd.Cancelled
-            else -> RunEnd.Failed(failure)
+            failed is CancellationException -> RunEnd.Cancelled
+            else -> RunEnd.Failed(failed)
         }
         // A conversation that holds the answer has decided the turn, though a limit expired during that save.
         val inTime = saved || currentCoroutineContext().isActive
@@ -854,7 +855,7 @@ internal class RunLoop<C>(
         // after them, and its history and arguments leave the run's state; one that can still be resumed or
         // reconciled keeps them, and so does one whose child run is still open, whose store failed or
         // which has a write without a known outcome.
-        val ended = failure ?: commitFailure ?: afterFailure ?: blanked
+        val ended = failed ?: afterFailure ?: blanked
         // A turn that completed is recorded by the save that finishes it, so its record never says done before that.
         if (ended != null) session?.durable?.let { it.recorder?.exit(it.version, timedOut ?: ended) }
         val open = session != null &&
@@ -875,16 +876,12 @@ internal class RunLoop<C>(
             }
         }
 
-        if (failure != null) {
+        if (failed != null) {
             // A limit that called code set for itself may end after the run's, whose timeout is the one the caller gets.
             val limit = cancellation()
-            val thrown = timedOut?.also { if (failure !== limit && failure.cause !== limit) it.addSuppressed(failure) } ?: failure
+            val thrown = timedOut?.also { if (failed !== limit && failed.cause !== limit) it.addSuppressed(failed) } ?: failed
             afterFailure?.takeIf { it !== thrown }?.let { thrown.addSuppressed(it) }
             throw thrown
-        }
-        if (commitFailure != null) {
-            afterFailure?.let { commitFailure.addSuppressed(it) }
-            throw commitFailure
         }
         if (afterFailure != null) throw afterFailure
         if (blanked != null) throw blanked
