@@ -253,7 +253,7 @@ One complete main line: create agent → invoke / stream → tools → middlewar
 | `kait-store-jdbc` | Experimental JDBC conversation, execution and file stores (SQLite, PostgreSQL) | kait-api |
 | `kait-strategies` | Experimental strategies that keep their position in the execution store: `readChildren` over read steps | kait-api |
 | `kait-tools-code` | Experimental tool that runs a Python program the model wrote in a Docker container the module creates and checks | kait-api (the `docker` command is the application's) |
-| `kait-tools-files` | Experimental tools that list, read and search the text files of one folder the application picks on every call | kait-api |
+| `kait-tools-files` | Experimental tools that list, read and search the text files of one folder the application picks on every call, and write and edit them behind its check | kait-api |
 | `kait-tools-sheets` | Experimental tools that list, describe and read an uploaded workbook or CSV file, and its import into SQLite | kait-api (the JDBC driver is the application's) |
 | `kait-tools-sql` | Experimental tools that list, describe and query a SQLite database read-only | kait-api (the JDBC driver is the application's) |
 | `kait-bom` | Every published module at one version, no code | none; constrains Kait's own modules only |
@@ -701,7 +701,7 @@ kait/
 ├── kait-tools-sheets/ experimental
 ├── kait-tools-sql/    experimental
 ├── kait-bom/          the versions of all of the above, no code
-├── examples/          twenty example projects
+├── examples/          twenty-one example projects
 ├── proofs/
 │   └── koog-bridge/   unpublished proof over Koog primitives
 ├── preflight/         consumer builds run by ./gradlew preflight

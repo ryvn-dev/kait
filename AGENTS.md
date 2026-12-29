@@ -129,10 +129,12 @@ list, docs/modules.md, llms.txt or llms-full.txt drift from it.
   without Docker: `kait-tools-code/docker-tests.sh`. Published from
   0.3.0-alpha.1, not in the default artifact.
 - `kait-tools-files`: experimental tools over the files of one folder
-  the application picks (`fileTools`); `Folder` is the one place where
-  a path of the model becomes a path of the disk; depends on `kait-api`
-  only (`checkToolsFilesBudget`). Published from the release after
-  0.3.0-alpha.1, not in the default artifact.
+  the application picks (`fileTools`), with writes only behind its
+  `allowWrite`; `Folder` is the one place where a path of the model
+  becomes a path of the disk, `WriteTarget` the one that changes a
+  file, and `editIn` says whether an edit is there already; depends on
+  `kait-api` only (`checkToolsFilesBudget`). Published from the release
+  after 0.3.0-alpha.1, not in the default artifact.
 - `kait-tools-sheets`: experimental tools over an uploaded workbook or
   CSV file (`sheetTools`, `SheetFile`) and its import into SQLite; the
   JDK reads the formats, the driver is compile-only
