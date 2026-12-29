@@ -17,11 +17,11 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | D | Stores and durability: checkpointer, conversation and execution stores, durable steps, version conflicts | `kait-core/src/test`, `kait-store-jdbc/src/test` | shared |
 | E | Middleware: guardrails, listener, summarization, tool timeout and output limit, tool search, old tool results, budget, the reason of a limit | `kait-middleware/src/test`, budget files and `LimitReasonTest` in `kait-core` | 280 |
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 233 |
-| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, a start sent again with its key, structured output | `kait-ktor/src/test` | 256 |
-| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions, what a client is sent of a tool's content and the next call read back, the time limits of a call over HTTP | `kait-mcp/src/test` | 117 |
+| G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, a start sent again with its key, structured output | `kait-ktor/src/test` |263 |
+| H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions, what a client is sent of a tool's content and the next call read back, the time limits of a call over HTTP | `kait-mcp/src/test` |122 |
 | I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts; the search over a model's moves on four small desks; histories and promises kept as files; a service without an agent stopped at each commit of its database and at each wrapped call | `kait-test/src/test` | 394 |
-| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 259 |
-| K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 23 |
+| J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` |261 |
+| K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` |25 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the exact search with its count and excerpts, the list of documents, the read by place, and which of these tools an index gets; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 107 |
 | M | SQL tools: a connection that cannot write, limits on rows, characters and time, paging, tool descriptions, the tools' contract | `kait-tools-sql/src/test` | 38 |
 | N | Strategies: `readChildren` keeps all, the first n or at least n; failures, timeouts and cancelled branches; writes refused; stops between the stored rows; refused calls; two workers without a lease, and one of them told that the run moved on while a branch of its own never answers. Each case on the in-memory store, SQLite and PostgreSQL (`ReadChildrenCases`, 25 cases, 75 runs); two workers of one process that begin together. A turn as a step (`TurnStepCases`, 33 cases on the same three stores): one case for each state the store can have of the turn, two workers, stop requests, the refusals, the limit of 64 | `kait-strategies/src/test` | 60 |
@@ -31,19 +31,19 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | R | File stores: the part's JSON form with and without `run`; the nine rules of a file store (`FileStoreContract`, 13 cases) on the in-memory store, SQLite, PostgreSQL and the object storage example; the in-memory limit; rows of 1 MiB; a connection lost before each statement of a save and at its commit; a file deleted while it is read; `createSchema` and `migrateSchema` of the execution store make the tables, and neither does beside a later version's; which file store an agent uses, with a store compiled against the released version refused at its first file (KAIT-E247); the in-memory execution store's own files when a run finishes and when it is evicted; `deleteFinishedRuns` with a stop between a run's rows and its file rows; the released version on a database with the file tables (`TwoVersionTest`); a tool that hands a file over (`toolFile` with a path, a stream and bytes, each limit, a path that changes while it is saved, outside a handler), the line the model reads and a long text beside a file, `AgentResult.files` and the owner rule of `openFile`, a child agent's file, `deleteUnnamedFiles` on runs that are gone, finished and unfinished and beside running turns, a stop while a file is saved, before and after the step end and at every store point of a turn with files, a stop between `deleteFinishedRuns` and `deleteUnnamedFiles`, the schema text applied by hand, the two limits of a run after another agent resumed it, and the guide's programs (`ToolFileTest`, `FileLifeTest`, `ReleasedStoreFileTest`, `FilesGuideTest`) | `kait-api/src/test`, `kait-test/src/main`, `kait-core/src/test`, `kait-store-jdbc/src/test`, `examples/doc-snippets/src/test`, `gradle/released-version| 89 |
 | S | Index in a LangChain4j store: the whole scope as a filter on every read, a store that drops or refuses the filter, two tenants, a store that something else filled, metadata of another type, the window of a cursor, replacing and deleting, failures and cancellation, a page read by its place in order; `PassageSearchContract` on the in-memory store of LangChain4j; the contract and 15 scope tests on a PostgreSQL table with pgvector beside a tenant of thousands of passages, in each of the store's three metadata forms, only when `KAIT_TEST_PGVECTOR_URL` is set | `kait-rag-langchain4j/src/test` | 43 |
 
-Sections B, C and D share `kait-core/src/test` (1881 tests) and are split by file name rather than by module.
-`kait-store-jdbc` adds 335 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set. A number is
+Sections B, C and D share `kait-core/src/test` (1914 tests) and are split by file name rather than by module.
+`kait-store-jdbc` adds 348 tests, of which the PostgreSQL ones only run when `KAIT_TEST_POSTGRES_URL` is set. A number is
 the count of the whole directory, so the budget files of section E and the tests of section R count there and in the
 directory they are in.
 
-Two contracts run in both `kait-core` and `kait-store-jdbc`: the run lease contract, `gradle/run-leases-contract` (20
-tests), and the run record contract, `gradle/run-records-contract` (130 tests: 18 on the store, 47 on the agent's own
+Two contracts run in both `kait-core` and `kait-store-jdbc`: the run lease contract, `gradle/run-leases-contract` (23
+tests), and the run record contract, `gradle/run-records-contract` (131 tests: 18 on the store, 48 on the agent's own
 events, 8 on what a store keeps beside a step's payload, 36 on what a run stores, call by call and byte for byte, 14 on
 writes and steps without an agent, and 7 on a write whose outcome is unknown). The correctness report tool,
 `gradle/correctness-report`, has 59 tests of its own, 18 of them on the documentation checks, 16 on the API text and 7 on
 the registry of told sentences. The
 store contracts in `kait-test/src/main` hold 90, `gradle/release-guard` 16, `gradle/released-version` 5 and
-`preflight/maven-consumer/src/contract` 1. The whole tree outside `proofs/` holds 4683 `@Test` annotations.
+`preflight/maven-consumer/src/contract` 1. The whole tree outside `proofs/` holds 4749 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
@@ -349,6 +349,10 @@ scenario closure.
       the step runs on its next pass. A later step reusing the call id asks a fresh approval. A started step whose
       intent names other arguments than the approval permits is never read back. A resume after the changed call started
       runs neither call (`TurnApprovalEditTest`).
+    - No stop, lost answer or repeat in a search over "ask, approve with other arguments, go on" books twice or books what
+      the approver replaced (`EditedApprovalSearchTest`).
+    - Two calls of one reply with the same tool and arguments, under one call id or two, are two approvals. A decision on
+      one says nothing of the other, and only the rejected call reads the rejection (`EqualCallApprovalTest`).
     - `finishExpiredTurns` finishes a waiting turn whose approvals all expired past the grace, decided or not, once,
       after which resume, decide and decisions get `RunFinished`. It leaves a turn inside the grace, a running turn,
       one with a started call and a run that is not a turn. It also leaves a turn with a live approval, which is then
@@ -393,6 +397,12 @@ scenario closure.
     - Changes from outside the lease are refused while approval decisions are not.
     - A run created outside any lease cannot be leased (`InMemoryRunLeasesTest`, `SqliteRunLeasesTest`,
       `PostgresRunLeasesTest`).
+    - A change without the live lease leaves state, steps, approvals and version as they were, also from a coroutine that
+      escaped its lease while a successor holds the run. A former owner's renewal ends its own work and leaves the
+      successor's lease alone (`InMemoryRunLeasesRefusalTest`, `SqliteRunLeasesRefusalTest`,
+      `PostgresRunLeasesRefusalTest`).
+    - A turn that waits for a person closes its segment, and its resume goes on in the same record
+      (`InMemoryRunRecordsPauseTest`, `SqliteRunRecordsPauseTest`, `PostgresRunRecordsPauseTest`).
     - A later lease records an open write as completed at once, and as failed only once the lease in the write's intent
       ended. A worker that comes back to a step another one recorded as completed records nothing more, and of two that
       record a step at once one wins (the same three classes).
@@ -428,6 +438,12 @@ scenario closure.
     - A child agent's delegation is stopped after each store write in turn. The child's write runs at most once,
       neither model is asked again for a recorded answer, and usage is charged once (`ChildAgentTest`, and over SQLite
       and PostgreSQL `JdbcChildAgentTest`).
+    - The root shows the arguments and binding of the write that waits one or two agents down. A decision from another
+      tenant or under an unknown id records nothing, a repeated one is recorded once, and a resume without decisions
+      records no verdict. Leases are taken from the root down and given up from the child up (`ChildAgentRootTest`).
+    - Of two stores that resume one root at once one goes on, and after a cancel at any of nine points another one leases
+      both runs at once and the child's write runs once (`SqliteChildAgentTakeoverTest`,
+      `PostgresChildAgentTakeoverTest`).
     - A parent whose lease ended cannot settle its child.
     - The child's approval is shown and decided once through the root, also from a grandchild
       (`ChildAgentApprovalTest`).
@@ -564,6 +580,8 @@ scenario closure.
       registry closed when the server stops lets a started write finish. A custom route can address an anonymous run.
     - A run started by a request inside `withBudget` is stopped by that budget (`RunObservationTest`), as is a registry
       run started inside one after the block returned (`RunRegistryTest`).
+    - A registry run cancelled before it was dispatched asks no model and ends cancelled once for every observer
+      (`RunRegistryEarlyCancelTest`).
     - The JSON response carries the id of the run that answered.
     - The token, tool, custom and completed SSE events and the chat request JSON are pinned byte for byte, and the error
       body is pinned as `KaitErrorResponse` JSON but not as an SSE `error` event.
@@ -611,6 +629,8 @@ scenario closure.
     - It keeps a timeout or a failing serializer after a write not retryable without running anything twice.
     - It sends nothing after a disconnect at any await.
     - It runs a repeated request again, so only a business key keeps one effect (`StructuredOutputRouteTest`).
+    - It gives a typed agent the resolved context once, goes on with a stored conversation as two calls in process do, and
+      refuses a tool that needs a person's approval without running or saving anything (`StructuredOutputRouteParityTest`).
     - Two routes racing on one JDBC conversation save once and answer the other 409 `KAIT-E124` with one model call each
       (`SqliteStructuredOutputRaceTest`; the PostgreSQL form only with `KAIT_TEST_POSTGRES_URL`).
     - The stop route takes the turn's owner alone and records the caller as who asked; a body with a field it does not
@@ -626,6 +646,8 @@ scenario closure.
     - A pinned import compares the UTF-8 bytes of each description with its pin and lists the server's tools once. It
       refuses the whole import on one missing or changed tool without quoting the server, and leaves a pinned write
       denied by default (`PinnedMcpToolsTest`).
+    - A server that changes its tools after a pinned import is called as before, and a pinned write whose connection drops
+      is Unknown and sent once (`PinnedMcpToolsAfterImportTest`).
     - An imported write with an approval pauses the turn with the arguments the model sent and reaches the server once,
       after the approval (`McpApprovalTest`).
     - A result's image, audio and resource blocks are named to the model, one line for each kind, without their content,
@@ -703,6 +725,9 @@ scenario closure.
     - A cancelled run leaves no span open.
     - A tracer that throws or an exporter that fails changes neither the result nor the number of model calls and writes
       (`OpenTelemetryListenerTest`).
+    - A cancelled run stays cancelled and repeats nothing when the tracer throws at every span end. The global
+      OpenTelemetry sees no span, and the caller's span stays current in the model and the tools
+      (`OpenTelemetryListenerIsolationTest`).
     - The spans are recorded in memory by the OpenTelemetry SDK.
     - No test sends them to a collector.
 
