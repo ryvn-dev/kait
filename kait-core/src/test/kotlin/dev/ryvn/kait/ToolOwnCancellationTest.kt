@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.Serializable
@@ -18,7 +19,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 
 @Serializable
 private data class OrderLookup(val id: String)
@@ -111,6 +114,61 @@ class ToolOwnCancellationTest {
             assertEquals(TOLD_UNKNOWN, write.text)
         }
         assertEquals(2, runs.get())
+    }
+
+    /** Two calls of [tool] in one reply, at work together: "o-1" throws a cancellation of its own while "o-2" waits, which then returns. */
+    private fun pairAgent(tool: String, model: FakeModel, runs: AtomicInteger): SimpleAgent {
+        val siblingWaits = CompletableDeferred<Unit>()
+        val thrown = CompletableDeferred<Unit>()
+        suspend fun work(id: String): String {
+            runs.incrementAndGet()
+            if (id == "o-1") {
+                siblingWaits.await()
+                thrown.complete(Unit)
+                throw CancellationException("socket closed by the client library")
+            }
+            siblingWaits.complete(Unit)
+            thrown.await()
+            delay(100.milliseconds)
+            return "$tool of $id"
+        }
+        return createAgent {
+            this.model = model
+            maxRetries = 0
+            tools {
+                readTool<OrderLookup>("lookup", "Look up an order", retry = ToolRetryPolicy.Transient(3)) { input, _ -> work(input.id) }
+                writeTool<OrderLookup>(
+                    "charge", "Charge an order",
+                    allow = { _, _ -> ToolDecision.Allow },
+                    idempotencyKey = { input, _ -> "charge-${input.id}" },
+                    parallel = true,
+                    retry = ToolRetryPolicy.Transient(3),
+                ) { input, _, _ -> work(input.id) }
+            }
+        }
+    }
+
+    @Test
+    fun `a call that throws a cancellation leaves the parallel call beside it running and the run answers`() = runTest {
+        for ((tool, outcome) in listOf("lookup" to ToolCallOutcome.Failed, "charge" to ToolCallOutcome.Unknown)) {
+            val runs = AtomicInteger()
+            val pair = listOf("o-1", "o-2").map { ToolCall("call-$it", tool, buildJsonObject { put("id", it) }) }
+            val model = FakeModel { request ->
+                ModelResponse(if (request.messages.none { it is Message.ToolOutput }) Message.Assistant("", pair) else Message.Assistant("done"))
+            }
+
+            val events = pairAgent(tool, model, runs).stream("both orders").toList()
+
+            val finished = events.filterIsInstance<AgentEvent.ToolFinished>().associate { it.id to it.outcome }
+            assertEquals(mapOf("call-o-1" to outcome, "call-o-2" to ToolCallOutcome.Completed), finished, tool)
+            val (cancelled, sibling) = model.requests.last().messages.filterIsInstance<Message.ToolOutput>()
+            assertEquals(listOf("call-o-1", "call-o-2"), listOf(cancelled.toolCallId, sibling.toolCallId), tool)
+            assertTrue(cancelled.isError, tool)
+            assertEquals("$tool of o-2", sibling.text)
+            assertFalse(sibling.isError, tool)
+            assertEquals("done", events.filterIsInstance<AgentEvent.Completed>().single().text, tool)
+            assertEquals(2, runs.get(), tool)
+        }
     }
 
     @Test
