@@ -19,7 +19,7 @@ removes a test file, so that the ledger never claims coverage the tree does not 
 | F | Provider wire: Chat Completions and Responses shapes, streaming, error mapping and privacy | `kait-openai/src/test` | 233 |
 | G | Ktor routes: JSON and SSE, principal namespacing, error table, DTO defaults, run observation, turns, a start sent again with its key, structured output | `kait-ktor/src/test` | 266 |
 | H | MCP import and export: gate, schema survival, pagination, removal, error results, pinned descriptions, what a client is sent of a tool's content and the next call read back, the time limits of a call over HTTP, a write asked for again after an unknown outcome | `kait-mcp/src/test` | 134 |
-| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts; the search over a model's moves on four small desks; histories and promises kept as files; a service without an agent stopped at each commit of its database and at each wrapped call | `kait-test/src/test` | 496 |
+| I | Test kit: `FakeModel` scripting, requests, refusals; execution-store and checkpointer contracts; the search over a model's moves on four small desks; histories and promises kept as files; a service without an agent stopped at each commit of its database and at each wrapped call | `kait-test/src/test` | 506 |
 | J | Examples, doc snippets and preflight consumers | `examples/*/src/test`, `preflight/*/src/test` | 269 |
 | K | OpenTelemetry spans: shape, privacy, pauses, cancellation, races, failing tracers and exporters | `kait-otel/src/test` | 25 |
 | L | Retrieval: scope on every path, cursors, failure against nothing found, splitting, replacing and deleting, sources and citations; the exact search with its count and excerpts, the list of documents, the read by place, and which of these tools an index gets; the contract for an index | `kait-rag/src/test`, `kait-rag/src/testFixtures` | 116 |
@@ -43,7 +43,7 @@ writes and steps without an agent, and 7 on a write whose outcome is unknown). T
 `gradle/correctness-report`, has 59 tests of its own, 18 of them on the documentation checks, 16 on the API text and 7 on
 the registry of told sentences. The
 store contracts in `kait-test/src/main` hold 90, `gradle/release-guard` 16, `gradle/released-version` 5 and
-`preflight/maven-consumer/src/contract` 1. The whole tree outside `proofs/` holds 5028 `@Test` annotations.
+`preflight/maven-consumer/src/contract` 1. The whole tree outside `proofs/` holds 5038 `@Test` annotations.
 
 After each test of the modules that open a store, `gradle/run-records-replay` reads back the record of every run the test
 recorded and fails the test when one does not replay (`RunRecordsReplayTest`).
@@ -728,6 +728,11 @@ scenario closure.
       what `kept { }` commits is no commit to stop at. A pool from before the search, a pool that outlives a stop and two
       searches at the same time are refused with what to do (`StoppingDriverTest`).
     - A wrapped call returns what its block returns, and one that throws is no effect (`WrappedCallTest`).
+    - A counterexample is thrown as `RuleBrokenByCounterexampleError`, and a search that cannot be made is not. Its report is a
+      file in the build folder that begins with the broken rule. A file that cannot be written hides nothing, and where `CI`
+      is set there is none (`CounterexampleFileTest`, `SearchMovesTest`, `ThisTestTest`).
+    - A pass names what each commit did, for the first eight, and each kept file that was played. The advice names a deleted row
+      only where one was deleted (`VerifyEffectsTest`, `KeptHistoriesTest`, `KeptMovesTest`).
 - J:
     - README and production examples compile and run verbatim, and the Kotlin blocks of the llms files equal compiled
       sources.

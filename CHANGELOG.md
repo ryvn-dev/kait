@@ -395,6 +395,17 @@ In tests:
   with the number of sequences it was thrown in, most frequent first and
   at most five. A sequence that the search itself stopped, because the
   model was asked too often, no longer counts as one of the N.
+- A counterexample of `verifyWrites`, `verifyEffects` or `searchMoves`
+  (experimental) is also a file in the build folder:
+  `build/kait/counterexamples/<test class>.<test>.txt` with Gradle and
+  `target/kait/counterexamples/` with Maven. Its first line is the broken
+  rule. The next run of the test deletes it. Where `CI` is set none is
+  written.
+- A pass of `verifyWrites` or `verifyEffects` (experimental) with
+  `stopping(...)` names what the first eight commits did, such as
+  `commit#1 (UPDATE bookings), commit#2 (only reads)`, and how many more
+  there were. A pass with `keep(dir)` names each kept file that was
+  played and breaks no rule any more, also for `searchMoves`.
 
 ### Changed
 
@@ -505,6 +516,14 @@ In tests:
   the execution store. Call createSchema() on the store at start-up,
   before its first run."; it said only that the database failed, and
   the missing table was named in the cause alone.
+- A counterexample of `verifyWrites`, `verifyEffects` or `searchMoves`
+  (experimental) is thrown as `RuleBrokenByCounterexampleError`, so that a
+  build which prints only the class of a failure says what happened. It
+  is an `AssertionError`, as before; a search that could not be made
+  still throws a plain one.
+- The advice for a repeat that does not know that its work was done names
+  a status in place of a deleted row only when a row was deleted. For
+  another change it says to look for the row that was written.
 
 ### Deprecated
 
