@@ -153,10 +153,10 @@ pre-release: the API may change in any 0.x version.
 - The model reads one text for a write whose outcome is unknown: that it
   may have taken effect or may not, not to do it again, to tell the user
   that it is not known whether it was done and has to be checked, and not
-  to say that it was processed or started. It used to read the KAIT code, the idempotency key and what
-  a developer does next; these are in the log, in `onToolError` and in
-  `unknown`. A write tool exported over MCP says the same. A test that
-  compares the old text has to change.
+  to say that it was processed or started. It used to read the KAIT code,
+  the idempotency key and what a developer does next; these are in the
+  log, in `onToolError` and in `unknown`. A write tool exported over MCP
+  says the same. A test that compares the old text has to change.
 - `callAfterApproval` and a resumed turn ask the approver rule first and
   read the store's time after it, so an approval that expires while the
   rule is asked is no longer used.
