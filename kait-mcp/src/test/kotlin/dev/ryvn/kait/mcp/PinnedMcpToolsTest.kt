@@ -6,6 +6,8 @@ import dev.ryvn.kait.Message
 import dev.ryvn.kait.Tool
 import dev.ryvn.kait.ToolDecision
 import dev.ryvn.kait.ToolException
+import dev.ryvn.kait.ToolOrigin
+import dev.ryvn.kait.ToolRetryPolicy
 import dev.ryvn.kait.core.createAgent
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
@@ -25,11 +27,17 @@ import io.modelcontextprotocol.kotlin.sdk.types.RPCError
 import io.modelcontextprotocol.kotlin.sdk.types.ServerCapabilities
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
 import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import java.security.MessageDigest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -241,6 +249,91 @@ class PinnedMcpToolsTest {
         assertEquals(listOf(null, "2"), server.cursors)
     }
 
+    @Test
+    fun `a tool that moves to the next page with another description while the pages are read imports nothing`() = runTest {
+        val server = PagedServer(
+            mapOf(
+                null to ListToolsResult(tools = listOf(remote("search", "abc"), remote("book", "abc")), nextCursor = "2"),
+                "2" to ListToolsResult(tools = listOf(remote("search", "changed")), nextCursor = null),
+            ),
+        )
+        val client = connected(server)
+
+        val error = assertFailsWith<KaitConfigurationException> { pinnedMcpTools<Unit>(client, mapOf("search" to ABC_PIN, "book" to ABC_PIN)) }
+
+        assertEquals("KAIT-E229", error.code)
+        assertTrue(error.message!!.contains("the server offers 'search' 2 times"), error.message)
+        assertEquals(listOf(null, "2"), server.cursors)
+    }
+
+    @Test
+    fun `a pinned import registers its tools as the plain import does and lists them once`() = runTest {
+        val nested = ToolSchema(
+            properties = buildJsonObject {
+                put("guest", buildJsonObject {
+                    put("type", "object")
+                    put("properties", buildJsonObject { put("name", buildJsonObject { put("type", "string") }) })
+                    put("required", buildJsonArray { add("name") })
+                })
+                put("nights", buildJsonObject { put("type", "array"); put("items", buildJsonObject { put("type", "integer") }) })
+            },
+            required = listOf("guest"),
+        )
+        val offered = arrayOf(
+            McpTool(name = "book", inputSchema = nested, description = "abc"),
+            McpTool(name = "search", inputSchema = nested, title = "abc"),
+        )
+        val caller = ScriptedCaller(*offered)
+        val plain = mcpTools<Unit>(ScriptedCaller(*offered), expose = null, readOnly = setOf("search")) { _, _, _ -> ToolDecision.Allow }
+
+        val pinned = pinnedMcpTools<Unit>(caller, mapOf("search" to ABC_PIN, "book" to ABC_PIN), setOf("search")) { _, _, _ -> ToolDecision.Allow }
+
+        fun registered(tools: List<Tool>) =
+            tools.map { listOf(it.name, it.description, it.parameters, it.writes, it.retry, it.parallel, it.origin, it.timeout, it.approval) }
+        assertEquals(registered(plain), registered(pinned))
+        assertEquals(listOf("book" to true, "search" to false), pinned.map { it.name to it.writes })
+        assertEquals(setOf(ToolRetryPolicy.Never to ToolOrigin.Mcp), pinned.map { it.retry to it.origin }.toSet())
+        val guest = pinned.first().parameters.getValue("properties").jsonObject.getValue("guest")
+        assertEquals(nested.properties!!.getValue("guest"), guest)
+        assertEquals(1, caller.listings)
+    }
+
+    @Test
+    fun `a later import that is refused leaves the tools of the earlier ones as they were`() = runTest {
+        val stale = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var imports = 0
+        val caller = ScriptedCaller {
+            if (++imports == 2) {
+                stale.complete(Unit)
+                release.await()
+                listOf(remote("book", "changed"))
+            } else {
+                listOf(remote("book", "abc"))
+            }
+        }
+        val pins = mapOf("book" to ABC_PIN)
+        suspend fun import() = pinnedMcpTools<Unit>(caller, pins, emptySet()) { _, _, _ -> ToolDecision.Allow }
+        val first = import()
+        val before = first.toList()
+
+        val refused = async { runCatching { import() }.exceptionOrNull() }
+        stale.await()
+        val refreshed = import()
+        val refreshedBefore = refreshed.toList()
+        release.complete(Unit)
+
+        assertEquals("KAIT-E229", assertIs<KaitConfigurationException>(refused.await()).code)
+        assertEquals(before, first)
+        assertEquals(refreshedBefore, refreshed)
+        for (tools in listOf(first, refreshed)) {
+            assertEquals("abc", tools.single().description)
+            assertFalse(runBook(tools).first.isError)
+        }
+        assertEquals(3, caller.listings)
+        assertEquals(listOf("book", "book"), caller.calls.map { it.first })
+    }
+
     private suspend fun runBook(tools: List<Tool>): Pair<Message.ToolOutput, String> {
         val model = FakeModel.ofSteps(FakeStep.toolCall("book"), FakeStep.reply("done"))
         var key = ""
@@ -265,6 +358,7 @@ class PinnedMcpToolsTest {
         val (output, _) = runBook(byDefault)
         assertTrue(output.isError)
         assertTrue(output.text.contains("MCP tool 'book' is not declared read-only"), output.text)
+        assertEquals(listOf<String?>(null), server.cursors, "the server got the listing and no other request")
 
         val caller = ScriptedCaller(remote("book", "abc"))
         val (denied, _) = runBook(import(caller, mapOf("book" to ABC_PIN)))
