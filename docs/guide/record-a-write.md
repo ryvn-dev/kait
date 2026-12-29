@@ -46,8 +46,8 @@ suspend fun answer(order: String, cents: Long): String = when (val outcome = ref
 }
 ```
 
-`forTheModel` is a sentence for a model. The one of `Unknown` tells it not to do the write again and to say that it is not
-confirmed yet. For a customer, write your own.
+`forTheModel` is a sentence for a model. The one of `Unknown` tells it not to do the write again and to tell the user
+that it is not known whether it was done and has to be checked. For a customer, write your own.
 
 | Outcome | When | The next call with the same ids |
 |---|---|---|

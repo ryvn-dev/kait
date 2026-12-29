@@ -178,7 +178,8 @@ nothing took effect. In a run with an execution store,
 [`runRecord(runId)`](durable-steps.md#what-happened-to-this-run) lists every write whose outcome is unknown and says
 what to do next. See [durable steps](durable-steps.md#when-the-block-throws). Before you release,
 [`verifyWrites`](guide/verify.md) in `kait-test` searches this write under stops, lost replies and repeats. The model
-reads only `forTheModel`: that it is not known, not to do it again, and to say that it has to be checked.
+reads only `forTheModel`: not to do it again, to tell the user that it is not known whether it was done and has to be
+checked, and not to say that it was processed or started.
 
 ### KAIT-E124
 

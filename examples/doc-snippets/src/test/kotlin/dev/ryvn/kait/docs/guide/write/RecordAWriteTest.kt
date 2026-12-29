@@ -121,8 +121,9 @@ class RecordAWriteTest {
         assertEquals("This was not done: The order is closed.", desk.answer("43", 1900))
         system.failNext(IOException("reset"))
         assertEquals(
-            "It is not known whether this was done: it may have taken effect. Do not do it again. " +
-                "Say that it is not confirmed yet and has to be checked.",
+            "It is not known whether this was done: it may have taken effect, or it may not. Do not do it again. " +
+                "Tell the user that it is not known whether it was done, and that it has to be checked. " +
+                "Do not say that it was processed or started.",
             desk.answer("44", 1900),
         )
         desk.settle("44", receipt = null, by = "ann@acme")

@@ -28,8 +28,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
-private const val TOLD_UNKNOWN = "Error: It is not known whether this was done: it may have taken effect. Do not do it again. " +
-    "Say that it is not confirmed yet and has to be checked."
+private const val TOLD_UNKNOWN = "Error: It is not known whether this was done: it may have taken effect, or it may not. Do not do it again. " +
+    "Tell the user that it is not known whether it was done, and that it has to be checked. " +
+    "Do not say that it was processed or started."
 
 private suspend fun ToolPort.callTool(name: String, arguments: JsonObject, step: Int = 0, index: Int = 0): ToolResult =
     call(ToolCall("call-$name", name, arguments), step, index)
