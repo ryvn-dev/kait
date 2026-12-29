@@ -11,16 +11,19 @@ import dev.ryvn.kait.RunSnapshot
 import dev.ryvn.kait.RunStatus
 import dev.ryvn.kait.StepKey
 import dev.ryvn.kait.StepRecord
+import dev.ryvn.kait.core.runScope
 import dev.ryvn.kait.leases.RunLeasesContract
 import dev.ryvn.kait.released.Database
 import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
 import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Tag
@@ -28,10 +31,12 @@ import org.junit.jupiter.api.Test
 import org.sqlite.SQLiteDataSource
 import java.io.File
 import java.nio.file.Files
+import java.sql.SQLException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -40,6 +45,7 @@ import kotlin.test.Ignore
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
@@ -233,6 +239,105 @@ abstract class JdbcRunLeasesContract : RunLeasesContract() {
         assertEquals("KAIT-E217", refused.code)
         assertTrue(refused.message!!.contains("${tablePrefix}run_leases already exists"), refused.message)
         assertEquals(listOf("execution 4", "files 1"), query("SELECT name || ' ' || version FROM ${tablePrefix}schema ORDER BY name"))
+    }
+
+    /**
+     * Runs [work] on a store whose statement that starts with [sql] waits once [HeldStatement.arm] was called, cancels it there,
+     * calls [afterCut] and lets the statement go on, to fail with [failure] when there is one.
+     */
+    private suspend fun cutWhileWaiting(
+        sql: String,
+        failure: SQLException? = null,
+        afterCut: () -> Unit = {},
+        work: suspend (store: JdbcExecutionStore, held: HeldStatement) -> Unit,
+    ): HeldStatement = coroutineScope {
+        val held = HeldStatement(newDataSource(), failure) { it.startsWith(sql) }
+        val job = launch(Dispatchers.Default) { work(store(held.dataSource), held) }
+        held.awaitReached()
+        job.cancel()
+        afterCut()
+        held.letGo()
+        withTimeout(30.seconds) { job.join() }
+        assertTrue(job.isCancelled)
+        held
+    }
+
+    @Test
+    fun `a scope cancelled while the start of its step waits in the database never enters the step, nor does a later one`() = runBlocking {
+        leasedStore(60_000, 10_000, 59_000)
+        val entered = CopyOnWriteArrayList<String>()
+
+        cutWhileWaiting("INSERT INTO ${tablePrefix}steps") { store, held ->
+            store.runScope("cut-start") {
+                durableStep<String>("first", 1, boundTo = "first") { entered += "first"; "one" }
+                held.arm()
+                durableStep<String>("second", 1, boundTo = "second") { entered += "second"; "two" }
+                durableStep<String>("third", 1, boundTo = "third") { entered += "third"; "three" }
+            }
+        }
+
+        assertEquals(listOf("first"), entered)
+        val stored = store().loadRun("cut-start")!!
+        assertEquals(listOf(StepKey("first", 1), StepKey("second", 1)), stored.steps.map { it.step })
+        assertIs<StepRecord.Completed>(stored.steps[0])
+        assertIs<StepRecord.Started>(stored.steps[1])
+        assertEquals(stored.steps[1].runVersion, stored.run.version)
+        assertNull(leaseNonce("cut-start"))
+        val unknown = assertFailsWith<ExecutionConflictException> {
+            store().runScope("cut-start") { durableStep<String>("second", 1, boundTo = "second") { entered += "second"; "two" } }
+        }
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason)
+        assertEquals(listOf("first"), entered)
+        assertEquals(stored.run.version, store().loadRun("cut-start")!!.run.version)
+    }
+
+    @Test
+    fun `a scope cancelled while a renewal waits in the database starts no step after it and gives the lease up`() = runBlocking {
+        leasedStore(60_000, 100, 59_000)
+        val entered = CopyOnWriteArrayList<String>()
+        val goOn = CompletableDeferred<Unit>()
+
+        val held = cutWhileWaiting("UPDATE ${tablePrefix}run_leases SET until_ms", afterCut = { goOn.complete(Unit) }) { store, held ->
+            store.runScope("cut-renewal") {
+                durableStep<String>("first", 1, boundTo = "first") { entered += "first"; "one" }
+                held.arm()
+                goOn.await()
+                durableStep<String>("second", 1, boundTo = "second") { entered += "second"; "two" }
+            }
+        }
+
+        assertEquals(1, held.count, "the lease was renewed after the cut")
+        assertEquals(listOf("first"), entered)
+        val stored = store().loadRun("cut-renewal")!!
+        assertEquals(StepKey("first", 1), assertIs<StepRecord.Completed>(stored.steps.single()).step)
+        assertEquals(stored.steps.single().runVersion, stored.run.version)
+        assertNull(leaseNonce("cut-renewal"))
+    }
+
+    @Test
+    fun `a caller cancelled while the release of its lease waits in the database gives the lease up and starts nothing more`() = runBlocking {
+        leasedStore(60_000, 10_000, 59_000)
+        val entered = CopyOnWriteArrayList<String>()
+        suspend fun first(store: JdbcExecutionStore, after: () -> Unit = {}): String = store.runScope("cut-release") {
+            durableStep<String>("first", 1, boundTo = "first") { entered += "first"; "one" }.also { after() }
+        }
+
+        val busy = SQLException("the database is locked", "40001", 5)
+        val held = cutWhileWaiting("UPDATE ${tablePrefix}run_leases SET nonce = NULL", failure = busy) { store, held ->
+            first(store, after = held::arm)
+            store.runScope("next") { durableStep<String>("second", 1, boundTo = "second") { entered += "second"; "two" } }
+        }
+
+        assertEquals(2, held.count, "the release that found the database locked was not tried again")
+        assertEquals(listOf("first"), entered)
+        assertNull(store().loadRun("next"))
+        assertNull(leaseEpoch("next"))
+        assertNull(leaseNonce("cut-release"))
+        val stored = store().loadRun("cut-release")!!
+        assertEquals(assertIs<StepRecord.Completed>(stored.steps.single()).runVersion, stored.run.version)
+        assertEquals("one", first(store()))
+        assertEquals(listOf("first"), entered)
+        assertEquals(2L, leaseEpoch("cut-release"))
     }
 
     protected fun execute(sql: String) {
