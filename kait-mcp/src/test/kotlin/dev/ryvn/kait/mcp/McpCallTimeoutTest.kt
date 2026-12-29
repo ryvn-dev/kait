@@ -18,11 +18,16 @@ import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.sse.SSE
 import io.ktor.client.request.HttpSendPipeline
 import io.ktor.client.request.get
+import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.receiveText
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondText
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.client.ClientOptions
 import io.modelcontextprotocol.kotlin.sdk.client.StreamableHttpClientTransport
@@ -135,9 +140,11 @@ class McpCallTimeoutTest {
         callTimeout: Duration? = 60.seconds,
         givesUp: Pair<GivesUp, Duration>? = null,
         clock: TimeSource = TimeSource.Monotonic,
+        onAllowed: () -> Unit = {},
     ): Ended = coroutineScope {
         fun limit(by: GivesUp) = givesUp?.takeIf { it.first == by }?.second
         val imported = mcpTools<Unit>(client, readOnly = setOf("search"), callTimeout = limit(GivesUp.CallTimeout) ?: callTimeout) { _, _, _ ->
+            onAllowed()
             ToolDecision.Allow
         }
         val replies = FakeModel.ofSteps(FakeStep.toolCall(tool), FakeStep.reply("done"))
@@ -160,11 +167,21 @@ class McpCallTimeoutTest {
     }
 
     /** An MCP server over HTTP on this machine and what it was [asked]: the MCP method of a request, or its HTTP method. */
-    private class Site(val url: String, val asked: List<String>)
+    private class Site(val url: String, val asked: List<String>, val gateway: Gateway)
+
+    /** What stands before the server; once [answers] is set, every POST gets that and does not reach the server. */
+    private class Gateway {
+        @Volatile
+        var answers: (suspend ApplicationCall.() -> Unit)? = null
+
+        @Volatile
+        var answered = false
+    }
 
     private suspend fun overHttp(takes: Duration, hangsOnceCalled: Boolean = false, block: suspend CoroutineScope.(Site) -> Unit) {
         val hangs = AtomicBoolean()
         val asked = CopyOnWriteArrayList<String>()
+        val gateway = Gateway()
         val http = embeddedServer(ServerCIO, port = 0, host = "127.0.0.1") {
             intercept(ApplicationCallPipeline.Plugins) {
                 if (context.request.httpMethod == HttpMethod.Get) asked += "GET"
@@ -172,11 +189,16 @@ class McpCallTimeoutTest {
                     asked += Regex("\"method\":\"([^\"]+)\"").find(context.receiveText())?.groupValues?.get(1).orEmpty()
                     awaitCancellation()
                 }
+                gateway.answers?.takeIf { context.request.httpMethod == HttpMethod.Post }?.let { answer ->
+                    gateway.answered = true
+                    context.answer()
+                    finish()
+                }
             }
             mcpStreamableHttp { server(takes) { hangs.set(hangsOnceCalled) } }
         }.start(wait = false)
         try {
-            coroutineScope { block(Site("http://127.0.0.1:${http.engine.resolvedConnectors().first().port}/mcp", asked)) }
+            coroutineScope { block(Site("http://127.0.0.1:${http.engine.resolvedConnectors().first().port}/mcp", asked, gateway)) }
         } finally {
             http.stop(0, 0)
         }
@@ -280,6 +302,40 @@ class McpCallTimeoutTest {
                 calls.forEach { it.await() }
             }
         }
+
+    /** A call of `book` whose request gets [answer] in place of what the server would say. */
+    private suspend fun booked(callTimeout: Duration, answer: suspend ApplicationCall.() -> Unit): Ended {
+        lateinit var ended: Ended
+        HttpClient(ClientCIO) { engine { requestTimeout = 0 } }.use { http ->
+            overHttp(takes = 1.milliseconds) { site ->
+                ended = call(http.connected(site.url), "book", callTimeout, onAllowed = { site.gateway.answers = answer })
+                assertTrue(site.gateway.answered && served.isEmpty(), "$served")
+            }
+        }
+        return ended
+    }
+
+    private fun assertUnknown(ended: Ended) {
+        assertIs<StepRecord.Started>(ended.step)
+        assertEquals(true to TOLD_UNKNOWN, ended.read?.let { it.isError to it.text })
+        assertTrue("KAIT-E123" in ended.reported.orEmpty(), ended.reported)
+    }
+
+    @Test
+    fun `a write that is answered with HTTP 503 is unknown and not failed`() = runBlocking<Unit>(Dispatchers.Default) {
+        val ended = booked(callTimeout = 30.seconds) { respond(HttpStatusCode.ServiceUnavailable, "no server is ready") }
+
+        assertUnknown(ended)
+        assertTrue(ended.after < 30.seconds, "${ended.after}")
+    }
+
+    @Test
+    fun `a write whose event stream ends without a reply is unknown at callTimeout and not failed`() = runBlocking<Unit>(Dispatchers.Default) {
+        val ended = booked(callTimeout = 2.seconds) { respondText(": open\n\n", ContentType.Text.EventStream) }
+
+        assertUnknown(ended)
+        assertTrue(ended.after >= 2.seconds && ended.after < 10.seconds, "${ended.after}")
+    }
 
     @Test
     fun `kaitMcpTimeouts raises the limits of a client and keeps longer ones`() = runBlocking<Unit> {
