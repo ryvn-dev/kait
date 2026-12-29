@@ -783,21 +783,29 @@ fails when this list and the annotations in the tree differ.
   `a caller cancelled as its lease commits leaves the run free for the next worker`.
   A lease that was taken as its caller was cancelled is not given up, so the run is held until that lease ends.
 - `WhoCancelledTest.kt`:
-  `a run its caller cancels while the conversation is saved ends cancelled` and
+  `a run its caller cancels while the conversation is saved ends cancelled`.
+  `afterAgent` and `onRunEnd` see the cancellation as the failure of the save.
+- `WhoCancelledTest.kt`:
   `a run timeout that ends while the conversation is saved reaches the hooks as the timeout`.
-  A cancellation during that save reaches `afterAgent` and `onRunEnd` as the failure of the save.
+  The hooks see a `TimeoutCancellationException`, and only the caller the `KaitTimeoutException`.
 - `ResolverOwnTimeoutTest.kt`:
-  `a context resolver of the structured route that times out by itself answers 500`,
-  `a principal resolver that times out by itself answers 500` and
-  `a tenant resolver that times out by itself answers 500`.
+  `a context resolver of the structured route that times out by itself answers 500`.
   The routes pass on every `CancellationException` of a resolver, its own time limit included, and Ktor answers 504.
+- `ResolverOwnTimeoutTest.kt`:
+  `a principal resolver that times out by itself answers 500`.
+  As above.
+- `ResolverOwnTimeoutTest.kt`:
+  `a tenant resolver that times out by itself answers 500`.
+  As above.
 - `RetryVetoTest.kt`:
   `veto - a tool attempt that ended because its thread was interrupted is not retried`.
   An `InterruptedException` is retried like any other failure of a handler.
-- `NextActionOrderTest.kt` (`examples/doc-snippets`):
-  `of an uncertain write and a live lease the record names the one the page puts first` and
+- `NextActionOrderTest.kt`:
+  `of an uncertain write and a live lease the record names the one the page puts first`.
+  `docs/durable-steps.md` puts `reconcile` before `wait`, and the record says `wait`.
+- `NextActionOrderTest.kt`:
   `of a finished run and a live lease the record names the one the page puts first`.
-  `docs/durable-steps.md` lists the answers of `next` in another order than the record gives them.
+  `docs/durable-steps.md` puts `wait` before `done`, and the record says `done`.
 
 ### Skipped on every machine
 
