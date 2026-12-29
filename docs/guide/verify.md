@@ -1,8 +1,8 @@
 # Search for a history that writes twice
 
-`verifyWrites` in `kait-test` takes your application, stops it at every change it stores, loses and delays its outside
-calls, moves the clock, has the model ask twice, and looks for a history in which a write is made twice, dropped, or
-reported wrongly. It answers one question: do the writes your script asks for stay right when something fails, or when
+`verifyWrites` in `kait-test` takes your application, stops it at each change it stores, as far as the budget goes, loses
+and delays its outside calls, moves the clock, has the model ask twice, and looks for a history in which a write is made
+twice, left open, or reported wrongly. It answers one question: do the writes your script asks for stay right when something fails, or when
 the model asks for one of them again? It does not answer what happens when the model asks for something else, such as
 one amount in two parts: for that question use [`searchMoves`](search-moves.md), which plays the model. It is
 experimental. Every Kotlin snippet on this page compiles in the repository's build.
@@ -178,7 +178,8 @@ verifyWrites(
 
 A history names its faults by the event they come at: `late@act#1` is the first outside call, `stop-after@StepStart#2` the
 second start of a write, `again@approve#1` the first `approve`. It stays valid until the scenario no longer has that
-event. Then the test fails and says so.
+event. Then the test fails and says so. When only the second of two faults is not reached, the rest of the history runs and
+the test can pass: read "Never reached" in its report.
 
 **To run one history alone**, change no code. Set the environment variable `KAIT_VERIFY_REPLAY` for one run of the test:
 
@@ -802,7 +803,9 @@ it gets the result of a completed write, makes the same call under a new call id
 Nothing in the test changes for this. The steps of `byRound`, `byPrompt` and `ofSteps`, and a handler, are asked as if
 the second call had not been made; `FakeModel.requests` holds it. Another model double does not ask twice, and neither
 does a `FakeModel` that the run asks for no reply after the write. A write that failed, or whose outcome is unknown, is
-not asked for again, and neither is one whose key the outside system has forgotten by then. The write of the second call
+not asked for again, and neither is one whose key the outside system has forgotten by then. So the search does not play a user
+who reads "not known" and insists on the write in a later turn
+([what happens then](../production.md#when-a-write-can-run-twice)). The write of the second call
 starts at once: a process that loses the turn there, and one that goes on with it after `keyLifetime`, are not searched.
 
 When the second call writes again, the test fails. When the key was the same both times and the test passes no

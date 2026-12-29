@@ -48,7 +48,7 @@ This index lists every page, by kind. If you are new here, start with the [quick
 ### Test and run
 
 - [Testing](guide/testing.md): offline tests with `FakeModel`
-- [Search for a history that writes twice](guide/verify.md): `verifyWrites` stops your application at every change it stores and loses or delays its outside calls; `verifyEffects` does it for a service without a store of Kait (experimental)
+- [Search for a history that writes twice](guide/verify.md): `verifyWrites` stops your application at the changes it stores, as far as its budget goes, and loses or delays its outside calls; `verifyEffects` stops a service without a store of Kait at its commits and loses the answers of the calls you wrap (both experimental)
 - [Search a service on LangChain4j](guide/langchain4j.md): a test in Java that stops a booking desk at each commit, two repairs, and the found history kept as a file (experimental)
 - [Search the model's moves](guide/search-moves.md): `searchMoves` plays the model and looks for a sequence of calls and outside events that breaks a rule of yours (experimental)
 - [Ktor](guide/ktor.md): serve an agent over HTTP with JSON and server-sent events

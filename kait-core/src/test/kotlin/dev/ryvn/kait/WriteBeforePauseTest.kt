@@ -20,19 +20,18 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Duration.Companion.hours
 
-/** A turn writes in its first call and waits for a person in its second; its process stops anywhere on the way. */
+/** A turn makes one write that needs no person and one that does; its process stops anywhere on the way. */
 class WriteBeforePauseTest {
     @Serializable
     private class Room(val room: String)
 
     private val alice = TurnOwner("alice", tenant = "acme")
 
-    private fun agent(store: ExecutionStore, system: CountingSystem): SimpleAgent = createAgent {
-        model = FakeModel.byRound(
-            FakeStep.toolCall("book_room", """{"room":"101"}"""),
-            FakeStep.toolCall("send_invoice", """{"room":"101"}"""),
-            FakeStep.reply("Booked and invoiced."),
-        )
+    private val book = FakeStep.toolCall("book_room", """{"room":"101"}""")
+    private val invoice = FakeStep.toolCall("send_invoice", """{"room":"101"}""")
+
+    private fun agent(store: ExecutionStore, system: CountingSystem, writes: List<FakeStep> = listOf(book, invoice)): SimpleAgent = createAgent {
+        model = FakeModel.byRound(*writes.toTypedArray(), FakeStep.reply("Booked and invoiced."))
         executionStore = store
         tools {
             writeTool<Room>(
@@ -65,8 +64,7 @@ class WriteBeforePauseTest {
     }
 
     /** What an application does with an open run when it comes back: goes on, and asks about a write it does not know. */
-    private suspend fun CrashTest.Process.comeBack(): Turn {
-        val agent = agent(store, system)
+    private suspend fun CrashTest.Process.comeBack(agent: SimpleAgent = agent(store, system)): Turn {
         while (true) {
             try {
                 val open = store.loadRun("r1") != null
@@ -106,6 +104,33 @@ class WriteBeforePauseTest {
 
         assertTrue(pausedRounds > 0, "no round stopped while the turn waited for the person")
         assertTrue(points.any { it.change == StorePoint.ApprovalRequest } && points.any { it.change == StorePoint.ApprovalDecision })
+    }
+
+    @Test
+    fun `of two writes of one reply the one that needs no person runs once too, wherever its process stops`() = runBlocking {
+        val together = listOf(FakeStep.toolCalls(book, invoice))
+        var pausedRounds = 0
+        var stoppedBetween = 0
+        CrashTest.atEveryPoint(
+            createStore = { clock -> InMemoryExecutionStore(clock = clock) },
+            run = { agent(store, system, together).let { it.approved(it.start("Book room 101", runId = "r1", owner = alice)) } },
+            restart = { comeBack(agent(store, system, together)) },
+        ) { crash ->
+            val stored = crash.storedAfterRestart!!
+            assertEquals(RunStatus.Finished, stored.run.status)
+            crash.system.assertEffects("book-101", effectsToldBy(stored, "tool-call:0:0"))
+            crash.system.assertEffects("invoice-101", effectsToldBy(stored, "tool-call:0:1"))
+
+            val before = crash.storedBeforeRestart
+            if (before?.run?.status == RunStatus.Waiting) {
+                pausedRounds++
+                assertEquals(emptyList(), before.steps, "a write started while its reply waited for a person")
+            }
+            if (before?.steps?.singleOrNull() is StepRecord.Completed) stoppedBetween++
+        }
+
+        assertTrue(pausedRounds > 0, "no round stopped while the turn waited for the person")
+        assertTrue(stoppedBetween > 0, "no round stopped after the first write and before the second")
     }
 
     /** One effect for a write the run holds as completed, and none for one it holds as failed. */

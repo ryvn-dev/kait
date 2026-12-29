@@ -657,6 +657,11 @@ An imported write sends its Kait idempotency key in the `_meta` of the `tools/ca
 reaches the server. The field is a Kait convention and not part of MCP, so the server deduplicates a repeated write only
 if it reads that key. A tool exported with `kaitTools` does. Read calls send no key.
 
+The key is new for every call the model makes, and so in every turn. A server that reads it recognises only a replay of the same
+run. When a write ends with an unknown outcome and the user asks for it again in the next turn, the server gets a new key and
+can make the write a second time. [When a write can run twice](../production.md#when-a-write-can-run-twice) names what guards
+against that. An imported tool takes neither guard: write a tool of your own that calls the server inside a `recordedWrite`.
+
 If the server is a Kait server too and the write may have taken effect there, its error result says so in `_meta`
 (`dev.ryvn.kait/outcome` = `unknown`). The write then ends as an unknown outcome (KAIT-E123) here as well, with the key
 that was sent as `intentId`. Any other error result of a write counts as failed. For that, Kait relies on what the

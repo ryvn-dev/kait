@@ -70,7 +70,8 @@ public class TransactionSteps(private val store: JdbcExecutionStore) {
      * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
      *
      * [change] runs on the thread that calls. You commit, and [WriteOutcome.Done] is true once you did; roll back after every
-     * exception. [runId], [id] and [boundTo] mean what they mean for [step].
+     * exception. When your own commit throws, the change may be stored all the same: do not report a failure, and make the same
+     * call again in a new transaction. [runId], [id] and [boundTo] mean what they mean for [step].
      */
     @Throws(SQLException::class, ToolException::class)
     public fun stepIn(connection: Connection, runId: String, id: String, boundTo: String, change: Change<String>): WriteOutcome<String> =
