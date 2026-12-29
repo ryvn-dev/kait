@@ -239,6 +239,7 @@ class LeftBehindWriteTest {
             assertUncertain(runId)
             land()
             assertStarted(runId)
+            store.reconcileCompleted(runId, step, "paid, receipt 42")
         }
     }
 
@@ -349,6 +350,7 @@ class LeftBehindWriteTest {
             assertEquals(ToolCallOutcome.Unknown, finished.outcome, runId)
             assertEquals(1, payments.get(), "$runId: the write ran again after its call was reported unknown")
             assertUncertain(runId)
+            store.reconcileCompleted(runId, step, "paid, receipt 42")
         }
     }
 
@@ -406,6 +408,7 @@ class LeftBehindWriteTest {
             assertEquals(ToolCallOutcome.Unknown, finished.outcome, runId)
             assertEquals(attempt - 1, payments.get(), "$runId: the write ran after its call was reported unknown")
             assertUncertain(runId)
+            store.reconcileCompleted(runId, step, "paid, receipt 42")
         }
     }
 

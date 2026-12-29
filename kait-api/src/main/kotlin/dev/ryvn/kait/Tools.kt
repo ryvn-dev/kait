@@ -872,6 +872,8 @@ public class ToolsBuilder<C> public constructor() {
      * Registers a write tool with no idempotency key derived from the call: [repeat] is [WriteRepeat.NewWrite], so a
      * repeated call is a new write, also after a call whose outcome is unknown (KAIT-E123).
      * `verifyWrites` in kait-test searches this write under stops, lost replies and repeats.
+     * One case is refused: a turn of `start` whose model calls the tool again with the same arguments, while the outcome of
+     * the first call is unknown. Another run does not know that it is the same write.
      * Otherwise as the [writeTool] with an `idempotencyKey`; the handler receives the call's operation id as its key, and
      * a [ToolRetryPolicy.Transient] [retry] throws [KaitConfigurationException] (KAIT-E209), since a retry could repeat
      * the write.

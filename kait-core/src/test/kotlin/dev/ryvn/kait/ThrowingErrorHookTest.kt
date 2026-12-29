@@ -65,6 +65,7 @@ class ThrowingErrorHookTest {
     @Test
     fun `a turn whose hook throws over an unknown write records it unknown and stays open`() = runBlocking {
         for ((name, loss) in losses) {
+            val store = InMemoryExecutionStore()
             assertUnknown(name, runCatching { agent(loss, store).start("Pay", name, owner = null) }.exceptionOrNull())
             assertEquals(StepKey("tool-call:0:0", 0), store.loadRun(name)!!.outcomeUnknown.single().step, name)
             val record = store.runRecord(name)

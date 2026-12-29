@@ -17,6 +17,12 @@ import java.io.InputStream
  * authenticated context. It has no default: `owner = null` says that the turn belongs to no one, and then anyone who can
  * call [resume] with its run id continues it and has its recorded results read back.
  *
+ * A write whose earlier request is not settled is not sent: when an earlier model step of this turn called the same tool
+ * with the same arguments, or another run that is not finished called it under the same key of the tool's `idempotencyKey`
+ * function. The model reads that the earlier request is being checked, `onToolRejected` hooks get a [ToolDeniedException]
+ * that names its run and step, and once that step is reconciled the write can be sent. A call that a person approved is sent
+ * all the same, and a store without `listRuns` (KAIT-E245) finds no other run.
+ *
  * Over a write whose outcome is unknown the model's answer after that write is neither returned nor saved. The turn
  * throws at once, while the other system may still be working on the call, so a first "not found" there is not yet an
  * answer. A turn whose run was asked to stop, by [requestStop] or `stopRun`, starts nothing more and returns

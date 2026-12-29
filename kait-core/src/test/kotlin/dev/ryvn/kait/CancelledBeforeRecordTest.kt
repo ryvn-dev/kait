@@ -4,6 +4,7 @@ package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -232,6 +233,7 @@ class CancelledBeforeRecordTest {
         val ran = payments.get()
         assertFailsWith<ExecutionConflictException>(runId) { agent(memory, approval).resume(runId, Unit, owner) }
         assertEquals(ran, payments.get(), runId)
+        memory.reconcileCompleted(runId, step, "paid order-7")
         return assertIs<Throwable>(thrown, runId)
     }
 

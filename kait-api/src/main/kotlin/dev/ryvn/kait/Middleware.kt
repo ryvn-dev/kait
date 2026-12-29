@@ -39,7 +39,10 @@ public interface AgentMiddleware<C> {
     /** Tools this middleware contributes; empty by default. */
     public val tools: List<Tool> get() = emptyList()
 
-    /** Called when a tool call is denied at the gate; default does nothing. */
+    /**
+     * Called when a tool call is denied at the gate, or when a turn does not send a write because an earlier request for it is
+     * not settled; the tool never ran. Default does nothing.
+     */
     public suspend fun onToolRejected(
         request: ToolCallRequest,
         error: KaitException,
@@ -200,7 +203,10 @@ public class MiddlewareBuilder<C> internal constructor() {
         }
     }
 
-    /** Called when a tool call is denied at the gate, before the model sees the rejection; the tool never ran. */
+    /**
+     * Called when a tool call is denied at the gate, or when a turn does not send a write because an earlier request for it is
+     * not settled, before the model sees the rejection; the tool never ran.
+     */
     public fun onToolRejected(hook: suspend (ToolCallRequest, KaitException) -> Unit) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "onToolRejected"
@@ -212,7 +218,7 @@ public class MiddlewareBuilder<C> internal constructor() {
         }
     }
 
-    /** Called with the run context when a tool call is denied at the gate; the tool never ran. */
+    /** As the [onToolRejected] without a context, with the run context; the tool never ran. */
     public fun onToolRejected(hook: suspend (ToolCallRequest, KaitException, C) -> Unit) {
         middleware += object : AgentMiddleware<C> {
             override val middlewareName: String = "onToolRejected"

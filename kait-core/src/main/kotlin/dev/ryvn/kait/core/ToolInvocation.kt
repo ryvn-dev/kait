@@ -46,8 +46,8 @@ internal sealed interface ToolDispatch {
     class Approval(val beforeRun: suspend (ToolCallRequest) -> ApprovalStep) : ToolDispatch
 
     /**
-     * As a turn's recorded write, whose start [onHandler] records under a lease when the handler is entered, null when a
-     * limit refused it, and whose end [onEnd] records when the handler completed, or said nothing took effect. With [unasked], the turn keeps that
+     * As a turn's recorded write, whose start [onHandler] records under a lease when the handler is entered, null when it
+     * was refused there, and whose end [onEnd] records when the handler completed, or said nothing took effect. With [unasked], the turn keeps that
      * its tool's `onlyWhen` needed no person for the call, so it runs without an approval.
      */
     class Recorded(

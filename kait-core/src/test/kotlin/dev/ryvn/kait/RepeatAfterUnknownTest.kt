@@ -5,14 +5,19 @@ package dev.ryvn.kait
 import dev.ryvn.kait.core.InMemoryCheckpointer
 import dev.ryvn.kait.core.InMemoryExecutionStore
 import dev.ryvn.kait.core.createAgent
+import dev.ryvn.kait.core.finishRun
 import dev.ryvn.kait.core.openWrites
 import dev.ryvn.kait.core.reconcileCompleted
 import dev.ryvn.kait.core.reconcileFailed
 import dev.ryvn.kait.core.recordedWrite
+import dev.ryvn.kait.core.toolWrites
 import dev.ryvn.kait.test.FakeModel
 import dev.ryvn.kait.test.FakeStep
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.IOException
@@ -23,17 +28,19 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * A refund whose answer was lost, and a model that asks for the same refund again, as it does when the user says that it
- * failed: in the same turn, in the next one, and after a person settled the first refund.
+ * failed: in the same turn, in the next one, and after a person settled the first refund. A durable turn does not send it
+ * while the first one is not settled; `invoke` does, and so does a run that cannot tell that it is the same refund.
  */
 class RepeatAfterUnknownTest {
     @Serializable
-    private data class Refund(val id: String)
+    private data class Refund(val id: String, val reason: String = "")
 
     /** How the tool names a repeat: by the refund's id, not at all, or by a record of the application's own in its handler. */
-    private enum class Tool { Keyed, NewWrite, Recorded, Limited }
+    private enum class Tool { Keyed, NewWrite, Recorded, Limited, Approved }
 
     private val clock = TestClock(at("10:00"))
     private val store = InMemoryExecutionStore(clock = clock)
@@ -45,19 +52,25 @@ class RepeatAfterUnknownTest {
     @Volatile
     private var answer: () -> String = { if (sent.size == 1) throw IOException("The answer was lost.") else "refund ${sent.size}" }
 
+    /** What the application was told of each call that was refused. */
+    private val denied = CopyOnWriteArrayList<KaitException>()
+
     private val refund = FakeStep.toolCall("refund", buildJsonObject { put("id", "o-7") })
     private val firstStep = StepKey("tool-call:0:0", 0)
+    private val owner = TurnOwner("ana", "acme")
 
     private fun send(key: String): String {
         sent += key
         return answer()
     }
 
-    private fun agent(tool: Tool, model: FakeModel, durable: Boolean = true): Agent<Unit> = createAgent<Unit> {
+    private fun agent(tool: Tool, model: FakeModel, durable: Boolean = true, saved: ExecutionStore = store, strict: Boolean = false): Agent<Unit> = createAgent<Unit> {
         this.model = model
         checkpointer = history
-        if (durable) executionStore = store
+        if (durable) executionStore = saved
         maxRetries = 0
+        throwOnToolError = strict
+        middleware { onToolRejected { _, error -> denied += error } }
         tools {
             val allow = { _: Refund, _: Unit -> ToolDecision.Allow }
             val key = { it: Refund, _: Unit -> "refund:${it.id}" }
@@ -75,7 +88,15 @@ class RepeatAfterUnknownTest {
                     "refund", "Refunds an order.", allow = allow, idempotencyKey = key,
                     limits = listOf(limitTotal(max = 1, key = { it, _ -> "refund/${it.id}" }, amount = { _, _ -> 1 })),
                 ) { _, _, sentAs -> send(sentAs) }
+                Tool.Approved -> writeTool<Refund>(
+                    "refund", "Refunds an order.", allow = allow, idempotencyKey = key,
+                    approval = requireApproval(
+                        principal = { _, _ -> "ana" }, tenant = { _, _ -> "acme" }, domainVersion = { _, _ -> "v1" },
+                        approvers = { _, by -> by == "manager" }, expiresIn = 30.minutes,
+                    ),
+                ) { _, _, sentAs -> send(sentAs) }
             }
+            writeTool<Refund>("receipt", "Sends a receipt.", allow = allow, idempotencyKey = key) { _, _, sentAs -> "receipt $sentAs" }
         }
     }
 
@@ -84,9 +105,16 @@ class RepeatAfterUnknownTest {
         model.requests.last().messages.filterIsInstance<Message.ToolOutput>().map { it.text }
 
     /** Runs a turn whose model calls the refund [times] times and then answers. */
-    private suspend fun turn(tool: Tool, runId: String, times: Int = 1): Pair<Result<Turn>, FakeModel> {
+    private suspend fun turn(tool: Tool, runId: String, times: Int = 1, saved: ExecutionStore = store): Pair<Result<Turn>, FakeModel> {
         val model = FakeModel.ofSteps(*Array(times) { refund }, FakeStep.reply("done"))
-        return runCatching { agent(tool, model).start("Refund o-7", Unit, runId, "chat", owner = null) } to model
+        return runCatching { agent(tool, model, saved = saved).start("Refund o-7", Unit, runId, "chat", owner = null) } to model
+    }
+
+    /** That the one call of [turn] was refused, its model read so, and the application was told which request is open. */
+    private fun assertNotSentAgain(turn: Pair<Result<Turn>, FakeModel>, over: String) {
+        assertEquals(listOf(ToolCallOutcome.Rejected), assertIs<Turn.Completed>(turn.first.getOrThrow()).result.toolCalls.map { it.outcome })
+        assertEquals(TOLD_NOT_SENT_AGAIN, read(turn.second).last())
+        assertContains(assertIs<ToolDeniedException>(denied.single()).reason, "step 'tool-call:0:0' version 0 of run '$over'")
     }
 
     private fun assertStopped(turn: Result<Turn>, runId: String, reason: ExecutionConflictReason = ExecutionConflictReason.StepOutcomeUnknown) {
@@ -137,17 +165,20 @@ class RepeatAfterUnknownTest {
     }
 
     @Test
-    fun `a durable turn sends the refund again at a later model step and still ends over the first one`() = runBlocking {
+    fun `a durable turn does not send the refund again at a later model step and ends over the first one`() = runBlocking {
         for ((tool, runId) in listOf(Tool.Keyed to "keyed", Tool.NewWrite to "new")) {
-            sent.clear()
+            val other = RepeatAfterUnknownTest()
 
-            val (turn, model) = turn(tool, runId, times = 2)
+            val (turn, model) = other.turn(tool, runId, times = 2)
 
-            val keys = if (tool == Tool.Keyed) listOf("refund:o-7", "refund:o-7") else listOf("new:0:0", "new:1:0")
-            assertEquals(keys, sent, "$tool")
-            assertEquals(listOf(TOLD_UNKNOWN, "refund 2"), read(model), "$tool")
+            val key = if (tool == Tool.Keyed) "refund:o-7" else "new:0:0"
+            assertEquals(listOf(key), other.sent, "$tool")
+            assertEquals(listOf(TOLD_UNKNOWN, TOLD_NOT_SENT_AGAIN), other.read(model), "$tool")
             assertStopped(turn, runId)
-            assertContains(open(), runId to keys.first())
+            assertEquals(listOf(runId to key), other.open())
+            assertContains(assertIs<ToolDeniedException>(other.denied.single()).reason, "step 'tool-call:0:0' version 0 of run '$runId'")
+            val outcomes = other.store.loadRun(runId)!!.toolWrites().map { it.outcome }
+            assertEquals(listOf(ToolCallOutcome.Unknown, ToolCallOutcome.Rejected), outcomes, "$tool")
         }
     }
 
@@ -168,20 +199,156 @@ class RepeatAfterUnknownTest {
     }
 
     @Test
-    fun `a new run of the conversation sends the refund again, and its model reads nothing of the first one`() = runBlocking {
-        for ((tool, first, second) in listOf(Triple(Tool.Keyed, "k1", "k2"), Triple(Tool.NewWrite, "n1", "n2"))) {
-            sent.clear()
-            assertStopped(turn(tool, first).first, first)
+    fun `a new run does not send a refund whose own key is open in another run, and completes`() = runBlocking {
+        assertStopped(turn(Tool.Keyed, "r1").first, "r1")
 
-            val (turn, model) = turn(tool, second)
+        val second = turn(Tool.Keyed, "r2")
 
-            assertIs<Turn.Completed>(turn.getOrThrow())
-            val keys = if (tool == Tool.Keyed) listOf("refund:o-7", "refund:o-7") else listOf("n1:0:0", "n2:0:0")
-            assertEquals(keys, sent, "$tool")
-            assertEquals(listOf("refund 2"), read(model).takeLast(1), "$tool")
-            assertFalse(TOLD_UNKNOWN in read(model), "$tool")
-            assertContains(open(), first to keys.first())
+        assertNotSentAgain(second, over = "r1")
+        assertFalse(TOLD_UNKNOWN in read(second.second), "the first turn was not saved, so its model reads nothing of it")
+        assertEquals(listOf("refund:o-7"), sent)
+        assertEquals(listOf("r1" to "refund:o-7"), open())
+    }
+
+    @Test
+    fun `a new run sends the refund again when only Kait named the first one`() = runBlocking {
+        assertStopped(turn(Tool.NewWrite, "r1").first, "r1")
+
+        val (turn, model) = turn(Tool.NewWrite, "r2")
+
+        assertIs<Turn.Completed>(turn.getOrThrow())
+        assertEquals(listOf("r1:0:0", "r2:0:0"), sent)
+        assertEquals(listOf("refund 2"), read(model))
+        assertEquals(listOf("r1" to "r1:0:0"), open())
+    }
+
+    @Test
+    fun `a refund that another run is still sending is not sent beside it`() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val held = createAgent<Unit> {
+            model = FakeModel.ofSteps(refund, FakeStep.reply("done"))
+            executionStore = store
+            tools {
+                writeTool<Refund>("refund", "Refunds an order.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { it, _ -> "refund:${it.id}" }) { _, _, _ ->
+                    entered.complete(Unit)
+                    finish.await()
+                    "refund 1"
+                }
+            }
         }
+        val first = async { held.start("Refund o-7", Unit, "r1", owner = null) }
+        entered.await()
+
+        assertNotSentAgain(turn(Tool.Keyed, "r2"), over = "r1")
+
+        finish.complete(Unit)
+        assertIs<Turn.Completed>(first.await())
+        assertEquals(emptyList(), sent)
+    }
+
+    @Test
+    fun `a store that finds no run by a key lets the next run send the refund, as before`() = runBlocking {
+        val unlisted = object : ExecutionStore by store {
+            override suspend fun listRuns(limit: Int, afterRunId: String?, status: RunStatus?, idempotencyKey: String?): List<RunSnapshot> =
+                throw KaitConfigurationException("KAIT-E245", "This store does not list its runs.")
+        }
+        val (first, same) = turn(Tool.Keyed, "r1", times = 2, saved = unlisted)
+        assertStopped(first, "r1")
+        assertEquals(TOLD_NOT_SENT_AGAIN, read(same).last(), "the run's own steps are known without looking for a key")
+
+        assertIs<Turn.Completed>(turn(Tool.Keyed, "r2", saved = unlisted).first.getOrThrow())
+
+        assertEquals(listOf("refund:o-7", "refund:o-7"), sent)
+    }
+
+    @Test
+    fun `a refund that a person approved is sent though an earlier one is open`() = runBlocking {
+        for (runId in listOf("r1", "r2")) {
+            val model = FakeModel.ofSteps(refund, FakeStep.reply("done"))
+            val asked = assertIs<Turn.AwaitingApproval>(agent(Tool.Approved, model).start("Refund o-7", Unit, runId, owner = owner))
+            val approved = ApprovalDecision.approve(asked.approvals.single().approvalId, by = "manager")
+            val ended = runCatching { agent(Tool.Approved, model).resume(runId, Unit, owner, approved) }
+            if (runId == "r1") assertStopped(ended, "r1") else assertIs<Turn.Completed>(ended.getOrThrow())
+        }
+
+        assertEquals(listOf("refund:o-7", "refund:o-7"), sent)
+        assertEquals(emptyList(), denied)
+    }
+
+    @Test
+    fun `a strict turn is stopped by the refusal, which names the open request`() = runBlocking {
+        assertStopped(turn(Tool.Keyed, "r1").first, "r1")
+
+        val thrown = assertFailsWith<ToolDeniedException> {
+            agent(Tool.Keyed, FakeModel.ofSteps(refund, FakeStep.reply("done")), strict = true).start("Refund o-7", Unit, "r2", owner = null)
+        }
+
+        assertContains(thrown.reason, "of run 'r1'")
+        assertEquals(listOf<KaitException>(thrown), denied)
+        assertEquals(listOf("refund:o-7"), sent)
+    }
+
+    @Test
+    fun `an open refund does not hold up another tool that has the same key`() = runBlocking {
+        assertStopped(turn(Tool.Keyed, "r1").first, "r1")
+        val model = FakeModel.ofSteps(FakeStep.toolCall("receipt", buildJsonObject { put("id", "o-7") }), FakeStep.reply("done"))
+
+        assertIs<Turn.Completed>(agent(Tool.Keyed, model).start("Send the receipt", Unit, "r2", owner = null))
+
+        assertEquals(listOf("receipt refund:o-7"), read(model))
+    }
+
+    @Test
+    fun `a refund whose handler starts the turn that sends it is not held up by its own step`() = runBlocking {
+        answer = { "refund ${sent.size}" }
+        val billing = agent(Tool.Keyed, FakeModel.ofSteps(refund, FakeStep.reply("sent")))
+        val desk = createAgent<Unit> {
+            model = FakeModel.ofSteps(refund, FakeStep.reply("done"))
+            executionStore = store
+            tools {
+                writeTool<Refund>("refund", "Refunds an order.", allow = { _, _ -> ToolDecision.Allow }, idempotencyKey = { it, _ -> "refund:${it.id}" }) { it, _, _ ->
+                    assertIs<Turn.Completed>(billing.start("Refund ${it.id}", Unit, "inner", owner = null)).result.text
+                }
+            }
+        }
+
+        val done = assertIs<Turn.Completed>(desk.start("Refund o-7", Unit, "outer", owner = null))
+
+        assertEquals(listOf(ToolCallOutcome.Completed), done.result.toolCalls.map { it.outcome })
+        assertEquals(listOf("refund:o-7"), sent)
+    }
+
+    @Test
+    fun `an open refund is found behind many runs that have its key, and not in a run that was finished over it`() = runBlocking {
+        val intent = buildJsonObject { put("v", 1); put("tool", "receipt"); put("idempotencyKey", "refund:o-7") }
+        repeat(120) { index ->
+            val runId = "a%03d".format(index)
+            store.startStep(runId, firstStep, intent, store.saveRun(runId, RunStatus.Running, JsonObject(emptyMap()), RunSnapshot.NO_VERSION))
+        }
+        assertStopped(turn(Tool.Keyed, "r1").first, "r1")
+        assertNotSentAgain(turn(Tool.Keyed, "r2"), over = "r1")
+
+        store.finishRun("r1", evenWithStartedSteps = true)
+
+        assertIs<Turn.Completed>(turn(Tool.Keyed, "r3").first.getOrThrow())
+        assertEquals(2, sent.size)
+    }
+
+    @Test
+    fun `within one run the refund is known by its arguments, so other words or a second call of one reply are sent`() = runBlocking {
+        val reworded = FakeStep.toolCall("refund", buildJsonObject { put("id", "o-7"); put("reason", "The user sees no refund.") })
+        val model = FakeModel.ofSteps(refund, reworded, FakeStep.reply("done"))
+        assertStopped(runCatching { agent(Tool.Keyed, model).start("Refund o-7", Unit, "reworded", owner = null) }, "reworded")
+        assertEquals(listOf(TOLD_UNKNOWN, "refund 2"), read(model))
+
+        sent.clear()
+        val twice = FakeModel { request ->
+            val asks = if (request.messages.any { it is Message.ToolOutput }) emptyList() else List(2) { ToolCall("c$it", "refund", buildJsonObject { put("id", "o-8") }) }
+            ModelResponse(Message.Assistant(if (asks.isEmpty()) "done" else "", asks))
+        }
+        assertStopped(runCatching { agent(Tool.Keyed, twice).start("Refund o-8", Unit, "twice", owner = null) }, "twice")
+        assertEquals(listOf("refund:o-8", "refund:o-8"), sent)
     }
 
     @Test
@@ -238,34 +405,36 @@ class RepeatAfterUnknownTest {
     fun `a refund the handler records under its own id is sent once, in one turn, in the next one and with invoke`() = runBlocking {
         val (first, same) = turn(Tool.Recorded, "r1", times = 2)
         assertStopped(first, "r1")
-        val (second, next) = turn(Tool.Recorded, "r2")
-        assertStopped(second, "r2")
+        val (_, next) = turn(Tool.Recorded, "r2")
         val model = FakeModel.ofSteps(refund, FakeStep.reply("done"))
         val invoked = agent(Tool.Recorded, model, durable = false).invoke("Do it again", Unit)
 
         assertEquals(listOf("refund-o-7:refund@1"), sent)
-        assertEquals(listOf(TOLD_UNKNOWN, TOLD_UNKNOWN), read(same))
-        assertEquals(listOf(TOLD_UNKNOWN), read(next))
+        assertEquals(listOf(TOLD_UNKNOWN, TOLD_NOT_SENT_AGAIN), read(same))
+        assertEquals(listOf(TOLD_NOT_SENT_AGAIN), read(next))
         assertEquals(listOf(TOLD_UNKNOWN), read(model))
         assertEquals(listOf(ToolCallOutcome.Unknown), invoked.toolCalls.map { it.outcome })
-        assertContains(open(), "refund-o-7" to "refund-o-7:refund@1")
+        assertEquals(setOf("refund-o-7" to "refund-o-7:refund@1", "r1" to "refund:o-7"), open().toSet())
     }
 
     @Test
-    fun `a recorded refund is sent again under a new key once it was settled as failed, and read back once settled as done`() = runBlocking {
+    fun `a recorded refund of a durable turn has two open steps, and the next run goes on once both are settled`() = runBlocking {
         for (landed in listOf(true, false)) {
             val other = RepeatAfterUnknownTest()
             assertStopped(other.turn(Tool.Recorded, "r1").first, "r1")
             other.clock.passWriteLeases()
-            val step = StepKey("refund", 1)
-            if (landed) other.store.reconcileCompleted("refund-o-7", step, "refunded, receipt 9") else other.store.reconcileFailed("refund-o-7", step, "no such refund")
+            suspend fun settle(runId: String, step: StepKey) =
+                if (landed) other.store.reconcileCompleted(runId, step, "refunded, receipt 9") else other.store.reconcileFailed(runId, step, "no such refund")
+            settle("refund-o-7", StepKey("refund", 1))
+            assertEquals(listOf(TOLD_NOT_SENT_AGAIN), other.read(other.turn(Tool.Recorded, "r2").second), "$landed")
 
-            val (turn, model) = other.turn(Tool.Recorded, "r2")
+            settle("r1", firstStep)
+            val (turn, model) = other.turn(Tool.Recorded, "r3")
 
             assertIs<Turn.Completed>(turn.getOrThrow())
             val keys = listOf("refund-o-7:refund@1", "refund-o-7:refund@2")
             assertEquals(if (landed) keys.take(1) else keys, other.sent, "$landed")
-            assertEquals(listOf(if (landed) "refunded, receipt 9" else "refund 2"), other.read(model), "$landed")
+            assertEquals(if (landed) "refunded, receipt 9" else "refund 2", other.read(model).last(), "$landed")
         }
     }
 
@@ -273,9 +442,8 @@ class RepeatAfterUnknownTest {
     fun `a limit of one for each refund lets no second one through until the first is settled as failed`() = runBlocking {
         val (first, same) = turn(Tool.Limited, "r1", times = 2)
         assertStopped(first, "r1")
-        val (second, next) = turn(Tool.Limited, "r2")
-        assertEquals(listOf(ToolCallOutcome.Rejected), assertIs<Turn.Completed>(second.getOrThrow()).result.toolCalls.map { it.outcome })
-        for (told in listOf(read(same).last(), read(next).last())) assertContains(told, "Tell the user that it was not done.")
+        assertEquals(TOLD_NOT_SENT_AGAIN, read(same).last(), "what is said of an open refund comes before what the limit says")
+        assertEquals(TOLD_NOT_SENT_AGAIN, read(turn(Tool.Limited, "r2").second).last())
         assertEquals(listOf("refund:o-7"), sent)
 
         clock.passWriteLeases()

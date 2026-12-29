@@ -39,6 +39,9 @@ internal class EffectWatch(
         enclosing?.noteLandedWrite(toolName, key, declared)
     }
 
+    /** Whether this is inside a write or durable step of run [run]. */
+    fun isIn(run: String): Boolean = generateSequence(this) { it.enclosing }.any { it.runId == run }
+
     fun noteUnknown(unknown: UnknownEffect) {
         firstUnknown.compareAndSet(null, unknown)
         enclosing?.noteUnknown(unknown)

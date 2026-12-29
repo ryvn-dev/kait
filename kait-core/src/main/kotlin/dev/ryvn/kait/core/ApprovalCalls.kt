@@ -20,6 +20,7 @@ import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolCallOutcome
 import dev.ryvn.kait.ToolCallRequest
 import dev.ryvn.kait.ToolContent
+import dev.ryvn.kait.ToolDeniedException
 import dev.ryvn.kait.ToolResult
 import dev.ryvn.kait.UnknownWhy
 import dev.ryvn.kait.WriteOutcome
@@ -46,7 +47,7 @@ import kotlin.time.toKotlinDuration
 /**
  * What an approval call decided after the gate: [event] moves the call, and a [result] ends it without running the
  * tool. [atHandler] runs where the handler is called, after every middleware, records that the call is executing and
- * returns the lease the handler runs under, or null when the start was refused for a limit. [atEnd] records the end of a
+ * returns the lease the handler runs under, or null when the start was refused. [atEnd] records the end of a
  * call whose handler completed, or said nothing took effect.
  */
 internal class ApprovalStep(
@@ -67,12 +68,8 @@ internal class StepStart(val call: String? = null, val claims: List<LimitClaim> 
     private var asked = false
     private var taken = false
 
-    /** The limit for which the store refused the start, once the call's step says so in [refusal]; null otherwise. */
-    var overLimit: LimitClaim? = null
-        private set
-
-    /** What the model reads for a call refused for [overLimit]. */
-    var refusal: String? = null
+    /** Why the call was not started, once its step says so; null for a call that was not refused here. */
+    var refusal: StartRefusal? = null
         private set
 
     /** Marks that the store is asked next to record the start. */
@@ -90,15 +87,20 @@ internal class StepStart(val call: String? = null, val claims: List<LimitClaim> 
         asked = false
     }
 
-    /** Marks that the call's step says that it was refused for [limit], with [text]. */
-    fun refused(limit: LimitClaim, text: String) {
-        overLimit = limit
-        refusal = text
+    /** Marks that the call's step says that it was refused, with [refusal]. */
+    fun refused(refusal: StartRefusal) {
+        this.refusal = refusal
     }
 
     /** True when the start may be recorded though the call ended in [failure] before its handler. */
     fun mayStand(failure: Throwable): Boolean = taken || (asked && startMayStand(failure))
 }
+
+/**
+ * A write that was refused where its handler would have been called: the model reads [text], and the application [denial]. It
+ * went [overLimit], or an earlier request for it is not settled.
+ */
+internal class StartRefusal(val text: String, val denial: ToolDeniedException, val overLimit: Boolean)
 
 /** True when a step's start may be recorded though recording it ended in [failure], which is no refusal of the store's. */
 internal fun startMayStand(failure: Throwable): Boolean =
@@ -303,8 +305,8 @@ internal class ApprovalCalls(
      * result is read back for [call]'s id, a start without an end is StepRunning while its owner's lease is live and
      * StepOutcomeUnknown after it. [run] runs the call and calls its hook where the handler is called, which records
      * the start with this process as owner and [lease] as bound, and returns the lease the handler runs under, or null when
-     * the start was refused for a limit. The other hook records the end of a call whose handler completed or said nothing
-     * took effect.
+     * the call was refused: for a limit, or because an earlier request for the write is not settled ([unsettledRequest]).
+     * The other hook records the end of a call whose handler completed or said nothing took effect.
      */
     suspend fun turnWrite(
         state: DurableRunState,
@@ -317,7 +319,7 @@ internal class ApprovalCalls(
         ) -> ToolResult,
     ): ToolResult {
         val argumentsHash = canonicalArgumentsHash(call.arguments)
-        state.mutex.withLock {
+        val stored = state.mutex.withLock {
             val stored = state.loadOrCreate()
             // A step a person was asked about runs only under that person's approval, never as a plain write.
             if (stored.approvals.any { it.binding.step == step }) {
@@ -331,11 +333,16 @@ internal class ApprovalCalls(
                 requireSameCall(state.runId, record, call)
                 return replay(state, record, call.id).also { state.recorder?.replayed(step, it.outcome) }
             }
+            stored
         }
         var started: RunningWrite? = null
         val start: suspend (ToolCallRequest, StepStart) -> LeaseDeadline? = { request, asked ->
             state.mutex.withLock {
                 state.recorder?.useConfiguration()
+                state.unsettledRequest(stored, step, call.name, argumentsHash, request.declaredIdempotencyKey)?.let { earlier ->
+                    refuseOver(state, step, call.name, earlier, asked)
+                    return@withLock null
+                }
                 val leaseUntil = state.store.now().plusMillis((lease ?: defaultLease).inWholeMilliseconds)
                 val intent = buildJsonObject {
                     put("v", 1)
@@ -351,6 +358,14 @@ internal class ApprovalCalls(
             }?.also { started = RunningWrite(call.name, request.idempotencyKey, state.runId, step) }
         }
         return run(start) { ended -> started?.let { recordEnd(state, step, it, ended) } }
+    }
+
+    /** Records that the write [step] was not sent, because the outcome of [earlier] is not known; the caller holds the state's mutex. */
+    private suspend fun refuseOver(state: DurableRunState, step: StepKey, tool: String, earlier: UnsettledRequest, asked: StepStart) {
+        state.wake()
+        state.failStep(step, refusedStepPayload(tool, NOT_SENT_AGAIN))
+        logNotSentAgain(state.runId, step, tool, earlier)
+        asked.refused(StartRefusal(NOT_SENT_AGAIN, ToolDeniedException(tool, notSentAgainReason(earlier)), overLimit = false))
     }
 
     private suspend fun settle(
@@ -533,7 +548,7 @@ internal class ApprovalCalls(
             val limit = enforced.firstOrNull { goesOver(it, state.store.limitTotal(it.key)) } ?: enforced.first()
             val text = notice + limitReachedText(limit)
             state.failStep(step, refusedStepPayload(tool, text))
-            asked.refused(limit, text)
+            asked.refused(StartRefusal(text, ToolDeniedException(tool, limitReachedReason(limit)), overLimit = true))
             return false
         }
         asked.taken()

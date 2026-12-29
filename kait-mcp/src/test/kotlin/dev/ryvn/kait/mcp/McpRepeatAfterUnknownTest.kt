@@ -36,6 +36,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import io.modelcontextprotocol.kotlin.sdk.types.Tool as McpTool
 
+/** What a model reads of a write that was not sent, because an earlier request for the same write has no known outcome. */
+private const val TOLD_NOT_SENT_AGAIN = "Error: An earlier request for exactly this is still unsettled: it may have taken effect, or it may not. " +
+    "It was not sent again. Tell the user that the earlier request is being checked. " +
+    "Do not say that it failed, and do not say that it was done."
+
 /** An imported booking whose answer was lost, and a model that asks for the same booking again. */
 @OptIn(ExperimentalKaitApi::class)
 class McpRepeatAfterUnknownTest {
@@ -105,13 +110,13 @@ class McpRepeatAfterUnknownTest {
     }
 
     @Test
-    fun `a durable turn sends an unknown booking again under a new key, and so does the next run`() = runBlocking {
+    fun `a durable turn does not send an unknown booking again, and the next run sends it under a new key`() = runBlocking {
         val (stopped, told) = turn("r1", times = 2)
         assertStopped(stopped)
         assertIs<Turn.Completed>(turn("r2").first.getOrThrow())
 
-        assertEquals(listOf("r1:0:0", "r1:1:0", "r2:0:0").map(::sentKey), sent)
-        assertEquals(listOf(TOLD_UNKNOWN, "booked"), told)
+        assertEquals(listOf("r1:0:0", "r2:0:0").map(::sentKey), sent)
+        assertEquals(listOf(TOLD_UNKNOWN, TOLD_NOT_SENT_AGAIN), told)
         assertEquals(listOf("r1:0:0"), store.openWrites().map { it.unknown.key })
     }
 
