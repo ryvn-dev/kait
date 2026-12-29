@@ -101,6 +101,19 @@ class CarriedRowsTest {
     }
 
     @Test
+    fun `the two runs without a fault are compared, and no history in which a commit breaks`() = runTest {
+        val one = newDatabase()
+        val refused = assertFailsWith<AssertionError> {
+            search({ DeletingDesk(on(one)) }, listOf("lost@commit#1", "unsent@commit#1")) { call("cancel") { desk -> told { desk.cancel("b1") } } }
+        }
+        assertContains(refused.message.orEmpty(), "verifyEffects cannot search: commit#1 did not do the same in two runs without a fault")
+
+        val pass = search({ BookingDesk(on(newDatabase())) }) { call("cancel") { it.cancel("b1") } }
+        assertContains(pass, "verifyEffects: no counterexample found in ")
+        for (fault in listOf("lost", "unsent")) assertContains(pass, Regex("\n  [1-9][0-9]* x $fault: "))
+    }
+
+    @Test
     fun `a seed that passes over a row leaves it cancelled and one that puts it back does not`() = runTest {
         val one = newDatabase()
         fun seeded(vararg seed: String): DataSource = one.also { it.connection.use { seeding -> seeding.createStatement().use { sql -> seed.forEach(sql::executeUpdate) } } }
