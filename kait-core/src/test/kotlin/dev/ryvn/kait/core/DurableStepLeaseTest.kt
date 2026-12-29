@@ -13,12 +13,18 @@ import dev.ryvn.kait.ToolCall
 import dev.ryvn.kait.ToolRetryPolicy
 import dev.ryvn.kait.UnknownToolOutcomeException
 import dev.ryvn.kait.runScope
+import dev.ryvn.kait.test.CountingSystem
 import dev.ryvn.kait.test.FakeModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -29,6 +35,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -127,6 +134,50 @@ class DurableStepLeaseTest {
         assertEquals(ExecutionConflictReason.StaleVersion, lost.reason)
         assertNull(lost.expectedVersion)
         assertIs<StepRecord.Started>(store.loadRun("lost")!!.stepRecord(StepKey("wait", 1)))
+    }
+
+    @Test
+    fun `an effect that lands after the lease was lost is waited for, cannot be recorded and is not made again`() = runBlocking<Unit> {
+        val store = store(watchdogMillis = 300, renewMillis = 60_000)
+        val bank = CountingSystem()
+        val charge = StepKey("charge", 1)
+        val leaseReturned = CompletableDeferred<Unit>()
+        val stale = CompletableDeferred<Throwable?>()
+        var returnedEarly: Boolean? = null
+        suspend fun landLate() = withContext(NonCancellable) {
+            bank.act("charge-1", "charged at the bank")
+            val record = runCatching { store.completeStep("late", charge, confirmed, store.loadRun("late")!!.run.version) }
+            returnedEarly = withTimeoutOrNull(200.milliseconds) { leaseReturned.await() } != null
+            stale.complete(record.exceptionOrNull())
+        }
+        suspend fun chargeInChild(): String = coroutineScope {
+            launch { try { awaitCancellation() } finally { landLate() } }
+            awaitCancellation()
+        }
+        suspend fun charged(block: suspend () -> String): String =
+            store.withRunLease("late") { agent.runScope(store, "late", Unit) { durableStep<String>("charge", 1, boundTo = "charge") { block() } } }
+
+        val lost = withTimeout(30.seconds) {
+            assertFailsWith<ExecutionConflictException> {
+                try {
+                    charged { chargeInChild() }
+                } finally {
+                    leaseReturned.complete(Unit)
+                }
+            }
+        }
+
+        assertEquals(ExecutionConflictReason.StaleVersion, lost.reason)
+        assertTrue(stale.isCompleted, "the step's child had not ended when withRunLease returned")
+        assertEquals(false, returnedEarly, "withRunLease returned before the step's child ended")
+        assertEquals(ExecutionConflictReason.StaleVersion, assertIs<ExecutionConflictException>(stale.await()).reason)
+        assertIs<StepRecord.Started>(store.loadRun("late")!!.stepRecord(charge))
+        assertEquals(1, bank.effects.size)
+
+        val unknown = assertFailsWith<ExecutionConflictException> { charged { bank.act("charge-1") } }
+        assertEquals(ExecutionConflictReason.StepOutcomeUnknown, unknown.reason)
+        assertEquals(1, bank.effects.size, "the charge was made again")
+        assertEquals(2L, store.leaseState("late")!!.first)
     }
 
     @Test
