@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalKaitApi::class)
+@file:OptIn(ExperimentalKaitApi::class, ExperimentalCoroutinesApi::class)
 
 package dev.ryvn.kait.store.jdbc
 
@@ -13,9 +13,19 @@ import dev.ryvn.kait.VersionedConversation
 import dev.ryvn.kait.store.jdbc.undertest.ALSO_WITH_CODEC
 import dev.ryvn.kait.store.jdbc.undertest.JdbcConversationStore
 import dev.ryvn.kait.store.jdbc.undertest.JdbcExecutionStore
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Tag
@@ -25,10 +35,14 @@ import org.sqlite.SQLiteErrorCode
 import org.sqlite.SQLiteException
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import javax.sql.DataSource
 import kotlin.concurrent.thread
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 /** Another connection holds the SQLite write lock: past the busy timeout of a store call, or while the tables are prepared. */
 @Tag(ALSO_WITH_CODEC)
@@ -78,6 +92,53 @@ class SqliteLockContentionTest {
         assertEquals("KAIT-E124", conflict.code)
         assertEquals(version, conflict.expectedVersion)
         assertEquals(VersionedConversation(listOf(Message.User("before")), version), store.load("c1"))
+    }
+
+    @Test
+    fun `a conversation save whose timeout is over while it waits for the lock or its commit leaves the old messages or the new`() = runTest {
+        val store = JdbcConversationStore(source(), JdbcDialect.Sqlite).also { it.createSchema() }
+        val old = VersionedConversation(listOf(Message.User("before")), 1)
+        val new = VersionedConversation(listOf(Message.User("after")), 2)
+        for (id in listOf("lock", "commit")) store.save(id, old.messages, VersionedConversation.NO_VERSION)
+
+        val waiting = CountDownLatch(1)
+        val blocked = WatchedDataSource(source()).apply {
+            before = { _, sql -> if (sql.startsWith("INSERT INTO kait_conversations_hwm")) waiting.countDown() }
+        }
+        val atLock = whileAnotherWriterHoldsTheLock {
+            timedOutSave(blocked.dataSource, "lock", new.messages) { assertTrue(waiting.await(30, TimeUnit.SECONDS)) }
+        }
+        atLock.await()
+        val held = HeldStatement(source()) { it == WatchedDataSource.COMMIT }.also { it.arm() }
+        val atCommit = timedOutSave(held.dataSource, "commit", new.messages, held::awaitReached)
+        held.letGo()
+        atCommit.await()
+
+        for (id in listOf("lock", "commit")) {
+            val stored = store.load(id)
+            assertTrue(stored == old || stored == new, "$id: $stored")
+            assertEquals(stored.version + 1, store.save(id, listOf(Message.User("next")), stored.version), id)
+        }
+    }
+
+    /** A save of conversation [id] whose timeout ends once [reached] returned, which it does while the save is under way. */
+    private fun TestScope.timedOutSave(source: DataSource, id: String, messages: List<Message>, reached: () -> Unit): Deferred<Unit> {
+        var over = false
+        val save = async {
+            assertFailsWith<TimeoutCancellationException> {
+                withTimeout(1.minutes) {
+                    launch { try { awaitCancellation() } finally { over = true } }
+                    JdbcConversationStore(source, JdbcDialect.Sqlite).save(id, messages, 1)
+                }
+            }
+            Unit
+        }
+        runCurrent()
+        reached()
+        advanceTimeBy(1.minutes)
+        runCurrent()
+        assertTrue(over && !save.isCompleted, "the timeout did not end while the save was under way")
+        return save
     }
 
     @Test
