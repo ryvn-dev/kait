@@ -1,7 +1,9 @@
 package dev.ryvn.kait
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.serializer
 
 /**
  * Experimental: returns the versioned agent manifest: how this agent is set up, as JSON. It has the agent's model, tools,
@@ -44,6 +46,68 @@ public fun <C> Agent<C>.stream(
     runId: String,
     conversationId: String?,
 ): Flow<AgentEvent> = experimentalCalls.stream(message, context, runId, conversationId)
+
+/**
+ * Experimental: [Agent.invoke] for a message with files, such as a picture, a PDF or a recording; see [UserInput]. The
+ * files are checked and saved before the run starts: one over a limit of the agent, of a type it does not allow or that
+ * cannot be read throws KAIT-E150 and nothing ran. A type the model's provider cannot send throws KAIT-E212 before
+ * anything is sent. `inputGuardrail` middleware checks the text alone, never what a file shows or says.
+ */
+@ExperimentalKaitApi
+public suspend fun <C> Agent<C>.invoke(input: UserInput, context: C, conversationId: String? = null): AgentResult =
+    if (input.files.isEmpty()) {
+        invoke(input.text, context, conversationId)
+    } else {
+        experimentalCalls.invoke(input, context, conversationId)
+    }
+
+/** Experimental: sends [input], a message with files, to the agent and returns its final answer; see the `Agent.invoke` with a [UserInput] and a context. */
+@ExperimentalKaitApi
+public suspend fun SimpleAgent.invoke(input: UserInput, conversationId: String? = null): AgentResult = invoke(input, Unit, conversationId)
+
+/**
+ * Experimental: [Agent.stream] for a message with files; see [UserInput]. Each collection starts a run, which reads and
+ * saves the files again. A file that is refused fails the flow with KAIT-E150 before its first event.
+ */
+@ExperimentalKaitApi
+public fun <C> Agent<C>.stream(input: UserInput, context: C, conversationId: String? = null): Flow<AgentEvent> =
+    if (input.files.isEmpty()) {
+        stream(input.text, context, conversationId)
+    } else {
+        experimentalCalls.stream(input, context, conversationId)
+    }
+
+/** Experimental: sends [input], a message with files, to the agent and streams the run; see the `Agent.stream` with a [UserInput] and a context. */
+@ExperimentalKaitApi
+public fun SimpleAgent.stream(input: UserInput, conversationId: String? = null): Flow<AgentEvent> = stream(input, Unit, conversationId)
+
+/** Experimental: runs one turn on a message with files whose final reply must pass [output]; see [UserInput] for the files. */
+@ExperimentalKaitApi
+public suspend fun <C, T> Agent<C>.invokeStructuredOutput(
+    input: UserInput,
+    context: C,
+    output: StructuredOutput<T>,
+    conversationId: String? = null,
+): StructuredResult<T> =
+    if (input.files.isEmpty()) {
+        invokeStructuredOutput(input.text, context, output, conversationId)
+    } else {
+        experimentalCalls.invokeStructuredOutput(input, context, output, conversationId)
+    }
+
+/**
+ * Experimental: runs one turn on a message with files and returns the final reply parsed as [T], such as the fields of a
+ * photographed receipt; as the `invoke` with a type and a message, with [UserInput] for the files. An agent with a context
+ * has `invokeStructuredOutput` for it.
+ */
+@ExperimentalKaitApi
+@OptIn(ExperimentalSerializationApi::class)
+@JvmName("invokeStructuredValue")
+public suspend inline fun <reified T> SimpleAgent.invoke(
+    input: UserInput,
+    conversationId: String? = null,
+    noinline validator: (T) -> String? = { null },
+): T = invokeStructuredOutput(input, Unit, StructuredOutput(serializer<T>(), validator), conversationId).value
 
 /**
  * Experimental: runs [block] as plain Kotlin over managed operations, as one run for the agent's middleware; see

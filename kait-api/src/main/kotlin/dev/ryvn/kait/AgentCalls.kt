@@ -126,6 +126,40 @@ public interface AgentCalls<C> {
     public suspend fun approvalByReference(reference: String): ApprovalRecord? =
         throw turnsNotSupported("approvalByReference")
 
+    /** One run on [input] with its files; answers the extension `Agent.invoke` with a [UserInput]. The default throws KAIT-E219. */
+    public suspend fun invoke(input: UserInput, context: C, conversationId: String?): AgentResult =
+        throw inputFilesNotSupported("invoke")
+
+    /** One run on [input] with its files as events; answers the extension `Agent.stream` with a [UserInput]. The default throws KAIT-E219 when collected. */
+    public fun stream(input: UserInput, context: C, conversationId: String?): Flow<AgentEvent> =
+        flow { throw inputFilesNotSupported("stream") }
+
+    /** As [invokeStructuredOutput] with a message, on [input] with its files; the default throws KAIT-E219. */
+    public suspend fun <T> invokeStructuredOutput(
+        input: UserInput,
+        context: C,
+        output: StructuredOutput<T>,
+        conversationId: String?,
+    ): StructuredResult<T> = throw inputFilesNotSupported("invokeStructuredOutput")
+
+    /** Answers the extension `Agent.start` with a [UserInput] that has files; the default throws KAIT-E219. */
+    public suspend fun start(
+        input: UserInput,
+        context: C,
+        runId: String,
+        conversationId: String?,
+        owner: TurnOwner?,
+    ): Turn = throw inputFilesNotSupported("start")
+
+    /** Answers the extension `Agent.streamTurn` with a [UserInput] that has files; the default throws KAIT-E219 when collected. */
+    public fun streamTurn(
+        input: UserInput,
+        context: C,
+        runId: String,
+        conversationId: String?,
+        owner: TurnOwner?,
+    ): Flow<TurnEvent> = flow { throw inputFilesNotSupported("streamTurn") }
+
     /** The bytes of file [id] of run [runId] for [owner], or null; an agent that keeps no files has none. */
     public suspend fun openFile(runId: String, id: String, owner: TurnOwner?): InputStream? = null
 }

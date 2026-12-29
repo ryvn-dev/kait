@@ -39,6 +39,29 @@ public suspend fun <C> Agent<C>.start(
 ): Turn = experimentalCalls.start(message, context, runId, conversationId, owner)
 
 /**
+ * Experimental: [start] for a message with files; see [UserInput]. It never completes over a write whose outcome is
+ * unknown: it throws KAIT-E126 (`StepOutcomeUnknown`) naming the step.
+ *
+ * The files are checked and saved under [runId] before the turn is created, so one that is refused throws KAIT-E150 and
+ * there is no turn. The turn keeps their references: a [resume], in this process or another one with the same stores,
+ * sends the files again. A turn with files that has not asked its model yet can be resumed only by a version of Kait that
+ * takes files with a message; an earlier one refuses it with KAIT-E138.
+ */
+@ExperimentalKaitApi
+public suspend fun <C> Agent<C>.start(
+    input: UserInput,
+    context: C,
+    runId: String,
+    conversationId: String? = null,
+    owner: TurnOwner?,
+): Turn =
+    if (input.files.isEmpty()) {
+        start(input.text, context, runId, conversationId, owner)
+    } else {
+        experimentalCalls.start(input, context, runId, conversationId, owner)
+    }
+
+/**
  * Experimental: continues the paused turn [runId] of [owner] after recording [decisions] in the execution store. A write
  * whose outcome is unknown is never run again: it throws ExecutionConflictException (KAIT-E126, `StepOutcomeUnknown`)
  * naming the step until you reconcile it.
@@ -79,6 +102,21 @@ public fun <C> Agent<C>.streamTurn(
     conversationId: String? = null,
     owner: TurnOwner?,
 ): Flow<TurnEvent> = experimentalCalls.streamTurn(message, context, runId, conversationId, owner)
+
+/** Experimental: the streaming form of [start] for a message with files; see [UserInput]. A file that is refused fails the flow with KAIT-E150. */
+@ExperimentalKaitApi
+public fun <C> Agent<C>.streamTurn(
+    input: UserInput,
+    context: C,
+    runId: String,
+    conversationId: String? = null,
+    owner: TurnOwner?,
+): Flow<TurnEvent> =
+    if (input.files.isEmpty()) {
+        streamTurn(input.text, context, runId, conversationId, owner)
+    } else {
+        experimentalCalls.streamTurn(input, context, runId, conversationId, owner)
+    }
 
 /**
  * Experimental: the streaming form of [resume]: records [decisions] as [resume] does when collected, then sends the
@@ -124,6 +162,18 @@ public suspend fun SimpleAgent.start(
 ): Turn = experimentalCalls.start(message, Unit, runId, conversationId, owner)
 
 /**
+ * Experimental: runs one turn on a message with files; see the `Agent.start` with a [UserInput] and a context. It never
+ * completes over a write whose outcome is unknown: it throws KAIT-E126 (`StepOutcomeUnknown`) naming the step.
+ */
+@ExperimentalKaitApi
+public suspend fun SimpleAgent.start(
+    input: UserInput,
+    runId: String,
+    conversationId: String? = null,
+    owner: TurnOwner?,
+): Turn = start(input, Unit, runId, conversationId, owner)
+
+/**
  * Experimental: continues a paused turn after recording [decisions]; see the `Agent.resume` with a context. A write whose
  * outcome is unknown is never run again: it throws KAIT-E126 (`StepOutcomeUnknown`) until you reconcile it.
  */
@@ -139,6 +189,15 @@ public fun SimpleAgent.streamTurn(
     conversationId: String? = null,
     owner: TurnOwner?,
 ): Flow<TurnEvent> = experimentalCalls.streamTurn(message, Unit, runId, conversationId, owner)
+
+/** Experimental: the streaming form of [start] for a message with files; see the `Agent.streamTurn` with a [UserInput] and a context. */
+@ExperimentalKaitApi
+public fun SimpleAgent.streamTurn(
+    input: UserInput,
+    runId: String,
+    conversationId: String? = null,
+    owner: TurnOwner?,
+): Flow<TurnEvent> = streamTurn(input, Unit, runId, conversationId, owner)
 
 /** Experimental: the streaming form of [resume]; see the `Agent.streamResume` with a context. */
 @ExperimentalKaitApi
