@@ -193,6 +193,24 @@ class ReadToolsTest {
     }
 
     @Test
+    fun `a search says how many entries do not show what they are`() = runBlocking {
+        folder.text("a.txt", "needle")
+        val closed = folder.text("closed/1.txt", "needle").parent
+        folder.text("closed/2.txt", "needle")
+        // The names in it can be read, and nothing else about them.
+        Files.setPosixFilePermissions(closed, PosixFilePermissions.fromString("r--------"))
+        try {
+            assumeFalse(runCatching { attributesOf(closed.resolve("1.txt")) }.isSuccess, "this user reads every entry")
+            val kit = kit(folder)
+            assertContains(kit.list(depth = 2), "[\"closed/1.txt\",\"unreadable\",null]")
+            assertEquals("1 matching line. Not searched: 2 entries that could not be read.\n[\"a.txt\",1,\"needle\"]", kit.search("needle"))
+            assertEquals("0 matching lines. Not searched: 2 entries that could not be read.", kit.search("needle", glob = "*.md"))
+        } finally {
+            Files.setPosixFilePermissions(closed, PosixFilePermissions.fromString("rwx------"))
+        }
+    }
+
+    @Test
     fun `a walk that met as many entries as it takes says so`() {
         repeat(3) { folder.text("a/$it.txt", "x") }
         fun walked(most: Int): Pair<Int, String> {
@@ -314,7 +332,8 @@ class ReadToolsTest {
         folder.resolve("sub").createDirectory()
         val kit = kit(folder)
         assertContains(kit.list(), "[\"pipe\",\"other\",null]")
-        assertEquals("0 matching lines.", kit.search("x"))
+        assertEquals("0 matching lines. Not searched: 1 entry that is no regular file.", kit.search("x"))
+        assertEquals("0 matching lines.", kit.search("x", glob = "*.md"))
         assertContains(kit.refusal("file_read") { put("path", "pipe") }, "\"pipe\" is no regular file.")
         assertFalse("pipe" in kit.search("."))
     }

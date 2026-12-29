@@ -235,11 +235,11 @@ In tests:
   files of one folder that your application picks on every call. It can
   list, read and search them, page by page, with a limit on lines,
   characters and time. A path with `..` in it, an absolute one and a link
-  that leads out of the folder are refused. Pass `allowWrite`, and it can
-  also write a file and replace one place in a file: your check sees the
-  path and the text before every write, a file has its old text or its new
-  one wherever the process stops, and an edit asked again is not made
-  twice. `fileWriteLanded` settles a write whose outcome is unknown by what
+  that leads out of the folder are refused. A search goes through no link
+  and says how many it met. Pass `allowWrite`, and it can also write a
+  file and replace one place in a file: your check sees the path and the
+  text before every write, a file has its old text or its new one
+  wherever the process stops, and an edit asked again is not made twice. `fileWriteLanded` settles a write whose outcome is unknown by what
   the file shows, and `fileToolsContract()` says what the module guarantees
   and what it does not ([file tools](docs/guide/file-tools.md)).
 - `examples/meeting-notes`: an agent that keeps the meeting notes of a

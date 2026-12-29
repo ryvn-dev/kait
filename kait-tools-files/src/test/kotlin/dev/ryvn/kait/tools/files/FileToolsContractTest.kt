@@ -38,7 +38,7 @@ class FileToolsContractTest {
             Guaranteed by the module (its own word, not checked by Kait):
             - The application picks the folder on every call, from the run's context. The model cannot name one.
             - A path that is absolute or has .. in it is refused before the application is asked for the folder.
-            - A path that a link leads out of the folder is refused. A list and a search show a link and go through none.
+            - A path that a link leads out of the folder is refused. A list shows a link, a search says how many it met, and neither goes through one.
             - Nothing is left out silently: an answer says when more follows and how to ask for it, and which files and folders it could not read.
             - A file that is not UTF-8 text is an error of a read, never a text with signs in place of what it could not read.
             - Once the application gave the folder, a list, a read and a search end within the timeout, also when the disk or a regular expression does not.
