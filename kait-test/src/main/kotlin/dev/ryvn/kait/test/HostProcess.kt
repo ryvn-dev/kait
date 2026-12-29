@@ -42,7 +42,8 @@ public open class HostProcess internal constructor(
      * `app = { BookingDesk(stopping(kept { newDatabase() })) }`
      *
      * Once the process stops, what it had open is rolled back and closed, and each statement, commit and new connection of
-     * it throws [ProcessStopped]: the database holds what was committed and nothing else. So call this again for each
+     * it throws an SQLException, as after a lost connection, with [ProcessStopped] as its cause: the database holds what was
+     * committed and nothing else, and a pool or a transaction manager cleans up as it does then. So call this again for each
      * process, and build on the result what uses it. A commit through the driver's own connection, got with `unwrap`, is
      * not seen.
      *

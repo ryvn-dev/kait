@@ -8,6 +8,7 @@ import dev.ryvn.kait.test.CountedDatabase
 import dev.ryvn.kait.test.CountedRows
 import dev.ryvn.kait.test.ProcessLife
 import dev.ryvn.kait.test.ProcessStopped
+import dev.ryvn.kait.test.StoppedDatabase
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 import java.sql.Connection
@@ -17,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -91,7 +93,7 @@ class StoppingDataSourceTest {
         connection.note("b")
         connection.note("c")
         assertEquals(emptyList(), desk.commits)
-        assertFailsWith<ProcessStopped> { connection.sql("COMMIT") }
+        assertFailsWith<StoppedDatabase> { connection.sql("COMMIT") }
         assertEquals(listOf(listOf("b", "c")), desk.commits)
         assertEquals(listOf("b", "c"), source.requests())
     }
@@ -105,7 +107,7 @@ class StoppingDataSourceTest {
         val source = newDatabase()
         val desk = Watched(source, after = 2)
         desk.database.connection.use { it.noteAll("a", "b") }
-        assertFailsWith<ProcessStopped> { desk.database.transaction { it.noteAll("c", "d"); it.note("e") } }
+        assertFailsWith<StoppedDatabase> { desk.database.transaction { it.noteAll("c", "d"); it.note("e") } }
         assertEquals(listOf(listOf("a", "b"), listOf("c", "d", "e")), desk.commits)
         assertEquals(listOf("a", "b", "c", "d", "e"), source.requests())
     }
@@ -116,7 +118,7 @@ class StoppingDataSourceTest {
             val source = newDatabase()
             val desk = Watched(source, before, after)
             desk.database.connection.use { it.note("a") }
-            assertFailsWith<ProcessStopped> { desk.database.transaction { it.note("b") } }
+            assertFailsWith<StoppedDatabase> { desk.database.transaction { it.note("b") } }
             assertEquals(left, source.requests())
         }
     }
@@ -127,19 +129,36 @@ class StoppingDataSourceTest {
         val desk = Watched(source, after = 1)
         val open = desk.database.connection
         val prepared = open.prepareStatement("INSERT INTO requests (id) VALUES ('later')")
-        assertFailsWith<ProcessStopped> { desk.database.connection.use { it.note("a") } }
+        assertFailsWith<StoppedDatabase> { desk.database.connection.use { it.note("a") } }
 
-        assertFailsWith<ProcessStopped> { desk.database.connection }
-        assertFailsWith<ProcessStopped> { open.note("b") }
-        assertFailsWith<ProcessStopped> { prepared.executeUpdate() }
-        assertFailsWith<ProcessStopped> { open.commit() }
-        assertFailsWith<ProcessStopped> { open.autoCommit = false }
+        assertFailsWith<StoppedDatabase> { desk.database.connection }
+        assertFailsWith<StoppedDatabase> { open.note("b") }
+        assertFailsWith<StoppedDatabase> { prepared.executeUpdate() }
+        assertFailsWith<StoppedDatabase> { open.commit() }
+        assertFailsWith<StoppedDatabase> { open.autoCommit = false }
         assertTrue(open.isClosed)
         assertFalse(open.isValid(1))
         open.rollback()
         prepared.close()
         open.close()
         assertEquals(listOf("a"), source.requests())
+    }
+
+    @Test
+    fun `the refusal reads as a lost connection and in the end a loop that tries again is broken off`() {
+        val desk = Watched(newDatabase(), after = 1)
+        val lost = assertFailsWith<SQLException> { desk.database.connection.use { it.note("a") } }
+        assertEquals("08006", lost.sqlState)
+        assertEquals("It stopped after a commit", assertIs<ProcessStopped>(lost.cause).message)
+        assertFailsWith<ProcessStopped> {
+            while (true) {
+                try {
+                    desk.database.connection
+                } catch (again: SQLException) {
+                    continue
+                }
+            }
+        }
     }
 
     @Test
@@ -165,8 +184,8 @@ class StoppingDataSourceTest {
 
         one.note("three")
         assertEquals("booked", two.statusOf("b1"))
-        assertFailsWith<ProcessStopped> { two.commit() }
-        assertFailsWith<ProcessStopped> { one.commit() }
+        assertFailsWith<StoppedDatabase> { two.commit() }
+        assertFailsWith<StoppedDatabase> { one.commit() }
         assertEquals(listOf("one", "two"), source.requests())
         source.connection.use { it.note("a new process") }
     }
@@ -200,7 +219,7 @@ class StoppingDataSourceTest {
         val first = Watched(pool, before = 1)
         val old = first.database.connection.also { it.autoCommit = false }
         old.note("never committed")
-        assertFailsWith<ProcessStopped> { old.commit() }
+        assertFailsWith<StoppedDatabase> { old.commit() }
         assertEquals(0, pool.lent, "the stop gives the connection back")
         assertTrue(pool.only.autoCommit, "in the mode it was lent in")
 
@@ -209,7 +228,7 @@ class StoppingDataSourceTest {
             connection.note("next")
             old.rollback()
             old.close()
-            assertFailsWith<ProcessStopped> { old.note("late") }
+            assertFailsWith<StoppedDatabase> { old.note("late") }
         }
         assertEquals(listOf(listOf("next")), next.commits)
         assertEquals(listOf("next"), pool.requests())

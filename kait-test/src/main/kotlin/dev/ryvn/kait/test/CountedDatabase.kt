@@ -11,6 +11,7 @@ import java.sql.PreparedStatement
 import java.sql.SQLException
 import java.sql.Statement
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
 
 /** Where a [CountedDatabase] tells of commits. */
@@ -21,6 +22,13 @@ internal interface CommitWatch {
     /** Makes any commit with [carryOut], which returns the keys of the rows it added, and counts them; or stops before or after it. */
     fun stopPoint(carryOut: () -> List<String>)
 }
+
+/**
+ * What the database of a stopped process says to the code that still uses it. It is an SQLException, as of a lost connection,
+ * so that a pool and a transaction manager clean up after it: an error passes many of them by, and the transaction that it
+ * leaves open on the thread is what the next process would then trip on.
+ */
+internal class StoppedDatabase(stop: ProcessStopped) : SQLException(stop.message, "08006", stop)
 
 /** The keys that the query [rows] returns, of which those that were there at first or were counted are not new. */
 internal class CountedRows(private val rows: String, source: DataSource) {
@@ -49,8 +57,8 @@ internal class CountedRows(private val rows: String, source: DataSource) {
  * auto-commit mode is a commit of its own, and so is a batch.
  *
  * What [process] opened through it ends when that process stops: it is rolled back and closed at once, and from then on each
- * statement, commit and new connection throws. So nothing the stopped code still does reaches a connection that a pool has
- * handed to the next process.
+ * statement, commit and new connection throws [StoppedDatabase]. So nothing the stopped code still does reaches a connection
+ * that a pool has handed to the next process.
  */
 internal class CountedDatabase(
     private val source: DataSource,
@@ -60,6 +68,7 @@ internal class CountedDatabase(
     private val every: Boolean,
 ) {
     private val open = ConcurrentHashMap.newKeySet<Session>()
+    private val refusals = AtomicInteger()
 
     init {
         process?.whenStopped { open.forEach { it.end() } }
@@ -225,11 +234,20 @@ internal class CountedDatabase(
         throw failure.targetException
     }
 
+    /** Runs [call] of [method], and says that the process stopped as the driver would say that the connection is lost. */
+    private fun asDriver(method: Method, call: () -> Any?): Any? = try {
+        call()
+    } catch (stop: ProcessStopped) {
+        // A loop that tries again until the database is back is not ended by an exception of the database.
+        if (refusals.incrementAndGet() > REFUSALS || method.exceptionTypes.none { it.isAssignableFrom(SQLException::class.java) }) throw stop
+        throw StoppedDatabase(stop)
+    }
+
     private fun <T> proxy(type: Class<T>, handle: (Method, Array<out Any?>?) -> Any?): T =
         type.cast(
             Proxy.newProxyInstance(CountedDatabase::class.java.classLoader, arrayOf(type)) { self, method, args ->
                 when {
-                    method.declaringClass != Any::class.java -> handle(method, args)
+                    method.declaringClass != Any::class.java -> asDriver(method) { handle(method, args) }
                     method.name == "equals" -> self === args[0]
                     method.name == "hashCode" -> System.identityHashCode(self)
                     else -> "${type.simpleName} watched by kait-test"
@@ -238,6 +256,7 @@ internal class CountedDatabase(
         )
 
     private companion object {
+        const val REFUSALS = 1000
         val firstWord = Regex("^(?:\\s|--[^\\n]*\\n|/\\*.*?\\*/|\\()*([A-Za-z]+)", RegexOption.DOT_MATCHES_ALL)
         val begin = Regex("\\s*(BEGIN|START\\s+TRANSACTION)[A-Za-z ,]*;?\\s*", RegexOption.IGNORE_CASE)
         val commits = setOf("COMMIT", "END")
