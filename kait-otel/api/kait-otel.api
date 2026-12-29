@@ -1,10 +1,18 @@
+public final class dev/ryvn/kait/otel/GenAiMetricNames : java/lang/Enum {
+	public static final field Current Ldev/ryvn/kait/otel/GenAiMetricNames;
+	public static final field V1_41 Ldev/ryvn/kait/otel/GenAiMetricNames;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/ryvn/kait/otel/GenAiMetricNames;
+	public static fun values ()[Ldev/ryvn/kait/otel/GenAiMetricNames;
+}
+
 public final class dev/ryvn/kait/otel/OpenTelemetryListenerKt {
 	public static final fun openTelemetryListener (Lio/opentelemetry/api/trace/Tracer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/middleware/AgentListener;
 	public static synthetic fun openTelemetryListener$default (Lio/opentelemetry/api/trace/Tracer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/middleware/AgentListener;
 }
 
 public final class dev/ryvn/kait/otel/OpenTelemetryMetricsKt {
-	public static final fun openTelemetryMetrics (Lio/opentelemetry/api/metrics/Meter;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/ryvn/kait/middleware/AgentListener;
-	public static synthetic fun openTelemetryMetrics$default (Lio/opentelemetry/api/metrics/Meter;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/ryvn/kait/middleware/AgentListener;
+	public static final fun openTelemetryMetrics (Lio/opentelemetry/api/metrics/Meter;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/otel/GenAiMetricNames;)Ldev/ryvn/kait/middleware/AgentListener;
+	public static synthetic fun openTelemetryMetrics$default (Lio/opentelemetry/api/metrics/Meter;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/ryvn/kait/otel/GenAiMetricNames;ILjava/lang/Object;)Ldev/ryvn/kait/middleware/AgentListener;
 }
 
