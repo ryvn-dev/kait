@@ -462,6 +462,13 @@ when you call it
   [correct the total](stores.md#totals-of-limits). In
   `InMemoryExecutionStore` the totals live as long as the store
   (`StoredLimitTest`, `TwoVersionTest`).
+- What a model tells the user after a refusal is the model's own. Told
+  that a call went over a limit, it may name a period that the limit
+  does not have, since Kait's text has none: say the period in the
+  `because` of `limitTotal`. Told that a child agent's task has no known
+  outcome, it may say that the task was done; with
+  `throwOnToolError = true` the turn throws KAIT-E123 and your
+  application words the answer.
 - A token limit over every run (`budgetMiddleware(maxTokens, key)`,
   experimental) holds nothing: requests at the same time can pass
   together, and the tokens of a request during which the process stopped

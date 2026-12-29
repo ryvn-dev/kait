@@ -316,6 +316,8 @@ pauses and restarts.
   smaller ones; then your `because`, as "The limit says: ...". It goes on from there.
 - `because` is one text for every call that is refused, also for a customer who has some of the limit left. Write the rule
   and what to do instead, not what the customer had.
+- Give every limit a `because` that names its period. The period is only in your `key`, which no text holds, so Kait's own
+  text cannot say it. A model that is told no period may tell the user one of its own, such as "try again tomorrow".
 - When the tool has a `requireApproval`, a call over the limit waits for a person, also where `onlyWhen` is false. The
   approver reads that it goes over in `PendingApproval.because`. An approved call counts, so later calls are refused or
   wait too.
