@@ -32,14 +32,21 @@ can skip this part. For tables of an older version, see
    does a turn whose process was killed. A turn that this version
    started is refused to 0.3.0-alpha.1 with KAIT-E126 `StepRunning`
    until the lease of the killed process has ended. This is tested on
-   SQLite and PostgreSQL with turns of one agent. Child agents,
-   `stopRun` and `limitTotal` are not tested between these two versions:
-   if you use them, stop the old processes first.
+   SQLite and PostgreSQL in both directions, also with child agents,
+   `stopRun`, `limitTotal`, files that tools hand over, read steps and
+   `finishExpiredTurns`. Go on in this version with a turn of this
+   version when its model read that the outcome of a write is unknown,
+   you reconciled the write, and your code then took a step of its own
+   in the run of the turn. In 0.3.0-alpha.1 the model reads "unknown"
+   again and not what you recorded. The write is not sent again.
 4. While both versions run, call `reconcileCompleted`,
    `reconcileFailed` and `finishRun` from a process of this version. In
    0.3.0-alpha.1 they do not take the run's lease themselves, and a turn
    that this version started has one, so there they are refused with
-   KAIT-E126 `StaleVersion` outside `withRunLease`.
+   KAIT-E126 `StaleVersion` outside `withRunLease`, and nothing changes.
+   Inside it, 0.3.0-alpha.1 refuses both reconciles with `StepRunning`
+   until the lease of the write itself has ended. This version records
+   `reconcileCompleted` at once.
 5. Use these two only when the last process of 0.3.0-alpha.1 has ended:
    - `codec`: 0.3.0-alpha.1 refuses an encrypted run with KAIT-E217.
    - `idempotencyKeys` of `kaitTurns`: 0.3.0-alpha.1 ignores the
@@ -433,6 +440,9 @@ In tests:
   ended the search. One that is fatal to the JVM still ends it.
 - `runRecord` of `JdbcExecutionStore` refuses a run record whose last
   events are missing, with KAIT-E228; it read it as a shorter record.
+  0.3.0-alpha.1 leaves no such record itself. The rows are missing when
+  they were deleted with SQL or lost in a partial restore. The turn of
+  such a run still goes on.
 - `decodeAgentEvent` reads an `outcome` name it does not know as
   `Unknown`; it read one as `Completed` when the event was no error, and
   otherwise as `Failed`.

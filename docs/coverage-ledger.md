@@ -411,6 +411,11 @@ scenario closure.
     - A turn that 0.3.0-alpha.1 began without a lease ends on this build, and a leased turn of this build ends on
       0.3.0-alpha.1 once its lease is over and not before (`SqliteNewestReleaseTurnsTest`,
       `PostgresNewestReleaseTurnsTest`).
+    - 0.3.0-alpha.1 and this build on one database finish what the other left, in both directions: a turn with a child
+      agent, a stop, calls counted against `limitTotal`, a file, a read step, an expired approval and a reconciled write.
+      0.3.0-alpha.1 cannot reconcile or finish a turn of this build outside its lease, and a refused try changes
+      nothing. This build reads the run record after every commit of 0.3.0-alpha.1
+      (`SqliteNewestReleaseOperationsTest`, `PostgresNewestReleaseOperationsTest`).
     - A plan in a run scope (a plan step, three researchers, an approval, two writes) is stopped before and after each
       change it stores, and each change is refused once: the next entry ends it with each write once
       (`InMemoryPlanThatWritesTest`, `SqlitePlanThatWritesTest`, `PostgresPlanThatWritesTest`). A JVM killed in the

@@ -880,12 +880,11 @@ uses the tables stopped
   more is refused, except the end of a started step, a reconcile and the
   finish, so end what is started, finish the run and go on under a new
   run id ([stores](stores.md#run-records)).
-- `runRecord` of a `JdbcExecutionStore` notices a missing event only when
-  a later one is there. When the last rows of a run are gone from
+- `runRecord` of a `JdbcExecutionStore` refuses a record with a missing
+  event with KAIT-E228, also when the last rows of a run are gone from
   `<prefix>run_record_events`, deleted with SQL or lost in a partial
-  restore, it returns the shorter record without an error. In a whole
-  record `through` is one less than the run's `next_seq` in
-  `<prefix>run_record_heads`.
+  restore. The turn of that run still goes on, and its record stays
+  refused (`NewestReleaseOperationsTest`).
 - `offered` in a run record has the tools of the first request of a model
   call that got to the provider. When a `wrapModelCall` middleware asks
   again with other tools, the record does not show those.
