@@ -107,8 +107,8 @@ scenario closure.
       once with the provider's error and the earlier attempts suppressed on it (`RetryEndTest`).
     - A listener, write recorder or stream collector that never returns holds a cancelled call for at most 10 seconds
       (`StuckCollectorTest`).
-    - Protocol, certificate and interrupted-I/O failures, nested or not, and a 503 after a streamed token make one
-      attempt with no wait (`RetryVetoTest`).
+    - Protocol, certificate and interrupted-I/O failures and an interrupted thread, nested or not, and a 503 after a
+      streamed token make one attempt with no wait (`RetryVetoTest`).
     - Invalid retry settings fail with KAIT-E214 and invalid builder settings with KAIT-E216.
     - Stamping never mutates a shared event.
     - Hooks and `reask` cannot resurrect rejected text into history.
@@ -155,7 +155,8 @@ scenario closure.
       on SQLite and PostgreSQL `JdbcToolCallTimeoutTest`).
     - A tool's own `timeout` replaces `toolCallTimeout` for that tool, longer or shorter, with the same outcomes
       (`ToolOwnTimeoutTest`).
-    - A tool's `Transient` policy does not retry a protocol, certificate or interrupted-I/O failure (`RetryVetoTest`).
+    - A tool's `Transient` policy does not retry a protocol, certificate or interrupted-I/O failure or an interrupted
+      thread. A write whose thread was interrupted runs once and ends unknown (`RetryVetoTest`).
     - A tool admission runs its handler once, and a second execute fails with KAIT-E134. A retry is admitted again and
       restricted again, so an allow check or a restriction that denies stops the retries. A write whose earlier attempt
       may have landed then ends unknown (`SingleUseAdmissionTest`, `ToolAdmissionTest`).
@@ -809,9 +810,6 @@ fails when this list and the annotations in the tree differ.
 - `ChildRunCancellationTest.kt`:
   `a managed-owned child run follows its declared ownership policy when the parent is cancelled`.
   Runs owned by the runtime do not exist yet, so there is no ownership rule to test.
-- `RetryVetoTest.kt`:
-  `veto - a tool attempt that ended because its thread was interrupted is not retried`.
-  An `InterruptedException` is retried like any other failure of a handler.
 - `NextActionOrderTest.kt`:
   `of an uncertain write and a live lease the record names the one the page puts first`.
   `docs/durable-steps.md` puts `reconcile` before `wait`, and the record says `wait`.
