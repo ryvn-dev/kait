@@ -236,7 +236,11 @@ scenario closure.
     - The record of a read step, a durable step or a tool call is refused with KAIT-E133 by the readers of the other
       kinds, and records written by 0.2.0-alpha.2 are read as before (`StepKindTest`).
     - `reconcileCompleted` and `reconcileFailed` record a started step's outcome as the runtime does and refuse any
-      other step (`ReconcileStepsTest`).
+      other step (`ReconcileStepsTest`). A write settled as done with a sentence for its answer is read so and not made
+      again. When the model asks again all the same, a derived key is the same, and `WriteRepeat.NewWrite` gives a new one
+      (`ReconcileStepsTest`).
+    - Of two writes of one reply, the one that needs no person starts only once the other is decided, and each is made
+      once wherever the process stops (`WriteBeforePauseTest`).
     - An unknown write stays unknown over a resume, a restart and a second process, is listed by `openWrites`, and is
       settled once, as done or not done, with who said so; a second, different answer is refused
       (`UnknownWritesOnAStore`, on the in-memory store, SQLite and PostgreSQL). 0.3.0-alpha.1 reads a step settled with
@@ -464,7 +468,9 @@ scenario closure.
       time, comes back during a deletion, or follows a lost commit answer makes no second change, in a transaction of
       Kait's or of the caller's (`TransactionStepTest`, `TransactionStepWhileDeletedTest`). A process killed in the block,
       before the commit or after it leaves both or neither, and a 0.3 process reads the step as its own
-      (`TransactionStepProcessesTest`).
+      (`TransactionStepProcessesTest`). The guide's own transaction makes the same call again after a `commit()` that throws:
+      it finds the change that was stored, makes the one that was not, and says "not known" when that fails too
+      (`OwnTransactionTest`).
     - From Java a transaction step takes a change that throws `SQLException`, and Java and Kotlin find each other's changes
       (`TransactionStepsJavaTest`, `TransactionStepTest`).
     - A transaction step under the run id of the scope around it is refused by name, from Java and on a connection of the
@@ -623,6 +629,8 @@ scenario closure.
       (`McpPeerTest`).
     - A write on a client that has no transport is not sent and ends Failed, and a repeat is a new call with a new key;
       a write the transport or the SDK refuses, or whose connection closes after the call, stays Unknown (`McpPeerTest`).
+      So does one that is answered with HTTP 503, and one whose event stream ends without a reply, at `callTimeout`
+      (`McpCallTimeoutTest`).
     - An import that cannot list the server's tools, on a client without a transport or when a `tools/list` request ends
       with an MCP error, fails with KAIT-E104 and says what to do (`McpPeerTest`, `PinnedMcpToolsTest`).
     - An exported tool carries `readOnlyHint`, and one that needs a person's approval is refused at setup with nothing

@@ -540,8 +540,11 @@ when you call it
 - A write tool can run more than once: when the model calls it again
   after an unknown outcome, under a transient retry policy, when a
   client retries a failed turn, in two concurrent turns, and in the
-  run-scope cases above. Kait passes an idempotency key and does not
-  drop repeats itself. See
+  run-scope cases above. That holds in a later turn too, when the user
+  asks again: Kait does not look for an earlier write whose outcome is
+  unknown. The key is the same only from a key function; under
+  `WriteRepeat.NewWrite`, and for every imported MCP write, it is new.
+  Kait passes an idempotency key and does not drop repeats itself. See
   [When a write can run twice](production.md#when-a-write-can-run-twice).
 - A write tool with a `Transient` retry policy whose handler runs
   another agent, and then fails, is tried again although a write in there

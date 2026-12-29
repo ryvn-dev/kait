@@ -287,7 +287,8 @@ In tests:
 - `kaitTurns(agent, context, idempotencyKeys = store)` (experimental): a
   client that lost the answer to a start sends the same request again
   with the same `Idempotency-Key` header and gets the answer the turn
-  ended with, marked `Idempotent-Replayed: true`, never a second turn. A
+  ended with, marked `Idempotent-Replayed: true`, and starts no second
+  turn. That answer can be missing after a crash (see the limitations). A
   turn still at work is 409 `turn_running`, and a key sent with another
   request is 422 `idempotency_key_reused` (KAIT-E290). Without the
   parameter the header is ignored, as before.
