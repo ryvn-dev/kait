@@ -118,6 +118,29 @@ class ToldSentencesPinTest {
     }
 
     @Test
+    fun `structured repair after a validator that throws without a message`() = runTest {
+        var failed = false
+        val output = StructuredOutput(serializer<PinQuote>()) {
+            if (!failed) {
+                failed = true
+                throw IllegalStateException()
+            }
+            null
+        }
+        val reply = """{"amount":3,"currency":"EUR"}"""
+        val model = FakeModel.scripted(reply, reply)
+        val agent = createAgent { this.model = model }
+
+        agent.invokeStructuredOutput("Quote", Unit, output)
+
+        assertEquals(
+            "Your previous reply did not match the required schema (the reply could not be decoded). Reply with only " +
+                "the JSON object matching the schema, no other text and no tool calls.",
+            model.repairAt(1),
+        )
+    }
+
+    @Test
     fun `structured repair after a truncated reply`() = runTest {
         val model = FakeModel.ofSteps(
             FakeStep.Reply("""{"amount":3""", finishReason = FinishReason.Length),
@@ -723,9 +746,7 @@ class ToldSentencesPinTest {
         val inner = billing(loseAnswer = true)
 
         assertEquals(
-            "Error: KAIT-E123: Tool 'settle' outcome is unknown for intent 'settle:order-7': the outcome of tool 'charge', " +
-                "which its handler ran, is unknown for intent 'charge:order-7'. Do not retry under a new " +
-                "identity; query or reconcile intent 'settle:order-7' first.",
+            TOLD_UNKNOWN,
             settlingOutput { inner.invoke("Bill").text },
         )
     }
@@ -735,9 +756,7 @@ class ToldSentencesPinTest {
         val inner = billing(loseAnswer = false) { throw ToolException("check", "The order is closed.") }
 
         assertEquals(
-            "Error: KAIT-E123: Tool 'settle' outcome is unknown for intent 'settle:order-7': it failed after tool 'charge', " +
-                "which its handler ran, had completed. Do not retry under a new identity; query or reconcile " +
-                "intent 'settle:order-7' first.",
+            TOLD_UNKNOWN,
             settlingOutput { inner.invoke("Bill").text },
         )
     }
@@ -790,12 +809,7 @@ class ToldSentencesPinTest {
         owner.await()
 
         assertEquals(
-            "Error: KAIT-E123: Tool 'create_booking' was still running when its lease ended at 2026-01-05T10:01:00Z, so its " +
-                "outcome is unknown for intent 'book:alice:hotel-1', whatever it returned or threw after that: it " +
-                "may still land if the tool kept acting after cancellation. Do not retry under a new identity; " +
-                "query or reconcile intent 'book:alice:hotel-1' first. Give a tool that can run longer a longer " +
-                "lease (requireApproval(lease = ...) or callAfterApproval(lease = ...)), or a longer run timeout " +
-                "for a write that needs no person.",
+            TOLD_UNKNOWN,
             model.lastToolOutput(),
         )
     }
