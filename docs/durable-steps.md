@@ -435,6 +435,10 @@ store.reconcileCompleted(runId, step, "receipt 7", by = "ann@acme", note = "On t
 agent.resume(runId, owner) // the model reads "receipt 7" and the turn goes on
 ```
 
+Until you settle it, a turn does not send that write again: a model that asks for it with the same arguments later in the
+turn, or in another run under the same key of the tool's own `idempotencyKey`, reads that the earlier request is being
+checked (`RepeatAfterUnknownTest`). A call that a person approved is sent, and `invoke` and `stream` do not look.
+
 Or, once the request can no longer arrive, that nothing happened. A model that asks for the write again then gets it made:
 
 <!-- snippet: examples/doc-snippets/src/test/kotlin/dev/ryvn/kait/docs/durable/UnknownWrites.kt#unknown-settle-not-done -->

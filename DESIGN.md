@@ -810,9 +810,12 @@ but every breaking change lands in the CHANGELOG.
 
 Kait does not guarantee that a side effect happens once, and
 nothing is reported as success that the provider did not finish.
-Within one run a write runs again when the model calls it again
-after an unknown outcome, and up to `maxAttempts` times under
-`ToolRetryPolicy.Transient`. Across runs it runs again when a client
+In `invoke` and `stream` a write runs again when the model calls it
+again after an unknown outcome. A turn of `start`, `resume` or
+`streamTurn` does not send it again with the same arguments, nor
+under a declared key whose write is open in another run, until that
+write is settled. Within one call a write runs up to `maxAttempts`
+times under `ToolRetryPolicy.Transient`. Across runs it runs again when a client
 retries a turn, when two turns run at once, and when a run scope's
 plain call of a write with a key function is resumed or run by two
 processes
