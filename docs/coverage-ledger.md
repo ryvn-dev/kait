@@ -368,7 +368,8 @@ scenario closure.
       gives each approval its own, revealing nothing and resolved on every instance (`ExecutionStoreContract`).
     - Every view of a pending approval carries the store's reference, the agent resolves it, and another store's or an
       evicted run's resolves to nothing (`TurnApprovalReferenceTest`).
-    - A pause reaches no `afterAgent` (`TurnHooksTest`).
+    - A pause reaches no `afterAgent`. A turn cancelled before its first save runs its hooks again on the resume and asks
+      the model once, and a turn that stopped and is resumed tells `afterAgent` each of its ends (`TurnHooksTest`).
     - Limits, usage and provider attempts count the whole turn (`TurnLimitsTest`), a write in flight at a stop included,
       while a rule that reads each call alone is told of no write in flight (`WriteInFlightLimitsTest`).
     - Damaged or older state, an unknown approval and a missing store are coded refusals (`TurnErrorsTest`).

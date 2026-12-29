@@ -3,11 +3,17 @@
 package dev.ryvn.kait
 
 import dev.ryvn.kait.core.InMemoryExecutionStore
+import dev.ryvn.kait.test.FakeModel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -63,5 +69,56 @@ class TurnHooksTest {
         assertIs<Turn.AwaitingApproval>(items.last())
         assertTrue(items.dropLast(1).none { it is TurnEvent.Progress && it.event is AgentEvent.Completed })
         assertEquals(listOf("before"), seen)
+    }
+
+    @Test
+    fun `a turn cancelled before its first save runs its hooks again on the resume and asks the model once`() = runBlocking {
+        val script = TurnScript()
+        val held = CompletableDeferred<Unit>()
+        val holding = object : AgentMiddleware<Customer> {
+            override suspend fun beforeModel(state: AgentState, context: Customer): AgentState {
+                seen += "beforeModel"
+                if (held.complete(Unit)) awaitCancellation()
+                return state
+            }
+        }
+        val agent = { desk.agent(script.model(), store, use = listOf(hooks, holding)) }
+        val cut = launch { agent().start("Hello", context = alice, runId = "r1", owner = aliceOwner) }
+        held.await()
+        cut.cancelAndJoin()
+
+        assertEquals(listOf("before", "beforeModel", "after Cancelled while Running"), seen)
+        assertEquals(0, script.requests.size)
+        seen.clear()
+
+        assertIs<Turn.Completed>(agent().resume("r1", alice, aliceOwner))
+
+        assertEquals(listOf("before", "beforeModel", "after Completed 'done' while Running"), seen)
+        assertEquals(1, script.requests.size)
+    }
+
+    @Test
+    fun `a turn that stops and can be resumed tells afterAgent, and its resume tells afterAgent its own end`() = runBlocking {
+        val asked = CompletableDeferred<Unit>()
+        var answers = false
+        val model = FakeModel {
+            if (answers) {
+                ModelResponse(Message.Assistant("done"))
+            } else if (asked.complete(Unit)) {
+                awaitCancellation()
+            } else {
+                throw ProviderException(401, "invalid api key")
+            }
+        }
+        val agent = { desk.agent(model, store, use = listOf(hooks)) }
+        val cut = launch { agent().start("Hello", context = alice, runId = "r1", owner = aliceOwner) }
+        asked.await()
+        cut.cancelAndJoin()
+        assertFailsWith<ProviderException> { agent().resume("r1", alice, aliceOwner) }
+        answers = true
+        assertIs<Turn.Completed>(agent().resume("r1", alice, aliceOwner))
+
+        val ends = listOf("after Cancelled while Running", "after Failed while Running", "after Completed 'done' while Running")
+        assertEquals(listOf("before") + ends, seen)
     }
 }
