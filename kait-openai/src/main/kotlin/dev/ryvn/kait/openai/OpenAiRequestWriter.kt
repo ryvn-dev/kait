@@ -3,7 +3,7 @@
 package dev.ryvn.kait.openai
 
 import dev.ryvn.kait.ExperimentalKaitApi
-import dev.ryvn.kait.KaitConfigurationException
+import dev.ryvn.kait.FileContentPart
 import dev.ryvn.kait.Message
 import dev.ryvn.kait.ModelRequest
 import kotlinx.serialization.json.JsonArray
@@ -22,31 +22,21 @@ internal class OpenAiRequestWriter(
     private val reasoningEffort: String?,
     private val structuredOutputStrict: Boolean,
     private val extraBody: JsonObject,
+    openAiLimits: Boolean,
 ) {
-    fun requestBody(request: ModelRequest, stream: Boolean): JsonObject {
-        val unsupported = request.messages.firstNotNullOfOrNull { message ->
-            when (message) {
-                is Message.User -> message.parts.firstOrNull()
-                is Message.Assistant -> message.parts.firstOrNull()
-                else -> null
-            }
-        }
-        if (unsupported != null) {
-            throw KaitConfigurationException(
-                "KAIT-E212",
-                "Content part '${unsupported.type}' cannot be sent by this provider yet and " +
-                    "would be dropped: remove the part, convert it to text, or use a provider " +
-                    "that supports '${unsupported.type}' content.",
-            )
-        }
+    private val files = UserMessageFiles(api, openAiLimits)
+
+    /** The body of [request], with the bytes of the files its messages name; KAIT-E212 for a part that cannot be sent. */
+    suspend fun requestBody(request: ModelRequest, stream: Boolean): JsonObject {
+        val contents = files.read(request.messages)
         return if (api == OpenAiApi.Responses) {
-            responsesRequestBody(request, stream)
+            responsesRequestBody(request, stream, contents)
         } else {
-            chatRequestBody(request, stream)
+            chatRequestBody(request, stream, contents)
         }
     }
 
-    private fun responsesRequestBody(request: ModelRequest, stream: Boolean): JsonObject =
+    private fun responsesRequestBody(request: ModelRequest, stream: Boolean, contents: Map<FileContentPart, String?>): JsonObject =
         buildJsonObject {
             request.temperature?.let { put("temperature", it) }
             reasoningEffort?.let {
@@ -68,7 +58,7 @@ internal class OpenAiRequestWriter(
                         is Message.User -> add(
                             buildJsonObject {
                                 put("role", "user")
-                                put("content", message.text)
+                                put("content", files.content(message, contents))
                             },
                         )
                         is Message.Assistant -> {
@@ -136,7 +126,7 @@ internal class OpenAiRequestWriter(
             }
         }
 
-    private fun chatRequestBody(request: ModelRequest, stream: Boolean): JsonObject = buildJsonObject {
+    private fun chatRequestBody(request: ModelRequest, stream: Boolean, contents: Map<FileContentPart, String?>): JsonObject = buildJsonObject {
         if (stream) {
             putJsonObject("stream_options") { put("include_usage", true) }
         }
@@ -147,7 +137,7 @@ internal class OpenAiRequestWriter(
         put("model", model)
         put("stream", stream)
         putJsonArray("messages") {
-            for (message in request.messages) add(messageJson(message))
+            for (message in request.messages) add(messageJson(message, contents))
         }
         if (request.tools.isNotEmpty()) {
             putJsonArray("tools") {
@@ -185,14 +175,14 @@ internal class OpenAiRequestWriter(
         }
     }
 
-    private fun messageJson(message: Message): JsonObject = when (message) {
+    private fun messageJson(message: Message, contents: Map<FileContentPart, String?>): JsonObject = when (message) {
         is Message.System -> buildJsonObject {
             put("role", "system")
             put("content", message.text)
         }
         is Message.User -> buildJsonObject {
             put("role", "user")
-            put("content", message.text)
+            put("content", files.content(message, contents))
         }
         is Message.Assistant -> buildJsonObject {
             put("role", "assistant")
