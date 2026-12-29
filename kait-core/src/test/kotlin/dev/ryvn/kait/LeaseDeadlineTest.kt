@@ -12,6 +12,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -36,8 +40,15 @@ internal class VirtualStoreClock(private val scheduler: TestCoroutineScheduler, 
     override fun instant(): Instant = start.plusMillis(scheduler.currentTime)
 }
 
-/** A booking service whose booking takes [takes] of virtual time; it counts starts and bookings that landed. */
-internal class SlowBookings(private val scheduler: TestCoroutineScheduler, private val takes: Duration) {
+/**
+ * A booking service whose booking takes [takes] of virtual time and then, with [breaks], drops the connection; it counts starts
+ * and bookings that landed.
+ */
+internal class SlowBookings(
+    private val scheduler: TestCoroutineScheduler,
+    private val takes: Duration,
+    private val breaks: Boolean = false,
+) {
     val started = AtomicInteger()
     val landed = AtomicInteger()
 
@@ -52,6 +63,7 @@ internal class SlowBookings(private val scheduler: TestCoroutineScheduler, priva
             cancelledAt = scheduler.currentTime
             throw e
         }
+        if (breaks) throw IOException("connection reset")
         landed.incrementAndGet()
         return "booked $hotel"
     }
@@ -90,6 +102,7 @@ class LeaseDeadlineTest {
         lease: Duration? = 1.minutes,
         runTimeout: Duration? = 10.minutes,
         needsPerson: Boolean = true,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
     ): Agent<Customer> = createAgent<Customer> {
         this.model = model
         executionStore = store
@@ -110,6 +123,7 @@ class LeaseDeadlineTest {
                         expiresIn = 30.minutes,
                         lease = lease,
                     ),
+                    retry = retry,
                     handler = book,
                 )
             } else {
@@ -134,9 +148,14 @@ class LeaseDeadlineTest {
         }
     }
 
-    private suspend fun pausedAndApproved(store: ExecutionStore, bookings: SlowBookings, model: ChatModel) {
+    private suspend fun pausedAndApproved(
+        store: ExecutionStore,
+        bookings: SlowBookings,
+        model: ChatModel,
+        retry: ToolRetryPolicy = ToolRetryPolicy.Never,
+    ) {
         val paused = assertIs<Turn.AwaitingApproval>(
-            turnAgent(model, store, bookings).start("Book it", context = Customer("alice"), runId = "r1", owner = aliceOwner),
+            turnAgent(model, store, bookings, retry = retry).start("Book it", context = Customer("alice"), runId = "r1", owner = aliceOwner),
         )
         store.decideApproval("r1", paused.approvals.single().approvalId, approved = true, decidedBy = "manager-bob")
     }
@@ -244,6 +263,31 @@ class LeaseDeadlineTest {
         assertNull(bookings.cancelledAt)
         assertEquals(2, bookings.landed.get())
         assertIs<StepRecord.Completed>(scopeStore.loadRun(RUN)!!.stepRecord(BOOK))
+    }
+
+    @Test
+    fun `an approved write starts no attempt whose wait ends after its lease, and is unknown when the lease ends`() = runTest {
+        for ((takes, attempts) in listOf(50.seconds to 1, 20.seconds to 2)) {
+            val store = InMemoryExecutionStore(clock = VirtualStoreClock(testScheduler, at("10:00")))
+            val bookings = SlowBookings(testScheduler, takes, breaks = true)
+            val retry = ToolRetryPolicy.Transient(maxAttempts = 5, initialBackoff = 30.seconds)
+            val model = bookingModel()
+            pausedAndApproved(store, bookings, model, retry)
+            val startedAt = testScheduler.currentTime
+
+            val open = assertFailsWith<ExecutionConflictException>("$takes") {
+                turnAgent(model, store, bookings, retry = retry).resume("r1", Customer("alice"), aliceOwner)
+            }
+
+            assertEquals(startedAt + 60_000, testScheduler.currentTime, "$takes: the lease did not end the call")
+            assertEquals(attempts, bookings.started.get(), "$takes")
+            assertEquals(ExecutionConflictReason.StepOutcomeUnknown, open.reason, "$takes")
+            assertEquals(TOLD_UNKNOWN, model.requests.last().messages.filterIsInstance<Message.ToolOutput>().single().text, "$takes")
+            assertIs<StepRecord.Started>(store.loadRun("r1")!!.stepRecord(turnStep), "$takes")
+            val waits = store.runRecord("r1").getValue("events").jsonArray
+                .count { it.jsonObject.getValue("kind").jsonPrimitive.content == "retry.scheduled" }
+            assertTrue(waits >= 1, "$takes: no retry was waited for")
+        }
     }
 
     private companion object {
