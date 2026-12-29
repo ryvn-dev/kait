@@ -80,14 +80,14 @@ fun Route.orderLookup(agent: SimpleAgent) {
 // endregion
 
 @Serializable
-private data class StructuredOrder(val id: Int, val status: String)
+internal data class StructuredOrder(val id: Int, val status: String)
 
 @Serializable
-private data class RefundInput(val order: Int)
+internal data class RefundInput(val order: Int)
 
-private val orders = StructuredOutput(StructuredOrder.serializer()) { if (it.id > 0) null else "id must be positive" }
+internal val orders = StructuredOutput(StructuredOrder.serializer()) { if (it.id > 0) null else "id must be positive" }
 
-private const val SHIPPED = """{"id":7,"status":"shipped"}"""
+internal const val SHIPPED = """{"id":7,"status":"shipped"}"""
 
 private object ExplodingOrderSerializer : KSerializer<StructuredOrder> {
     override val descriptor = StructuredOrder.serializer().descriptor
@@ -98,7 +98,7 @@ private object ExplodingOrderSerializer : KSerializer<StructuredOrder> {
         throw SerializationException("serializer exploded on order ${value.id}")
 }
 
-private class CountingCheckpointer : Checkpointer {
+internal class CountingCheckpointer : Checkpointer {
     val saves = AtomicInteger()
     private val history = ConcurrentHashMap<String, List<Message>>()
 
