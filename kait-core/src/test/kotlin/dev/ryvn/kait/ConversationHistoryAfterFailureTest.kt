@@ -19,36 +19,37 @@ import kotlin.test.assertTrue
 @Serializable
 private data class HistoryCityInput(val city: String)
 
-class ConversationHistoryAfterFailureTest {
-
-    private fun assertProtocolValid(messages: List<Message>) {
-        var pending = emptyList<String>()
-        for (message in messages) {
-            when (message) {
-                is Message.ToolOutput -> {
-                    assertTrue(
-                        message.toolCallId in pending,
-                        "orphan tool output ${message.toolCallId} in $messages",
-                    )
-                    pending = pending - message.toolCallId
-                }
-                is Message.Assistant -> {
-                    assertEquals(
-                        emptyList(),
-                        pending,
-                        "tool calls left unanswered before $message in $messages",
-                    )
-                    pending = message.toolCalls.map { it.id }
-                }
-                else -> assertEquals(
+/** Every tool call of [messages] is answered before the next message, and no output is without its call. */
+internal fun assertProtocolValid(messages: List<Message>) {
+    var pending = emptyList<String>()
+    for (message in messages) {
+        when (message) {
+            is Message.ToolOutput -> {
+                assertTrue(
+                    message.toolCallId in pending,
+                    "orphan tool output ${message.toolCallId} in $messages",
+                )
+                pending = pending - message.toolCallId
+            }
+            is Message.Assistant -> {
+                assertEquals(
                     emptyList(),
                     pending,
                     "tool calls left unanswered before $message in $messages",
                 )
+                pending = message.toolCalls.map { it.id }
             }
+            else -> assertEquals(
+                emptyList(),
+                pending,
+                "tool calls left unanswered before $message in $messages",
+            )
         }
-        assertEquals(emptyList(), pending, "history ends with unanswered tool calls")
     }
+    assertEquals(emptyList(), pending, "history ends with unanswered tool calls")
+}
+
+class ConversationHistoryAfterFailureTest {
 
     private fun cityArgs() = buildJsonObject { put("city", "Taipei") }
 
